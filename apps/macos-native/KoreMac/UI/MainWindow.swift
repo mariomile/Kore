@@ -19,6 +19,7 @@ struct MainWindow: View {
 private struct Columns: View {
     let session: MacSession
     @State private var sideOpen: CGFloat
+    @AppStorage(MacLook.key) private var look = MacLook.standard
 
     init(session: MacSession) {
         self.session = session
@@ -62,8 +63,8 @@ private struct Columns: View {
                     .onChange(of: session.notice) { FrameMeter.shared.hold(for: FrameMeter.afterInput) }
                 }
                 .modifier(CardLift())
-                .padding(.leading, MacTokens.space2)
-                .padding(.bottom, MacTokens.space2)
+                .padding(.leading, look.gutter)
+                .padding(.bottom, look.gutter)
                 .frame(minWidth: 360)
                 // Tabs in the sidebar leave the title bar's line to the
                 // sidebar alone (Tauri #926): the card rises to the gutter,
@@ -95,7 +96,7 @@ private struct Columns: View {
             }
             .padding(.top, MacTokens.titleBar)
         }
-        .padding(.trailing, MacTokens.space2)
+        .padding(.trailing, look.gutter)
         .onChange(of: session.showsSidebar) { _, shown in
             withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
         }
@@ -107,6 +108,11 @@ private struct Columns: View {
             .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
+        }
+        .background {
+            if look == .flat {
+                FlatPage(side: CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen, open: sideOpen)
+            }
         }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
@@ -146,7 +152,8 @@ extension MacRoute {
 
 /// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
 /// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
-/// AppKit lays them out again on every resize, so they are moved back each time.
+/// AppKit lays them out again on every resize and whenever the window's title
+/// changes (each note opened), so they are moved back each time they move.
 struct TrafficLights: NSViewRepresentable {
     let lineHeight: CGFloat
 
@@ -156,6 +163,8 @@ struct TrafficLights: NSViewRepresentable {
     final class Placer: NSView {
         let lineHeight: CGFloat
         private var observers: [NSObjectProtocol] = []
+        /// `place` is moving them: its own moves are not AppKit's.
+        private var placing = false
 
         init(lineHeight: CGFloat) {
             self.lineHeight = lineHeight
@@ -174,10 +183,24 @@ struct TrafficLights: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.place() }
                 })
             }
+            if let close = window.standardWindowButton(.closeButton) {
+                close.postsFrameChangedNotifications = true
+                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.placing else { return }
+                        // At once, so the wrong place is never drawn, and once
+                        // more when AppKit has finished with the other two.
+                        self.place()
+                        DispatchQueue.main.async { [weak self] in self?.place() }
+                    }
+                })
+            }
             DispatchQueue.main.async { self.place() }
         }
 
         func place() {
+            placing = true
+            defer { placing = false }
             guard let window, let close = window.standardWindowButton(.closeButton),
                   let bar = close.superview?.superview else { return }
             var frame = bar.frame
@@ -204,6 +227,7 @@ private struct TabPages: View {
     @Environment(VaultStore.self) private var store
     /// Most recent first; the tabs whose pages are kept.
     @State private var kept: [MacTab.ID] = []
+    @AppStorage(MacLook.key) private var look = MacLook.standard
     private static let keep = 4
 
     var body: some View {
@@ -213,10 +237,11 @@ private struct TabPages: View {
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn,
-                  column: tab.isSplit ? nil : session.route.readingColumn, session: session, store: store)
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
+            .onChange(of: session.route) { session.agents.routeChanged() }
     }
 }
 
@@ -241,6 +266,8 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
+    /// The note's find bar is open along its top.
+    var finding = false
     init(front: Bool) { self.front = front }
 }
 
@@ -268,6 +295,7 @@ private struct KeptPages: NSViewRepresentable {
     /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
     let lead: CGFloat
     let column: CGFloat?
+    let look: MacLook
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
@@ -277,8 +305,6 @@ private struct KeptPages: NSViewRepresentable {
         final class Host {
             let box: PaneBox
             let visibility: PageVisibility
-            /// What had the keys when the page went out of sight.
-            weak var focus: NSView?
             init(box: PaneBox, visibility: PageVisibility) {
                 self.box = box
                 self.visibility = visibility
@@ -337,6 +363,7 @@ private struct KeptPages: NSViewRepresentable {
 
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
+        container.look = look
         container.follow(lead: lead)
         let hosts = context.coordinator
         hosts.make = { [self] in root($0, $1) }
@@ -361,10 +388,7 @@ private struct KeptPages: NSViewRepresentable {
         // Keys never go on into a page that is out of sight; the page keeps
         // what had them for when it comes back.
         for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
-            if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: host.box) {
-                host.focus = responder
-                window?.makeFirstResponder(nil)
-            }
+            if host.box.keepKeys() { window?.makeFirstResponder(nil) }
             host.box.removeFromSuperview()
             host.visibility.front = false
         }
@@ -384,11 +408,7 @@ private struct KeptPages: NSViewRepresentable {
         container.place(boxes, tree: tree, focus: focus)
         let arrived = hosts.front != front
         hosts.front = front
-        if arrived, let key = front.first(where: { $0.pane == focus }), let host = hosts.hosts[key],
-           let saved = host.focus, saved.isDescendant(of: host.box) {
-            window?.makeFirstResponder(saved)
-            host.focus = nil
-        }
+        if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
@@ -422,6 +442,7 @@ struct PageView: View {
         case .tasks: TasksPage()
         case .graph: GraphPage()
         case .localGraph(let path): LocalGraphPage(path: path).id(path)
+        case .similar(let path): SimilarNotesPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
         case .folder(let folder): FolderPage(folder: folder)

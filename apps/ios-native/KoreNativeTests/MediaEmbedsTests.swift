@@ -12,6 +12,17 @@ final class MediaEmbedsTests: XCTestCase {
         XCTAssertNil(VaultMedia.kind("notes.zip"))
     }
 
+    /// Both spellings of a file on its own line, as Tauri draws them.
+    func testALineThatIsOneVaultFile() {
+        XCTAssertEqual(EmbedSyntax.fileEmbed("![[memo.m4a]]")?.path, "memo.m4a")
+        XCTAssertEqual(EmbedSyntax.fileEmbed("![Call](assets/memo%20one.m4a)")?.path, "assets/memo one.m4a")
+        XCTAssertEqual(EmbedSyntax.fileEmbed("  ![](<assets/memo one.m4a>)")?.path, "assets/memo one.m4a")
+        XCTAssertEqual(["![[a/memo.m4a]]", "![[memo.m4a|Studio call]]", "![Call](memo.m4a)"].map { EmbedSyntax.fileEmbed($0)?.name }, ["memo.m4a", "Studio call", "Call"])
+        XCTAssertNil(EmbedSyntax.fileEmbed("![](https://example.com/clip.mp4)"))
+        XCTAssertNil(EmbedSyntax.fileEmbed("Listen ![](assets/memo.m4a)"))
+        XCTAssertNil(EmbedSyntax.fileEmbed("![](assets/photo.png)"))
+    }
+
     func testPdfTitleDropsFolderAndExtension() {
         XCTAssertEqual(VaultMedia.pdfName("assets/Framework riferimento.pdf"), "Framework riferimento")
         XCTAssertEqual(VaultMedia.pdfName(".pdf"), ".pdf")

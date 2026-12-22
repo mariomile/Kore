@@ -13,6 +13,8 @@ final class MacPostEmbed: NSObject {
     /// Where the card starts: the list's indent the line sits under.
     let indent: CGFloat
     let size: CGSize
+    /// Where its pictures come from: a private note's never leave the device.
+    let images: MacWebImages
 
     /// Tauri's cards take the text column, up to 40rem.
     static let maxWidth: CGFloat = 640
@@ -22,10 +24,11 @@ final class MacPostEmbed: NSObject {
     private static let mediaHeight: CGFloat = 320
     private static let quoteMediaHeight: CGFloat = 160
 
-    init(url: String, content: Content, column: CGFloat, indent: CGFloat) {
+    init(url: String, content: Content, column: CGFloat, indent: CGFloat, remote: Bool) {
         self.url = url
         self.content = content
         self.indent = indent
+        images = remote ? .shared : .offline
         let width = max(0, min(Self.maxWidth, column - indent))
         switch content {
         case .video:
@@ -37,13 +40,13 @@ final class MacPostEmbed: NSObject {
 
     /// The Preview a line is, or nil when it is not one (or there is
     /// nothing to show yet: the fetch is on its way).
-    static func make(_ raw: String, column: CGFloat, indent: CGFloat) -> MacPostEmbed? {
+    static func make(_ raw: String, column: CGFloat, indent: CGFloat, remote: Bool) -> MacPostEmbed? {
         guard let found = LinkLooks.preview(raw) else { return nil }
-        if let video = VideoSnapshot.of(line: raw, url: found.url) {
-            return MacPostEmbed(url: found.url, content: .video(video), column: column, indent: indent)
+        if let video = VideoSnapshot.of(line: raw, url: found.url, remote: remote) {
+            return MacPostEmbed(url: found.url, content: .video(video), column: column, indent: indent, remote: remote)
         }
-        guard let post = PostSnapshot.of(line: raw, url: found.url) else { return nil }
-        return MacPostEmbed(url: found.url, content: .post(post), column: column, indent: indent)
+        guard let post = PostSnapshot.of(line: raw, url: found.url, remote: remote) else { return nil }
+        return MacPostEmbed(url: found.url, content: .post(post), column: column, indent: indent, remote: remote)
     }
 
     /// Every picture the card shows, to redraw it when one arrives.
@@ -320,7 +323,7 @@ final class MacPostFragment: NSTextLayoutFragment {
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
-        embed.draw(at: point, images: .shared)
+        embed.draw(at: point, images: embed.images)
     }
 }
 
@@ -328,6 +331,8 @@ final class MacPostFragment: NSTextLayoutFragment {
 /// once, decoded off the main thread, kept for every note.
 final class MacWebImages: @unchecked Sendable {
     static let shared = MacWebImages()
+    /// A private note's: it asks the web for nothing.
+    static let offline = MacWebImages(asks: false)
     /// Main thread, object: the picture's address. Lines showing it draw again.
     static let arrived = Notification.Name("koreMacWebImageArrived")
 
@@ -335,13 +340,15 @@ final class MacWebImages: @unchecked Sendable {
     private let images = NSCache<NSString, NSImage>()
     private var asked: Set<String> = []
 
-    private init() { images.totalCostLimit = 48 << 20 }
+    private let asks: Bool
+
+    private init(asks: Bool = true) { self.asks = asks; images.totalCostLimit = 48 << 20 }
 
     /// The picture when it is here; asks for it otherwise.
     func image(_ source: String) -> NSImage? {
         lock.lock(); defer { lock.unlock() }
         if let image = images.object(forKey: source as NSString) { return image }
-        guard !asked.contains(source), let url = URL(string: source), url.scheme == "https" else { return nil }
+        guard asks, !asked.contains(source), let url = URL(string: source), url.scheme == "https" else { return nil }
         asked.insert(source)
         Task.detached(priority: .utility) { [weak self] in
             guard let (data, response) = try? await URLSession.shared.data(from: url),

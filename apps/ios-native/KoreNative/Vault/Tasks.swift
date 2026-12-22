@@ -127,7 +127,7 @@ extension Vault {
         let rootPath = root.standardizedFileURL.path
         var paths: [(path: String, modified: Date)] = []
         for case let url as URL in walker {
-            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let path = VaultPath.of(url, under: rootPath)
             guard VaultPath.isNote(path) else { continue }
             let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
             paths.append((path, modified))
@@ -143,7 +143,7 @@ extension Vault {
     /// `onlyComplete`: tick it, never untick. A Complete Task from a widget
     /// drawn before the task was done elsewhere must not reopen it; the
     /// file comes back unchanged instead. Completing a recurring task also
-    /// appends its next occurrence to the note.
+    /// appends its next occurrence to the note, and undoing that takes it back.
     func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
@@ -165,10 +165,13 @@ extension Vault {
         // The row's own box when it is on the other side: undoing a tick, or
         // a reopened cancelled task, gives the state it had.
         let had = String(task.raw.prefix(3))
-        let next = !onlyComplete && TaskMarks.closed(in: had) == open ? had : open ? "[x]" : "[ ]"
+        let restores = !onlyComplete && TaskMarks.closed(in: had) == open
+        let next = restores ? had : open ? "[x]" : "[ ]"
         var text = ns.replacingCharacters(in: marker, with: next)
-        if TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
+        if !restores, TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
             text = (text as NSString).replacingCharacters(in: added.range, with: added.text)
+        } else if restores, !open, let without = TaskRepeats.removingOccurrence(of: task.raw, from: text) {
+            text = without
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
         Vault.wrote(url(for: task.notePath))

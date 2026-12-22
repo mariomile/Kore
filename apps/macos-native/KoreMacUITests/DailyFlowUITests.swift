@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// End-to-end flows on the real app (Mario 2026-12-18: no release without
@@ -8,31 +9,137 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// A failed flow leaves its screen in the log, and its elements.
+    override func record(_ issue: XCTIssue) {
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "failed-" + name.filter { $0.isLetter || $0.isNumber }
+        screen.lifetime = .keepAlways
+        add(screen)
+        super.record(issue)
+    }
+
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
-    func launch(_ extra: [String] = []) -> XCUIApplication {
+    /// `vault`: the variable that names the vault (ci/seed-flows.py sets them).
+    func launch(_ extra: [String] = [], vault name: String = "KORE_UITEST_VAULT", environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
-        let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
-        XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
-        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
+        app.launchEnvironment = environment
+        let vault = ProcessInfo.processInfo.environment[name] ?? ""
+        XCTAssertFalse(vault.isEmpty, "\(name) names the test vault")
+        // The flows' typed words stay as typed: a Mac with autocorrect on
+        // turned the agent's word into another.
+        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES",
+                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
+        answerSystemQuestion(app)
         return app
     }
 
+    /// Allows what macOS asks about the app (the microphone, which a sound
+    /// card with an input asks for as a video plays). GitHub's Macs come with
+    /// it allowed; elsewhere the question stays over the window and hides
+    /// what is under it, in every flow after.
+    func answerSystemQuestion(_ app: XCUIApplication) {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let hosts = Set(windows.compactMap { window -> String? in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return nil }
+            return ["com.apple.UserNotificationCenter", "com.apple.SecurityAgent", "com.apple.coreservices.uiagent"].contains(id) ? id : nil
+        })
+        for host in hosts {
+            let allow = XCUIApplication(bundleIdentifier: host).buttons["Allow"].firstMatch
+            guard allow.exists else { continue }
+            let words = XCUIApplication(bundleIdentifier: host).staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
+            print("[e2e] macOS asked, from \(host): allowed \(words)")
+            allow.click()
+            app.activate()
+        }
+    }
+
     func shot(_ app: XCUIApplication, _ name: String) {
+        answerSystemQuestion(app)
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }
 
+    /// How many sampled pixels of `element` stand out from its corner on screen: a
+    /// web view can hold its words for accessibility and still paint nothing.
+    func inks(in element: XCUIElement) -> Int {
+        guard let tiff = element.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff),
+              let ground = map.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return 0 }
+        var found = 0
+        for x in stride(from: 0, to: map.pixelsWide, by: 3) {
+            for y in stride(from: 0, to: map.pixelsHigh, by: 3) {
+                guard let ink = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let away = abs(ink.redComponent - ground.redComponent) + abs(ink.greenComponent - ground.greenComponent) + abs(ink.blueComponent - ground.blueComponent)
+                if away > 0.5 { found += 1 }
+            }
+        }
+        return found
+    }
+
     func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// The first element that goes by `name`: macOS 27 gives a menu button its
+    /// words as the title, macOS 26 as the label.
+    func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+    }
+
+    /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
+    /// menu shows on screen but not among the app's elements: there its first
+    /// word is typed, which selects it as it does for a person, then Return.
+    /// The caller checks what the pick did. A right-click menu needs none of this.
+    func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
+        button.click()
+        let item = app.menuItems[title].firstMatch
+        if item.waitForExistence(timeout: 3) { return item.click() }
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
+        screen.lifetime = .keepAlways
+        add(screen)
+        // The first word only: a space picks the selected item at once.
+        app.typeText(String(title.lowercased().prefix { $0 != " " }))
+        app.typeKey(.return, modifierFlags: [])
+        // The menu fades out, and takes a click that comes before it is gone.
+        sleep(1)
+    }
+
+    /// Rests the pointer on `element`, coming from beside it: a pointer that
+    /// lands there in one jump does not always count as entering.
+    func rest(on element: XCUIElement) {
+        // Measured once, from the window: what opens under the pointer may take the element's place.
+        let frame = element.frame, window = XCUIApplication().windows.firstMatch, corner = window.frame.origin
+        let middle = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
+        middle.withOffset(CGVector(dx: -frame.width / 2 - 24, dy: 0)).hover()
+        for x in [-4, -2, 0] as [CGFloat] { middle.withOffset(CGVector(dx: x, dy: 0)).hover() }
+    }
+
+    /// Scrolls what is in the middle of the window until `element` is whole on
+    /// screen: a short screen leaves the end of a page under its edge, and a
+    /// click there lands nowhere.
+    func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
+        let window = app.windows.firstMatch
+        for _ in 0..<15 where element.frame.maxY > window.frame.maxY - 80 || !element.isHittable {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -120)
+            usleep(300_000)
+        }
+    }
+
+    /// Presses at `start`, carries slowly to `end` and rests there before it
+    /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
+    func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
+        start.click(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
     /// reliably reach the menus on the runner, clicks do.
     func menu(_ app: XCUIApplication, _ title: String) {
+        answerSystemQuestion(app)
         let item = app.menuBars.menuItems[title].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu has \(title)")
         item.click()

@@ -56,6 +56,52 @@ import XCTest
         XCTAssertEqual(storage.attribute(.foregroundColor, at: line.location + 3, effectiveRange: nil) as? NSColor, .clear, "no raw `![[` text")
     }
 
+    /// The room a source takes, from its first line to the words after it,
+    /// opening the note or further down it.
+    private func room(_ source: String, below intro: String) throws -> CGFloat {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        styler.imageURL = { [folder] in folder?.appendingPathComponent($0) }
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 900)
+        // The page is laid out only in a window.
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        let layoutDelegate = MacEditorLayout()
+        // Both are held weakly by the text.
+        defer { withExtendedLifetime((styler, layoutDelegate, window)) {} }
+        layoutDelegate.host = view
+        view.textLayoutManager?.delegate = layoutDelegate
+        view.textStorage?.delegate = styler
+        view.string = intro + source + "\n\nafter\n"
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let layout = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(layout.textContentManager)
+        layout.ensureLayout(for: layout.documentRange)
+        func fragment(_ offset: Int) throws -> NSTextLayoutFragment {
+            let place = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: offset))
+            return try XCTUnwrap(layout.textLayoutFragment(for: place))
+        }
+        let opening = try fragment((intro as NSString).length)
+        // The text starts lower on the page by the room its first line draws in.
+        let page = view.textContainerOrigin.y, top = MacTokens.space6 - 0.5
+        XCTAssertGreaterThanOrEqual(page + opening.drawnFrame.minY, top, "nothing is drawn over what is above the text")
+        if let picture = (opening as? MacImageFragment)?.boxes.first {
+            XCTAssertGreaterThanOrEqual(page + picture.minY + opening.layoutFragmentFrame.minY, top, "the picture is inside the page")
+            let middle = CGPoint(x: view.textContainerOrigin.x + picture.midX, y: page + picture.midY + opening.layoutFragmentFrame.minY)
+            XCTAssertEqual(view.picture(at: middle)?.source, "a.png", "a click finds the picture")
+        }
+        return try fragment((view.string as NSString).range(of: "after").location).layoutFragmentFrame.minY - opening.drawnFrame.minY
+    }
+
+    /// TextKit drops the space before a first paragraph: a picture there was
+    /// drawn over the title, with no room of its own.
+    func testABlockTakesTheSameRoomOnTheFirstLine() throws {
+        for source in ["![[a.png]]", "> [!note] Title\n> Words.", "```\ncode\n```", "| a | b |\n| --- | --- |\n| 1 | 2 |"] {
+            XCTAssertEqual(try room(source, below: ""), try room(source, below: "before\n\n"), accuracy: 1, source)
+        }
+    }
+
     func testTheCaretNeverStopsInsideAPicture() {
         let line = range("![[a.png]]![[Pasted image 2.png]]")
         let (view, _) = view(selected: NSRange(location: 0, length: 0))

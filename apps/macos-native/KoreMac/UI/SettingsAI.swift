@@ -287,7 +287,9 @@ struct OtherAIsSettings: View {
                 }
             }
             if MCPClients.cliPath == nil {
-                SettingsNote("The agents on this Mac run the `kore` command, which comes with the Kore app. Install Kore to add them.")
+                SettingsNote("The agents on this Mac run the `kore` command, and this build of Kore has none.")
+            } else if case .failed(let why) = AgentIndex.shared.state {
+                SettingsNote("Your agents may miss this vault’s latest changes: the index they read could not be updated (\(why)). Kore tries again in a few minutes.")
             }
         }
         SettingsSection("What they know about you") {

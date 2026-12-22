@@ -32,13 +32,44 @@ final class MacDayEvents {
     /// Kore may ask for the calendar: never asked, and not the demo.
     var asks: Bool { status == .notDetermined && !Self.demo }
 
-    /// The day's timed, not cancelled events, earliest first.
+    // MARK: Which calendars (calendar-integration-field.tsx)
+
+    /// The calendars picked in Settings, by identifier; nil until one is
+    /// first chosen, which shows them all (as Kore Native always did).
+    private static let chosenKey = "kore.mac.calendarIds"
+    private(set) var chosen: Set<String>? = UserDefaults.standard.stringArray(forKey: chosenKey).map(Set.init)
+
+    /// Every event calendar the Mac knows, grouped by account, A to Z.
+    var calendarsBySource: [(source: String, calendars: [EKCalendar])] {
+        guard status == .fullAccess else { return [] }
+        let grouped = Dictionary(grouping: store.calendars(for: .event)) { $0.source?.title ?? "Other" }
+        return grouped.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { source, calendars in
+            (source, calendars.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+        }
+    }
+
+    func shows(_ calendar: EKCalendar) -> Bool { chosen?.contains(calendar.calendarIdentifier) ?? true }
+
+    /// Turns one calendar on or off; the first choice starts from all of them.
+    func set(_ calendar: EKCalendar, shown: Bool) {
+        var next = chosen ?? Set(store.calendars(for: .event).map(\.calendarIdentifier))
+        if shown { next.insert(calendar.calendarIdentifier) } else { next.remove(calendar.calendarIdentifier) }
+        chosen = next
+        UserDefaults.standard.set(Array(next).sorted(), forKey: Self.chosenKey)
+        revision += 1
+    }
+
+    /// The day's timed, not cancelled events, earliest first, from the
+    /// calendars shown.
     func events(on day: Date) -> [EKEvent] {
         if Self.demo { return demoEvents(on: day) }
         guard status == .fullAccess else { return [] }
         let start = Calendar.current.startOfDay(for: day)
         guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
-        return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
+        let calendars = chosen.map { ids in store.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) } }
+        // No calendar picked: no events (EventKit reads an empty list as all).
+        if calendars?.isEmpty == true { return [] }
+        return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: calendars))
             .filter { !$0.isAllDay && $0.status != .canceled }
             .sorted { $0.startDate < $1.startDate }
     }
@@ -154,7 +185,7 @@ private struct EventPill: View {
         }
         .buttonStyle(.korePlain)
         .help(help)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

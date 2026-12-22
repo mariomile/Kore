@@ -129,8 +129,10 @@ targets:
             Perf.swift,
             LinkPreviews.swift,
             LinkContent.swift,
+            XPostShare.swift,
             ArticleText.swift,
             SourceNote.swift,
+            XPostNote.swift,
             SharedItems.swift,
             ShareInbox.swift,
             ShareTargetList.swift,
@@ -143,6 +145,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
           ]
       - path: KoreNative/Intents
       - KoreNative/Search/SearchQuery.swift
@@ -212,6 +215,7 @@ targets:
             Perf.swift,
             LinkPreviews.swift,
             LinkContent.swift,
+            XPostShare.swift,
             PostSnapshot.swift,
             NoteFieldModel.swift,
             NoteChanged.swift,
@@ -220,6 +224,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
             # The sheet's own ShareLook, in ShareChoices.swift.
             ShareLook.swift,
             ShareTargetList.swift,

@@ -55,10 +55,13 @@ final class TaskListing {
         private var key: (groupings: Int, narrowing: Narrowing)?
         private var groups: [TaskGroup] = []
         private(set) var narrowings = 0
+        /// Counts the lists made: the page's rows changed.
+        private(set) var version = 0
 
         @MainActor func groups(_ narrowing: Narrowing, in listing: TaskListing) -> [TaskGroup] {
             if let key, key.groupings == listing.groupings, key.narrowing == narrowing { return groups }
             key = (listing.groupings, narrowing)
+            version += 1
             let all = listing.byView[narrowing.view] ?? []
             groups = narrowing.isEmpty ? all : TaskListing.narrowed(all, narrowing)
             if !narrowing.isEmpty { narrowings += 1 }

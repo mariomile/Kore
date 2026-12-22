@@ -10,6 +10,7 @@ struct ChatPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var showsChats = false
+    @State private var showsNotes = false
 
     var body: some View {
         let chat = session.chat
@@ -55,6 +56,16 @@ struct ChatPage: View {
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
             Spacer(minLength: MacTokens.space2)
+            Button { showsNotes.toggle() } label: {
+                KoreIcon(name: "Note").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.korePlain)
+            .iconHelp("Notes in this chat")
+            .accessibilityIdentifier("chat.notesButton")
+            .popover(isPresented: $showsNotes, arrowEdge: .bottom) {
+                ChatNotesOverview(paths: ContextSources.conversation(chat.current.messages))
+                    .environment(session).environment(store)
+            }
             Menu {
                 Button("New chat") { chat.newChat() }
                 Button("Copy chat") {
@@ -266,6 +277,7 @@ private struct ChatMessageView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space3) {
+                if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
                 if !message.activity.isEmpty {
                     let blocks = ActivityRuns.blocks(message.activity)
                     VStack(alignment: .leading, spacing: 2) {
@@ -520,10 +532,9 @@ struct MacMarkdownText: View {
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
                 flush(); blocks.append(.heading(String(line.dropFirst(level + 2)), level + 1))
-            } else if let task = line.range(of: "^[-*+] " + TaskMarks.box + " ", options: .regularExpression) {
-                let box = line[task].dropFirst(2)
-                flush(); blocks.append(.bullet(String(line[task.upperBound...]), indent, TaskMarks.isDone(box) ? "✓" : TaskMarks.closed(in: box) ? "✕" : "○"))
-            } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
+            } else if let box = line.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
+                flush(); blocks.append(.bullet(String(line[box.upperBound...]), indent, (NoteMarks.TaskState(marker: line[box]) ?? .todo).sign))
+            } else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
                 flush(); blocks.append(.bullet(String(line.dropFirst(2)), indent, "•"))
             } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty, line[line.index(after: dot)...].hasPrefix(" ") {
                 flush(); blocks.append(.bullet(String(line[line.index(dot, offsetBy: 2)...]), indent, String(line[...dot])))
@@ -688,7 +699,7 @@ private struct ChatListRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

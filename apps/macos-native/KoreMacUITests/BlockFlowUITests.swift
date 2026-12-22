@@ -70,7 +70,8 @@ final class BlockFlowUITests: KoreFlowTestCase {
     }
 
     /// Blocks with an empty line between them are selected together, each in
-    /// its own card (the shot), and Delete takes them all.
+    /// its own card (the shot), and Delete takes them all. ⇧↑ takes the block
+    /// above whole, past the empty line, and ⇧↓ gives the last one back.
     func testASelectionPassesAnEmptyLine() {
         let app = launch()
         let editor = app.textViews.firstMatch
@@ -82,6 +83,7 @@ final class BlockFlowUITests: KoreFlowTestCase {
         _ = waitForFile("Gapselect two") { $0.contains("Gapselect two") }
         app.typeKey(.escape, modifierFlags: [])
         for _ in 0..<2 { app.typeKey(.upArrow, modifierFlags: .shift) }
+        app.typeKey(.downArrow, modifierFlags: .shift)
         shot(app, "blocks-across-empty-line")
         app.typeKey(.delete, modifierFlags: [])
         let text = waitForFile("Gapselect keep") { !$0.contains("Gapselect one") && !$0.contains("Gapselect two") }
@@ -124,7 +126,7 @@ final class BlockFlowUITests: KoreFlowTestCase {
         if !grip.exists { print("[e2e] drag tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
         XCTAssertTrue(onBlock, "the block handle shows on the block's line")
         shot(app, "blocks-drag-start")
-        grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.4, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        drag(from: grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), to: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }
         XCTAssertTrue(landed.contains("Dragflow block ^dragf1"), "the block landed in the target: \(landed)")
         let left = waitForFile("Stays here") { $0.contains("[[Dragflow Target#^dragf1]]") }

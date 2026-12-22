@@ -80,6 +80,64 @@ enum WebEmbedPage {
         """
     }
 
+    /// An ` ```embed ` of raw HTML (Tauri's embedded-html-frame.tsx): the
+    /// markup as the page's body, in the note's `text` ink on no background.
+    /// The caller loads it with no base URL and a non-persistent store, so
+    /// it runs in an opaque origin that reaches nothing of the app's.
+    static func html(_ markup: String, fontSize: CGFloat, text: String) -> String {
+        """
+        <!doctype html><html style="\(inkVariable): \(text);"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        :root { color-scheme: light dark; }
+        body { margin: 0; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: var(\(inkVariable)); background: transparent; }
+        iframe { border: 0; max-width: 100%; }
+        </style></head><body>\(markup)</body></html>
+        """
+    }
+
+    // MARK: A YouTube video
+
+    /// The page a YouTube player loads from: an embed plays only for a page
+    /// with an origin of its own.
+    static let videoOrigin = URL(string: "https://app.kore.native")
+
+    /// YouTube's iframe API in a page of its own, playing `id` from `start`
+    /// in the player that keeps no cookies, as Tauri's.
+    static func video(id: String, start: Int) -> String {
+        """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
+        <body><div id="p"></div><script>
+        var player, ready = false, start = \(start);
+        function onYouTubeIframeAPIReady(){player=new YT.Player('p',{width:'100%',height:'100%',videoId:\(quoted(id)),host:'https://www.youtube-nocookie.com',
+          playerVars:{playsinline:1,autoplay:1,start:start,rel:0},events:{onReady:function(){ready=true;if(start!==\(start))player.seekTo(start,true);player.playVideo()}}})}
+        </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
+        """
+    }
+
+    /// The second the video is at; -1 until it has started.
+    static let videoClock = "(function(){if(!ready)return -1;var s=player.getPlayerState();return s<0||s===5?-1:Math.floor(player.getCurrentTime())})()"
+
+    /// Plays from `seconds`; before the player is ready, that is where it starts.
+    static func videoSeek(_ seconds: Int) -> String {
+        "start=\(seconds);if(ready){player.seekTo(start,true);player.playVideo()}"
+    }
+
+    /// The address of a link pressed in a card, to open in the browser; nil
+    /// for what the page loads itself, which stays in its frame.
+    @MainActor static func pressedLink(_ action: WKNavigationAction) -> URL? {
+        guard action.navigationType == .linkActivated, let url = action.request.url,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
+    }
+
+    /// The script that gives an HTML embed the theme's ink in place (light and dark).
+    static func ink(_ text: String) -> String {
+        "document.documentElement.style.setProperty(\(quoted(inkVariable)), \(quoted(text)));"
+    }
+    private static let inkVariable = "--kore-text"
+
     /// Posts `host`'s height now and on every change of it.
     private static let reportHeight = """
         function report() { webkit.messageHandlers.\(sizeHandler).postMessage(Math.ceil(host.getBoundingClientRect().height)); }

@@ -10,6 +10,7 @@ struct QuickOpen: View {
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var selected = 0
+    @State private var saved = SavedSearches.load()
     /// The search for the last query: cancelled by the next keystroke, so
     /// the semantic index skips queries nobody waits for any more.
     @State private var searching: Task<Void, Never>?
@@ -36,8 +37,8 @@ struct QuickOpen: View {
         }
         .onAppear {
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
-            focused = true; refresh(); withAnimation(MacTokens.smooth) { lifted = true } }
-        .onChange(of: query) { _, _ in selected = 0; refresh() }
+            focused = true; refresh(); selected = resting; withAnimation(MacTokens.smooth) { lifted = true } }
+        .onChange(of: query) { _, _ in refresh(); selected = resting }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
         .onKeyPress(.escape) { close(); return .handled }
@@ -69,16 +70,21 @@ struct QuickOpen: View {
         .shadow(color: .black.opacity(0.12), radius: 24, y: 8)
     }
 
+    private func heading(_ words: String) -> some View {
+        Text(words)
+            .font(MacTokens.secondary)
+            .foregroundStyle(MacTokens.textSecondary)
+            .padding(.horizontal, MacTokens.space3)
+            .padding(.top, MacTokens.space3)
+            .padding(.bottom, MacTokens.space1)
+    }
+
     private var list: some View {
-        ScrollViewReader { proxy in
+        let rows = self.rows
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    Text(commandMode ? "Commands" : query.isEmpty ? "Recent" : "Notes")
-                        .font(MacTokens.secondary)
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .padding(.horizontal, MacTokens.space3)
-                        .padding(.top, MacTokens.space3)
-                        .padding(.bottom, MacTokens.space1)
+                    heading(rows.first.map(section(of:)) ?? (commandMode ? "Commands" : notesHeading)).id("top")
                     if rows.isEmpty || store.firstReadShown != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         // While a first read runs a miss only means "not read yet".
                         let reading = store.firstReadShown
@@ -95,9 +101,10 @@ struct QuickOpen: View {
                         .padding(.vertical, MacTokens.space2)
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                        QuickRow(row: row, selected: i == selected, selection: selection, place: place(of: row))
+                        if i > 0, section(of: rows[i - 1]) != section(of: row) { heading(section(of: row)) }
+                        QuickRow(row: row, selected: i == selected, selection: selection, place: place(of: row), remove: remove)
                             .id(i)
-                            .onTapGesture { selected = i; open() }
+                            .onTapGesture { selected = i; open(row) }
                     }
                 }
                 .padding(.horizontal, MacTokens.space2)
@@ -105,7 +112,10 @@ struct QuickOpen: View {
                 .animation(MacTokens.snappy, value: selected)
             }
             .scrollIndicators(.never)
-            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+            // The first note rests under the saved searches: they stay in sight above it.
+            .onChange(of: selected) { _, i in
+                if i == resting, i < 6 { proxy.scrollTo("top", anchor: .top) } else { proxy.scrollTo(i) }
+            }
         }
     }
 
@@ -153,13 +163,31 @@ struct QuickOpen: View {
         case note(NoteSummary)
         case create(String)
         case command(PaletteCommand)
+        /// A saved search, on the empty palette: picking it types it.
+        case saved(SavedSearch)
+        /// Keeps the query typed.
+        case save(String)
     }
 
-    /// The commands that apply here: the note ones only on a note.
-    private var available: [PaletteCommand] {
-        let onNote: Bool = { if case .note = session.route { true } else { false } }()
-        return PaletteCommand.all.filter { onNote || !$0.needsNote }
+    private var notesHeading: String { query.isEmpty ? "Recent" : "Notes" }
+
+    /// The group a row is listed under.
+    private func section(of row: Row) -> String {
+        switch row {
+        case .note, .create: notesHeading
+        case .command: "Commands"
+        case .saved: "Saved searches"
+        case .save: "Search"
+        }
     }
+
+    /// The row Return opens before an arrow is pressed: the first note, with
+    /// the saved searches above it, so ⌘K and Return still go to the last one.
+    private var resting: Int {
+        rows.firstIndex { if case .note = $0 { true } else { false } } ?? 0
+    }
+
+    private var available: [PaletteCommand] { PaletteCommand.all.filter { $0.applies(in: session) } }
 
     /// `>` lists Kore's commands (Tauri's app-commands), filtered by the rest.
     private var commandMode: Bool { query.hasPrefix(">") }
@@ -170,11 +198,12 @@ struct QuickOpen: View {
             let rest = q.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
             return available.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
         }
-        var list = results.map(Row.note)
+        var list = (q.isEmpty ? saved.map(Row.saved) : []) + results.map(Row.note)
         if !q.isEmpty && !results.contains(where: { $0.title.caseInsensitiveCompare(q) == .orderedSame }) {
             list.append(.create(q))
         }
         if !q.isEmpty { list += available.filter { $0.matches(q.lowercased()) }.map(Row.command) }
+        if SavedSearches.offers(q, saved: saved) { list.append(.save(q)) }
         return list
     }
 
@@ -187,9 +216,11 @@ struct QuickOpen: View {
             return
         }
         searching = Task {
+            Perf.shared.begin("search_results")
             let found = await store.lookup(q)
             guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
             results = Array(found.prefix(50))
+            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             // Notes close in meaning join under the word matches, never repeating one.
             guard q.count >= 3, SemanticPrefs.enabled else { return }
             let paths = await SemanticIndex.shared.search(q, limit: 8)
@@ -201,13 +232,30 @@ struct QuickOpen: View {
 
     private func open() {
         guard rows.indices.contains(selected) else { return }
-        switch rows[selected] {
+        open(rows[selected])
+    }
+
+    private func open(_ row: Row) {
+        switch row {
         case .note(let note): session.go(.note(note.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         case .command(let command): command.run(session, store)
+        // These two stay in the palette: the search is what comes next.
+        case .saved(let search): query = search.query; return
+        case .save(let words):
+            keep(saved + [SavedSearch(id: UUID().uuidString.lowercased(), query: words)])
+            return
         }
         close()
+    }
+
+    private func remove(_ search: SavedSearch) { keep(saved.filter { $0.id != search.id }) }
+
+    private func keep(_ list: [SavedSearch]) {
+        saved = list
+        SavedSearches.store(list)
+        selected = resting
     }
 
     private func close() { session.showsQuickOpen = false }
@@ -220,6 +268,9 @@ private struct QuickRow: View {
     /// Where a note lives and what it is, under its title; nil for a root
     /// note with no type, and for commands.
     var place: String? = nil
+    /// Drops a saved search from its own row.
+    let remove: (SavedSearch) -> Void
+    @State private var hovering = false
 
     /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
     static func title(_ note: NoteSummary) -> String {
@@ -258,6 +309,25 @@ private struct QuickRow: View {
                 if let keys = command.shortcut {
                     Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
                 }
+            case .saved(let search):
+                KoreIcon(name: "Sym-bookmark", size: 16)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                Text(search.query).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
+                Button { remove(search) } label: {
+                    KoreIcon(name: "Close", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.korePlain)
+                .opacity(selected || hovering ? 1 : 0)
+                .onChange(of: hovering) { _, now in print("[kore-mac] pointer × \(now)") }
+                .iconHelp("Remove saved search “\(search.query)”")
+            case .save(let words):
+                KoreIcon(name: "Sym-bookmark", size: 16).foregroundStyle(MacTokens.accent)
+                Text("Save search “\(words)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, MacTokens.space3)
@@ -269,6 +339,8 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
+        // SwiftUI's own hover never fired on these rows on macOS 27.3, with the pointer resting on one.
+        .onPointer { print("[kore-mac] pointer palette row \($0)"); hovering = $0 }
     }
 }
 
@@ -278,7 +350,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
     case today, allNotes, tasks, graph, chat, canvases, bases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
-    case replaceInVault
+    case replaceInVault, audioMemo, summarizeNote, toggleTheme, showLogs
+    case focusPaneLeft, focusPaneRight, focusPaneAbove, focusPaneBelow
     case copyLink, copyDeepLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
@@ -318,12 +391,41 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .copyDeepLink: "Copy deep link to this note"
         case .copyPath: "Copy note path"
         case .replaceInVault: "Replace in vault…"
+        case .audioMemo: "Record audio memo"
+        case .summarizeNote: "Summarize note with AI"
+        case .toggleTheme: "Toggle theme"
+        case .showLogs: "Show logs"
+        case .focusPaneLeft: "Focus pane on the left"
+        case .focusPaneRight: "Focus pane on the right"
+        case .focusPaneAbove: "Focus pane above"
+        case .focusPaneBelow: "Focus pane below"
         case .makePrivate: "Make this note private or not"
         case .attachFile: "Attach a file to this note"
         case .exportHTML: "Export this note as HTML"
         case .renameNote: "Rename this note"
         case .pinNote: "Pin or unpin this note"
         }
+    }
+
+    /// The side a pane command goes to.
+    private var paneSide: PaneTree.Side? {
+        switch self {
+        case .focusPaneLeft: .left
+        case .focusPaneRight: .right
+        case .focusPaneAbove: .top
+        case .focusPaneBelow: .bottom
+        default: nil
+        }
+    }
+
+    /// Whether it does something on the page in front: a pane command needs a
+    /// pane over there, a note one a note (a day's counts for the summary).
+    @MainActor func applies(in session: MacSession) -> Bool {
+        if let paneSide { return session.hasPane(toward: paneSide) }
+        if self == .summarizeNote { return session.notePath(of: session.route) != nil }
+        guard needsNote else { return true }
+        if case .note = session.route { return true }
+        return false
     }
 
     /// Commands about the note in front: only offered on a note.
@@ -349,6 +451,11 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .toggleSidebar: "⌘\\"
         case .versionHistory: "⌥⌘H"
         case .focusMode: "⌃⇧⌘F"
+        case .audioMemo: "⇧⌘R"
+        case .focusPaneLeft: "⌥⌘←"
+        case .focusPaneRight: "⌥⌘→"
+        case .focusPaneAbove: "⌥⌘↑"
+        case .focusPaneBelow: "⌥⌘↓"
         default: nil
         }
     }
@@ -384,6 +491,12 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .copyLink, .copyDeepLink: ["link", "copy", "share"]
         case .copyPath: ["path", "file", "copy", "folder"]
         case .replaceInVault: ["find", "replace", "rename", "substitute", "all notes", "everywhere", "bulk"]
+        case .audioMemo: ["voice", "mic", "dictate", "transcribe", "speech", "capture"]
+        case .summarizeNote: ["ai", "assistant", "summary", "tldr", "recap"]
+        case .toggleTheme: ["dark", "light", "appearance"]
+        case .showLogs: ["logs", "log file", "diagnostics", "bug report", "troubleshoot"]
+        case .focusPaneLeft, .focusPaneRight: ["split", "pane", "column", "focus"]
+        case .focusPaneAbove, .focusPaneBelow: ["split", "pane", "row", "focus"]
         case .makePrivate: ["private", "lock", "local"]
         case .attachFile: ["attach", "file", "image", "upload"]
         case .exportHTML: ["export", "html", "share"]
@@ -424,6 +537,12 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .copyLink, .copyDeepLink: "Link"
         case .copyPath: "Copy"
         case .replaceInVault: "Search"
+        case .audioMemo: "Microphone"
+        case .summarizeNote: "Sparkles"
+        case .toggleTheme: "SunDim"
+        case .showLogs: "Sym-document-text"
+        case .focusPaneLeft, .focusPaneRight: "SplitRight"
+        case .focusPaneAbove, .focusPaneBelow: "SplitDown"
         case .makePrivate: "Lock"
         case .attachFile: "Paperclip"
         case .exportHTML: "Share"
@@ -470,6 +589,12 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true
         case .replaceInVault: session.replacing = VaultReplaceRequest(seed: "")
+        case .audioMemo: MacMemoRecorder.shared.toggle(vault: store.vault)
+        case .summarizeNote: session.summarizeNote()
+        case .toggleTheme: MacAppearance.toggleTheme()
+        case .showLogs: session.showLogs()
+        case .focusPaneLeft, .focusPaneRight, .focusPaneAbove, .focusPaneBelow:
+            if let paneSide { session.focusPane(toward: paneSide) }
         case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
@@ -554,7 +679,7 @@ struct NotePreview: View {
         }
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
         if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
-        return lines.joined(separator: "\n")
+        return NoteMarks.reading(lines.joined(separator: "\n"))
     }
 
     /// A line without its comments, and the closing mark still owed when
@@ -562,8 +687,14 @@ struct NotePreview: View {
     nonisolated private static func uncommented(_ line: String) -> (String, String?) {
         var out = "", rest = Substring(line)
         while true {
-            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%")
-            guard let open = [html, obsidian].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
+            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%"), code = rest.range(of: "`[^`]+`", options: .regularExpression)
+            guard let open = [html, obsidian, code].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
+            // A comment's marks inside code are code.
+            if open == code {
+                out += rest[..<open.upperBound]
+                rest = rest[open.upperBound...]
+                continue
+            }
             let close = open == html ? "-->" : "%%"
             out += rest[..<open.lowerBound]
             guard let end = rest[open.upperBound...].range(of: close) else { return (out, close) }
@@ -592,7 +723,7 @@ struct NotePreview: View {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
         var out: [String] = []
-        for raw in body.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
+        for raw in NoteMarks.reading(String(body)).split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
             var line = raw.trimmingCharacters(in: .whitespaces)
             if line == "# " + title { continue }
             while line.hasPrefix("#") { line.removeFirst() }

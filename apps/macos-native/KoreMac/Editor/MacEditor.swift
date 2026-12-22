@@ -28,8 +28,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var handle: EditorHandle? = nil
     /// The vault's types, for the slash menu's collection views.
     var types: [NoteType] = []
-    /// A note the slash menu's `/page` made.
+    /// A note the `[[` menu made.
     var onCreated: (String) -> Void = { _ in }
+    /// The text took the keys.
+    var onFocus: () -> Void = {}
     /// One row of a longer page (the continuous daily stream): the editor is
     /// as tall as its text and the page around it scrolls.
     var embedded = false
@@ -102,30 +104,44 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
-                if case .note(let embed) = block.kind {
+                // The line grows to the room its card asks for.
+                let grow: (CGFloat) -> Void = { [weak session, weak text, weak block] height in
+                    guard let block, let session, let text, let storage = text.textStorage else { return }
+                    session.styler.embedMeasured(block, height: height, in: storage)
+                    text.placeEmbedsSoon(updateTitle: false)
+                }
+                // The same, and the next card of its kind opens at that room.
+                let key = block.key
+                let keep: (CGFloat) -> Void = { height in
+                    guard height > 0 else { return }
+                    MacEmbedBlock.measured[key] = height
+                    grow(height)
+                }
+                switch block.kind {
+                case .collection(let fence):
+                    guard let current = MacSession.current, let store = current.store else { return NSView() }
+                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
+                case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
-                    let key = block.key
-                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { [weak session, weak text] height in
-                        guard let session, let text, let storage = text.textStorage, height > 0 else { return }
-                        MacEmbedBlock.measured[key] = height
-                        session.styler.embedMeasured(key, height: height, in: storage)
-                        text.placeEmbedsSoon(updateTitle: false)
-                    }
+                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions, onHeight: keep)
                     return NSHostingView(rootView: card.environment(store).environment(current))
-                }
-                guard case .collection(let fence) = block.kind else {
-                    // A diagram or formula: the fence's line grows to what it drew.
-                    return MacWebCard(block: block, edit: actions.edit) { key, height in
-                        guard let session, let text, let storage = text.textStorage else { return }
-                        session.styler.embedMeasured(key, height: height, in: storage)
-                        text.placeEmbedsSoon(updateTitle: false)
+                case .diagram, .math:
+                    return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
+                case .html:
+                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
+                case .locked:
+                    return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
+                case .media(let file, let kind, let name):
+                    return MacMediaCard(file: file, kind: kind, name: name, onHeight: keep)
+                case .video(let preview):
+                    return MacVideoCard(preview: preview, onHeight: keep) { [weak text, weak block] seconds in
+                        if let block { text?.saveMoment(seconds, of: block) }
                     }
                 }
-                guard let current = MacSession.current, let store = current.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
             }
         }
+        text.onPlaced = { [weak session] in session?.agentMarks.place() }
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
@@ -156,9 +172,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }
-        text.onHoverLink = { [weak text] target, rect in
+        text.onHover = { [weak text] hover, rect in
             guard let text else { return }
-            LinkPeek.shared.show(target, at: rect, in: text)
+            switch hover {
+            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
+            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
+            }
         }
         text.onForceLink = { [weak text] target, rect in
             guard let text else { return }
@@ -214,6 +233,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         if embedded {
             text.minSize = .zero
             text.embedded = true
+            text.onFocus = onFocus
             session.embedded = true
         }
         scroll.documentView = text
@@ -227,7 +247,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onSaved = onSaved
         session.onText = onText
         session.slash.types = types.map { .collection($0.tag, $0.name) }
-        session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
         session.slash.title = { [weak text] in
             let first = (text?.string ?? "").split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
@@ -247,11 +266,13 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         EditorUpdates.count += 1
         let session = context.coordinator
+        let page = context.environment.pageVisibility
+        (scroll as? PageScrollView)?.onFindBar = { page.finding = $0 }
+        (scroll as? PageScrollView)?.onFindNext = { [weak session] in session?.openNextMatch($0) ?? false }
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
         session.slash.types = types.map { .collection($0.tag, $0.name) }
-        session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
         session.onLink = onLink
         session.onSaved = onSaved
@@ -293,9 +314,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     let links: MacLinkCompleter
     /// The pill under a selection: marks, Link, Ask AI.
     lazy var selectionBar = SelectionBar(vault: vault)
+    /// What agents wrote or show in this note, drawn over its text.
+    private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
+    /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
+    var blockAnchor: NSRange?
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the header, the title's properties and
@@ -327,8 +352,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
     var zoomScroll: CGFloat?
-    /// The caret is put after a hidden `^id` on purpose (Return at its line's end).
-    var idStepOff = false
+    /// The caret goes where it is put, into text the page hides too: after a
+    /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
+    private(set) var caretRulesOff = false
+    func withoutCaretRules(_ place: () -> Void) {
+        let before = caretRulesOff
+        caretRulesOff = true
+        defer { caretRulesOff = before }
+        place()
+    }
+    /// An edit made while zoomed into a page is not checked yet (`keepInPage`).
+    var mayStray = false
     /// Where the block a grip drags lands, while it drags.
     var dropTarget: Int?
 
@@ -447,6 +481,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func reveal(_ offset: Int) {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
+        // Inside a closed page: that page opens, so the line is there to see.
+        let text = view.string as NSString
+        if let page = PageBlocks.hiding(offset, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) {
+            zoom(into: page)
+        }
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
         // Let TextKit lay out the destination before aligning it. A distant
@@ -454,22 +493,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.scrollRangeToVisible(line)
         view.textLayoutManager?.textViewportLayoutController.layoutViewport()
         view.layoutSubtreeIfNeeded()
-        if let scroll = view.enclosingScrollView, let rect = view.firstRectForLine(line) {
-            let clip = scroll.contentView
-            var target = clip.bounds
-            target.origin.y = rect.minY - MacTokens.space8
-            let origin = clip.constrainBoundsRect(target).origin
-            if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
-                clip.setBoundsOrigin(origin)
-            } else {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.3
-                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-                    clip.animator().setBoundsOrigin(origin)
-                }
-            }
-            scroll.reflectScrolledClipView(clip)
-        }
+        if let rect = view.firstRectForLine(line) { view.enclosingScrollView?.glide(to: rect.minY - MacTokens.space8) }
         view.window?.makeFirstResponder(view)
     }
 
@@ -480,13 +504,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func load() {
         Perf.shared.begin("note_open")
         let text = (try? vault.read(path)) ?? ""
+        MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
-        // A private note's links never ask the web for their site icons.
-        styler.previewsAllowed = !NoteText.isPrivate(text)
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.
@@ -517,6 +540,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
         view.placeEmbedsSoon()
+        MainActor.assumeIsolated { agentMarks.textReplaced() }
         onText(text)
     }
 
@@ -524,6 +548,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        agentMarks.typed()
+        if let storage = textView?.textStorage { styler.settlePages(in: storage) }
+        checkForStrays()
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -539,8 +566,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private func scheduleText() {
         textUpdate?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let text = self.textView?.string else { return }
-            self.onText(text)
+            guard let self, let view = self.textView else { return }
+            if let storage = view.textStorage { self.styler.refreshMoments(in: storage) }
+            self.onText(view.string)
+            MainActor.assumeIsolated { self.agentMarks.update() }
         }
         textUpdate = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
@@ -573,14 +602,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)), agentMarks.dismissShown() { return true }
         if handleBlockCommand(commandSelector) { return true }
         // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
            let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
            tail.location == textView.selectedRange().location {
-            idStepOff = true
-            textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0))
-            idStepOff = false
+            withoutCaretRules { textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0)) }
         }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
@@ -591,7 +619,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        snappedToBlocks(stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new))))
+        // An id's step may land where a page hides something, and a page's step on a hidden id.
+        let stepped = stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
+        return snappedToBlocks(stepAroundId(from: old, to: aroundPages(from: old, to: stepped)))
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the
@@ -612,7 +642,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-        editStaysInZoom(range)
+        guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
+        agentMarks.edited(range, replacementString)
+        return true
     }
 
     /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the
@@ -856,16 +888,21 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let all = NSRange(location: 0, length: (old as NSString).length)
         // Replacing everything drops the caret at the start, inside the
         // frontmatter, which then unfolds as raw `---` text. Keep it where it
-        // was: the rewrite (icon, cover, a property) changes the top only.
+        // was: before the first change it stays (a contact's details land at
+        // the end); after it, it moves with the text (icon, cover, property).
         let was = view.selectedRange()
         keepingZoom {
             guard view.shouldChangeText(in: all, replacementString: new) else { return }
-            let delta = (new as NSString).length - (old as NSString).length
             storage.replaceCharacters(in: all, with: new)
             view.didChangeText()
-            let at = min((new as NSString).length, max(0, was.location + delta))
-            view.setSelectedRange(NSRange(location: at, length: 0))
         }
+        // Once zoomed again: the whole note shows the caret's page as a card.
+        guard storage.string == new else { return }
+        // Text before the first change keeps the caret where it was.
+        let length = (new as NSString).length
+        let same = ((old as NSString).commonPrefix(with: new, options: .literal) as NSString).length
+        let at = was.location <= same ? was.location : min(length, max(0, was.location + length - all.length))
+        view.setSelectedRange(NSRange(location: at, length: 0))
         flush()
     }
 
@@ -970,6 +1007,28 @@ final class EditorHandle {
 /// or down while the note fits (a short daily note stays put under the wheel).
 class PageScrollView: NSScrollView {
     private var watch: NSObjectProtocol?
+    /// The find bar runs along the card's top, where a lone pane's split and
+    /// ••• stand: they step aside while it is open.
+    var onFindBar: ((Bool) -> Void)?
+    /// Return in the find bar's field, asked first: true when the next match
+    /// was in a closed page, which this opened.
+    var onFindNext: ((String) -> Bool)?
+    private var findKeys: Any?
+
+    override var isFindBarVisible: Bool {
+        didSet {
+            guard isFindBarVisible != oldValue else { return }
+            onFindBar?(isFindBarVisible)
+            if let findKeys { NSEvent.removeMonitor(findKeys) }
+            findKeys = !isFindBarVisible ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.charactersIgnoringModifiers == "\r", event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control]),
+                      let self, event.window === self.window, let keys = self.window?.firstResponder as? NSTextView,
+                      let field = keys.delegate as? NSSearchField, let bar = self.findBarView, field.isDescendant(of: bar),
+                      self.onFindNext?(keys.string) == true else { return event }
+                return nil
+            }
+        }
+    }
 
     override var documentView: NSView? {
         didSet {
@@ -983,7 +1042,10 @@ class PageScrollView: NSScrollView {
         }
     }
 
-    deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+    deinit {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        if let findKeys { NSEvent.removeMonitor(findKeys) }
+    }
 
     override func tile() {
         super.tile()

@@ -15,6 +15,8 @@ final class AgentInkMarks {
     private let path: String
     private let vault: Vault
     private let styler: MarkdownStyler
+    /// Saves what is typed and not on disk yet.
+    private let flush: () -> Void
     private var marks: [Mark] = []
     private var hosts: [UIHostingController<AnyView>] = []
     private var pending: DispatchWorkItem?
@@ -22,11 +24,12 @@ final class AgentInkMarks {
     /// Room under a marked line: the mark and a little air.
     private static let room: CGFloat = 48
 
-    init(view: NoteTextView, path: String, vault: Vault, styler: MarkdownStyler) {
+    init(view: NoteTextView, path: String, vault: Vault, styler: MarkdownStyler, flush: @escaping () -> Void) {
         self.view = view
         self.path = path
         self.vault = vault
         self.styler = styler
+        self.flush = flush
         observer = NotificationCenter.default.addObserver(forName: .koreAgentInkChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -94,8 +97,13 @@ final class AgentInkMarks {
                 self?.refresh()
             }, onUndo: { [weak self] in
                 guard let self else { return }
-                Haptics.notify(.success)
-                AgentInk.shared.undo(run, in: self.vault)
+                // The undo works on the file: what was just typed lands first.
+                self.flush()
+                let vault = self.vault, path = self.path
+                Task {
+                    _ = await NoteWrites.shared.settled(vault.url(for: path))
+                    AgentInk.shared.undo([run], in: vault).announce()
+                }
             }).repaintsWithAppearance())
             let host: UIHostingController<AnyView>
             if index < hosts.count {

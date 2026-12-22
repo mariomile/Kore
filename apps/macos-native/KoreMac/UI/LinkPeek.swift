@@ -14,12 +14,7 @@ final class LinkPeek {
     /// CI screenshots keep the card up with no pointer on it.
     var holdOpen = false
 
-    func show(_ target: String?, at rect: NSRect, in view: NSView) {
-        // Leaving the link doesn't close the card at once: the pointer may be
-        // on its way to it. The watch below closes it once it is on neither.
-        guard let target else { return }
-        // Another popover over the page would take the open peek down with it.
-        guard !NotePeek.shared.isOpen else { return }
+    func show(_ target: String, at rect: NSRect, in view: NSView) {
         guard let session = MacSession.current, let store = session.store,
               let note = session.linkedNote(target) else { return }
         let body = (try? store.vault.read(note.path)).map(Self.opening) ?? note.preview
@@ -27,6 +22,18 @@ final class LinkPeek {
             self?.close()
             session.go(.note(note.path))
         }
+        present(card, at: rect, in: view)
+    }
+
+    /// A footnote's words beside its number, read from the note as it is now.
+    func show(footnote id: String, at rect: NSRect, in view: NSTextView) {
+        guard let words = NoteMarks.definitions(in: view.string)[id], !words.isEmpty else { return }
+        present(FootnotePeekCard(words: Self.plain(NoteMarks.reading(words))), at: rect, in: view)
+    }
+
+    private func present(_ card: some View, at rect: NSRect, in view: NSView) {
+        // Another popover over the page would take the open peek down with it.
+        guard !NotePeek.shared.isOpen else { return }
         // A fresh card each time: a shown popover asked to show again stays put.
         self.popover?.close()
         let popover = NSPopover()
@@ -45,6 +52,8 @@ final class LinkPeek {
         self.anchor = anchor
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         linkOnScreen = window.convertToScreen(inWindow)
+        // Leaving the link doesn't close the card at once: the pointer may be
+        // on its way to it. The watch closes it once it is on neither.
         watch?.invalidate()
         watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.closeIfAway() }
@@ -67,7 +76,7 @@ final class LinkPeek {
 
     /// The note's first lines, frontmatter and title heading left out.
     static func opening(_ source: String) -> String {
-        let body = NoteText.splitFrontmatter(source).1
+        let body = NoteMarks.reading(String(NoteText.splitFrontmatter(source).1))
         let lines = body.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -87,6 +96,21 @@ final class LinkPeek {
         s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         for mark in ["**", "__", "`", "=="] { s = s.replacingOccurrences(of: mark, with: "") }
         return s
+    }
+}
+
+private struct FootnotePeekCard: View {
+    let words: String
+
+    var body: some View {
+        Text(words)
+            .font(MacTokens.font(MacTokens.textXs))
+            .foregroundStyle(MacTokens.text)
+            .lineSpacing(3)
+            .lineLimit(7)
+            // Short words keep their own width; longer ones wrap at the link card's.
+            .frame(width: words.count > 44 ? 320 - 2 * MacTokens.space3 : nil, alignment: .leading)
+            .padding(MacTokens.space3)
     }
 }
 

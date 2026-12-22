@@ -102,7 +102,7 @@ private struct WeekEyebrow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help("Open week \(week.week)")
     }
 }
@@ -133,6 +133,6 @@ struct DatePill: View {
 
     private func step(_ days: Int) {
         let next = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
-        session.go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+        session.go(.on(next))
     }
 }

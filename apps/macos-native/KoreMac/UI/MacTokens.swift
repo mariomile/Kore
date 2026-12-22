@@ -49,6 +49,8 @@ enum MacTokens {
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
+    /// Words and icons over a scrim or a picture.
+    static let onScrim = Color.white
     static var surface: Color { MacInks.shared.tone(.surface) }
     static var surfaceApp: Color { MacInks.shared.tone(.surfaceApp) }
     static var surfaceHover: Color { MacInks.shared.tone(.surfaceHover) }
@@ -276,6 +278,9 @@ extension MacTokens.Weight {
 struct KoreIcon: View {
     let name: String
     var size: CGFloat = MacTokens.sidebarIcon
+    /// Its name for VoiceOver, for an icon that is a menu's whole label: a
+    /// menu whose label says nothing is left out of what VoiceOver reads.
+    var spoken: String?
     /// The scale of the screen this icon is on, which follows its window:
     /// NSScreen.main is the key window's, so icons went soft on a Retina
     /// screen beside an external one.
@@ -286,7 +291,8 @@ struct KoreIcon: View {
             .renderingMode(.template)
             .resizable()
             .frame(width: size, height: size)
-            .accessibilityHidden(true)
+            .accessibilityHidden(spoken == nil)
+            .accessibilityLabel(spoken ?? "")
     }
 
     /// A bitmap made once per name, size and scale: a vector asset is drawn again

@@ -69,9 +69,12 @@ final class VaultWatcher {
 
     private func handle(_ events: [(String, FSEventStreamEventFlags)]) {
         var changed: Set<String> = [], removed: Set<String> = [], files: Set<String> = []
-        var rescan = false
+        var rescan = false, spooled = false
+        let inbox = root + "/" + CaptureInbox.folder + "/"
         for (absolute, flag) in events {
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagOwnEvent) != 0 { continue }
+            // The capture host spools into `.kore/inbox`, hidden from the rest.
+            if absolute.hasPrefix(inbox), absolute.hasSuffix(".json") { spooled = true; continue }
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged) != 0 { rescan = true; continue }
             guard let path = relative(absolute) else { continue }
             let isDirectory = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
@@ -88,6 +91,7 @@ final class VaultWatcher {
                 files.insert(path)
             }
         }
+        if spooled { NotificationCenter.default.post(name: .koreCaptureSpooled, object: nil) }
         apply(changed: changed, removed: removed, files: files, rescan: rescan)
     }
 
@@ -100,7 +104,11 @@ final class VaultWatcher {
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
-            Task { await store.load(); await reconcile(force: true) }
+            Task {
+                await store.load()
+                await reconcile(force: true)
+                Routines.shared.events.localChange()
+            }
             return
         }
         Task { await announce(changed: changed, removed: removed) }
@@ -112,7 +120,8 @@ final class VaultWatcher {
     private func announce(changed: Set<String>, removed: Set<String>) async {
         for path in removed { store.noteRemovedOnDisk(path) }
         for (i, path) in changed.sorted().enumerated() {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            // Another app wrote it: automations watching its type may run.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: [RoutineEvents.arrivedKey: true])
             if i % 8 == 7 { await Task.yield() }
         }
     }

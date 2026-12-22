@@ -21,7 +21,6 @@ struct DailyStream: View {
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
     @Environment(VaultStore.self) private var store
-    @State private var focused: Date?
     @State private var days: [Date] = []
 
     /// Days back and ahead of today in the window.
@@ -35,7 +34,6 @@ struct DailyStream: View {
                     ForEach(days, id: \.self) { date in
                         DayRow(day: date)
                             .id(date)
-                            .onAppear { if Calendar.current.isDate(date, inSameDayAs: day) { focused = date } }
                     }
                 }
                 .padding(.top, MacTokens.space8)
@@ -49,6 +47,7 @@ struct DailyStream: View {
                 DispatchQueue.main.async { reader.scrollTo(target, anchor: .top) }
             }
             .onChange(of: day) { _, next in
+                session.streamPath = nil
                 withAnimation(MacTokens.smooth) { reader.scrollTo(Calendar.current.startOfDay(for: next), anchor: .top) }
             }
         }
@@ -80,6 +79,7 @@ struct DailyStream: View {
                       onText: { text in session.setLive(path, text) },
                       types: store.types,
                       onCreated: { store.noteChangedOnDisk($0) },
+                      onFocus: { session.streamPath = path },
                       embedded: true)
                 .id(path)
                 .frame(maxWidth: .infinity)

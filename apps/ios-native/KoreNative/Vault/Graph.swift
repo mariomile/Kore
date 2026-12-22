@@ -71,11 +71,22 @@ struct TagCount: Identifiable, Hashable, Sendable {
 
 extension NoteSummary {
     /// What a row of `notes n` must select, first, to be read as a summary.
-    static let columns = "n.path, n.title, n.preview, n.mtime, n.is_pinned"
+    static let columns = "n.path, n.title, n.preview, n.mtime, n.is_pinned, n.pinned_order"
 
     init(_ row: SQLite.Row) {
         let path = row.text(0)
-        self.init(path: path, title: row.text(1), preview: row.text(2), modified: Date(milliseconds: row.int(3)), folder: Vault.folder(of: path), pinned: row.bool(4))
+        self.init(path: path, title: row.text(1), preview: row.text(2), modified: Date(milliseconds: row.int(3)), folder: Vault.folder(of: path), pinned: row.bool(4), pinOrder: row.real(5))
+    }
+}
+
+extension [NoteSummary] {
+    /// The pinned notes as every shelf lists them (getPinnedNotes): the ones
+    /// put in order first, then the rest by title, so an edit moves none.
+    var pinnedInOrder: [NoteSummary] {
+        filter(\.pinned)
+            .map { (note: $0, order: $0.pinOrder ?? .infinity, title: TextRules.fold($0.title)) }
+            .sorted { ($0.order, $0.title, $0.note.path) < ($1.order, $1.title, $1.note.path) }
+            .map(\.note)
     }
 }
 
@@ -91,6 +102,24 @@ extension Vault {
     func conflictedNotes() -> [ConflictedNote] {
         index?.rows("SELECT path, title FROM notes WHERE has_conflict = 1 ORDER BY path") { ConflictedNote(path: $0.text(0), title: $0.text(1)) } ?? []
     }
+
+    /// Files that claim one frontmatter `id`: one note renamed differently on
+    /// two devices, now two files (Tauri's getDuplicateNoteIds, a sync fork).
+    /// Merging them is the user's call, never automatic.
+    func duplicateNoteIds() -> [DuplicateNoteID] {
+        let rows = index?.rows("""
+            SELECT note_id, path FROM notes
+            WHERE note_id IN (SELECT note_id FROM notes WHERE note_id IS NOT NULL GROUP BY note_id HAVING count(*) > 1)
+            ORDER BY note_id, path
+            """) { (id: $0.text(0), path: $0.text(1)) } ?? []
+        return Dictionary(grouping: rows, by: \.id).map { DuplicateNoteID(id: $0.key, paths: $0.value.map(\.path)) }.sorted { $0.id < $1.id }
+    }
+}
+
+/// One frontmatter `id` that more than one file claims.
+struct DuplicateNoteID: Identifiable, Equatable, Sendable {
+    let id: String
+    let paths: [String]
 }
 
 extension Date {
@@ -114,7 +143,7 @@ extension Vault {
             FROM backlinks b JOIN notes n ON n.path = b.source_path
             WHERE b.target_path = ? GROUP BY n.path ORDER BY recency DESC, n.path
             """, [.path(path)]) { row in
-            (note: NoteSummary(row), offset: Int(row.int(5)), mentions: Int(row.int(6)), date: Date(milliseconds: row.int(7)))
+            (note: NoteSummary(row), offset: Int(row.int(6)), mentions: Int(row.int(7)), date: Date(milliseconds: row.int(8)))
         }
         return (found ?? []).map { Backlink(note: $0.note, context: line(at: $0.offset, in: $0.note.path), mentions: $0.mentions, date: $0.date) }
     }
@@ -146,6 +175,16 @@ extension Vault {
             links[source, default: []].append(target)
         }
         return links
+    }
+
+    // MARK: Private notes
+
+    /// The notes no other note's page may name: private ones, and those not
+    /// read yet, which may be. Nil when the index cannot say, so a caller
+    /// shows nothing rather than one of them. Off the main thread.
+    func privatePaths() -> Set<String>? {
+        guard let index else { return nil }
+        return (try? index.current("SELECT path FROM notes WHERE is_private = 1 OR size < 0") { $0.text(0) }).map(Set.init)
     }
 
     // MARK: Tags

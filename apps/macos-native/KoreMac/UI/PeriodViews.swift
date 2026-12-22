@@ -282,7 +282,7 @@ struct MonthZoom: View {
         DayTile(day: day, digest: digests[day], roomy: roomy,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
                 isOrigin: Calendar.current.isDate(day, inSameDayAs: origin)) {
-            session.go(Calendar.current.isDateInToday(day) ? .today : .day(day))
+            session.go(.on(day))
             close()
         }
     }
@@ -395,7 +395,7 @@ private struct DayTile: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help(Self.longDay.string(from: day))
     }
 

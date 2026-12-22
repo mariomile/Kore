@@ -31,7 +31,7 @@ extension MacNoteTextView {
     func picture(at point: NSPoint) -> (range: NSRange, source: String)? {
         guard picturesAreBlocks, let manager = textLayoutManager else { return nil }
         let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let under = manager.textLayoutFragment(for: local) else { return nil }
+        guard let under = self.fragment(at: local) else { return nil }
         var hit: (range: NSRange, source: String)?
         // The stack sits in its line's room above the text; a picture taller
         // than its spacing could reach the line before: look at the next too.

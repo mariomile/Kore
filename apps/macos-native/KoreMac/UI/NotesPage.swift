@@ -144,7 +144,7 @@ struct NotesPage: View {
                         Text("Also list the notes inside them")
                     }
                 } label: {
-                    KoreIcon(name: "Settings", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
+                    KoreIcon(name: "Settings", size: 16, spoken: "Folder settings").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .iconHelp("Folder settings")
@@ -516,7 +516,7 @@ struct NoteCard<Chips: View>: View {
             .modifier(GridCardSurface(hovering: hovering))
         }
         .buttonStyle(KorePress(scale: 0.99))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
         // Onto a folder card, a folder tile or a sidebar folder: moves it there.
         .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
@@ -609,7 +609,7 @@ struct FileCard: View {
             .modifier(GridCardSurface(hovering: hovering))
         }
         .buttonStyle(KorePress(scale: 0.99))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .task(id: file) {
             picture = nil
             guard file.kind == .image else { return }
@@ -708,7 +708,7 @@ struct FolderTile: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

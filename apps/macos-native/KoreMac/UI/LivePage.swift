@@ -75,15 +75,27 @@ private struct LivePage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // A lone pane's buttons sit in the card's top right corner.
         .padding(.top, visibility.split ? 0 : MacTokens.titleBar)
+        .overlay {
+            if let seat, let question = seat.question {
+                LivePageQuestionCard(question: question) { isAllowed in
+                    store.letLivePage(file.path, manifest, act: isAllowed)
+                    if !isAllowed { session.notify("It still only reads") }
+                }
+            }
+        }
         .overlay(alignment: .bottom) {
             if let seat, let failure = seat.failure { LivePageNotice(file: file, problem: failure.message, line: failure.line) }
         }
         .animation(MacTokens.snappy, value: seat?.failure)
+        .animation(MacTokens.smooth, value: seat?.question)
         .navigationTitle(manifest.name)
         .onGeometryChange(for: Int.self) { Int($0.size.width) } action: { width = $0; seat?.seen(visibility.front, width: $0) }
         .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
         .onChange(of: theme) { seat?.follow(theme) }
         .onChange(of: store.revision) { seat?.notesChanged() }
+        .onReceive(NotificationCenter.default.publisher(for: .koreLivePageAnswered)) { note in
+            if note.object as? String == file.path { seat?.answered() }
+        }
         .onChange(of: session.tabs) {
             // The note it opened gave way to something else, or its pane closed.
             guard let beside, let tab = session.tabs.first(where: { $0.pane(pane ?? beside) != nil }) else { return }
@@ -98,6 +110,15 @@ private struct LivePage: View {
                 let shown = session.showNote(path, at: offset, beside: pane, in: beside.wrappedValue, follow: follow)
                 if !follow || shown != nil { beside.wrappedValue = shown }
                 return shown != nil
+            }
+            made.acts.tell = { [session] words, undo in
+                if undo != nil { MacAppearance.knock() }
+                session.notify(words, failed: undo == nil, undo: undo)
+            }
+            made.acts.remember = { undo in NSApp.mainWindow?.undoManager?.remember("Change from \(manifest.name)", undo) ?? {} }
+            made.acts.pick = { [weak made] choice in
+                guard let host = made?.host else { return nil }
+                return await LivePageActions.pick(choice, on: host.view, at: host.touchedBox)
             }
             seat = made
             // Not from the view's own updates: out of the window it has none.
@@ -147,6 +168,37 @@ private struct LivePagePauseCard: View {
     }
 }
 
+/// Kore's question over a page that wants to change notes: the page stands
+/// behind it, still, until it is answered.
+private struct LivePageQuestionCard: View {
+    let question: LivePageQuestion
+    let answer: (_ isAllowed: Bool) -> Void
+
+    var body: some View {
+        ZStack {
+            KoreBackdrop().contentShape(Rectangle()).onTapGesture {}
+            VStack(spacing: MacTokens.space2) {
+                Text(question.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text(question.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+                HStack(spacing: MacTokens.space2) {
+                    SettingsButton(title: question.no) { answer(false) }
+                    SettingsButton(title: question.yes, kind: .primary) { answer(true) }
+                }
+                .padding(.top, MacTokens.space2)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(MacTokens.space5)
+            .frame(maxWidth: 340)
+            .modifier(KoreDialogSurface())
+            .padding(MacTokens.space4)
+        }
+        .transition(.opacity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("live-page.question")
+    }
+}
+
 /// A page's error in one line, with the two ways out of it.
 private struct LivePageNotice: View {
     let file: LivePageDocument
@@ -173,6 +225,24 @@ private struct LivePageNotice: View {
 @MainActor enum LivePageActions {
     static func write(_ html: String, to path: String, store: VaultStore) {
         do { try store.writeLivePage(html, to: path) } catch { FileActions.fail(error, doing: "bring back the previous version") }
+    }
+
+    /// The values as a menu under what was clicked, `box` in the page's view;
+    /// nil when it is put away.
+    static func pick(_ choice: LivePageChoice, on view: NSView, at box: CGRect) async -> String? {
+        await withCheckedContinuation { done in
+            // Not in a task of the main thread's own: those wait for one
+            // another, and the menu holds this one for as long as it is open.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    let menu = NSMenu(choice.options.map { option in
+                        .button(option, isOn: option == choice.current) { done.resume(returning: option) }
+                    })
+                    let isPicked = menu.popUp(positioning: nil, at: NSPoint(x: box.minX, y: box.maxY + MacTokens.space1), in: view)
+                    if !isPicked { done.resume(returning: nil) }
+                }
+            }
+        }
     }
 
     static func trash(_ path: String, store: VaultStore, session: MacSession) {

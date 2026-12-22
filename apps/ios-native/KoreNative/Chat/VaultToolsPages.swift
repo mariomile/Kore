@@ -129,7 +129,9 @@ struct PageTools: Sendable {
         let problems = try LivePageCheck.problems(in: html, manifest, index: index)
         guard problems.isEmpty else { throw Unfit(problems: problems) }
         // Before it runs: what changes meanwhile makes its summary old, never new.
-        let look = try LivePageDoor(root: vault.root, index: index, reads: manifest.reads).look(day: NoteTemplates.isoDay(Date()))
+        let door = LivePageDoor(root: vault.root, index: index, reads: manifest.reads, changes: manifest.changes)
+        let look = try door.look(day: NoteTemplates.isoDay(Date())), without = try door.withoutChoice()
+        guard without.isEmpty else { throw Unfit(problems: without.map { "“\($0)” has no list of values to choose from in the notes the page reads: leave it out of “changes”." }) }
         let findings = await trial(html, manifest, index)
         try Task.checkCancellation()
         guard findings.problems.isEmpty else { throw Unfit(problems: findings.problems) }

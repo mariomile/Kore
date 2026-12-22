@@ -12,9 +12,18 @@ extension VaultStore {
 
     /// The place in the app of the page read as `document`.
     func livePageSeat(for document: LivePageDocument, _ manifest: LivePageManifest, theme: LivePageFrame.Theme) -> LivePageSeat {
-        let vault = vault
+        let vault = vault, acts = LivePageActs(vault: vault) { [weak self] in self?.wrote($0) }
         return LivePageSeat(path: document.path, html: document.html, manifest: manifest, root: vault.root, index: vault.index,
-                            memory: LivePageMemory(page: document.path, vault: vaultID), theme: theme)
+                            memory: LivePageMemory(page: document.path, vault: vaultID), acts: acts, theme: theme)
+    }
+
+    /// Does the person let the page at `path` change notes? Nil when they
+    /// have not said; false when it does not want to.
+    func letsLivePage(_ path: String, _ manifest: LivePageManifest) -> Bool? { LivePageMemory(page: path, vault: vaultID).lets(manifest.changes) }
+
+    func letLivePage(_ path: String, _ manifest: LivePageManifest, act isAllowed: Bool) {
+        LivePageMemory(page: path, vault: vaultID).answer(manifest.changes, isAllowed)
+        NotificationCenter.default.post(name: .koreLivePageAnswered, object: path)
     }
 
     /// Writes `html` over the page at `path`, and shows it.
@@ -33,4 +42,9 @@ extension VaultStore {
         unpin(VaultPin(kind: .page, target: path).id)
         Vault.filesChanged([path])
     }
+}
+
+extension Notification.Name {
+    /// The person said whether a page may change notes; the object is its path.
+    static let koreLivePageAnswered = Notification.Name("koreLivePageAnswered")
 }

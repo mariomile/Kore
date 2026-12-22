@@ -12,8 +12,8 @@ import XCTest
     override func tearDown() async throws { stage = nil }
 
     private let people = ["People/Ada.md": PageVault.person("Ada"), "People/Leo.md": PageVault.person("Leo")]
-    private func page(_ script: String, reads: String = #"{"types":["person"]}"#) -> String {
-        #"<!doctype html><meta name="kore:page" content='{"name":"Test","reads":\#(reads)}'><title>none</title><h1>Test</h1><script>\#(script)</script>"#
+    private func page(_ script: String, reads: String = #"{"types":["person"]}"#, changes: String = "{}") -> String {
+        #"<!doctype html><meta name="kore:page" content='{"name":"Test","reads":\#(reads),"changes":\#(changes)}'><title>none</title><h1>Test</h1><script>\#(script)</script>"#
     }
     private let titles = "const draw = async () => { document.title = (await kore.notes({ type: 'person' })).items.map((note) => note.title).join(' ') }; kore.onchange = draw; draw()"
 
@@ -64,6 +64,44 @@ import XCTest
         host.show = { path, _, _ in shown.append(path); return true }
         await until("the page's own click is refused") { await host.title == "refused" }
         XCTAssertEqual(shown, [])
+        XCTAssertNil(host.failure)
+    }
+
+    /// It draws its buttons once it may act; then one press makes one change,
+    /// and a script by itself none.
+    func testANoteChangesOnlyFromARealHandOncePerPress() async throws {
+        let vault = try PageVault(["People/Ada.md": PageVault.person("Ada") + "\n- [ ] Call Ada\n"])
+        let html = page("""
+            const press = async () => {
+              const { items: [task] } = await kore.tasks({ type: 'person' })
+              document.title = (await Promise.all([1, 2].map(() => kore.tick(task.id).catch(() => 'refused')))).join(' ')
+            }
+            const draw = () => { document.querySelector('h1').textContent = kore.acts ? 'acts' : 'reads' }
+            kore.onchange = draw; draw(); addEventListener('press', press)
+            """, changes: #"{"tasks":true}"#)
+        let host = try stage.open(html, in: vault)
+        await until("it reads") { await host.heading == "reads" && host.phase == .shown }
+        // What a real tap sends, from where the page cannot.
+        func press(byHand: Bool) {
+            let hand = "webkit.messageHandlers.hand.postMessage({ begins: true, isTouch: true, box: [10, 20, 30, 40] });"
+            host.measure((byHand ? hand : "") + "dispatchEvent(new Event('press'))") { _ in }
+        }
+        var acts: [LivePageAct] = []
+        press(byHand: true)
+        await until("nothing changes before the person says so") { await host.title == "false false" }
+
+        host.act = { acts.append($0); return true }
+        await until("the page hears that it may act") { await host.heading == "acts" }
+        press(byHand: true)
+        await until("one press, one change") { await host.title == "true refused" }
+        XCTAssertEqual(acts.count, 1)
+        XCTAssertEqual(host.touchedBox, CGRect(x: 10, y: 20, width: 30, height: 40))
+        try await Task.sleep(for: .seconds(1.1))
+        press(byHand: false)
+        await until("the page's own press is refused") { await host.title == "refused refused" }
+        XCTAssertEqual(acts.count, 1)
+        host.act = nil
+        await until("and that it no longer may") { await host.heading == "reads" }
         XCTAssertNil(host.failure)
     }
 
@@ -232,6 +270,7 @@ import XCTest
 
 private extension LivePageHost {
     var title: String { get async { await read("document.title") } }
+    var heading: String { get async { await read("document.querySelector('h1').textContent") } }
     /// The words of the probe's one paragraph.
     var text: String { get async { await read("document.getElementById('done')?.textContent ?? ''") } }
 
@@ -283,14 +322,15 @@ private extension LivePageHost {
 
     func open(_ html: String, in vault: PageVault) throws -> LivePageHost {
         guard case .live(let manifest) = LivePageFile(html: html) else { throw URLError(.cannotParseResponse) }
-        let host = LivePageHost(html: html, reads: manifest.reads, root: vault.root, index: vault.index, memory: memory, theme: theme)
+        let host = LivePageHost(html: html, manifest: manifest, root: vault.root, index: vault.index, memory: memory, theme: theme)
         add(host.view)
         return host
     }
 
     func seat(_ html: String, in vault: PageVault) -> LivePageSeat {
         guard case .live(let manifest) = LivePageFile(html: html) else { fatalError("not a live page") }
-        return LivePageSeat(path: "Pages/Test.html", html: html, manifest: manifest, root: vault.root, index: vault.index, memory: memory, theme: theme)
+        return LivePageSeat(path: "Pages/Test.html", html: html, manifest: manifest, root: vault.root, index: vault.index, memory: memory,
+                            acts: LivePageActs(vault: Vault(root: vault.root)) { vault.index.wrote([$0]) }, theme: theme)
     }
 }
 

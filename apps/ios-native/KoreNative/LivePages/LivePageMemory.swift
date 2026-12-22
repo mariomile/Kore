@@ -65,6 +65,23 @@ struct LivePageMemory: Sendable {
         if let data = try? JSONEncoder().encode(reads) { write(data, "allowed.json") }
     }
 
+    /// What the person answered when it asked to change notes.
+    private struct Answer: Codable { let changes: LivePageManifest.Changes, isAllowed: Bool }
+
+    /// Did the person let this page make `changes`? Nil when they have not
+    /// been asked, or it has come to ask for more since. A page that changes
+    /// nothing has nothing to ask.
+    func lets(_ changes: LivePageManifest.Changes) -> Bool? {
+        guard !changes.isEmpty else { return false }
+        guard let answer = read("changes.json").flatMap({ try? JSONDecoder().decode(Answer.self, from: $0) }),
+              answer.changes.tasks || !changes.tasks, Set(changes.properties).isSubset(of: answer.changes.properties) else { return nil }
+        return answer.isAllowed
+    }
+
+    func answer(_ changes: LivePageManifest.Changes, _ isAllowed: Bool) {
+        if let data = try? JSONEncoder().encode(Answer(changes: changes, isAllowed: isAllowed)) { write(data, "changes.json") }
+    }
+
     // MARK: Versions
 
     /// `html` opened and drew without an error.

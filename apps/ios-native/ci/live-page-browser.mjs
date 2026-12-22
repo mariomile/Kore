@@ -40,7 +40,7 @@ export async function finish() {
 }
 
 /** `items` answers every question, or those of one kind each by its name. */
-export async function open(file, { width = 390, height = 844, theme = light, size = 17, top = 0, items = [], beside = false, reading = false, error = null, absent = [], touch = false } = {}) {
+export async function open(file, { width = 390, height = 844, theme = light, size = 17, top = 0, items = [], beside = false, reading = false, error = null, absent = [], touch = false, acts = false } = {}) {
   html = file
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, colorScheme: theme === dark ? 'dark' : 'light' })
   const page = await context.newPage()
@@ -48,20 +48,21 @@ export async function open(file, { width = 390, height = 844, theme = light, siz
   page.on('pageerror', (e) => errors.push(e.message))
   await page.clock.install({ time: new Date(TODAY) })
   const fake = ({ items, beside, reading, error, absent }) => {
-    window.fake = { items, beside, reading, error, absent, asked: [], limit: 500 }
+    window.fake = { items, beside, reading, error, absent, asked: [], limit: 500, change: () => true }
     window.webkit = { messageHandlers: { kore: { postMessage: async (json) => {
       const question = JSON.parse(json), fake = window.fake
       fake.asked.push(question)
       if (question.ask === 'open') return JSON.stringify({ beside: fake.beside })
+      if (question.ask === 'tick' || question.ask === 'choose') return JSON.stringify({ changed: fake.change(question) })
       if (question.ask === 'failed' || question.ask === 'summary') return '{}'
       if (fake.error) return JSON.stringify({ error: fake.error })
-      const items = fake.items[question.ask] ?? fake.items, limit = Math.min(question.limit, fake.limit), end = question.after + limit
-      return JSON.stringify({ items: items.slice(question.after, end), total: items.length, missing: [], absent: fake.absent, reading: fake.reading, ...(end < items.length && { next: end }) })
+      const items = fake.items[question.ask] ?? fake.items, { limit: wanted = 200, after = 0 } = question, limit = Math.min(wanted, fake.limit), end = after + limit
+      return JSON.stringify({ items: items.slice(after, end), total: items.length, missing: [], absent: fake.absent, reading: fake.reading, ...(end < items.length && { next: end }) })
     } } } }
   }
   const paint = ({ vars, scheme }) => { const style = document.documentElement.style; style.colorScheme = scheme; for (const [name, value] of Object.entries(vars)) style.setProperty('--kore-' + name, value) }
   const vars = { ...theme, size: size + 'px', font: 'Inter, -apple-system, system-ui, sans-serif', top: top + 'px' }
-  scripts = inline(`(${fake})(${JSON.stringify({ items, beside, reading, error, absent })})`) + inline(prelude) + inline(`(${paint})(${JSON.stringify({ vars, scheme: theme === dark ? 'dark' : 'light' })})`)
+  scripts = inline(`(${fake})(${JSON.stringify({ items, beside, reading, error, absent })})`) + inline(prelude) + inline(`kore.acts = ${acts}`) + inline(`(${paint})(${JSON.stringify({ vars, scheme: theme === dark ? 'dark' : 'light' })})`)
   await page.goto(url)
   await page.waitForFunction(() => document.querySelector('#by').hidden === false || window.fake.asked.some((q) => q.ask === 'failed'))
   return { page, errors, asked: (kind) => page.evaluate((kind) => window.fake.asked.filter((q) => q.ask === kind), kind), close: () => context.close() }

@@ -63,6 +63,20 @@ final class PageToolsTests: XCTestCase {
         XCTAssertEqual(second.wrote, ["Pages/Quiet projects 2.html"])
     }
 
+    /// It may read, as it was asked for here; whether it may change is another question.
+    func testAPageThatActsStillHasToAsk() async throws {
+        let desk = try desk()
+        let acting = html.replacingOccurrences(of: #"["project"]}}"#, with: #"["project"]},"changes":{"properties":["status"]}}"#)
+            .replacingOccurrences(of: "draw()\n", with: "draw(); if (kore.acts) say.onclick = () => kore.choose(id, 'status')\n")
+        let refused = await refusal(desk, "make_page", ["html": acting])
+        XCTAssertTrue(refused.contains("“status” has no list of values"), refused)
+        try desk.files.write("Projects/Atlas.md", "---\ntags: [type/project]\nstatus: Active\n---\n# Atlas\n")
+        _ = try await desk.tools.run("make_page", input: ["html": acting])
+        let memory = desk.memory("Pages/Quiet projects.html")
+        XCTAssertTrue(memory.allows(.init(types: ["project"])))
+        XCTAssertNil(memory.lets(.init(properties: ["status"])))
+    }
+
     func testAReadyPageIsMadeByItsNameOrReadToStartFrom() async throws {
         let desk = try desk()
         let made = try await desk.tools.run("make_page", input: ["ready": "people"])

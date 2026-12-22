@@ -28,6 +28,15 @@ import WebKit
     @ObservationIgnored let door: LivePageDoor
     /// Shows a note at a place in its text; true when it stands beside the page.
     @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
+    /// Carries out a change, true when the note did change; nil while the
+    /// person lets the page only read.
+    @ObservationIgnored var act: ((LivePageAct) async -> Bool)? {
+        didSet {
+            // One not loaded yet starts with it (`load`).
+            guard (oldValue == nil) != (act == nil), view.url != nil else { return }
+            view.evaluateJavaScript("\(LivePageFrame.acts(act != nil));\(LivePageFrame.changed)", in: nil, in: .page) { _ in }
+        }
+    }
     /// It hung or used too much memory. Whoever holds this host lets go of
     /// it: only then does a page stuck in a loop leave the processor.
     @ObservationIgnored var stopped: () -> Void = {}
@@ -48,7 +57,13 @@ import WebKit
     @ObservationIgnored private var isPictureDue = false
     @ObservationIgnored private var pictureFrom = Date.distantPast
     /// When a hand last touched the page (`LivePageFrame.hand`).
-    @ObservationIgnored fileprivate var touched = Date.distantPast
+    @ObservationIgnored private var touched = Date.distantPast
+    /// What it was on, in the view.
+    @ObservationIgnored private(set) var touchedBox = CGRect.zero
+    /// Presses so far, and the last one that changed a note: one press, one change.
+    @ObservationIgnored private var press = 0
+    @ObservationIgnored private var spent = 0
+    @ObservationIgnored private let changes: LivePageManifest.Changes
     /// Looks since the page last answered one.
     @ObservationIgnored private var silent = 0
 
@@ -70,11 +85,12 @@ import WebKit
     private static let prelude = Bundle.main.url(forResource: "live-page", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
     /// With a `rehearsal` it is only tried: nobody sees it, and nothing of it is kept.
-    init(html: String, reads: LivePageManifest.Scope, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme, rehearsal: LivePageRehearsal? = nil) {
+    init(html: String, manifest: LivePageManifest, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme, rehearsal: LivePageRehearsal? = nil) {
         self.html = html
         self.memory = memory
         self.theme = theme
-        door = LivePageDoor(root: root, index: index, reads: reads, rehearsal: rehearsal)
+        changes = manifest.changes
+        door = LivePageDoor(root: root, index: index, reads: manifest.reads, changes: changes, rehearsal: rehearsal)
         let settings = Self.configuration(LivePageScheme(url: url, html: html))
         // Out of a window a page sleeps, unless told not to.
         if rehearsal != nil { settings.preferences.inactiveSchedulingPolicy = .none }
@@ -129,6 +145,9 @@ import WebKit
         content.addUserScript(WKUserScript(source: theme.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         content.addUserScript(WKUserScript(source: LivePageFrame.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         content.addUserScript(WKUserScript(source: Self.prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        // Tried as it will stand once the person lets it act.
+        let isActing = door.rehearsal == nil ? act != nil : !changes.isEmpty
+        content.addUserScript(WKUserScript(source: LivePageFrame.acts(isActing), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         asks.async { [door] in
             let now = try? door.stamp()
             Task { @MainActor in self.stamp = now }
@@ -280,6 +299,15 @@ import WebKit
         }
     }
 
+    // MARK: The hand
+
+    fileprivate func felt(_ message: Any) {
+        guard let message = message as? [String: Any], let box = message["box"] as? [Double], box.count == 4 else { return }
+        if message["begins"] as? Bool == true { press += 1 }
+        if message["isTouch"] as? Bool == true { touched = Date() }
+        touchedBox = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
+    }
+
     // MARK: Questions
 
     fileprivate func asked(_ json: String, _ reply: @escaping @MainActor (Any?, String?) -> Void) {
@@ -288,7 +316,7 @@ import WebKit
         let today = NoteTemplates.isoDay(Date())
         // Kore's own look at the hand, not the page's word for it; now, since
         // the question may wait its turn.
-        let isByHand = touched.timeIntervalSinceNow > -1
+        let hand = touched.timeIntervalSinceNow > -1 ? press : nil
         asks.async { [door] in
             let began = Date()
             let answer = door.reply(to: json, today: today)
@@ -297,12 +325,13 @@ import WebKit
                 self.asking -= 1
                 self.answers += 1
                 self.answering += took
-                reply(self.act(on: answer, isByHand: isByHand), nil)
+                reply(await self.act(on: answer, by: hand), nil)
             }
         }
     }
 
-    private func act(on answer: LivePageDoor.Reply, isByHand: Bool) -> String {
+    /// `hand`: the press the question came from, nil when from none.
+    private func act(on answer: LivePageDoor.Reply, by hand: Int?) async -> String {
         switch answer {
         case .data(let json):
             // What was missing is back; if it is not, the page says so again.
@@ -316,8 +345,13 @@ import WebKit
             }
             return "{}"
         case .open(let path, let at, let follow):
-            guard isByHand else { return LivePageDoor.json(refusing: .malformed("a note opens only from a tap or a key")) }
+            guard hand != nil else { return LivePageDoor.json(refusing: .malformed("a note opens only from a tap or a key")) }
             return LivePageDoor.Reply.opened(beside: show(path, at, follow))
+        case .act(let change):
+            guard let hand, hand != spent else { return LivePageDoor.json(refusing: .malformed("a note changes only from a tap or a key, once for each")) }
+            guard let act else { return LivePageDoor.Reply.acted(false) }
+            spent = hand
+            return LivePageDoor.Reply.acted(await act(change))
         case .failed(let failure):
             if self.failure == nil { self.failure = failure }
             return "{}"
@@ -354,7 +388,7 @@ private final class LivePageEar: NSObject, WKScriptMessageHandlerWithReply, WKSc
         host.asked(json, replyHandler)
     }
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { host?.touched = Date() }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { host?.felt(message.body) }
 }
 
 /// Serves the page, and nothing else, at its one address.

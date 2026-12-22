@@ -304,12 +304,18 @@ private struct LivePageMenu: View {
             if let before = file?.before {
                 MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.write(before, to: path, store: store) } }
             }
+            if case .live(let manifest)? = file?.kind, !manifest.changes.isEmpty {
+                let acts = store.letsLivePage(path, manifest) == true
+                MenuRow(icon: acts ? "Lock" : "CheckCircle", title: acts ? "Keep it read-only" : "Let it change notes") {
+                    run { store.letLivePage(path, manifest, act: !acts) }
+                }
+            }
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
                 run { LivePageActions.trash(path, store: store, session: session) }
             }
             if case .live(let manifest)? = file?.kind {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(manifest.about, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+                    ForEach(manifest.about(acts: store.letsLivePage(path, manifest) == true), id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
                 }
                 .font(MacTokens.font(MacTokens.textXs))
                 .foregroundStyle(MacTokens.textMuted)

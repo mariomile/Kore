@@ -82,12 +82,15 @@ struct KoreNativeApp: App {
     }
 
     init() {
+        SpeedRecorder.shared.launched()
         if PerfBench.on { Perf.shared.record("launch_main", ms: Perf.msSinceProcessStart()) }
         BackgroundSync.register()
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
         ScrollProbe.startSyncNotices()
-        PerfBench.start()
+        MainThreadWatch.shared.install()
+        SystemReports.shared.start()
+        MotionProbe.start()
         PerfBench.stamp("init_done")
     }
 
@@ -235,6 +238,7 @@ struct KoreNativeApp: App {
                         otherTabsBuilt = true
                         launchedGeneration = session.generation
                         store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
+                        store.onFileMove = { PendingSourceNotes.shared?.moved($0, to: $1) }
                         cloud.resume()
                         session.icloud?.start()
                         startAgentFeed()
@@ -246,18 +250,20 @@ struct KoreNativeApp: App {
                         // "Open in Kore Native?" alert that stays over every later shot.
                         if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
                         indexMeanings()
-                        if announcement == nil, let found = WhatsNew.announce() {
-                            UnreadUpdate.shared.mark(since: found.since)
-                            try? await Task.sleep(for: .seconds(1))
-                            withAnimation(.koreSnappy) { announcement = found }
+                        if !reportedLaunch {
+                            reportedLaunch = true
+                            // The list is on screen on the next runloop turn.
+                            DispatchQueue.main.async {
+                                // Woken in the background: nobody waited for it.
+                                guard UIApplication.shared.applicationState != .background else { return }
+                                Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
+                                print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
+                            }
                         }
-                        guard !reportedLaunch else { return }
-                        reportedLaunch = true
-                        // The list is on screen on the next runloop turn.
-                        DispatchQueue.main.async {
-                            Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
-                            print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
-                        }
+                        guard announcement == nil, let found = WhatsNew.announce() else { return }
+                        UnreadUpdate.shared.mark(since: found.since)
+                        try? await Task.sleep(for: .seconds(1))
+                        withAnimation(.koreSnappy) { announcement = found }
                     }
                 )
             }
@@ -265,7 +271,11 @@ struct KoreNativeApp: App {
             // Pings miss a suspended app: catch up on what the widget did.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Self.applyOutsideChanges(); wakeToToday() }
-                if phase == .background { lastSeenDay = Calendar.current.startOfDay(for: .now) }
+                if phase == .background {
+                    lastSeenDay = Calendar.current.startOfDay(for: .now)
+                    Perf.shared.dropRunning()
+                    SpeedRecorder.shared.flush()
+                }
                 guard launchedGeneration == session.generation else { return }
                 if phase == .active { startAgentFeed() } else { AgentActivityFeed.shared.stop() }
                 if phase == .active {
@@ -299,6 +309,7 @@ struct KoreNativeApp: App {
             .onChange(of: allPath.count) { bar.show() }
             .onChange(of: dailyPath.count) { bar.show() }
             .onChange(of: tasksPath.count) { bar.show() }
+            .task { while await NetworkReturn.wait() { fillSourceNotes() } }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 fillSourceNotes()
@@ -361,8 +372,10 @@ struct KoreNativeApp: App {
 
     /// Where links, Shortcuts, widgets and other screens' asks land. Apart from
     /// `body`, whose one expression was past what the compiler can type-check.
+    /// The keyboard's room is set here, around the pills over the tab bar too.
     private func routed(_ content: some View) -> some View {
         content
+            .keyboardRoom(keyboard)
             .onOpenURL(perform: open)
             // The bench's links, where a simulator asks before opening one.
             .onAppear { PerfBench.watchLinks(open) }

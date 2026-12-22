@@ -5,7 +5,7 @@
   "metrics": {
     "launchFirstFrame": {
       "label": "Cold launch, process start to first frame",
-      "budget": 2143.1,
+      "budget": 2032.0,
       "target": 500
     },
     "launchAfterMain": {
@@ -15,30 +15,30 @@
     },
     "launchInteractive": {
       "label": "Cold launch, process start to Today's note on screen",
-      "budget": 2143.2,
+      "budget": 2032.1,
       "target": 500
     },
     "launchList": {
       "label": "Cold launch, process start to the note list loaded",
-      "budget": 2173.6
+      "budget": 1856.7
     },
     "firstOpen": {
       "label": "First open of the vault: 5,000 notes read into the index, list on screen",
-      "budget": 3085.4
+      "budget": 2715.8
     },
     "noteOpenSmall": {
       "label": "Note open, small note",
-      "budget": 144.8,
+      "budget": 109.8,
       "target": 50
     },
     "noteOpen20k": {
       "label": "Note open, 20 KB",
-      "budget": 137.1,
+      "budget": 113.8,
       "target": 50
     },
     "noteOpen300k": {
       "label": "Note open, 300 KB",
-      "budget": 594.0,
+      "budget": 122.5,
       "target": 50
     },
     "search": {
@@ -79,7 +79,7 @@
     },
     "typeFrameP95": {
       "label": "Typing 300 KB note, 95th percentile frame",
-      "budget": 45.0,
+      "budget": 19.2,
       "target": 8.4
     },
     "typeStallMax": {
@@ -89,7 +89,7 @@
     },
     "keystrokeWorkP95": {
       "label": "Typing 300 KB note, main-thread work per key, 95th percentile",
-      "budget": 18.4,
+      "budget": 8.4,
       "target": 8.4
     },
     "dailySwipeDropped": {
@@ -113,12 +113,12 @@
     "memoryIdleMb": {
       "label": "Memory, idle after launch",
       "unit": "MB",
-      "budget": 80.5
+      "budget": 64.4
     },
     "memoryPeakMb": {
       "label": "Memory, peak during the session",
       "unit": "MB",
-      "budget": 111.6
+      "budget": 103.5
     },
     "cpuIdlePct": {
       "label": "CPU, 10 s idle after launch",
@@ -129,11 +129,11 @@
     "cpuTypingSeconds": {
       "label": "CPU seconds, typing 120 keys and deleting them",
       "unit": "s",
-      "budget": 6.1
+      "budget": 2.0
     },
     "focusSmallFirst": {
       "label": "Tap into a short note to its caret, a launch's first keyboard",
-      "budget": 268
+      "budget": 143.3
     },
     "focusSmallWarm": {
       "label": "Tap into a short note to its caret, later keyboards",
@@ -141,7 +141,7 @@
     },
     "focus300kFirst": {
       "label": "Tap into the 300 KB note to its caret, a launch's first keyboard",
-      "budget": 277.3
+      "budget": 169.8
     },
     "focus300kWarm": {
       "label": "Tap into the 300 KB note to its caret, later keyboards",

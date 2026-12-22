@@ -125,20 +125,7 @@ extension MacMarkdownStyler {
         if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
         if titleFromFirstHeading, line.location == Self.titleLine(text, after: frontmatter)?.location { return nil }
         if let atom = BlockModel.atom(at: line, in: text, fences: fences) { return atom }
-        let isQuote = { (range: NSRange) in text.substring(with: range).hasPrefix(">") }
-        guard isQuote(line) else { return BlockModel.block(at: line, in: text, fences: fences) }
-        var quote = line
-        while quote.location > 0 {
-            let above = text.lineRange(for: NSRange(location: quote.location - 1, length: 0))
-            guard isQuote(above) else { break }
-            quote = NSUnionRange(above, quote)
-        }
-        while NSMaxRange(quote) < text.length {
-            let below = text.lineRange(for: NSRange(location: NSMaxRange(quote), length: 0))
-            guard isQuote(below) else { break }
-            quote = NSUnionRange(quote, below)
-        }
-        return quote
+        return EditorSyntax.quote(text, line) ?? BlockModel.block(at: line, in: text, fences: fences)
     }
 }
 
@@ -149,8 +136,9 @@ extension MacNoteTextView {
     func placeGrip(at point: NSPoint) {
         guard !gripDragging else { return }
         guard let line = onGripLine?(point), let frame = firstLineFrame(line) else { hideGrip(); return }
-        // The block's left edge: a list item's marker column, else where its text starts.
-        var indent = (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
+        // The block's left edge: its card's, a list item's marker column, else where its text starts.
+        let card = textStorage?.attribute(.macBlock, at: line.location, effectiveRange: nil) as? MacBlock
+        var indent = card?.inset ?? (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
         textStorage?.enumerateAttribute(.macMarker, in: line) { value, _, stop in
             guard let marker = value as? MacListMarker, let step = onGripStep?() else { return }
             indent = marker.center - step / 2
@@ -341,6 +329,7 @@ extension EditorSession {
         let lead = styler.hiddenLead(of: line, in: text)
         let item = ListItem.parse(text.substring(with: NSRange(location: line.location + lead, length: line.length - lead)))
         // A code block, table or X card is one block: no Turn into, no Date, no link.
+        // A callout has no line of its own for a Date.
         let atom = BlockModel.atom(at: line, in: text, fences: styler.fences) != nil
         let menu = NSMenu()
 
@@ -358,10 +347,24 @@ extension EditorSession {
                         // Any other kind takes a page back to an ordinary block.
                         guard let line = self?.unmarkPage(line) else { return }
                         let text = view.string as NSString
-                        let edit = BlockOps.retyped(line, prefix: prefix, keepIndent: keep, in: text)
+                        let edit = BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)
                         guard edit.replacement != text.substring(with: edit.range) else { return }
                         self?.replace(edit.range, with: edit.replacement)
-                        self?.renumber(around: line.location)
+                        self?.renumber(around: edit.range.location)
+                    }
+                })
+            }
+            // Not for a callout, nor for a page: its lines are the page.
+            if !BlockOps.callouts(from: [block], in: text, fences: styler.fences).isEmpty {
+                kinds.addItem(BlockMenuItem("Callout") { [weak self] in
+                    self?.onBlock(line) { view, text in
+                        // Read again: a sync may have changed the note under the open menu.
+                        guard let self, let block = self.styler.gripBlock(at: line, in: text),
+                              let edit = BlockOps.callouts(from: [block], in: text).first,
+                              self.replace(edit.range, with: edit.replacement) else { return }
+                        // After its words: on its head the caret would show `[!NOTE]`.
+                        let words = edit.replacement.replacingOccurrences(of: #"\n+$"#, with: "", options: .regularExpression)
+                        view.setSelectedRange(NSRange(location: edit.range.location + (words as NSString).length, length: 0))
                     }
                 })
             }
@@ -389,7 +392,7 @@ extension EditorSession {
             guard let grip else { return }
             self?.pickNoteToMove(line, at: grip.frame)
         })
-        if !atom {
+        if !atom, EditorSyntax.callout(text, line) == nil {
             let date = NSMenuItem(title: "Date", action: nil, keyEquivalent: "")
             date.image = NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary))
             let days = NSMenu()

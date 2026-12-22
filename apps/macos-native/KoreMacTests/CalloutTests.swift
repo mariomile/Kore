@@ -27,6 +27,18 @@ final class CalloutTests: XCTestCase {
         XCTAssertEqual(under, MacBlock.inner, accuracy: 1.5)
     }
 
+    /// Turn into keeps a nested item's callout in its list, indented.
+    func testACalloutUnderAnItemDrawsAsOne() {
+        let storage = NSTextStorage(string: "- Plan\n\t> [!NOTE]\n\t> one\n\t- two\n")
+        let styler = MacMarkdownStyler()
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        let one = (storage.string as NSString).range(of: "\t> one")
+        let block = storage.attribute(.macBlock, at: one.location, effectiveRange: nil) as? MacBlock
+        XCTAssertEqual(block?.kind, "note")
+        XCTAssertEqual(block?.last, true)
+    }
+
     func testABulletInsideACalloutDrawsAsABullet() {
         let styler = MacMarkdownStyler()
         let storage = NSTextStorage(string: Self.note)

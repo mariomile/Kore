@@ -169,6 +169,10 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         var field = search(app)
         field.typeText("is:daily")
         let save = words(app, "Save search “is:daily”")
+        // Under the notes it finds, which come a moment later and push it down.
+        sleep(2)
+        let list = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+        for _ in 0..<20 where !(save.exists && save.isHittable) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")

@@ -30,6 +30,10 @@ words for the person using the app.
 - A note with an accent in its name stays one note in Kore Cloud.
 - Diagrams, formulas and HTML embeds show on macOS 27: they took their room and stayed blank.
 - A picture, callout or table on the first line of a note keeps its room, instead of sitting over the title.
+- ⌘F finds in the note, ⌘G and ⇧⌘G go to the next and previous match: the Edit menu had no Find, so the keys did nothing.
+- With a split open, a note picked in the palette opens in the pane you were in, not in the one under your click.
+- Restoring a backup says where the vault went.
+- VoiceOver reads the menus that show only an icon.
 
 ## 0.2.44 (2026-12-22)
 

@@ -15,13 +15,13 @@ extension MacBlock {
         }
         // A fragment's frame starts at its text's indent: the block spans
         // the text column, from the container's left edge.
-        let frame = fragment.layoutFragmentFrame
+        let frame = fragment.drawnFrame
         let left = point.x - frame.minX + inset
         let top = first ? MacBlock.outer : 0
         let bottom = last ? MacBlock.outer : 0
         // Snapped to device pixels: lines of one block meet on the same pixel
         // row, so the 9% wash never doubles (a darker seam) or leaves a gap.
-        let raw = CGRect(x: left, y: point.y + top, width: column - inset, height: frame.height - top - bottom)
+        let raw = CGRect(x: left, y: point.y - fragment.openingRoom + top, width: column - inset, height: frame.height - top - bottom)
         let device = context.convertToDeviceSpace(raw)
         let rect = context.convertToUserSpace(CGRect(x: device.minX.rounded(), y: device.minY.rounded(),
                                                      width: device.width.rounded(), height: (device.maxY.rounded() - device.minY.rounded())))

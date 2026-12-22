@@ -1,14 +1,14 @@
-//! Query embeddings for semantic search, with the model file the app already
-//! downloaded. The app and the CLI both embed through `kore-embed`
-//! (EmbeddingGemma on llama.cpp), so the same model and the same prompts make
-//! the vectors comparable. The search side does not take that on trust:
+//! Embeddings for semantic search, with the model file the apps share. The app
+//! and the CLI both embed through `kore-embed` (EmbeddingGemma on llama.cpp),
+//! so the same model and the same prompts make the vectors comparable. The
+//! search side does not take that on trust:
 //! before using the model it re-embeds one chunk the app stored and compares
 //! vectors (`semantic.rs`), so a drift turns semantic search off instead of
 //! quietly ranking by noise.
 //!
-//! The CLI never downloads: the model is read where the app keeps it, or from
-//! `$KORE_MODEL_DIR` (a folder holding the model file) on a machine without
-//! the app.
+//! Only `kore model --download` fetches the model; everything else reads it
+//! where the apps keep it, or from `$KORE_MODEL_DIR` (a folder holding the
+//! model file).
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -41,6 +41,12 @@ pub fn candidate_dirs() -> Vec<PathBuf> {
         }
     }
     dirs
+}
+
+/// Where `kore model --download` puts the model: `$KORE_MODEL_DIR`, or the
+/// release app's folder, so every Kore on the machine shares one copy.
+pub fn download_dir() -> Option<PathBuf> {
+    candidate_dirs().into_iter().next()
 }
 
 /// The platform data dir Tauri's `app_data_dir` builds on.

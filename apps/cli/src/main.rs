@@ -263,10 +263,16 @@ enum Command {
         /// Rebuild every row instead of reconciling what changed
         #[arg(long)]
         rebuild: bool,
-        /// Also bring semantic search's vectors up to date, with the model the
-        /// Kore app downloaded (skipped, with a warning, when it isn't here)
+        /// Also bring semantic search's vectors up to date, with the model
+        /// `kore model --download` fetches (skipped, with a warning, without it)
         #[arg(long)]
         embed: bool,
+    },
+    /// Show the model semantic search runs on, or download it (~330 MB, once)
+    Model {
+        /// Download the model unless it is already here
+        #[arg(long)]
+        download: bool,
     },
     /// Pull Readwise highlights and Granola meetings into the graph without the app
     /// (tokens from KORE_READWISE_TOKEN / KORE_GRANOLA_TOKEN, where notes land from
@@ -555,6 +561,9 @@ fn run(cli: &Cli) -> Result<(), CliError> {
     if let Command::Library { action } = &cli.command {
         return commands::library::run(action.as_ref(), cli.json);
     }
+    if let Command::Model { download } = &cli.command {
+        return commands::model::run(cli.json, *download);
+    }
     if let Command::Cloud { action } = &cli.command {
         if !commands::cloud::needs_vault(action) {
             return commands::cloud::run(action, None);
@@ -570,6 +579,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
     match &cli.command {
         Command::Keys { action } => run_keys(action, cli.json),
         Command::Library { action } => commands::library::run(action.as_ref(), cli.json),
+        Command::Model { download } => commands::model::run(cli.json, *download),
         Command::Cloud { action } => commands::cloud::run(action, Some(&graph.root)),
         Command::Today { path } => commands::today::run(&graph, cli.json, *path),
         Command::Search { query, limit, mode } => {

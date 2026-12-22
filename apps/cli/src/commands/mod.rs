@@ -26,6 +26,7 @@ pub mod library;
 pub mod links;
 pub mod lint;
 pub mod list;
+pub mod model;
 pub mod neighborhood;
 pub mod new;
 pub mod open;

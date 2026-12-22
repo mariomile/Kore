@@ -27,13 +27,17 @@ struct AgentDestination: Identifiable, Sendable {
     var setup: (@Sendable (_ link: String) -> Setup)?
     var id: String { name }
 
+    /// The one app that also takes Kore as a file: the Mac makes it (ChatGPTPlugin).
+    static let chatGPT = "ChatGPT"
+    static let chatGPTPlugins = "https://chatgpt.com/plugins"
+
     static let cloud = [
         AgentDestination(name: "Claude", detail: "Web, desktop and iPhone", mark: "MarkClaude", hosts: ["claude.ai", "claude.com"], matches: "claude") { link in
             Setup(button: "Add to Claude", opens: claudeInstallURL(link),
                   steps: ["Claude opens with Kore filled in. Press Add, then Connect.", tapTheNumber])
         },
-        AgentDestination(name: "ChatGPT", detail: "Web and app", mark: "MarkOpenAI", hosts: ["chatgpt.com", "openai.com"], matches: "chatgpt|openai") { link in
-            Setup(button: "Copy link and open ChatGPT", copies: link, opens: "https://chatgpt.com/plugins",
+        AgentDestination(name: chatGPT, detail: "Web and app", mark: "MarkOpenAI", hosts: ["chatgpt.com", "openai.com"], matches: "chatgpt|openai") { link in
+            Setup(button: "Copy link and open ChatGPT", copies: link, opens: chatGPTPlugins,
                   steps: ["In Plugins, press Add, then Add custom MCP server, and paste.", "Press Connect, then tap the number in Kore."])
         },
         AgentDestination(name: "Grok", detail: "Web and app", mark: "MarkGrok", hosts: ["grok.com", "x.ai"], matches: "grok|xai") { link in

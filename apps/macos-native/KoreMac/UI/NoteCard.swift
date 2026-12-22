@@ -10,57 +10,49 @@ struct NoteCard<Chips: View>: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
-    @State private var fresh: NoteLook?
 
     var body: some View {
-        // The look last read stays while a newer version of the note is read.
-        let look = CardPreviews.shared.known(note, in: store.vault) ?? fresh
-        Button { session.openPath(note.path) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                if let picture = look?.picture {
-                    CardPicture(file: picture.file).aspectRatio(min(max(picture.ratio, 0.8), 2), contentMode: .fit)
-                }
+        NoteLookReader(note: note) { look in
+            Button { session.openPath(note.path) } label: {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: MacTokens.space2) {
-                        Text(note.displayTitle)
-                            .font(MacTokens.headline)
-                            .foregroundStyle(MacTokens.text)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if note.pinned {
-                            KoreIcon(name: "Pin", size: 12).foregroundStyle(MacTokens.textMuted).padding(.top, 2)
+                    if let picture = look?.picture {
+                        CardPicture(file: picture.file).aspectRatio(min(max(picture.ratio, 0.8), 2), contentMode: .fit)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .top, spacing: MacTokens.space2) {
+                            Text(note.displayTitle)
+                                .font(MacTokens.headline)
+                                .foregroundStyle(MacTokens.text)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if note.pinned {
+                                KoreIcon(name: "Pin", size: 12).foregroundStyle(MacTokens.textMuted).padding(.top, 2)
+                            }
                         }
+                        chips
+                        if let look, !look.preview.blocks.isEmpty {
+                            CardBody(look: look).padding(.top, 10)
+                        }
+                        HStack(spacing: 6) {
+                            TagChips(tags: store.noteTags[note.path] ?? [])
+                            Spacer(minLength: 0)
+                            Text(RelativeDay.recency(note.modified))
+                                .font(MacTokens.meta)
+                                .monospacedDigit()
+                                .foregroundStyle(MacTokens.textSecondary)
+                        }
+                        .padding(.top, 14)
                     }
-                    chips
-                    if let look, !look.preview.blocks.isEmpty {
-                        CardBody(look: look).padding(.top, 10)
-                    }
-                    HStack(spacing: 6) {
-                        TagChips(tags: store.noteTags[note.path] ?? [])
-                        Spacer(minLength: 0)
-                        Text(RelativeDay.recency(note.modified))
-                            .font(MacTokens.meta)
-                            .monospacedDigit()
-                            .foregroundStyle(MacTokens.textSecondary)
-                    }
-                    .padding(.top, 14)
+                    .padding(MacTokens.space4)
                 }
-                .padding(MacTokens.space4)
+                .modifier(GridCardSurface(hovering: hovering))
             }
-            .modifier(GridCardSurface(hovering: hovering))
-        }
-        .buttonStyle(KorePress(scale: 0.99))
-        .onHover { hovering = $0 }
-        .contextMenu { NoteMenu(note: note) }
-        // Onto a folder card, a folder tile or a sidebar folder: moves it there.
-        .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
-        .accessibilityIdentifier("note.card")
-        .task(id: note) {
-            let vault = store.vault
-            if let known = CardPreviews.shared.known(note, in: vault) { return fresh = known }
-            let read = await Task.detached(priority: .userInitiated) { [note] in CardPreviews.shared.read(note, in: vault) }.value
-            guard !Task.isCancelled else { return }
-            fresh = read
+            .buttonStyle(KorePress(scale: 0.99))
+            .onHover { hovering = $0 }
+            .contextMenu { NoteMenu(note: note) }
+            // Onto a folder card, a folder tile or a sidebar folder: moves it there.
+            .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
+            .accessibilityIdentifier("note.card")
         }
     }
 }

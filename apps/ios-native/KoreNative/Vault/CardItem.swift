@@ -82,7 +82,7 @@ enum CardItem: Identifiable, Hashable, Sendable {
 
     /// Reads the shapes of these cards, off the main thread, so they show at
     /// their final height.
-    static func readLooks(_ items: some RandomAccessCollection<CardItem>, in vault: Vault) {
+    private static func readLooks(_ items: some RandomAccessCollection<CardItem>, in vault: Vault) {
         let items = Array(items)
         DispatchQueue.concurrentPerform(iterations: items.count) { index in
             switch items[index] {

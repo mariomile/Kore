@@ -43,6 +43,14 @@ enum CardLook: Hashable, Sendable {
     /// Nothing to draw, and why.
     case plain(Reason)
 
+    /// The card is the picture alone, with no room for its name.
+    var isPicture: Bool {
+        switch self {
+        case .picture, .icon: true
+        default: false
+        }
+    }
+
     /// A picture whose longest side is this or less is an icon or an avatar.
     static let smallSide: CGFloat = 120
     private static let a4: CGFloat = 210 / 297
@@ -152,11 +160,5 @@ final class CardLooks: @unchecked Sendable {
         // A file still in the cloud is asked again: it may arrive.
         if look != .plain(.notDownloaded) { lock.withLock { known[file] = look } }
         return look
-    }
-
-    /// Reads many looks at once, so the cards about to show know their height.
-    func read(_ files: some RandomAccessCollection<CardFile>) {
-        let files = Array(files)
-        DispatchQueue.concurrentPerform(iterations: files.count) { read(files[$0]) }
     }
 }

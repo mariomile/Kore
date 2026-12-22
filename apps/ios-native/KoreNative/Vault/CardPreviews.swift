@@ -46,10 +46,4 @@ final class CardPreviews: @unchecked Sendable {
         if found != nil || preview.picture == nil { cache.setObject(Box(look), forKey: key(note, vault)) }
         return look
     }
-
-    /// Reads many cards at once, so the ones about to show know their height.
-    func read(_ notes: some RandomAccessCollection<NoteSummary>, in vault: Vault) {
-        let notes = Array(notes)
-        DispatchQueue.concurrentPerform(iterations: notes.count) { read(notes[$0], in: vault) }
-    }
 }

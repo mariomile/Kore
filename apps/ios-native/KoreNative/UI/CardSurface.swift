@@ -1,5 +1,28 @@
 import SwiftUI
 
+/// The iPhone's inks, type and insets for what a card shows (FileCardContent).
+enum CardStyle {
+    static let surface = Color(token: Tokens.surface)
+    static let surfaceHover = Color(token: Tokens.surfaceHover)
+    static let text = Color(token: Tokens.text)
+    static let textSecondary = Color(token: Tokens.textSecondary)
+    static let hairline = Color(token: Tokens.border)
+    static let edge = Color(token: Tokens.rule)
+    static let scrim = Color(token: Tokens.scrim)
+    static let onScrim = Color(token: Tokens.onScrim)
+
+    static var title: Font { .inter(15, .semibold) }
+    static var meta: Font { .inter(12) }
+    static var metaStrong: Font { .inter(12, .medium) }
+
+    static let gap = Tokens.space2
+    static let inset = Tokens.space3
+    static let titleInset = Tokens.space3
+    static let iconRow: CGFloat = 84
+
+    @MainActor static func board(_ thumbnail: CanvasLibrary.Thumbnail) -> some View { CanvasThumbnailView(thumbnail: thumbnail) }
+}
+
 /// A grid card's surface: rounded, with no border. In a dark theme a hairline
 /// inside the edge keeps a dark picture a card.
 struct CardSurface: ViewModifier {
@@ -43,59 +66,5 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
         .task(id: first) {
             await CardItem.read(items.map(content), in: store.vault) { measured = true }
         }
-    }
-}
-
-/// A file's picture filling the space it is given, its top kept when it does
-/// not fit. It fades in the first time; one still in memory is there at once.
-struct CardPicture: View {
-    let file: CardFile
-    var alignment: Alignment = .center
-    @State private var image: CGImage?
-    @State private var failed = false
-
-    var body: some View {
-        Color(token: Tokens.surfaceHover)
-            .overlay(alignment: alignment) {
-                if let image {
-                    Image(decorative: image, scale: 3).resizable().scaledToFill().transition(.opacity)
-                } else if failed {
-                    KoreIcon(name: file.kind.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .clipped()
-            // A lazy stack keeps the state of cards scrolled away: the
-            // picture is let go, the shared cache decides what stays.
-            .onAppear { image = CardPictures.shared.cached(file) }
-            .onDisappear { image = nil }
-            .task(id: file) {
-                if let ready = CardPictures.shared.cached(file) { return image = ready }
-                let drawn = await CardPictures.shared.picture(file)
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.12)) { image = drawn }
-                failed = drawn == nil
-            }
-            .accessibilityHidden(true)
-    }
-}
-
-/// Reads what a note's card shows, off the main thread. The look last read
-/// stays while a newer version of the note is read.
-struct NoteLookReader<Content: View>: View {
-    let note: NoteSummary
-    @ViewBuilder let content: (NoteLook?) -> Content
-    @Environment(VaultStore.self) private var store
-    @State private var fresh: NoteLook?
-
-    var body: some View {
-        content(CardPreviews.shared.known(note, in: store.vault) ?? fresh)
-            .task(id: note) {
-                let vault = store.vault
-                if let known = CardPreviews.shared.known(note, in: vault) { return fresh = known }
-                let read = await Task.detached(priority: .userInitiated) { [note] in CardPreviews.shared.read(note, in: vault) }.value
-                guard !Task.isCancelled else { return }
-                fresh = read
-            }
     }
 }

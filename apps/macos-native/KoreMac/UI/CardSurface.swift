@@ -1,5 +1,28 @@
 import SwiftUI
 
+/// The Mac's inks, type and insets for what a card shows (FileCardContent).
+enum CardStyle {
+    static var surface: Color { MacTokens.surface }
+    static var surfaceHover: Color { MacTokens.surfaceHover }
+    static var text: Color { MacTokens.text }
+    static var textSecondary: Color { MacTokens.textSecondary }
+    static let hairline = MacTokens.border
+    static let edge = MacTokens.borderStrong
+    static let scrim = MacTokens.scrim
+    static let onScrim = MacTokens.onScrim
+
+    static var title: Font { MacTokens.headline }
+    static var meta: Font { MacTokens.meta }
+    static var metaStrong: Font { MacTokens.font(MacTokens.text2xs, .medium) }
+
+    static let gap = MacTokens.space2
+    static let inset: CGFloat = 14
+    static let titleInset = MacTokens.space4
+    static let iconRow: CGFloat = 96
+
+    @MainActor static func board(_ thumbnail: CanvasLibrary.Thumbnail) -> some View { CanvasThumbnail(thumbnail: thumbnail) }
+}
+
 /// A grid card's surface (grid-card-classes.ts): the page's surface one
 /// step above the sunken ground, no border, a soft shadow that lifts a tier
 /// on hover.
@@ -68,39 +91,5 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
         .task(id: first) {
             await CardItem.read(items.map(content), in: store.vault) { measured = true }
         }
-    }
-}
-
-/// A file's picture filling the space it is given, its top kept when it does
-/// not fit. It fades in the first time; one still in memory is there at once.
-struct CardPicture: View {
-    let file: CardFile
-    var alignment: Alignment = .center
-    @State private var image: CGImage?
-    @State private var failed = false
-
-    var body: some View {
-        MacTokens.surfaceHover
-            .overlay(alignment: alignment) {
-                if let image {
-                    Image(decorative: image, scale: 2).resizable().scaledToFill().transition(.opacity)
-                } else if failed {
-                    KoreIcon(name: file.kind.icon, size: 20).foregroundStyle(MacTokens.textSecondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .clipped()
-            // A lazy stack keeps the state of cards scrolled away: the
-            // picture is let go, the shared cache decides what stays.
-            .onAppear { image = CardPictures.shared.cached(file) }
-            .onDisappear { image = nil }
-            .task(id: file) {
-                if let ready = CardPictures.shared.cached(file) { return image = ready }
-                let drawn = await CardPictures.shared.picture(file)
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.12)) { image = drawn }
-                failed = drawn == nil
-            }
-            .accessibilityHidden(true)
     }
 }

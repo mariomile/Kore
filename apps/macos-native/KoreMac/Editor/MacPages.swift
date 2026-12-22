@@ -240,10 +240,11 @@ extension MacNoteTextView {
         return true
     }
 
-    /// The find bar has the keyboard: a selection made now is its match.
+    /// The find bar is open and the keyboard is not in the text: a selection
+    /// made now is its match.
     var isFinding: Bool {
-        guard let window, window.isKeyWindow, let held = window.firstResponder as? NSView, held !== self else { return false }
-        return enclosingScrollView?.findBarView.map { held.isDescendant(of: $0) } ?? false
+        guard let window, enclosingScrollView?.isFindBarVisible == true else { return false }
+        return window.firstResponder !== self
     }
 
     /// Return on a selected card opens it, as on a selected picture.

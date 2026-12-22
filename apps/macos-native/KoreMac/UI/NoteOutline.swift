@@ -24,7 +24,7 @@ struct NoteOutline: View {
                         card.transition(.opacity.combined(with: .offset(x: 4)))
                     }
                 }
-                .onHover { hovering in withAnimation(MacTokens.snappy) { open = hovering } }
+                .onPointer { hovering in withAnimation(MacTokens.snappy) { open = hovering } }
             }
         }
         .task(id: text) {

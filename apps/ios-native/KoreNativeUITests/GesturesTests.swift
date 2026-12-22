@@ -81,6 +81,11 @@ final class GesturesTests: XCTestCase {
         p(0.5)
         shot("g-block-menu")
         XCTAssertTrue(app.buttons["block-menu-Turn into"].exists, "the menu has the bar's verbs")
+        // The bar's order, then More's, and Delete apart below (Mario 2026-12-21).
+        let order = ["Turn into", "Move", "Date", "Ask AI", "Zoom", "Duplicate", "Copy", "Copy link", "Delete"]
+            .map { app.buttons["block-menu-\($0)"].firstMatch.frame.minY }
+        XCTAssertEqual(order, order.sorted(), "the verbs run in the bar's order: \(order)")
+        XCTAssertGreaterThan(order[8] - order[7], order[7] - order[6] + 8, "Delete sits in a card of its own, apart from Copy link")
         app.buttons["block-menu-Duplicate"].firstMatch.tap()
         XCTAssertTrue(waitFor("Blocks.md") { $0.components(separatedBy: "- First idea").count == 3 }, "Duplicate copied the block:\n\(read("Blocks.md"))")
         p(0.8)
@@ -114,9 +119,9 @@ final class GesturesTests: XCTestCase {
     func testBlockMenuTurnIntoOpensTheSheet() {
         launch()
         open("Blocks.md")
-        // Past the line's end: a hold on a word asks for a link (HoldLink).
-        pt(300, row(5)).press(forDuration: 1.0)
-        XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "the menu")
+        // On a word: its link is the menu's first row, the block's verbs follow.
+        pt(120, row(5)).press(forDuration: 1.0)
+        XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "a hold on a word brings the block's menu")
         app.buttons["block-menu-Turn into"].firstMatch.tap()
         let todo = app.buttons["To-do"].firstMatch
         XCTAssertTrue(todo.waitForExistence(timeout: 4), "Turn into opens the bar's sheet")

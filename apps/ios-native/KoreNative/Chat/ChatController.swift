@@ -43,6 +43,8 @@ final class ChatController {
     /// Extra instructions for the whole conversation (Tauri's
     /// setInstructions): a folder's "Ask about" names itself here.
     var instructions = ""
+    /// The model is writing a page: its card is on the way.
+    private(set) var isMakingPage = false
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -55,6 +57,16 @@ final class ChatController {
         attachedImages = []
         attachedFiles = []
         hiddenSplit = []
+    }
+
+    /// "Ask to change it" on a page: back in the conversation it came from
+    /// while that is kept, else in a new one about it.
+    func ask(about page: LivePageEntry) {
+        guard current.page != page.path else { return }
+        if let made = history.conversations.first(where: { $0.page == page.path }) { open(made.id); return }
+        newChat()
+        current.page = page.path
+        current.title = page.name
     }
 
     /// Renames the open conversation (the chat menu's Rename).
@@ -84,7 +96,7 @@ final class ChatController {
     }
 
     /// Sends `text` (and the attached notes) and streams the reply in.
-    func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
+    func send(_ text: String, vault: Vault, pages: PageTools? = nil, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = context
         guard !words.isEmpty || (current.messages.isEmpty && !context.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
@@ -93,7 +105,7 @@ final class ChatController {
             // The model reads them with its tools; the user sees chips.
             question += "\n\n(Attached notes: " + context.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
         }
-        if current.messages.isEmpty {
+        if current.messages.isEmpty, current.page == nil {
             current.title = Self.title(from: !words.isEmpty ? words : context.first?.displayTitle ?? attachedFiles.first?.name ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
         }
         let images = attachedImages.compactMap(ChatImages.save)
@@ -103,14 +115,14 @@ final class ChatController {
         // as Tauri's focusNotes; photos and files ride one message.
         attachedImages = []
         attachedFiles = []
-        respond(vault: vault, onWrite: onWrite)
+        respond(vault: vault, pages: pages, onWrite: onWrite)
     }
 
     /// Asks again after an error, from the last question.
-    func retry(vault: Vault, onWrite: @escaping (String) -> Void) {
+    func retry(vault: Vault, pages: PageTools? = nil, onWrite: @escaping (String) -> Void) {
         guard !streaming, current.messages.last?.role == .assistant else { return }
         current.messages.removeLast()
-        respond(vault: vault, onWrite: onWrite)
+        respond(vault: vault, pages: pages, onWrite: onWrite)
     }
 
     func stop() {
@@ -118,10 +130,10 @@ final class ChatController {
         replyTask = nil
         // New chat or Open cancel a reply whose tail no longer touches
         // `streaming` (it belongs to another conversation): free the composer.
-        streaming = false
+        (streaming, isMakingPage) = (false, false)
     }
 
-    private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
+    private func respond(vault: Vault, pages: PageTools?, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
         let today = Date.now.formatted(date: .complete, time: .omitted)
         let memoryKit = !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil
@@ -131,6 +143,7 @@ final class ChatController {
         let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: true, memoryKit: memoryKit)
         if !agent.isEmpty { system += "\n" + agent.joined(separator: "\n") }
         if !instructions.isEmpty { system += "\n" + instructions }
+        if let page = current.page, pages != nil, Vault.present(vault.url(for: page)) { system += "\n" + PageTools.brief(on: page) }
         if DemoEngine.on {
             engine = DemoEngine()
         } else if model.onDevice {
@@ -144,7 +157,7 @@ final class ChatController {
             current.messages.append(ChatMessage(role: .assistant, text: "", error: ChatError.noKey.localizedDescription))
             return
         }
-        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
+        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice, pages: model.onDevice ? nil : pages)
         // Private notes never reach a cloud model, also as quoted in earlier
         // on-device answers of this conversation.
         let asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
@@ -166,8 +179,12 @@ final class ChatController {
                     current.messages[index].thinking?.settle(at: Date())
                     switch event {
                     case .text(let delta): current.messages[index].text += delta
-                    case .activity(let line): current.messages[index].activity.append(line)
+                    case .activity(let line):
+                        current.messages[index].activity.append(line)
+                        if PageTools.writes.contains(line.tool) { made(line) }
                     case .reasoning: break
+                    case .began(let tool): if PageTools.writes.contains(tool) { isMakingPage = true }
+                    case .wrote(let path) where LivePageDocument.isWeb(path): Vault.filesChanged([path])
                     case .wrote(let path):
                         AIWrites.record(path)
                         noteChanged(path)
@@ -181,12 +198,24 @@ final class ChatController {
             }
             guard current.id == id else { return }
             if index < current.messages.count { current.messages[index].thinking?.settle(at: Date()) }
-            streaming = false
+            (streaming, isMakingPage) = (false, false)
             current.updated = Date()
             history.save(current)
             #if canImport(UIKit)
             Haptics.impact(.soft)
             #endif
+        }
+    }
+
+    /// `line` made a page or changed one: from here on the conversation is
+    /// about it, by its name unless the person gave one.
+    private func made(_ line: ToolActivity) {
+        isMakingPage = false
+        guard !line.failed, let path = line.paths.first, path != current.page else { return }
+        current.page = path
+        let asked = current.messages.first { $0.role == .user }?.text ?? ""
+        if current.title == Self.title(from: asked), let html = line.changes?.first?.after, case .live(let manifest) = LivePageFile(html: html) {
+            current.title = manifest.name
         }
     }
 
@@ -202,8 +231,12 @@ final class ChatController {
             return error.localizedDescription
         }
         current.messages[m].activity[a].undone = true
+        // The page it made is gone: there is none to change any more.
+        if changes.contains(where: { $0.path == current.page && $0.before == nil }) { current.page = nil }
         history.save(current)
-        for path in Set(changes.map(\.path)) { noteChanged(path) }
+        for path in Set(changes.map(\.path)) {
+            if LivePageDocument.isWeb(path) { Vault.filesChanged([path]) } else { noteChanged(path) }
+        }
         return nil
     }
 

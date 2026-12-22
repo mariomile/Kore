@@ -364,14 +364,15 @@ struct Vault: Sendable {
         return text
     }
 
-    /// Writes a whole new note once, under the first free name for `title`
-    /// in `folder`, never over a file there. Nothing is written when it fails.
-    func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
+    /// Writes a whole new note (or another text file, by its `ending`) once,
+    /// under the first free name for `title` in `folder`, never over a file
+    /// there. Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let base = stem.isEmpty ? "Untitled" : stem
         let dir = folder.isEmpty ? "" : folder + "/"
-        var path = dir + base + ".md"
+        var path = dir + base + ending
         var n = 2
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         while true {
@@ -382,7 +383,7 @@ struct Vault: Sendable {
                 Vault.wrote(url(for: path))
                 return path
             } catch CocoaError.fileWriteFileExists {
-                path = "\(dir)\(base) \(n).md"
+                path = "\(dir)\(base) \(n)\(ending)"
                 n += 1
             }
         }

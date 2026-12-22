@@ -23,7 +23,7 @@ enum ActivityRuns {
     static func blocks(_ lines: [ToolActivity]) -> [Block] {
         var out: [Block] = []
         for line in lines {
-            if writes.contains(line.tool) {
+            if writes.contains(line.tool) || PageTools.writes.contains(line.tool) {
                 out.append(.change(line))
             } else if case .fold(let run)? = out.last {
                 out[out.count - 1] = .fold(run + [line])
@@ -121,5 +121,9 @@ enum ActivityRuns {
         "append_to_note": "add to the note",
         "create_note": "create a note",
         "complete_task": "tick the task",
+        "page_guide": "read how pages are made",
+        "read_page": "read the page",
+        PageTools.make: "make the page",
+        PageTools.change: "change the page",
     ]
 }

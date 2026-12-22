@@ -35,6 +35,9 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "read_assets": "Image"
         case "open_web_page", "read_web_page": "Globe"
         case "remember", "record_decision", "log_episode": "Notebook"
+        case PageTools.make: "CheckCircle"
+        case PageTools.change: "Pencil"
+        case "page_guide", "read_page": LivePageEntry.standard
         case "forget": "Archive"
         case "open_loop", "update_loop", "close_loop": "Flag"
         default: "Sparkles"
@@ -78,6 +81,9 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var updated = Date()
     var pinned = false
     var messages: [ChatMessage] = []
+    /// The page this conversation made or was opened to change. Optional so
+    /// conversations saved before it still open.
+    var page: String? = nil
 
     /// The transcript as a note body, as Kore's chatToMarkdown (core
     /// ai/chat/export.ts): each question and the prose of its answer, turns
@@ -165,6 +171,9 @@ enum ChatEvent: Sendable {
     case activity(ToolActivity)
     /// More of the model's reasoning summary.
     case reasoning(String)
+    /// The model is calling a tool: what it passes may take a while to write,
+    /// and the tool to run. May come twice for one call.
+    case began(tool: String)
     /// A tool changed a note: the screens showing it reload.
     case wrote(String)
 }
@@ -263,7 +272,9 @@ enum ChatSettings {
         if memory {
             prompt += "\nThis vault keeps a memory (cyber-brain). Keep what will matter later with remember, open_loop and record_decision as it comes up, and end a session that read or changed the vault with one log_episode."
         }
-        if !onDevice {
+        if onDevice {
+            prompt += "\nYou can't make or change pages (live views of the notes, dashboards, trackers): when asked for one, say that it takes one of the cloud models."
+        } else {
             prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
         }
         let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)

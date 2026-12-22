@@ -32,6 +32,13 @@ final class LivePageCheckTests: XCTestCase {
         XCTAssertEqual(try problems(page(#"<svg xmlns="http://www.w3.org/2000/svg"></svg>"#, style: "#add:hover{margin:0}"), in: vault()), [])
     }
 
+    /// The pages agents start from keep to the rules they are given.
+    func testThePagesOfTheGuideHaveNoProblems() throws {
+        let vault = try vault()
+        XCTAssertEqual(try problems(LivePageGuide.example(), in: vault), [])
+        XCTAssertEqual(try problems(LivePageGuide.read("people.html"), in: vault), [])
+    }
+
     func testEachRuleHasItsLine() throws {
         let vault = try vault()
         for (html, word) in [

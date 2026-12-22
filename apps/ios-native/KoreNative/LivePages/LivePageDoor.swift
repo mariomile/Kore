@@ -221,6 +221,9 @@ final class LivePageDoor: @unchecked Sendable {
         }
     }
 
+    /// The notes as they stand, for something drawn of them to be kept with.
+    func look(day: String) throws -> LivePageMemory.Look { .init(stamp: try stamp(), day: day, privacy: try privacy()) }
+
     /// Changes when a note is made private or no longer is.
     func privacy() throws -> String {
         try answering {

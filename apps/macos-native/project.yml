@@ -257,6 +257,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/LivePageHostTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageCheckTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageToolsTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

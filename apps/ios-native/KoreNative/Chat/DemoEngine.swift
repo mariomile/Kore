@@ -38,15 +38,8 @@ struct DemoEngine: ChatEngine {
         var lines: [String] = []
         for (name, input) in Self.toolCalls {
             try? await Task.sleep(for: .milliseconds(500))
-            do {
-                let output = try tools.run(name, input: input)
-                continuation.yield(.activity(output.activity))
-                output.wrote.forEach { continuation.yield(.wrote($0)) }
-                lines.append("- **\(name)**: \(output.text.components(separatedBy: "\n").first ?? "")")
-            } catch {
-                continuation.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
-                lines.append("- **\(name)**: \(error.localizedDescription)")
-            }
+            let answer = await tools.answer(name, input: input, continuation)
+            lines.append("- **\(name)**: \(answer.text.components(separatedBy: "\n").first ?? "")")
         }
         continuation.yield(.text("I ran the memory and collection tools on this vault:\n\n" + lines.joined(separator: "\n")))
     }

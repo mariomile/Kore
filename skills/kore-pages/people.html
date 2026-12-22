@@ -249,6 +249,9 @@ function draw({ late, reading, lacks }, today) {
   const count = late.length > SHOWN ? `First ${SHOWN} of ${late.length.toLocaleString('en-US')} people, quieter than usual.`
     : late.length > 1 ? `${late.length} people, quieter than usual.` : late.length ? 'One person, quieter than usual.' : 'You are up to date with everyone.'
   $('#status').textContent = !reading ? count : late.length ? count + ' Still reading your notes.' : 'Still reading your notes.'
+  // Its card in the chat: how often each was in the notes, in 24 steps.
+  const often = ({ ago, span }) => ago.reduce((bars, days) => { if (days < span) bars[23 - Math.floor((24 * days) / span)]++; return bars }, Array(24).fill(0))
+  kore.summary(late.length === 1 ? 'One person' : late.length ? `${late.length} people` : 'Up to date', late.slice(0, 3).map((person) => ({ title: person.name, bars: often(person) })))
   $('#by').hidden = false
   $('#by').textContent = 'Made by Claude. It only reads your notes.' + (lacks.length ? ` Not found in this vault: ${lacks.join(', ')}.` : '')
   if (focused) $(`.person[data-id="${CSS.escape(focused.dataset.id)}"] .${part}`)?.focus({ preventScroll: true })

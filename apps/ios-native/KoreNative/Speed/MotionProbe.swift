@@ -161,6 +161,10 @@ extension MotionProbe {
             MainActor.assumeIsolated { saw(event) }
             return event
         }
+        // An open menu runs a loop of its own, and only its choice sets the app moving.
+        _ = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { log = nil; stacks = [:] }
+        }
         _ = NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated { saw(.press) }
         }

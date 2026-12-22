@@ -173,6 +173,19 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
             | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
+      # The DMG is an optimised build, and Swift 6.4's optimiser once settled
+      # one batch's sync answers on another batch's notes (2026-12-22): the
+      # tests that keep notes safe run on a Release build too.
+      - name: Sync tests on a Release build
+        if: needs.plan.outputs.full == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build-release ENABLE_TESTABILITY=YES \
+            -only-testing:KoreMacTests/DeletionHoldTests -only-testing:KoreMacTests/SyncSafetyTests -only-testing:KoreMacTests/MoveSyncTests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee release-test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" release-test.log && grep -qE "Executed [1-9]" release-test.log
       - uses: actions/cache@v4
         with:
           path: ~/kore-models

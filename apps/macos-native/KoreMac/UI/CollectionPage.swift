@@ -19,25 +19,23 @@ struct CollectionPage: View {
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var query = ""
     @State private var searching = false
-    /// When the type's definition was last read for its views.
-    @State private var viewsStamp: Date?
 
     /// The base's rows for the view on screen.
     private var source: TypeSource? { base.flatMap { page in page.database.map(page.source) } }
     private var viewState: TypeViewState? { base?.state ?? state }
     private var title: String { base.map { BaseFile.displayName($0.path) } ?? type.name }
+    private var members: [NoteSummary] { source?.notes ?? store.notes(ofType: type.key) }
 
     var body: some View {
-        // One source and membership per draw, for rendering and reading:
-        // each builds the rows again and a store lookup walks the vault.
-        let source = self.source
-        let notes = source?.notes ?? store.notes(ofType: type.key)
+        // Use the same membership snapshot for rendering and reading.
+        // Each store lookup walks the whole vault.
+        let notes = members
         let paths = notes.map(\.path)
-        let key = paths + [String(store.revision), String(base?.revision ?? 0)]
+        let key = paths + [String(store.revision), String(source?.revision ?? 0)]
         VStack(alignment: .leading, spacing: 0) {
             if let state = viewState {
                 header(state)
-                content(state, notes: notes, based: source != nil, loading: loaded != key)
+                content(state, notes: notes, loading: loaded != key)
             }
             Spacer(minLength: 0)
         }
@@ -52,18 +50,21 @@ struct CollectionPage: View {
             let vault = store.vault, type = type
             state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
         }
-        // The definition's views are read again only when its file changed.
-        .onChange(of: store.revision) {
-            guard base == nil else { return }
-            let stamp = store.vault.modified(type.path)
-            guard stamp != viewsStamp || stamp == nil else { return }
-            viewsStamp = stamp
-            state?.reload(store.vault.savedViews(of: type))
-        }
+        .onChange(of: store.revision) { if base == nil { state?.reload(store.vault.savedViews(of: type)) } }
         .task(id: visibility.front ? key : nil) {
             guard visibility.front, key != loaded else { return }
-            guard let read = await TypeSource.values(of: paths, in: store, source: source), visibility.front else { return }
-            values = read
+            let vault = store.vault
+            let read = await cancellableDetached {
+                var result: [String: [String: FrontmatterValue]] = [:]
+                for start in stride(from: 0, to: paths.count, by: 128) {
+                    if Task.isCancelled { break }
+                    let batch = Array(paths[start..<min(start + 128, paths.count)])
+                    result.merge(vault.frontmatter(of: batch)) { _, new in new }
+                }
+                return result
+            }
+            guard !Task.isCancelled, visibility.front else { return }
+            values = TypeSource.merged(read, source)
             loaded = key
             Perf.shared.end("collectionMetadata")
         }
@@ -95,7 +96,7 @@ struct CollectionPage: View {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     // Too narrow for every view: they scroll under a soft edge.
                     ViewTabs(state: state, type: type)
-                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching, besideCorner: false) { tools(state) }
+                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching) { tools(state) }
                 }
             }
             if searching { FilterField(text: $query) }
@@ -111,38 +112,21 @@ struct CollectionPage: View {
     }
 
     private func tools(_ state: TypeViewState) -> some View {
-        CollectionTools(state: state, type: type, query: $query, searching: $searching,
-                        csv: base == nil ? CSVActions(export: { exportCSV(state) }, importFile: { CollectionCSV.importFile(type: type, store: store, session: session) }) : nil) {
-            create(state, values: [:])
-        }.fixedSize()
-    }
-
-    /// Export CSV: the view's rows as the table shows them, filters and sorts applied.
-    private func exportCSV(_ state: TypeViewState) {
-        let view = state.current
-        let source = self.source
-        let rows = viewRows(view, notes: source?.notes ?? store.notes(ofType: type.key), based: source != nil)
-        CollectionCSV.export(rows, type: type, session: session)
+        CollectionTools(state: state, type: type, query: $query, searching: $searching) { create(state, values: [:]) }.fixedSize()
     }
 
     // MARK: The view
 
-    /// The view's rows before the temporary search, as the table shows them
-    /// and the CSV exports them: a base's engine already filtered and sorted
-    /// its rows, a type's are filtered and sorted here.
-    private func viewRows(_ view: SavedView, notes: [NoteSummary], based: Bool) -> [TypeRow] {
-        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        guard !based else { return typed }
-        return TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
-    }
-
-    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary], based: Bool, loading: Bool) -> some View {
+    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary], loading: Bool) -> some View {
         let view = state.current
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
-        let rows = TypeLens.search(viewRows(view, notes: notes, based: based), query, properties: type.properties)
-        if notes.isEmpty, base != nil {
+        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        // A base's engine already filtered and sorted its rows.
+        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
+        let rows = TypeLens.search(kept, query, properties: type.properties)
+        if typed.isEmpty, base != nil {
             EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
-        } else if notes.isEmpty {
+        } else if typed.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
         } else if rows.isEmpty && loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -340,8 +324,6 @@ private struct CollectionTools: View {
     let type: NoteType
     @Binding var query: String
     @Binding var searching: Bool
-    /// Import and Export CSV (a type's page; a base has none).
-    var csv: CSVActions? = nil
     let create: () -> Void
     @Environment(MacSession.self) private var session
 
@@ -462,11 +444,6 @@ private struct CollectionTools: View {
                     }))
                 }
             }
-            if let csv {
-                Divider()
-                Button { csv.importFile() } label: { Label("Import CSV", image: "Inbox") }
-                Button { csv.export() } label: { Label("Export CSV", image: "Share") }
-            }
             if view.id != SavedView.liveID && state.views.count > 1 {
                 Divider()
                 Button("Delete view", role: .destructive) { try? state.delete(view.id) }
@@ -477,12 +454,6 @@ private struct CollectionTools: View {
         .toolMenu()
         .iconHelp("More")
     }
-}
-
-/// The ••• menu's CSV gestures (collection-options-menu.tsx).
-struct CSVActions {
-    let export: () -> Void
-    let importFile: () -> Void
 }
 
 /// A tool's round icon, or a pill with its value when the tool is set.
@@ -580,6 +551,29 @@ struct CollectionCell: View {
         }
     }
 
+    /// Kore's `PROPERTY_TYPE_ICONS`.
+    static func icon(_ kind: String) -> String {
+        switch kind {
+        case "number": "Hash"
+        case "checkbox": "CheckCircle"
+        case "date": "Calendar"
+        case "created": "CalendarClock"
+        case "updated", "reverse": "History"
+        case "select": "SortVertical"
+        case "multiselect": "List"
+        case "url": "Link"
+        case "relation": "WikiLink"
+        case "relations": "Graph"
+        case "person": "User"
+        case "status": "Flag"
+        case "files": "Paperclip"
+        case "email": "Inbox"
+        case "phone": "Phone"
+        case "rating": "Star"
+        default: "Pencil"
+        }
+    }
+
     /// A column's width (collection-grid.ts).
     static func width(_ kind: String) -> CGFloat {
         switch kind {
@@ -589,27 +583,6 @@ struct CollectionCell: View {
         case "date", "created", "updated": 152
         default: 184
         }
-    }
-}
-
-/// A select cell: a click opens the option picker under it.
-private struct OptionCell<Face: View>: View {
-    let property: SchemaProperty
-    let picked: [String]
-    @ViewBuilder let face: () -> Face
-    let set: ([String]) -> Void
-    @State private var picking = false
-
-    var body: some View {
-        let multi = property.type == "multiselect"
-        Button { picking = true } label: { face() }
-            .buttonStyle(.korePlain)
-            .accessibilityLabel(property.name)
-            .popover(isPresented: $picking, arrowEdge: .bottom) {
-                ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
-                             rows: { PickerChoice.options($0, all: property.options, picked: picked, colors: property.colors, multi: multi, set: set) },
-                             close: { picking = false })
-            }
     }
 }
 
@@ -661,10 +634,6 @@ private struct CollectionTable: View {
     @State private var scrollX: CGFloat = 0
     /// The last line's title while it is typed; nil shows "New".
     @State private var draftTitle: String?
-    /// ⌘- and ⇧-clicked rows: the bulk bar acts on them.
-    @State private var selection = RowSelection()
-    /// The notes the Set property dialog writes to, snapshotted when it opens.
-    @State private var settingProperty: BulkTarget?
 
     static let titleWidth: CGFloat = 272
 
@@ -687,18 +656,19 @@ private struct CollectionTable: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
         GeometryReader { frame in
         ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 line {
                     head("Title", icon: "Note", key: ViewSort.title, lead: true)
                         .frozenColumn(pinned > 0, at: scrollX)
+                        .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("type.column.title")
                     ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
-                        head(property.name, icon: PropertyKindIcons.of(property.type), key: property.key, property: property, base: CollectionCell.width(property.type))
+                        head(property.name, icon: CollectionCell.icon(property.type), key: property.key, base: CollectionCell.width(property.type))
                             .frozenColumn(index + 1 < pinned, at: scrollX)
+                            .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("type.column.\(property.key)")
                     }
@@ -745,7 +715,7 @@ private struct CollectionTable: View {
                         .padding(.leading, NotesTable.inset)
                         .frame(width: layout.title, alignment: .leading)
                     ForEach(properties, id: \.key) { property in
-                        let filled = rows.reduce(0) { $0 + ($1.values[property.key]?.items.contains { !$0.isEmpty } == true ? 1 : 0) }
+                        let filled = rows.filter { !($0.values[property.key]?.items.filter { !$0.isEmpty }.isEmpty ?? true) }.count
                         Text("\(filled) filled")
                             .padding(.horizontal, 10)
                             .frame(width: layout.width(property), alignment: .leading)
@@ -766,35 +736,6 @@ private struct CollectionTable: View {
             if pinned > 0 { scrollX = x }
         }
         }
-        }
-        .koreDialog(item: $settingProperty) { target in
-            BulkPropertySheet(count: target.notes.count, properties: CollectionBulkBar.settable(properties)) { property, value in
-                settingProperty = nil
-                CollectionBulkBar.set(property, value, on: target.notes, write: write, session: session)
-                selection.clear()
-            } cancel: { settingProperty = nil }
-        }
-        // The selection's actions float over the foot of the window, where
-        // Reopen and the notices are: drawn inside the page (its foot, then
-        // above the table) its buttons never fired on a click (CI hit log).
-        .koreActionBar(key: chosenKey) {
-            let notes = chosenNotes
-            CollectionBulkBar(notes: notes, properties: properties, write: write,
-                              clear: { selection.clear() },
-                              setProperty: { settingProperty = BulkTarget(notes: notes) })
-        }
-    }
-
-    /// The selected notes, in the table's order.
-    private var chosenNotes: [NoteSummary] {
-        let byPath = Dictionary(rows.map { ($0.note.path, $0.note) }, uniquingKeysWith: { a, _ in a })
-        return selection.kept(in: order).compactMap { byPath[$0] }
-    }
-
-    /// What the bar shows depends on: nil while nothing is selected.
-    private var chosenKey: [String]? {
-        let chosen = selection.kept(in: order)
-        return chosen.isEmpty ? nil : chosen + properties.map(\.key)
     }
 
     /// The columns' widths now: a drag's draft, else the stored width, else the type's default.
@@ -810,7 +751,7 @@ private struct CollectionTable: View {
         HStack(spacing: 0, content: content)
     }
 
-    private func head(_ name: String, icon: String, key: String, property: SchemaProperty? = nil, base: CGFloat = CollectionTable.titleWidth, lead: Bool = false) -> some View {
+    private func head(_ name: String, icon: String, key: String, base: CGFloat = CollectionTable.titleWidth, lead: Bool = false) -> some View {
         let width = layout.width(key, base: base)
         return HStack(spacing: 6) {
             KoreIcon(name: icon, size: 14)
@@ -820,9 +761,6 @@ private struct CollectionTable: View {
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
-        .contentShape(Rectangle())
-        // The menu is the header's words; its edge only resizes.
-        .contextMenu { columns.menu(key: key, property: property, frozen: pinned > 0, session: session) }
         .accessibilityElement(children: .combine)
         .overlay(alignment: .trailing) { edge(key, width: width, base: base, minimum: lead ? 128 : 56) }
     }
@@ -836,7 +774,7 @@ private struct CollectionTable: View {
             .frame(width: 7)
             .overlay(Capsule().fill(MacTokens.accent).frame(width: 2).opacity(active ? 1 : 0))
             .contentShape(Rectangle())
-            // Inside the column's own end, so the next header's words never take its clicks.
+            .offset(x: 3)
             .pointerStyle(.columnResize)
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
                 .onChanged { drag in
@@ -856,19 +794,8 @@ private struct CollectionTable: View {
     }
 
     private func row(_ row: TypeRow) -> some View {
-        CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX,
-                      selected: selection.contains(row.note.path)) {
-            if !selection.click(row.note.path, order: order, flags: NSEvent.modifierFlags) {
-                session.open(.note(row.note.path))
-            }
-        }
-        .frame(height: Self.rowHeight)
-    }
-
-    /// The rows top to bottom as shown (lanes in order), for ⇧-click runs.
-    private var order: [String] {
-        if let group { return TypeLens.groups(rows, by: group).flatMap { $0.rows.map(\.note.path) } }
-        return rows.map(\.note.path)
+        CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX)
+            .frame(height: Self.rowHeight)
     }
 }
 
@@ -944,8 +871,7 @@ private struct CollectionRow: View {
     var layout = ColumnLayout()
     var pinned = 0
     var scrollX: CGFloat = 0
-    var selected = false
-    var tap: () -> Void = {}
+    @Environment(MacSession.self) private var session
     @State private var hovering = false
 
     var body: some View {
@@ -969,13 +895,10 @@ private struct CollectionRow: View {
         }
         // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .fill(hovering ? MacTokens.surfaceHover : .clear)
             .padding(.leading, NotesTable.inset - MacTokens.space2))
         .contentShape(Rectangle())
-        .onTapGesture(perform: tap)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("type.row")
+        .onTapGesture { session.open(.note(row.note.path)) }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }
@@ -988,15 +911,38 @@ private struct CollectionRow: View {
             CollectionCell(value: value, property: property)
                 .contentShape(Rectangle())
                 .onTapGesture { write(row.note, property.key, .bool(!on)) }
-        case "select", "status", "multiselect":
-            let picked: [String] = { switch value { case .list(let items): items; case .string(let t) where !t.isEmpty: [t]; default: [] } }()
-            OptionCell(property: property, picked: picked) {
+        case "select", "status":
+            Menu {
+                ForEach(property.options, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { value?.text == option }, set: { _ in write(row.note, property.key, .string(option)) }))
+                }
+                Divider()
+                Button("Clear") { write(row.note, property.key, nil) }
+            } label: {
                 CollectionCell(value: value, property: property)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-            } set: { next in
-                write(row.note, property.key, next.isEmpty ? nil : property.type == "multiselect" ? .list(next) : .string(next[0]))
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+        case "multiselect":
+            let picked: [String] = { switch value { case .list(let items): items; case .string(let t) where !t.isEmpty: [t]; default: [] } }()
+            Menu {
+                ForEach(property.options, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
+                        let next = on ? picked + [option] : picked.filter { $0 != option }
+                        write(row.note, property.key, next.isEmpty ? nil : .list(next))
+                    }))
+                }
+            } label: {
+                CollectionCell(value: value, property: property)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
         case "date":
             DateCell(value: value, property: property) { write(row.note, property.key, $0) }
         case "text", "number", "url", "email", "phone":
@@ -1038,7 +984,7 @@ private struct DateCell: View {
 /// The board (collection-board.tsx): a lane per option with its dot and
 /// count, cards with the other fields under the title; drag a card to
 /// another lane to change the field.
-struct CollectionBoard: View {
+private struct CollectionBoard: View {
     let rows: [TypeRow]
     let lane: SchemaProperty
     let properties: [SchemaProperty]
@@ -1156,7 +1102,7 @@ private struct CollectionCard: View {
 /// The Grid layout (all-notes-grid.tsx with a type): the note cards of
 /// All notes, dealt into columns on the sunken ground, each with up to four
 /// property chips under its title that wrap inside the card.
-struct CollectionGrid: View {
+private struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
 
@@ -1237,10 +1183,4 @@ struct CardPropertyChips: View {
             .padding(.top, 10)
         }
     }
-}
-
-/// The rows a dialog over the table acts on.
-private struct BulkTarget: Identifiable {
-    let id = UUID()
-    let notes: [NoteSummary]
 }

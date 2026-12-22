@@ -19,15 +19,11 @@ struct ClaudeCodeEngine: ChatEngine {
         id: id,
         name: "Claude Code",
         logo: "Logo-claude",
-        via: "your subscription",
-        // "default" stays first: routines and a chat with no pick run on the
-        // account's own default. The aliases follow Anthropic's newest of
-        // each family (Opus 5.5, Sonnet 5.5, Haiku 5.5 on 2026-12-20).
         models: [
-            AIModelOption(id: "default", label: "Account default", contextWindow: 200_000, featured: true),
-            AIModelOption(id: "opus", label: "Opus 5.5", contextWindow: 200_000, tier: .smartest, featured: true),
-            AIModelOption(id: "sonnet", label: "Sonnet 5.5", contextWindow: 200_000, tier: .balanced, featured: true),
-            AIModelOption(id: "haiku", label: "Haiku 5.5", contextWindow: 200_000, tier: .fastest, featured: true),
+            AIModelOption(id: "default", label: "Claude Code", contextWindow: 200_000),
+            AIModelOption(id: "opus", label: "Opus", contextWindow: 200_000),
+            AIModelOption(id: "sonnet", label: "Sonnet", contextWindow: 200_000),
+            AIModelOption(id: "haiku", label: "Haiku", contextWindow: 200_000),
         ],
         make: { system, model in ClaudeCodeEngine(system: system, model: model) }
     )

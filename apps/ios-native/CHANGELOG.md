@@ -7,6 +7,50 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.46 (2026-12-22)
+
+### New
+- Hold anywhere on a block for its menu. On a word, its first row links that word to a note.
+- While you select blocks, each one has a ring that fills when it is selected.
+- The bar under selected blocks has Turn into, Move, Date, Ask AI and More, with Delete apart. Holding a block lists the same actions.
+- A file in a note shows the name you gave it, and moments in lists, quotes and tasks can be tapped.
+
+### Fixed
+- A note shows one cursor, where you type, never a second one left behind.
+- Cards, link peeks and answers show every task state and footnote, and leave comments out.
+- The highlight behind selected blocks stays inside its own block, callouts and tables too.
+- Suggestions for links, people and tags no longer touch the keyboard.
+- X posts saved one after the other no longer touch, and a tall photo fills its post.
+- A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
+
+## 0.3.45 (2026-12-22)
+
+### New
+- Share an X post and it becomes a note in Input/X, with a raccolta if you pick one.
+- X, Readwise and Granola sync through Kore Cloud, from Connected apps in Settings.
+- One set of choices for all three: folder, file name, type, tags, properties and sections, applied to the notes you already have too.
+- Notes, settings and chats from the old Kore app move in, once that app has handed them over.
+
+### Fixed
+- Undoing an agent keeps what you wrote since, and says how many lines stayed.
+
+## 0.3.44 (2026-12-22)
+
+### New
+- Slide along the tab bar and the page changes with your finger, on Tasks too.
+- Search puts first the notes that hold your words one after the other, and opens on the sentence it found.
+- Notes with the same name show as many folders as it takes to tell them apart.
+
+### Fixed
+- A note or file with an accent in its name is always one, never two, in Kore Cloud. An accented note you deleted or renamed with the app closed, just before this update, may come back once.
+- A file changed on two devices keeps both versions, the second one as "name (conflict)".
+- A new note is no longer removed because another device deleted one with the same name.
+- When sync asks about many deletions, your yes removes only the notes it showed you.
+- A note made private locks its embeds at once, and its earlier versions ask nothing of the web.
+- Holding a block and pressing Delete never takes the one next to it.
+- A selection's handles stay off the last letter, on bold text, links and emoji too.
+- Previous message in a chat shows as soon as you scroll up.
+
 ## 0.3.43 (2026-12-21)
 
 ### New
@@ -16,6 +60,7 @@ words for the person using the app: what they can now do, what works better.
 - Footnotes are numbered, and a tap on a number shows its words.
 
 ### Fixed
+- With many changes going up to Kore Cloud at once, each answer lands on its own note, and deletions are counted right.
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
 - The handles of a selection no longer cut into its first and last letters.
 - Return on a finished link moves on to a new line, without changing or splitting the link.

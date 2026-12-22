@@ -17,7 +17,7 @@ concurrency:
 jobs:
   search:
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 170
     env:
       OLD: 2a09fd6d5b68720598ae7a6caf156e3c6ef85180 # the last build with search under its limit
       BASE: a072570192c05ee7edea003d2f3ecccf1b0b8dc9 # the owner branch this one starts from
@@ -54,3 +54,25 @@ jobs:
         run: |
           app() { echo "$1=$RUNNER_TEMP/build-$1/Build/Products/Release-iphonesimulator/Kore Native.app"; }
           python3 ci/diag/turns.py "$DEVICE" "$RUNNER_TEMP/vault" 4 "$(app old)" "$(app base)" "$(app new)"
+      # The run's own tests: one wait for a Mac instead of three.
+      - name: Tests on what changed, and the ranking on the real app
+        if: ${{ !cancelled() && env.DEVICE != '' }}
+        run: |
+          git checkout -- KoreNative # without the timers
+          ci/generate.sh > /dev/null
+          for scheme in KoreNativeUnit KoreNative; do
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > "build-$scheme.log" 2>&1 \
+              || { grep -E "error:" "build-$scheme.log" | sort -u; exit 1; }
+          done
+          red=0
+          ci/unit-tests.sh VaultIndexTests VaultIndexParityTests SearchQueryTests SearchSnippetTests NoteNamingTests \
+            NoteSaveTests SaveShapeTests TagMembershipTests TypeSearchTests SyncSafetyTests DeletionHoldTests CloudFileSyncTests || red=1
+          python3 ci/make-rank-vault.py "$PWD/ci-vault"
+          mkdir -p shots
+          TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
+            xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$DEVICE" \
+            -derivedDataPath build -only-testing:KoreNativeUITests/RankTests > rank.log 2>&1 || red=1
+          grep -E "error:|\[e2e\]|Test Case .* (passed|failed)|Executed|TEST EXECUTE" rank.log || true
+          exit $red

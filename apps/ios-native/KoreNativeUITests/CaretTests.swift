@@ -72,6 +72,28 @@ final class CaretTests: XCTestCase {
         XCTAssertEqual(rect.minX, 16, accuracy: 3, "at the paragraph keyline: \(rect)")
     }
 
+    /// Mario's daily, 2026-12-22: from the empty line under a list back to its
+    /// empty bullet. What is typed goes there (the shot shows one caret).
+    func testTypingGoesToTheEmptyBulletTapped() throws {
+        write("- Water the plants on the balcony\n- \n\n")
+        let below = caretAfterTapping(below: "under-empty-bullet", y: 420)
+        let bullet = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 60))
+        bullet.tap()
+        p(1)
+        let screen = app.frame
+        let caret = app.otherElements.matching(identifier: "editor-caret").allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.maxX <= screen.maxX }
+        XCTAssertLessThan(try XCTUnwrap(caret).frame.midY, below.minY, "the caret went up to the bullet")
+        XCTAssertGreaterThan(try XCTUnwrap(caret).frame.minX, 30, "beside the bullet, not at the keyline")
+        if let dir = env["KORE_SHOTS"] {
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-empty-bullet-\(scheme).png"))
+        }
+        app.typeText("Lemons")
+        p(2)
+        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+        let saved = try String(contentsOfFile: "\(vault)/daily/\(day).md", encoding: .utf8)
+        XCTAssertTrue(saved.hasPrefix("- Water the plants on the balcony\n- Lemons"), "typed beside the bullet: \(saved.debugDescription)")
+    }
+
     /// Opens a note shaped like an agent's log (properties, a title, prose)
     /// ending in `tail`, and taps it.
     private func openEpisode(ending tail: String) throws {

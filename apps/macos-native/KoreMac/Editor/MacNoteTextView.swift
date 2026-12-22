@@ -6,6 +6,11 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
     weak var host: NSTextView?
 
     func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+        if location.compare(textLayoutManager.documentRange.location) == .orderedSame {
+            // The first line was styled again: its room may have come or gone.
+            let room = (textElement as? NSTextParagraph)?.attributedString.openingRoom ?? 0
+            DispatchQueue.main.async { [weak host] in (host as? MacNoteTextView)?.openingRoomSoon(room) }
+        }
         if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0 {
             let string = paragraph.attributedString
             if let url = string.attribute(.macCard, at: 0, effectiveRange: nil) as? String {
@@ -62,14 +67,30 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
 }
 
 extension NSTextLayoutFragment {
-    /// The space before a note's first paragraph, which TextKit drops. What
-    /// draws in that room (a picture, a card's edge, a table's header) hands
-    /// it back as its `topMargin`; nil on any other line.
-    var openingRoom: CGFloat? {
+    /// The room above a note's first line that TextKit drops, for what draws
+    /// in it (a picture, a card's edge, a table's header); 0 on any other
+    /// line. The text starts that much lower on the page (`layoutColumn`).
+    var openingRoom: CGFloat {
         guard let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
-              let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
-              let style = string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return nil }
-        return style.paragraphSpacingBefore
+              let string = (textElement as? NSTextParagraph)?.attributedString else { return 0 }
+        return string.openingRoom
+    }
+
+    /// The fragment's frame with the room it draws in above it.
+    var drawnFrame: CGRect {
+        let frame = layoutFragmentFrame, room = openingRoom
+        return CGRect(x: frame.minX, y: frame.minY - room, width: frame.width, height: frame.height + room)
+    }
+}
+
+extension NSAttributedString {
+    /// The room its first line draws in above its letters: the space before
+    /// the paragraph, and the line spacing TextKit keeps above any line but
+    /// a text's first.
+    var openingRoom: CGFloat {
+        guard length > 0, let style = attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage]
+        return drawn.contains { attribute($0, at: 0, effectiveRange: nil) != nil } ? style.paragraphSpacingBefore + style.lineSpacing : 0
     }
 }
 
@@ -81,18 +102,11 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     weak var host: NSView?
     static let box: CGFloat = 16
 
-    /// A callout, saved post, code block or table that opens the note.
-    override var topMargin: CGFloat {
-        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
-              string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
-        else { return super.topMargin }
-        return openingRoom ?? super.topMargin
-    }
-
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds
+        let drawn = drawnFrame
+        return super.renderingSurfaceBounds
             .union(CGRect(x: -40, y: -4, width: 80, height: layoutFragmentFrame.height + 8))
-            .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+            .union(CGRect(x: -drawn.minX, y: layoutFragmentFrame.height - drawn.height, width: columnWidth, height: drawn.height))
     }
 
     /// A byline's face arrived: draw again.
@@ -202,7 +216,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             tone = MacTokens.ns(.surfaceHover).cgColor
         }
         let frame = layoutFragmentFrame
-        let top = point.y + MacTokens.space2
+        let top = point.y - openingRoom + MacTokens.space2
         let bottom = point.y + frame.height - (row.last ? MacTokens.space2 : 0)
         guard bottom - top > 1 else { return }
         let band = CGRect(x: point.x - frame.minX + padding, y: top, width: columnWidth - 2 * padding, height: bottom - top)
@@ -228,7 +242,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         let left = point.x - layoutFragmentFrame.minX
         if let byline = block.byline {
             let top = block.first ? MacBlock.outer + MacBlock.postPad : 0
-            byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y + top,
+            byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y - openingRoom + top,
                                    width: columnWidth - block.inset - 2 * MacBlock.padding, height: MacXByline.height),
                         context: context, appearance: appearance, waiting: self)
             return
@@ -317,7 +331,7 @@ final class MacNoteTextView: NSTextView {
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         layout.ensureLayout(for: NSTextRange(location: start))
         guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
-        return fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        return fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
 
     var onLink: ((String) -> Void)?
@@ -352,7 +366,24 @@ final class MacNoteTextView: NSTextView {
     /// The room the title heading should keep under it for the accessory.
     var onTitleGap: ((CGFloat) -> Void)?
     private var titleGapAsked: CGFloat = 0
+    /// What sits above the text: the header, and the room the first line draws in.
     private var headerHeight: CGFloat = MacTokens.space6
+    private var openingRoom: CGFloat = 0
+
+    /// The first line was laid out again: the text moves when its room did.
+    func openingRoomSoon(_ room: CGFloat) {
+        if abs(room - openingRoom) > 0.5 { layoutColumnSoon() }
+    }
+
+    /// The fragment `local` (a point in the text) is on, the first line's
+    /// for a point in the room above it.
+    func fragment(at local: CGPoint) -> NSTextLayoutFragment? {
+        let inRoom = local.y < 0 && local.y >= -openingRoom
+        return textLayoutManager?.textLayoutFragment(for: inRoom ? CGPoint(x: local.x, y: 0) : local)
+    }
+
+    /// Where the page's first line begins, its room included.
+    var textTop: CGFloat { textContainerOrigin.y - openingRoom }
     private var footerHeight: CGFloat = MacTokens.space6
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -418,7 +449,7 @@ final class MacNoteTextView: NSTextView {
             guard let byline = (value as? MacBlock)?.byline,
                   let location = content.location(content.documentRange.location, offsetBy: range.location),
                   let fragment = manager.textLayoutFragment(for: location) else { return }
-            let rect = fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            let rect = fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
             let element = MacPostBylineElement()
             element.post = byline.post
             element.setAccessibilityRole(.button)
@@ -807,6 +838,8 @@ final class MacNoteTextView: NSTextView {
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6
         } ?? MacTokens.space6
+        openingRoom = textStorage?.openingRoom ?? 0
+        headerHeight += openingRoom
         footerHeight = footer.map { f -> CGFloat in
             let height = f.fittingSize.height
             // Hang the footer from the end of the text, never from the view's
@@ -982,13 +1015,12 @@ final class MacNoteTextView: NSTextView {
     /// The X post whose drawn byline is under `point` (its text is hidden,
     /// so no glyph is there to click): the byline opens the post on X.
     private func postByline(at point: NSPoint) -> URL? {
-        guard let manager = textLayoutManager else { return nil }
         let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let fragment = manager.textLayoutFragment(for: local),
+        guard let fragment = self.fragment(at: local),
               let string = (fragment.textElement as? NSTextParagraph)?.attributedString, string.length > 0,
               let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock,
               let byline = block.byline else { return nil }
-        let frame = fragment.layoutFragmentFrame
+        let frame = fragment.drawnFrame
         let top = frame.minY + (block.first ? MacBlock.outer + MacBlock.postPad : 0)
         return local.y >= top && local.y <= top + MacXByline.height ? byline.post : nil
     }

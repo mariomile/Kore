@@ -63,7 +63,7 @@ struct AgentsAdvancedSettings: View {
         SettingsField("Agent skills", "Teach Claude Code and other agents to read and write “\(vaultName)” with the kore CLI, and the formats Kore uses: markdown, collections, agent memory.") {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 if MCPClients.cliPath == nil {
-                    Text("The skills run the `kore` command, and this build of Kore has none.")
+                    Text("The skills run the `kore` command, which comes with the Kore app. Install Kore to add them.")
                         .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                 } else {
                     Text(AgentSkills.skillsRoot.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(MacTokens.textMuted)

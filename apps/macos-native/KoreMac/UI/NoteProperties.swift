@@ -21,7 +21,6 @@ struct NoteProperties: View {
     /// The note whose folded fields are open: another note folds them again.
     @State private var unfoldedOn: String?
     @State private var adding = false
-    private var prefs: PropertyPanelPrefs { .shared }
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
@@ -29,11 +28,9 @@ struct NoteProperties: View {
         let types = store.types(of: path)
         let lines = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: types)
         let tags = store.noteTags[path] ?? []
-        let root = store.vault.root
-        let hidden = prefs.hidden(in: root)
         let unfolded = unfoldedOn == path
-        let fold = PropertyLine.fold(lines, hidden: hidden)
-        let shown = unfolded ? lines : fold.shown
+        let shown = unfolded ? lines : lines.filter { !$0.isEmpty }
+        let folded = lines.count - lines.filter { !$0.isEmpty }.count
         let typed = shown.filter(\.typed)
         let loose = shown.filter { !$0.typed }
         Group {
@@ -49,65 +46,43 @@ struct NoteProperties: View {
                 }
                 .opacity(reveal || hoveringAdd || adding ? 1 : 0.001)
                 .onHover { hoveringAdd = $0 }
-            } else if prefs.isFolded(path) {
-                // The whole panel folded to one quiet line (••• > Hide
-                // properties, or its own toggle): the note reads as text.
-                GhostAction(icon: "ChevronDown", title: Self.count(lines.count + (tags.isEmpty ? 0 : 1)), turned: true) {
-                    prefs.toggleFold(path)
-                }
-                .accessibilityLabel("Show properties")
-                .padding(.bottom, MacTokens.space2)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    PropertyRowView(icon: "Hash", name: "Tags", menu: []) {
+                    PropertyRowView(icon: "Hash", name: "Tags", menu: nil) {
                         TagsValue(tags: tags, add: addTag, remove: removeTag)
                     }
-                    ForEach(typed) { line in row(line, hidden: hidden.contains(line.key), root: root) }
+                    ForEach(typed) { line in row(line) }
                     if !typed.isEmpty, !loose.isEmpty { Color.clear.frame(height: MacTokens.space2) }
-                    ForEach(loose) { line in row(line, hidden: hidden.contains(line.key), root: root) }
+                    ForEach(loose) { line in row(line) }
                     HStack(spacing: MacTokens.space1) {
                         addButton(types: types)
-                        if let label = fold.label {
-                            GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : label, turned: !unfolded) {
+                        if folded > 0 {
+                            GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : "\(folded) empty", turned: !unfolded) {
                                 unfoldedOn = unfolded ? nil : path
                             }
                         }
-                        GhostAction(icon: "EyeClosed", title: "Hide properties") { prefs.toggleFold(path) }
                     }
                     .padding(.top, MacTokens.space1)
                 }
                 .padding(.bottom, MacTokens.space2)
+                // Folding and unfolding the empty fields slides, never jumps.
+                .animation(MacTokens.snappy, value: unfolded)
             }
         }
-        // The panel sits in the editor's header, whose height the text below
-        // follows at once: a fold that animated inside it would slide rows
-        // over the text. Folds land in one frame.
-        .transaction { $0.animation = nil }
-        // Tauri or another device may have hidden a field meanwhile.
-        .onChange(of: store.revision) { prefs.reload(root) }
         // ••• > Add a property: the form opens here, under the title.
         .onChange(of: session.addingPropertyOn, initial: true) { _, on in
             guard on == path else { return }
             session.addingPropertyOn = nil
-            if prefs.isFolded(path) { prefs.toggleFold(path) }
             adding = true
         }
     }
 
-    /// "14 properties": the folded panel's line.
-    static func count(_ n: Int) -> String { n == 1 ? "1 property" : "\(n) properties" }
-
-    private func row(_ line: PropertyLine, hidden: Bool, root: URL) -> some View {
+    private func row(_ line: PropertyLine) -> some View {
         let clear: () -> Void = { set(line.key, nil) }
-        var menu = [PropertyMenuItem(icon: hidden ? "Eye" : "EyeClosed", title: hidden ? "Show in notes" : "Hide in notes") {
-            prefs.setHidden(line.key, !hidden, in: root)
-        }]
-        if !line.typed { menu.append(PropertyMenuItem(icon: "Trash", title: "Remove property", action: clear)) }
-        else if !line.isEmpty { menu.append(PropertyMenuItem(icon: "Close", title: "Clear value", action: clear)) }
-        return PropertyRowView(icon: PropertyKindIcons.of(line.type), name: line.name, menu: menu) {
+        let menu: (String, () -> Void)? = line.typed ? (line.isEmpty ? nil : ("Clear value", clear)) : ("Remove property", clear)
+        return PropertyRowView(icon: PropertyLine.icon(line.type), name: line.name, menu: menu) {
             PropertyValue(line: line, path: path, set: set)
         }
-        .opacity(hidden ? 0.6 : 1)
     }
 
     private func addButton(types: [NoteType]) -> some View {
@@ -188,22 +163,6 @@ struct PropertyLine: Identifiable, Equatable {
         return value.items.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
-    /// What the panel lists folded, and its toggle's label (note-field-list
-    /// foldFields): empty fields and the fields the vault hides fold away,
-    /// `3 empty`, `2 hidden` or `5 more` for both; nil when nothing folds.
-    static func fold(_ lines: [PropertyLine], hidden: Set<String>) -> (shown: [PropertyLine], label: String?) {
-        var empty = 0, hiddenCount = 0
-        var shown: [PropertyLine] = []
-        for line in lines {
-            if hidden.contains(line.key) { hiddenCount += 1 } else if line.isEmpty { empty += 1 } else { shown.append(line) }
-        }
-        let label = empty + hiddenCount == 0 ? nil
-            : hiddenCount == 0 ? "\(empty) empty"
-            : empty == 0 ? "\(hiddenCount) hidden"
-            : "\(empty + hiddenCount) more"
-        return (shown, label)
-    }
-
     /// The type's fields (each once, the first type's), then the loose keys.
     static func lines(values: [(key: String, value: FrontmatterValue)], types: [NoteType]) -> [PropertyLine] {
         let stored = Dictionary(values.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
@@ -232,14 +191,9 @@ struct PropertyLine: Identifiable, Equatable {
         case .relations: "relations"
         }
     }
-}
 
-/// One entry of a field's name menu.
-struct PropertyMenuItem: Identifiable {
-    let icon: String
-    let title: String
-    let action: () -> Void
-    var id: String { title }
+    /// Kore's `PROPERTY_TYPE_ICONS`.
+    static func icon(_ type: String) -> String { CollectionCell.icon(type) }
 }
 
 /// A row: the kind's glyph and the field's name (a menu when the field can be
@@ -247,7 +201,7 @@ struct PropertyMenuItem: Identifiable {
 private struct PropertyRowView<Value: View>: View {
     let icon: String
     let name: String
-    let menu: [PropertyMenuItem]
+    let menu: (String, () -> Void)?
     @ViewBuilder let value: () -> Value
     @State private var hovering = false
 
@@ -271,18 +225,14 @@ private struct PropertyRowView<Value: View>: View {
             Text(name).lineLimit(1).truncationMode(.tail)
         }
         .help(name)
-        .foregroundStyle(hovering && !menu.isEmpty ? MacTokens.text : MacTokens.textSecondary)
+        .foregroundStyle(hovering && menu != nil ? MacTokens.text : MacTokens.textSecondary)
         .padding(.horizontal, 6)
         .frame(minHeight: 28)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
-            .fill(hovering && !menu.isEmpty ? MacTokens.surfaceHover : .clear))
+            .fill(hovering && menu != nil ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
-        if !menu.isEmpty {
-            Menu {
-                ForEach(menu) { item in
-                    Button(action: item.action) { Label { Text(item.title) } icon: { KoreIcon(name: item.icon, size: 14) } }
-                }
-            } label: { face }
+        if let menu {
+            Menu { Button(menu.0, action: menu.1) } label: { face }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .onHover { hovering = $0 }
         } else {
@@ -336,22 +286,30 @@ private struct PropertyValue: View {
             }
             .buttonStyle(.korePlain)
             .accessibilityLabel(line.name)
-        case "select", "status", "multiselect":
-            let multi = line.type == "multiselect"
-            // No fixed size: a long list wraps inside the value column. A
-            // fixed-size row grew past the page and pushed every other row
-            // off its leading edge (an episode's `runs:`).
-            Button { picking = true } label: { pills }
-                .buttonStyle(.korePlain)
-                .accessibilityLabel(line.name)
-                .accessibilityValue(items.joined(separator: ", "))
-                .popover(isPresented: $picking, arrowEdge: .bottom) {
-                    ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
-                                 rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in
-                                     set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
-                                 } },
-                                 close: { picking = false })
+        case "select", "status":
+            Menu {
+                ForEach(choices, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { line.value?.text == option }, set: { _ in set(line.key, .string(option)) }))
                 }
+                Divider()
+                Button("New option…") { if let option = askOption() { set(line.key, .string(option)) } }
+                if !line.isEmpty { Button("Clear") { set(line.key, nil) } }
+            } label: { pills }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        case "multiselect":
+            let picked = items
+            Menu {
+                ForEach(choices, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
+                        let next = on ? picked + [option] : picked.filter { $0 != option }
+                        set(line.key, next.isEmpty ? nil : .list(next))
+                    }))
+                }
+                Divider()
+                Button("New option…") { if let option = askOption(), !picked.contains(option) { set(line.key, .list(picked + [option])) } }
+                if !picked.isEmpty { Button("Clear") { set(line.key, nil) } }
+            } label: { pills }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         case "date":
             Button { picking = true } label: { dateFace }
                 .buttonStyle(.korePlain)
@@ -399,11 +357,11 @@ private struct PropertyValue: View {
 
     @ViewBuilder private var pills: some View {
         let picked = items
-        ChipFlow(spacing: MacTokens.space1) {
+        HStack(spacing: MacTokens.space1) {
             if picked.isEmpty { empty }
-            ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors, fits: true) }
+            ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors) }
         }
-        .propertyChipRow()
+        .frame(minHeight: 28)
         .contentShape(Rectangle())
     }
 
@@ -417,6 +375,12 @@ private struct PropertyValue: View {
     }
 
     private var empty: some View { Text("Empty").foregroundStyle(MacTokens.textMuted) }
+
+    private func askOption() -> String? {
+        guard let name = FileActions.ask("New option", message: "An option for \(line.name).", ok: "Add") else { return nil }
+        let option = name.trimmingCharacters(in: .whitespaces)
+        return option.isEmpty ? nil : option
+    }
 }
 
 /// A relation: its notes as chips (a click opens one, × drops it), then "+"
@@ -431,7 +395,7 @@ private struct RelationField: View {
     private var many: Bool { line.type == "relations" || (line.type != "relation" && line.type != "person") || links.count > 1 }
 
     var body: some View {
-        ChipFlow(spacing: MacTokens.space1) {
+        HStack(spacing: MacTokens.space1) {
             ForEach(links, id: \.self) { link in
                 NoteChip(label: NoteField.linkLabel(link), open: { session.openLink(Self.target(link)) }, remove: {
                     let rest = links.filter { $0 != link }
@@ -460,7 +424,7 @@ private struct RelationField: View {
                 }
             }
         }
-        .propertyChipRow()
+        .frame(minHeight: 28)
     }
 
     /// `[[Target|Alias]]` → `Target`.
@@ -559,11 +523,11 @@ private struct TagsValue: View {
     let remove: (String) -> Void
 
     var body: some View {
-        ChipFlow(spacing: MacTokens.space1) {
+        HStack(spacing: MacTokens.space1) {
             ForEach(tags, id: \.self) { tag in TagChip(tag: tag) { remove(tag) } }
             TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, add: add)
         }
-        .propertyChipRow()
+        .frame(minHeight: 28)
     }
 }
 
@@ -678,7 +642,7 @@ private struct AddPropertyForm: View {
                 ForEach(Self.kinds, id: \.0) { entry in
                     // Typeless notes keep a value in the file, so only kinds a loose key can hold.
                     if typeName != nil || ["text", "number", "checkbox", "date"].contains(entry.0) {
-                        KindOption(icon: PropertyKindIcons.of(entry.0), label: entry.1, picked: kind == entry.0) { kind = entry.0 }
+                        KindOption(icon: PropertyLine.icon(entry.0), label: entry.1, picked: kind == entry.0) { kind = entry.0 }
                     }
                 }
             }
@@ -734,28 +698,26 @@ private struct TagAdder: View {
     let add: (String) -> Void
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
-    @State private var picking = false
 
     var body: some View {
-        Button { picking = true } label: {
+        Menu {
+            MenuItems(items: MenuAction.addTag(carried: carried, store: store, add: add))
+        } label: {
             HStack(spacing: MacTokens.space1) {
                 KoreIcon(name: "Plus", size: 12)
                 if let label { Text(label).font(MacTokens.row) }
             }
-            .foregroundStyle(hovering || picking ? MacTokens.text : MacTokens.textMuted)
+            .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
             .padding(.horizontal, label == nil ? 0 : MacTokens.space1)
             .frame(minWidth: 24, minHeight: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering || picking ? MacTokens.surfaceHover : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.korePlain)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .onHover { hovering = $0 }
-        .popover(isPresented: $picking, arrowEdge: .bottom) {
-            ChoicePicker(prompt: "Add a tag…", empty: "No matching tag.",
-                         rows: { PickerChoice.tags($0, carried: carried, store: store, add: add) },
-                         close: { picking = false })
-        }
         .accessibilityLabel("Add tag")
     }
 }
@@ -782,7 +744,7 @@ struct PropertyDisplay: View {
             chips(items.map { "#" + $0 })
         case .list(let items):
             if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
-                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
+                HStack(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
             } else {
                 Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
             }
@@ -808,7 +770,7 @@ struct PropertyDisplay: View {
     }
 
     private func chips(_ tags: [String]) -> some View {
-        ChipFlow(spacing: MacTokens.space1) {
+        HStack(spacing: MacTokens.space1) {
             ForEach(tags, id: \.self) { tag in
                 Text(tag).font(MacTokens.control).foregroundStyle(MacTokens.accentSoftText)
                     .padding(.horizontal, 6).padding(.vertical, 1)

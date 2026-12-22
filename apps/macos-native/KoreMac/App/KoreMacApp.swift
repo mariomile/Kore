@@ -10,8 +10,6 @@ struct KoreMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session = MacSession()
 
-    init() { SpeedRecorder.shared.launched() }
-
     var body: some Scene {
         WindowGroup("Kore", id: "main") {
             RootView()
@@ -34,6 +32,7 @@ struct KoreMacApp: App {
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
         MenuBarExtra {
             Button("Quick Entry") { QuickEntry.shared.show() }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
             Button("New Note") { session.newNote(); NSApp.activate() }
             Button("Today") { session.go(.today); NSApp.activate() }
             Divider()
@@ -61,10 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
-        FrameMeter.shared.install()
-        MainThreadWatch.shared.install()
-        SystemReports.shared.start()
-        KoreLinks.claimOnce()
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,
@@ -72,23 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SpotlightOpen.handle(userActivity)
     }
 
-    func applicationWillTerminate(_ notification: Notification) { SpeedRecorder.shared.flush() }
-
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-}
-
-/// The launch's two times, once each: the first window drawn, and its notes listed.
-@MainActor
-enum LaunchTimes {
-    private static var done: Set<String> = []
-
-    static func window() { record("launch_first_frame") }
-    static func list() { record("launch_to_list") }
-
-    private static func record(_ name: String) {
-        guard done.insert(name).inserted else { return }
-        ActionSignpost.afterCommit { Perf.shared.record(name, ms: Perf.msSinceProcessStart()) }
-    }
 }
 
 /// The Inter cuts ship in the bundle's Fonts folder (the iPhone's own files).
@@ -137,8 +116,6 @@ struct RootView: View {
             }
         }
         .background(MacTokens.surface)
-        .onAppear { LaunchTimes.window() }
-        .onChange(of: session.store?.loaded, initial: true) { _, loaded in if loaded == true { LaunchTimes.list() } }
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
         .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }

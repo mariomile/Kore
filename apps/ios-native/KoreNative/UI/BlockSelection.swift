@@ -12,15 +12,18 @@ import UIKit
 
 /// What a block reads as, as the Turn into sheet offers it.
 enum BlockKind: Hashable {
-    case heading, text, quote, task, bullet
+    case heading, text, quote, task, bullet, callout
 
-    var prefix: String {
+    /// The marker its line gets; nil for a callout, which goes around whole
+    /// blocks (`BlockOps.callouts`).
+    var prefix: String? {
         switch self {
         case .heading: "## "
         case .text: ""
         case .quote: "> "
         case .task: "- [ ] "
         case .bullet: "- "
+        case .callout: nil
         }
     }
 
@@ -29,7 +32,7 @@ enum BlockKind: Hashable {
         if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
         if rest.range(of: #"^([-*+]|\d+\.) "#, options: .regularExpression) != nil { return .bullet }
         if rest.range(of: #"^#{1,6} "#, options: .regularExpression) != nil { return .heading }
-        if rest.hasPrefix(">") { return .quote }
+        if rest.hasPrefix(">") { return EditorSyntax.isCalloutHead(line) ? .callout : .quote }
         return .text
     }
 }
@@ -38,7 +41,7 @@ enum BlockKind: Hashable {
 @MainActor protocol BlockEditing: AnyObject {
     /// The block starting on the line at `location`: that line and the deeper lines under it.
     func blockRange(at location: Int) -> NSRange
-    /// The table or code block `location` is anywhere in.
+    /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
     func canMoveBlock(at location: Int, up: Bool) -> Bool
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
@@ -86,20 +89,23 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
-    /// A sheet asked for from outside the bar (the block's hold menu): the
-    /// bar opens it once it stands, and clears the ask.
-    var sheetRequest: BlockActionBar.Sheet?
+    /// The sheet open over the selection (Turn into, Move, Date, More), from
+    /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
+    /// ends with the selection, so the next one never opens on a sheet.
+    var sheet: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
+        if owner == nil { sheet = nil }
         withAnimation(.smooth(duration: 0.3)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
+        sheet = nil
         withAnimation(.smooth(duration: 0.3)) { state = State() }
     }
 }
@@ -385,7 +391,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func holdStep() {
-        guard let view, let held, CACurrentMediaTime() < holdUntil else {
+        // A finger scrolling the page wins: the hold never pulls it back.
+        guard let view, let held, CACurrentMediaTime() < holdUntil, !view.isDragging, !view.isDecelerating else {
             holdLink?.invalidate()
             holdLink = nil
             held = nil
@@ -521,6 +528,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let rewrap = {
             view.selectionGutter = on ? Self.ringGutter : 0
             view.layoutIfNeeded()
+            // Settled at once, not a frame later: what opens as the selection
+            // ends (the link lens over its word) measures the page now.
+            UIView.performWithoutAnimation { self.holdStep() }
         }
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { return rewrap() }
         UIView.transition(with: view, duration: Tokens.durationBase, options: [.transitionCrossDissolve, .allowUserInteraction], animations: rewrap)
@@ -551,7 +561,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// selection's padding, so the two curves run side by side.
     static func cardRadius(at start: Int, in view: UITextView) -> CGFloat {
         guard start < view.textStorage.length,
-              let card = view.textStorage.attribute(.koreCard, at: start, effectiveRange: nil) as? CardPart, !card.rule, !card.grid else { return Tokens.radiusXl }
+              let card = view.textStorage.attribute(.koreCard, at: start, effectiveRange: nil) as? CardPart, card.filled else { return Tokens.radiusXl }
         return (card.tone == nil ? Tokens.radiusXl : Tokens.radiusMd) + Tokens.space2
     }
 
@@ -638,8 +648,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// What a table or a code block says: its cells, its code.
+    /// What a table, a code block or a callout says: its cells, its code, its words.
     private static func spoken(_ block: String) -> String {
+        if block.hasPrefix(">") {
+            let text = block as NSString
+            return "Callout: " + RichText.plain(BlockOps.turned(NSRange(location: 0, length: text.length), into: "", keepIndent: true, in: text).replacement)
+        }
         guard block.hasPrefix("|") else {
             return "Code: " + block.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.joined(separator: "\n")
         }
@@ -672,32 +686,61 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// A marker or a date on its first line, or a step in, would break a
-    /// table or a code block: it is left alone, and says so.
+    /// table, a code block or a callout: it is left alone, and says so.
     private func staysAsIs(_ start: Int) -> Bool {
-        guard editor?.wholeBlock(at: start) != nil else { return false }
-        IntentInbox.shared.notice = "Tables and code blocks stay as they are."
+        guard let view, let block = editor?.wholeBlock(at: start) else { return false }
+        let isCallout = BlockKind.of((view.textStorage.string as NSString).substring(with: block)) == .callout
+        IntentInbox.shared.notice = isCallout ? "A callout stays as it is." : "Tables and code blocks stay as they are."
         return true
     }
 
+    /// Turn into: `kind` for every selected block. What a block becomes stays
+    /// selected: the callout around neighbours, the blocks a callout opens into.
     func setKind(_ kind: BlockKind) {
-        guard let view else { return }
-        eachBlock { start in
-            if staysAsIs(start) { return }
-            let text = view.textStorage.string as NSString
-            let line = text.lineRange(for: NSRange(location: start, length: 0))
-            var lineText = text.substring(with: line)
-            if lineText.hasSuffix("\n") { lineText.removeLast() }
-            let indent = lineText.prefix { $0 == " " || $0 == "\t" }
-            let rest = lineText.dropFirst(indent.count)
-            var marker = 0
-            if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
-                marker = (String(rest[m]) as NSString).length
-            }
+        guard let view, let editor else { return }
+        let text = view.textStorage.string as NSString
+        var edits: [BlockOps.Edit]
+        if let prefix = kind.prefix {
             // A heading or a quote stands at the left margin; a list keeps its depth.
-            let keepIndent = kind == .task || kind == .bullet || kind == .text
-            let replaced = NSRange(location: line.location, length: (String(indent) as NSString).length + marker)
-            view.edit(replaced, (keepIndent ? String(indent) : "") + kind.prefix)
+            let keepIndent = kind != .heading && kind != .quote
+            edits = starts.compactMap { start in
+                // A callout opens back into its lines; a table or code block can't.
+                if BlockKind.of(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))) != .callout, staysAsIs(start) { return nil }
+                return BlockOps.turned(NSRange(location: start, length: 0), into: prefix, keepIndent: keepIndent, in: text)
+            }
+        } else {
+            edits = BlockOps.callouts(from: starts.map { editor.blockRange(at: $0) }, in: text)
+            if edits.isEmpty, state(in: view).kind != .callout {
+                IntentInbox.shared.notice = "Tables, code blocks and pages can't go in a callout."
+            }
         }
+        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
+        starts = Self.starts(starts, after: edits, in: view.textStorage.string as NSString)
+        editor.blocksEdited()
+        refresh()
+    }
+
+    /// The selected blocks once `edits` are in `text`: one outside them moves
+    /// by what the edits above it added or took, one inside gives way to the
+    /// blocks written in its place.
+    private static func starts(_ starts: [Int], after edits: [BlockOps.Edit], in text: NSString) -> [Int] {
+        // A marker's edit may replace nothing, right where its block starts.
+        let isIn = { (start: Int, edit: BlockOps.Edit) in start >= edit.range.location && start < max(edit.range.location + 1, NSMaxRange(edit.range)) }
+        let gain = { (edit: BlockOps.Edit) in (edit.replacement as NSString).length - edit.range.length }
+        let moved = starts.filter { start in !edits.contains { isIn(start, $0) } }.map { start in
+            start + edits.filter { $0.range.location < start }.map(gain).reduce(0, +)
+        }
+        var gained = 0
+        let fences = BlockModel.fences(in: text)
+        let written = edits.flatMap { edit -> [Int] in
+            let range = NSRange(location: edit.range.location + gained, length: max(1, (edit.replacement as NSString).length))
+            gained += gain(edit)
+            let blocks = BlockModel.blocks(in: range, of: text) { line in
+                BlockModel.isBlank(text.substring(with: line)) ? nil : BlockModel.block(at: line, in: text, fences: fences)
+            }
+            return blocks.isEmpty ? [min(range.location, text.length)] : blocks.map(\.location)
+        }
+        return (moved + written).sorted()
     }
 
     /// The blocks become to-dos due on `day`, listed in Tasks.
@@ -855,7 +898,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// The rows `range` shows and a little room around them: from its first
-    /// line's top to its last line's bottom, centred on the letters.
+    /// line's top to its last line's bottom, centred on the letters, or
+    /// around the whole card a block draws.
     private func rect(of range: NSRange, in view: UITextView) -> CGRect {
         let text = view.textStorage.string as NSString
         guard let layout = view.textLayoutManager, let content = layout.textContentManager, text.length > 0,
@@ -871,9 +915,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         for fragment in [head, tail] where fragment.state != .layoutAvailable { layout.ensureLayout(for: fragment.rangeInElement) }
         let inset = view.textContainerInset.top
         var top = head.layoutFragmentFrame.minY + inset
+        let part = { (offset: Int) in view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart }
+        var above = Tokens.space1, below = Tokens.space1
+        // A callout or an X post sits on its own card: the selection's goes
+        // around that one, the same inset on every side.
+        if range.location < text.length, let card = part(range.location), card.filled, card.first, let row = head as? MarkerFragment {
+            top += row.cardTop(card)
+            above = Tokens.space2
         // A table's border stands a little outside its first and last rows' letters.
-        let grid = { (offset: Int) in (view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart).flatMap { $0.grid ? $0 : nil } }
-        if range.location < text.length, let card = grid(range.location), card.first {
+        } else if range.location < text.length, let card = part(range.location), card.grid, card.first {
             top += Tokens.space2
         // A card (a page, an embedded note) is drawn in room reserved above its line.
         } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
@@ -881,11 +931,17 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             top += line.typographicBounds.minY + Self.drop(line)
         }
         // Never the empty line TextKit hangs on a note's last paragraph.
-        let end = if let card = grid(lastOffset), card.last, let row = tail as? MarkerFragment { row.cardHeight(card) - Tokens.space2 } else {
-            tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
+        let end: CGFloat
+        if let card = part(lastOffset), card.filled, card.last, let row = tail as? MarkerFragment {
+            end = row.cardHeight(card)
+            below = Tokens.space2
+        } else if let card = part(lastOffset), card.grid, card.last, let row = tail as? MarkerFragment {
+            end = row.cardHeight(card) - Tokens.space2
+        } else {
+            end = tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
         }
         let bottom = max(tail.layoutFragmentFrame.minY + end + inset, top)
-        return CGRect(x: 0, y: top - Tokens.space1, width: view.bounds.width, height: bottom - top + 2 * Tokens.space1)
+        return CGRect(x: 0, y: top - above, width: view.bounds.width, height: bottom - top + above + below)
     }
 
     /// How far the letters of `line` sit below the middle of its box: a set

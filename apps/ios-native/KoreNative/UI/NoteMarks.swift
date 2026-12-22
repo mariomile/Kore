@@ -51,24 +51,6 @@ enum NoteMarks {
             }
         }
 
-        /// The box as one character, where a note is only read (an embed's
-        /// card, a preview, an answer).
-        var sign: String {
-            switch self {
-            case .todo: "○"
-            case .progress: "◐"
-            case .done: "✓"
-            case .deferred: "→"
-            case .cancelled: "✕"
-            }
-        }
-
-        /// The state of the box in a line's marker (`- [/] `).
-        init?(marker: some StringProtocol) {
-            guard let open = marker.firstIndex(of: "[") else { return nil }
-            self.init(mark: String(marker[marker.index(after: open)...].prefix(1)))
-        }
-
         /// The small pill after an open task's words: what its box alone can't say.
         var pill: String? {
             switch self {
@@ -101,56 +83,6 @@ enum NoteMarks {
         guard t.hasPrefix("%%"), t.hasSuffix("%%"), t.count > 4 else { return false }
         let ns = t as NSString
         return comment.firstMatch(in: t, range: NSRange(location: 0, length: ns.length))?.range.length == ns.length
-    }
-
-    /// Code or a comment: whichever opens first holds the other.
-    private static let codeOrComment = try! NSRegularExpression(pattern: "`[^`\\n]+`|" + comment.pattern)
-
-    /// The `%%comments%%` in `range`; a `%%` inside code is code.
-    static func comments(in text: NSString, _ range: NSRange) -> [NSRange] {
-        guard text.range(of: "%%", options: .literal, range: range).location != NSNotFound else { return [] }
-        return codeOrComment.matches(in: text as String, range: range).map(\.range).filter { text.character(at: $0.location) == percent }
-    }
-
-    private static let percent = unichar(UInt8(ascii: "%"))
-
-    // MARK: Reading
-
-    /// A line as it reads: its comments gone, each footnote's id as
-    /// `footnote` gives it. Code keeps both.
-    static func reading(line: String, footnote number: (String) -> String) -> String {
-        guard line.contains("%%") || line.contains("[^") else { return line }
-        let ns = line as NSString, all = NSRange(location: 0, length: ns.length)
-        let held = codeOrComment.matches(in: line, range: all).map(\.range)
-        var edits = held.filter { ns.character(at: $0.location) == percent }.map { ($0, "") }
-        for m in footnote.matches(in: line, range: all) where !held.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-            edits.append((m.range, number(ns.substring(with: m.range(at: 1)))))
-        }
-        let out = NSMutableString(string: line)
-        for (range, words) in edits.sorted(by: { $0.0.location > $1.0.location }) { out.replaceCharacters(in: range, with: words) }
-        return out as String
-    }
-
-    /// A note's Markdown for a place that only reads it (an embed's card, a
-    /// link's peek): no comments, footnotes as raised numbers. Code fences
-    /// stay as written.
-    static func reading(_ markdown: String) -> String {
-        guard markdown.contains("%%") || markdown.contains("[^") else { return markdown }
-        var fenced = false
-        return markdown.components(separatedBy: "\n").compactMap { line -> String? in
-            let start = line.trimmingCharacters(in: .whitespaces)
-            if start.hasPrefix("```") || start.hasPrefix("~~~") { fenced.toggle(); return line }
-            if fenced || isCommentLine(line) { return fenced ? line : nil }
-            guard let note = definition(line) else { return reading(line: line, footnote: raised) }
-            return raised(note.id) + " " + reading(line: (line as NSString).substring(from: note.words), footnote: raised)
-        }.joined(separator: "\n")
-    }
-
-    /// A footnote's id as text: a number raised, a name in brackets.
-    private static func raised(_ id: String) -> String {
-        let digits = Array("⁰¹²³⁴⁵⁶⁷⁸⁹")
-        let values = id.compactMap { $0.isASCII ? $0.wholeNumberValue : nil }
-        return values.count == id.count ? String(values.map { digits[$0] }) : "(\(id))"
     }
 
     // MARK: Footnotes

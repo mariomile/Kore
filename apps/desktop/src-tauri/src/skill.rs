@@ -3,7 +3,7 @@
 //! the open graph, read it through the bundled `kore` CLI, and know the
 //! formats Kore renders.
 //!
-//! Five skills ship in the repo-root `skills/`: one **per graph** (`kore-graph-<slug>`,
+//! Five skills ship in `../skills/`: one **per graph** (`kore-graph-<slug>`,
 //! rendered with the graph root and the CLI's on-disk path baked in) and
 //! four **shared** format skills (`kore-markdown`, `kore-collections`,
 //! `kore-agent-memory`, `kore-canvas`) installed verbatim once, whichever graph is open. A
@@ -25,25 +25,25 @@ use crate::fs::{current_root, root_for_generation, GraphState};
 
 /// The per-graph skill template; placeholders are `{{SKILL_NAME}}`,
 /// `{{GRAPH_NAME}}`, `{{GRAPH_ROOT}}`, and `{{CLI_PATH}}`.
-const GRAPH_SKILL_TEMPLATE: &str = include_str!("../../../../skills/graph/SKILL.md");
+const GRAPH_SKILL_TEMPLATE: &str = include_str!("../skills/graph/SKILL.md");
 
 /// The shared format skills, installed as-is under their own names.
 const SHARED_SKILLS: [(&str, &str); 4] = [
     (
         "kore-markdown",
-        include_str!("../../../../skills/kore-markdown/SKILL.md"),
+        include_str!("../skills/kore-markdown/SKILL.md"),
     ),
     (
         "kore-collections",
-        include_str!("../../../../skills/kore-collections/SKILL.md"),
+        include_str!("../skills/kore-collections/SKILL.md"),
     ),
     (
         "kore-agent-memory",
-        include_str!("../../../../skills/kore-agent-memory/SKILL.md"),
+        include_str!("../skills/kore-agent-memory/SKILL.md"),
     ),
     (
         "kore-canvas",
-        include_str!("../../../../skills/kore-canvas/SKILL.md"),
+        include_str!("../skills/kore-canvas/SKILL.md"),
     ),
 ];
 

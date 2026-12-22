@@ -72,16 +72,6 @@ final class AgentsTests: XCTestCase {
 
     func testAgentsAndMemory() {
         openSettings()
-        // Search finds the new rows by their words.
-        let search = app.searchFields.firstMatch
-        search.tap()
-        search.typeText("memory")
-        p(0.8)
-        XCTAssertTrue(app.staticTexts["What they know about you"].firstMatch.exists, "search finds Memory")
-        shot("search")
-        search.buttons["Clear text"].tap()
-        p(0.6)
-
         tapRow("Connect Agents")
         XCTAssertTrue(app.navigationBars["Connect Agents"].waitForExistence(timeout: 4))
         for name in ["Claude", "ChatGPT", "Grok"] { XCTAssertTrue(app.staticTexts[name].exists, name) }
@@ -115,6 +105,18 @@ final class AgentsTests: XCTestCase {
         app.swipeUp()
         p(0.5)
         shot("memory-overview-more")
+    }
+
+    /// Search opens from the header's button and finds Memory by its words.
+    func testSettingsSearchFindsMemory() {
+        openSettings()
+        app.buttons["settings-search"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 4), "the button opens the search field")
+        search.tap()
+        search.typeText("memory")
+        XCTAssertTrue(app.staticTexts["What they know about you"].firstMatch.waitForExistence(timeout: 3), "search finds Memory")
+        shot("search")
     }
 
     // MARK: Connected apps

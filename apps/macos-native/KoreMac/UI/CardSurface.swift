@@ -48,7 +48,7 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
     @State private var count = 3
     @State private var measured = false
 
-    private var first: [CardItem] { items.prefix(cardsAtOnce).map(content) }
+    private var first: [CardItem] { items.prefix(CardItem.atOnce).map(content) }
 
     var body: some View {
         HStack(alignment: .top, spacing: MacTokens.space4) {
@@ -66,23 +66,10 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
             max(1, Int(($0.size.width + MacTokens.space4) / (240 + MacTokens.space4)))
         } action: { count = $0 }
         .task(id: first) {
-            let first = first, vault = store.vault
-            let rest = items.dropFirst(cardsAtOnce).prefix(cardsReadAhead).map(content)
-            await Task.detached(priority: .userInitiated) { CardItem.readLooks(first, in: vault) }.value
-            guard !Task.isCancelled else { return }
-            measured = true
-            let ahead = Task.detached(priority: .utility) {
-                for start in stride(from: 0, to: rest.count, by: cardsAtOnce) {
-                    guard !Task.isCancelled else { return }
-                    CardItem.readLooks(rest[start..<min(start + cardsAtOnce, rest.count)], in: vault)
-                }
-            }
-            await withTaskCancellationHandler { await ahead.value } onCancel: { ahead.cancel() }
+            await CardItem.read(items.map(content), in: store.vault) { measured = true }
         }
     }
 }
-
-private let cardsAtOnce = 60, cardsReadAhead = 3000
 
 /// A file's picture filling the space it is given, its top kept when it does
 /// not fit. It fades in the first time; one still in memory is there at once.

@@ -7,6 +7,24 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.44 (2026-12-22)
+
+> Chrome captures and your agents, without the old Kore app
+
+### New
+- **[Globe] Chrome captures:** pages you save with the Chrome extension land in your vault with their text and picture, straight into Kore Native.
+- **[Bot] Your agents talk to Kore Native:** Claude Code, Codex and the others read and write your vault without the old app installed.
+- **[Cloud] Git backup merges notes:** when two devices changed the same note, both versions are kept and listed for you to review.
+- **[Code] Embeds:** a web page in a note shows its card, and HTML waits for your Show. Private notes keep both locked.
+- Kore times itself while you use it and keeps the numbers on your Mac (Settings, About, Speed data).
+
+### Fixed
+- Undoing an agent keeps what you wrote since, note by note, and names any note it left alone.
+- Files changed on two devices keep both versions, and a sync that would delete notes asks for each group on its own.
+- A note too big for Kore Cloud is listed in Sync, never skipped in silence.
+- The same note embedded twice in one note draws both times.
+- Posts and earlier versions of private notes ask nothing of the web.
+
 ## 0.2.43 (2026-12-21)
 
 > Tasks with more than two states, and selected blocks as cards

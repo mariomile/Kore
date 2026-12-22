@@ -7,6 +7,24 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.44 (2026-12-22)
+
+> Chrome captures and your agents, without the old Kore app
+
+### New
+- **[Globe] Chrome captures:** pages you save with the Chrome extension land in your vault with their text and picture, straight into Kore Native.
+- **[Bot] Your agents talk to Kore Native:** Claude Code, Codex and the others read and write your vault without the old app installed.
+- **[Cloud] Git backup merges notes:** when two devices changed the same note, both versions are kept and listed for you to review.
+- **[Code] Embeds:** a web page in a note shows its card, and HTML waits for your Show. Private notes keep both locked.
+- Kore times itself while you use it and keeps the numbers on your Mac (Settings, About, Speed data).
+
+### Fixed
+- Undoing an agent keeps what you wrote since, note by note, and names any note it left alone.
+- Files changed on two devices keep both versions, and a sync that would delete notes asks for each group on its own.
+- A note too big for Kore Cloud is listed in Sync, never skipped in silence.
+- The same note embedded twice in one note draws both times.
+- Posts and earlier versions of private notes ask nothing of the web.
+
 ## 0.2.43 (2026-12-21)
 
 > Tasks with more than two states, and selected blocks as cards
@@ -21,6 +39,8 @@ words for the person using the app.
 ### Fixed
 - Long property lists wrap and no longer push the other fields off the page.
 - Selecting paragraphs with blank lines between them shows every one as selected.
+- Callouts keep the same room under their last line as over their title.
+- The window's traffic lights stay in place when a note opens.
 - Peek Note from a link's right-click menu stays open: the small hover card no longer comes up over it.
 - Links pasted into a private note, or shown in its Quick Open preview, never ask the web for their title or post.
 - When GitHub's sign-in lapses, backup says to connect again instead of "out of reach", and the sign-in renews itself when it can.

@@ -140,7 +140,7 @@ struct MacNoteEmbedCard: View {
             if heading == nil, let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + note.title {
                 lines.removeFirst()
             }
-            return .body(lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+            return .body(NoteMarks.reading(lines.joined(separator: "\n")).trimmingCharacters(in: .whitespacesAndNewlines))
         }.value
         set(next)
     }

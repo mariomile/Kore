@@ -19,7 +19,12 @@ extension MacNoteTextView {
             let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text)
             let words = ListItem.parse(text.substring(with: line)).map { String(text.substring(with: line).dropFirst($0.markerLength)) } ?? ""
             let rect = box.offsetBy(dx: fragment.layoutFragmentFrame.minX + textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
-            let element = NSAccessibilityElement()
+            let element = TaskBoxElement()
+            let raw = text.substring(with: text.paragraphRange(for: line))
+            element.press = { [weak self] in
+                guard let self, self.stillReads(raw, at: start) else { return NSSound.beep() }
+                self.onToggleTask?(start)
+            }
             element.setAccessibilityRole(.checkBox)
             element.setAccessibilityLabel("Task " + words)
             element.setAccessibilityValue(state.title)
@@ -36,7 +41,8 @@ extension MacNoteTextView {
         guard onSetTask != nil, let storage = textStorage else { return nil }
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
-        guard let current = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return nil }
+        let raw = text.substring(with: line)
+        guard let current = ListItem.parse(raw)?.kind.task else { return nil }
         let menu = NSMenu(title: "Task")
         // The box's states alone: no AutoFill or Writing Tools after them.
         menu.allowsContextMenuPlugIns = false
@@ -45,19 +51,39 @@ extension MacNoteTextView {
             let item = NSMenuItem(title: state.title, action: #selector(taskStateAction(_:)), keyEquivalent: "")
             item.target = self
             item.state = state == current ? .on : .off
-            item.representedObject = TaskPick(line: lineStart, state: state)
+            item.representedObject = TaskPick(line: line.location, raw: raw, state: state)
             menu.addItem(item)
         }
         return menu
     }
 
+    /// Whether the line at `start` is still the one read before: a sync may
+    /// have moved the lines while a menu was open or VoiceOver sat on a box.
+    private func stillReads(_ line: String, at start: Int) -> Bool {
+        let text = string as NSString
+        return start < text.length && text.substring(with: text.paragraphRange(for: NSRange(location: start, length: 0))) == line
+    }
+
     fileprivate final class TaskPick: NSObject {
-        let line: Int, state: NoteMarks.TaskState
-        init(line: Int, state: NoteMarks.TaskState) { self.line = line; self.state = state }
+        let line: Int, raw: String, state: NoteMarks.TaskState
+        init(line: Int, raw: String, state: NoteMarks.TaskState) { self.line = line; self.raw = raw; self.state = state }
     }
 
     @objc private func taskStateAction(_ sender: NSMenuItem) {
         guard let pick = sender.representedObject as? TaskPick else { return }
+        guard stillReads(pick.raw, at: pick.line) else { return NSSound.beep() }
         onSetTask?(pick.line, pick.state)
+    }
+}
+
+/// A drawn checkbox VoiceOver can press.
+private final class TaskBoxElement: NSAccessibilityElement {
+    var press: (@MainActor () -> Void)?
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityPerformPress() -> Bool {
+        guard let press else { return false }
+        // Accessibility asks on the main thread.
+        MainActor.assumeIsolated { press() }
+        return true
     }
 }

@@ -141,6 +141,9 @@ final class MacSession {
     /// properties panel reads. It changes only when a property does, so
     /// typing in the body redraws nothing above the text.
     var liveHead = ""
+    /// Nothing written in the open page yet (a week's note says so in words).
+    /// Observed apart from the text: it changes with the first word only.
+    var liveBlank = true
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
@@ -152,6 +155,8 @@ final class MacSession {
         liveText = text
         let head = MacSession.head(of: text)
         if liveHead != head { liveHead = head }
+        let blank = MacWeekHeader.isBlank(text)
+        if liveBlank != blank { liveBlank = blank }
         if let handle { liveHandle = handle }
     }
     /// The frontmatter block of `text` with its fences, "" when it has none.
@@ -276,7 +281,8 @@ final class MacSession {
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        if !Self.isPreviewRun { RecentVaults.opened(root) }
+        // A test's vault never becomes the one `kore mcp` serves.
+        if !Self.isPreviewRun, !Self.isHarnessRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
         let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
@@ -284,6 +290,7 @@ final class MacSession {
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
             GitBackup.shared.noteSaved()
+            AgentIndex.shared.changed()
         }
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
@@ -303,10 +310,17 @@ final class MacSession {
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            CaptureImport.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            AgentIndex.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
+                // A vault opened for one launch (`-KoreVaultPath`, the flow
+                // tests) drains its inbox but never takes the browser's captures.
+                CaptureImport.shared.attach(store, takesBrowserCaptures: !Self.isHarnessRun)
+                AgentIndex.shared.attach(store)
+                if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
@@ -321,12 +335,18 @@ final class MacSession {
         $0 == "-KoreSnapshot" || $0 == "-KoreBench"
     }
 
+    /// A run a test or a script started on a vault of its own: it leaves what
+    /// this Mac's agents use as it is.
+    static let isHarnessRun = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
+
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
     /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
+        // Pages the extension saved while the Kore app held the inbox.
+        CaptureImport.shared.run()
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
         // An older Worker is brought up first, while the Kore app runs too:
@@ -408,8 +428,17 @@ final class MacSession {
     var canGoBack: Bool { !tabs[active].back.isEmpty }
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() { tabs[active].goBack() }
-    func goForward() { tabs[active].goForward() }
+    func goBack() {
+        guard let previous = tabs[active].back.last else { return }
+        ActionSignpost.begin(previous.signpost)
+        tabs[active].goBack()
+    }
+
+    func goForward() {
+        guard let next = tabs[active].forward.last else { return }
+        ActionSignpost.begin(next.signpost)
+        tabs[active].goForward()
+    }
 
     /// ••• > Version history (⌥⌘H): the note's versions over its page, in
     /// the pane showing it; again closes them.
@@ -551,7 +580,7 @@ final class MacSession {
     /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
     func stepTab(_ by: Int) {
         guard !tabs.isEmpty else { return }
-        active = (active + by + tabs.count) % tabs.count
+        select(tabs[(active + by + tabs.count) % tabs.count].id)
     }
 
     func select(_ tab: MacTab.ID) {

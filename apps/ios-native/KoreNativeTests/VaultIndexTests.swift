@@ -232,6 +232,15 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("zebra"), [])
     }
 
+    /// A note renamed differently on two devices is two files with one `id`
+    /// (Tauri's sync fork): both are listed, a lone id is not.
+    func testFilesThatClaimOneIdAreListedForReview() throws {
+        try put("Plan.md", "---\nid: n-42\n---\n# Plan\n")
+        try put("Projects/Plan v2.md", "---\nid: n-42\n---\n# Plan v2\n")
+        try put("Other.md", "---\nid: n-7\n---\n# Other\n")
+        XCTAssertEqual(vault.duplicateNoteIds(), [DuplicateNoteID(id: "n-42", paths: ["Plan.md", "Projects/Plan v2.md"])])
+    }
+
     private static let clash = "# Plan\n\n<<<<<<< Mac\nMonday\n=======\nTuesday\n>>>>>>> iPhone\n"
 
     /// Any kind of note with a sync's markers needs review; markers shown

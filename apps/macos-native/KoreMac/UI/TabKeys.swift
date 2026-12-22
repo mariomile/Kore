@@ -165,10 +165,12 @@ struct NoticePill: View {
             Text(notice.text)
                 .font(MacTokens.font(MacTokens.textSm))
                 .foregroundStyle(MacTokens.textSecondary)
-                .lineLimit(1)
+                // Room for a reason ("… was left as it is: you added to it since").
+                .lineLimit(2)
         }
         .padding(.horizontal, MacTokens.space4)
-        .frame(height: 34)
+        .padding(.vertical, MacTokens.space2)
+        .frame(minHeight: 34)
         .modifier(FloatingPillSurface())
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))

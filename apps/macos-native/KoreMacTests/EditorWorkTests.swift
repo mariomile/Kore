@@ -67,6 +67,30 @@ import XCTest
         }
     }
 
+    /// The lines restyled as the caret leaves them count in the cards' place:
+    /// the first card once sat one line too high after ⇧↑ and ⇧↓.
+    func testBlockCardsFollowLinesRestyledAboveThem() throws {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.delegate = styler
+        view.string = "Keep.\n\nOne.\n\nTwo."
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let storage = try XCTUnwrap(view.textStorage), layout = try XCTUnwrap(view.textLayoutManager)
+        let text = view.string as NSString
+        let blocks = ["One.", "Two."].map { text.lineRange(for: text.range(of: $0)) }
+        styler.moveCaret(to: 0, in: storage)
+        layout.ensureLayout(for: layout.documentRange)
+        styler.moveCaret(to: blocks[0].location, in: storage)
+        view.showBlockSelection(blocks)
+        let shown = view.blockWashes
+        layout.ensureLayout(for: layout.documentRange)
+        view.placeBlockCards()
+        XCTAssertEqual(shown.count, 2)
+        for (early, settled) in zip(shown, view.blockWashes) { XCTAssertEqual(early.minY, settled.minY, accuracy: 0.5) }
+    }
+
     func testATableWiderThanThePageHasNoGrid() throws {
         var measured = 0
         let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))

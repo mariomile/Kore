@@ -6,16 +6,8 @@ import { fileURLToPath } from 'node:url'
 const SCRIPT = fileURLToPath(new URL('./ci-plan.mjs', import.meta.url))
 
 function plan(event, ...files) {
-  const output = execFileSync('node', [SCRIPT, event], {
-    input: files.join('\n'),
-    encoding: 'utf8',
-  })
-  return Object.fromEntries(
-    output
-      .trim()
-      .split('\n')
-      .map((line) => line.split('=')),
-  )
+  const output = execFileSync('node', [SCRIPT, event], { input: files.join('\n'), encoding: 'utf8' })
+  return Object.fromEntries(output.trim().split('\n').map((line) => line.split('=')))
 }
 
 test('a change to the Native apps alone skips the Tauri jobs', () => {

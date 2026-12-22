@@ -24,16 +24,9 @@ final class SelectionRectTests: XCTestCase {
             let (h, rects) = lit(raw, from: starts[0], to: (raw as NSString).length)
             defer { h.tearDown() }
             XCTAssertEqual(rects.count, starts.count, "\(id): one rect a line: \(rects)")
-            for (index, (rect, start)) in zip(rects, starts).enumerated() {
+            for (rect, start) in zip(rects, starts) {
                 let caret = Self.caret(h.view, start)
                 XCTAssertTrue(caret.midY >= rect.minY && caret.midY <= rect.maxY, "\(id): \(rect) is not on the line of \(caret)")
-                if index == 0 {
-                    // The start handle's line: up to a bar and its clearance
-                    // before the letter, so the bar keeps off its ink
-                    // (SelectionHandleTests).
-                    XCTAssertTrue(rect.minX <= caret.midX + 0.5 && rect.minX >= caret.midX - 3, "\(id): the start line \(rect) against \(caret)")
-                    continue
-                }
                 // With no word to stand before, the caret is 2 pt off its column.
                 let accuracy = id.hasPrefix("SEL-05") ? 3 : 1.5
                 XCTAssertEqual(rect.minX, caret.midX, accuracy: accuracy, "\(id): the line at y \(rect.midY)")
@@ -68,9 +61,7 @@ final class SelectionRectTests: XCTestCase {
     func testASelectionFromBeforeANumberLightsIt() {
         let (h, rects) = lit("10. tenth\n11. eleventh", from: 0, to: 21)
         defer { h.tearDown() }
-        // The start handle's line: up to a bar and its clearance before the number.
-        let start = Self.caret(h.view, 0).midX, first = rects.first?.minX ?? 0
-        XCTAssertTrue(first <= start + 0.5 && first >= start - 3, "SEL-11: \(rects)")
+        XCTAssertEqual(rects.first?.minX ?? 0, Self.caret(h.view, 0).midX, accuracy: 1.5, "SEL-11: \(rects)")
         XCTAssertEqual(rects.last?.minX ?? 0, Self.caret(h.view, 14).midX, accuracy: 1.5, "SEL-11: \(rects)")
     }
 

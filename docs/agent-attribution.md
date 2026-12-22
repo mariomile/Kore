@@ -80,9 +80,7 @@ Kore-Why: Logged the call
 - **Keep** is per device. The Mac keeps run ids in localStorage
   `kore.agentInk.kept` (a run's id is its newest commit). A client without
   git names a run `cloud:<agent>:<seq of its first write>`.
-- **Undo** takes the run out and keeps what the owner wrote since: Kore Native by
-  `NoteUndo` (his line alone where both changed one; a note it cannot take apart is
-  left as it is), and says how many of his lines stayed.
+- **Undo** puts back the text from before the run.
 - **Why** shows the reasons the run's writes gave, joined with ` · `.
 
 ### On a client without git (Kore Native)

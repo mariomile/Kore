@@ -10,8 +10,6 @@ final class LinkLookMenu: NSObject, UIContextMenuInteractionDelegate {
     /// Rewrite `range` with `markdown`, as one undoable edit that saves.
     var replace: (NSRange, String) -> Void = { _, _ in }
     var open: (String) -> Void = { _ in }
-    /// The link's page title, when the note may ask for it.
-    var title: (String) -> String? = { _ in nil }
 
     private weak var view: UITextView?
     private var held: (spot: LinkSpot, rect: CGRect)?
@@ -53,8 +51,8 @@ final class LinkLookMenu: NSObject, UIContextMenuInteractionDelegate {
             let action = UIAction(title: look.title, image: Self.icon(look), state: look == spot.look ? .on : .off) { [weak self] _ in
                 guard look != spot.look else { return }
                 Haptics.selection()
-                guard let self else { return }
-                self.replace(spot.range, LinkLooks.markdown(spot, as: look, title: self.title(spot.url)))
+                let title = LinkPreviews.shared.preview(spot.url)?.title
+                self?.replace(spot.range, LinkLooks.markdown(spot, as: look, title: title))
             }
             if !LinkLooks.allows(look, for: spot) {
                 action.attributes = .disabled

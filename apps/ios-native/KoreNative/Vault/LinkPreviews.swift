@@ -41,9 +41,6 @@ final class LinkPreviews {
         }
     }
 
-    /// Whether the web was asked about `url`, whatever came of it.
-    func asked(_ url: String) -> Bool { loading.contains(url) || failed.contains(url) || previews[url] != nil }
-
     /// The preview for `url`, or nil while it loads (the fetch starts here)
     /// or when the page names itself nothing.
     func preview(_ url: String) -> LinkPreview? {

@@ -59,13 +59,13 @@ extension NoteEditor.Coordinator {
     /// A tap on a footnote's number: its words in the preview card; a tap
     /// on the card goes to them, in the list at the note's foot.
     func showFootnote(_ id: String, at point: CGPoint, in view: UITextView) {
-        let words = NoteMarks.definitions(in: view.textStorage.string)[id] ?? "No words for this footnote yet."
+        let text = view.textStorage.string
+        let words = NoteMarks.definitions(in: text)[id] ?? "No words for this footnote yet."
         guard let window = view.window, let hit = view.closestPosition(to: point) else { return }
         Haptics.selection()
         let anchor = view.convert(view.caretRect(for: hit), to: window)
         WikiLinkPreview.show(title: "Footnote \(id)", markdown: words, near: anchor, in: window) { [weak view] in
-            // Read again: a sync can change the note while the card is open.
-            guard let view, let line = NoteMarks.definitionRange(id, in: view.textStorage.string as NSString) else { return }
+            guard let view, let line = NoteMarks.definitionRange(id, in: text as NSString) else { return }
             if !view.isFirstResponder { _ = view.becomeFirstResponder() }
             view.selectedRange = NSRange(location: NSMaxRange(line), length: 0)
             view.scrollRangeToVisible(line)

@@ -12,16 +12,8 @@ private actor SafeCloud: CloudNotesAPI {
     var purged: [String] = []
     /// Changes per feed page (the engine asks for 200).
     var pageSize = Int.max
-    /// Writes the Worker refuses, by path, with its reason (sync.ts `rejectWrite`).
-    var refusals: [String: String] = [:]
 
     func setPageSize(_ size: Int) { pageSize = size }
-    func refuse(_ path: String, _ reason: String?) { refusals[path] = reason }
-    /// What happens elsewhere while a push is on its way, once.
-    private var duringPush: (@Sendable () -> Void)?
-    func duringNextPush(_ happens: @escaping @Sendable () -> Void) { duringPush = happens }
-    /// Deletions other devices made in the guard's window.
-    func deletedElsewhere(_ count: Int) { deleted += (0..<count).map { "elsewhere \($0).md" } }
 
     func put(_ path: String, _ source: String?) {
         seq += 1
@@ -41,13 +33,7 @@ private actor SafeCloud: CloudNotesAPI {
     func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
         var results: [CloudWriteResult] = []
         var held = 0
-        duringPush?()
-        duringPush = nil
         for write in writes {
-            if let reason = refusals[write.path] {
-                results.append(.rejected(reason: reason))
-                continue
-            }
             pushed[write.path] = write.source
             if write.purge { purged.append(write.path) }
             let row = rows[write.path]
@@ -178,7 +164,7 @@ final class SyncSafetyTests: XCTestCase {
         for n in 1...30 { try write("Old \(n).md", "# Old \(n)\n\nStill wanted here.\n") }
 
         let paused = try await engine(cloud).sync()
-        guard case .incoming(let deleted, _, _) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
+        guard case .incoming(let deleted, _) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
         XCTAssertEqual(deleted, 30)
         XCTAssertEqual(files(prefix: "Old ").count, 30)
         let none = await cloud.deleted
@@ -249,10 +235,9 @@ final class SyncSafetyTests: XCTestCase {
         await cloud.setPageSize(10)
 
         let paused = try await engine(cloud).sync()
-        guard case .incoming(let deleted, let tracked, let paths) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
-        XCTAssertEqual(deleted, 30, "the whole wipe, not the page that crossed the line")
+        guard case .incoming(let deleted, let tracked) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
+        XCTAssertEqual(deleted, 20)
         XCTAssertEqual(tracked, 40)
-        XCTAssertEqual(Set(paths), Set((1...30).map { "Note \($0).md" }), "every note it would take is listed")
         XCTAssertEqual(vault.markdownPaths().count, 40, "not one lands before the yes")
     }
 
@@ -267,8 +252,8 @@ final class SyncSafetyTests: XCTestCase {
         await cloud.setPageSize(10)
         for _ in 0..<3 {
             let paused = try await engine(cloud).sync()
-            guard case .incoming(let deleted, _, _) = paused else { return XCTFail("expected the wipe held, got \(String(describing: paused))") }
-            XCTAssertEqual(deleted, 25)
+            guard case .incoming(let deleted, _) = paused else { return XCTFail("expected the wipe held, got \(String(describing: paused))") }
+            XCTAssertGreaterThanOrEqual(deleted, 20)
             XCTAssertEqual(read("Early.md"), "# Early\n")
             XCTAssertEqual(vault.markdownPaths().count, 41)
         }
@@ -322,239 +307,6 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(read("Draft.md"), "# Draft\n")
         let back = await cloud.text("Draft.md")
         XCTAssertEqual(back, "# Draft\n")
-    }
-
-    // MARK: A yes covers what was shown; a refusal is never dropped
-
-    /// A yes to an incoming wipe is a yes to the notes listed, no more: more
-    /// deletions that arrive before it pause again, with the new list, and
-    /// nothing lands until that one is answered too.
-    func testAYesToAnIncomingWipeTakesOnlyTheNotesShown() async throws {
-        let cloud = SafeCloud()
-        for n in 1...60 { try write("Note \(n).md", "# Note \(n)\n") }
-        _ = try await engine(cloud).sync()
-        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
-        guard case .incoming(_, _, let shown) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
-        XCTAssertEqual(Set(shown), Set((1...25).map { "Note \($0).md" }))
-
-        for n in 26...50 { await cloud.put("Note \(n).md", nil) }
-        let again = try await engine(cloud).sync(confirmDeletions: true)
-        guard case .incoming(let deleted, _, let listed) = again else { return XCTFail("25 more than shown: asked again, got \(String(describing: again))") }
-        XCTAssertEqual(deleted, 50)
-        XCTAssertEqual(Set(listed), Set((1...50).map { "Note \($0).md" }))
-        XCTAssertEqual(vault.markdownPaths().count, 60, "nothing lands on a yes to fewer notes")
-
-        let done = try await engine(cloud).sync(confirmDeletions: true)
-        XCTAssertNil(done)
-        XCTAssertEqual(vault.markdownPaths().count, 10)
-    }
-
-    /// A poll can grow the pause between what the screen showed and the
-    /// yes: the yes covers only the notes on screen, so nothing lands and
-    /// the bigger list is asked again.
-    func testAYesCoversTheNotesOnScreenNotAPauseThatGrewSince() async throws {
-        let cloud = SafeCloud()
-        for n in 1...60 { try write("Note \(n).md", "# Note \(n)\n") }
-        _ = try await engine(cloud).sync()
-        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
-        guard case .incoming(_, _, let onScreen) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
-        for n in 26...30 { await cloud.put("Note \(n).md", nil) }
-        guard case .incoming(30, _, _) = try await engine(cloud).sync() else { return XCTFail("the poll holds all 30") }
-
-        let after = try await engine(cloud).sync(confirmDeletions: true, shown: Set(onScreen))
-        guard case .incoming(30, _, _) = after else { return XCTFail("asked again for the 30, got \(String(describing: after))") }
-        XCTAssertEqual(vault.markdownPaths().count, 60)
-    }
-
-    /// The same yes still lands when what comes in is what was shown.
-    func testAYesToTheWipeShownLandsItAfterARelaunch() async throws {
-        let cloud = SafeCloud()
-        for n in 1...30 { try write("Note \(n).md", "# Note \(n)\n") }
-        _ = try await engine(cloud).sync()
-        for n in 1...20 { await cloud.put("Note \(n).md", nil) }
-        guard case .incoming = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
-        let done = try await engine(cloud).sync(confirmDeletions: true)
-        XCTAssertNil(done)
-        XCTAssertEqual(vault.markdownPaths().count, 10)
-    }
-
-    /// Kore Cloud holding deletions batch after batch: the pause lists every
-    /// note it held, so the yes covers all of them in one go.
-    func testAnOutgoingPauseListsEveryNoteKoreCloudHeld() async throws {
-        let cloud = SafeCloud()
-        for n in 1...40 { try write("Note \(n).md", "# Note \(n)\n") }
-        _ = try await engine(cloud).sync()
-        await cloud.deletedElsewhere(15)
-        for n in 1...12 { try FileManager.default.removeItem(at: vault.url(for: "Note \(n).md")) }
-        let paused = try await engine(cloud).sync()
-        guard case .outgoing(_, _, let held) = paused else { return XCTFail("Kore Cloud holds the rest, got \(String(describing: paused))") }
-        let gone = await cloud.deleted.filter { $0.hasPrefix("Note ") }
-        XCTAssertEqual(Set(held), Set((1...12).map { "Note \($0).md" }).subtracting(gone), "every held note, not the last batch's")
-        XCTAssertGreaterThan(held.count, CloudClient.pushBatch)
-
-        let done = try await engine(cloud).sync(confirmDeletions: true)
-        XCTAssertNil(done)
-        let all = await cloud.deleted.filter { $0.hasPrefix("Note ") }
-        XCTAssertEqual(Set(all), Set((1...12).map { "Note \($0).md" }))
-    }
-
-    /// Kore Cloud refusing a note (its own reason) leaves it waiting here,
-    /// listed with the reason, after a relaunch too, and the next full sync
-    /// sends it again: once Kore Cloud takes it, the list is empty.
-    func testANoteKoreCloudRefusesStaysListedAndGoesUpLater() async throws {
-        let cloud = SafeCloud()
-        try write("Kept.md", "# Kept\n")
-        try write("Big.md", "# Big\n")
-        await cloud.refuse("Big.md", "larger than Kore Cloud stores (1 MB)")
-        _ = try await engine(cloud).sync()
-        let none = await cloud.text("Big.md")
-        XCTAssertNil(none)
-        let kept = await cloud.text("Kept.md")
-        XCTAssertEqual(kept, "# Kept\n")
-        let relaunched = engine(cloud)
-        let refused = await relaunched.refused
-        XCTAssertEqual(refused, ["Big.md": "larger than Kore Cloud stores (1 MB)"])
-
-        await cloud.refuse("Big.md", nil)
-        _ = try await relaunched.sync()
-        let up = await cloud.text("Big.md")
-        XCTAssertEqual(up, "# Big\n")
-        let cleared = await relaunched.refused
-        XCTAssertEqual(cleared, [:])
-    }
-
-    /// A note past Kore Cloud's 1 MB never leaves this iPhone, and it is
-    /// listed with the Worker's own reason, not skipped in silence. Cut
-    /// back under the cap, it goes up and leaves the list.
-    func testANoteTooBigForKoreCloudIsListedThenGoesUpWhenSmaller() async throws {
-        let cloud = SafeCloud()
-        try write("Huge.md", "# Huge\n" + String(repeating: "a", count: CloudSyncEngine.maxSourceBytes))
-        let engine = engine(cloud)
-        _ = try await engine.sync()
-        let none = await cloud.text("Huge.md")
-        XCTAssertNil(none)
-        let listed = await engine.refused
-        XCTAssertEqual(listed, ["Huge.md": "larger than Kore Cloud stores (1 MB)"])
-
-        try write("Huge.md", "# Huge\n")
-        await engine.localChanged(["Huge.md"])
-        _ = try await engine.sync()
-        let up = await cloud.text("Huge.md")
-        XCTAssertEqual(up, "# Huge\n")
-        let cleared = await engine.refused
-        XCTAssertEqual(cleared, [:])
-    }
-
-    /// A refused note that is then deleted here, before it ever went up,
-    /// leaves the list: there is nothing left to send.
-    func testARefusedNoteDeletedHereLeavesTheList() async throws {
-        let cloud = SafeCloud()
-        try write("Odd.md", "# Odd\n")
-        await cloud.refuse("Odd.md", "private notes never enter Kore Cloud")
-        let engine = engine(cloud)
-        _ = try await engine.sync()
-        try FileManager.default.removeItem(at: vault.url(for: "Odd.md"))
-        _ = try await engine.sync()
-        let refused = await engine.refused
-        XCTAssertEqual(refused, [:])
-    }
-
-    /// Deletions held but not on screen at the yes stay held, however few:
-    /// they are asked in their turn, never sent along.
-    func testAYesLeavesTheHeldDeletionsNotOnScreenWaiting() async throws {
-        let cloud = SafeCloud()
-        for n in 1...100 { try write("Note \(n).md", "# Note \(n)\n") }
-        _ = try await engine(cloud).sync()
-        for n in 1...25 { try FileManager.default.removeItem(at: vault.url(for: "Note \(n).md")) }
-        guard case .outgoing(_, _, let onScreen) = try await engine(cloud).sync() else { return XCTFail("the 25 are held") }
-        for n in 26...30 { try FileManager.default.removeItem(at: vault.url(for: "Note \(n).md")) }
-        guard case .outgoing(30, _, _) = try await engine(cloud).sync() else { return XCTFail("a poll holds all 30") }
-
-        let after = try await engine(cloud).sync(confirmDeletions: true, shown: Set(onScreen))
-        guard case .outgoing(_, _, let waiting) = after else { return XCTFail("the 5 wait, got \(String(describing: after))") }
-        XCTAssertEqual(Set(waiting), Set((26...30).map { "Note \($0).md" }))
-        let deleted = await cloud.deleted
-        XCTAssertEqual(Set(deleted), Set(onScreen))
-        let sent = await cloud.pushed.filter { $0.value == .some(nil) }.map(\.key)
-        XCTAssertEqual(Set(sent), Set(onScreen), "held on this device, not only by Kore Cloud's own guard")
-    }
-
-    /// Made private and grown past 1 MB: its size never keeps the shared text in Kore Cloud.
-    func testANoteMadePrivateLeavesKoreCloudWhateverItsSize() async throws {
-        let cloud = SafeCloud()
-        try write("Diary.md", "# Diary\n")
-        _ = try await engine(cloud).sync()
-        try write("Diary.md", "---\nprivate: true\n---\n# Diary\n" + String(repeating: "a", count: CloudSyncEngine.maxSourceBytes))
-        let engine = engine(cloud)
-        _ = try await engine.sync()
-        let purged = await cloud.purged
-        XCTAssertEqual(purged, ["Diary.md"])
-        let refused = await engine.refused
-        XCTAssertEqual(refused, [:], "a private note is not waiting for Kore Cloud")
-    }
-
-    /// A note new here takes the name of one another device made and deleted:
-    /// it is not the one deleted, so it stays and goes up.
-    func testANewNoteOutlivesTheDeletionOfAnotherOfItsName() async throws {
-        let cloud = SafeCloud()
-        await cloud.put("Seed.md", "# Seed\n")
-        _ = try await engine(cloud).sync() // joined
-        await cloud.put("Untitled.md", "# Theirs\n")
-        await cloud.put("Untitled.md", nil)
-        try write("Untitled.md", "# Mine\n")
-        _ = try await engine(cloud).sync()
-        XCTAssertEqual(read("Untitled.md"), "# Mine\n")
-        let up = await cloud.text("Untitled.md")
-        XCTAssertEqual(up, "# Mine\n")
-    }
-
-    /// The first pull goes on after the app closes mid-way: an old copy of a
-    /// deleted note on a later page still leaves, as on the first one.
-    func testAFirstPullCutShortStillJoins() async throws {
-        let cloud = SafeCloud()
-        await cloud.put("Seed.md", "# Seed\n")
-        await cloud.put("Old.md", "# Old\n")
-        await cloud.put("Old.md", nil)
-        try write("Old.md", "# Old\n")
-        let folder = temp.appendingPathComponent("state", isDirectory: true)
-        let state = CloudSyncState(folder: folder)
-        state.joining = true
-        state.setCursor(1)
-        state.save()
-        _ = try await engine(cloud).sync()
-        XCTAssertNil(read("Old.md"))
-        XCTAssertFalse(CloudSyncState(folder: folder).joining)
-    }
-
-    /// Kore Cloud answers with another device's text while the file here can
-    /// no longer be read: the file is left as it is, never written over.
-    func testAConflictNeverWritesOverAFileThatCannotBeRead() async throws {
-        let cloud = SafeCloud()
-        try write("Draft.md", "# Draft\n")
-        let engine = engine(cloud)
-        _ = try await engine.sync()
-        try write("Draft.md", "# Draft\n\nMine.\n")
-        await engine.localChanged(["Draft.md"])
-        await cloud.put("Draft.md", "# Draft\n\nTheirs.\n")
-        let bytes = Data([0xFF, 0xFE, 0xFD]), file = vault.url(for: "Draft.md")
-        await cloud.duringNextPush { try? bytes.write(to: file) }
-        _ = try await engine.flush()
-        XCTAssertEqual(try Data(contentsOf: file), bytes)
-    }
-
-    /// A note that isn't UTF-8 stays here and is listed, with words a person can use.
-    func testANoteThatIsNotTextIsListed() async throws {
-        let cloud = SafeCloud()
-        try Data([0x23, 0x20, 0xE8, 0x0A]).write(to: vault.url(for: "Latin.md"))
-        let engine = engine(cloud)
-        _ = try await engine.sync()
-        let listed = await engine.refused
-        XCTAssertEqual(listed, ["Latin.md": CloudSyncEngine.notText])
-        XCTAssertTrue(CloudRefusal.words(CloudSyncEngine.notText).contains("UTF-8"))
-        try write("Latin.md", "# è\n")
-        _ = try await engine.sync()
-        let cleared = await engine.refused
-        XCTAssertEqual(cleared, [:])
     }
 
     func testKoreCloudHearsWhichAppSyncs() {

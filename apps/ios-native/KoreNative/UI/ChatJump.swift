@@ -16,50 +16,48 @@ struct ChatJumps: ViewModifier {
     @State private var showPrevious = false
     @State private var lastJump: UUID?
     @State private var hide: Task<Void, Never>?
-    /// The finger is taking the page back up. Read from the finger, never
-    /// from the page's numbers: the lazy rows' heights are guesses until they
-    /// come on screen, and each correction moves the offset and the distance
-    /// from the end by up to a page, either way, mid-drag.
-    @State private var goingUp = false
-    /// The page moves under the finger or its flick, not for a jump, the
-    /// keyboard or a growing reply.
-    @State private var scrolling = false
-    /// Below the first message's top: there is something to go back to.
-    @State private var belowStart = false
+    /// How far the page has gone up (or down) since it last turned: a
+    /// slow drag moves it a fraction of a point a frame.
+    @State private var run: CGFloat = 0
+    /// Only the finger's scrolling counts: the keyboard leaving, a reply
+    /// growing or a jump moves the page too, and must not show or hide the pill.
+    @State private var byFinger = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// How far from the end the ↓ shows: more than a short reply's height.
     private static let downAfter: CGFloat = 240
 
-    private struct Place: Equatable {
-        var farFromEnd: Bool
-        var belowStart: Bool
+    private struct Geometry: Equatable {
+        var offset: CGFloat
+        var fromEnd: CGFloat
     }
 
     func body(content: Content) -> some View {
         content
-            .gesture(VerticalPan(turned: turned))
             .onScrollPhaseChange { _, phase in
-                scrolling = phase == .tracking || phase == .interacting || phase == .decelerating
-                if scrolling { offerPrevious() }
-                if phase == .interacting {
-                    // Read on by hand: the next jump starts from the message on screen.
-                    lastJump = nil
-                    hide?.cancel()
-                }
-                if phase == .idle {
-                    goingUp = false
-                    if showPrevious { hideSoon() }
-                }
+                byFinger = phase == .interacting || phase == .decelerating
+                if !byFinger { run = 0 }
+                // Read on by hand: the next jump starts from the message on screen.
+                if phase == .interacting { lastJump = nil }
             }
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { visible = $0 }
-            .onScrollGeometryChange(for: Place.self) { geo in
-                let fromEnd = geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height
-                return Place(farFromEnd: fromEnd > Self.downAfter, belowStart: geo.contentOffset.y > Tokens.space6)
-            } action: { _, place in
-                farFromEnd = place.farFromEnd
-                belowStart = place.belowStart
-                offerPrevious()
+            .onScrollGeometryChange(for: Geometry.self) { geo in
+                Geometry(offset: geo.contentOffset.y,
+                         fromEnd: geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height)
+            } action: { old, new in
+                let far = new.fromEnd > Self.downAfter
+                if far != farFromEnd { farFromEnd = far }
+                // Going up, away from the end and the start: the pill offers
+                // the way back to where the message began.
+                guard byFinger else { return }
+                let step = new.offset - old.offset
+                run = (step < 0) == (run < 0) ? run + step : step
+                if run < -Tokens.space3, far, new.offset > Tokens.space6, ids.count > 1 {
+                    if !showPrevious { showPrevious = true }
+                    hideSoon()
+                } else if run > Tokens.space3, showPrevious {
+                    showPrevious = false
+                }
             }
             .overlay(alignment: .top) {
                 ZStack { if showPrevious {
@@ -102,18 +100,6 @@ struct ChatJumps: ViewModifier {
             }
     }
 
-    /// The finger set off up the page, or turned back down it.
-    private func turned(up: Bool) {
-        goingUp = up
-        if up { offerPrevious() } else { showPrevious = false }
-    }
-
-    /// Going up, away from the end and the start: the pill offers the way
-    /// back to where the message began.
-    private func offerPrevious() {
-        if goingUp, scrolling, farFromEnd, belowStart, ids.count > 1 { showPrevious = true }
-    }
-
     /// The top of the message on screen; once there, the one before it.
     private func previous() {
         guard let top = ids.first(where: visible.contains) else { return }
@@ -139,7 +125,7 @@ struct ChatJumps: ViewModifier {
         return set > 0 ? set : 2.5
     }
 
-    /// The pill leaves a moment after the scrolling stops.
+    /// The pill leaves a moment after the scrolling up stops.
     private func hideSoon() {
         hide?.cancel()
         hide = Task { @MainActor in
@@ -147,43 +133,5 @@ struct ChatJumps: ViewModifier {
             guard !Task.isCancelled else { return }
             showPrevious = false
         }
-    }
-}
-
-/// Which way a finger takes a page, beside the page's own scrolling: told
-/// once it has gone 12 points one way, and again when it turns.
-private struct VerticalPan: UIGestureRecognizerRepresentable {
-    let turned: (_ up: Bool) -> Void
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// How far the finger went since it last turned; down the screen
-        /// (positive) takes the page up.
-        var run: CGFloat = 0
-        var up: Bool?
-
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-    }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.cancelsTouchesInView = false
-        pan.delegate = context.coordinator
-        return pan
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let finger = context.coordinator
-        if recognizer.state == .began { finger.run = 0; finger.up = nil }
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
-        let step = recognizer.translation(in: nil).y
-        recognizer.setTranslation(.zero, in: nil)
-        guard step != 0 else { return }
-        finger.run = (step > 0) == (finger.run > 0) ? finger.run + step : step
-        let up = finger.run > 0
-        guard abs(finger.run) > Tokens.space3, up != finger.up else { return }
-        finger.up = up
-        turned(up)
     }
 }

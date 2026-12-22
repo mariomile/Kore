@@ -38,12 +38,7 @@ extension NoteEditor.Coordinator {
         if text == "\n", range.length == 0 {
             // Return while the link or mention picker offers notes picks
             // the first, as Enter does in Tauri's picker.
-            // On a finished link's name (`[[X posts|]]`) Return leaves the
-            // link as it is and acts after it (BlockGaps).
-            let finished = BlockGaps.caretEndsLinkName(at: range.location, in: textView.textStorage.string as NSString) { [weak self] name in
-                self?.suggest(name).contains { $0.title.caseInsensitiveCompare(name) == .orderedSame } ?? false
-            }
-            if !finished, let query = linkQuery(in: textView), let first = suggest(query.text).first(where: { $0.path != path }) {
+            if let query = linkQuery(in: textView), let first = suggest(query.text).first(where: { $0.path != path }) {
                 complete(with: first)
                 return false
             }
@@ -57,7 +52,7 @@ extension NoteEditor.Coordinator {
             var at = NSRange(location: range.location, length: 0)
             if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
             if applyTypingRule(TypingRules.atReturn, typing: "", at: at.location, in: textView) { at = textView.selectedRange }
-            // A caret in a link's hidden `]]` never splits the link (BlockGaps).
+            // A caret in a line-ending link's hidden `]]` never splits the link (BlockGaps).
             let acts = BlockGaps.returnCaret(at: at.location, in: textView.textStorage.string as NSString)
             if acts != at.location { at = NSRange(location: acts, length: 0); textView.selectedRange = at }
             if leaveCode(in: textView, at: at.location) || leaveCard(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }

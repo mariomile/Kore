@@ -78,53 +78,9 @@ struct MacWeekHeader: View {
             HStack(spacing: 6) {
                 ForEach(week.days, id: \.self) { day in dayCard(day) }
             }
-            if session.livePath == week.path, session.liveBlank {
-                empty(isThisWeek: thisWeek == week)
-            }
         }
         .padding(.top, MacTokens.space4)
         .padding(.bottom, MacTokens.space4)
-    }
-
-    /// An empty week's note says so in words, and offers today's page,
-    /// never a lone bullet under the days.
-    private func empty(isThisWeek: Bool) -> some View {
-        HStack(spacing: MacTokens.space3) {
-            Text("Nothing written in this week’s note yet")
-                .font(MacTokens.secondary)
-                .foregroundStyle(MacTokens.textMuted)
-            if isThisWeek {
-                Button { session.go(.today) } label: {
-                    HStack(spacing: 6) {
-                        KoreIcon(name: "Pencil", size: 14).foregroundStyle(MacTokens.textMuted)
-                        Text("Write today").font(MacTokens.secondary)
-                    }
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .padding(.horizontal, MacTokens.space3)
-                    .frame(height: 28)
-                    .background(Capsule().fill(MacTokens.surfaceHover))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.korePlain)
-                .accessibilityIdentifier("week.writeToday")
-            }
-        }
-        .padding(.top, MacTokens.space2)
-        .transition(.opacity)
-    }
-
-    /// No words past frontmatter and a title heading: blank lines and bare
-    /// list or task markers. Stops at the first line with words, so a long
-    /// note costs no more than a short one.
-    static func isBlank(_ text: String) -> Bool {
-        var rest = NoteText.splitFrontmatter(text).1
-        while !rest.isEmpty {
-            let end = rest.firstIndex(where: \.isNewline) ?? rest.endIndex
-            let words = String(rest[..<end]).trimmingCharacters(in: .whitespaces)
-            guard words.hasPrefix("# ") || ["", "-", "*", "+", "- [ ]", "* [ ]"].contains(words) else { return false }
-            rest = rest[end...].dropFirst()
-        }
-        return true
     }
 
     private func dayCard(_ day: Date) -> some View {

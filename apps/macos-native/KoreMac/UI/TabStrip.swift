@@ -28,7 +28,7 @@ struct TabStrip: View {
                                 TabPill(tab: tab, index: index, active: tab.id == session.tabs[session.active].id, front: front)
                                     .transition(.opacity)
                             }
-                            NewTabButton()
+                            StripButton(icon: "Plus", help: "New tab  ⌥⌘T") { session.newTab() }
                         }
                     }
                     .padding(.horizontal, MacTokens.space1)
@@ -45,41 +45,6 @@ struct TabStrip: View {
 /// Tauri's app-icon-button: a plain 28 pt icon, no fill until hovered
 /// (surface-hover), the same on the strip, the sidebar's top row and page
 /// headers. The panel toggles draw 14 pt, the rest 16.
-/// The strip's +: a picker of what the new tab opens (Mario 2026-12-20,
-/// "quando faccio new tab devo scegliere il tipo"). ⌥⌘T still opens Today.
-struct NewTabButton: View {
-    @State private var picking = false
-
-    var body: some View {
-        StripButton(icon: "Plus", help: "New tab  ⌥⌘T", active: picking) { picking = true }
-            .accessibilityIdentifier("tabs.new")
-            .popover(isPresented: $picking, arrowEdge: .bottom) { NewTabPicker { picking = false } }
-    }
-}
-
-/// The kinds a tab opens on (PaneLauncher's picks), then any note by name.
-struct NewTabPicker: View {
-    let close: () -> Void
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        ChoicePicker(prompt: "Open in a new tab…", empty: "No page or note with that name.", rows: rows, close: close, width: 280)
-    }
-
-    private func rows(_ query: String) -> [PickerChoice] {
-        let pages = PaneLauncher.picks.filter { query.isEmpty || $0.label.localizedStandardContains(query) }.map { pick in
-            PickerChoice(id: "page:" + pick.label, section: query.isEmpty ? nil : "Pages", title: pick.label, face: .icon(pick.icon)) { session.newTab(pick.route) }
-        }
-        guard !query.isEmpty else { return pages }
-        let notes = store.notes.filter { $0.matches(query) }.sorted { $0.modified > $1.modified }.prefix(6).map { note in
-            PickerChoice(id: "note:" + note.path, section: "Notes", title: note.displayTitle, face: .icon("Note"),
-                         trailing: note.folder.isEmpty ? nil : note.folder) { session.newTab(.note(note.path)) }
-        }
-        return pages + notes
-    }
-}
-
 struct StripButton: View {
     let icon: String
     var mirrored = false
@@ -87,8 +52,6 @@ struct StripButton: View {
     /// The history arrows rest in the muted ink (Tauri's text-text-muted).
     var muted = false
     let help: String
-    /// The page it opens is the one showing: accent ink on surface-active.
-    var active = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
@@ -97,9 +60,9 @@ struct StripButton: View {
         Button(action: action) {
             KoreIcon(name: icon, size: size)
                 .scaleEffect(x: mirrored ? -1 : 1)
-                .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : active ? MacTokens.accent : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
+                .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(active ? MacTokens.surfaceActive : hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
@@ -174,12 +137,6 @@ private struct TabPill: View {
             }
         }
         .modifier(TabGlass(active: active, front: front))
-        // One element per tab named by its pages, its close button inside
-        // (VoiceOver read none of the strip's titles).
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("tab.item")
-        .accessibilityAddTraits(active ? .isSelected : [])
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }

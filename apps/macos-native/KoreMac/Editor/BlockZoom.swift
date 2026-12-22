@@ -13,13 +13,6 @@ extension EditorSession {
         return MacMarkdownStyler.titleLine(text)
     }
 
-    /// The page's name for the breadcrumb's first crumb: a day's date as
-    /// its title reads (`Sun, December 20th, 2026`), else the file's name.
-    private var pageName: String {
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        return TaskDates.iso.date(from: stem).map { DatePrefs.dayLabel($0) } ?? stem
-    }
-
     /// ⌘⇧. zooms into the caret's block; ⌘⇧, steps out one level.
     func zoom(in into: Bool) {
         guard let view = textView else { return }
@@ -70,10 +63,7 @@ extension EditorSession {
 
     private func breadcrumb(above range: NSRange, in text: NSString) -> NSView {
         let crumbs = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: titleLine(text))
-        var labels = crumbs.map(\.label)
-        // A note with no `# ` title (a day) is named by its page: the day, or the file.
-        if titleLine(text) == nil, !labels.isEmpty { labels[0] = pageName }
-        let bar = ColumnHost(rootView: ZoomBreadcrumb(labels: labels) { [weak self] index in
+        let bar = ColumnHost(rootView: ZoomBreadcrumb(labels: crumbs.map(\.label)) { [weak self] index in
             // Edits inside the zoom move the sections after it: read the crumb afresh.
             guard let self, let view = self.textView, let zoomed = self.styler.zoom else { return }
             let now = view.string as NSString
@@ -183,6 +173,5 @@ private struct ZoomCrumb: View {
         .buttonStyle(.korePlain)
         .help(help)
         .onHover { hovering = $0 }
-        .accessibilityIdentifier("zoom.crumb")
     }
 }

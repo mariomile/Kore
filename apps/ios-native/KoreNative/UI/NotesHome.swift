@@ -284,6 +284,10 @@ struct NotesHomeList: View, Equatable {
                      detail: noteCountLabel(store.noteCount(in: pin.target)),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
+        case .page:
+            PlaceRow(icon: store.pages.pinned(pin.target).symbol, title: label(pin), detail: "Page",
+                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
+                .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         case .type:
             // A type with no notes yet still shows, at zero.
             let type = store.type(pin.target)
@@ -297,6 +301,7 @@ struct NotesHomeList: View, Equatable {
         switch pin.kind {
         case .folder: pin.label ?? store.folderLabel(pin.target)
         case .type: pin.label ?? store.type(pin.target)?.name ?? pin.target
+        case .page: pin.label ?? store.pages.pinned(pin.target).name
         }
     }
 }

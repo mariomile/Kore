@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 extension MacRoute {
     /// The mark a tab carries (Tauri's open-tab-icon.tsx): the same glyph as
     /// the page's row in the sidebar.
-    @MainActor var tabIcon: String {
+    var tabIcon: String {
         switch self {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
@@ -20,7 +20,7 @@ extension MacRoute {
         case .activity: "History"
         case .trash: "Trash"
         case .base: "LayoutGrid"
-        case .file(let path): MacSession.current?.store?.pages.entry(path)?.symbol ?? (path.lowercased().hasSuffix(".html") ? "Globe" : "Note")
+        case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
         case .library: "Book"
         case .browser: "Globe"
         case .launcher: "SplitRight"
@@ -35,7 +35,6 @@ extension MacRoute {
 /// strip's own tab menu; "New tab" at the foot.
 struct SidebarTabs: View {
     @Environment(MacSession.self) private var session
-    @State private var newTabOpen = false
 
     var body: some View {
         Shelf(title: "Tabs") {
@@ -45,11 +44,9 @@ struct SidebarTabs: View {
                 SidebarTabRow(tab: tab, index: index, active: tab.id == session.tabs[session.active].id)
                     .transition(.opacity)
             }
-            SidebarRow(icon: "Plus", label: "New tab", active: newTabOpen) { newTabOpen = true }
+            SidebarRow(icon: "Plus", label: "New tab", active: false) { session.newTab() }
                 .foregroundStyle(MacTokens.textMuted)
                 .help("New tab  ⌥⌘T")
-                .accessibilityIdentifier("tabs.new")
-                .popover(isPresented: $newTabOpen, arrowEdge: .trailing) { NewTabPicker { newTabOpen = false } }
         }
         .animation(MacTokens.snappy, value: session.tabs.map(\.id))
     }
@@ -79,7 +76,6 @@ private struct SidebarTabRow: View {
                 Text(session.title(of: tab.route))
                     .font(MacTokens.row)
                     .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
-                    .accessibilityIdentifier("tabs.row.title")
                 if let beside {
                     Text(beside)
                         .font(MacTokens.font(MacTokens.text2xs))
@@ -100,7 +96,6 @@ private struct SidebarTabRow: View {
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
             .accessibilityLabel("Close tab")
-            .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, MacTokens.space1)

@@ -105,10 +105,9 @@ enum BlockOps {
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
     /// A table's copy keeps a blank line between: right under the first, a
-    /// second table would read as more of its rows. Ids are not copied
-    /// (`PageBlocks.copied`).
+    /// second table would read as more of its rows.
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
-        var copy = PageBlocks.copied(text.substring(with: block), in: text)
+        var copy = text.substring(with: block)
         let isTable = EditorSyntax.table(text, text.lineRange(for: NSRange(location: block.location, length: 0))) != nil
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
         if isTable { copy = "\n" + copy }
@@ -128,19 +127,6 @@ enum BlockOps {
             .map { text.substring(with: $0) }
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// `block` as it lands at the end of another note (Tauri's appendBlock):
-    /// at the margin, whatever it was nested under, and a blank line after
-    /// what is there, so it joins no paragraph, list or page.
-    static func landing(_ block: String, after target: String) -> String {
-        let root = block.prefix { $0 == " " || $0 == "\t" }
-        let lines = block.trimmingCharacters(in: .newlines).components(separatedBy: "\n").map { line in
-            line.hasPrefix(root) ? String(line.dropFirst(root.count)) : line
-        }
-        let isBlank = target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let gap = isBlank || target.range(of: #"\n[ \t]*\n[ \t]*$"#, options: .regularExpression) != nil ? "" : "\n"
-        return gap + lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: Date

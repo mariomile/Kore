@@ -5,16 +5,6 @@ import { parseFrontmatter, splitFrontmatter, upsertFrontmatter } from '../markdo
 import { TAG_DEFINITION_MARKER } from '../tags/tag-type'
 import { getJson } from './http'
 import { headingText, indentContinuation, noteWithFrontmatter } from './markdown'
-import {
-  defaultNoteShape,
-  shapeHasSection,
-  shapeNoteBody,
-  shapeNoteProperties,
-  shapedPropertyKey,
-  shapeTypeColumns,
-  type NoteShape,
-  type NoteShapeSpec,
-} from './note-shape'
 import type { Connector, ConnectorFetchInput, ConnectorNote } from './types'
 
 /**
@@ -44,28 +34,6 @@ const API_BASE = 'https://readwise.io/api/v2'
 
 /** The Readwise type's tag: every note the connector writes carries it first. */
 export const READWISE_TYPE_TAG = 'Readwise'
-
-/**
- * What a Readwise note offers to shape: its properties (the plugin's, in
- * its order) and its body sections. The defaults are the plugin's notes.
- */
-export const READWISE_NOTE_SHAPE: NoteShapeSpec = {
-  idKey: 'readwise_id',
-  properties: [
-    { key: 'category', label: 'Category' },
-    { key: 'author', label: 'Author' },
-    { key: 'cover', label: 'Cover' },
-    { key: 'url', label: 'URL' },
-    { key: 'last_highlighted', label: 'Last highlighted' },
-  ],
-  sections: [
-    { id: 'cover', label: 'Cover', on: true },
-    { id: 'highlights', label: 'Highlights', on: true },
-    { id: 'summary', label: 'Summary', on: false },
-  ],
-}
-
-const DEFAULT_SHAPE = defaultNoteShape(READWISE_NOTE_SHAPE)
 
 const tagSchema = z.object({ name: z.string() })
 
@@ -207,44 +175,33 @@ function lastHighlighted(highlights: readonly ReadwiseHighlight[]): string | und
 
 /**
  * The full markdown for a book's first sync; `tags` lead its tag list (the
- * type's tag first, as the connector's settings resolved them), `shape` is
- * the user's choice of properties and sections.
+ * type's tag first, as the connector's settings resolved them).
  */
-export function renderReadwiseBook(
-  book: ReadwiseBook,
-  tags: readonly string[],
-  shape: NoteShape = DEFAULT_SHAPE,
-): string {
+export function renderReadwiseBook(book: ReadwiseBook, tags: readonly string[]): string {
   const highlights = liveHighlights(book)
   const cover = book.cover_image_url ?? undefined
-  const summary = book.summary?.trim()
-  const body = shapeNoteBody(shape, {
-    cover: cover ? `![rw-book-cover](${cover})` : undefined,
-    highlights: `## Highlights\n\n${highlights.map(renderHighlight).join('\n')}`,
-    summary: summary ? `## Summary\n\n${summary}` : undefined,
-  })
+  const sections = cover ? [`![rw-book-cover](${cover})`] : []
+  sections.push('## Highlights', highlights.map(renderHighlight).join('\n'))
   return noteWithFrontmatter(
     {
       tags: Array.from(
         new Set([...tags, ...(book.book_tags ?? []).map((tag) => tagSlug(tag.name))]),
       ),
-      ...shapeNoteProperties(READWISE_NOTE_SHAPE, shape, {
-        category: book.category ?? undefined,
-        author: authorLink(book.author),
-        cover,
-        url: bookUrl(book),
-        last_highlighted: lastHighlighted(highlights),
-      }),
+      category: book.category ?? undefined,
+      author: authorLink(book.author),
+      cover,
+      url: bookUrl(book),
+      last_highlighted: lastHighlighted(highlights),
       readwise_id: String(book.user_book_id),
     },
-    `\n${body}\n`,
+    `\n${sections.join('\n\n')}\n`,
   )
 }
 
 /**
  * Where the highlights list ends in `body`: before the first heading of
- * level 1 or 2 after `## Highlights` (a section of the user's own), or the
- * cover when the user ordered it after the highlights, else at the end.
+ * level 1 or 2 after `## Highlights` (a section of the user's own), else at
+ * the end.
  */
 function highlightsEnd(body: string): number {
   const start = /^## Highlights[ \t]*$/m.exec(body)
@@ -252,24 +209,21 @@ function highlightsEnd(body: string): number {
     return body.length
   }
   const after = start.index + start[0].length
-  const next = /^(?:#{1,2} |!\[rw-book-cover\])/m.exec(body.slice(after))
+  const next = /^#{1,2} /m.exec(body.slice(after))
   return next === null ? body.length : after + next.index
 }
 
-/**
- * The last-highlighted property (under `key`, the user's name for it) moved
- * forward to `day`; a note whose frontmatter won't parse is left as is.
- */
-function withLastHighlighted(source: string, key: string | null, day: string | undefined): string {
-  if (day === undefined || key === null) {
+/** `last_highlighted` moved forward to `day`; a note whose frontmatter won't parse is left as is. */
+function withLastHighlighted(source: string, day: string | undefined): string {
+  if (day === undefined) {
     return source
   }
-  const current: unknown = parseFrontmatter(splitFrontmatter(source).raw).data[key]
+  const current: unknown = parseFrontmatter(splitFrontmatter(source).raw).data['last_highlighted']
   if (typeof current === 'string' && current >= day) {
     return source
   }
   try {
-    return upsertFrontmatter(source, { [key]: day })
+    return upsertFrontmatter(source, { last_highlighted: day })
   } catch {
     return source
   }
@@ -280,14 +234,7 @@ function withLastHighlighted(source: string, key: string | null, day: string | u
  * `## Highlights` list (or of the note, when it has none) and move
  * `last_highlighted` forward; `null` when none are new.
  */
-export function mergeReadwiseBook(
-  existing: string,
-  book: ReadwiseBook,
-  shape: NoteShape = DEFAULT_SHAPE,
-): string | null {
-  if (!shapeHasSection(shape, 'highlights')) {
-    return null
-  }
+export function mergeReadwiseBook(existing: string, book: ReadwiseBook): string | null {
   const known = {
     ids: readwiseHighlightIds(existing),
     readerIds: new Set(
@@ -305,13 +252,7 @@ export function mergeReadwiseBook(
   const rest = body.slice(end)
   const block = fresh.map(renderHighlight).join('\n')
   const merged = `${existing.slice(0, bodyOffset)}${list}\n${block}\n${rest === '' ? '' : `\n${rest}`}`
-  return raw === null
-    ? merged
-    : withLastHighlighted(
-        merged,
-        shapedPropertyKey(shape, 'last_highlighted'),
-        lastHighlighted(fresh),
-      )
+  return raw === null ? merged : withLastHighlighted(merged, lastHighlighted(fresh))
 }
 
 /**
@@ -327,13 +268,8 @@ export function adoptsReadwiseFile(existing: string, book: ReadwiseBook): boolea
   return existing.includes('![rw-book-cover]') || /readwise\.io\//.test(existing)
 }
 
-function bookNote(
-  book: ReadwiseBook,
-  tags: readonly string[],
-  shape: NoteShape = DEFAULT_SHAPE,
-): ConnectorNote | null {
-  const [first] = liveHighlights(book)
-  if (first === undefined) {
+function bookNote(book: ReadwiseBook, tags: readonly string[]): ConnectorNote | null {
+  if (liveHighlights(book).length === 0) {
     return null
   }
   return {
@@ -344,9 +280,8 @@ function bookNote(
       category: readwiseCategoryName(book.category),
       author: headingText(book.author ?? ''),
     },
-    source: renderReadwiseBook(book, tags, shape),
-    passage: first.text.trim(),
-    merge: (existing) => mergeReadwiseBook(existing, book, shape),
+    source: renderReadwiseBook(book, tags),
+    merge: (existing) => mergeReadwiseBook(existing, book),
     adopts: (existing) => adoptsReadwiseFile(existing, book),
   }
 }
@@ -378,8 +313,6 @@ export async function fetchReadwisePage(input: {
   readonly fetchFn: FetchFn
   readonly token: string
   readonly tags: readonly string[]
-  /** The user's properties and sections; omitted: the defaults. */
-  readonly shape?: NoteShape
   readonly since: Date | null
   readonly cursor: string | null
 }): Promise<ReadwisePage> {
@@ -398,7 +331,7 @@ export async function fetchReadwisePage(input: {
     exportPageSchema,
     'Readwise export',
   )
-  const notes = page.results.flatMap((book) => bookNote(book, input.tags, input.shape) ?? [])
+  const notes = page.results.flatMap((book) => bookNote(book, input.tags) ?? [])
   return { notes, next: page.nextPageCursor == null ? null : String(page.nextPageCursor) }
 }
 
@@ -437,14 +370,10 @@ export const readwiseConnector: Connector = {
  * folder and a table with the latest highlighted first. Written once, when it
  * is missing; the user's own edits to it are never replaced.
  */
-export function readwiseTypePageSource(
-  type: string,
-  folder: string,
-  shape: NoteShape = DEFAULT_SHAPE,
-): string {
+export function readwiseTypePageSource(type: string, folder: string): string {
   const frontmatter = upsertFrontmatter('', {
     ...TAG_DEFINITION_MARKER,
-    properties: shapeTypeColumns(shape, [
+    properties: [
       {
         name: 'Categoria',
         key: 'category',
@@ -455,13 +384,13 @@ export function readwiseTypePageSource(
       { name: 'Link', key: 'url', type: 'url' },
       { name: 'Ultimo highlight', key: 'last_highlighted', type: 'date' },
       { name: 'Copertina', key: 'cover', type: 'url' },
-    ]),
+    ],
     views: [
       {
         id: '3c1f7a52-8e4b-4d2a-9f61-5b0e7d2c9a14',
         name: 'Tabella',
         view: 'table',
-        sorts: shapeTypeColumns(shape, [{ key: 'last_highlighted', direction: 'desc' }]),
+        sorts: [{ key: 'last_highlighted', direction: 'desc' }],
       },
     ],
     ...(folder === '' ? {} : { folder }),

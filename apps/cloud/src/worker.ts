@@ -15,7 +15,6 @@ import { handleSync } from './sync'
 import { syncBookmarks } from './x-bookmarks'
 import { handleX } from './x-routes'
 import { handleReadwise, syncReadwise } from './readwise-sync'
-import { handleGranola, syncGranola } from './granola-sync'
 
 /**
  * Kore Cloud: the user's vault always on, in their own Cloudflare account.
@@ -60,8 +59,6 @@ export interface Env {
   X_FETCH?: typeof fetch
   /** Tests only: a fake Readwise in place of readwise.io (`readwise-sync.ts`). */
   READWISE_FETCH?: typeof fetch
-  /** Tests only: a fake Granola in place of public-api.granola.ai (`granola-sync.ts`). */
-  GRANOLA_FETCH?: typeof fetch
 }
 
 let schemaReady: Promise<void> | null = null
@@ -310,10 +307,10 @@ export default {
       return failure(cause)
     }
   },
-  /** The cron setup installs (every 15 minutes): the X bookmark, Readwise and Granola syncs. */
+  /** The cron setup installs (every 15 minutes): the X bookmark and Readwise syncs. */
   async scheduled(_controller, env, ctx) {
-    // Each keeps its own error for its status route; one failing never stops the others.
-    await Promise.allSettled([syncX(env, ctx), syncHighlights(env, ctx), syncMeetings(env, ctx)])
+    // Each keeps its own error for its status route; one failing never stops the other.
+    await Promise.allSettled([syncX(env, ctx), syncHighlights(env, ctx)])
   },
 } satisfies ExportedHandler<Env>
 
@@ -326,10 +323,6 @@ async function syncX(env: Env, ctx: ExecutionContext): Promise<void> {
 
 async function syncHighlights(env: Env, ctx: ExecutionContext): Promise<void> {
   await syncReadwise(env, await storeFor(env, notifyLive(env, ctx)))
-}
-
-async function syncMeetings(env: Env, ctx: ExecutionContext): Promise<void> {
-  await syncGranola(env, await storeFor(env, notifyLive(env, ctx)))
 }
 
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -419,19 +412,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       env,
       ctx,
       async () => await syncHighlights(env, ctx),
-      async () => await storeFor(env, notifyLive(env, ctx)),
-    )
-  }
-  if (url.pathname.startsWith('/granola/')) {
-    await storeFor(env)
-    if ((await syncer(bearer(request), request, env)) === null) {
-      return Response.json({ error: 'unauthorized' }, { status: 401 })
-    }
-    return await handleGranola(
-      request,
-      env,
-      ctx,
-      async () => await syncMeetings(env, ctx),
       async () => await storeFor(env, notifyLive(env, ctx)),
     )
   }

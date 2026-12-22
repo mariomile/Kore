@@ -111,4 +111,12 @@ final class TaskViewTests: XCTestCase {
         ticked.checked = true
         XCTAssertFalse(board.lists(ticked), "no ticked tasks were asked for")
     }
+
+    func testPriorityIsOneOrTwoBangsBeforeASpaceOrTheEnd() {
+        let raws = ["! a": 1, "!! a": 2, "\t!\ta": 1, "!": 1, "!!\r": 2, "!!! a": 0, "!a": 0, "a !": 0, "": 0, "é ! a": 0]
+        for (text, level) in raws {
+            let task = TaskItem(notePath: "A.md", offset: 0, raw: "[ ] " + text, text: text, noteTitle: "A", noteModified: .distantPast)
+            XCTAssertEqual(task.priority, level, text.debugDescription)
+        }
+    }
 }

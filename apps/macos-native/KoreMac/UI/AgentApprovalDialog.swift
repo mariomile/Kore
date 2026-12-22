@@ -6,11 +6,14 @@ struct AgentApprovalDialog: View {
     @State private var approval: AgentApproval
     @Environment(MacSession.self) private var session
     @Environment(\.koreDismiss) private var dismiss
+    @Environment(\.koreDialogGuard) private var guardian
 
     init(link: ApprovalLink) { _approval = State(initialValue: AgentApproval(link: link)) }
 
     var body: some View {
         content
+            // An answer on its way is worth seeing.
+            .onAppear { [approval] in guardian.shouldClose = { !approval.answering } }
             .task { await approval.load() }
             .animation(MacTokens.snappy, value: approval.phase)
             .onChange(of: approval.phase) { _, phase in
@@ -115,8 +118,8 @@ struct AgentApprovalDialog: View {
                 Text(String(number)).font(MacTokens.font(MacTokens.textXl, .semibold)).monospacedDigit()
                     .foregroundStyle(hovering ? MacTokens.textOnAccent : MacTokens.accentSoftText)
                     .frame(maxWidth: .infinity).frame(height: 52)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovering ? MacTokens.accentFill : MacTokens.accentSoft))
-                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(hovering ? MacTokens.accentFill : MacTokens.accentSoft))
+                    .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
             }
             .buttonStyle(.korePlain)
             .onHover { hovering = $0 }

@@ -149,7 +149,7 @@ final class KoreCloudSetupTests: XCTestCase {
     func testANewKeyIsTheOneCloudflareWasGiven() async throws {
         FakeHosts.answers = [secrets: Data(#"{"success":true,"result":{}}"#.utf8), "GET /devices": Data("{}".utf8)]
         var kept: [KoreAppCloud.Owner] = []
-        let made = try await KoreCloudSetup.replaceKey(owner, token: " t ", keep: { kept.append($0) })
+        let made = try await KoreCloudSetup.replaceKey(owner, token: " t ", keep: { kept.append($0) }).owner
         XCTAssertEqual(FakeHosts.calls.map(\.line), [secrets, "GET /devices"])
         let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: FakeHosts.calls[0].body) as? [String: String])
         XCTAssertEqual(sent, ["name": "KORE_OWNER_KEY", "type": "secret_text", "text": made.ownerKey])
@@ -167,7 +167,7 @@ final class KoreCloudSetupTests: XCTestCase {
             XCTFail("Cloudflare refused")
         } catch { XCTAssertTrue(kept.isEmpty) }
         FakeHosts.answers = ["GET /devices": Data("{}".utf8)]
-        let made = try await KoreCloudSetup.replaceKey(owner, token: "t", keep: { kept.append($0) })
+        let made = try await KoreCloudSetup.replaceKey(owner, token: "t", keep: { kept.append($0) }).owner
         XCTAssertEqual(kept.map(\.ownerKey), [made.ownerKey])
     }
 

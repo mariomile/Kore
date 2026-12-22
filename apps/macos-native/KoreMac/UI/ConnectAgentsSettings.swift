@@ -11,6 +11,20 @@ struct ConnectAgentsSettings: View {
     @State private var local: Set<MCPClients.Client> = []
     @State private var busy: MCPClients.Client?
     @State private var problem: (client: MCPClients.Client, text: String)?
+    /// Counts the returns to Kore, from the browser where an app finishes connecting.
+    @State private var returns = 0
+
+    /// What makes the connected apps worth reading again.
+    private struct Watch: Equatable {
+        let shown: Bool
+        let connected: Bool?
+        let returns: Int
+        let approving: String?
+    }
+
+    private var watch: Watch {
+        Watch(shown: session.showsSettings, connected: session.cloud?.connected, returns: returns, approving: session.approving?.id)
+    }
 
     private enum Dialog: Identifiable {
         case connected(ConnectedAgent)
@@ -42,11 +56,12 @@ struct ConnectAgentsSettings: View {
     }
 
     var body: some View {
-        DirectionHero(from: ["Kore"], to: ["Logo-claude", "Logo-openai", "Logo-gemini"])
+        DirectionHero(from: ["Kore"], to: ["Logo-claude", "Logo-openai", "MarkGrok"])
             .padding(.top, -MacTokens.space4)
             .padding(.bottom, MacTokens.space8)
             .task { refreshLocal() }
-            .task(id: session.cloud?.connected) { await session.cloud?.watchAgents() }
+            .task(id: watch) { if watch.shown { await session.cloud?.watchAgents() } }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
             .koreDialog(item: $dialog, content: shown)
             // The app being connected has come to ask: its dialog has done its work.
             .onChange(of: session.approving) { _, link in if link != nil { dialog = nil } }
@@ -105,7 +120,7 @@ struct ConnectAgentsSettings: View {
                 .accessibilityIdentifier("agents-set-up-cloud")
         }
         .padding(MacTokens.space4)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surfaceApp))
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
         .padding(.bottom, MacTokens.space8)
     }
 

@@ -33,4 +33,5 @@ open "build/Build/Products/Release/Kore Native.app" --args -KoreVaultPath /path/
 
 `-KoreSnapshot <dir>` writes light and dark screenshots of the main pages
 and quits (CI uses it). `korenativemac://today`, `//all`, `//tasks` and
-`//open?path=<path>` navigate.
+`//open?path=<path>` navigate. Kore Cloud's sign-in page opens
+`korenative://approve?url=&id=`, the scheme both apps answer.

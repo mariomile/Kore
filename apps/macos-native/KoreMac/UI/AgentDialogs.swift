@@ -9,6 +9,7 @@ struct AgentDialog<Marks: View, Content: View>: View {
     @ViewBuilder var marks: () -> Marks
     @ViewBuilder var content: () -> Content
     @Environment(\.koreDismiss) private var dismiss
+    @Environment(\.koreDialogGuard) private var guardian
 
     var body: some View {
         VStack(spacing: MacTokens.space5) {
@@ -29,7 +30,7 @@ struct AgentDialog<Marks: View, Content: View>: View {
         .padding(MacTokens.space6)
         .frame(width: 400)
         .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
+            Button { if guardian.shouldClose?() ?? true { dismiss() } } label: {
                 KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
@@ -66,7 +67,7 @@ struct AgentDialogCard<Content: View>: View {
         VStack(spacing: 0, content: content)
             .padding(MacTokens.space1)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surfaceApp))
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
     }
 }
 
@@ -97,7 +98,7 @@ struct ConnectedAgentDialog: View {
             SettingsPill(text: "Connected").padding(.top, -MacTokens.space3)
             if !facts.isEmpty {
                 AgentDialogCard {
-                    ForEach(facts, id: \.0) { fact in
+                    ForEach(facts, id: \.label) { fact in
                         HStack(alignment: .firstTextBaseline) {
                             Text(fact.label).foregroundStyle(MacTokens.textSecondary)
                             Spacer(minLength: MacTokens.space4)
@@ -139,6 +140,7 @@ struct ConnectAgentDialog: View {
     @State private var usesLink = false
     @State private var saved: URL?
     @State private var copied = false
+    @State private var saving = false
     @State private var problem: String?
 
     private var asPlugin: Bool { pluginLink != nil && !usesLink }
@@ -148,7 +150,7 @@ struct ConnectAgentDialog: View {
         AgentDialog(title: "Connect \(agent.name)", detail: detail) { AgentDialogMark(mark: agent.mark) } content: {
             if asPlugin { archive }
             // With a page to open, leaving for it says enough.
-            SettingsButton(title: copied && current.opens == nil ? "Copied" : current.button, kind: .primary, wide: true, action: run)
+            SettingsButton(title: copied && current.opens == nil ? "Copied" : current.button, kind: .primary, wide: true, working: saving, action: run)
                 .accessibilityIdentifier("agent-connect")
             if let problem { AgentDialogProblem(text: problem) }
             steps
@@ -195,7 +197,9 @@ struct ConnectAgentDialog: View {
     private func run() {
         problem = nil
         if asPlugin, let pluginLink {
+            saving = true
             Task {
+                defer { saving = false }
                 do {
                     try await savePlugin(pluginLink)
                     openPage()

@@ -70,6 +70,8 @@ struct AgentDestination: Identifiable, Sendable {
         },
     ]
 
+    static let known = cloud + mac
+
     static let anyOther = AgentDestination(name: "Any other app", detail: "Anything that supports MCP", mark: nil)
 
     private static let tapTheNumber = "Tap the number in Kore."
@@ -84,7 +86,7 @@ struct AgentDestination: Identifiable, Sendable {
     /// The app that signs in from `host`. A name is whatever the app calls
     /// itself, so an app known only by name wears no logo.
     static func signingIn(from host: String) -> AgentDestination? {
-        (mac + cloud).first { $0.hosts.contains { host == $0 || host.hasSuffix(".\($0)") } }
+        known.first { $0.hosts.contains { host == $0 || host.hasSuffix(".\($0)") } }
     }
 
     /// The app behind a grant: by its site; a coding agent, which signs in
@@ -106,7 +108,7 @@ struct ConnectedAgent: Identifiable, Sendable {
     let id: String
     let name: String
     let mark: String?
-    var grants: [CloudAgent]
+    let grants: [CloudAgent]
 
     /// What it may do; nil on a Kore Cloud that doesn't say.
     var access: AgentAccess? {
@@ -130,7 +132,7 @@ struct ConnectedAgent: Identifiable, Sendable {
     /// a row per sign-in: nothing says two of them are the same app.
     static func rows(_ grants: [CloudAgent]) -> [ConnectedAgent] {
         let found = grants.map { (grant: $0, app: AgentDestination.behind($0)) }
-        let known = (AgentDestination.cloud + AgentDestination.mac).compactMap { app -> ConnectedAgent? in
+        let known = AgentDestination.known.compactMap { app -> ConnectedAgent? in
             let own = found.filter { $0.app?.id == app.id }.map(\.grant)
             return own.isEmpty ? nil : ConnectedAgent(id: app.id, name: app.name, mark: app.mark, grants: own)
         }

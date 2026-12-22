@@ -129,7 +129,7 @@ private struct Columns: View {
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
-        .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0) }
+        .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0).id($0.id) }
         .navigationTitle(session.vaultName)
     }
 }

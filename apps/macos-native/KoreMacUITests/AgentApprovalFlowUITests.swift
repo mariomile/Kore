@@ -31,7 +31,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
 
     private func settle() { Thread.sleep(forTimeInterval: 0.8) }
 
-    /// Whether an app's row says `words`: the page asks Kore Cloud again every three seconds.
+    /// Whether an app's row says `words`: the page asks Kore Cloud again for a minute.
     private func row(_ app: XCUIApplication, _ name: String, says words: String) -> Bool {
         let row = element(app, "agent-\(name)")
         return row.waitForExistence(timeout: 10)
@@ -77,6 +77,8 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
         see(app, "That wasn’t the number", "a wrong number is refused")
         settle()
         shot(app, "approve-wrong")
+        ask(app, "a33333333333333333333333333333aa")
+        see(app, "It asks from chatgpt.com", "a new request takes the ended one's place")
     }
 
     func testEveryAppHasOneButton() throws {

@@ -920,7 +920,7 @@ final class MacSession {
     }()
 
     // MARK: URLs (korenativemac://open?path=…, //today, //all, //tasks, and Kore's
-    // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=)
+    // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=; Kore Cloud's sign-in page opens korenative://approve?url=&id=)
 
     func handle(_ url: URL) {
         if KoreLink.owns(url) { return open(KoreLink.parse(url)) }
@@ -937,7 +937,7 @@ final class MacSession {
         case "insights": go(.insights)
         case "activity": go(.activity)
         // Kore Cloud's sign-in page asks to let an AI app in.
-        case "approve": approving = ApprovalLink(url)
+        case "approve": if let link = ApprovalLink(url) { approving = link }
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

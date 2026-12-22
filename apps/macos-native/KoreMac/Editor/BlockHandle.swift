@@ -10,6 +10,8 @@ final class BlockGrip: NSView {
     static let size = NSSize(width: 18, height: 24)
     /// The hovered block's first line.
     var line = NSRange(location: 0, length: 0)
+    /// That line's text, for VoiceOver and the UI flows.
+    var lineText = ""
     var onClick: ((BlockGrip) -> Void)?
     /// A drag moved to a point, in the text view; nil: it ended there.
     var onDrag: ((NSPoint?, NSEvent) -> Void)?
@@ -17,6 +19,10 @@ final class BlockGrip: NSView {
     /// to another note or split; `onDragOutEnded` hears how it landed.
     var onDragOut: ((NSEvent) -> Void)?
     var onDragOutEnded: ((NSDragOperation) -> Void)?
+    /// The note the dragged-out block left, and the note whose editor took
+    /// it (set by that editor at the drop), so links to it can follow.
+    var dragSource: String?
+    var landedIn: String?
     private var handedOff = false
 
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
@@ -25,6 +31,12 @@ final class BlockGrip: NSView {
     private var area: NSTrackingArea?
 
     override var isFlipped: Bool { true }
+    // VoiceOver and the UI flows find it as the block's handle.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityIdentifier() -> String { "block.grip" }
+    override func accessibilityLabel() -> String? { "Block handle" }
+    override func accessibilityValue() -> Any? { lineText }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
@@ -35,9 +47,12 @@ final class BlockGrip: NSView {
         area = next
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseEntered(with event: NSEvent) { hovering = pointerLandsHere(event) }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func cursorUpdate(with event: NSEvent) { (dragging ? NSCursor.closedHand : NSCursor.openHand).set() }
+    override func cursorUpdate(with event: NSEvent) {
+        guard dragging || pointerLandsHere(event) else { return }
+        (dragging ? NSCursor.closedHand : NSCursor.openHand).set()
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         if hovering || dragging {
@@ -145,6 +160,7 @@ extension MacNoteTextView {
         let size = BlockGrip.size
         let origin = NSPoint(x: left - size.width - MacTokens.space1, y: (frame.midY - size.height / 2).rounded())
         grip.line = line
+        grip.lineText = (string as NSString).substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
         if grip.superview == nil { addSubview(grip) }
         if grip.frame.origin != origin {
             grip.frame = NSRect(origin: origin, size: size)
@@ -159,10 +175,43 @@ extension MacNoteTextView {
         }
     }
 
-    /// The selected-block wash's frame around `block` (the iPhone's
-    /// selection veil), drawn under the text by `blockWash`.
+    /// A selected block's card around `block`, as the iPhone's: one inset
+    /// off the text column on each side, one small step above and below.
     func blockWashFrame(_ block: NSRange) -> NSRect? {
-        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2)
+        guard var frame = blockFrame(block) else { return nil }
+        let text = string as NSString
+        let top = letters(ofLine: text.lineRange(for: NSRange(location: block.location, length: 0)), last: false)?.minY ?? frame.minY
+        let bottom = letters(ofLine: text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)), last: true)?.maxY ?? frame.maxY
+        if bottom > top { frame = NSRect(x: frame.minX, y: top, width: frame.width, height: bottom - top) }
+        return frame.insetBy(dx: -MacTokens.space2, dy: -MacTokens.space1)
+    }
+
+    /// The box of a text line's first or last row, moved so its letters sit
+    /// in its middle (the iPhone's `BlockSelection.rect(of:)`): TextKit puts
+    /// the room between lines on one side of them. Nil for a line that draws
+    /// more than its letters (a callout, a table, a picture): its card keeps
+    /// the whole paragraph.
+    private func letters(ofLine range: NSRange, last: Bool) -> NSRect? {
+        guard let storage = textStorage, range.location < storage.length,
+              let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage, .macEmbed, .macRule, .macPage]
+        let attributes = storage.attributes(at: range.location, effectiveRange: nil)
+        guard !drawn.contains(where: { attributes[$0] != nil }) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
+        // Never the empty line TextKit hangs on a note's last paragraph.
+        let rows = fragment.textLineFragments.filter { $0.characterRange.length > 0 }
+        guard let row = last ? rows.last : rows.first else { return nil }
+        var font: NSFont?
+        row.attributedString.enumerateAttribute(.font, in: row.characterRange) { value, _, _ in
+            if let value = value as? NSFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+        }
+        let bounds = row.typographicBounds
+        guard let font, bounds.height > 1, bounds.height < 2 * (font.ascender - font.descender) else { return nil }
+        let middle = bounds.minY + row.glyphOrigin.y - (font.ascender + font.descender) / 2
+        return NSRect(x: 0, y: fragment.layoutFragmentFrame.minY + textContainerOrigin.y + middle - bounds.height / 2,
+                      width: 0, height: bounds.height)
     }
 
     func hideGrip() {
@@ -177,7 +226,10 @@ extension MacNoteTextView {
         layout.ensureLayout(for: NSTextRange(location: start))
         guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
         var frame = fragment.layoutFragmentFrame
-        if let first = fragment.textLineFragments.first {
+        if let row = (fragment as? MacPageFragment)?.titleRow {
+            // A page's card: the row of its title.
+            frame = NSRect(x: frame.minX, y: frame.minY + row.minY, width: frame.width, height: row.height)
+        } else if let first = fragment.textLineFragments.first {
             let bounds = first.typographicBounds
             frame = NSRect(x: frame.minX, y: frame.minY + bounds.minY, width: frame.width, height: bounds.height)
         }
@@ -191,7 +243,9 @@ extension MacNoteTextView {
         let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: point.y))
         guard index != NSNotFound else { return nil }
         let text = storage.string as NSString
-        let line = BlockModel.line(at: index, in: text)
+        var line = BlockModel.line(at: index, in: text)
+        // Beside a page's card, the page's own line, never one it hides.
+        if let page = styler?.pages.first(where: { NSLocationInRange(line.location, $0.block) }) { line = page.line }
         guard line.length > 0, let rect = firstRectForLine(line), point.y <= rect.maxY + MacTokens.space1 else { return nil }
         return line
     }
@@ -230,7 +284,9 @@ extension EditorSession {
     func gripLine(at point: NSPoint) -> NSRange? {
         guard let view = textView, let line = view.lineLevel(with: point) else { return nil }
         let text = view.string as NSString
-        guard let block = styler.gripBlock(at: line, in: text), editStaysInZoom(block) else { return nil }
+        // An open page is not a block of its own page: its title has no grip.
+        guard !styler.isZoomedTitle(line, in: text),
+              let block = styler.gripBlock(at: line, in: text), editStaysInZoom(block) else { return nil }
         // A fence or a quote has one grip, on its first line.
         return text.lineRange(for: NSRange(location: block.location, length: 0))
     }
@@ -238,8 +294,10 @@ extension EditorSession {
     /// One undoable replacement; false when the view refused it.
     @discardableResult
     func replace(_ range: NSRange, with string: String) -> Bool {
-        guard let view = textView, let storage = view.textStorage,
-              view.shouldChangeText(in: range, replacementString: string) else { return false }
+        guard let view = textView, let storage = view.textStorage else { return false }
+        var allowed = false
+        withoutCaretRules { allowed = view.shouldChangeText(in: range, replacementString: string) }
+        guard allowed else { return false }
         storage.replaceCharacters(in: range, with: string)
         view.didChangeText()
         return true
@@ -253,13 +311,18 @@ extension EditorSession {
         }
     }
 
-    /// Runs `change` as one undo step with the caret on `line`.
+    /// Runs `change` as one undo step with the caret on `line`, a card's
+    /// too; the caret then stands where the page shows it.
     private func onBlock(_ line: NSRange, _ change: (NSTextView, NSString) -> Void) {
         guard let view = textView else { return }
         view.window?.makeFirstResponder(view)
-        view.setSelectedRange(NSRange(location: line.location, length: 0))
         view.undoManager?.beginUndoGrouping()
-        change(view, view.string as NSString)
+        withoutCaretRules {
+            view.setSelectedRange(NSRange(location: line.location, length: 0))
+            change(view, view.string as NSString)
+        }
+        keepInPage()
+        if view.selectedRange().length == 0 { placeCaret(view.selectedRange().location) }
         view.undoManager?.endUndoGrouping()
         view.hideGrip()
     }
@@ -273,7 +336,10 @@ extension EditorSession {
         let text = view.string as NSString
         let line = text.lineRange(for: NSRange(location: min(grip.line.location, text.length), length: 0))
         guard let block = styler.gripBlock(at: line, in: text) else { return }
-        let item = ListItem.parse(text.substring(with: line))
+        let isPage = styler.pages.contains { $0.line == line }
+        // Under an open page the depth counts from the page.
+        let lead = styler.hiddenLead(of: line, in: text)
+        let item = ListItem.parse(text.substring(with: NSRange(location: line.location + lead, length: line.length - lead)))
         // A code block, table or X card is one block: no Turn into, no Date, no link.
         let atom = BlockModel.atom(at: line, in: text, fences: styler.fences) != nil
         let menu = NSMenu()
@@ -288,7 +354,10 @@ extension EditorSession {
             ]
             for (title, prefix, keep) in choices {
                 kinds.addItem(BlockMenuItem(title) { [weak self] in
-                    self?.onBlock(line) { _, text in
+                    self?.onBlock(line) { view, _ in
+                        // Any other kind takes a page back to an ordinary block.
+                        guard let line = self?.unmarkPage(line) else { return }
+                        let text = view.string as NSString
                         let edit = BlockOps.retyped(line, prefix: prefix, keepIndent: keep, in: text)
                         guard edit.replacement != text.substring(with: edit.range) else { return }
                         self?.replace(edit.range, with: edit.replacement)
@@ -297,17 +366,28 @@ extension EditorSession {
                 })
             }
             kinds.addItem(BlockMenuItem("Code") { [weak self] in
-                self?.onBlock(line) { _, text in
+                self?.onBlock(line) { view, _ in
+                    guard let self else { return }
+                    let line = self.unmarkPage(line), text = view.string as NSString
+                    guard let block = self.styler.gripBlock(at: line, in: text) else { return }
                     let edit = BlockOps.fenced(block, in: text)
-                    self?.replace(edit.range, with: edit.replacement)
+                    self.replace(edit.range, with: edit.replacement)
                 }
             })
+            if !isPage {
+                kinds.addItem(BlockMenuItem("Page") { [weak self] in
+                    guard let self, let view = self.textView else { return }
+                    view.window?.makeFirstResponder(view)
+                    self.togglePage(at: line.location)
+                    view.hideGrip()
+                })
+            }
             turn.submenu = kinds
             menu.addItem(turn)
         }
         menu.addItem(BlockMenuItem("Move to note…", icon: "FolderMove") { [weak self, weak grip] in
             guard let grip else { return }
-            self?.pickNoteToMove(line, from: grip)
+            self?.pickNoteToMove(line, at: grip.frame)
         })
         if !atom {
             let date = NSMenuItem(title: "Date", action: nil, keyEquivalent: "")
@@ -326,9 +406,9 @@ extension EditorSession {
             menu.addItem(date)
         }
         if BlockZoomPath.zoomRange(in: text, at: line.location).map({ $0 != styler.zoom }) == true {
-            menu.addItem(BlockMenuItem("Zoom in", icon: "Locate") { [weak self] in
+            menu.addItem(BlockMenuItem(isPage ? "Open page" : "Zoom in", icon: "Locate") { [weak self] in
                 guard let self, let range = BlockZoomPath.zoomRange(in: (self.textView?.string ?? "") as NSString, at: line.location) else { return }
-                self.zoom(into: range)
+                isPage ? self.openPage(at: line.location) : self.zoom(into: range)
             })
         }
         if !NoteText.isPrivate(view.string), !text.substring(with: block).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -357,7 +437,8 @@ extension EditorSession {
         menu.addItem(BlockMenuItem("Duplicate", icon: "Layers") { [weak self] in self?.duplicateBlock(at: line) })
         menu.addItem(BlockMenuItem("Copy", icon: "Copy") { [weak self] in
             guard let text = self?.textView?.string as NSString? else { return }
-            let markdown = BlockOps.markdown(of: [block], in: text)
+            // Without its line ids, a page with one of its own.
+            let markdown = PageBlocks.copied(BlockOps.markdown(of: [block], in: text), in: text)
             // Menu actions run on the main thread.
             MainActor.assumeIsolated { RichText.copy(markdown) }
         })
@@ -378,10 +459,10 @@ extension EditorSession {
             }
         })
         // The block reads as selected while its menu is open; the caret stays where it was.
-        view.blockWash = view.blockWashFrame(block)
+        view.blockWashes = view.blockWashFrame(block).map { [$0] } ?? []
         view.displayIfNeeded()
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
-        view.blockWash = nil
+        view.placeBlockCards()
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,
@@ -413,14 +494,19 @@ extension EditorSession {
         guard let view = textView else { return [] }
         let text = view.string as NSString
         let lines = self.lines(of: block, in: text)
+        let zoomed = styler.zoomedItem(in: text)
         var deltas: [Int] = []
         for line in lines.reversed() {
+            // A step starts after what an open page hides, and never moves its title.
+            if zoomed?.root.location == line.location { deltas.append(0); continue }
+            let lead = zoomed?.lead(of: line, in: text) ?? 0
+            let start = line.location + lead
             if step > 0 {
-                deltas.append(replace(NSRange(location: line.location, length: 0), with: "\t") ? 1 : 0)
+                deltas.append(replace(NSRange(location: start, length: 0), with: "\t") ? 1 : 0)
             } else {
-                let raw = text.substring(with: line)
+                let raw = text.substring(with: NSRange(location: start, length: line.length - lead))
                 let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
-                deltas.append(remove > 0 && replace(NSRange(location: line.location, length: remove), with: "") ? -remove : 0)
+                deltas.append(remove > 0 && replace(NSRange(location: start, length: remove), with: "") ? -remove : 0)
             }
         }
         renumber(around: block.location)
@@ -464,14 +550,16 @@ extension EditorSession {
         guard let view = textView else { return nil }
         let text = view.string as NSString
         guard let line = view.lineLevel(with: point) ?? lastLine(in: text, below: point, view: view) else { return nil }
-        let block = styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
+        let title = styler.zoomedItem(in: text)?.root
+        // Under the zoomed item's own line, never over it.
+        let block = line == title ? line : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
         let blockStart = text.lineRange(for: NSRange(location: block.location, length: 0))
         let rect = view.firstRectForLine(blockStart) ?? .zero
         let target = point.y < rect.midY ? block.location : NSMaxRange(block)
         if styler.gripBlock(at: blockStart, in: text) == nil, target == block.location { return nil }
         guard target < moving.location || target > NSMaxRange(moving) else { return nil }
         if let frontmatter = styler.frontmatter, target < NSMaxRange(frontmatter) { return nil }
-        if let zoomed = styler.zoom, target < zoomed.location || target > NSMaxRange(zoomed) { return nil }
+        if let zoomed = styler.zoom, target < zoomed.location || target > NSMaxRange(zoomed) || target == title?.location { return nil }
         return target
     }
 

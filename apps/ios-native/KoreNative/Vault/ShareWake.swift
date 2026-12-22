@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Wakes Kore after a share, so the app writes it, reads its whole content and
 /// syncs it with nobody opening Kore. A background download the sheet starts
@@ -8,8 +9,8 @@ import Foundation
 enum ShareWake {
     private static let prefix = "app.kore.native.share."
     private static let cloudKey = "share.wake.cloud"
-    /// The sheet's process lives a few seconds after the sheet, and an answer
-    /// that comes while it does goes to it: Kore Cloud holds its own this long.
+    /// An answer that comes while the sheet's process is there goes to it and
+    /// wakes nobody: Kore Cloud holds its own until that process has ended.
     private static let hold = 6
     /// Without a network for this long, the share waits for Kore to open.
     private static let patience: TimeInterval = 24 * 3600
@@ -20,19 +21,38 @@ enum ShareWake {
 
     /// The sheet's half, while it is still on screen: iOS holds back what an
     /// app in the background starts, or what is set to start later.
-    static func schedule(for content: ShareInbox.Item.Content) {
-        guard let request = request(for: content, cloud: Vault.shared?.string(forKey: cloudKey)) else { return }
-        ask(request)
+    static func schedule(for content: ShareInbox.Item.Content) -> Asked? {
+        guard let request = request(for: content, cloud: Vault.shared?.string(forKey: cloudKey)) else { return nil }
+        return Asked(request)
     }
 
-    private static func ask(_ request: URLRequest, after delay: TimeInterval? = nil) {
-        let session = session(prefix + UUID().uuidString, delegate: StillHere(request: request, next: (delay ?? 2.5) * 2))
-        let task = session.downloadTask(with: request)
-        task.earliestBeginDate = delay.map { .now.addingTimeInterval($0) }
-        task.countOfBytesClientExpectsToSend = 1024
-        task.countOfBytesClientExpectsToReceive = 1024
-        task.resume()
-        session.finishTasksAndInvalidate()
+    /// The answer the sheet waits for, to leave it to the app.
+    final class Asked: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        private let request: URLRequest
+        private let answered = OSAllocatedUnfairLock(initialState: false)
+
+        fileprivate init(_ request: URLRequest) {
+            self.request = request
+            super.init()
+            ask()
+        }
+
+        /// Right before the process ends. The answer can be here already (a
+        /// page's comes at once, as an older Kore Cloud's): the next is the app's.
+        func leave() { if answered.withLock({ $0 }) { ask() } }
+
+        private func ask() {
+            let session = ShareWake.session(prefix + UUID().uuidString, delegate: self)
+            let task = session.downloadTask(with: request)
+            task.countOfBytesClientExpectsToSend = 1024
+            task.countOfBytesClientExpectsToReceive = 1024
+            task.resume()
+            session.finishTasksAndInvalidate()
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { answered.withLock { $0 = true } }
     }
 
     /// Kore Cloud's public status, else the shared link, which the app reads
@@ -53,26 +73,6 @@ enum ShareWake {
         guard identifier.hasPrefix(prefix) else { return false }
         session(identifier).finishTasksAndInvalidate()
         return true
-    }
-
-    /// The sheet's process was still there and got the answer (a page's comes
-    /// at once, as an older Kore Cloud's): asks again, a little later each time.
-    private final class StillHere: NSObject, URLSessionDownloadDelegate {
-        private let request: URLRequest
-        private let next: TimeInterval
-
-        init(request: URLRequest, next: TimeInterval) {
-            self.request = request
-            self.next = next
-        }
-
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            ProcessInfo.processInfo.performExpiringActivity(withReason: "Waking Kore") { [request, next] expired in
-                if !expired { ShareWake.ask(request, after: next) }
-            }
-        }
     }
 
     private static func session(_ identifier: String, delegate: URLSessionDelegate? = nil) -> URLSession {

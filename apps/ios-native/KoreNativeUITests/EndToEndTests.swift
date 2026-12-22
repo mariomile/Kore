@@ -167,8 +167,6 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "Safari's page menu")
         menu.tap()
         let share = safari.buttons["Share"].firstMatch
-        // On a machine still busy the first tap can go nowhere.
-        if !share.waitForExistence(timeout: 10) { menu.tap() }
         XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
         let kore = safari.cells["Kore Native"].firstMatch

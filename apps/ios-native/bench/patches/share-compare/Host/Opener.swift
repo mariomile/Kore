@@ -66,6 +66,8 @@ final class OpenerController: UIViewController {
         typealias Find = @convention(c) (AnyObject, Selector, NSString, UnsafeMutableRawPointer?) -> Unmanaged<NSObject>?
         typealias Answer = @convention(block) (NSUUID?, UIViewController?, NSError?) -> Void
         typealias Start = @convention(c) (AnyObject, Selector, NSArray, @escaping Answer) -> Void
+        // The system's sheet loads this too: it holds the view an extension draws in.
+        dlopen("/System/Library/Frameworks/Social.framework/Social", RTLD_NOW)
         let find = NSSelectorFromString("extensionWithIdentifier:error:")
         let start = NSSelectorFromString("instantiateViewControllerWithInputItems:connectionHandler:")
         guard let kind = NSClassFromString("NSExtension"), let finder = class_getClassMethod(kind, find),

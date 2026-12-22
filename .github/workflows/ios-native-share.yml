@@ -166,6 +166,8 @@ jobs:
           xcrun simctl ui "$DEVICE" appearance light
           xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
           xcrun simctl install "$DEVICE" "build/Build/Products/$2-iphonesimulator/Kore Native.app"
+          # Safari's very first start is too slow for a test's patience.
+          xcrun simctl openurl "$DEVICE" https://example.com; sleep 25
           TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
             xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$2" \
             -destination "id=$DEVICE" -derivedDataPath build $SHARES > shares.log 2>&1
@@ -243,7 +245,7 @@ jobs:
         if: always()
         run: |
           xcrun simctl spawn "$DEVICE" log show --last 25m --style compact \
-            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR (process == "dasd" AND eventMessage CONTAINS "app.kore.native")' 2>/dev/null | cut -c1-260 | tail -90 || true
+            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR (subsystem == "app.kore.native.share" AND category == "read") OR (process == "dasd" AND eventMessage CONTAINS "app.kore.native")' 2>/dev/null | cut -c1-260 | tail -160 || true
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         run: ci/log-shots.sh 900

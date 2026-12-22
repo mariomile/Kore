@@ -328,7 +328,7 @@ extension NoteEditor.Coordinator {
             return true
         }
         let patterns = [#"^(\s*)([-*+]) "# + NoteMarks.box + #" "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#, #"^(\s*)> ?"#]
-        for (kind, pattern) in patterns.enumerated() {
+        for (kind, pattern) in patterns.enumerated() where !EditorSyntax.isRule(current) {
             guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
             let marker = String(current[m])
             // An item with nothing in it (before or after the caret) ends the list.

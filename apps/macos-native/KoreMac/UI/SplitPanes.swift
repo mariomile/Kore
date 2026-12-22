@@ -573,6 +573,8 @@ struct PaneRoot: View {
                 PaneCorner(pane: page.pane, route: page.route, split: false)
                     .frame(height: MacTokens.titleBar)
                     .padding(.trailing, PaneCorner.inset)
+                    .opacity(visibility.finding ? 0 : 1)
+                    .allowsHitTesting(!visibility.finding)
             }
         }
     }

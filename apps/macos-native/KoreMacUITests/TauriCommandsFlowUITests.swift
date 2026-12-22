@@ -176,6 +176,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")
+        XCTAssertEqual(field.value as? String, "is:daily", "the search stays open on it")
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)

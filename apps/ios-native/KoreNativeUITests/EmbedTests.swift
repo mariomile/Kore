@@ -65,7 +65,8 @@ final class EmbedTests: XCTestCase {
         pt(338, 724).tap()
         p(1.5)
         pt(338, 624).tap()
-        p(2.5)
+        XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "Show draws the markup")
+        p(1.0)
         shot("diagrams-shown")
     }
 

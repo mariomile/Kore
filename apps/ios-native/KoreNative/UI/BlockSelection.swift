@@ -561,7 +561,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// selection's padding, so the two curves run side by side.
     static func cardRadius(at start: Int, in view: UITextView) -> CGFloat {
         guard start < view.textStorage.length,
-              let card = view.textStorage.attribute(.koreCard, at: start, effectiveRange: nil) as? CardPart, !card.rule, !card.grid else { return Tokens.radiusXl }
+              let card = view.textStorage.attribute(.koreCard, at: start, effectiveRange: nil) as? CardPart, card.filled else { return Tokens.radiusXl }
         return (card.tone == nil ? Tokens.radiusXl : Tokens.radiusMd) + Tokens.space2
     }
 
@@ -898,7 +898,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// The rows `range` shows and a little room around them: from its first
-    /// line's top to its last line's bottom, centred on the letters.
+    /// line's top to its last line's bottom, centred on the letters, or
+    /// around the whole card a block draws.
     private func rect(of range: NSRange, in view: UITextView) -> CGRect {
         let text = view.textStorage.string as NSString
         guard let layout = view.textLayoutManager, let content = layout.textContentManager, text.length > 0,
@@ -914,9 +915,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         for fragment in [head, tail] where fragment.state != .layoutAvailable { layout.ensureLayout(for: fragment.rangeInElement) }
         let inset = view.textContainerInset.top
         var top = head.layoutFragmentFrame.minY + inset
+        let part = { (offset: Int) in view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart }
+        var above = Tokens.space1, below = Tokens.space1
+        // A callout or an X post sits on its own card: the selection's goes
+        // around that one, the same inset on every side.
+        if range.location < text.length, let card = part(range.location), card.filled, card.first, let row = head as? MarkerFragment {
+            top += row.cardTop(card)
+            above = Tokens.space2
         // A table's border stands a little outside its first and last rows' letters.
-        let grid = { (offset: Int) in (view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart).flatMap { $0.grid ? $0 : nil } }
-        if range.location < text.length, let card = grid(range.location), card.first {
+        } else if range.location < text.length, let card = part(range.location), card.grid, card.first {
             top += Tokens.space2
         // A card (a page, an embedded note) is drawn in room reserved above its line.
         } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
@@ -924,11 +931,17 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             top += line.typographicBounds.minY + Self.drop(line)
         }
         // Never the empty line TextKit hangs on a note's last paragraph.
-        let end = if let card = grid(lastOffset), card.last, let row = tail as? MarkerFragment { row.cardHeight(card) - Tokens.space2 } else {
-            tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
+        let end: CGFloat
+        if let card = part(lastOffset), card.filled, card.last, let row = tail as? MarkerFragment {
+            end = row.cardHeight(card)
+            below = Tokens.space2
+        } else if let card = part(lastOffset), card.grid, card.last, let row = tail as? MarkerFragment {
+            end = row.cardHeight(card) - Tokens.space2
+        } else {
+            end = tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
         }
         let bottom = max(tail.layoutFragmentFrame.minY + end + inset, top)
-        return CGRect(x: 0, y: top - Tokens.space1, width: view.bounds.width, height: bottom - top + 2 * Tokens.space1)
+        return CGRect(x: 0, y: top - above, width: view.bounds.width, height: bottom - top + above + below)
     }
 
     /// How far the letters of `line` sit below the middle of its box: a set

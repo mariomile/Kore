@@ -81,9 +81,10 @@ final class SelectionTests: XCTestCase {
         guard let drawn else { return }
         XCTAssertEqual(drawn.y, words.y, accuracy: 1.5, "\(step): the tint sits on the selected words' line, not above or below it (\(selection.value ?? ""))")
         XCTAssertEqual(drawn.x, words.x, accuracy: 1.5, "\(step): the tint starts at the first selected letter (\(selection.value ?? ""))")
-        // Where the caret stands at the start: the letter's own left edge,
-        // not halfway into the hidden marker's kern before it.
-        XCTAssertEqual(drawn.x, caret.x, accuracy: 1, "\(step): the tint and its handle start where the caret would (\(selection.value ?? ""))")
+        // Where the caret stands at the start, not halfway into the hidden
+        // marker's kern before it: at most a handle's bar and its clearance
+        // before the caret, so the bar keeps off the letter's ink.
+        XCTAssertTrue(drawn.x <= caret.x + 1 && drawn.x >= caret.x - 3, "\(step): the tint and its handle start at the caret (\(selection.value ?? ""))")
     }
 
     /// The caret on the empty item, then a double tap on "spesa" under it:

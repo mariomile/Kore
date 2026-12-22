@@ -222,6 +222,23 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("meetings").first?.preview.contains("short meetings"), true)
     }
 
+    /// A sentence copied from a long note finds that note first, ahead of
+    /// short ones that hold the same common words apart; two notes with one
+    /// title both show. Its row opens on the sentence.
+    func testWordsAsTypedRankTheNoteThatSaysThemFirst() throws {
+        let filler = (1...400).map { "- Highlight \($0) about wealth, leverage and judgment, and the long game. (Location \($0))" }.joined(separator: "\n")
+        try put("Input/Readwise/Books/The Almanack.md", "# The Almanack\n\n\(filler)\n- Health, love, and your mission, in that order. Nothing else matters.\n")
+        try put("Input/Books/The Almanack.md", "# The Almanack\n\nA summary of the book.\n")
+        for n in 1...6 { try put("Journal/Day \(n).md", "# Day \(n)\n\nHealth first, and then your love. My mission today: ship. Nothing else? It matters.\n") }
+        for (query, words) in [("Health, love, and your mission", "…Health, love, and your mission, in that order."),
+                               ("Nothing else matters", "…Nothing else matters."), ("health, love", "…Health, love, and your mission")] {
+            let first = vault.search(query, limit: 20).first
+            XCTAssertEqual(first?.path, "Input/Readwise/Books/The Almanack.md", query)
+            XCTAssertEqual(first?.preview.hasPrefix(words), true, first?.preview ?? "none")
+        }
+        XCTAssertEqual(Set(vault.search("almanack").map(\.path)), ["Input/Readwise/Books/The Almanack.md", "Input/Books/The Almanack.md"])
+    }
+
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {
         XCTAssertEqual(vault.listNotes(), [])
         try put("new.md", "# From the Mac\n\nzebra\n")
@@ -230,6 +247,15 @@ final class VaultIndexTests: XCTestCase {
         try FileManager.default.removeItem(at: root.appendingPathComponent("new.md"))
         vault.index?.wrote(["new.md"])
         XCTAssertEqual(vault.search("zebra"), [])
+    }
+
+    /// A note renamed differently on two devices is two files with one `id`
+    /// (Tauri's sync fork): both are listed, a lone id is not.
+    func testFilesThatClaimOneIdAreListedForReview() throws {
+        try put("Plan.md", "---\nid: n-42\n---\n# Plan\n")
+        try put("Projects/Plan v2.md", "---\nid: n-42\n---\n# Plan v2\n")
+        try put("Other.md", "---\nid: n-7\n---\n# Other\n")
+        XCTAssertEqual(vault.duplicateNoteIds(), [DuplicateNoteID(id: "n-42", paths: ["Plan.md", "Projects/Plan v2.md"])])
     }
 
     private static let clash = "# Plan\n\n<<<<<<< Mac\nMonday\n=======\nTuesday\n>>>>>>> iPhone\n"

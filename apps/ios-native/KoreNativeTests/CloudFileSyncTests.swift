@@ -15,6 +15,9 @@ private actor FakeFileCloud: CloudFileAPI {
     var moved: [String: String] = [:]
 
     func setPageSize(_ size: Int) { pageSize = size }
+    /// Writes the Worker refuses, by path, with its reason.
+    var refusals: [String: String] = [:]
+    func refuse(_ path: String, _ reason: String?) { refusals[path] = reason }
 
     /// Another device moving a file.
     func move(_ path: String, to target: String) {
@@ -46,6 +49,7 @@ private actor FakeFileCloud: CloudFileAPI {
     func pushFiles(_ writes: [CloudFileWrite], confirmDeletions: Bool) async throws -> CloudFilePushResult {
         var results: [CloudFileWriteResult] = []
         for write in writes {
+            if let reason = refusals[write.path] { results.append(.rejected(reason: reason)); continue }
             let row = rows[write.path]
             let current = row?.version ?? 0
             let deleted = row?.hash == nil
@@ -66,7 +70,13 @@ private actor FakeFileCloud: CloudFileAPI {
         blobs[hash] = bytes
     }
 
+    /// What happens on this device while a file is on its way, once.
+    private var duringDownload: (@Sendable () -> Void)?
+    func duringNextDownload(_ happens: @escaping @Sendable () -> Void) { duringDownload = happens }
+
     func downloadBlob(_ hash: String) async throws -> Data {
+        duringDownload?()
+        duringDownload = nil
         guard let bytes = blobs[hash] else { throw CloudError.http(404, "") }
         return bytes
     }
@@ -150,7 +160,9 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(read(".trash/a.pdf"), "mine")
     }
 
-    func testChangedHereAndThereKeepsThisDevicesBytes() async throws {
+    /// Kore Cloud keeps one version of a file, so both survive only as two
+    /// files: this device's in place, the other's beside it, both sent up.
+    func testChangedHereAndThereKeepsBothFiles() async throws {
         let cloud = FakeFileCloud()
         await cloud.put("a.pdf", Data("one".utf8))
         let sync = engine(cloud)
@@ -160,8 +172,78 @@ final class CloudFileSyncTests: XCTestCase {
         try write("a.pdf", "mine")
         _ = try await sync.sync()
         XCTAssertEqual(read("a.pdf"), "mine")
-        let row = await cloud.rows["a.pdf"]
-        XCTAssertEqual(row?.hash, CloudFileRules.hash(Data("mine".utf8)))
+        XCTAssertEqual(read("a (conflict).pdf"), "theirs")
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["a.pdf"]?.hash, CloudFileRules.hash(Data("mine".utf8)))
+        XCTAssertEqual(rows["a (conflict).pdf"]?.hash, CloudFileRules.hash(Data("theirs".utf8)))
+
+        // Settled: the next syncs make no more copies.
+        _ = try await sync.sync()
+        XCTAssertNil(read("a (conflict 2).pdf"))
+    }
+
+    /// The other device's file lands after this one's pull: the push learns
+    /// of it, and keeps both all the same.
+    func testAPushThatLosesTheRaceKeepsBothFiles() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("a.pdf", Data("one".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        await cloud.put("a.pdf", Data("theirs".utf8))
+        try await Task.sleep(for: .milliseconds(20))
+        try write("a.pdf", "mine")
+        await sync.localChanged(["a.pdf"])
+        _ = try await sync.flush()
+        XCTAssertEqual(read("a.pdf"), "mine")
+        XCTAssertEqual(read("a (conflict).pdf"), "theirs")
+        _ = try await sync.sync()
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["a.pdf"]?.hash, CloudFileRules.hash(Data("mine".utf8)))
+        XCTAssertEqual(rows["a (conflict).pdf"]?.hash, CloudFileRules.hash(Data("theirs".utf8)))
+    }
+
+    /// Once joined, a file with a name another device used too is a new
+    /// file: it stays beside theirs, and outlives the deletion of theirs.
+    func testAFileBornHereIsNeverTakenForAnOldCopy() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("seed.png", Data("seed".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync() // joined
+        await cloud.put("scan.pdf", Data("theirs".utf8))
+        await cloud.put("memo.m4a", Data("theirs".utf8))
+        await cloud.put("memo.m4a", nil)
+        try write("scan.pdf", "mine")
+        try write("memo.m4a", "mine")
+        _ = try await sync.sync()
+        XCTAssertEqual(read("scan.pdf"), "mine")
+        XCTAssertEqual(read("scan (conflict).pdf"), "theirs")
+        XCTAssertEqual(read("memo.m4a"), "mine")
+        let memo = await cloud.rows["memo.m4a"]
+        XCTAssertEqual(memo?.hash, CloudFileRules.hash(Data("mine".utf8)))
+    }
+
+    /// Edited here while the other device's version was downloading.
+    func testAnEditDuringADownloadIsKept() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("board.canvas", Data("one".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        try await Task.sleep(for: .milliseconds(20))
+        await cloud.put("board.canvas", Data("theirs".utf8))
+        let file = root.appendingPathComponent("board.canvas")
+        await cloud.duringNextDownload { try? Data("mine, just now".utf8).write(to: file) }
+        _ = try await sync.sync()
+        XCTAssertEqual(read("board.canvas"), "mine, just now")
+        XCTAssertEqual(read("board (conflict).canvas"), "theirs")
+    }
+
+    func testAConflictCopyNeverLandsOnAnother() throws {
+        try write("img/a.png", "mine")
+        let first = Data("first".utf8), second = Data("second".utf8)
+        XCTAssertEqual(ConflictCopy.place(for: first, beside: "img/a.png", in: root), "img/a (conflict).png")
+        try write("img/a (conflict).png", "first")
+        XCTAssertEqual(ConflictCopy.place(for: first, beside: "img/a.png", in: root), "img/a (conflict).png", "the same bytes need no second copy")
+        XCTAssertEqual(ConflictCopy.place(for: second, beside: "img/a.png", in: root), "img/a (conflict 2).png")
     }
 
     func testDeletedHereChangedThereComesBack() async throws {
@@ -183,8 +265,9 @@ final class CloudFileSyncTests: XCTestCase {
         _ = try await engine.sync()
         for n in 0..<30 { await cloud.put("attachments/\(n).png", nil) }
         await cloud.setPageSize(10)
-        guard case .incoming(let deleted, let tracked) = try await engine.sync() else { return XCTFail("the wipe is held") }
-        XCTAssertEqual(deleted, 20)
+        guard case .incoming(let deleted, let tracked, let paths) = try await engine.sync() else { return XCTFail("the wipe is held") }
+        XCTAssertEqual(deleted, 30, "the whole wipe, not the page that crossed the line")
+        XCTAssertEqual(Set(paths), Set((0..<30).map { "attachments/\($0).png" }))
         XCTAssertEqual(tracked, 40)
         XCTAssertEqual((0..<30).filter { read("attachments/\($0).png") != nil }.count, 30, "not one lands before the yes")
     }
@@ -198,7 +281,7 @@ final class CloudFileSyncTests: XCTestCase {
             await cloud.put("attachments/\(n).png", nil)
             try write("attachments/\(n).png", "still here")
         }
-        guard case .incoming(let deleted, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        guard case .incoming(let deleted, _, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
         XCTAssertEqual(deleted, 20)
         XCTAssertEqual(read("attachments/3.png"), "still here")
     }
@@ -244,7 +327,7 @@ final class CloudFileSyncTests: XCTestCase {
         await cloud.setPageSize(10)
         func here() -> Int { (0..<40).filter { read("attachments/\($0).png") != nil }.count }
         for _ in 0..<3 {
-            guard case .incoming(20, 40) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+            guard case .incoming(25, 40, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
             XCTAssertEqual(here(), 40)
         }
         let done = try await engine(cloud).sync(confirmDeletions: true)
@@ -281,6 +364,41 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(read("attachments/a.png"), "a")
         let back = await cloud.rows["attachments/a.png"]
         XCTAssertNotNil(back?.hash)
+    }
+
+    /// A yes covers the files listed: more that went in Kore Cloud since
+    /// pause again, with the whole list, and none leaves before that yes.
+    func testAYesToAnIncomingWipeTakesOnlyTheFilesShown() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<60 { await cloud.put("attachments/\(n).png", Data("\(n)".utf8)) }
+        _ = try await engine(cloud).sync()
+        for n in 0..<25 { await cloud.put("attachments/\(n).png", nil) }
+        guard case .incoming(25, _, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        for n in 25..<50 { await cloud.put("attachments/\(n).png", nil) }
+        guard case .incoming(50, _, let listed) = try await engine(cloud).sync(confirmDeletions: true) else { return XCTFail("asked again") }
+        XCTAssertEqual(listed.count, 50)
+        XCTAssertEqual((0..<60).filter { read("attachments/\($0).png") != nil }.count, 60)
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        XCTAssertEqual((0..<60).filter { read("attachments/\($0).png") != nil }.count, 10)
+    }
+
+    /// A file Kore Cloud refuses stays listed with its reason and goes up on
+    /// a later full sync once Kore Cloud takes it.
+    func testAFileKoreCloudRefusesStaysListedAndGoesUpLater() async throws {
+        let cloud = FakeFileCloud()
+        try write("attachments/scan.pdf", "scan")
+        await cloud.refuse("attachments/scan.pdf", "larger than Kore Cloud stores (95 MB)")
+        _ = try await engine(cloud).sync()
+        let refused = await engine(cloud).refused
+        XCTAssertEqual(refused, ["attachments/scan.pdf": "larger than Kore Cloud stores (95 MB)"])
+        await cloud.refuse("attachments/scan.pdf", nil)
+        let again = engine(cloud)
+        _ = try await again.sync()
+        let row = await cloud.rows["attachments/scan.pdf"]
+        XCTAssertNotNil(row?.hash)
+        let cleared = await again.refused
+        XCTAssertEqual(cleared, [:])
     }
 
     func testOffWorkerDoesNothing() async throws {

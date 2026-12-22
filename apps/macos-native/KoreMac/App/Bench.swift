@@ -125,7 +125,6 @@ struct Bench {
         }
         await settingsScroll()
         await actions()
-        await media()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
         await profile(long)
@@ -261,8 +260,6 @@ struct Bench {
         window.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: start, length: 0))
         let typed = "the quick brown fox "
-        let updates = EditorUpdates.count
-        defer { record(keystroke + "EditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(3 * typed.count)) }
         for _ in 0..<3 {
             var keys: [Double] = []
             for character in typed {
@@ -492,85 +489,6 @@ struct Bench {
             record(metric, Self.percentile(frames, 0.95))
             try? await Task.sleep(for: .milliseconds(1500))
         }
-    }
-
-    /// Notes heavy with pictures (ci/seed-media.py, shaped like Mario's
-    /// saved X posts): a day of posts with 8 to 11 pictures each, and a note
-    /// 150 posts link to, its backlinks folded then opened. Each open, the
-    /// longest main-thread turn while its pictures arrive, and the scroll.
-    private mutating func media() async {
-        let day = "Media/X day.md", hub = "Media/X posts.md"
-        guard FileManager.default.fileExists(atPath: store.vault.url(for: day).path) else { return }
-        let away = Self.markdown(in: store.vault.root).first { $0.path.hasPrefix("Knowledge/") }?.path ?? day
-        for _ in 0..<3 {
-            record("mediaNoteOpen", await timeToShow(snippet(of: day)) { session.go(.note(day)) })
-            record("mediaNoteSettle", await longestBlock(for: 3))
-            _ = await timeToShow(snippet(of: away)) { session.go(.note(away)) }
-            await settle()
-        }
-        _ = await timeToShow(snippet(of: day)) { session.go(.note(day)) }
-        await settle()
-        if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: day)) }), let scroll = text.enclosingScrollView {
-            let sampler = Self.startSample(seconds: 4)
-            await scrollPasses(scroll, metric: "mediaNoteScrollFrame", step: 120, turn: true)
-            Self.printMain(await Self.finish(sampler), label: "media note scroll")
-        }
-        session.backlinksOpen = false
-        for _ in 0..<3 {
-            record("backlinkHubOpen", await timeToShow(snippet(of: hub)) { session.go(.note(hub)) })
-            record("backlinkHubSettle", await longestBlock(for: 3))
-            _ = await timeToShow(snippet(of: away)) { session.go(.note(away)) }
-            await settle()
-        }
-        _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
-        await settle()
-        // The sampler attaches first: attaching holds the process for a moment,
-        // which an expand timed right after it would count.
-        let sampler = Self.startSample(seconds: 6)
-        try? await Task.sleep(for: .milliseconds(800))
-        for _ in 0..<3 {
-            session.backlinksOpen = false
-            await settle()
-            let t0 = CACurrentMediaTime()
-            let bodies = IncomingBacklinks.bodies
-            session.backlinksOpen = true
-            await Task.yield()
-            let t1 = CACurrentMediaTime()
-            window.contentView?.layoutSubtreeIfNeeded()
-            let t2 = CACurrentMediaTime()
-            window.displayIfNeeded()
-            CATransaction.flush()
-            let t3 = CACurrentMediaTime()
-            record("backlinksExpand", (t3 - t0) * 1000)
-            // Where the turn goes: SwiftUI's update before layout, layout, drawing.
-            record("backlinksExpandUpdate", (t1 - t0) * 1000)
-            record("backlinksExpandLayout", (t2 - t1) * 1000)
-            record("backlinksExpandDraw", (t3 - t2) * 1000)
-            record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
-            record("backlinksExpandSettle", await longestBlock(for: 1))
-        }
-        Self.printMain(await Self.finish(sampler), label: "backlinks expand")
-        if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
-            await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)
-            let typed = "abc"
-            window.makeFirstResponder(text)
-            text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
-            var keys: [Double] = []
-            let updates = EditorUpdates.count
-            for _ in 0..<4 {
-                for character in typed {
-                    let t = CACurrentMediaTime()
-                    text.insertText(String(character), replacementRange: text.selectedRange())
-                    await nextFrame()
-                    keys.append((CACurrentMediaTime() - t) * 1000)
-                    try? await Task.sleep(for: .milliseconds(90))
-                }
-            }
-            record("backlinkHubEditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(max(1, keys.count)))
-            record("backlinkHubKeystroke", Self.median(keys))
-            record("backlinkHubKeystrokeP95", Self.percentile(keys, 0.95))
-        }
-        session.backlinksOpen = false
     }
 
     // MARK: Probes

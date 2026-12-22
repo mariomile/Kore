@@ -102,7 +102,7 @@ struct AgentUndoButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityLabel("Undo \(what)")
         .accessibilityIdentifier(id)
     }

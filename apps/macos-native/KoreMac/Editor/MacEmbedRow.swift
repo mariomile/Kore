@@ -33,7 +33,7 @@ struct MacEmbedNotice: View {
                         .background(Capsule().fill(hovering ? MacTokens.surfaceActive : .clear)).contentShape(Capsule())
                 }
                 .buttonStyle(.korePlain)
-                .onHover { hovering = $0 }
+                .onPointer { hovering = $0 }
             }
         }
         .padding(.horizontal, MacTokens.space3)

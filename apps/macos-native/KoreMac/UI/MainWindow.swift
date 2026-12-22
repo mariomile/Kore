@@ -120,6 +120,7 @@ private struct Columns: View {
         .overlay {
             if session.showsQuickOpen {
                 QuickOpen()
+                    .environment(\.pointerLayer, .palette)
                     .transition(.opacity)
             }
         }
@@ -266,6 +267,8 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
+    /// The note's find bar is open along its top.
+    var finding = false
     init(front: Bool) { self.front = front }
 }
 
@@ -498,7 +501,7 @@ private struct ResizeHandle: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .pointerStyle(.columnResize)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in

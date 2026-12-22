@@ -148,7 +148,7 @@ private struct AccentGrid: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .help(accent.label)
             .accessibilityLabel(accent.label)
             .accessibilityAddTraits(lit ? .isSelected : [])

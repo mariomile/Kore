@@ -8,8 +8,8 @@ import Observation
 /// --embed` does, the same projection and embedding pass the app runs
 /// (apps/cli/src/indexer.rs), a little while after the vault last changed.
 ///
-/// `kore index` hosts the core's indexer under Node, so it needs Node on this
-/// Mac. It holds while the Kore app runs, which writes the file itself.
+/// `kore` runs the indexer on an engine of its own, so nothing has to be
+/// installed. It holds while the Kore app runs, which writes the file itself.
 @MainActor
 @Observable
 final class AgentIndex {
@@ -18,7 +18,6 @@ final class AgentIndex {
     enum State: Equatable {
         case idle, indexing
         case current(Date)
-        case noNode
         case failed(String)
     }
 
@@ -79,13 +78,9 @@ final class AgentIndex {
     /// One `kore index` pass over the vault at `root`, with the vectors unless
     /// the user turned search by meaning for agents off (`AgentModel`).
     nonisolated static func index(_ root: URL, cli: String) -> State {
-        guard let node = AgentCLI.binary("node") else { return .noNode }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: cli)
         process.arguments = ["--graph", root.path, "index"] + (AgentModel.embeds ? ["--embed"] : [])
-        var env = ProcessInfo.processInfo.environment
-        env["KORE_NODE"] = node
-        process.environment = env
         process.qualityOfService = .utility
         let err = Pipe()
         process.standardError = err

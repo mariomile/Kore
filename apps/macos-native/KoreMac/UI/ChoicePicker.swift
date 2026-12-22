@@ -70,7 +70,7 @@ struct ChoicePicker: View {
                         }
                         Button { choose(index, in: shown) } label: { ChoiceRow(choice: choice, lit: index == lit) }
                             .buttonStyle(.korePlain)
-                            .onHover { if $0 { lit = index } }
+                            .onPointer { if $0 { lit = index } }
                             .accessibilityIdentifier("picker.row")
                             .accessibilityLabel(choice.title)
                             .accessibilityAddTraits(choice.picked ? .isSelected : [])

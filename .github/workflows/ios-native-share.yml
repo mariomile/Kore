@@ -184,10 +184,12 @@ jobs:
           if [ -d "$old" ]; then "$RUNNER_TEMP/open.sh" "$old"; "$RUNNER_TEMP/timed.sh" before-opening "$RUNNER_TEMP/opening.sh" 4 || true; fi
           "$RUNNER_TEMP/open.sh" "$PWD"
           "$RUNNER_TEMP/timed.sh" opening "$RUNNER_TEMP/opening.sh" 4
-          sudo sample KoreShare 8 1 -wait -mayDie -file "$GITHUB_WORKSPACE/opening.txt" > /dev/null 2>&1 &
-          sleep 1; "$RUNNER_TEMP/opening.sh" 1 || true
-          sleep 8; sudo pkill -x sample || true
-          sed -n '/Call graph/,/Total number/p' "$GITHUB_WORKSPACE/opening.txt" | cut -c1-200 | head -1500
+          # Where a cold sheet's main thread is, from its process's first moments.
+          pkill -x KoreShare || true
+          (until pid=$(pgrep -x KoreShare); do sleep 0.02; done
+           sudo sample "$pid" 3 1 -mayDie -file "$GITHUB_WORKSPACE/opening.txt" 2>&1 | tail -5) &
+          "$RUNNER_TEMP/opening.sh" 1 || true
+          sed -n '/Call graph/,/Total number/p' "$GITHUB_WORKSPACE/opening.txt" | cut -c1-220 | head -2500
       - name: 'Before: every kind of share, then Safari'
         if: ${{ !cancelled() && inputs.before && contains(inputs.parts, 'sheets') }}
         # Its own flows may fail here: only its times are read.

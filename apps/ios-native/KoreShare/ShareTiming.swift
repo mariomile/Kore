@@ -7,6 +7,8 @@ enum ShareTiming {
     enum Step: String {
         /// iOS made the sheet.
         case opened
+        /// The form is made, not yet drawn.
+        case made
         /// What was shared is known.
         case read
         /// The form is on screen, with Save working.

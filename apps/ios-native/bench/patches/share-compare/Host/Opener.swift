@@ -56,7 +56,7 @@ final class OpenerController: UIViewController {
             }.write(to: file)
             item.attachments = [NSItemProvider(contentsOf: file)!]
         } else {
-            item.attachments = [NSItemProvider(object: NSURL(string: "https://www.swift.org/about/")!)]
+            item.attachments = [NSItemProvider(item: NSURL(string: "https://www.swift.org/about/")!, typeIdentifier: "public.url")]
         }
         return item
     }

@@ -23,6 +23,7 @@ final class ShareViewController: UIViewController {
         // Before the view is there, so its first frame is the form.
         state.load()
         show()
+        ShareTiming.mark(.made)
     }
 
     override func viewDidDisappear(_ animated: Bool) {

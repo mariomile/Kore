@@ -31,6 +31,7 @@ for line in open(sys.argv[1]):
 
 columns = {
     "start>drawn": ("started", "drawn"),
+    "opened>made": ("opened", "made"),
     "opened>drawn": ("opened", "drawn"),
     "opened>read": ("opened", "read"),
     "save>saved": ("save", "saved"),

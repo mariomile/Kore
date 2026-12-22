@@ -255,18 +255,23 @@ struct ChatScreen: View {
 
     // MARK: Empty state
 
+    /// It scrolls: with the keyboard up the suggestions are taller than the
+    /// room left, and a page that can't shrink would push the header under the
+    /// status bar and the composer behind the keys.
     private var greeting: some View {
-        VStack(alignment: .leading, spacing: Tokens.space3) {
-            Spacer()
-            Text(ChatGreeting.line(name: ChatSettings.name))
-                .font(.kore(.title))
-                .foregroundStyle(Color(token: Tokens.text))
-                .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
-            suggestions
+        ScrollView {
+            VStack(alignment: .leading, spacing: Tokens.space3) {
+                Text(ChatGreeting.line(name: ChatSettings.name))
+                    .font(.kore(.title))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
+                suggestions
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture { composing = false }
+        // Low, by the thumb, while it fits; from its top when it doesn't.
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        .modifier(LowersKeyboard(composing: $composing))
     }
 
     /// The empty transcript's lists, as Kore's (mobile/chat-suggestions.tsx):
@@ -353,7 +358,7 @@ struct ChatScreen: View {
                 .padding(.horizontal, Tokens.space4)
                 .padding(.vertical, Tokens.space4)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .modifier(LowersKeyboard(composing: $composing))
             // "Previous message" going back up a reply, ↓ for the latest line.
             .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
@@ -479,6 +484,11 @@ struct ChatScreen: View {
             if thinking { ThinkingGlow(cornerRadius: Tokens.radius2xl).transition(.opacity) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+        // Pulled down into the keys, the composer takes them along. A shorter
+        // drag stays the field's, to scroll a long draft.
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { drag in
+            if composing, drag.location.y > composerHeight { composing = false }
+        })
         .overlay(alignment: .bottomLeading) {
             // Stands on top of the composer, growing upward.
             if addMounted {
@@ -1380,5 +1390,17 @@ private struct ReplyImage: View {
             guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
             image = UIImage(data: data)
         }
+    }
+}
+
+/// The ways out of typing on the chat's page: a tap on it, or a scroll.
+private struct LowersKeyboard: ViewModifier {
+    let composing: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        content
+            .scrollDismissesKeyboard(.immediately)
+            .contentShape(Rectangle())
+            .onTapGesture { composing.wrappedValue = false }
     }
 }

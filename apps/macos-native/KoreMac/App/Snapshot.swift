@@ -28,8 +28,7 @@ extension MacSession {
             await paneCheck(window, dir: dir)
             exit(0)
         }
-        // The Library shelf, hidden until asked for, open on Claude Code's folder.
-        SidebarArrangement.shared.change { $0.show(.section(.library)) }
+        // The Library shelf open on Claude Code's folder.
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")
@@ -124,9 +123,6 @@ extension MacSession {
                 newTab(.note(note))
                 try? await Task.sleep(for: .milliseconds(600))
                 subject.ask(in: self, beside: nil)
-                // The new chat beside the note: the note rides as a pill.
-                try? await Task.sleep(for: .milliseconds(1200))
-                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask-empty.png")) }
                 chat.send("Summarize this note", vault: store.vault) { _ in }
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
@@ -138,13 +134,6 @@ extension MacSession {
                 openToTheRight(.localGraph(note))
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
-                closeActiveTab()
-                // Similar notes beside the note, as ••• > Similar notes opens them.
-                newTab(.note(note))
-                try? await Task.sleep(for: .milliseconds(600))
-                openToTheRight(.similar(note))
-                try? await Task.sleep(for: .milliseconds(2500))
-                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-similar.png")) }
                 closeActiveTab()
             }
             if VersionsDemo.on, let note, let store {
@@ -434,7 +423,7 @@ extension MacSession {
         }
         // The Liquid Glass mock: the same pages with glass on, shot from the
         // screen (the desktop behind the window is part of the look).
-        UserDefaults.standard.set(MacLook.liquidGlass.rawValue, forKey: MacLook.key)
+        UserDefaults.standard.set(true, forKey: MacGlass.key)
         // The runner's desktop is flat grey: a colourful wallpaper behind the
         // window, as a real desktop would be, so the glass has something to show.
         let backdrop = Self.backdrop(behind: window)
@@ -467,7 +456,7 @@ extension MacSession {
         shelves.forEach { UserDefaults.standard.removeObject(forKey: $0) }
         UserDefaults.standard.removeObject(forKey: MacAppearance.themeKey)
         MacAppearance.applyTheme()
-        UserDefaults.standard.removeObject(forKey: MacLook.key)
+        UserDefaults.standard.set(false, forKey: MacGlass.key)
         backdrop?.close()
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         // The motion demo last, recorded from here: a second launch on the

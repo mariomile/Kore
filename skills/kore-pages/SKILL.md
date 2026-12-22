@@ -64,7 +64,9 @@ kore.mentions({ type: 'person', since: '2026-06-01', until: kore.today, days: 1,
 - `mentions` finds the notes of a type where dated notes (daily notes,
   meetings: the ones the mark reads) name them: one a day, oldest first,
   with the sentence in `text`. `days` leaves out those named on fewer days.
-  It is how "when did I last…" and "how often" are answered.
+  It is how "when did I last…" and "how often" are answered. A name of one
+  word (`Orbit`) counts only where it is a link: when those matter, say on
+  the page that it goes by links.
 - `at` is a place in a note: `kore.open(note, at)` opens it there.
 
 And the rest:

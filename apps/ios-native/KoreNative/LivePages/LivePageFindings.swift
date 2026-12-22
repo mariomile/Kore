@@ -55,6 +55,10 @@ struct LivePageFindings: Equatable, Sendable {
     let full: Run
     let empty: Run
 
+    /// None of what it read is what it looks for: with every project up to
+    /// date, a page of the quiet ones is its empty self.
+    private var drawsTheSame: Bool { full.lines == empty.lines }
+
     /// Each has to be put right before the page is kept.
     var problems: [String] {
         var found: [String] = []
@@ -69,7 +73,7 @@ struct LivePageFindings: Equatable, Sendable {
         if full.overflow > 0 { found.append("At a phone's width it runs \(full.overflow) points past the side: let it wrap, or stack its columns.") }
         if full.summary == nil, full.failure == nil { found.append("It never called `kore.summary`.") }
         // What an empty page says that a full one does not.
-        if full.items > 0, !empty.lines.isEmpty, !empty.lines.contains(where: { !full.lines.contains($0) && $0.contains(" ") }) {
+        if full.items > 0, !drawsTheSame, !empty.lines.isEmpty, !empty.lines.contains(where: { !full.lines.contains($0) && $0.contains(" ") }) {
             found.append("With nothing to show it says nothing: give it a line for that, such as “You are up to date”.")
         }
         var once: Set<String> = []
@@ -80,6 +84,7 @@ struct LivePageFindings: Equatable, Sendable {
     var remarks: [String] {
         (full.missing.isEmpty ? [] : ["No note of the kind has: \(full.missing.joined(separator: ", "))."])
             + (full.items == 0 ? ["None of the notes it reads matches now, so only its empty state was seen."] : [])
+            + (full.items > 0 && drawsTheSame ? ["It draws the same as in an empty vault: right only if none of the \(full.items) it read is what it looks for."] : [])
     }
 
     static let shownLimit = 1_500

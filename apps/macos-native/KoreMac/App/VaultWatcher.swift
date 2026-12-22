@@ -1,5 +1,5 @@
-import AppKit
 import CoreServices
+import Foundation
 
 /// The vault folder as other apps change it: Claude Code, Codex, Obsidian,
 /// the Kore app, a `git pull`. One FSEvents stream for the whole vault (as
@@ -17,7 +17,6 @@ final class VaultWatcher {
     private let root: String
     private var stream: FSEventStreamRef?
     private var listening: NSObjectProtocol?
-    private var waking: NSObjectProtocol?
 
     init(store: VaultStore) {
         self.store = store
@@ -31,14 +30,6 @@ final class VaultWatcher {
         listening = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [store] note in
             guard let path = note.object as? String else { return }
             MainActor.assumeIsolated { store.noteChangedOnDisk(path) }
-        }
-        // FSEvents can drop what changed while the Mac slept (a sync tool or
-        // a pull that ran on wake): one full pass squares it (Tauri's wake.rs).
-        waking = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                Task { await self.reconcile(force: true) }
-            }
         }
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
@@ -59,7 +50,6 @@ final class VaultWatcher {
 
     func stop() {
         if let listening { NotificationCenter.default.removeObserver(listening); self.listening = nil }
-        if let waking { NSWorkspace.shared.notificationCenter.removeObserver(waking); self.waking = nil }
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
@@ -69,12 +59,9 @@ final class VaultWatcher {
 
     private func handle(_ events: [(String, FSEventStreamEventFlags)]) {
         var changed: Set<String> = [], removed: Set<String> = [], files: Set<String> = []
-        var rescan = false, spooled = false
-        let inbox = root + "/" + CaptureInbox.folder + "/"
+        var rescan = false
         for (absolute, flag) in events {
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagOwnEvent) != 0 { continue }
-            // The capture host spools into `.kore/inbox`, hidden from the rest.
-            if absolute.hasPrefix(inbox), absolute.hasSuffix(".json") { spooled = true; continue }
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged) != 0 { rescan = true; continue }
             guard let path = relative(absolute) else { continue }
             let isDirectory = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
@@ -91,7 +78,6 @@ final class VaultWatcher {
                 files.insert(path)
             }
         }
-        if spooled { NotificationCenter.default.post(name: .koreCaptureSpooled, object: nil) }
         apply(changed: changed, removed: removed, files: files, rescan: rescan)
     }
 
@@ -104,11 +90,7 @@ final class VaultWatcher {
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
-            Task {
-                await store.load()
-                await reconcile(force: true)
-                Routines.shared.events.localChange()
-            }
+            Task { await store.load(); await reconcile(force: true) }
             return
         }
         Task { await announce(changed: changed, removed: removed) }
@@ -120,8 +102,7 @@ final class VaultWatcher {
     private func announce(changed: Set<String>, removed: Set<String>) async {
         for path in removed { store.noteRemovedOnDisk(path) }
         for (i, path) in changed.sorted().enumerated() {
-            // Another app wrote it: automations watching its type may run.
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: [RoutineEvents.arrivedKey: true])
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
             if i % 8 == 7 { await Task.yield() }
         }
     }

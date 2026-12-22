@@ -341,7 +341,7 @@ final class LivePageDoorTests: XCTestCase {
         func reply(_ json: String) -> [String: Any] {
             switch door.reply(to: json, today: "2026-12-22") {
             case .data(let text), .refused(let text): (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
-            case .open, .failed: [:]
+            case .open, .failed, .summary: [:]
             }
         }
         func code(_ json: String) -> String? { (reply(json)["error"] as? [String: Any])?["code"] as? String }

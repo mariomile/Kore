@@ -30,7 +30,7 @@ import WebKit
     @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
     /// Carries out a change, true when the note did change; nil while the
     /// person lets the page only read.
-    @ObservationIgnored var act: ((LivePageAct) async -> Bool)? {
+    @ObservationIgnored var act: (@MainActor (LivePageAct) async -> Bool)? {
         didSet {
             // One not loaded yet starts with it (`load`).
             guard (oldValue == nil) != (act == nil), view.url != nil else { return }

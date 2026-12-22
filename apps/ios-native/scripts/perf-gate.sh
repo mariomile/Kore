@@ -1,7 +1,7 @@
 #!/bin/bash
 # The "Tutto istantaneo" perf gate for Kore Native (bench/instant.md).
 #
-#   apps/ios-native/scripts/perf-gate.sh [--lower] [--no-build] [--app <Kore Native.app>] [simulator udid]
+#   apps/ios-native/scripts/perf-gate.sh [--lower | --report] [--no-build] [--app <Kore Native.app>] [simulator udid]
 #
 # --app measures another Release build of the app; --no-build measures the
 # last build in build-perf. Budgets hold for the gate's own Release build.
@@ -21,15 +21,18 @@
 # target where the median meets it, else the median plus the noise allowance
 # the budget file names (a rerun on the same build lands within it), and
 # writes it only where that is lower: budgets only go down.
+# --report measures once and prints the table, whatever it says: for a machine
+# the budgets were not measured on (CI, .github/workflows/native-speed.yml).
 #
 # Run it through scripts/heavy (release-gate.sh does): it holds the machine
 # lock for the whole measurement, so nothing else uses the simulator meanwhile.
 set -u
 
-lower=0 build=1 app=""
+lower=0 report=0 build=1 app=""
 while [ $# -gt 0 ]; do
   case $1 in
   --lower) lower=1; shift ;;
+  --report) report=1; shift ;;
   --no-build) build=0; shift ;;
   --app) app=$2; build=0; shift 2 ;;
   *) break ;;
@@ -62,6 +65,10 @@ wait_for() {
 # The app on the simulator is still the one this gate built: another
 # session's build installed over it mid-run would make the numbers someone else's.
 ours() { cmp -s "$app/Kore Native" "$(xcrun simctl get_app_container "$D" "$ID" 2>/dev/null)/Kore Native"; }
+# Hands the running app a korenative:// link through a file it watches
+# (PerfBench.watchLinks): `simctl openurl` asks on screen on a fresh simulator.
+links="$work/links"
+link() { echo "$1" > "$links.new" && mv "$links.new" "$links"; }
 size() { wc -c < "$console" | tr -d ' '; }
 # The values of `[kore-native] <name> <ms>` lines after byte $2.
 values() { tail -c +"$(($2 + 1))" "$console" | sed -nE "s/.*\[kore-native\] $1 ([0-9.]+).*/\1/p"; }
@@ -125,7 +132,7 @@ measure() { # measure <out.json>
   for i in 0 1 2 3 4 5; do
     xcrun simctl terminate "$D" "$ID" 2>/dev/null; sleep 2
     : > "$console"
-    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
+    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
     wait_for launch_to_list 40 0 && wait_for launch_first_note 10 0 || say "launch $i: no launch line"
     if [ "$i" = 0 ]; then wait_for semantic_index 600 0 || say "meaning index not done"; sleep 2; fi
     sleep 1
@@ -142,7 +149,7 @@ measure() { # measure <out.json>
 
   # The session: one launch, every other step through korenative:// links.
   : > "$console"
-  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
+  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
   wait_for launch_to_list 40 0 || { echo "perf: session did not launch" >&2; exit 1; }
   sleep 8 # launch passes (tasks, backlinks, meaning index) settle
   pid=$(app_pid)
@@ -156,7 +163,7 @@ measure() { # measure <out.json>
     for kind in small 20k 300k; do
       case $kind in small) p=$small ;; 20k) p="Long/Long note 20 KB.md" ;; 300k) p="Long/Long note 300 KB.md" ;; esac
       b=$(size)
-      xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
+      link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
       wait_for "note_open_frame" 10 "$b" || say "open $kind: no line"
       sleep 1.2
       echo "$kind $(values note_open_frame "$b" | head -1)" >> "$work/open.txt"
@@ -166,13 +173,13 @@ measure() { # measure <out.json>
   # Scroll and typing in the 300 KB note (open from the last round).
   sleep 1.5
   b=$(size)
-  xcrun simctl openurl "$D" "korenative://bench?do=scroll&secs=4"
+  link "korenative://bench?do=scroll&secs=4"
   wait_for "bench_done scroll" 20 "$b" || say "scroll: no result"
   for m in scroll_fps scroll_frame_p95 scroll_frame_max scroll_stall_max; do echo "$m $(values $m "$b" | head -1)"; done > "$work/scroll.txt"
   sleep 1
   b=$(size)
   c0=$(cpu_s "$pid")
-  xcrun simctl openurl "$D" "korenative://bench?do=type&n=120"
+  link "korenative://bench?do=type&n=120"
   wait_for "bench_done type" 30 "$b" || say "type: no result"
   c1=$(cpu_s "$pid")
   echo "$c0 $c1" > "$work/cpu-type.txt"
@@ -186,13 +193,13 @@ measure() { # measure <out.json>
   : > "$work/search.txt"
   for q in note $(yes "design metric swift budget layout quiet trust graph" | head -8); do
     b=$(size)
-    xcrun simctl openurl "$D" "korenative://search?q=$q"
+    link "korenative://search?q=$q"
     wait_for "search_results" 10 "$b" || say "search $q: no line"
     sleep 0.5
     [ "$q" = note ] || echo "search $(values search_results "$b" | head -1)" >> "$work/search.txt"
   done
 
-  xcrun simctl openurl "$D" "korenative://report"; sleep 1
+  link "korenative://report"; sleep 1
   peak=$(sort -n "$work/mem-watch.txt" | tail -1)
   pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
   xcrun simctl terminate "$D" "$ID" 2>/dev/null
@@ -213,15 +220,15 @@ measure() { # measure <out.json>
       [ "$i" -le 5 ] && taps="First Warm Warm Warm Warm Warm" || taps=First
       sleep 2
       : > "$console"
-      (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
+      (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
       wait_for launch_to_list 40 0 || { echo "perf: focus did not launch" >&2; exit 1; }
       sleep 8
-      xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
+      link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
       wait_for "note_open_frame" 10 0 || say "focus $kind: no open"
       for n in $taps; do
         sleep 1.5
         b=$(size)
-        xcrun simctl openurl "$D" "korenative://bench?do=focus"
+        link "korenative://bench?do=focus"
         wait_for "bench_done focus" 20 "$b" || say "focus $kind: no result"
         echo "focus$kind$n $(values focus_ready "$b" | head -1)" >> "$work/focus.txt"
         echo "focus$kind${n}Ours $(values focus_ours "$b" | head -1)" >> "$work/focus.txt"
@@ -235,13 +242,13 @@ measure() { # measure <out.json>
   sleep 2
   : > "$console"; : > "$work/daily.txt"
   rm -rf "$V" && cp -Rpc "$days" "$V"
-  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
+  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
   wait_for launch_to_list 40 0 || { echo "perf: Daily did not launch" >&2; exit 1; }
   sleep 8
   for i in 1 2 3; do
     for what in "days&n=12" "scroll&secs=4" "type&n=60"; do
       b=$(size)
-      xcrun simctl openurl "$D" "korenative://bench?do=$what"
+      link "korenative://bench?do=$what"
       wait_for "bench_done" 30 "$b" || say "daily $what: no result"
       tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/\1 \4/p' >> "$work/daily.txt"
       sleep 1.5
@@ -371,7 +378,7 @@ measure_clean() {
 }
 say "measure (attempt 1)"
 measure_clean "$work/attempt1.json"
-if compare "$work/attempt1.json" > "$work/table.txt"; then
+if compare "$work/attempt1.json" > "$work/table.txt" || { [ "$report" = 1 ] && [ -s "$work/table.txt" ]; }; then
   cat "$work/table.txt"
 else
   # The last build that passed the gate takes turns with this one, so a Mac
@@ -393,4 +400,4 @@ else
   fi
   [ "$status" = 0 ] || { say "FAILED ($(python3 -c "print(round($(now)-$started))") s, raw in $work)"; exit 1; }
 fi
-say "green in $(python3 -c "print(round($(now)-$started))") s (raw in $work)"
+say "$([ "$report" = 1 ] && echo reported || echo green) in $(python3 -c "print(round($(now)-$started))") s (raw in $work)"

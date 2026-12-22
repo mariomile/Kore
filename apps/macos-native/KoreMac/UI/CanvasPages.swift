@@ -99,9 +99,7 @@ private struct NewCanvasCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .accessibilityLabel("New canvas")
-        .accessibilityIdentifier("canvas.new")
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
     }
 }
@@ -152,7 +150,7 @@ private struct CanvasTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)
             thumbnail = await Task.detached {
@@ -229,7 +227,6 @@ struct CanvasPage: View {
     @State private var fitted = false
     @State private var dragging: (id: String, delta: CGSize)?
     @State private var editing: String?
-    @State private var pickingNote = false
     @GestureState private var pinch: CGFloat = 1
     @GestureState private var pan: CGSize = .zero
 
@@ -246,8 +243,6 @@ struct CanvasPage: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            // The board can be larger than the pane: keep the pane's size so its tools stay in view.
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2).updating($pan) { value, state, _ in state = value.translation }
@@ -255,15 +250,8 @@ struct CanvasPage: View {
             .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
                 .onEnded { value in zoom(by: value.magnification, around: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)) })
             .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space3) }
-            .overlay(alignment: .bottomLeading) { if document != nil { addBox(geo.size).padding(MacTokens.space3) } }
-            .onAppear { fit(geo.size, readable: true) }
-            .onChange(of: document?.bounds?.origin) { old, new in
-                // A card added left of or above the board moves its origin: keep the view still.
-                guard fitted, let old, let new, old != new else { return }
-                offset.width += (new.x - old.x) * zoom
-                offset.height += (new.y - old.y) * zoom
-            }
-            .onChange(of: document) { if !fitted { fit(geo.size, readable: true) } }
+            .onAppear { fit(geo.size) }
+            .onChange(of: document) { if !fitted { fit(geo.size) } }
         }
         .task(id: path) { load() }
         .onChange(of: store.revision) { load() }
@@ -287,37 +275,6 @@ struct CanvasPage: View {
         }
         .padding(2)
         .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
-    }
-
-    /// Add a note, a text card or a group (canvas-toolbar.tsx CanvasAddTools),
-    /// centred on what the board shows.
-    private func addBox(_ size: CGSize) -> some View {
-        HStack(spacing: 0) {
-            StripButton(icon: "NotePlus", help: "Add note") { pickingNote = true }
-                .popover(isPresented: $pickingNote, arrowEdge: .top) {
-                    CanvasNotePicker { note in
-                        pickingNote = false
-                        add(.file(note.path), size)
-                    }
-                }
-            StripButton(icon: "NoteEdit", help: "Add text card") { add(.text, size) }
-            StripButton(icon: "LayoutGrid", help: "Add group") { add(.group, size) }
-        }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("canvas.add")
-    }
-
-    private func add(_ card: CanvasEdit.NewCard, _ size: CGSize) {
-        guard let document else { return }
-        let origin = document.bounds?.origin ?? .zero
-        let center = CGPoint(x: (size.width / 2 - offset.width) / zoom + origin.x,
-                             y: (size.height / 2 - offset.height) / zoom + origin.y)
-        let id = CanvasEdit.newNodeId()
-        let rect = CanvasEdit.freeSpot(center: center, size: card.size, avoiding: document.nodes.filter { !$0.isGroup }.map(\.frame))
-        write { CanvasEdit.add(&$0, id: id, rect: rect, card: card) }
-        if case .text = card { editing = id }
     }
 
     @ViewBuilder private func board(_ document: CanvasDocument) -> some View {
@@ -411,23 +368,14 @@ struct CanvasPage: View {
 
     // MARK: Viewport
 
-    /// The whole board in view. Opening a board (`readable`) never goes
-    /// under 90%, where its cards stop being readable: a board wider than
-    /// the pane opens at its top left, and the fit button shows it all.
-    private func fit(_ size: CGSize, readable: Bool = false) {
+    private func fit(_ size: CGSize) {
         guard let bounds = document?.bounds, size.width > 0 else { return }
         fitted = true
-        let margin: CGFloat = 48
-        let padded = bounds.insetBy(dx: -margin, dy: -margin)
-        let whole = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
-        zoom = readable ? max(whole, Self.readableZoom) : whole
-        func place(_ room: CGFloat, _ length: CGFloat, _ start: CGFloat) -> CGFloat {
-            room >= length * zoom ? (room - length * zoom) / 2 - start * zoom : margin - start * zoom
-        }
-        offset = CGSize(width: place(size.width, bounds.width, bounds.minX),
-                        height: place(size.height, bounds.height, bounds.minY))
+        let padded = bounds.insetBy(dx: -48, dy: -48)
+        zoom = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
+        offset = CGSize(width: (size.width - bounds.width * zoom) / 2 - bounds.minX * zoom,
+                        height: (size.height - bounds.height * zoom) / 2 - bounds.minY * zoom)
     }
-    static let readableZoom: CGFloat = 0.9
 
     private func zoom(by factor: CGFloat, around center: CGPoint) {
         let next = min(2.5, max(0.1, zoom * factor))
@@ -474,86 +422,10 @@ enum CanvasEdit {
         root["nodes"] = nodes
     }
 
-    /// A card the toolbar adds (use-canvas-editing.ts add).
-    enum NewCard {
-        case file(String), text, group
-
-        /// CANVAS_NOTE_SIZE, CANVAS_TEXT_SIZE, CANVAS_GROUP_SIZE in core canvas/edit.ts.
-        var size: CGSize {
-            switch self {
-            case .file: CGSize(width: 400, height: 280)
-            case .text: CGSize(width: 300, height: 160)
-            case .group: CGSize(width: 720, height: 440)
-            }
-        }
-    }
-
-    static let grid: CGFloat = 20
-
-    /// 16 hex digits, the length Obsidian writes.
-    static func newNodeId() -> String {
-        (0..<8).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-    }
-
-    /// Centred on `center`, on the grid, then stepped down until it covers no card (canvasFreeSpot).
-    static func freeSpot(center: CGPoint, size: CGSize, avoiding cards: [CGRect]) -> CGRect {
-        func snap(_ v: CGFloat) -> CGFloat { (v / grid).rounded() * grid }
-        var rect = CGRect(x: snap(center.x - size.width / 2), y: snap(center.y - size.height / 2), width: size.width, height: size.height)
-        var step = 0
-        while step < 100, cards.contains(where: { $0.intersects(rect) }) {
-            rect.origin.y += grid * 2
-            step += 1
-        }
-        return rect
-    }
-
-    static func add(_ root: inout [String: Any], id: String, rect: CGRect, card: NewCard) {
-        var nodes = root["nodes"] as? [[String: Any]] ?? []
-        var node: [String: Any] = ["id": id, "x": Int(rect.minX), "y": Int(rect.minY), "width": Int(rect.width), "height": Int(rect.height)]
-        switch card {
-        case .file(let path): node["type"] = "file"; node["file"] = path
-        case .text: node["type"] = "text"; node["text"] = ""
-        case .group: node["type"] = "group"; node["label"] = "Group"
-        }
-        nodes.append(node)
-        root["nodes"] = nodes
-    }
-
     static func setText(_ root: inout [String: Any], id: String, text: String) {
         guard var nodes = root["nodes"] as? [[String: Any]], let i = nodes.firstIndex(where: { $0["id"] as? String == id }) else { return }
         if nodes[i]["type"] as? String == "group" { nodes[i]["label"] = text } else { nodes[i]["text"] = text }
         root["nodes"] = nodes
-    }
-}
-
-/// "Add note": find the note to put on the canvas.
-private struct CanvasNotePicker: View {
-    let pick: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var query = ""
-
-    var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let notes = q.isEmpty
-            ? Array(store.notes.sorted { $0.modified > $1.modified }.prefix(8))
-            : Array(store.notes.filter { $0.matches(q) }.prefix(8))
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Choose the note to put on the canvas")
-                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space1)
-            FilterField(text: $query, placeholder: "Add note…", width: 248)
-                .padding(.bottom, MacTokens.space1)
-                .accessibilityIdentifier("canvas.notePicker")
-            ForEach(notes) { note in
-                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
-            }
-            if notes.isEmpty {
-                Text("No notes found").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
-            }
-        }
-        .padding(MacTokens.space3)
-        .frame(width: 272)
     }
 }
 
@@ -574,7 +446,7 @@ private struct CanvasCardView: View {
         case .group(let label):
             RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                 .fill((tint ?? MacTokens.surface).opacity(tint == nil ? 0.4 : 0.06))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2).allowsHitTesting(false))
+                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2))
                 .overlay(alignment: .topLeading) {
                     if let label {
                         Text(label)
@@ -591,7 +463,7 @@ private struct CanvasCardView: View {
                     .fill(MacTokens.surface)
                     .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill((tint ?? .clear).opacity(0.08))))
                 .clipShape(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2).allowsHitTesting(false))
+                .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2))
                 .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
         }
     }
@@ -601,7 +473,6 @@ private struct CanvasCardView: View {
         case .text(let text):
             if editing {
                 TextEditor(text: $draft)
-                    .accessibilityIdentifier("canvas.textEditor")
                     .font(MacTokens.row)
                     .scrollContentBackground(.hidden)
                     .padding(.horizontal, 12)

@@ -58,8 +58,8 @@ struct LocalGraphPage: View {
                         GraphDrawing.draw(graph.map, in: &context, place: place, zoom: 1, hovered: hovered, query: "", labelsAll: true)
                     }
                     .contentShape(Rectangle())
-                    .onPointerMove { at in
-                        hovered = at.flatMap { GraphDrawing.nearest(graph.map, to: $0, place: place) }
+                    .onContinuousHover { phase in
+                        if case .active(let at) = phase { hovered = GraphDrawing.nearest(graph.map, to: at, place: place) } else { hovered = nil }
                     }
                     .onTapGesture { at in
                         guard let i = GraphDrawing.nearest(graph.map, to: at, place: place) else { return }
@@ -100,7 +100,7 @@ private struct GraphControl: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
     }
 }
 
@@ -131,7 +131,7 @@ struct LocalGraph: Sendable {
                 let outgoing = await Task.detached(priority: .userInitiated) {
                     Array(vault.outgoingLinks(of: note.path))
                 }.value
-                let incoming = await store.linkSources(of: note)
+                let incoming = await store.backlinks(to: note).map(\.note.path)
                 for other in Set(outgoing + incoming) where other != note.path {
                     if step[other] == nil {
                         guard order.count < cap else { hidden += 1; continue }

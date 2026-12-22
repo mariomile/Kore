@@ -81,6 +81,11 @@ final class GesturesTests: XCTestCase {
         p(0.5)
         shot("g-block-menu")
         XCTAssertTrue(app.buttons["block-menu-Turn into"].exists, "the menu has the bar's verbs")
+        // The bar's order, then More's, and Delete apart below (Mario 2026-12-21).
+        let order = ["Turn into", "Move", "Date", "Ask AI", "Zoom", "Duplicate", "Copy", "Copy link", "Delete"]
+            .map { app.buttons["block-menu-\($0)"].firstMatch.frame.minY }
+        XCTAssertEqual(order, order.sorted(), "the verbs run in the bar's order: \(order)")
+        XCTAssertGreaterThan(order[8] - order[7], order[7] - order[6] + 8, "Delete sits in a card of its own, apart from Copy link")
         app.buttons["block-menu-Duplicate"].firstMatch.tap()
         XCTAssertTrue(waitFor("Blocks.md") { $0.components(separatedBy: "- First idea").count == 3 }, "Duplicate copied the block:\n\(read("Blocks.md"))")
         p(0.8)
@@ -114,9 +119,9 @@ final class GesturesTests: XCTestCase {
     func testBlockMenuTurnIntoOpensTheSheet() {
         launch()
         open("Blocks.md")
-        // Past the line's end: a hold on a word asks for a link (HoldLink).
-        pt(300, row(5)).press(forDuration: 1.0)
-        XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "the menu")
+        // On a word: its link is the menu's first row, the block's verbs follow.
+        pt(120, row(5)).press(forDuration: 1.0)
+        XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "a hold on a word brings the block's menu")
         app.buttons["block-menu-Turn into"].firstMatch.tap()
         let todo = app.buttons["To-do"].firstMatch
         XCTAssertTrue(todo.waitForExistence(timeout: 4), "Turn into opens the bar's sheet")
@@ -192,12 +197,16 @@ final class GesturesTests: XCTestCase {
         let notes = app.buttons["Notes"].firstMatch
         let daily = app.buttons["Daily"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 5), "the bar")
-        // Hold Notes, slide to Daily, let go on the bar: Daily's menu stays.
+        // Hold Notes, slide to Daily, let go: Daily is open, no menu left over it.
         notes.press(forDuration: 0.6, thenDragTo: daily, withVelocity: .slow, thenHoldForDuration: 0.5)
         p(0.6)
         let menu = any("tab-hold-menu")
+        XCTAssertFalse(menu.exists, "letting go after a slide closes the menu")
+        XCTAssertTrue(daily.isSelected, "on the tab under the finger")
+        // Held still, the menu stays for a tap.
+        daily.press(forDuration: 0.8)
         XCTAssertTrue(menu.waitForExistence(timeout: 3), "the held tab's menu")
-        XCTAssertTrue(app.staticTexts["Recent days"].exists, "the menu followed the finger to Daily")
+        XCTAssertTrue(app.staticTexts["Recent days"].exists, "with Daily's days")
         shot("g-tab-slide")
         let yesterday = app.buttons["tab-hold-Yesterday"].firstMatch
         XCTAssertTrue(yesterday.exists, "Daily's recent days")

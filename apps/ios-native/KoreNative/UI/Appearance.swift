@@ -137,10 +137,10 @@ final class AppearanceSignal {
 // MARK: - Palette
 
 enum ColorToken {
-    case surface, surfaceApp, surfaceHover, surfaceActive, surfaceInverse
-    case text, textSecondary, textMuted, textOnInverse
+    case surface, surfaceApp, surfaceHover, surfaceActive
+    case text, textSecondary, textMuted
     case accent, accentFill, accentSoft, accentSoftText, textOnAccent
-    case border, rule, danger, dangerSoft, warning, success
+    case border, borderStrong, rule, danger, dangerSoft, warning, success
 }
 
 /// The colours, read from the generated tokens (KoreTokensGen, design-system/tokens/colors.css).
@@ -156,7 +156,9 @@ enum Palette {
         return KoreTokensGen.palette(named, KoreTokensGen.Accent(rawValue: Appearance.accent.rawValue) ?? .indigo)
     }
 
-    static func color(_ token: ColorToken, _ traits: UITraitCollection) -> UIColor {
+    static func color(_ token: ColorToken, _ traits: UITraitCollection) -> UIColor { ui(value(token, traits)) }
+
+    static func value(_ token: ColorToken, _ traits: UITraitCollection) -> KoreRGBA {
         let p = palette(traits)
         let value: KoreRGBA
         switch token {
@@ -164,24 +166,23 @@ enum Palette {
         case .surfaceApp: value = p.surfaceApp
         case .surfaceHover: value = p.surfaceHover
         case .surfaceActive: value = p.surfaceActive
-        case .surfaceInverse: value = p.surfaceInverse
         case .text: value = p.text
         case .textSecondary: value = p.textSecondary
         case .textMuted: value = p.textMuted
-        case .textOnInverse: value = p.textOnInverse
         case .accent: value = p.accent
         case .accentFill: value = p.accentFill
         case .accentSoft: value = p.accentSoft
         case .accentSoftText: value = p.accentSoftText
         case .textOnAccent: value = p.textOnBrand
         case .border: value = p.border
+        case .borderStrong: value = p.borderStrong
         case .rule: value = p.rule
         case .danger: value = p.danger
         case .dangerSoft: value = p.dangerSoft
         case .warning: value = p.warning
         case .success: value = p.success
         }
-        return ui(value)
+        return value
     }
 
     /// The accent's swatch in a picker: its light-theme ink (`ACCENT_SWATCH_HEX`).
@@ -216,10 +217,10 @@ extension Tokens {
         }
     }
 
-    static func proseItalic(_ size: CGFloat) -> UIFont {
-        guard Appearance.font != .sans else { return interItalic(size) }
-        let base = prose(size)
-        return base.fontDescriptor.withSymbolicTraits(.traitItalic).map { UIFont(descriptor: $0, size: size) } ?? base
+    static func proseItalic(_ size: CGFloat, heavy: Bool = false) -> UIFont {
+        guard Appearance.font != .sans else { return interItalic(size, heavy: heavy) }
+        let base = prose(size, heavy ? .semibold : .regular)
+        return base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(.traitItalic)).map { UIFont(descriptor: $0, size: size) } ?? base
     }
 
     /// A paragraph's line-height multiple, opened or tightened by Line spacing.

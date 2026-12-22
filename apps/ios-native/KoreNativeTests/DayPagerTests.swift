@@ -31,14 +31,13 @@ final class DayPagerTests: XCTestCase {
         pager = DayPagerController(day: today)
         pager.makePage = { [log] in AnyView(Probe(day: $0, log: log)) }
         pager.onRest = { [weak self] in self?.rested.append($0) }
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        window = UIWindow(windowScene: scene)
+        window = UIWindow(windowScene: try EditorHarness.scene())
         window.rootViewController = pager
         window.isHidden = false
         window.layoutIfNeeded()
     }
 
-    override func tearDown() async throws { window.isHidden = true; window = nil; pager = nil }
+    override func tearDown() async throws { window?.isHidden = true; window = nil; pager = nil }
 
     func testTwoDaysEachSideAreReady() {
         wait(1)

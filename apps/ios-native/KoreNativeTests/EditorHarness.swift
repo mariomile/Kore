@@ -22,13 +22,15 @@ final class EditorHarness {
         self.init(raw: text, selection: selection, path: path, page: page)
     }
 
-    /// A text taken as it is (its `|` and brackets are text), the caret at `selection`.
-    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false) {
+    /// A text taken as it is (its `|` and brackets are text), the caret at
+    /// `selection`. Opened `at` a place in it, the note is only read: no caret.
+    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, at spot: NoteAnchor.Spot? = nil) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-harness-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root.appendingPathComponent((path as NSString).deletingLastPathComponent), withIntermediateDirectories: true)
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         vault = Vault(root: root)
         self.path = path
+        if let spot { IntentInbox.shared.anchor = NoteAnchor(path: path, spot: spot) }
         let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -39,6 +41,7 @@ final class EditorHarness {
         view = found
         coordinator = found.delegate as! NoteEditor.Coordinator
         Self.spin(0.05)
+        guard spot == nil else { return }
         _ = view.becomeFirstResponder()
         view.selectedRange = selection
         Self.spin(0.02)
@@ -83,8 +86,13 @@ final class EditorHarness {
             Self.spin(0.01)
             coordinator.flush()
         }
-        // The page hears how the write went (a clash's prompt) a turn after
-        // the file has it: on a busy Mac a test could look in between.
+        landed(by: deadline)
+    }
+
+    /// Waits for the write under way, if any, and for the page to hear how it
+    /// went (a clash's prompt), a turn after the file has it: a busy Mac takes
+    /// longer than any fixed pause.
+    func landed(by deadline: Date = Date().addingTimeInterval(10)) {
         var heard = false
         let file = coordinator.vault.url(for: path)
         Task { @MainActor in _ = await NoteWrites.shared.settled(file); heard = true }
@@ -217,6 +225,15 @@ final class EditorHarness {
 
     static func spin(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    /// The host app's scene, for a window that takes the keyboard. A suite can
+    /// start before the freshly launched app has connected it (the first suite
+    /// after a boot): wait for it.
+    static func scene() throws -> UIWindowScene {
+        let deadline = Date.now + 10
+        while UIApplication.shared.connectedScenes.isEmpty, Date.now < deadline { spin(0.05) }
+        return try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
     }
 
     static func find(in view: UIView) -> NoteTextView? {

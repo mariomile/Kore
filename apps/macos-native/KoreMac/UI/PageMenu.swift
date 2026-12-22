@@ -323,7 +323,7 @@ private struct LivePageMenu: View {
         .task {
             guard let html = try? String(contentsOf: store.vault.url(for: path), encoding: .utf8) else { return }
             if case .live(let read) = LivePageFile(html: html) { manifest = read }
-            before = LivePageMemory(page: path, in: LivePageMemory.base(vault: store.vaultID)).version(before: html)
+            before = LivePageMemory(page: path, vault: store.vaultID).version(before: html)
         }
     }
 

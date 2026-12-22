@@ -15,11 +15,14 @@ import Observation
     private(set) var picture: CGImage?
     /// The person let it read what its mark names, on this device.
     private(set) var isAllowed: Bool
+    /// It hung or used too much memory: Kore let it go, until `reload`.
+    private(set) var isStopped = false
     var failure: LivePageFailure? { host?.failure }
 
     @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
     @ObservationIgnored private let memory: LivePageMemory
-    @ObservationIgnored private let vault: Vault
+    @ObservationIgnored private let root: URL
+    @ObservationIgnored private let index: () -> VaultIndex?
     @ObservationIgnored private var theme: LivePageFrame.Theme
     @ObservationIgnored private var width = 0
     @ObservationIgnored private var isSeen = false
@@ -29,13 +32,14 @@ import Observation
     /// sooner finds it as it was left, scroll and all.
     private static let kept = Duration.seconds(30)
 
-    init(path: String, html: String, manifest: LivePageManifest, vault: Vault, vaultID: String, theme: LivePageFrame.Theme) {
+    init(path: String, html: String, manifest: LivePageManifest, root: URL, index: @autoclosure @escaping () -> VaultIndex?,
+         memory: LivePageMemory, theme: LivePageFrame.Theme) {
         self.path = path
         self.html = html
         self.manifest = manifest
-        self.vault = vault
+        (self.root, self.index) = (root, index)
+        self.memory = memory
         self.theme = theme
-        memory = LivePageMemory(page: path, in: LivePageMemory.base(vault: vaultID))
         isAllowed = memory.allows(manifest.reads)
     }
 
@@ -65,15 +69,20 @@ import Observation
     }
 
     private func open() {
-        guard isAllowed, host == nil, let index = vault.index else { return }
-        let host = LivePageHost(html: html, manifest: manifest, root: vault.root, index: index, memory: memory, theme: theme)
+        guard isAllowed, !isStopped, host == nil, let index = index() else { return }
+        let host = LivePageHost(html: html, manifest: manifest, root: root, index: index, memory: memory, theme: theme)
         host.show = { [weak self] in self?.show($0, $1, $2) ?? false }
+        host.stopped = { [weak self] in
+            self?.isStopped = true
+            self?.host = nil
+        }
         self.host = host
+        // Never the one shown last time: a note in it may be private by now.
+        picture = nil
         let width = width
         Task { [weak self] in
             let last = await host.lastPicture(width: width)
-            // The one standing (of the version before this) is better than none.
-            if let self, let last, self.host === host, host.phase == .opening { picture = last }
+            if let self, self.host === host, host.phase == .opening { picture = last }
         }
     }
 
@@ -83,12 +92,17 @@ import Observation
         open()
     }
 
+    func reload() {
+        isStopped = false
+        open()
+    }
+
     /// Its file changed: the new page opens in place of the old.
     func change(html: String, manifest: LivePageManifest) {
         guard html != self.html else { return }
         (self.html, self.manifest) = (html, manifest)
         isAllowed = memory.allows(manifest.reads)
-        host = nil
+        (host, isStopped) = (nil, false)
         if isSeen { open() }
     }
 

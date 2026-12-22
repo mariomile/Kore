@@ -60,8 +60,8 @@ private struct LivePage: View {
         ZStack(alignment: .top) {
             if let seat, !seat.isAllowed {
                 LivePageConsent(manifest: seat.manifest) { seat.allow() }
-            } else if let seat, let host = seat.host, host.phase == .stopped {
-                LivePageStopped(name: seat.manifest.name) { host.reload() }
+            } else if let seat, seat.isStopped {
+                LivePageStopped(name: seat.manifest.name) { seat.reload() }
             } else if let seat {
                 let isShown = seat.host?.phase == .shown
                 if !isShown, let picture = seat.picture {
@@ -97,7 +97,8 @@ private struct LivePage: View {
             seat?.host?.noteClosed()
         }
         .task {
-            let made = LivePageSeat(path: path, html: html, manifest: manifest, vault: store.vault, vaultID: store.vaultID, theme: theme)
+            let made = LivePageSeat(path: path, html: html, manifest: manifest, root: store.vault.root, index: store.vault.index,
+                                    memory: LivePageMemory(page: path, vault: store.vaultID), theme: theme)
             made.show = { path, offset, follow in
                 guard let pane else { return false }
                 let shown = session.showNote(path, at: offset, beside: pane, in: beside, follow: follow)
@@ -183,7 +184,7 @@ private struct LivePageNotice: View {
     @Environment(\.paneID) private var pane
 
     var body: some View {
-        let before = LivePageMemory(page: path, in: LivePageMemory.base(vault: store.vaultID)).version(before: html)
+        let before = LivePageMemory(page: path, vault: store.vaultID).version(before: html)
         NoticeBar(icon: "AlertTriangle", text: "This page has a problem: \(problem)") {
             if let before {
                 NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: path, store: store) }
@@ -209,7 +210,7 @@ private struct LivePageNotice: View {
 
     static func trash(_ path: String, store: VaultStore, session: MacSession) {
         do { _ = try store.vault.trash(path) } catch { FileActions.fail(error, doing: "move the page to Trash"); return }
-        LivePageMemory(page: path, in: LivePageMemory.base(vault: store.vaultID)).forget()
+        LivePageMemory(page: path, vault: store.vaultID).forget()
         store.unpin(VaultPin(kind: .page, target: path).id)
         Vault.filesChanged([path])
         if session.route == .file(path) { session.go(.today) }

@@ -90,3 +90,13 @@ git("commit", "-qm", "Kore sync")
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# Live pages (LivePageFlowUITests): someone met every week until three months
+# ago, the page that shows it, and one whose script fails.
+for back in range(4):
+    met = datetime.date.today() - datetime.timedelta(days=120 - 7 * back)
+    (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
+        f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
+(root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+(root / "Pages").mkdir(exist_ok=True)
+shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
+(root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")

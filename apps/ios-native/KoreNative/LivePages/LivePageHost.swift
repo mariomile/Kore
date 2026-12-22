@@ -14,7 +14,6 @@ import WebKit
     enum Phase: Equatable {
         case opening
         case shown
-        /// It hung or used too much memory: Kore let it go.
         case stopped
     }
 
@@ -27,6 +26,9 @@ import WebKit
     @ObservationIgnored let door: LivePageDoor
     /// Shows a note at a place in its text; true when it stands beside the page.
     @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
+    /// It hung or used too much memory. Whoever holds this host lets go of
+    /// it: only then does a page stuck in a loop leave the processor.
+    @ObservationIgnored var stopped: () -> Void = {}
 
     @ObservationIgnored private var theme: LivePageFrame.Theme
     @ObservationIgnored private let asks = DispatchQueue(label: "app.kore.live-page", qos: .userInitiated)
@@ -76,15 +78,19 @@ import WebKit
         Task { await load() }
     }
 
+    /// Nothing kept, and any request that got this far goes to a proxy that
+    /// is not there, names to look up included.
+    private static let store: WKWebsiteDataStore = {
+        let made = WKWebsiteDataStore.nonPersistent()
+        var nowhere = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 1))
+        nowhere.allowFailover = false
+        made.proxyConfigurations = [nowhere]
+        return made
+    }()
+
     private static func configuration(_ page: LivePageScheme) -> WKWebViewConfiguration {
         let made = WKWebViewConfiguration()
         made.setURLSchemeHandler(page, forURLScheme: LivePageFrame.scheme)
-        // Nothing kept, and any request that got this far goes to a proxy
-        // that is not there, names to look up included.
-        let store = WKWebsiteDataStore.nonPersistent()
-        var nowhere = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 1))
-        nowhere.allowFailover = false
-        store.proxyConfigurations = [nowhere]
         made.websiteDataStore = store
         // The only switch that turns WebRTC off.
         made.defaultWebpagePreferences.isLockdownModeEnabled = true
@@ -104,26 +110,15 @@ import WebKit
         }
         guard let list = Self.blockList else { stop(); return }
         let content = view.configuration.userContentController
-        content.removeAllUserScripts()
-        content.removeAllContentRuleLists()
         content.add(list)
         content.addUserScript(WKUserScript(source: theme.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         content.addUserScript(WKUserScript(source: LivePageFrame.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         content.addUserScript(WKUserScript(source: Self.prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
-        silent = 0
         asks.async { [door] in
             let now = try? door.stamp()
             Task { @MainActor in self.stamp = now }
         }
         view.load(URLRequest(url: LivePageFrame.url))
-    }
-
-    func reload() {
-        failure = nil
-        settling?.cancel()
-        settling = nil
-        phase = .opening
-        Task { await load() }
     }
 
     func follow(_ theme: LivePageFrame.Theme) {
@@ -182,10 +177,10 @@ import WebKit
     }
 
     private func stop() {
+        guard phase != .stopped else { return }
         phase = .stopped
         settling?.cancel()
-        view.stopLoading()
-        view.removeFromSuperview()
+        stopped()
     }
 
     /// Shown once its first answers are drawn, so that the picture gives way

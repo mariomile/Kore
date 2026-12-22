@@ -8,9 +8,12 @@ import Foundation
 struct LivePageMemory: Sendable {
     let folder: URL
 
-    static func base(vault: String) -> URL {
+    private static func base(vault: String) -> URL {
         URL.applicationSupportDirectory.appendingPathComponent("LivePages/\(digest(vault))", isDirectory: true)
     }
+
+    /// The page at `path` of the vault Kore knows as `vault`.
+    init(page path: String, vault: String) { self.init(page: path, in: Self.base(vault: vault)) }
 
     init(page path: String, in base: URL) {
         folder = base.appendingPathComponent(Self.digest(TextRules.foldPath(path)), isDirectory: true)

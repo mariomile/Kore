@@ -215,7 +215,13 @@ targets:
   KoreMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [KoreMacTests]
+    sources:
+      - path: KoreMacTests
+      # The live pages behave the same on both apps, and so do their tests.
+      - path: ../ios-native/KoreNativeTests/LivePageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageHostTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

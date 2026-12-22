@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 /// Speed against Tauri: `-KoreBench <file.json>` runs the scenarios of
 /// Tauri's performance gate (apps/desktop/e2e/perf-gate.mjs) on the same
@@ -74,6 +75,7 @@ struct Bench {
     }
 
     private mutating func run() async {
+        if UserDefaults.standard.bool(forKey: "KoreBenchPages") { await pages(); return }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }
@@ -134,6 +136,53 @@ struct Bench {
         await profileActions()
         await profileBack()
         await profileSettingsClose()
+    }
+
+    /// The same few actions in a vault with live pages and without
+    /// (`-KoreBenchPages YES`, ci/page-gate.mjs compares the two): a page
+    /// costs nothing until it is open. Then one open: how soon it shows, and
+    /// the keys of a note it reads, typed beside it.
+    private mutating func pages() async {
+        let files = Self.markdown(in: store.vault.root)
+        let plain = files.filter { $0.path.hasPrefix("Notes/") }.sorted { $0.size > $1.size }.prefix(5).map(\.path)
+        guard let long = plain.first, let away = plain.last, let day = files.map(\.path).filter({ $0.hasPrefix("daily/") }).max() else { return }
+        for _ in 0..<2 {
+            var tabs: [(MacTab.ID, String)] = []
+            for path in plain {
+                record("noteOpen", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+                tabs.append((session.tabs[session.active].id, path))
+                await settle()
+            }
+            for (id, path) in tabs.reversed() {
+                record("tabSwitch", await timeToShow(snippet(of: path)) { session.select(id) })
+                await settle()
+            }
+            for (id, _) in tabs { session.close(id) }
+        }
+        await typing(long, keystroke: "keystroke", save: "saveBlock")
+        await typing(day, keystroke: "dayKeystroke", save: "daySaveBlock")
+
+        let page = "Pages/People 1.html"
+        guard let html = try? String(contentsOf: store.vault.url(for: page), encoding: .utf8), case .live(let manifest) = LivePageFile(html: html) else { return }
+        LivePageMemory(page: page, vault: store.vaultID).allow(manifest.reads)
+        for _ in 0..<4 {
+            session.go(.note(away)); await settle()
+            let t0 = CACurrentMediaTime()
+            let (_, turn, _) = await measured({ session.go(.file(page)) }, panel: false)
+            record("pageTurn", turn)
+            while await !showsPage(), CACurrentMediaTime() - t0 < 20 { try? await Task.sleep(for: .milliseconds(5)) }
+            print("[kore-bench] page drawn by \(Int((CACurrentMediaTime() - t0) * 1000)) ms")
+            await settle()
+        }
+        session.split(.right, route: .note(day)); await settle()
+        await typing(day, keystroke: "keystrokeBesidePage", save: "saveBlockBesidePage")
+        let shows = await showsPage()
+        print("[kore-bench] page still beside: \(shows)")
+    }
+
+    private func showsPage() async -> Bool {
+        guard let view = Self.all(WKWebView.self, in: window.contentView).first(where: { Self.shown($0) }) else { return false }
+        return ((try? await view.evaluateJavaScript("document.querySelectorAll('.person').length")) as? Int ?? 0) > 0
     }
 
     /// Where the main thread's time goes in the slowest key actions, each

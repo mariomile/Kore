@@ -149,8 +149,9 @@ enum MacTokens {
         fontLock.lock(); swiftFonts.removeAll(); fontLock.unlock()
     }
 
-    static func interItalic(_ size: CGFloat) -> NSFont {
-        NSFont(name: "InterVariableItalic-TextItalic", size: size)
+    /// Regular, or semibold for italic words inside bold ones.
+    static func interItalic(_ size: CGFloat, heavy: Bool = false) -> NSFont {
+        NSFont(name: heavy ? "InterVariableItalic-TextSemiBoldItalic" : "InterVariableItalic-TextItalic", size: size)
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
     }
 

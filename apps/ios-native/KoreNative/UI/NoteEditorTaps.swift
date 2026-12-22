@@ -201,6 +201,8 @@ extension NoteEditor.Coordinator {
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
         styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        // A page or a formula shows its source under the caret, its card without it.
+        web?.textChanged()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text
@@ -262,8 +264,13 @@ extension NoteEditor.Coordinator {
         return nil
     }
 
+    /// The text view's own taps wait for ours. Ours never wait for each other
+    /// here: `shouldRequireFailureOf` already orders them, and a second rule
+    /// the other way round closes a circle, in which UIKit sometimes fails
+    /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
+        if other === linkTap || other === linkDoubleTap { return false }
+        return (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
     }
 
     /// The `[ ]` box of the task line under `point`, if the point is in its gutter.

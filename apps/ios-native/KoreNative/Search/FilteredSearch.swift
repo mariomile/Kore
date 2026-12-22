@@ -4,7 +4,9 @@ import Foundation
 /// `packages/core/src/indexing/filtered-search.ts` does: words and quoted
 /// phrases go to full-text search (every word may be the start of one), every
 /// other token becomes a predicate on the notes, their tags, properties and
-/// links. A title that says the words comes before a body that does.
+/// links. A title that says the words comes before a body that does, and a
+/// note that says them as typed, side by side, before one that has them
+/// scattered.
 extension Vault {
     /// The notes `query` finds, best first.
     func search(_ query: String, limit: Int = 20) -> [NoteSummary] {
@@ -61,6 +63,10 @@ private struct VaultSearch {
             return "instr(' ' || f.title_key, \(bind(key.unicodeScalars.contains(where: Self.isUnsegmented) ? key : " " + key))) > 0"
         }
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
+        // The words as typed, in a row: a quote from a long note finds it
+        // before the short ones that hold the same words apart, which bm25 favors.
+        let asTyped = Self.phrase(terms)
+        let saysAsTyped = asTyped.map { "f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind($0)))" } ?? "0"
         let found = try db.rows("""
             WITH lexical AS MATERIALIZED (SELECT rowid AS id, bm25(search_fts, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
               body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
@@ -68,23 +74,31 @@ private struct VaultSearch {
             SELECT f.path, f.title, f.preview, f.mtime, f.is_pinned, f.pinned_order, lexical.id
             FROM f LEFT JOIN lexical ON lexical.id = f.id LEFT JOIN body_hits ON body_hits.id = lexical.id
             WHERE lexical.id IS NOT NULL OR \(titleSaysAll)
-            ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2 ELSE 3 END,
+            ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2
+                WHEN \(saysAsTyped) THEN 3 ELSE 4 END,
               CASE WHEN body_hits.id IS NOT NULL OR NOT \(titleSaysAll) THEN coalesce(lexical.rank, 0) ELSE 0 END,
               f.is_pinned DESC, f.mtime DESC, f.path
             LIMIT \(limit)
             """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
         // The words around the match, for the rows shown alone: asked of
-        // every match, it would read each of their notes whole.
-        let ids = found.map(\.id).filter { $0 != 0 }
-        guard !ids.isEmpty else { return found.map(\.note) }
-        let snippets = try db.rows("""
-            SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
-            WHERE search_fts MATCH ? AND +rowid IN (\(ids.map(String.init).joined(separator: ",")))
-            """, [.text(match)]) { ($0.int(0), $0.text(1)) }
-        let byID = Dictionary(uniqueKeysWithValues: snippets)
+        // every match, it would read each of their notes whole. A note that
+        // says them as typed shows where it does, and is read once.
+        var words: [Int64: String] = [:]
+        for (match, cut) in [(asTyped.map { "body : \($0)" }, true), (match, false)] {
+            let left = found.filter { $0.id != 0 && words[$0.id] == nil }
+            guard let match, !left.isEmpty else { continue }
+            let titles = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.note.title) })
+            let snippets = try db.rows("""
+                SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
+                WHERE search_fts MATCH ? AND +rowid IN (\(titles.keys.map(String.init).joined(separator: ",")))
+                """, [.text(match)]) { (id: $0.int(0), text: $0.text(1)) }
+            for (id, text) in snippets {
+                words[id] = SearchSnippet.bodyWords(cut ? SearchSnippet.fromMatch(text) : text, title: titles[id] ?? "")
+            }
+        }
         return found.map { note, id in
-            guard let snippet = byID[id].flatMap({ SearchSnippet.bodyWords($0, title: note.title) }) else { return note }
+            guard let snippet = words[id] else { return note }
             var note = note
             note.preview = snippet
             return note
@@ -181,6 +195,14 @@ private struct VaultSearch {
         return "body : (\(terms.map { quoted($0) + "*" }.joined(separator: " OR ")))"
     }
 
+    /// Two words or more as one phrase, the last still being typed: nil for
+    /// one word, which the other tiers already rank.
+    private static func phrase(_ terms: [String]) -> String? {
+        let words = terms.filter(ParsedSearchQuery.isTokenizable)
+        guard words.count > 1 else { return nil }
+        return quoted(words.joined(separator: " ")) + "*"
+    }
+
     private static func match(phrases: [String]) -> String? {
         phrases.isEmpty ? nil : phrases.map { "(title : \(quoted($0)) OR body : \(quoted($0)))" }.joined(separator: " AND ")
     }
@@ -229,6 +251,14 @@ enum SearchSnippet {
         let words = kept.joined(separator: " ")
         guard words.contains(mark) else { return nil }
         return plain(Substring(words))
+    }
+
+    /// A snippet cut to open on its match, which a row one line long would
+    /// otherwise push off its end. One that opens the note stays whole, for
+    /// `bodyWords` to step over the title.
+    static func fromMatch(_ snippet: String) -> String {
+        guard snippet.hasPrefix("…"), let start = snippet.firstIndex(of: mark) else { return snippet }
+        return "…" + snippet[start...]
     }
 
     private static let mark: Character = "\u{1}"

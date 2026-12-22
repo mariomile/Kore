@@ -4,8 +4,10 @@ import XCTest
 /// Sync > Backup as a new vault, through the same two panels a person uses;
 /// the backup's note opens and its saved chat is in the chat list with its
 /// answer, its automation paused in Settings.
-final class BackupRestoreFlowUITests: KoreFlowTestCase {
+final class BackupRestoreFlowUITests: RetirementFlowTestCase {
     func testAKoreAppBackupRestoresAsANewVaultWithItsChat() {
+        proves = ("backup-restore", "restores a Tauri backup archive (notes, chats, settings)")
+        alsoProves = [("chat-history-import", "shows the chats from the Tauri backup")]
         let env = ProcessInfo.processInfo.environment
         let archive = env["KORE_UITEST_TAURI_BACKUP"] ?? "", parent = env["KORE_UITEST_RESTORE_INTO"] ?? ""
         XCTAssertFalse(archive.isEmpty || parent.isEmpty, "KORE_UITEST_TAURI_BACKUP and KORE_UITEST_RESTORE_INTO name the fixture")

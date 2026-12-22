@@ -12,10 +12,17 @@ words for the person using the app.
 > More of what Kore's AI can do, on your Mac
 
 ### New
-- **[Callout] Turn into has Callout:** one click puts a block in a callout, and Text or a list opens it back.
+- **[Info] Turn into has Callout:** one click puts a block in a callout, and Text or a list opens it back.
+- **[BoardView] Edit a canvas:** select cards and arrows to colour, shape, resize or delete them, pull an arrow from one card to another, and undo any of it.
+- **[Bot] More ways into your AI:** sign in to ChatGPT, Claude Code and Codex from Settings, or chat through the Cursor CLI, which only reads.
+- **[Image] Photos and files in the chat:** attach them or paste them into the message.
+- Choose the transcription model for each provider.
+- Your own MCP servers can join the chats you send, one switch per vault. Automations stay on Kore's tools.
+- A smooth caret that glides as you write, on or off in Settings.
 
 ### Fixed
 - The block handle stands beside a card, not over its icon.
+- On a canvas, two fingers pan and ⌘-scroll or a pinch zooms where the pointer is.
 
 ## 0.2.45 (2026-12-22)
 

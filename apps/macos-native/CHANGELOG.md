@@ -7,6 +7,16 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.46 (2026-12-23)
+
+> More of what Kore's AI can do, on your Mac
+
+### New
+- **[Callout] Turn into has Callout:** one click puts a block in a callout, and Text or a list opens it back.
+
+### Fixed
+- The block handle stands beside a card, not over its icon.
+
 ## 0.2.45 (2026-12-22)
 
 > Pages inside your notes, as cards you open in place

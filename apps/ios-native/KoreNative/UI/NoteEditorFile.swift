@@ -94,7 +94,10 @@ extension NoteEditor.Coordinator {
             let opened = Perf.shared.elapsed("note_open").map { DispatchTime.now().uptimeNanoseconds - UInt64($0 * 1_000_000) }
             Perf.shared.end("note_open")
             if let opened {
-                PerfBench.afterNextFrame { Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000) }
+                PerfBench.afterNextFrame {
+                    Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000, bytes: text.utf8.count)
+                    MotionWatch.shared.watch("note_open_frame")
+                }
             }
             PerfBench.launchMark("launch_first_note")
             PerfBench.afterNextFrame {
@@ -196,6 +199,8 @@ extension NoteEditor.Coordinator {
             if self.textView?.markedTextRange != nil { self.textView?.unmarkText() }
             self.flush()
             self.retiredBy = taken
+            // The file is written under another name now: the app fills the card in there.
+            self.postReads.forEach { $0.cancel() }
         }
         observe(.koreWriteAtEnd) { [weak self] note in
             guard let self, note.object as? String == self.path, let view = self.textView else { return }

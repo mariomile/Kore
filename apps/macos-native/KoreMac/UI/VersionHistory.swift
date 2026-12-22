@@ -326,7 +326,7 @@ private struct FilterChip: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -364,7 +364,7 @@ private struct HistoryRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(KorePress(scale: 0.99))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityLabel("\(item.moment), \(item.who), \(item.summary), \(item.place)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

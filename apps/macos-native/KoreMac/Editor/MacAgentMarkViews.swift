@@ -61,7 +61,7 @@ struct AgentMark: View, Equatable {
             }
         }
         .contentShape(Capsule())
-        .onHover { over in withAnimation(MacTokens.snappy) { (hovering, pinned) = (over, false) } }
+        .onPointer { over in withAnimation(MacTokens.snappy) { (hovering, pinned) = (over, false) } }
         .help(label)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)

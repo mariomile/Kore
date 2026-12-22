@@ -646,7 +646,7 @@ private struct IconCell: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help(name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -729,7 +729,7 @@ private struct FolderChoiceRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -804,7 +804,7 @@ private struct StarterRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -874,7 +874,7 @@ private struct PropertyRow: View {
         .padding(.vertical, MacTokens.space2)
         .frame(minHeight: MacTokens.rowSingle + 4)
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 
     private var kindMenu: some View {

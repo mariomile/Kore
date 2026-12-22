@@ -325,7 +325,7 @@ private struct ViewTab: View {
             .fill(selected ? MacTokens.surfaceHover : hovering ? MacTokens.surfaceHover.opacity(0.6) : .clear))
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("type.view.\(view.id)")
     }
@@ -976,7 +976,7 @@ private struct CollectionRow: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("type.row")
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }
 
@@ -1146,7 +1146,7 @@ private struct CollectionCard: View {
         .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
         .contentShape(Rectangle())
         .onTapGesture { session.open(.note(row.note.path)) }
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }
 }

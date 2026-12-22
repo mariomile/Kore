@@ -132,6 +132,7 @@ struct RootView: View {
                         if session.settingsBuilt {
                             SettingsSheet(look: look)
                                 .environment(store)
+                                .environment(\.pointerLayer, .settings)
                         }
                     }
                     // Dialogs over everything, Settings included (Add iPhone opens from it).
@@ -139,6 +140,7 @@ struct RootView: View {
                         if let dialog = session.dialog {
                             KoreDialogLayer(item: dialog).id(dialog.id).transition(KoreDialogTransition())
                                 .environment(store)
+                                .environment(\.pointerLayer, .dialog)
                         }
                     }
                     .animation(MacTokens.smooth, value: session.dialog?.id)

@@ -1,5 +1,5 @@
-# Diagnosis on this branch only, never merged: search in three commits of the
-# iPhone app, measured in turns on one simulator.
+# Diagnosis on this branch only, never merged: where the iPhone app's main
+# thread spends its time when notes change.
 name: iPhone search diagnosis
 
 on:
@@ -17,10 +17,7 @@ concurrency:
 jobs:
   search:
     runs-on: xcode-27
-    timeout-minutes: 170
-    env:
-      OLD: 2a09fd6d5b68720598ae7a6caf156e3c6ef85180 # the last build with search under its limit
-      BASE: a072570192c05ee7edea003d2f3ecccf1b0b8dc9 # the owner branch this one starts from
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: apps/ios-native
@@ -28,51 +25,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every tree, with the same timers
-        run: |
-          for tree in old:$OLD base:$BASE; do
-            git fetch --quiet --depth 1 origin "${tree#*:}"
-            git worktree add --detach "$RUNNER_TEMP/${tree%%:*}" "${tree#*:}"
-            python3 ci/diag/links.py "$RUNNER_TEMP/${tree%%:*}/apps/ios-native"
-          done
-          python3 ci/diag/links.py .
-      - name: The bench vault, with the index the old build reads
+      - run: python3 ci/diag/links.py . && python3 ci/diag/flags.py .
+      - name: The bench vault
         run: |
           python3 -m venv "$RUNNER_TEMP/bench"
           "$RUNNER_TEMP/bench/bin/pip" install --quiet pillow
           "$RUNNER_TEMP/bench/bin/python" bench/make-bench-vault.py "$RUNNER_TEMP/vault" > /dev/null
-          python3 "$RUNNER_TEMP/old/apps/ios-native/bench/make-search-index.py" "$RUNNER_TEMP/vault" > /dev/null
       - run: ci/generate.sh
       - run: ci/boot-simulator.sh
-      - name: Build all
+      - name: Build
         run: |
-          for tree in new:$PWD base:$RUNNER_TEMP/base/apps/ios-native old:$RUNNER_TEMP/old/apps/ios-native; do
-            (cd "${tree#*:}" && xcodegen generate --quiet && xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
-              -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/build-${tree%%:*}" CODE_SIGNING_ALLOWED=NO -quiet build)
-          done
-      - name: Turns
-        run: |
-          app() { echo "$1=$RUNNER_TEMP/build-$1/Build/Products/Release-iphonesimulator/Kore Native.app"; }
-          python3 ci/diag/turns.py "$DEVICE" "$RUNNER_TEMP/vault" 4 "$(app old)" "$(app base)" "$(app new)"
-      # The run's own tests: one wait for a Mac instead of three.
-      - name: Tests on what changed, and the ranking on the real app
-        if: ${{ !cancelled() && env.DEVICE != '' }}
-        run: |
-          git checkout -- KoreNative # without the timers
-          ci/generate.sh > /dev/null
-          for scheme in KoreNativeUnit KoreNative; do
-            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > "build-$scheme.log" 2>&1 \
-              || { grep -E "error:" "build-$scheme.log" | sort -u; exit 1; }
-          done
-          red=0
-          ci/unit-tests.sh VaultIndexTests VaultIndexParityTests SearchQueryTests SearchSnippetTests NoteNamingTests \
-            NoteSaveTests SaveShapeTests TagMembershipTests TypeSearchTests SyncSafetyTests DeletionHoldTests CloudFileSyncTests || red=1
-          python3 ci/make-rank-vault.py "$PWD/ci-vault"
-          mkdir -p shots
-          TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
-            xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$DEVICE" \
-            -derivedDataPath build -only-testing:KoreNativeUITests/RankTests > rank.log 2>&1 || red=1
-          grep -E "error:|\[e2e\]|Test Case .* (passed|failed)|Executed|TEST EXECUTE" rank.log || true
-          exit $red
+          xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+            -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Stalls
+        run: python3 -u ci/diag/stalls.py "$DEVICE" "$RUNNER_TEMP/vault" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Kore Native.app"

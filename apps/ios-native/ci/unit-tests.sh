@@ -12,7 +12,9 @@ cd "$(dirname "$0")/.."
 
 run() {
   local red=0
-  xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+  # These pair with a server on this Mac over plain http, which only a Debug app takes.
+  [ "${CONFIGURATION:-Debug}" = Debug ] || set -- "$@" -skip-testing:KoreNativeTests/PairingFlowTests
+  xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration "${CONFIGURATION:-Debug}" \
     -destination "id=$DEVICE" -derivedDataPath build "$@" > part.log 2>&1 || red=1
   cat part.log >> unit.log
   grep -E "error:|Test Case .* (failed|skipped)|Executed|\*\* TEST" part.log || true

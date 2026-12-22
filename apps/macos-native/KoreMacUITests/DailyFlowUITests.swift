@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// End-to-end flows on the real app (Mario 2026-12-18: no release without
@@ -26,6 +27,22 @@ class KoreFlowTestCase: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// How many sampled pixels of `element` stand out from its corner on screen: a
+    /// web view can hold its words for accessibility and still paint nothing.
+    func inks(in element: XCUIElement) -> Int {
+        guard let tiff = element.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff),
+              let ground = map.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return 0 }
+        var found = 0
+        for x in stride(from: 0, to: map.pixelsWide, by: 3) {
+            for y in stride(from: 0, to: map.pixelsHigh, by: 3) {
+                guard let ink = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let away = abs(ink.redComponent - ground.redComponent) + abs(ink.greenComponent - ground.greenComponent) + abs(ink.blueComponent - ground.blueComponent)
+                if away > 0.5 { found += 1 }
+            }
+        }
+        return found
     }
 
     func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {

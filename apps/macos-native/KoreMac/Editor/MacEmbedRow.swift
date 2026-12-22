@@ -99,7 +99,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let web = content as? WKWebView { ink(web) }
+        if let web = content as? MacSurfaceWebView { ink(web) }
     }
 
     private func showRow() {
@@ -117,14 +117,14 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
     private func showFrame() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let web = WKWebView(frame: bounds, configuration: config)
-        web.setValue(false, forKey: "drawsBackground")
+        let web = MacSurfaceWebView(frame: bounds, configuration: config)
         web.navigationDelegate = self
         web.wantsLayer = true
         web.layer?.cornerRadius = MacTokens.radiusXl
         web.layer?.masksToBounds = true
         web.setAccessibilityLabel("HTML embed")
         place(web)
+        web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
         web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
     }
 
@@ -136,12 +136,17 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
     }
 
     /// The theme's ink in place: a reload would lose what the widget holds.
-    private func ink(_ web: WKWebView) {
+    private func ink(_ web: MacSurfaceWebView) {
         web.evaluateJavaScript(WebEmbedPage.ink(css(.text)), completionHandler: nil)
+        web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { (webView as? MacSurfaceWebView)?.showPage() }
+
     /// The theme may have changed (or the card joined its window) while it loaded.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ink(webView) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let web = webView as? MacSurfaceWebView { ink(web) }
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let url = WebEmbedPage.pressedLink(action) {

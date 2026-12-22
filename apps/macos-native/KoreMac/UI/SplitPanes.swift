@@ -131,8 +131,13 @@ final class PaneArea: PageCard {
         keysDue = pane
     }
 
+    /// The pane with the focus, on screen.
+    var focusedBox: PaneBox? { focus.flatMap { boxes[$0] } }
+
     private func focusPane(under event: NSEvent) {
-        guard tree != nil, event.window === window else { return }
+        // Not a click on what lies over the panes: one in the palette's field
+        // sent the picked note to the pane under it.
+        guard tree != nil, event.window === window, pointerLandsHere(event) else { return }
         let point = convert(event.locationInWindow, from: nil)
         guard let id = boxes.first(where: { $0.value.frame.contains(point) })?.key, id != focus else { return }
         focus = id
@@ -641,7 +646,7 @@ struct PaneCorner: View {
                     Button("Close Pane") { session.closePane(pane) }
                 }
             } label: {
-                KoreIcon(name: "SplitRight", size: 14)
+                KoreIcon(name: "SplitRight", size: 14, spoken: compact ? "Pane options" : "Split")
                     .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))

@@ -1,3 +1,4 @@
+import CoreAudio
 import XCTest
 
 /// Video and audio files and YouTube videos that play inside the note
@@ -37,6 +38,19 @@ final class MediaFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// The output the Mac plays through, and how many channels it has each way.
+    private func soundDevice() -> String {
+        var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var asked = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &asked, 0, nil, &size, &device) == noErr else { return "none" }
+        func streams(_ scope: AudioObjectPropertyScope) -> Int {
+            var asked = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: scope, mElement: kAudioObjectPropertyElementMain), size = UInt32(0)
+            AudioObjectGetPropertyDataSize(device, &asked, 0, nil, &size)
+            return Int(size) / MemoryLayout<AudioStreamID>.size
+        }
+        return "\(device), \(streams(kAudioObjectPropertyScopeOutput)) streams out, \(streams(kAudioObjectPropertyScopeInput)) in"
+    }
+
     func testFilesPlayInTheNote() {
         let app = open("Media flow")
         let audio = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'embed.audio' AND label == 'Studio call'")).firstMatch
@@ -55,6 +69,11 @@ final class MediaFlowUITests: KoreFlowTestCase {
 
         audio.buttons["Play"].click()
         XCTAssertTrue(audio.buttons["Pause"].waitForExistence(timeout: 15), "the file plays")
+        // A Mac whose speaker is also a microphone (a virtual sound device)
+        // asks for the microphone before it plays anything.
+        print("[e2e] sound device: \(soundDevice())")
+        sleep(2)
+        answerSystemQuestion(app)
         let moved = expectation(for: NSPredicate { _, _ in audio.staticTexts["audio.time"].value as? String == "0:02" }, evaluatedWith: audio)
         wait(for: [moved], timeout: 20)
         audio.buttons["Mute"].click()

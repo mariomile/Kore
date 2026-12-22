@@ -19,6 +19,7 @@ words for the person using the app: what they can now do, what works better.
 - Cards, link peeks and answers show every task state and footnote, and leave comments out.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.
+- X posts saved one after the other no longer touch, and a tall photo fills its post.
 
 ## 0.3.45 (2026-12-22)
 

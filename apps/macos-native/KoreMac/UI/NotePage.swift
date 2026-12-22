@@ -12,6 +12,7 @@ struct NotePage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
+    @State private var mentions: [UnlinkedMention] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
     /// This pane's text, for its outline: a split's other note keeps its own.
@@ -25,10 +26,15 @@ struct NotePage: View {
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
                                          handle.rewrite { NoteText.settingFrontmatter($0, key: key, value: value) }
-                                     })
+                                     },
+                                     contactTitle: store.daily.date(of: path) == nil ? summary.displayTitle : nil,
+                                     rewrite: { change in handle.rewrite(change) })
                     .environment(session)
                     .environment(store),
-                  footer: AnyView(IncomingBacklinks(links: backlinks)
+                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
+                      IncomingBacklinks(links: backlinks)
+                      UnlinkedMentionsPanel(mentions: mentions)
+                  }
                   .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
@@ -36,7 +42,9 @@ struct NotePage: View {
                       ? AnyView(TitleProperties(path: path).environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },
-                  onSaved: { store.didSave(path: path, text: $0); session.liveText = $0 },
+                  // The live text follows onText alone: a pane saving behind the
+                  // one in use must not pass its text off as the open note's.
+                  onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in
                       session.setLive(path, text, handle)
                       // Not during the view update that loads the note (SwiftUI drops it).
@@ -85,6 +93,9 @@ struct NotePage: View {
                 // ran: its answer is stale.
                 guard !Task.isCancelled else { return }
                 backlinks = found
+                let named = await store.unlinkedMentions(to: summary)
+                guard !Task.isCancelled else { return }
+                mentions = named
             }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
@@ -178,6 +189,9 @@ struct NoteHeader: View {
     var root: URL? = nil
     /// Sets one frontmatter key (nil removes it) through the editor.
     var set: (String, String?) -> Void = { _, _ in }
+    /// The title a suggested contact must match; nil on daily notes.
+    var contactTitle: String? = nil
+    var rewrite: ((String) -> String) -> Void = { _ in }
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -189,6 +203,9 @@ struct NoteHeader: View {
     @State private var coverWidth: CGFloat = 0
     @State private var coverLink = ""
     @State private var coverLinkInvalid = false
+    @State private var contact: ContactSuggestions.Match?
+    /// Added or ignored here: stays hidden while the editor's save catches up.
+    @State private var settledContact: String?
 
     private static let coverHeight: CGFloat = 160
 
@@ -219,9 +236,15 @@ struct NoteHeader: View {
             if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
                 NoteProperties(path: path, text: session.liveHead, reveal: hovering)
             }
+            if let contact, contact.fullName != settledContact {
+                SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onHover { hovering = $0 }
+        .animation(MacTokens.snappy, value: contact)
+        .suggestedContact($contact, path: path, title: IsoWeek(path: path) == nil ? contactTitle : nil, store: store)
     }
 
     // MARK: Pieces
@@ -499,7 +522,11 @@ struct NoteTitleField: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var draft = ""
+    /// The name committed and not yet read back as `title`: a rename takes a
+    /// moment, and leaving the field meanwhile must not commit it twice.
+    @State private var sent: String?
     @FocusState private var focused: Bool
+    private var current: String { sent ?? title }
 
     var body: some View {
         TextField("Untitled", text: $draft, axis: .vertical)
@@ -511,29 +538,40 @@ struct NoteTitleField: View {
             .focused($focused)
             .onSubmit { commit() }
             .onKeyPress(.escape) {
-                draft = title
+                draft = current
                 focused = false
                 return .handled
             }
             .onChange(of: focused) { _, now in if !now { commit() } }
             .onAppear { draft = title }
-            .onChange(of: title) { _, now in if !focused { draft = now } }
+            .onChange(of: title) { _, now in
+                sent = nil
+                if !focused { draft = now }
+            }
             .accessibilityLabel("Note title")
             .accessibilityIdentifier("note.title")
     }
 
     private func commit() {
         let name = draft.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name != title else { draft = title; return }
+        guard !name.isEmpty, name != current else { draft = current; return }
         let text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
         switch NoteTitleField.source(text: text, path: path, naming: store.vault.naming) {
         case .frontmatter:
-            FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
+            let wrote = FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
+            sent = wrote ? name : nil
         case .titleLine:
-            FileActions.edit(path, store: store, session: session) { NoteTitleField.addingTitleLine(name, to: $0) }
+            let wrote = FileActions.edit(path, store: store, session: session) { NoteTitleField.addingTitleLine(name, to: $0) }
+            sent = wrote ? name : nil
         case .fileName:
             guard let note = store.note(at: path) else { draft = title; return }
-            FileActions.rename(note, to: name, store: store, session: session)
+            sent = name
+            // Refused (the name is taken) or cleaned (`/` reads `-`): the
+            // field shows the name the note has, not the one typed.
+            FileActions.rename(note, to: name, store: store, session: session) {
+                sent = nil
+                if !focused { draft = title }
+            }
         }
     }
 
@@ -550,7 +588,9 @@ struct NoteTitleField: View {
     /// The text with `# name` as its first line, under the frontmatter.
     static func addingTitleLine(_ name: String, to text: String) -> String {
         let (yaml, body) = NoteText.splitFrontmatter(text)
-        let head = yaml == nil ? "" : String(text[..<body.startIndex])
+        var head = yaml == nil ? "" : String(text[..<body.startIndex])
+        // A note that is only its frontmatter may end at the closing fence.
+        if !head.isEmpty, !head.hasSuffix("\n") { head += "\n" }
         let rest = body.drop { $0 == "\n" || $0 == "\r" }
         return head + "# " + name + "\n" + (rest.isEmpty ? "" : "\n" + rest)
     }
@@ -659,8 +699,7 @@ struct IncomingBacklinks: View {
                 }
                 // Folded: the source titles alone; open: each with its line.
                 // Equatable rows: opening the list or adding a batch of lines
-                // evaluates only the rows that change, not every source (the
-                // expand turn went to re-running all 150 rows).
+                // evaluates only the rows that change, not every source.
                 ForEach(Array(sorted.enumerated()), id: \.element.id) { index, link in
                     BacklinkRow(link: link, showsLine: open && index < withLines).equatable()
                 }

@@ -65,7 +65,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(column.waitForExistence(timeout: 20) && edge.exists, "the Status column has its edge")
         let before = column.frame.width
         let from = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        from.press(forDuration: 0.2, thenDragTo: from.withOffset(CGVector(dx: 96, dy: 0)))
+        drag(from: from, to: from.withOffset(CGVector(dx: 96, dy: 0)))
         sleep(1)
         let wide = column.frame.width
         print("[e2e] resize status: \(before) -> \(wide)")

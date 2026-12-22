@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["apps/ios-native/KoreNative/Web/**"],
   "plugins": ["typescript", "import"],
+  "ignorePatterns": ["apps/ios-native/KoreNative/Web/**"],
   "rules": {
     "typescript/no-explicit-any": "error",
     "import/no-default-export": "error",

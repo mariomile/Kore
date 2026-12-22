@@ -197,26 +197,17 @@ struct MemoryPage: View {
 struct MemoryAgentTile: View {
     let agent: String
     var size: CGFloat = 32
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(MacTokens.surfaceActive)
             if let mark = MemoryFormat.agentMark(agent) {
-                Image(mark).resizable().scaledToFit()
-                    .frame(width: size * (mark == "MarkKore" ? 0.42 : 0.5), height: size * (mark == "MarkKore" ? 0.42 : 0.5))
-                    .colorInvert(mark == "MarkKore" && scheme == .light)
+                AgentLogo(mark: mark, size: size * 0.5)
             } else {
                 KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(MacTokens.textSecondary)
             }
         }
         .frame(width: size, height: size)
-    }
-}
-
-private extension View {
-    @ViewBuilder func colorInvert(_ on: Bool) -> some View {
-        if on { colorInvert() } else { self }
     }
 }
 

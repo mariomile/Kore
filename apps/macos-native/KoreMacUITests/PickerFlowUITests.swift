@@ -85,6 +85,48 @@ final class AwayCardFlowUITests: KoreFlowTestCase {
         card.buttons["Keep"].firstMatch.click()
         XCTAssertTrue(card.waitForNonExistence(timeout: 10), "Keep clears the card")
     }
+
+    /// Undo after writing in both notes an agent touched: the line it added
+    /// goes, the note it made stays, and so does every typed word.
+    func testUndoKeepsWhatWasTypedInTheAgentsNotes() {
+        let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
+        func file(_ name: String) -> String { (try? String(contentsOfFile: "\(vault)/\(name).md", encoding: .utf8)) ?? "" }
+        func waitFor(_ name: String, until done: (String) -> Bool) -> String {
+            for _ in 0..<40 where !done(file(name)) { usleep(250_000) }
+            return file(name)
+        }
+        let app = launch(["-KoreAgentInkSeed", vault + "/.ink-seed-undo.json"])
+        for (name, words) in [("Away edited flow", "Typed in the edited note"), ("Away made flow", "Typed in the made note")] {
+            quickOpen(app, name)
+            let editor = app.textViews.firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 15), "\(name) opens")
+            sleep(1)
+            editor.click()
+            app.typeKey(.downArrow, modifierFlags: .command)
+            app.typeText("\r\(words)")
+            XCTAssertTrue(waitFor(name) { $0.contains(words) }.contains(words), "the typed line is saved in \(name)")
+        }
+
+        menu(app, "Today")
+        let card = element(app, "away.card")
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "today's daily shows While you were away")
+        card.buttons["Undo"].firstMatch.click()
+        // Runs of the other flow still there: Undo asks whose work.
+        let row = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'picker.row' AND label == 'Gemini'")).firstMatch
+        if row.waitForExistence(timeout: 3) { row.click() }
+        XCTAssertTrue(app.staticTexts["Undo Gemini's changes?"].firstMatch.waitForExistence(timeout: 10), "Undo asks first")
+        shot(app, "away-undo-ask")
+        app.typeKey(.return, modifierFlags: [])
+
+        let said = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'you added to it since' OR value CONTAINS 'you added to it since'")).firstMatch
+        XCTAssertTrue(said.waitForExistence(timeout: 5), "Kore says which note it left, and why")
+        shot(app, "away-undo-done")
+        let edited = waitFor("Away edited flow") { !$0.contains("Left by the agent.") }
+        XCTAssertFalse(edited.contains("Left by the agent."), "the agent's line is out: \(edited)")
+        XCTAssertTrue(edited.contains("Written before the agent.") && edited.contains("Typed in the edited note"), "the rest stays: \(edited)")
+        let made = file("Away made flow")
+        XCTAssertTrue(made.contains("Made by the agent.") && made.contains("Typed in the made note"), "the note written in stays whole: \(made)")
+    }
 }
 
 /// Callouts as one tinted block with real bullets (Mario 2026-12-20, "da
@@ -98,6 +140,10 @@ final class CalloutFlowUITests: KoreFlowTestCase {
         let text = (app.textViews.firstMatch.value as? String) ?? ""
         XCTAssertTrue(text.contains("> - 401 means who are you"), "the file keeps its Markdown")
         shot(app, "callout-list")
+        // Opening a note names the window after it: the traffic lights stay on
+        // the title bar's line (AppKit put them back in the corner).
+        let window = app.windows.firstMatch, close = window.buttons[XCUIIdentifierCloseWindow]
+        XCTAssertEqual(close.frame.midY - window.frame.minY, 22, accuracy: 4, "the traffic lights sit on the 44 pt title bar's line")
         // A link that opens its line: its pill on the text column, the grip clear of it (Mario 2026-12-20).
         XCTAssertTrue(text.contains("[Sahil Bloom on Twitter / X]"), "the mention line is there")
         app.textViews.firstMatch.typeKey(.downArrow, modifierFlags: .command)

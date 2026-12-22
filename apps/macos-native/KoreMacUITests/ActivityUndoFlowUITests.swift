@@ -27,7 +27,7 @@ final class ActivityUndoFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "the dialog asks first")
         confirm.click()
 
-        XCTAssertTrue(element(app, "activity.undo.conflicts").waitForExistence(timeout: 15), "the undo is refused")
+        XCTAssertTrue(element(app, "activity.undo.left").waitForExistence(timeout: 15), "the note is left as it is")
         XCTAssertTrue(app.staticTexts["a note is there again"].exists, "and says why")
         shot(app, "activity-undo-refused")
         XCTAssertEqual(try String(contentsOf: oldName, encoding: .utf8), oldBefore, "the new note is untouched")

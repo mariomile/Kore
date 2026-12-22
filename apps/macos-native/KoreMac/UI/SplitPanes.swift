@@ -59,6 +59,8 @@ final class PaneArea: PageCard {
     private var tree: PaneTree?
     private var boxes: [MacPane.ID: PaneBox] = [:]
     private var focus: MacPane.ID?
+    /// The pane a key just moved to, until `place` has it on screen.
+    private var keysDue: MacPane.ID?
     /// The gap being dragged, where it started and the shares it started from.
     private var drag: (gap: PaneTree.Gap, start: CGFloat)?
     private var monitor: Any?
@@ -84,6 +86,10 @@ final class PaneArea: PageCard {
         if drag == nil { self.tree = tree }
         tiled = tree != nil
         needsLayout = true
+        if let due = keysDue, due == focus, let box = boxes[due], box.window != nil {
+            keysDue = nil
+            box.takeKeys()
+        }
         window?.invalidateCursorRects(for: self)
     }
 
@@ -116,6 +122,13 @@ final class PaneArea: PageCard {
             self?.focusPane(under: event)
             return event
         }
+    }
+
+    /// `pane` was reached from the keyboard: typing goes on in it, not in the
+    /// one left. It takes the keys once laid out as the focused one.
+    func giveKeys(to pane: MacPane.ID) {
+        for box in boxes.values where box.pane != pane { box.keepKeys() }
+        keysDue = pane
     }
 
     private func focusPane(under event: NSEvent) {
@@ -473,6 +486,32 @@ final class PaneBox: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// What had the keys when they left: for another pane, or as the page went out of sight.
+    private weak var keys: NSView?
+
+    /// Remembers what has the keys in here; false when nothing does.
+    @discardableResult
+    func keepKeys() -> Bool {
+        guard let view = window?.firstResponder as? NSView, view.isDescendant(of: self) else { return false }
+        keys = view
+        return true
+    }
+
+    /// The keys go back to what had them here; false when nothing did.
+    @discardableResult
+    func returnKeys() -> Bool {
+        defer { keys = nil }
+        guard let keys, keys.isDescendant(of: self) else { return false }
+        window?.makeFirstResponder(keys)
+        return true
+    }
+
+    /// The keys come in: back to what had them, else to the note's text; a
+    /// page with neither takes them from the pane they were in.
+    func takeKeys() {
+        if !returnKeys() { window?.makeFirstResponder(MacSession.find(MacNoteTextView.self, in: self)) }
+    }
+
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
@@ -721,8 +760,11 @@ struct PaneLauncher: View {
             }.value
             if !Task.isCancelled { results = recent }
         } else {
+            Perf.shared.begin("search_results")
             let found = await store.lookup(q)
-            if !Task.isCancelled { results = Array(found.prefix(Self.shown)) }
+            guard !Task.isCancelled else { return }
+            results = Array(found.prefix(Self.shown))
+            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
         }
     }
 

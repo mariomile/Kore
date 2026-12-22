@@ -141,6 +141,12 @@ FILES = {
   # few minutes in the future, so no earlier flow's typing hides them.
   ".ink-seed.json": json.dumps([{"path": "Projects/Garden.md", "agent": "Claude", "why": "Planned the garden", "minutesAgo": -5},
                                 {"path": "Projects/Orbit.md", "agent": "Codex", "minutesAgo": -4}]),
+  # Undo on that card (AwayCardFlowUITests): Gemini added a line to one note
+  # and made another; the flow writes in both before it undoes Gemini.
+  "Away edited flow.md": "# Away edited flow\n\nWritten before the agent.\nLeft by the agent.\n",
+  "Away made flow.md": "# Away made flow\n\nMade by the agent.\n",
+  ".ink-seed-undo.json": json.dumps([{"path": "Away edited flow.md", "agent": "Gemini", "minutesAgo": -3, "added": "Left by the agent."},
+                                     {"path": "Away made flow.md", "agent": "Gemini", "minutesAgo": -3}]),
   "Files/Brief.pdf": _pdf(["Atlas launch brief", "Ten teams before the holidays.", "Pricing: decide by Dec 16."]),
 }
 for rel, text in FILES.items():

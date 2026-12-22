@@ -6,9 +6,8 @@ import XCTest
 /// icon before the words, in the text's ink. Words that are the address, a
 /// heading's link and a private note's icons stay as they were.
 @MainActor final class LinkMentionTests: XCTestCase {
-    private func styled(_ note: String, previews: Bool = true) -> NSTextStorage {
+    private func styled(_ note: String) -> NSTextStorage {
         let styler = MacMarkdownStyler()
-        styler.previewsAllowed = previews
         let storage = NSTextStorage()
         storage.delegate = styler
         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
@@ -48,8 +47,8 @@ import XCTest
     }
 
     func testAPrivateNoteNeverAsksForSiteIcons() throws {
-        let note = "first line\n\nSee [Linear](https://linear.app) today"
-        let storage = styled(note, previews: false)
+        let note = "---\nprivate: true\n---\nfirst line\n\nSee [Linear](https://linear.app) today"
+        let storage = styled(note)
         let mention = try XCTUnwrap(storage.attribute(.macMention, at: at(note, "Linear"), effectiveRange: nil) as? MacMention)
         XCTAssertNil(mention.favicon)
     }

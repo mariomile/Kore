@@ -451,7 +451,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
         // A zoomed section grows with typing at its very end (its last line may have no newline).
         if let zoomed = zoom {
-            zoom = NSMaxRange(zoomed) == editedRange.location ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
+            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
+            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
+            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
         }
         // The caret moves with the edit: its line is styled with the caret
         // where it lands, not where it stood. Deleting back to `> ` styled
@@ -460,7 +462,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if let old = caret {
             let replaced = editedRange.length - delta
             if old >= editedRange.location + replaced { caret = old + delta }
-            else if old > editedRange.location { caret = NSMaxRange(editedRange) }
+            // Inside the edit when TextKit reports the key's whole paragraph:
+            // the caret went on by what was typed. Put at the edit's end, it
+            // opened the next line's syntax on every key.
+            else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
         if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
@@ -1011,9 +1016,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A comment is out of sight, a footnote its small number; not in code.
         var numbers: CGFloat = 0
         if shown.contains("%%") || shown.contains("[^") {
-            let codes = { code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range) }
-            for r in comments(shown, codes: codes()).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
-            let inCode = codes()
+            for r in comments(shown).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
+            let inCode = code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
             for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
             where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
                 numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
@@ -1486,7 +1490,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         // Nothing inside a hidden comment draws or answers a tap.
-        let comments = Self.comments(lineText, codes: codes.map(\.range))
+        let comments = Self.comments(lineText)
         let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
         let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
         let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
@@ -1604,12 +1608,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         styleEmbeds(s, lineText, line, active: active, inCard: inCard, hidden: active ? [] : comments)
     }
 
+    /// Whichever opens first holds the other.
+    private static let codeOrComment = try! NSRegularExpression(pattern: "`[^`\\n]+`|" + NoteMarks.comment.pattern)
+
     /// The line's `%%comments%%`; a `%%` inside code is code.
-    private static func comments(_ lineText: String, codes: [NSRange]) -> [NSRange] {
+    private static func comments(_ lineText: String) -> [NSRange] {
         guard lineText.contains("%%") else { return [] }
-        var line = lineText as NSString
-        for r in codes { line = line.replacingCharacters(in: r, with: String(repeating: "`", count: r.length)) as NSString }
-        return NoteMarks.comment.matches(in: line as String, range: NSRange(location: 0, length: line.length)).map(\.range)
+        let ns = lineText as NSString
+        return codeOrComment.matches(in: lineText, range: NSRange(location: 0, length: ns.length)).map(\.range)
+            .filter { ns.character(at: $0.location) == 37 }
     }
 
     /// `%%comments%%` out of sight (muted on the caret's line) and `[^1]`
@@ -1771,6 +1778,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         s.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
     }
 
+    /// Fences with the same text are cards of their own: "" for the first,
+    /// then "#1", "#2" (the Mac's `twin(of:in:)`).
+    private func twinSuffix(_ widget: Widget, in text: NSString) -> String {
+        // The note's last fence may end without its newline.
+        let above = blocks.widgets.filter { $0.range.location < widget.range.location && abs($0.range.length - widget.range.length) <= 2 }
+        guard !above.isEmpty else { return "" }
+        func typed(_ range: NSRange) -> String { text.substring(with: range).trimmingCharacters(in: .newlines) }
+        let own = typed(widget.range)
+        let count = above.filter { typed($0.range) == own }.count
+        return count == 0 ? "" : "#\(count)"
+    }
+
     /// A line of a fence or a page that stands as a card: the card on its
     /// first line, every line folded away until the caret goes in (a page
     /// reads as its list while zoomed into it). False when the lines read as
@@ -1778,6 +1797,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func styleWidget(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ widget: Widget) -> Bool {
         let caretInside = caret.map { NSLocationInRange($0, widget.range) || $0 == NSMaxRange(widget.range) } ?? false
         let first = line.location == widget.range.location
+        lazy var twin = twinSuffix(widget, in: text)
         var block: EmbedBlock?
         var linkCard: LinkCard?
         switch widget.kind {
@@ -1789,26 +1809,35 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 block = EmbedBlock(.page(title: EmbedSyntax.pageTitle(lines.first ?? ""), preview: EmbedSyntax.pagePreview(Array(lines.dropFirst()))), width: contentWidth)
             }
         case .mermaid(let source):
-            let key = "m:\(source.hashValue)"
+            let key = "m:\(source.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
         case .math(let source):
             // Only its source while it is written: a web view a key would follow.
             if caretInside { return false }
-            let key = "x:\(source.hashValue)"
+            let key = "x:\(source.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .math(source), height: embeds.height(key) ?? 80)), width: contentWidth) }
         case .collection(let fence):
-            let key = "c:\(fence.body.hashValue)"
+            let key = "c:\(fence.body.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
+        case .embed where !previewsAllowed:
+            // A private note sends nothing out (embedded-media.tsx): a lock row.
+            if first { block = EmbedBlock(.placeholder(icon: "Lock", title: "Private note", caption: "Remote embeds are disabled for private notes.", tap: nil), width: contentWidth) }
         case .embed(.url(let url, let layout)):
-            // The page's card; until its preview arrives the fence reads as code.
-            guard previewsAllowed, let preview = LinkPreviews.shared.preview(url) else { return false }
-            if first { linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout) }
+            // The page's card; until its preview arrives (or when it never
+            // does) a compact row naming the address, as Tauri's.
+            if first {
+                if let preview = LinkPreviews.shared.preview(url) {
+                    linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout)
+                } else {
+                    block = EmbedBlock(.placeholder(icon: "Globe", title: LinkLooks.readable(url), caption: "Link", tap: .web(url)), width: contentWidth)
+                }
+            }
         case .embed(.html(let html)):
-            let key = "h:\(html.hashValue)"
+            let key = "h:\(html.hashValue)" + twin
             if first {
                 block = embeds.isShown(key)
-                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 320)), width: contentWidth)
-                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", key: key), width: contentWidth)
+                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 384)), width: contentWidth)
+                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", tap: .show(key)), width: contentWidth)
             }
         }
         if caretInside {
@@ -1831,15 +1860,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// pasted iframe draws as that card; its syntax shows only on the
     /// caret's line.
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
-        guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
+        guard lineText.contains("![") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
         if let base = EmbedSyntax.baseEmbed(lineText) {
             let key = "b:\(base.target)#\(base.view ?? "")"
             block = EmbedBlock(.web(WebSpec(key: key, source: .base(base.target, view: base.view), height: embeds.height(key) ?? 200)), width: contentWidth)
         } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
-        } else if let file = EmbedSyntax.fileEmbed(lineText) {
-            let name = (file as NSString).lastPathComponent
+        } else if let embed = EmbedSyntax.fileEmbed(lineText) {
+            let file = embed.path, name = embed.name
             switch VaultMedia.kind(file) {
             case .video?, .audio?:
                 let video = VaultMedia.kind(file) == .video
@@ -1861,7 +1890,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if embeds.isShown(key) {
                 block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height ?? (contentWidth * 9 / 16).rounded())), width: contentWidth)
             } else {
-                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", key: key), width: contentWidth)
+                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
             }
         } else {
             return false

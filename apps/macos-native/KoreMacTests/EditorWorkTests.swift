@@ -33,6 +33,64 @@ import XCTest
         XCTAssertEqual(try XCTUnwrap(layout.edges.last), 600, accuracy: 0.5)
     }
 
+    /// Every selected block gets its card, the blank lines between them too
+    /// (they once ended the walk, and only the first paragraph was shown).
+    func testSelectedBlocksStepOverBlankLines() {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let text = "One.\n\nTwo.\n\n- a\n\t- b\n\nThree.\n" as NSString
+        let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text) { styler.gripBlock(at: $0, in: text) }
+        XCTAssertEqual(blocks.map { text.substring(with: $0) }, ["One.\n", "Two.\n", "- a\n\t- b\n", "Three.\n"])
+    }
+
+    /// A selected block's card sits on its letters, not on the room TextKit
+    /// leaves between lines (the text once hung 7 points low in it).
+    func testASelectedBlocksCardIsCentredOnItsLetters() throws {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.delegate = styler
+        view.string = "Intro.\n\n- one\n- two\n\nLast words.\n"
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let layout = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(layout.textContentManager)
+        layout.ensureLayout(for: layout.documentRange)
+        let text = view.string as NSString
+        let cap = MacAppearance.noteFont(MacMarkdownStyler.bodySize).capHeight
+        for words in ["Intro.", "two", "Last words."] {
+            let block = text.lineRange(for: text.range(of: words))
+            let start = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: block.location))
+            let fragment = try XCTUnwrap(layout.textLayoutFragment(for: start)), row = try XCTUnwrap(fragment.textLineFragments.first)
+            let letters = fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y + row.typographicBounds.minY + row.glyphOrigin.y - cap / 2
+            let card = try XCTUnwrap(view.blockWashFrame(block))
+            XCTAssertEqual(card.midY, letters, accuracy: 1, words)
+        }
+    }
+
+    /// The lines restyled as the caret leaves them count in the cards' place:
+    /// the first card once sat one line too high after ⇧↑ and ⇧↓.
+    func testBlockCardsFollowLinesRestyledAboveThem() throws {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.delegate = styler
+        view.string = "Keep.\n\nOne.\n\nTwo."
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let storage = try XCTUnwrap(view.textStorage), layout = try XCTUnwrap(view.textLayoutManager)
+        let text = view.string as NSString
+        let blocks = ["One.", "Two."].map { text.lineRange(for: text.range(of: $0)) }
+        styler.moveCaret(to: 0, in: storage)
+        layout.ensureLayout(for: layout.documentRange)
+        styler.moveCaret(to: blocks[0].location, in: storage)
+        view.showBlockSelection(blocks)
+        let shown = view.blockWashes
+        layout.ensureLayout(for: layout.documentRange)
+        view.placeBlockCards()
+        XCTAssertEqual(shown.count, 2)
+        for (early, settled) in zip(shown, view.blockWashes) { XCTAssertEqual(early.minY, settled.minY, accuracy: 0.5) }
+    }
+
     func testATableWiderThanThePageHasNoGrid() throws {
         var measured = 0
         let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))

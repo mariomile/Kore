@@ -12,6 +12,8 @@ import SwiftUI
 /// the diff's washes drawn as rendering attributes (they outlive restyling).
 struct VersionText: NSViewRepresentable {
     let diff: NoteVersions.Diff
+    /// The note is private: nothing in its versions asks the web either.
+    let isPrivate: Bool
 
     final class Coordinator {
         let styler = MacMarkdownStyler()
@@ -34,6 +36,9 @@ struct VersionText: NSViewRepresentable {
         text.textContainer?.lineFragmentPadding = 0
         text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
         context.coordinator.styler.titleFromFirstHeading = false
+        context.coordinator.styler.drawsCards = false
+        // What changed inside a page shows here, not its card.
+        context.coordinator.styler.cardsPages = false
         text.textStorage?.delegate = context.coordinator.styler
         text.textLayoutManager?.delegate = context.coordinator.layout
         context.coordinator.layout.host = text
@@ -50,6 +55,7 @@ struct VersionText: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? MacNoteTextView, context.coordinator.shown != diff.text else { return }
         context.coordinator.shown = diff.text
+        context.coordinator.styler.isPrivateExcerpt = isPrivate
         let added = MacTokens.calloutNS("success").withAlphaComponent(0.16)
         let removed = MacTokens.calloutNS("failure").withAlphaComponent(0.14)
         context.coordinator.styler.overlays =

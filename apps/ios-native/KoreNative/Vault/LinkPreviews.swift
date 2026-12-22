@@ -41,6 +41,9 @@ final class LinkPreviews {
         }
     }
 
+    /// Whether the web was asked about `url`, whatever came of it.
+    func asked(_ url: String) -> Bool { loading.contains(url) || failed.contains(url) || previews[url] != nil }
+
     /// The preview for `url`, or nil while it loads (the fetch starts here)
     /// or when the page names itself nothing.
     func preview(_ url: String) -> LinkPreview? {
@@ -64,7 +67,7 @@ final class LinkPreviews {
 
     // MARK: Fetch
 
-    private static func fetch(_ url: URL) async -> LinkPreview? {
+    static func fetch(_ url: URL) async -> LinkPreview? {
         // A `lnkd.in` short link that leaves LinkedIn is a card for the page
         // it points to: a video, a post or a page like any pasted link.
         if url.host?.lowercased() == "lnkd.in", let target = await shortLinkTarget(url) {

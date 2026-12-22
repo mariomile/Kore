@@ -7,6 +7,70 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.45 (2026-12-22)
+
+> Pages inside your notes, as cards you open in place
+
+### New
+- **[Note] Pages inside a note:** `/page` or ⌥⌘P turns a line and what is under it into a page. It stays in the note as a card; click it to open it in place, and what you write there stays in it.
+- **[FolderMove] Move to a note:** ⇧⌘M sends the line, section or list item you are on to another note.
+- **[Bot] Agents, live in your note:** a capsule says which agent is writing and undoes it; its lines arrive marked, and it can open a note for you.
+- **[PanelLeft] Your sidebar, your order:** drag pages, shelves and pinned notes where you want them, or hide them.
+- Semantic search for your agents without the old app: Settings, Vault downloads its model.
+- Video, audio and YouTube play inside the note.
+- Similar notes open in a split of their own (•••, or ⌥⌘S), and unlinked mentions have a Link button.
+- Tasks from the keyboard: arrows and ⇧ select, M moves to a project and section, ⌘↩ completes, several at once with one Undo. Click a task to edit its words in place.
+- Restore a backup of the old Kore app, with its chats and automations; your settings come over once.
+- Chat replies show the notes they read, and the chat lists them all.
+- Choose which calendars the daily page shows, and add an Apple contact's email and phone to their note.
+
+### Fixed
+- `/page` no longer makes a separate note.
+- Delete at the end of a line brings the next list item up without its marker.
+- A note with an accent in its name stays one note in Kore Cloud.
+- Diagrams, formulas and HTML embeds show on macOS 27: they took their room and stayed blank.
+- A picture, callout or table on the first line of a note keeps its room, instead of sitting over the title.
+
+## 0.2.44 (2026-12-22)
+
+> Chrome captures and your agents, without the old Kore app
+
+### New
+- **[Globe] Chrome captures:** pages you save with the Chrome extension land in your vault with their text and picture, straight into Kore Native.
+- **[Bot] Your agents talk to Kore Native:** Claude Code, Codex and the others read and write your vault without the old app installed.
+- **[Cloud] Git backup merges notes:** when two devices changed the same note, both versions are kept and listed for you to review.
+- **[Code] Embeds:** a web page in a note shows its card, and HTML waits for your Show. Private notes keep both locked.
+- Kore times itself while you use it and keeps the numbers on your Mac (Settings, About, Speed data).
+
+### Fixed
+- Undoing an agent keeps what you wrote since, note by note, and names any note it left alone.
+- Files changed on two devices keep both versions, and a sync that would delete notes asks for each group on its own.
+- A note too big for Kore Cloud is listed in Sync, never skipped in silence.
+- The same note embedded twice in one note draws both times.
+- Posts and earlier versions of private notes ask nothing of the web.
+- Notes sent to Kore Cloud many at a time each keep their own answer.
+
+## 0.2.43 (2026-12-21)
+
+> Tasks with more than two states, and selected blocks as cards
+
+### New
+- **[CheckCircle] Task states:** right-click a task's box for in progress, deferred or cancelled. Chat, Quick Open and link previews read them too.
+- **[Note] Footnotes and comments:** footnotes read as small numbers, and `%% comments %%` stay hidden until you edit them.
+- **[LayoutGrid] Selected blocks are cards:** one per block, as on iPhone, with the same menu of actions.
+- **[Cloud] Kore Cloud updates itself:** Native installs its newest version, also while Kore is open.
+- kore:// links open Kore Native.
+
+### Fixed
+- Long property lists wrap and no longer push the other fields off the page.
+- Selecting paragraphs with blank lines between them shows every one as selected.
+- Callouts keep the same room under their last line as over their title.
+- The window's traffic lights stay in place when a note opens.
+- Peek Note from a link's right-click menu stays open: the small hover card no longer comes up over it.
+- Links pasted into a private note, or shown in its Quick Open preview, never ask the web for their title or post.
+- When GitHub's sign-in lapses, backup says to connect again instead of "out of reach", and the sign-in renews itself when it can.
+- Notes changed while the Mac slept show up right after it wakes.
+
 ## 0.2.42 (2026-12-21)
 
 > Steady 120 Hz, and diagrams in your notes

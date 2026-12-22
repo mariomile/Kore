@@ -31,6 +31,12 @@ final class CloudSyncState {
         /// downloaded, not UTF-8): applied again on the next sync, never lost
         /// behind the cursor. Optional: older indexes have none.
         var deferred: [String: CloudChange]?
+        /// Writes Kore Cloud refused, by path, with its reason. Optional: older indexes have none.
+        var refused: [String: String]?
+        /// The first pull has begun and not ended. Optional: older indexes have none.
+        var joining: Bool?
+        /// Every path is in Kore's one spelling (VaultPath.canonical). Optional: older indexes mixed two.
+        var oneSpelling: Bool?
     }
 
     private let folder: URL
@@ -74,6 +80,25 @@ final class CloudSyncState {
         } else {
             index = Index()
         }
+        if index.oneSpelling != true { useOneSpelling() }
+    }
+
+    /// Records from before paths had one spelling. An accented note's version
+    /// may be that of a second copy Kore Cloud held under the other spelling,
+    /// so it says nothing about the note's own: 0 makes the next sync ask.
+    /// The text agreed under the note's own spelling stays as the merge base.
+    /// The other spelling's is no base for it: what the note never had would
+    /// look deleted.
+    private func useOneSpelling() {
+        for path in index.notes.keys.filter(VaultPath.hasTwoSpellings) {
+            index.notes[path] = nil
+            index.notes[VaultPath.canonical(path)] = Entry(version: 0, modifiedMs: 0)
+        }
+        let waiting = index.deferred ?? [:]
+        index.deferred = nil
+        waiting.values.forEach(deferChange)
+        index.oneSpelling = true
+        dirty = true
     }
 
     var cursor: Int { index.cursor }
@@ -87,6 +112,19 @@ final class CloudSyncState {
     func synced(_ path: String) -> Synced? {
         guard let entry = index.notes[path], let source = try? String(contentsOf: baseFile(path), encoding: .utf8) else { return nil }
         return Synced(version: entry.version, modifiedMs: entry.modifiedMs, source: source)
+    }
+
+    /// The text to merge `path` from. Empty for a note born on both sides;
+    /// nil when it was shared and the text is not known (`useOneSpelling`).
+    func mergeBase(_ path: String) -> String? {
+        synced(path)?.source ?? (entry(path)?.version == 0 ? nil : "")
+    }
+
+    /// The last text seen in a second copy, by its own spelling: the base its next change is merged from.
+    func twinText(_ path: String) -> String? { try? String(contentsOf: baseFile(path), encoding: .utf8) }
+
+    func rememberTwin(_ path: String, _ source: String?) throws {
+        if let source { try source.write(to: baseFile(path), atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: baseFile(path)) }
     }
 
     func setCursor(_ seq: Int) {
@@ -105,19 +143,42 @@ final class CloudSyncState {
     /// Keeps a change to apply once its file can be read (a newer one for the same note replaces it).
     func deferChange(_ change: CloudChange) {
         var deferred = index.deferred ?? [:]
-        if let kept = deferred[change.path], kept.seq > change.seq { return }
-        deferred[change.path] = change
+        let key = deferredKey(change)
+        if let kept = deferred[key], kept.seq > change.seq { return }
+        deferred[key] = change
         index.deferred = deferred
         dirty = true
     }
 
     /// The deferred changes, oldest first.
-    var deferred: [CloudChange] { (index.deferred ?? [:]).values.sorted { $0.seq < $1.seq } }
+    var deferred: [CloudChange] { kept { VaultPath.isCanonical($0.path) } }
+
+    /// Those of a second copy, under the other spelling of a note's path:
+    /// kept until the note itself has landed.
+    var deferredTwins: [CloudChange] { kept { !VaultPath.isCanonical($0.path) } }
+
+    private func kept(_ matches: (CloudChange) -> Bool) -> [CloudChange] {
+        (index.deferred ?? [:]).values.filter(matches).sorted { $0.seq < $1.seq }
+    }
+
+    /// Whether a change to the note itself still waits.
+    func isDeferred(_ path: String) -> Bool { index.deferred?[path] != nil }
+
+    /// The note was deleted at `seq`: what its second copies said before that brings nothing back.
+    func dropTwins(of path: String, before seq: Int) {
+        for twin in deferredTwins where twin.path == path && twin.seq < seq { _ = takeDeferred(twin) }
+    }
+
+    /// A dictionary takes both spellings of a path for one key.
+    private func deferredKey(_ change: CloudChange) -> String {
+        VaultPath.isCanonical(change.path) ? change.path : "twin " + Self.digest(change.path)
+    }
 
     /// Lets go of `change` as it is applied. False when it was not kept.
     func takeDeferred(_ change: CloudChange) -> Bool {
-        guard index.deferred?[change.path]?.seq == change.seq else { return false }
-        index.deferred?[change.path] = nil
+        let key = deferredKey(change)
+        guard index.deferred?[key]?.seq == change.seq else { return false }
+        index.deferred?[key] = nil
         dirty = true
         return true
     }
@@ -125,6 +186,35 @@ final class CloudSyncState {
     /// The same agreed text, now at this mtime: launch scans skip the file.
     func remember(_ path: String, modifiedMs: Int64) {
         index.notes[path]?.modifiedMs = modifiedMs
+        dirty = true
+    }
+
+    /// Writes Kore Cloud refused, with its reason (empty when none).
+    var refused: [String: String] { index.refused ?? [:] }
+
+    /// Kore Cloud didn't take `path`: it stays listed, with this reason, until a sync sends it.
+    func refuse(_ path: String, _ reason: String) { setRefusal(path, reason) }
+
+    /// `path` went up, or has nothing left to send: off the list.
+    func clearRefusal(_ path: String) { setRefusal(path, nil) }
+
+    /// Whether this device is still on its first pull from this Kore Cloud,
+    /// a closed app included: until it ends, a path with no agreed version
+    /// may be an old copy. After it, that path was born here.
+    var joining: Bool {
+        get { index.joining ?? false }
+        set {
+            guard newValue != joining else { return }
+            index.joining = newValue ? true : nil
+            dirty = true
+        }
+    }
+
+    private func setRefusal(_ path: String, _ reason: String?) {
+        guard index.refused?[path] != reason else { return }
+        var refused = index.refused ?? [:]
+        refused[path] = reason
+        index.refused = refused.isEmpty ? nil : refused
         dirty = true
     }
 

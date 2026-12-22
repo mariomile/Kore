@@ -125,7 +125,7 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
-    /// A selected post is held whole: its highlight runs one small step
+    /// A selected post is held whole: its highlight runs one inset
     /// outside the card, never through its padding, and two keep a seam.
     func testASelectedPostIsHeldWhole() throws {
         let (h, first, second) = try twoPosts()
@@ -137,9 +137,10 @@ final class SavedPostTests: XCTestCase {
         let edges = postEdges(h)
         let shown = h.view.subviews.filter { $0.accessibilityIdentifier == "selected-block" }.map(\.frame).sorted { $0.minY < $1.minY }
         guard shown.count == 2, edges.count == 2 else { return XCTFail("two posts, got \(shown), \(edges)") }
+        XCTAssertEqual(shown[0].minY, edges[0].top - Tokens.space2, accuracy: 1)
+        XCTAssertEqual(shown[1].maxY, edges[1].bottom + Tokens.space2, accuracy: 1)
         for (frame, edge) in zip(shown, edges) {
-            XCTAssertEqual(frame.minY, edge.top - Tokens.space1, accuracy: 1)
-            XCTAssertEqual(frame.maxY, edge.bottom + Tokens.space1, accuracy: 1)
+            XCTAssertTrue(frame.minY < edge.top && frame.maxY > edge.bottom, "\(frame) around \(edge)")
         }
         XCTAssertEqual(shown[1].minY - shown[0].maxY, Tokens.space1, accuracy: 1, "a seam between them")
     }

@@ -379,12 +379,12 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// `lines` as the blocks a drag moves: the frontmatter left out, and a
-    /// fence, a table or a post's card one piece. A piece the screen cuts
+    /// fence, a table, a post's card or a callout one piece. A piece the screen cuts
     /// stays out: moving around part of it would split it.
     private static func whole(_ lines: [Unit], in text: NSString, _ protected: (frontmatter: NSRange?, fences: [NSRange])) -> [Unit] {
         var pieces = protected.fences
         for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
-            if let piece = BlockModel.atom(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
+            if let piece = BlockModel.whole(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
         }
         var units: [Unit] = []
         for line in lines {

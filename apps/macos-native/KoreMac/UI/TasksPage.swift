@@ -480,13 +480,7 @@ struct TaskRow: View {
             }
             .buttonStyle(KorePress(scale: 0.88))
             .onFirstTextLine(MacTokens.textXs)
-            if editing { field } else {
-                Text(task.words.isEmpty ? task.text : task.words)
-                    .font(MacTokens.row)
-                    .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
-                    .strikethrough(done, color: MacTokens.textMuted)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+            content
             if task.priority > 0, !done { PriorityFlag(priority: task.priority) }
             if let due = task.due { DueChip(due: due, done: done) }
             if let time = task.dueTime, !done { Text(time).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit() }
@@ -516,6 +510,21 @@ struct TaskRow: View {
         .koreDialog(isPresented: $inDialog) { TaskEditor(task: task) { inDialog = false } }
         .popover(isPresented: Binding(get: { desk.panel?.row == task.id }, set: { if !$0 { desk.panel = nil } }), arrowEdge: .bottom) {
             if let panel = desk.panel { popover(panel).environment(store).environment(session) }
+        }
+    }
+
+    /// Its words, or the field over them, then what it embeds, a line each.
+    private var content: some View {
+        let words = task.words, embeds = task.embeds
+        return VStack(alignment: .leading, spacing: 2) {
+            if editing { field } else if !words.isEmpty || embeds.isEmpty {
+                Text(words.isEmpty ? task.text : words)
+                    .font(MacTokens.row)
+                    .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
+                    .strikethrough(done, color: MacTokens.textMuted)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1) }
         }
     }
 
@@ -555,6 +564,28 @@ struct TaskRow: View {
         return note.displayTitle
     }
 
+}
+
+/// A post, video or picture in a task, on one line under its words.
+private struct TaskEmbedLine: View {
+    let embed: TaskEmbed
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            switch embed.kind {
+            case .post:
+                Image("LogoX").resizable().scaledToFit().frame(width: 12, height: 12)
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            case .video: KoreIcon(name: "Play", size: 12)
+            case .picture: KoreIcon(name: "Image", size: 12)
+            }
+            Text(embed.label).lineLimit(1)
+        }
+        .font(MacTokens.meta)
+        .foregroundStyle(MacTokens.textSecondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("task.embed")
+    }
 }
 
 /// A task's due date as a chip ("Fri, Dec 11"), red once it is past, as

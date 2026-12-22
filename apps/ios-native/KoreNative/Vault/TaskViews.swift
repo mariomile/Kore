@@ -349,7 +349,8 @@ extension Vault {
     }
 
     /// Rewrites one task line with new words, due date and time, and
-    /// priority, found the way a tick finds it.
+    /// priority, found the way a tick finds it. An embed the words still hold
+    /// keeps its stored snapshot.
     func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> String {
         let source = try read(task.notePath)
         let offset = try offset(of: task, in: source)
@@ -357,7 +358,8 @@ extension Vault {
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        let rebuilt = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
+        let typed = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
+        let rebuilt = TaskEmbeds.restoringSnapshots(in: typed, from: task.raw)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
         let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
@@ -397,9 +399,10 @@ extension Vault {
 }
 
 extension TaskItem {
-    /// The words to edit: Markdown kept; marker, priority and due stamp left out.
+    /// The words to edit: Markdown kept; marker, priority, due stamp and an
+    /// embed's stored snapshot left out (`updateTask` puts the snapshot back).
     var editableWords: String {
-        TaskDates.settingDue(nil, in: String(raw.dropFirst(3))).trimmingCharacters(in: .whitespaces)
+        TaskDates.settingDue(nil, in: TaskEmbeds.hidingSnapshots(in: String(raw.dropFirst(3)))).trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"^!{1,2}(?:[ \t]+|$)"#, with: "", options: .regularExpression)
     }
 

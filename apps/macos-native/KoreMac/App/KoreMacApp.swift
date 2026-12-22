@@ -11,6 +11,7 @@ struct KoreMacApp: App {
     @State private var session: MacSession
 
     init() {
+        SpeedRecorder.shared.launched()
         // Before anything reads a setting: older builds' choices move to
         // today's keys first, so the Kore app's never take their place.
         MacAppearance.migrateDateKeys()
@@ -20,8 +21,6 @@ struct KoreMacApp: App {
         if let imported, imported.total > 0 { session.notify(TauriSettingsImport.notice(imported), seconds: 10) }
         _session = State(initialValue: session)
     }
-
-    init() { SpeedRecorder.shared.launched() }
 
     var body: some Scene {
         WindowGroup("Kore", id: "main") {

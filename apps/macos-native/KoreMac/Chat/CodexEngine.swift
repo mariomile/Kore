@@ -34,19 +34,20 @@ struct CodexEngine: ChatEngine {
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
-        let mcp = McpServers.resolved()
-        let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(AgentCLI.prompt(history))"
-        return AgentCLI.stream(
-            name: "codex",
-            missing: Self.missing,
-            arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
-            root: root,
-            environment: mcp.env.merging(Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
-            input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
-            keepStdinOpen: true,
-            friendly: Self.friendly,
-            reader: AppServerReader(root: root, prompt: prompt)
-        )
+        return AgentCLI.withPageTools(tools) { servers, environment in
+            let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\(AgentCLI.pageRules(servers))\n</instructions>\n\n\(AgentCLI.prompt(history))"
+            return AgentCLI.stream(
+                name: "codex",
+                missing: Self.missing,
+                arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), hasPageTools: servers.contains { $0.name == PageToolProtocol.name }) + McpServers.codexArgs(servers),
+                root: root,
+                environment: environment.merging(Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
+                input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
+                keepStdinOpen: true,
+                friendly: Self.friendly,
+                reader: AppServerReader(root: root, prompt: prompt)
+            )
+        }
     }
 
     private static let rules = """
@@ -56,22 +57,23 @@ struct CodexEngine: ChatEngine {
 
     // MARK: The run
 
-    static func arguments(root: String, privatePaths: [String]) -> [String] {
+    static func arguments(root: String, privatePaths: [String], hasPageTools: Bool = false) -> [String] {
         [
             "app-server",
             // Plugins would import MCP servers and hooks from other agent installs.
             "--disable", "plugins",
             "-c", #"approval_policy="never""#,
             "-c", "default_permissions=\"\(profile)\"",
-            "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths))",
+            "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths, hasPageTools: hasPageTools))",
         ]
     }
 
     /// codexCliFilesystemToml with edits on: the vault writable, attachments
-    /// read-only, private notes, the index and the history denied. Each deny
+    /// read-only (pages too, when the page tools write them), private notes,
+    /// the index and the history denied. Each deny
     /// is both an exact path and a glob (Codex honours one or the other
     /// depending on how the command runs).
-    static func filesystem(root: String, privatePaths: [String]) -> String {
+    static func filesystem(root: String, privatePaths: [String], hasPageTools: Bool = false) -> String {
         let root = root.hasSuffix("/") ? String(root.dropLast()) : root
         let globRoot = globLiteral(root)
         func deny(_ path: String, _ glob: String) -> [String] {
@@ -82,7 +84,8 @@ struct CodexEngine: ChatEngine {
             "\(toml("\(globRoot)/**")) = \"write\"",
             "\(toml("\(globRoot)/assets/**")) = \"read\"",
             "\(toml("\(globRoot)/audio-memos/**")) = \"read\"",
-        ] + deny("\(root)/.kore", "\(globRoot)/.kore/**")
+        ] + (hasPageTools ? ["\(toml("\(globRoot)/\(PageTools.folder)/**")) = \"read\""] : [])
+          + deny("\(root)/.kore", "\(globRoot)/.kore/**")
           + deny("\(root)/.git", "\(globRoot)/.git/**")
           // A trailing * over-denies same-prefix siblings: the safe direction.
           + privatePaths.flatMap { deny("\(root)/\($0)", "\(globRoot)/\(globLiteral($0))*") }

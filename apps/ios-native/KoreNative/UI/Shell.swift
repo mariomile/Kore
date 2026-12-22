@@ -88,7 +88,6 @@ struct KoreTabBar: View {
     /// Tauri's use-double-tap window: 450 ms.
     @State private var lastTap: (tab: AppTab, at: Date)?
     @Namespace private var selection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let outer = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space3)) : AnyLayout(HStackLayout(spacing: Tokens.space3))
@@ -171,7 +170,7 @@ struct KoreTabBar: View {
 
     private func show(_ item: AppTab) {
         if tab != item { PerfBench.untilNextFrame("tab_switch") }
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
+        withAnimation(.koreSnappy) { tab = item }
     }
 
     private func select(_ item: AppTab) {

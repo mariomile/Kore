@@ -588,7 +588,7 @@ struct ChatScreen: View {
     /// Folds the menu back into the composer and runs `action` as it goes.
     private func closeAdd(then action: (() -> Void)? = nil) {
         addOpen = false
-        withAnimation(.koreSnappy.reduced(reduceMotion)) {
+        withAnimation(.koreSnappy) {
             addOut = 0
         } completion: {
             if !addOpen { addMounted = false }

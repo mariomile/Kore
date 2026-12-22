@@ -246,7 +246,7 @@ struct TabHoldOverlay: View {
             }
         }
         .ignoresSafeArea()
-        .animation(.koreSnappy.reduced(reduceMotion), value: hold.slot)
+        .animation(.koreSnappy, value: hold.slot)
     }
 
     /// Where the held tab's menu sits, as padding in a layer that

@@ -81,7 +81,7 @@ struct ChatJumps: ViewModifier {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityIdentifier("chat-previous-message")
                 } }
-                .animation(.koreSnappy.reduced(reduceMotion), value: showPrevious)
+                .animation(.koreSnappy, value: showPrevious)
             }
             .overlay(alignment: .bottom) {
                 ZStack { if farFromEnd {
@@ -98,7 +98,7 @@ struct ChatJumps: ViewModifier {
                     .accessibilityLabel("Latest message")
                     .accessibilityIdentifier("chat-scroll-to-end")
                 } }
-                .animation(.koreSnappy.reduced(reduceMotion), value: farFromEnd)
+                .animation(.koreSnappy, value: farFromEnd)
             }
     }
 
@@ -121,7 +121,7 @@ struct ChatJumps: ViewModifier {
         if top == lastJump, let index = ids.firstIndex(of: top), index > 0 { target = ids[index - 1] }
         lastJump = target
         Haptics.selection()
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(target, anchor: .top) }
+        withAnimation(.koreSnappy) { proxy.scrollTo(target, anchor: .top) }
         hideSoon()
     }
 
@@ -129,7 +129,7 @@ struct ChatJumps: ViewModifier {
         Haptics.selection()
         showPrevious = false
         lastJump = nil
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(end, anchor: .bottom) }
+        withAnimation(.koreSnappy) { proxy.scrollTo(end, anchor: .bottom) }
     }
 
     /// How long the pill stays once the scrolling up stops. UI tests on a

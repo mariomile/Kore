@@ -149,6 +149,8 @@ extension MacNoteTextView {
     /// Puts the grip by the block under `point`, or hides it.
     func placeGrip(at point: NSPoint) {
         guard !gripDragging else { return }
+        // A post's words are open: no block moves under them.
+        guard postWords == nil else { return hideGrip() }
         guard let line = onGripLine?(point), let frame = firstLineFrame(line) else { hideGrip(); return }
         // The block's left edge: a list item's marker column, else where its text starts.
         var indent = (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
@@ -314,7 +316,7 @@ extension EditorSession {
 
     /// Runs `change` as one undo step with the caret on `line`, a card's
     /// too; the caret then stands where the page shows it.
-    private func onBlock(_ line: NSRange, _ change: (NSTextView, NSString) -> Void) {
+    private func onBlock(_ line: NSRange, removes: Bool = false, _ change: (NSTextView, NSString) -> Void) {
         guard let view = textView else { return }
         view.window?.makeFirstResponder(view)
         view.undoManager?.beginUndoGrouping()
@@ -323,7 +325,9 @@ extension EditorSession {
             change(view, view.string as NSString)
         }
         keepInPage()
-        if view.selectedRange().length == 0 { rest(at: view.selectedRange().location) }
+        // With its block gone the caret never selects the post that follows.
+        let caret = view.selectedRange()
+        if caret.length == 0 { if removes { placeCaret(caret.location) } else { rest(at: caret.location) } }
         view.undoManager?.endUndoGrouping()
         view.hideGrip()
     }
@@ -336,7 +340,7 @@ extension EditorSession {
 
     /// The grip's menu, under it: the same verbs in the same order as the
     /// iPhone's block bar and its More sheet (Mario 2026-12-19): Turn into,
-    /// Move to note, Date, Zoom, Ask AI; position; Duplicate, Copy, Copy
+    /// Move to note, Date, Ask AI, Zoom; position; Duplicate, Copy, Copy
     /// link; Delete.
     func showBlockMenu(from grip: BlockGrip) {
         guard let view = textView, let (menu, block) = blockMenu(at: grip.line.location) else { return }
@@ -423,18 +427,18 @@ extension EditorSession {
             date.submenu = days
             menu.addItem(date)
         }
-        if BlockZoomPath.zoomRange(in: text, at: line.location).map({ $0 != styler.zoom }) == true {
-            menu.addItem(BlockMenuItem(isPage ? "Open page" : "Zoom in", icon: "Locate") { [weak self] in
-                guard let self, let range = BlockZoomPath.zoomRange(in: (self.textView?.string ?? "") as NSString, at: line.location) else { return }
-                isPage ? self.openPage(at: line.location) : self.zoom(into: range)
-            })
-        }
         if !NoteText.isPrivate(view.string), !text.substring(with: block).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             menu.addItem(BlockMenuItem("Ask AI", icon: "Sparkles") { [weak self] in
                 guard let self, let view = self.textView else { return }
                 view.window?.makeFirstResponder(view)
                 view.setSelectedRange(block)
                 view.onAIMenu?()
+            })
+        }
+        if BlockZoomPath.zoomRange(in: text, at: line.location).map({ $0 != styler.zoom }) == true {
+            menu.addItem(BlockMenuItem(isPage ? "Open page" : "Zoom in", icon: "Locate") { [weak self] in
+                guard let self, let range = BlockZoomPath.zoomRange(in: (self.textView?.string ?? "") as NSString, at: line.location) else { return }
+                isPage ? self.openPage(at: line.location) : self.zoom(into: range)
             })
         }
 
@@ -478,9 +482,11 @@ extension EditorSession {
         }
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
-            self?.onBlock(line) { view, text in
-                let gone = BlockOps.removal(of: block, in: text)
-                guard self?.replace(gone, with: "") == true else { return }
+            self?.onBlock(line, removes: true) { view, text in
+                // The person's words under a post stay, as Backspace on it leaves them.
+                let left = PostBlock.deletions(at: [line.location], in: text).first
+                let gone = left?.range ?? BlockOps.removal(of: block, in: text)
+                guard self?.replace(gone, with: left?.text ?? "") == true else { return }
                 let length = (view.string as NSString).length
                 view.setSelectedRange(NSRange(location: min(gone.location, length), length: 0))
                 if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }

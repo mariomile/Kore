@@ -7,7 +7,7 @@ import AppKit
 /// Nothing is written before it closes: Done, Esc, or a click anywhere else.
 /// The whole edit is one step of Undo.
 final class MacPostWords: NSObject, NSTextViewDelegate {
-    static let doneWidth: CGFloat = 64
+    nonisolated static let doneWidth: CGFloat = 64
 
     private weak var host: MacNoteTextView?
     private let styler: MacMarkdownStyler
@@ -63,13 +63,10 @@ final class MacPostWords: NSObject, NSTextViewDelegate {
         let texts = fields.map(\.string), start = styler.openWords?.post
         styler.openWords = nil
         views.forEach { $0.removeFromSuperview() }
-        // The note may have moved under the fields; words that are no longer
-        // the ones opened are left alone.
-        guard let host, let start, let post = PostBlock.at(start, in: host.string as NSString) else { return onClose(nil) }
-        restyle(post.range)
-        let text = host.string as NSString, now = PostBlock.words(of: post, in: text)
-        guard now.map(\.text) == runs.map(\.text) else { return onClose(nil) }
-        onClose(PostBlock.rewording(now, as: texts, in: text))
+        guard let host, let start else { return onClose(nil) }
+        let text = host.string as NSString
+        if let post = PostBlock.at(start, in: text) { restyle(post.range) }
+        onClose(PostBlock.rewording(postAt: start, opened: runs, as: texts, in: text))
     }
 
     /// Puts the fields and Done where the card stands.

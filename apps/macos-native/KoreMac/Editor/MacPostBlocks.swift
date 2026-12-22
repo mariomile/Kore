@@ -9,8 +9,12 @@ extension MacNoteTextView {
     /// The post whose drawn card holds `point`; nil in the room around it and
     /// on the person's own words under it.
     func post(at point: NSPoint) -> PostBlock.Post? {
-        guard let hit = drawnPost(at: point), let start = hit.fragment.paragraphStart else { return nil }
-        return PostBlock.at(start, in: string as NSString)
+        drawnPost(at: point)?.fragment.paragraphStart.flatMap { PostBlock.at($0, in: string as NSString) }
+    }
+
+    /// The post whose card is drawn at `point`, the person's words under it included.
+    private func postCard(at point: NSPoint) -> PostBlock.Post? {
+        drawnPost(at: point)?.fragment.paragraphStart.flatMap { PostBlock.card(at: $0, in: string as NSString) }
     }
 
     private func drawnPost(at point: NSPoint) -> (fragment: NSTextLayoutFragment, block: MacBlock)? {
@@ -28,14 +32,10 @@ extension MacNoteTextView {
     /// two in a row for one in the room between them (a few points into each
     /// card included), or the note's last block for one on the page under it.
     private func postToWriteUnder(at point: NSPoint) -> PostBlock.Post? {
-        let reach = 3 * MacBlock.outer, text = string as NSString
-        if let above = post(at: NSPoint(x: point.x, y: point.y - reach)),
-           let under = post(at: NSPoint(x: point.x, y: point.y + reach)), above != under {
-            // More blank lines than the block break: an empty line is there already.
-            return under.range.location - NSMaxRange(above.item) <= 1 ? above : nil
-        }
-        let end = text.length > 0 && text.character(at: text.length - 1) == 10 ? text.length - 1 : text.length
-        guard let last = PostBlock.at(end, in: text), let card = postCard(last), point.y > card.maxY else { return nil }
+        let reach = 3 * MacBlock.outer
+        if let above = PostBlock.gap(from: postCard(at: NSPoint(x: point.x, y: point.y - reach)),
+                                     to: postCard(at: NSPoint(x: point.x, y: point.y + reach))) { return above }
+        guard let last = PostBlock.last(in: string as NSString), let card = postCard(last), point.y > card.maxY else { return nil }
         return last
     }
 
@@ -61,6 +61,23 @@ extension MacNoteTextView {
         let origin: NSPoint
         /// The grip stands by this post: moving drags it.
         let drags: Bool
+    }
+
+    /// A press while a post's words are open closes them; true when it landed
+    /// on that post, and does nothing more.
+    func closePostWords(pressedAt point: NSPoint) -> Bool {
+        guard let words = postWords else { return false }
+        let start = styler?.openWords?.post, ends = start != nil && post(at: point)?.range.location == start
+        words.finish()
+        return ends
+    }
+
+    /// The system's menu key (⌃Return) on a selected post opens its verbs,
+    /// Copy text and Edit text among them.
+    override func showContextMenuForSelection(_ sender: Any?) {
+        guard let post = selectedPost, let card = postCard(post),
+              let menu = session?.blockMenu(at: post.range.location)?.menu else { return super.showContextMenuForSelection(sender) }
+        menu.popUp(positioning: nil, at: NSPoint(x: card.minX, y: card.minY + MacTokens.space8), in: self)
     }
 
     /// A press on a post, or in the room it keeps; true when it was one.
@@ -166,43 +183,24 @@ extension MacNoteTextView {
     /// A key, a paste or a deletion over `range` that meets a post; true when
     /// it is done here.
     func changeAtPost(_ range: NSRange, _ typed: String) -> Bool {
-        guard closesPosts, isEditable else { return false }
-        let text = string as NSString
-        if let post = PostBlock.selected(range, in: text) {
-            if typed.isEmpty {
-                let edit = PostBlock.deletion(of: post, in: text)
-                type(edit.text, in: edit.range, caret: edit.caret)
-            } else {
-                writeUnder(post, typed == "\n" ? "" : typed)
-            }
-            return true
+        guard closesPosts, isEditable,
+              let change = PostBlock.change(range, typing: typed, caret: selectedRange(), in: string as NSString) else { return false }
+        switch change {
+        case .edit(let edit): write(edit)
+        case .select(let post, let line):
+            guard session?.editStaysInZoom(post) != false else { return false }
+            if let line { type("", in: line, caret: line.location) }
+            setSelectedRange(post)
         }
-        guard range.length > 0 else {
-            guard !typed.isEmpty, let post = PostBlock.at(range.location, in: text) else { return false }
-            writeUnder(post, typed == "\n" ? "" : typed)
-            return true
-        }
-        if let cut = PostBlock.cut(by: range, in: text) {
-            setSelectedRange(cut.range)
-            return true
-        }
-        let spared = PostBlock.sparing(range, writing: typed, in: text)
-        guard spared != range else { return false }
-        type(typed, in: spared, caret: spared.location + (typed as NSString).length)
         return true
     }
 
     /// Backspace right under a post, Delete right above one: the post is
     /// selected first. True when it was.
     func selectPostBeside(forward: Bool) -> Bool {
-        let caret = selectedRange(), text = string as NSString
-        guard closesPosts, isEditable, caret.length == 0 else { return false }
-        let back = forward ? nil : PostBlock.backspace(at: caret.location, in: text)
-        guard let post = forward ? PostBlock.forwardDelete(at: caret.location, in: text) : back?.select,
-              session?.editStaysInZoom(post) != false else { return false }
-        if let line = back?.remove { type("", in: line, caret: line.location) }
-        setSelectedRange(post)
-        return true
+        let caret = selectedRange()
+        guard caret.length == 0, forward ? caret.location < (string as NSString).length : caret.location > 0 else { return false }
+        return changeAtPost(NSRange(location: forward ? caret.location : caret.location - 1, length: 1), "")
     }
 
     /// Whether a post stands right above or right under the caret's line.
@@ -214,12 +212,14 @@ extension MacNoteTextView {
 
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "") {
-        let edit = PostBlock.lineUnder(post, in: string as NSString)
-        let written = edit.text + typed
-        if written.isEmpty { setSelectedRange(NSRange(location: edit.caret, length: 0)) } else {
-            type(written, in: edit.range, caret: edit.caret + (typed as NSString).length)
-        }
+        write(PostBlock.writing(typed, under: post, in: string as NSString))
         scrollRangeToVisible(selectedRange())
+    }
+
+    private func write(_ edit: PostBlock.Edit) {
+        if edit.range.length == 0, edit.text.isEmpty { setSelectedRange(NSRange(location: edit.caret, length: 0)) } else {
+            type(edit.text, in: edit.range, caret: edit.caret)
+        }
     }
 
     /// Tab and ⇧Tab on a selected post nest it as a block.
@@ -266,7 +266,7 @@ extension MacNoteTextView {
     func copyWords(ofPostAt start: Int) {
         let text = string as NSString
         guard let post = PostBlock.at(start, in: text) else { return }
-        RichText.copy(PostBlock.words(of: post, in: text).map(\.text).joined(separator: "\n\n"))
+        RichText.copy(PostBlock.plainText(of: post, in: text))
     }
 
     /// Edit text: the post's words as fields on its card.
@@ -279,8 +279,7 @@ extension MacNoteTextView {
             postWords = nil
             guard let edit else { return }
             // The caret a click just placed stays where it was put.
-            var selection = selectedRange()
-            if selection.location >= NSMaxRange(edit.range) { selection.location += (edit.text as NSString).length - edit.range.length }
+            let selection = edit.moved(selectedRange())
             type(edit.text, in: edit.range, caret: selection.location)
             setSelectedRange(selection)
         }

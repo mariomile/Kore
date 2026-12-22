@@ -27,8 +27,7 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
         for _ in 0..<5 { editor.typeKey(.delete, modifierFlags: []) }
         XCTAssertEqual(text, original, "the note is as it was")
 
-        // Backspace on the empty line under a post selects it, the next one
-        // deletes it, Undo brings it back.
+        // A right click selects the post, Backspace deletes it, Undo brings it back.
         posts.element(boundBy: 1).rightClick()
         shot(app, "post-menu")
         XCTAssertTrue(app.menuItems["Copy text"].firstMatch.waitForExistence(timeout: 5), "the post's own verbs")

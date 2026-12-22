@@ -82,7 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SpotlightOpen.handle(userActivity)
     }
 
-    func applicationWillTerminate(_ notification: Notification) { SpeedRecorder.shared.flush() }
+    func applicationWillTerminate(_ notification: Notification) {
+        EditorSession.saveAll(in: NSApp.windows)
+        SpeedRecorder.shared.flush()
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

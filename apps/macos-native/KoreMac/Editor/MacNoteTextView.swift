@@ -471,7 +471,10 @@ final class MacNoteTextView: NSTextView {
     }
 
     private var overlays: [NSView] {
-        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + (postWords?.views ?? []) + embedViews.values.sorted { $0.frame.minY < $1.frame.minY } + agentViews
+        var views: [NSView] = [titleAccessory, zoomBar, header, footer].compactMap { $0 }
+        views += postWords?.views ?? []
+        views += embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
+        return views + agentViews
     }
     /// What agents wrote or show here, laid over the text (MacAgentMarks).
     var agentViews: [NSView] = []
@@ -963,9 +966,9 @@ final class MacNoteTextView: NSTextView {
         endHover()
         forceTaken = false
         pressedPost = nil
-        // A click outside the words being edited closes them, and goes on.
-        postWords?.finish()
         let point = convert(event.locationInWindow, from: nil)
+        // A click outside the words being edited closes them, and goes on.
+        if closePostWords(pressedAt: point) { return }
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         // A click on a bullet with lines under it folds them away or back (Tauri).
         if let start = bulletDot(at: point), !event.modifierFlags.contains(.command), onToggleBullet?(start) == true { return }
@@ -1169,7 +1172,7 @@ final class MacNoteTextView: NSTextView {
         guard let storage = textStorage, isEditable else { return false }
         undoableTyping = nil
         // Over a selected post a paste goes on a line under it.
-        if closesPosts, let post = selectedPost { writeUnder(post) }
+        if closesPosts, board.pasteboardItems?.isEmpty == false, let post = selectedPost { writeUnder(post) }
         let selection = selectedRange()
         let text = storage.string as NSString
         let files = Self.files(on: board)
@@ -1357,7 +1360,7 @@ final class MacNoteTextView: NSTextView {
             if snapped != proposed { ranges = [NSValue(range: snapped)] }
         }
         if ranges.count == 1, closesPosts {
-            ranges = [NSValue(range: PostBlock.snap(ranges[0].rangeValue, previous: selectedRange(), in: string as NSString))]
+            ranges = [NSValue(range: PostBlock.snap(ranges[0].rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))]
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }

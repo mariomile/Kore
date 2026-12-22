@@ -113,6 +113,30 @@ import XCTest
         XCTAssertEqual(view.string, "Above\n\n\(Self.ada)\n\nHi\n\(Self.grace)\n\nBelow\n")
     }
 
+    func testAClickOnTheOpenPostOnlyClosesItsWords() throws {
+        let view = try editor()
+        view.editWords(ofPostAt: range(Self.grace, in: view).location)
+        XCTAssertNotNil(view.postWords)
+        var opened: [String] = []
+        view.onOpenPicture = { opened.append($0) }
+        let post = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
+        let card = try XCTUnwrap(view.postCard(post))
+        try press(view, at: NSPoint(x: card.minX + MacBlock.padding + 40, y: card.maxY - 60))
+        XCTAssertNil(view.postWords)
+        XCTAssertEqual(opened, [])
+        XCTAssertEqual(view.string, Self.note)
+    }
+
+    func testBackspaceOnTheLineBetweenPostsTakesItAway() throws {
+        let view = try editor()
+        let lower = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
+        let card = try XCTUnwrap(view.postCard(lower))
+        try press(view, at: NSPoint(x: card.midX, y: card.minY - MacBlock.outer))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.string, Self.note)
+        XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
+    }
+
     func testEditTextChangesOnlyTheWords() throws {
         let view = try editor()
         view.editWords(ofPostAt: range(Self.ada, in: view).location)
@@ -123,6 +147,9 @@ import XCTest
         view.postWords?.finish()
         XCTAssertNil(view.postWords)
         XCTAssertEqual(view.string, Self.note.replacingOccurrences(of: "  > First words.", with: "  > First words. More.\n  > And more."))
+        view.undoManager?.undo()
+        XCTAssertEqual(view.string, Self.note, "one step of Undo")
+        view.undoManager?.redo()
         view.editWords(ofPostAt: range(Self.ada, in: view).location)
         (view.postWords?.views.first as? PostWordsField)?.string = " "
         view.postWords?.finish()

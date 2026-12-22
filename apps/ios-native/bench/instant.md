@@ -119,7 +119,9 @@ the same build. The Mac was still loaded during run 1's cold launches.
 
 The rows in bold are over budget. The speed log is not why: on a CI machine the
 build without it (6a3035311) and with it took turns, twice each, and came out
-alike on all five (search 75 to 78 ms without, 74 to 82 with). The later taps in a short note fall in two
+alike on all five (search 75 to 78 ms without, 74 to 82 with). A bench run
+records but writes no file, so the log's write, off the main thread and at most
+every 30 s, is not in that comparison. The later taps in a short note fall in two
 groups, about 40 and about 110 ms, so their median says little: that budget
 stays at 107, by hand, where `--lower` proposed 47.9.
 

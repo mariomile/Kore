@@ -1,4 +1,4 @@
-# Diagnosis on this branch only, never merged: two commits of the iPhone app
+# Diagnosis on this branch only, never merged: three commits of the iPhone app
 # with the same added timers, measured in turns on one simulator.
 name: iPhone speed diagnosis
 
@@ -17,9 +17,10 @@ concurrency:
 jobs:
   tap:
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
-      OLD: d7042a51e
+      OLD: 350b4ee6a # the last commit whose first tap was under its limit
+      MID: 4e88e2825 # the first one read over it
     defaults:
       run:
         working-directory: apps/ios-native
@@ -33,17 +34,19 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/bench"
           "$RUNNER_TEMP/bench/bin/pip" install --quiet pillow
           "$RUNNER_TEMP/bench/bin/python" bench/make-bench-vault.py "$RUNNER_TEMP/vault" > /dev/null
-      - name: Both trees, with timers
+      - name: Every tree, with timers
         run: |
           git worktree add --detach "$RUNNER_TEMP/old" "$OLD"
+          git worktree add --detach "$RUNNER_TEMP/mid" "$MID"
           python3 ci/diag/ticks.py "$RUNNER_TEMP/old/apps/ios-native"
+          python3 ci/diag/ticks.py "$RUNNER_TEMP/mid/apps/ios-native"
           python3 ci/diag/ticks.py .
       - run: ci/generate.sh
       - run: ci/boot-simulator.sh
-      - name: Build both
+      - name: Build all
         run: |
-          (cd "$RUNNER_TEMP/old/apps/ios-native" && xcodegen generate --quiet)
-          for tree in new:$PWD old:$RUNNER_TEMP/old/apps/ios-native; do
+          for tree in old mid; do (cd "$RUNNER_TEMP/$tree/apps/ios-native" && xcodegen generate --quiet); done
+          for tree in new:$PWD old:$RUNNER_TEMP/old/apps/ios-native mid:$RUNNER_TEMP/mid/apps/ios-native; do
             (cd "${tree#*:}" && xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
               -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/build-${tree%%:*}" CODE_SIGNING_ALLOWED=NO -quiet build)
           done
@@ -51,4 +54,5 @@ jobs:
         run: |
           python3 ci/diag/turns.py "$DEVICE" "$RUNNER_TEMP/vault" 12 \
             old="$RUNNER_TEMP/build-old/Build/Products/Release-iphonesimulator/Kore Native.app" \
+            mid="$RUNNER_TEMP/build-mid/Build/Products/Release-iphonesimulator/Kore Native.app" \
             new="$RUNNER_TEMP/build-new/Build/Products/Release-iphonesimulator/Kore Native.app"

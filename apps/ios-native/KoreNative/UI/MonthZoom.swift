@@ -12,12 +12,8 @@ struct MonthZoom: View {
     @Environment(VaultStore.self) private var store
     @State private var month: Date
     @State private var digests: [Date: DayDigest] = [:]
-    /// The month's days, counted once its digests are in.
-    @State private var counted: [DayDigest] = []
-    /// The weeks built so far. All of them in the turn that starts the zoom
-    /// held it still for several frames: they come one a frame, before the
-    /// month has faded in.
-    @State private var built = 1
+    /// The tile a pinch is opening over, grown a little under the fingers.
+    @State private var opening: Date?
 
     init(origin: Date, open: @escaping (Date) -> Void, close: @escaping () -> Void) {
         self.origin = origin
@@ -27,8 +23,11 @@ struct MonthZoom: View {
     }
 
     private var weeks: [[Date]] { MonthGrid.weeks(of: month) }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
     var body: some View {
+        let calendar = Calendar.current
+        let inMonth = digests.values.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
         VStack(alignment: .leading, spacing: Tokens.space3) {
             header
             HStack(spacing: 4) {
@@ -37,20 +36,15 @@ struct MonthZoom: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            VStack(spacing: 4) {
-                ForEach(Array(weeks.enumerated()), id: \.element) { index, days in
-                    if index < built {
-                        MonthWeek(days: days, digests: days.map { digests[$0] }, month: month, origin: origin, open: open)
-                            .equatable()
-                    } else {
-                        Color.clear.frame(height: MonthWeek.height)
-                    }
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(weeks.flatMap { $0 }, id: \.self) { day in
+                    tile(day)
                 }
             }
             HStack(alignment: .bottom, spacing: Tokens.space6) {
-                stat(counted.filter { !$0.preview.isEmpty }.count, "days written")
-                stat(counted.reduce(0) { $0 + $1.tasksDone }, "tasks done")
-                stat(counted.reduce(0) { $0 + $1.notesMade }, "notes made")
+                stat(inMonth.filter { !$0.preview.isEmpty }.count, "days written")
+                stat(inMonth.reduce(0) { $0 + $1.tasksDone }, "tasks done")
+                stat(inMonth.reduce(0) { $0 + $1.notesMade }, "notes made")
             }
             .padding(.top, Tokens.space2)
             Text("Pinch open on a day to read it").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
@@ -63,9 +57,6 @@ struct MonthZoom: View {
         .contentShape(Rectangle())
         // Pinch open off the tiles: back to the day.
         .gesture(MagnifyGesture().onEnded { value in if value.magnification > 1.15 { close() } })
-        .task {
-            while built < 6, await MonthZoom.nextFrame() { built += 1 }
-        }
         .task(id: month) { await load() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(month.formatted(.dateTime.month(.wide).year())), month view")
@@ -134,6 +125,89 @@ struct MonthZoom: View {
         .accessibilityLabel(label)
     }
 
+    private func tile(_ day: Date) -> some View {
+        let calendar = Calendar.current
+        let digest = digests[day]
+        let inMonth = calendar.isDate(day, equalTo: month, toGranularity: .month)
+        let isToday = calendar.isDateInToday(day)
+        let isOrigin = calendar.isDate(day, inSameDayAs: origin)
+        let number = calendar.component(.day, from: day)
+        let open = (digest?.tasksTotal ?? 0) - (digest?.tasksDone ?? 0)
+        var marks: [(String, Int)] = []
+        if let digest {
+            if digest.tasksDone > 0 { marks.append(("CheckCircle", digest.tasksDone)) }
+            if digest.tasksDue > 0 { marks.append(("CalendarClock", digest.tasksDue)) } else if open > 0 { marks.append(("CalendarClock", open)) }
+            if digest.notesMade > 0 { marks.append(("NotePlus", digest.notesMade)) }
+        }
+        let filled = digest.map { !$0.isEmpty } ?? false
+        return Button {
+            Haptics.selection()
+            self.open(day)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(number)")
+                    .font(.inter(13, .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: isToday ? Tokens.accent : Tokens.text))
+                if let preview = digest?.preview, !preview.isEmpty {
+                    Text(preview)
+                        .font(.inter(9))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .lineLimit(marks.isEmpty ? 3 : 2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                if !marks.isEmpty {
+                    HStack(spacing: 2) {
+                        ForEach(marks.prefix(2), id: \.0) { mark in
+                            KoreIcon(name: mark.0, size: 9)
+                            Text("\(mark.1)").font(.inter(9, .medium)).monospacedDigit()
+                        }
+                    }
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                }
+            }
+            .padding(5)
+            .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 72, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(token: filled ? Tokens.surfaceHover : Tokens.surfaceApp)))
+            .overlay {
+                if isToday {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(token: Tokens.accent), lineWidth: 2)
+                } else if isOrigin {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(token: Tokens.textMuted).opacity(0.4), lineWidth: 1)
+                }
+            }
+            .opacity(inMonth ? 1 : 0.4)
+            .scaleEffect(opening == day ? 1.08 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        // Pinch open over the tile: that day.
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { value in opening = value.magnification > 1.05 ? day : nil }
+                .onEnded { value in
+                    opening = nil
+                    if value.magnification > 1.15 { self.open(day) }
+                }
+        )
+        .accessibilityLabel(accessibility(day, digest, marks: marks))
+        .accessibilityAddTraits(isToday ? .isSelected : [])
+        .accessibilityIdentifier("month-day-\(TaskDates.iso.string(from: day))")
+    }
+
+    private func accessibility(_ day: Date, _ digest: DayDigest?, marks: [(String, Int)]) -> String {
+        var parts = [day.formatted(.dateTime.weekday(.wide).day().month(.wide))]
+        if let digest {
+            if !digest.preview.isEmpty { parts.append(digest.preview) }
+            if digest.tasksDone > 0 { parts.append("\(digest.tasksDone) done") }
+            if digest.tasksDue > 0 { parts.append("\(digest.tasksDue) due") }
+            if digest.notesMade > 0 { parts.append("\(digest.notesMade) \(digest.notesMade == 1 ? "note" : "notes") made") }
+        }
+        return parts.joined(separator: ", ")
+    }
+
     private func stat(_ value: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(value)").font(.inter(22, .bold)).monospacedDigit().foregroundStyle(Color(token: Tokens.text))
@@ -149,21 +223,7 @@ struct MonthZoom: View {
         let loaded = await Task.detached(priority: .userInitiated) {
             vault.dayDigests(days, layout: layout, openTasks: tasks, notes: notes)
         }.value
-        // A week a frame, as they were built.
-        for week in weeks {
-            guard await MonthZoom.nextFrame() else { return }
-            withAnimation(.koreSmooth) { for day in week { digests[day] = loaded[day] } }
-        }
-        guard await MonthZoom.nextFrame() else { return }
-        let calendar = Calendar.current
-        withAnimation(.koreSmooth) {
-            counted = loaded.values.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
-        }
-    }
-
-    /// Lets the main thread draw. False once the month is gone.
-    private static func nextFrame() async -> Bool {
-        (try? await Task.sleep(for: .milliseconds(9))) != nil
+        withAnimation(.koreSmooth) { digests = loaded }
     }
 }
 

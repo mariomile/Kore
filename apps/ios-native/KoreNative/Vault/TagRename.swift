@@ -497,7 +497,7 @@ extension Vault {
         let rootPath = root.standardizedFileURL.path
         var paths: [String] = []
         for case let url as URL in walker {
-            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let path = VaultPath.of(url, under: rootPath)
             if VaultPath.isNote(path) { paths.append(path) }
         }
         return paths

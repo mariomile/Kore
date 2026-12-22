@@ -1,0 +1,18 @@
+name: Runner probe
+# Temporary: is Namespace's Mac the same as xcode-27 for the release gate?
+on:
+  push:
+    branches: [claude/project-thread-6s1t0d]
+    paths: [.github/workflows/runner-probe.yml]
+permissions: {}
+jobs:
+  versions:
+    runs-on: nscloud-macos-goldengate-arm64-6x14
+    timeout-minutes: 8
+    steps:
+      - run: |
+          sw_vers; ls -d /Applications/Xcode*.app; xcode-select -p; xcodebuild -version; xcrun swift --version
+          for x in /Applications/Xcode*.app; do echo "$x"; DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -version | tr '\n' ' '; echo; done
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; df -h / | tail -1
+          xcrun simctl list runtimes; which brew node pnpm xcodegen gh; sudo -n true && echo sudo ok
+          system_profiler SPDisplaysDataType | grep -i resolution; stat -f%Su /dev/console

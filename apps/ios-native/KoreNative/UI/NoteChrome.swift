@@ -606,7 +606,9 @@ final class NoteTextView: UITextView {
         placeOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
-            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
+            // In the room kept for it under the header, then at the top of the screen as the page scrolls.
+            let y = max(baseInsets.top + headerHeight, contentOffset.y + adjustedContentInset.top) + Tokens.space2
+            zoomBar.frame = CGRect(x: Tokens.space4, y: y, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
             bringSubviewToFront(zoomBar)
         }
         updateCaret()

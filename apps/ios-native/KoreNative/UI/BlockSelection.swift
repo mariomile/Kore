@@ -12,26 +12,33 @@ import UIKit
 
 /// What a block reads as, as the Turn into sheet offers it.
 enum BlockKind: Hashable {
-    case heading, text, quote, task, bullet, callout
+    case heading(Int), text, quote, task, bullet, numbered, callout, code
 
-    /// The marker its line gets; nil for a callout, which goes around whole
-    /// blocks (`BlockOps.callouts`).
+    /// The marker its line gets; nil for a callout and code, which go around
+    /// whole blocks (`BlockOps.callouts`, `BlockOps.fenced`).
     var prefix: String? {
         switch self {
-        case .heading: "## "
+        case .heading(let level): String(repeating: "#", count: level) + " "
         case .text: ""
         case .quote: "> "
         case .task: "- [ ] "
         case .bullet: "- "
-        case .callout: nil
+        case .numbered: "1. "
+        case .callout, .code: nil
         }
     }
+
+    /// One of a list's kinds: it keeps its depth and can nest.
+    var isItem: Bool { [.task, .bullet, .numbered].contains(self) }
 
     static func of(_ line: String) -> BlockKind {
         let rest = line.drop { $0 == " " || $0 == "\t" }
         if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
-        if rest.range(of: #"^([-*+]|\d+\.) "#, options: .regularExpression) != nil { return .bullet }
-        if rest.range(of: #"^#{1,6} "#, options: .regularExpression) != nil { return .heading }
+        if rest.range(of: #"^[-*+] "#, options: .regularExpression) != nil { return .bullet }
+        if rest.range(of: #"^\d+\. "#, options: .regularExpression) != nil { return .numbered }
+        if let hashes = rest.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) { return .heading(rest[hashes].count) }
+        // (A diagram, a formula, a view and an embed are cards, not code.)
+        if rest.range(of: #"^```(?!(mermaid|math|collection|embed)\b)"#, options: .regularExpression) != nil { return .code }
         if rest.hasPrefix(">") { return EditorSyntax.isCalloutHead(line) ? .callout : .quote }
         return .text
     }
@@ -74,7 +81,8 @@ final class BlockSelectionModel {
 
     struct State: Equatable {
         var count = 0
-        /// The shared kind, nil when the selection mixes kinds.
+        /// The shared kind, nil when the selection mixes kinds or is none of
+        /// them (a table, a post card, a diagram).
         var kind: BlockKind?
         var canIndent = false
         var canOutdent = false
@@ -493,7 +501,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let editor else { return .init() }
         let text = view.textStorage.string as NSString
         let lines = starts.map { text.substring(with: text.lineRange(for: NSRange(location: $0, length: 0))) }
-        let kinds = Set(lines.map(BlockKind.of))
+        let kinds = Set(starts.map { kind(at: $0, in: text) })
         let dates = Set(lines.map { line -> String? in
             guard let m = line.range(of: #"\[\[(\d{4}-\d{2}-\d{2})\]\]"#, options: .regularExpression) else { return nil }
             return String(line[m].dropFirst(2).dropLast(2))
@@ -501,12 +509,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
         let canIndent = starts.allSatisfy { start in
             let line = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
-            guard [.task, .bullet].contains(BlockKind.of(line)), start > 0 else { return false }
+            guard BlockKind.of(line).isItem, start > 0 else { return false }
             let above = text.substring(with: text.lineRange(for: NSRange(location: start - 1, length: 0)))
-            return [.task, .bullet].contains(BlockKind.of(above)) && width(above) >= width(line)
+            return BlockKind.of(above).isItem && width(above) >= width(line)
         }
         return .init(count: starts.count,
-                     kind: kinds.count == 1 ? kinds.first : nil,
+                     kind: kinds.count == 1 ? kinds.first ?? nil : nil,
                      canIndent: canIndent,
                      canOutdent: lines.contains { width($0) > 0 },
                      canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
@@ -514,6 +522,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
                      hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
                      date: dates.count == 1 ? dates.first ?? nil : nil)
+    }
+
+    /// What the block starting at `start` is; nil for a table or another card.
+    private func kind(at start: Int, in text: NSString) -> BlockKind? {
+        let kind = BlockKind.of(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0))))
+        return kind == .callout || kind == .code || editor?.wholeBlock(at: start) == nil ? kind : nil
     }
 
     /// The text gives the rings their room on the right while blocks are
@@ -701,23 +715,37 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         var edits: [BlockOps.Edit]
         if let prefix = kind.prefix {
-            // A heading or a quote stands at the left margin; a list keeps its depth.
-            let keepIndent = kind != .heading && kind != .quote
             edits = starts.compactMap { start in
-                // A callout opens back into its lines; a table or code block can't.
-                if BlockKind.of(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))) != .callout, staysAsIs(start) { return nil }
-                return BlockOps.turned(NSRange(location: start, length: 0), into: prefix, keepIndent: keepIndent, in: text)
+                switch self.kind(at: start, in: text) {
+                // Code opens back into its lines as they are, so only as text.
+                case .code where kind == .text: return editor.wholeBlock(at: start).map { BlockOps.unfenced($0, in: text) }
+                case .code, nil:
+                    _ = staysAsIs(start)
+                    return nil
+                default: return BlockOps.turned(NSRange(location: start, length: 0), into: prefix, keepIndent: kind == .text || kind.isItem, in: text)
+                }
             }
         } else {
-            edits = BlockOps.callouts(from: starts.map { editor.blockRange(at: $0) }, in: text)
-            if edits.isEmpty, state(in: view).kind != .callout {
-                IntentInbox.shared.notice = "Tables, code blocks and pages can't go in a callout."
+            let blocks = starts.map { editor.blockRange(at: $0) }
+            edits = kind == .code ? BlockOps.fenced(from: blocks, in: text) : BlockOps.callouts(from: blocks, in: text)
+            if edits.isEmpty, state(in: view).kind != kind {
+                IntentInbox.shared.notice = kind == .code ? "Tables and pages can't become code." : "Tables, code blocks and pages can't go in a callout."
             }
         }
         for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
         starts = Self.starts(starts, after: edits, in: view.textStorage.string as NSString)
+        renumber(in: view)
         editor.blocksEdited()
         refresh()
+    }
+
+    /// The numbered lists the selected blocks are in count by position again.
+    private func renumber(in view: NoteTextView) {
+        let edits = BlockOps.renumbered(around: starts, in: view.textStorage.string as NSString)
+        for edit in edits.reversed() { view.edit(edit.range, edit.number) }
+        starts = starts.map { start in
+            start + edits.filter { $0.range.location < start }.reduce(0) { $0 + ($1.number as NSString).length - $1.range.length }
+        }
     }
 
     /// The selected blocks once `edits` are in `text`: one outside them moves

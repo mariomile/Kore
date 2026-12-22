@@ -228,7 +228,7 @@ private struct MemoryRow<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -285,7 +285,7 @@ private struct MemoryEpisodeList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
         }
 
         private var subtitle: String {

@@ -131,8 +131,13 @@ final class PaneArea: PageCard {
         keysDue = pane
     }
 
+    /// The pane with the focus, on screen.
+    var focusedBox: PaneBox? { focus.flatMap { boxes[$0] } }
+
     private func focusPane(under event: NSEvent) {
-        guard tree != nil, event.window === window else { return }
+        // Not a click on what lies over the panes: one in the palette's field
+        // sent the picked note to the pane under it.
+        guard tree != nil, event.window === window, pointerLandsHere(event) else { return }
         let point = convert(event.locationInWindow, from: nil)
         guard let id = boxes.first(where: { $0.value.frame.contains(point) })?.key, id != focus else { return }
         focus = id
@@ -568,6 +573,8 @@ struct PaneRoot: View {
                 PaneCorner(pane: page.pane, route: page.route, split: false)
                     .frame(height: MacTokens.titleBar)
                     .padding(.trailing, PaneCorner.inset)
+                    .opacity(visibility.finding ? 0 : 1)
+                    .allowsHitTesting(!visibility.finding)
             }
         }
     }
@@ -641,7 +648,7 @@ struct PaneCorner: View {
                     Button("Close Pane") { session.closePane(pane) }
                 }
             } label: {
-                KoreIcon(name: "SplitRight", size: 14)
+                KoreIcon(name: "SplitRight", size: 14, spoken: compact ? "Pane options" : "Split")
                     .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
@@ -651,7 +658,7 @@ struct PaneCorner: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .iconHelp(compact ? "Pane options" : "Split")
             if PageMenuButton.shows(route) {
                 PageMenuButton(route: route, pane: pane)
@@ -739,7 +746,7 @@ struct PaneLauncher: View {
                 .padding(.bottom, MacTokens.space1)
             ForEach(Array(results.enumerated()), id: \.element.path) { index, note in
                 LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight) { open(note) }
-                    .onHover { if $0 { highlight = index } }
+                    .onPointer { if $0 { highlight = index } }
             }
         }
     }
@@ -799,7 +806,7 @@ private struct LauncherPick: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -837,6 +844,6 @@ private struct LauncherRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }

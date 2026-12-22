@@ -231,7 +231,7 @@ private struct TrashRow: View {
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             .fill(hovering ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .animation(MacTokens.fade, value: hovering)
     }
 }

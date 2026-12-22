@@ -121,13 +121,17 @@ class KoreFlowTestCase: XCTestCase {
         // The first word only: a space picks the selected item at once.
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])
+        // The menu fades out, and takes a click that comes before it is gone.
+        sleep(1)
     }
 
     /// Rests the pointer on `element`, coming from beside it: a pointer that
     /// lands there in one jump does not always count as entering.
     func rest(on element: XCUIElement) {
-        let middle = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        middle.withOffset(CGVector(dx: -element.frame.width / 2 - 24, dy: 0)).hover()
+        // Measured once, from the window: what opens under the pointer may take the element's place.
+        let frame = element.frame, window = XCUIApplication().windows.firstMatch, corner = window.frame.origin
+        let middle = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
+        middle.withOffset(CGVector(dx: -frame.width / 2 - 24, dy: 0)).hover()
         for x in [-4, -2, 0] as [CGFloat] { middle.withOffset(CGVector(dx: x, dy: 0)).hover() }
     }
 

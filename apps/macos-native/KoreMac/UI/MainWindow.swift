@@ -266,6 +266,8 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
+    /// The note's find bar is open along its top.
+    var finding = false
     init(front: Bool) { self.front = front }
 }
 

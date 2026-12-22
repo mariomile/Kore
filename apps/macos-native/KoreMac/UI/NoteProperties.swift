@@ -48,7 +48,7 @@ struct NoteProperties: View {
                     addButton(types: types)
                 }
                 .opacity(reveal || hoveringAdd || adding ? 1 : 0.001)
-                .onHover { hoveringAdd = $0 }
+                .onPointer { hoveringAdd = $0 }
             } else if prefs.isFolded(path) {
                 // The whole panel folded to one quiet line (••• > Hide
                 // properties, or its own toggle): the note reads as text.
@@ -284,7 +284,7 @@ private struct PropertyRowView<Value: View>: View {
                 }
             } label: { face }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .onHover { hovering = $0 }
+                .onPointer { hovering = $0 }
         } else {
             face.fixedSize()
         }
@@ -314,7 +314,7 @@ private struct GhostAction: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .animation(MacTokens.snappy, value: turned)
     }
 }
@@ -499,7 +499,7 @@ private struct NoteChip: View {
         .font(MacTokens.secondary)
         .padding(.leading, 6).padding(.trailing, 4).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -551,7 +551,7 @@ private struct TagChip: View {
                     .accessibilityLabel("Remove #\(tag)")
             }
         }
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .contextMenu { Button("Remove #\(tag)", action: remove) }
     }
 }
@@ -691,7 +691,7 @@ private struct KindOption: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -719,7 +719,7 @@ private struct TagAdder: View {
         }
         .buttonStyle(.korePlain)
         .fixedSize()
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .popover(isPresented: $picking, arrowEdge: .bottom) {
             ChoicePicker(prompt: "Add a tag…", empty: "No matching tag.",
                          rows: { PickerChoice.tags($0, carried: carried, store: store, add: add) },
@@ -813,6 +813,6 @@ struct PickRow: View {
         }
         .buttonStyle(.korePlain)
         .opacity(hovering ? 0.8 : 1)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }

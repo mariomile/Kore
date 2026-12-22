@@ -395,7 +395,7 @@ private struct DayTile: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help(Self.longDay.string(from: day))
     }
 

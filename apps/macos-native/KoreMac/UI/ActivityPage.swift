@@ -579,7 +579,7 @@ private struct SittingCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
         }
 
         static let label: [ActivityFile.Kind: String] = [.added: "added", .modified: "edited", .deleted: "deleted", .renamed: "renamed"]

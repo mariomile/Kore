@@ -27,7 +27,7 @@ settings:
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: '0.2.45'
-    CURRENT_PROJECT_VERSION: '202612220200'
+    CURRENT_PROJECT_VERSION: '202612221825'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes

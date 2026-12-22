@@ -689,7 +689,7 @@ struct KoreNativeApp: App {
 
     private func popToRoot(_ item: AppTab) {
         switch item {
-        case .daily: dailyPath = NavigationPath()
+        case .daily: if UserDefaults.standard.bool(forKey: "KorePopAlways") || !dailyPath.isEmpty { dailyPath = NavigationPath() }
         case .all:
             if allPath.isEmpty { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
             allPath = NavigationPath()

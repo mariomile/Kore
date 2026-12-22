@@ -22,7 +22,8 @@ final class MotionCheckTests: XCTestCase {
     func testWhatRedrawsAroundACalmPress() {
         continueAfterFailure = true
         for launch in 1...6 {
-            let app = MotionCheck.launch()
+            let always = launch % 2 == 1 ? "YES" : "NO"
+            let app = MotionCheck.launch(extra: ["-KorePopAlways", always])
             let daily = app.buttons["Daily"].firstMatch
             for press in 1...3 {
                 let start = DispatchTime.now().uptimeNanoseconds
@@ -30,7 +31,10 @@ final class MotionCheckTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1.2)
                 let logs = MotionLog.read(MotionCheck.path, since: start)
                 let seen = MotionLog.verdict(logs)
-                print("[motion] launch \(launch), press \(press): longest \(Int(seen.longest)) ms at \(Int(seen.longestAt)), began \(logs.first?.began ?? 0)")
+                print("[motion] launch \(launch), pop always \(always), press \(press): longest \(Int(seen.longest)) ms at \(Int(seen.longestAt)), began \(logs.first?.began ?? 0)")
+                if press == 1, launch < 3 {
+                    for turn in logs.flatMap(\.stretches) where turn.wall > 30 { for line in turn.ran { print("[motion]     \(line)") } }
+                }
             }
             Thread.sleep(forTimeInterval: 3)
             let text = (try? String(contentsOfFile: MotionCheck.path + ".changes", encoding: .utf8)) ?? ""

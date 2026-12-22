@@ -7,7 +7,7 @@ import Foundation
 /// Only with the probe on, and it sees nothing outside the simulator on an
 /// Apple chip: it stops the main thread for each look.
 final class MainThreadSampler: @unchecked Sendable {
-    private static let depth = 96
+    private static let depth = 600
     private let main: thread_act_t
     private let lock = NSLock()
     private var awake = false
@@ -94,6 +94,37 @@ final class MainThreadSampler: @unchecked Sendable {
                 .map { "\($0.value)/\(stacks.count) \($0.key)" }
         }
         return told(true) + told(false)
+    }
+
+    /// WIP, to be reverted: the calls as a tree, from the run loop in. A call
+    /// that only passes its looks on to one other is left out.
+    static func tree(_ stacks: [[UInt]]) -> [String] {
+        final class Node { var looks = 0; var next: [String: Node] = [:] }
+        let names = Dictionary(uniqueKeysWithValues: Set(stacks.joined()).map { ($0, name($0)) })
+        let root = Node()
+        for stack in stacks {
+            var node = root
+            node.looks += 1
+            for address in stack.reversed() {
+                let called = names[address] ?? "?"
+                let child = node.next[called] ?? Node()
+                node.next[called] = child
+                child.looks += 1
+                node = child
+            }
+        }
+        var lines: [String] = []
+        let least = max(3, stacks.count / 25)
+        func tell(_ node: Node, _ depth: Int) {
+            for (called, child) in node.next.sorted(by: { $0.value.looks > $1.value.looks }) where child.looks >= least {
+                let heaviest = child.next.values.map(\.looks).max() ?? 0
+                let passes = child.looks - heaviest < least && !called.hasPrefix("Kore Native") && !called.contains("updateValue")
+                if !passes, lines.count < 220 { lines.append("tree " + String(repeating: ".", count: min(depth, 60)) + "\(child.looks) \(called)") }
+                tell(child, passes ? depth : depth + 1)
+            }
+        }
+        tell(root, 0)
+        return lines
     }
 
     /// The image and the function an address is in.

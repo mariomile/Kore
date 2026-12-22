@@ -90,7 +90,7 @@ enum MotionProbe {
         // Off the main thread: another motion may be starting.
         DispatchQueue.global(qos: .utility).async { [log] in
             var log = log
-            for (index, stacks) in held { log.stretches[index].ran = MainThreadSampler.summary(stacks) }
+            for (index, stacks) in held { log.stretches[index].ran = MainThreadSampler.summary(stacks) + (log.stretches[index].wall > 30 ? MainThreadSampler.tree(stacks) : []) }
             MotionLog.append(log, to: path)
         }
     }

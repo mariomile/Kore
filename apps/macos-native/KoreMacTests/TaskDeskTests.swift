@@ -47,6 +47,7 @@ final class TaskDeskTests: XCTestCase {
     // MARK: On a vault
 
     private var root: URL!
+    private var store: VaultStore?
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("desk-\(UUID().uuidString)", isDirectory: true)
@@ -54,25 +55,28 @@ final class TaskDeskTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        store = nil
         VaultIndex.forget(root)
         try? FileManager.default.removeItem(at: root)
     }
 
-    /// A desk over the tasks of one note, read from its file.
-    private func desk(_ note: String) async throws -> (TaskDesk, VaultStore) {
+    /// A desk over the tasks of one note, read from its file. The desk holds its store weakly,
+    /// as a page's does: the test keeps it.
+    private func desk(_ note: String) async throws -> TaskDesk {
         try note.write(to: root.appendingPathComponent("List.md"), atomically: true, encoding: .utf8)
         let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
         await store.loadTasks()
         let desk = TaskDesk()
         desk.attach(store, nil)
         desk.show((store.tasks ?? []).sorted { $0.offset < $1.offset })
-        return (desk, store)
+        self.store = store
+        return desk
     }
 
     private var note: String { (try? String(contentsOf: root.appendingPathComponent("List.md"), encoding: .utf8)) ?? "" }
 
     func testPriorityCyclesTheWholeSelectionTwice() async throws {
-        let (desk, _) = try await desk("- [ ] one\n- [ ] same\n- [ ] same\n")
+        let desk = try await desk("- [ ] one\n- [ ] same\n- [ ] same\n")
         desk.selectAll()
         desk.cycleSelectionPriority()
         desk.cycleSelectionPriority()
@@ -82,7 +86,7 @@ final class TaskDeskTests: XCTestCase {
     }
 
     func testTypedWordsAreKeptWhenTheSelectionMovesOn() async throws {
-        let (desk, _) = try await desk("- [ ] one\n- [ ] two\n")
+        let desk = try await desk("- [ ] one\n- [ ] two\n")
         desk.move(1, extending: false)
         XCTAssertEqual(desk.draft, "one")
         desk.draft = "one, at length"
@@ -97,7 +101,7 @@ final class TaskDeskTests: XCTestCase {
     }
 
     func testDeletingTheSelectionLeavesTheRest() async throws {
-        let (desk, _) = try await desk("- [ ] same\n- [ ] keep\n- [ ] same\n")
+        let desk = try await desk("- [ ] same\n- [ ] keep\n- [ ] same\n")
         desk.selectAll()
         desk.move(-1, extending: true)
         desk.removeSelection()

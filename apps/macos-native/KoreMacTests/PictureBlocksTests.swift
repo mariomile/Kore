@@ -74,10 +74,11 @@ import XCTest
             return try XCTUnwrap(layout.textLayoutFragment(for: place))
         }
         let opening = try fragment((intro as NSString).length)
+        XCTAssertGreaterThanOrEqual(opening.drawnFrame.minY, -0.5, "nothing is drawn above the page")
         if let picture = (opening as? MacImageFragment)?.boxes.first {
             XCTAssertGreaterThanOrEqual(picture.minY + opening.layoutFragmentFrame.minY, -0.5, "the picture is inside the page")
         }
-        return try fragment((view.string as NSString).range(of: "after").location).layoutFragmentFrame.minY - opening.layoutFragmentFrame.minY
+        return try fragment((view.string as NSString).range(of: "after").location).layoutFragmentFrame.minY - opening.drawnFrame.minY
     }
 
     /// TextKit drops the space before a first paragraph: a picture there was

@@ -7,9 +7,9 @@ import XCTest
 final class AgentApprovalFlowUITests: KoreFlowTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
-    /// The app on a test Cloud of its own (`key` names it), with the page open to show.
+    /// The app on a test Cloud of its own (`key` names it).
     private func start(cloud key: String?, dark: Bool = false) throws -> XCUIApplication {
-        var extra = ["-kore.mac.settingsPage", "agents"]
+        var extra: [String] = []
         if dark { extra += ["-kore.mac.theme", "midnight"] }
         if let key {
             guard let url = env["KORE_UITEST_CLOUD"], let vault = env["KORE_UITEST_VAULT"] else { throw XCTSkip("no ci/flow-cloud.py") }
@@ -25,8 +25,20 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
         app.open(URL(string: "korenative://approve?url=\(cloud)&id=\(id)")!)
     }
 
+    /// Settings > Connect Agents, picked as a person does: a page named at
+    /// launch would stay there whatever the app picks later.
+    private func openPage(_ app: XCUIApplication) {
+        app.typeKey(",", modifierFlags: .command)
+        let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Connect Agents' OR value == 'Connect Agents'")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings has Connect Agents")
+        page.click()
+    }
+
+    /// Any element that says `text`: a dialog's title is a heading and a card's
+    /// lines are read as one, so neither is a static text.
     private func see(_ app: XCUIApplication, _ text: String, _ what: String) {
-        XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: 10), what)
+        let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR title CONTAINS %@", text, text, text)
+        XCTAssertTrue(app.descendants(matching: .any).matching(says).firstMatch.waitForExistence(timeout: 10), what)
     }
 
     private func settle() { Thread.sleep(forTimeInterval: 0.8) }
@@ -35,7 +47,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
     private func row(_ app: XCUIApplication, _ name: String, says words: String) -> Bool {
         let row = element(app, "agent-\(name)")
         return row.waitForExistence(timeout: 10)
-            && XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", words, words), object: row)], timeout: 10) == .completed
+            && XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR title CONTAINS %@", words, words, words), object: row)], timeout: 10) == .completed
     }
 
     func testTheNumberOnThePageLetsTheAppIn() throws {
@@ -50,7 +62,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
             element(app, "approve-47").click()
             see(app, "Approved. Your browser finishes connecting ChatGPT.", "the page's number is the approval")
 
-            app.typeKey(",", modifierFlags: .command)
+            openPage(app)
             XCTAssertTrue(row(app, "ChatGPT", says: "Reads only"), "ChatGPT is connected, as it was let in")
             XCTAssertTrue(row(app, "Claude", says: "Reads and edits"))
             settle()
@@ -85,7 +97,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
         for dark in [false, true] {
             let look = dark ? "dark" : "light"
             let app = try start(cloud: "connect", dark: dark)
-            app.typeKey(",", modifierFlags: .command)
+            openPage(app)
             let chatGPT = element(app, "connect-ChatGPT")
             XCTAssertTrue(chatGPT.waitForExistence(timeout: 10))
             chatGPT.click()
@@ -114,7 +126,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
 
     func testWithoutKoreCloudThePageSaysWhereToStart() throws {
         let app = try start(cloud: nil)
-        app.typeKey(",", modifierFlags: .command)
+        openPage(app)
         let setUp = element(app, "agents-set-up-cloud")
         XCTAssertTrue(setUp.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Needs Kore Cloud"].firstMatch.exists)

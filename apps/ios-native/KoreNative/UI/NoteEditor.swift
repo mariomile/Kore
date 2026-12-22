@@ -20,6 +20,7 @@ struct NoteEditorScreen: View {
     @State private var confirmDelete = false
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
+    @State private var blocks = BlockSelectionModel.shared
     @State private var showAbout = false
     @State private var showVersions = false
     /// The file's text while it carries conflict markers.
@@ -141,7 +142,18 @@ struct NoteEditorScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
-            ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
+        ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
+        // Selected blocks: how many and Done, in the place of the folder and ⋯.
+        if blocks.active {
+            ToolbarItem(placement: .principal) { BlockSelectionCount() }
+            ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
+        } else {
+            noteItems
+        }
+    }
+
+    /// The note's own items: where it lives, and its actions.
+    @ToolbarContentBuilder private var noteItems: some ToolbarContent {
             // Where the note lives, centred in the bar (Tauri's two nearest
             // folders, #863).
             ToolbarItem(placement: .principal) {

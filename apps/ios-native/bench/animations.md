@@ -17,7 +17,7 @@ still plays: on the Mac every token turns into the fade by itself
 
 | Motion | Where | Time | What moves | Turns around | Reduce Motion | Test |
 | --- | --- | --- | --- | --- | --- | --- |
-| Tab press, slide along the bar | Shell, TabHold | snappy | pill position | yes | own | Tab press; Slide along the tab bar |
+| Tab press, slide along the bar | Shell, TabHold | snappy | selection position | yes | own | Tab press; Slide along the tab bar |
 | Tab menu under a hold | TabHold | snappy | scale, opacity | yes | own | |
 | Bar steps aside while reading | BarVisibility | smooth | position | yes | - | |
 | Chat grows from the bar's button | KoreNativeApp | system | zoom | yes | system | |

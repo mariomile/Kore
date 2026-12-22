@@ -24,7 +24,7 @@ enum ShareTiming {
     /// The time since the process started tells a cold sheet from one that
     /// opens in a process still there from the last share.
     static func mark(_ step: Step) {
-        let name = step.rawValue, sinceStart = Int(Perf.msSinceProcessStart())
+        let name = step.rawValue, sinceStart = Int(ProcessInfo.msSinceStart())
         signposter.emitEvent("share", "\(name, privacy: .public) \(sinceStart, privacy: .public)")
     }
 

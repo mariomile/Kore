@@ -80,7 +80,7 @@ struct KoreNativeApp: App {
 
     init() {
         SpeedRecorder.shared.launched()
-        if PerfBench.on { Perf.shared.record("launch_main", ms: Perf.msSinceProcessStart()) }
+        if PerfBench.on { Perf.shared.record("launch_main", ms: ProcessInfo.msSinceStart()) }
         BackgroundSync.register()
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
@@ -253,7 +253,7 @@ struct KoreNativeApp: App {
                             DispatchQueue.main.async {
                                 // Woken in the background: nobody waited for it.
                                 guard UIApplication.shared.applicationState != .background else { return }
-                                Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
+                                Perf.shared.record("launch_to_list", ms: ProcessInfo.msSinceStart())
                                 print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
                             }
                         }

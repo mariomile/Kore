@@ -159,7 +159,7 @@ final class VaultStore {
     private func heard(_ progress: FirstReadProgress) {
         guard !loaded else { return }
         // The release gate fails a launch with an index that shows this.
-        if progress.shown, firstRead?.shown != true { Perf.shared.record("first_read_shown", ms: Perf.msSinceProcessStart()) }
+        if progress.shown, firstRead?.shown != true { Perf.shared.record("first_read_shown", ms: ProcessInfo.msSinceStart()) }
         firstRead = progress
     }
 

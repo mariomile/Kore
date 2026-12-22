@@ -61,6 +61,14 @@ jobs:
           cd "$RUNNER_TEMP/before"
           # The marks alone, for a commit from before the sheet had them.
           [ -f apps/ios-native/KoreShare/ShareTiming.swift ] || git -c user.name=ci -c user.email=ci@localhost cherry-pick -n 8da833a3090c508257559127c98edace6834688c
+          git checkout HEAD -- apps/ios-native/project.yml
+          # Timed with this commit's own marks.
+          cd apps/ios-native; new="$GITHUB_WORKSPACE/apps/ios-native"
+          cp "$new/KoreShare/ShareTiming.swift" KoreShare/
+          cp "$new/KoreNative/Vault/ProcessStart.swift" KoreNative/Vault/
+          sed -i '' -e '/ShareTiming.mark(.closed)/d' -e 's/case .ready: DispatchQueue.*/case .ready: break/' \
+            -e 's/^        ShareTiming.mark(.opened)$/&; ShareTiming.markDrawn(in: view) { [state] in state.status == .ready }/' KoreShare/ShareViewController.swift
+          grep -q markDrawn KoreShare/ShareViewController.swift
       - name: Generate the projects
         run: |
           # This commit's last: its pick of Xcode and simulator is the one that stays.
@@ -87,13 +95,7 @@ jobs:
           # Only a debug build pairs with a test Kore Cloud.
           ${{ (contains(inputs.parts, 'safari') || contains(inputs.parts, 'smoke')) && 'build . KoreNative Debug' || '' }}
           old="$RUNNER_TEMP/before/apps/ios-native"
-          if [ -d "$old" ]; then
-            # Timed with this commit's own marks.
-            cp KoreShare/ShareTiming.swift "$old/KoreShare/"
-            sed -i '' -e '/ShareTiming.mark(.closed)/d' -e 's/case .ready: DispatchQueue.*/case .ready: break/' \
-              -e 's/^        ShareTiming.mark(.opened)$/&; ShareTiming.markDrawn(in: view) { [state] in state.status == .ready }/' "$old/KoreShare/ShareViewController.swift"
-            build "$old" KoreNative Release
-          fi
+          if [ -d "$old" ]; then build "$old" KoreNative Release; fi
           cd bench/patches/share-compare
           xcodebuild build-for-testing -project TauriShare.xcodeproj -scheme Compare -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 $SIGN > build-compare.log 2>&1 || { grep "error:" build-compare.log | sort -u; exit 1; }

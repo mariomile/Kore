@@ -50,7 +50,7 @@ enum PerfBench {
     static func launchMark(_ name: String) {
         guard !marked.contains(name) else { return }
         marked.insert(name)
-        afterNextFrame { Perf.shared.record(name, ms: Perf.msSinceProcessStart()) }
+        afterNextFrame { Perf.shared.record(name, ms: ProcessInfo.msSinceStart()) }
     }
     private static var marked: Set<String> = []
 
@@ -66,7 +66,7 @@ enum PerfBench {
     static func stamp(_ name: String) {
         guard on, !stamped.contains(name) else { return }
         stamped.insert(name)
-        print(String(format: "[kore-native] at_%@ %.1f", name, Perf.msSinceProcessStart()))
+        print(String(format: "[kore-native] at_%@ %.1f", name, ProcessInfo.msSinceStart()))
     }
     private static var stamped: Set<String> = []
 

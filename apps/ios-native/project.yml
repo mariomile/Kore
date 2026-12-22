@@ -213,6 +213,7 @@ targets:
             OnThisDay.swift,
             NoteSeed.swift,
             IsoWeek.swift,
+            Perf.swift,
             LinkPreviews.swift,
             NetworkReturn.swift,
             LinkContent.swift,

@@ -333,7 +333,7 @@ extension TaskView {
 extension Vault {
     /// Where a task sits in `source` now: by offset while that line still
     /// holds it, else the one task with the same line; anything else is stale.
-    func offset(of task: TaskItem, in source: String) throws -> Int {
+    private func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
         let matches = found.filter { $0.raw == task.raw }

@@ -94,7 +94,7 @@ extension Vault {
             guard let logical = Self.evictedName(name), logical.lowercased().hasSuffix(".md") else { continue }
             let folder = String(url.deletingLastPathComponent().standardizedFileURL.path.dropFirst(rootPath.count))
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            paths.insert(VaultPath.canonical(folder.isEmpty ? logical : folder + "/" + logical))
+            paths.insert(folder.isEmpty ? logical : folder + "/" + logical)
         }
         return paths
     }

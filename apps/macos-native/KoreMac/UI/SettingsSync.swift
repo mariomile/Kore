@@ -23,7 +23,6 @@ struct SyncSettings: View {
             }
             .padding(MacTokens.space4)
         }
-        if let store = session.store { ReviewSections(store: store, cloud: session.cloud) }
         if let cloud = session.cloud {
             KoreCloudSection(cloud: cloud)
         } else {
@@ -39,44 +38,9 @@ struct SyncSettings: View {
 private struct GitBackupSection: View {
     @State private var backup = GitBackup.shared
     @State private var on = GitBackup.enabled
-    @State private var connecting = false
-    @State private var signedIn = GitHubAuth.saved != nil
 
     var body: some View {
-        Group {
-            if let remote = backup.remote {
-                connected(remote)
-            } else {
-                SettingsSection("GitHub backup") {
-                    LabeledRow("Back up to GitHub", "A private repository keeps every version of every note. Kore commits a minute after you stop typing and pushes.") {
-                        SettingsButton(title: "Connect GitHub…", icon: "GithubMark", kind: .primary) { connecting = true }
-                            .accessibilityIdentifier("settings.connectGitHub")
-                    }
-                    if signedIn { signOutRow }
-                }
-            }
-        }
-        .koreDialog(isPresented: $connecting) {
-            ConnectGitHubSheet { connecting = false; on = true; signedIn = GitHubAuth.saved != nil }
-        }
-    }
-
-    private var signOutRow: some View {
-        LabeledRow("GitHub account", "Signed in to GitHub. Sign out to connect a different account.") {
-            SettingsButton(title: "Sign out of GitHub…") {
-                let alert = NSAlert()
-                alert.messageText = "Sign out of GitHub?"
-                alert.informativeText = "Removes the GitHub token from this machine. Backups stop until you connect again; the repository and its history stay."
-                alert.addButton(withTitle: "Sign out")
-                alert.addButton(withTitle: "Cancel")
-                guard alert.runModal() == .alertFirstButtonReturn else { return }
-                GitHubAuth.saved = nil
-                signedIn = false
-            }
-        }
-    }
-
-    @ViewBuilder private func connected(_ remote: String) -> some View {
+        if let remote = backup.remote {
             SettingsSection("GitHub backup") {
                 SettingsSwitch("Back up to GitHub", "Every change is committed a minute after you stop typing and pushed to \(Self.short(remote)). Kore Cloud stays the way your devices sync.", isOn: $on)
                     .onChange(of: on) {
@@ -98,14 +62,9 @@ private struct GitBackupSection: View {
                             SettingsButton(title: "Back up anyway", kind: .danger) { Task { await backup.cycle(allowDeletions: true) } }
                         }
                     }
-                    if case .failed = backup.state {
-                        LabeledRow("Connect again", "Sign in again or point the vault at another repository.") {
-                            SettingsButton(title: "Connect GitHub…", icon: "GithubMark") { connecting = true }
-                        }
-                    }
                 }
-                if signedIn { signOutRow }
             }
+        }
     }
 
     private var detail: String {
@@ -156,9 +115,7 @@ private struct StatusHero: View {
             }
             if let cloud, case .paused(let held) = cloud.status {
                 VStack(alignment: .leading, spacing: 10) {
-                    switch held {
-                    case .incoming(_, _, let paths), .outgoing(_, _, let paths): PausedDeletionList(paths: paths)
-                    }
+                    if case .outgoing(_, _, let paths) = held { PausedDeletionList(paths: paths) }
                     SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
                 }
                 .padding(.leading, 58)
@@ -180,11 +137,7 @@ private struct StatusHero: View {
         switch cloud.status {
         case .off: return ("CloudOff", MacTokens.textMuted, "Sync is off", "Your notes stay on this device. Pick a way to sync below.")
         case .syncing: return ("Refresh", MacTokens.accent, "Syncing…", "\(cloud.notesInSync) notes in sync so far.")
-        case .synced(let at):
-            // In sync, but with notes still to look at (Needs review, Not uploaded below): not all is well yet.
-            let review = (session.store.map { !$0.conflicts.isEmpty || !$0.duplicateIDs.isEmpty } ?? false) || !cloud.notUploaded.isEmpty
-            return (review ? "AlertTriangle" : "CheckCircle", review ? MacTokens.warning : MacTokens.success, review ? "Needs review" : "Everything is in sync",
-                    "\(cloud.notesInSync) notes, last synced \(RelativeDay.recency(at).lowercased()).")
+        case .synced(let at): return ("CheckCircle", MacTokens.success, "Everything is in sync", "\(cloud.notesInSync) notes, last synced \(RelativeDay.recency(at).lowercased()).")
         case .needsDeviceVault: return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "This vault is in iCloud Drive, and Kore Cloud never syncs an iCloud folder. Open a folder on this Mac to sync it.")
         case .offline: return ("CloudOff", MacTokens.textMuted, "Offline for now", "Your changes wait on this Mac and sync once it is back online.")
         case .failed(let why): return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "Kore Cloud answered with an error: \(why)")
@@ -194,89 +147,6 @@ private struct StatusHero: View {
             case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
             }
         }
-    }
-}
-
-/// What sync left for the person (Tauri's backup-section.tsx): notes with
-/// both versions marked, notes renamed differently on two devices, and
-/// what Kore Cloud refused, each opening its note.
-private struct ReviewSections: View {
-    let store: VaultStore
-    let cloud: KoreCloudSync?
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        let review = store.conflicts.map { ReviewRow(path: $0.path, glyph: "AlertTriangle", detail: "Edited on two devices at once. Open it to choose what to keep.") }
-            + store.duplicateIDs.flatMap { fork in
-                fork.paths.map { ReviewRow(path: $0, glyph: "Copy", detail: "One of \(fork.paths.count) copies renamed on two devices") }
-            }
-        if !review.isEmpty {
-            SettingsSection("Needs review") { ReviewList(rows: review, open: open).padding(MacTokens.space3) }
-        }
-        let waiting = (cloud?.notUploaded ?? [:]).map { ReviewRow(path: $0.key, glyph: "CloudOff", detail: CloudRefusal.words($0.value)) }
-        if !waiting.isEmpty {
-            SettingsSection("Not uploaded") {
-                VStack(alignment: .leading, spacing: MacTokens.space2) {
-                    ReviewList(rows: waiting, open: open)
-                    Text("Kore Cloud didn’t take these. They stay on this Mac, and each sync sends them again.")
-                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                }
-                .padding(MacTokens.space3)
-            }
-        }
-    }
-
-    private func open(_ path: String) {
-        guard path.hasSuffix(".md") else { return }
-        session.showsSettings = false
-        session.go(.note(path))
-    }
-}
-
-private struct ReviewRow: Identifiable {
-    let path: String
-    let glyph: String
-    let detail: String
-    var id: String { path + detail }
-}
-
-/// Rows of notes to look at: name, folder and why, a click opens the note.
-private struct ReviewList: View {
-    let rows: [ReviewRow]
-    let open: (String) -> Void
-    @State private var hovered: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(rows.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }) { row in
-                let folder = (row.path as NSString).deletingLastPathComponent
-                Button { open(row.path) } label: {
-                    HStack(alignment: .top, spacing: MacTokens.space2) {
-                        KoreIcon(name: row.glyph, size: 14).foregroundStyle(MacTokens.warning).padding(.top, MacTokens.space1 / 2)
-                        VStack(alignment: .leading, spacing: MacTokens.space1 / 2) {
-                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                                Text(((row.path as NSString).lastPathComponent as NSString).deletingPathExtension)
-                                    .font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
-                                if !folder.isEmpty {
-                                    Text(folder).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).truncationMode(.middle)
-                                }
-                            }
-                            Text(row.detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
-                    .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovered == row.id ? MacTokens.surfaceActive : .clear))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovered = $0 ? row.id : (hovered == row.id ? nil : hovered) }
-                .help(row.path)
-            }
-        }
-        .padding(MacTokens.space1)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
     }
 }
 
@@ -661,10 +531,8 @@ private struct SpaceMeter: View {
     }
 }
 
-/// Backup (Tauri's graph-backup-section.tsx): the whole vault, its saved
-/// chats and its automations in a zip, and a zip opened back as a new vault
-/// so nothing that exists is touched. Restore reads the Kore app's backups
-/// too (`VaultBackup`).
+/// Backup (Tauri's graph-backup-section.tsx): the whole vault in a zip, and a
+/// zip opened back as a new vault so nothing that exists is touched.
 private struct BackupSection: View {
     @Environment(MacSession.self) private var session
     @State private var working: String?
@@ -672,22 +540,20 @@ private struct BackupSection: View {
 
     var body: some View {
         SettingsSection("Backup") {
-            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault from a Kore Native or Kore app backup; existing files stay untouched.") {
+            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault; existing files stay untouched.") {
                 HStack(spacing: MacTokens.space2) {
                     SettingsButton(title: working == "export" ? "Exporting…" : "Export backup…", disabled: working != nil || session.store == nil) { export() }
                     SettingsButton(title: working == "restore" ? "Restoring…" : "Restore backup…", disabled: working != nil) { restore() }
                 }
-                Text(message ?? "Includes private notes. Keep the backup somewhere safe. Provider keys, device settings and Git history are excluded.")
-                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                if let message {
+                    Text(message).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                }
             }
         }
     }
 
     private func export() {
-        guard let store = session.store else { return }
-        // The open note's last keystrokes reach disk while the panel is up.
-        session.liveHandle?.flush()
-        let root = store.vault.root
+        guard let root = session.store?.vault.root else { return }
         let panel = NSSavePanel()
         let day = MacSession.dayFormatter.string(from: .now)
         panel.nameFieldStringValue = "\(root.lastPathComponent) backup \(day).zip"
@@ -695,14 +561,10 @@ private struct BackupSection: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         working = "export"
         message = nil
-        let conversations = session.chat.history.conversations
-        let routines = Routines.shared.mine(root.path)
         Task {
-            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
-                do { try VaultBackup.export(root, to: url, conversations: conversations, routines: routines); return nil } catch { return error.localizedDescription }
-            }.value
+            let ok = await Self.ditto(["-c", "-k", "--sequesterRsrc", "--keepParent", root.path, url.path])
             working = nil
-            message = failure ?? "Saved \(url.lastPathComponent)."
+            message = ok ? "Saved \(url.lastPathComponent)." : "The backup could not be written."
         }
     }
 
@@ -720,23 +582,27 @@ private struct BackupSection: View {
         guard place.runModal() == .OK, let parent = place.url else { return }
         working = "restore"
         message = nil
-        let known = Set(session.chat.history.conversations.map(\.id))
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultBackup.Restored, Error> in
-                Result { try VaultBackup.restore(zip, into: parent, known: known) }
-            }.value
+            let ok = await Self.ditto(["-x", "-k", zip.path, parent.path])
             working = nil
-            switch result {
-            case .failure(let error):
-                message = error.localizedDescription
-            case .success(let restored):
-                session.chat.history.adopt(restored.conversations)
-                TauriChats.markImported(restored.root)
-                Routines.shared.adopt(restored.routines)
-                session.open(restored.root)
-                let paused = restored.routines.isEmpty ? "" : " Its automations are paused: review them in Settings → Agents before turning them on."
-                message = "Restored to \(restored.root.path(percentEncoded: false)).\(paused)"
+            guard ok else { message = "The backup could not be opened."; return }
+            let name = zip.deletingPathExtension().lastPathComponent.components(separatedBy: " backup ").first ?? ""
+            let restored = parent.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: restored.path) {
+                session.open(restored)
+                message = "Restored to \(restored.path)."
+            } else {
+                message = "Restored into \(parent.path)."
             }
         }
+    }
+
+    private static func ditto(_ args: [String]) async -> Bool {
+        await Task.detached {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            task.arguments = args
+            do { try task.run(); task.waitUntilExit(); return task.terminationStatus == 0 } catch { return false }
+        }.value
     }
 }

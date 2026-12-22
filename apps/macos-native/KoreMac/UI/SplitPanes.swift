@@ -658,7 +658,7 @@ struct PaneCorner: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .iconHelp(compact ? "Pane options" : "Split")
             if PageMenuButton.shows(route) {
                 PageMenuButton(route: route, pane: pane)
@@ -746,7 +746,7 @@ struct PaneLauncher: View {
                 .padding(.bottom, MacTokens.space1)
             ForEach(Array(results.enumerated()), id: \.element.path) { index, note in
                 LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight) { open(note) }
-                    .onHover { if $0 { highlight = index } }
+                    .onPointer { if $0 { highlight = index } }
             }
         }
     }
@@ -806,7 +806,7 @@ private struct LauncherPick: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -844,6 +844,6 @@ private struct LauncherRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }

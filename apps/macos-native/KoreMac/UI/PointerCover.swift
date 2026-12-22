@@ -22,40 +22,65 @@ extension View {
     /// never fired there: the outline rail, a mention's Link and an agent's
     /// mark stayed shut under the pointer. AppKit's tracking areas do fire.
     func onPointer(_ change: @escaping (Bool) -> Void) -> some View {
-        background(PointerSense(change: change))
+        background(PointerSense(change: change, move: nil))
+    }
+
+    /// `.onContinuousHover` for a page: where the pointer is, nil once it left.
+    func onPointerMove(_ move: @escaping (CGPoint?) -> Void) -> some View {
+        background(PointerSense(change: nil, move: move))
     }
 }
 
 private struct PointerSense: NSViewRepresentable {
-    let change: (Bool) -> Void
+    let change: ((Bool) -> Void)?
+    let move: ((CGPoint?) -> Void)?
 
     func makeNSView(context: Context) -> Sensor { Sensor() }
-    func updateNSView(_ view: Sensor, context: Context) { view.change = change }
+    func updateNSView(_ view: Sensor, context: Context) {
+        view.change = change
+        view.move = move
+    }
 
     final class Sensor: NSView {
         var change: ((Bool) -> Void)?
+        var move: ((CGPoint?) -> Void)?
         private var over = false {
-            didSet { if over != oldValue { change?(over) } }
+            didSet {
+                guard over != oldValue else { return }
+                change?(over)
+                if !over { move?(nil) }
+            }
         }
 
+        override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self))
-            // Scrolled away from under a pointer at rest.
-            guard over, let window else { return }
-            if !visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) { over = false }
+            // One area for good: a new one at each layout lost the pointer resting on it.
+            if trackingAreas.isEmpty {
+                addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self))
+            }
+            // Scrolled away from under a pointer at rest, seen once the layout is done.
+            guard over else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.over, let window = self.window else { return }
+                if !self.visibleRect.contains(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { self.over = false }
+            }
         }
 
-        override func mouseEntered(with event: NSEvent) { over = lands(event) }
-        override func mouseMoved(with event: NSEvent) { over = lands(event) }
+        override func mouseEntered(with event: NSEvent) { follow(event) }
+        override func mouseMoved(with event: NSEvent) { follow(event) }
         override func mouseExited(with event: NSEvent) { over = false }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window == nil { over = false }
+        }
+
+        private func follow(_ event: NSEvent) {
+            over = lands(event)
+            if over { move?(convert(event.locationInWindow, from: nil)) }
         }
 
         /// The pointer is on this page, not on a card laid over the window.

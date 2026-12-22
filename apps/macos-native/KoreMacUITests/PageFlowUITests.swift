@@ -125,15 +125,7 @@ final class PageFlowUITests: KoreFlowTestCase {
         let field = app.windows.firstMatch.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the find bar is open")
         shot(app, "page-find-bar")
-        field.typeText("tangerine")
-        sleep(1)
-        field.typeText("\r")
-        sleep(1)
-        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? ""
-        let logs = URL(fileURLWithPath: home).appendingPathComponent("Library/Logs/app.kore.native.mac")
-        for file in (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: nil)) ?? [] {
-            for line in ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n") where line.contains("find_probe") { print("[e2e] \(line)") }
-        }
+        field.typeText("tangerine\r")
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10), "the page opened on the match")
         shot(app, "page-found")
     }

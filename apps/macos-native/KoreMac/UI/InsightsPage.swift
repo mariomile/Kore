@@ -210,6 +210,6 @@ private struct InsightRow<Content: View>: View {
         }
         .buttonStyle(.korePlain)
         .padding(.horizontal, -10)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }

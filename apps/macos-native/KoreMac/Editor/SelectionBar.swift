@@ -158,7 +158,7 @@ private struct PillIcon: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -241,7 +241,7 @@ struct LinkPicker: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     Button { choose(index) } label: { label(row, lit: index == lit) }
                         .buttonStyle(.korePlain)
-                        .onHover { if $0 { lit = index } }
+                        .onPointer { if $0 { lit = index } }
                 }
                 if rows.isEmpty {
                     Text("No note with that name").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)

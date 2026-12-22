@@ -241,7 +241,7 @@ struct SelectionActionLabel: View {
         .frame(height: 28)
         .background(Capsule().fill(hovering ? MacTokens.surfaceActive : .clear))
         .contentShape(Capsule())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

@@ -6,14 +6,14 @@ import Foundation
 /// like). Leaves are panes; an inner node lays its children side by side
 /// (`row`) or stacked (`column`), each taking its share of `sizes` (fractions
 /// summing to 1). Every operation is pure.
-indirect enum PaneTree: Equatable, Codable {
+indirect enum PaneTree: Equatable {
     case pane(UUID)
     case split(id: UUID, axis: Axis, children: [PaneTree], sizes: [CGFloat])
 
-    enum Axis: Equatable, Codable { case row, column }
+    enum Axis: Equatable { case row, column }
 
     /// Where a new pane lands next to an existing one.
-    enum Side: Equatable, CaseIterable {
+    enum Side: Equatable {
         case left, right, top, bottom
         var axis: Axis { self == .left || self == .right ? .row : .column }
         var before: Bool { self == .left || self == .top }

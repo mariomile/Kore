@@ -44,7 +44,7 @@ kore tag <note> <tag>      # add a trailing #tag line (untag removes it)
 kore done <text>           # tick a task off by its text (--undo reopens)
 kore mcp                   # serve the graph to MCP clients over stdio (--read-only, --memory-only, --http <addr>)
 kore brain                 # write memory through the vault's cyber-brain script (status, trust, remember, loop, decision)
-kore index                 # build or refresh the index without the app (Node 22+, --rebuild, --embed)
+kore index                 # build or refresh the index without the app (Node 22+, --rebuild)
 kore sources               # pull Readwise highlights and Granola meetings without the app (--only, --since)
 kore keys add <name>       # a named agent's own key for mcp --http (--write or --propose; list, remove)
 kore proposals             # writes from --propose keys waiting for you (accept <id>, reject <id>)
@@ -509,7 +509,7 @@ database and the keys live in that account.
   binary, or its path in `KORE_CLOUD_SCRIPT`. Build it with
   `pnpm --filter @kore/cloud build:setup` (it lands in `apps/cloud/dist/`).
 
-### `kore index [--rebuild] [--embed] [--json]`
+### `kore index [--rebuild] [--json]`
 
 Builds or refreshes `.kore/index.sqlite` with no app running, so every
 index-backed command (and `kore mcp`) works on a plain clone of a vault, for
@@ -524,15 +524,11 @@ and index writes with the same Rust code the app uses
   reconcile and read only files whose mtime moved, so
   `git pull && kore index` is cheap. `--rebuild` rewrites every row.
 - Needs Node 22 or later (`KORE_NODE` names another binary) and
-  `kore-indexer.mjs` next to the `kore` binary (in a Mac app bundle, also
-  `Contents/Resources` beside `Contents/MacOS/kore`), or its path in
+  `kore-indexer.mjs` next to the `kore` binary, or its path in
   `KORE_INDEXER`. Build it with `pnpm --filter @kore/core build:indexer`
   (it lands in `packages/core/dist/`).
-- `--embed` also brings semantic search's vectors up to date: the app's own
-  incremental embedding pass (changed chunks only, the vault's
-  `semantic.excludeFolders` kept out), run with the model the app downloaded
-  (`$KORE_MODEL_DIR` elsewhere). Without the model the vectors are left as
-  they are, with a warning. Kore Native for Mac runs it after vault changes.
+- Not done here: embeddings. Semantic vectors are still computed by the app;
+  a headless index answers lexical search, tags, backlinks, lists and tasks.
 - Do not run it on a graph the app has open: both would write the same file.
 - Exits `0` when the index is current, `1` on failure. Notes that fail to
   read or parse are named on stderr and the run still exits `0`; the next
@@ -540,7 +536,7 @@ and index writes with the same Rust code the app uses
 
 ```jsonc
 // kore index --json
-{ "notes": 5155, "written": 2, "removed": 1, "moved": 0, "embedded": 2, "elapsedMs": 270 }
+{ "notes": 5155, "written": 2, "removed": 1, "moved": 0, "elapsedMs": 270 }
 ```
 
 ### `kore sources [--only readwise|granola] [--since WHEN] [--json]`
@@ -1053,7 +1049,7 @@ row's keys and types, then `new`/`set`/`tag`/`done`/`append`/`edit` instead of
 hand-written YAML.
 
 Settings → Agents installs the bundled agent skills under
-`~/.agents/skills/` (`skills/` at the repo root, one folder each):
+`~/.agents/skills/` (`apps/desktop/src-tauri/skills/`, one folder each):
 
 | Skill | Teaches |
 |---|---|

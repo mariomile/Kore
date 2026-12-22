@@ -245,7 +245,7 @@ actor GitHubSyncEngine {
         guard let walker = FileManager.default.enumerator(at: vault.root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants]) else { return ([:], [], []) }
         let rootPath = vault.root.standardizedFileURL.path
         for case let url as URL in walker {
-            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let path = VaultPath.of(url, under: rootPath)
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if values.isDirectory == true {
                 if !Self.entersFolder(path) { walker.skipDescendants() }

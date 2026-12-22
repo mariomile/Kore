@@ -36,10 +36,10 @@ enum StoreBench {
                 guard (try? await Task.detached(priority: .userInitiated, operation: { try vault.save(next, to: path, base: base) }).value) != nil else { return failed("save") }
                 text = next
                 store.didSave(path: path, text: next)
-                while store.note(at: path)?.preview.hasPrefix("Edit \(round).") != true {
+                repeat {
                     guard start.elapsed < 5_000 else { return failed("not_listed") }
                     await frame()
-                }
+                } while store.note(at: path)?.preview.hasPrefix("Edit \(round).") != true
                 Perf.shared.record(name, ms: start.elapsed)
                 _ = await vault.index?.settled()
                 Perf.shared.record("\(name)_indexed", ms: start.elapsed)

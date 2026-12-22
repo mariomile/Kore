@@ -182,7 +182,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
-        words(app, "is:daily").hover()
+        rest(on: words(app, "is:daily"))
         app.buttons["Remove saved search “is:daily”"].firstMatch.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
     }

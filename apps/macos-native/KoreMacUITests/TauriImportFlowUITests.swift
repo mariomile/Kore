@@ -30,7 +30,7 @@ final class TauriImportFlowUITests: KoreFlowTestCase {
         edit.click()
         XCTAssertTrue(app.staticTexts["When a note of a type changes"].waitForExistence(timeout: 5)
                       || app.popUpButtons["When a note of a type changes"].exists
-                      || app.descendants(matching: .any).matching(NSPredicate(format: "label == 'When a note of a type changes' OR value == 'When a note of a type changes'")).firstMatch.exists,
+                      || app.descendants(matching: .any).matching(NSPredicate(format: "label == 'When a note of a type changes' OR value == 'When a note of a type changes' OR title == 'When a note of a type changes'")).firstMatch.exists,
                       "the editor shows the type event")
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value == 'git log -1 --oneline'")).firstMatch.exists, "and its gate script")
         shot(app, "automation-editor-event" + suffix)

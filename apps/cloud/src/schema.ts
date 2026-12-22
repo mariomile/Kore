@@ -16,6 +16,16 @@ function frontmatterOf(column: string): string {
 }
 
 /**
+ * The live notes with an open checkbox in any state (`[ ]`, `[/]`, `[?]`,
+ * `[>]`). A partial index holds just these, so listing tasks never reads the
+ * whole vault; SQLite can use it only for a query that repeats these exact terms.
+ */
+export const OPEN_TASK_NOTES = `deleted = 0 AND (instr(source, '[ ] ') + instr(source, '[/] ') + instr(source, '[?] ') + instr(source, '[>] ')) > 0`
+
+/** The live notes that may hold a `^id`: full-text search leaves ids out, so a closed task is found here. */
+export const BLOCK_ID_NOTES = `deleted = 0 AND instr(source, ' ^') > 0`
+
+/**
  * Kore Cloud's D1 schema. One row per note, keyed by its graph-relative path,
  * holding the full Markdown source plus what search needs. `version` counts
  * writes to that note (compare-and-swap); `seq` orders every write across the
@@ -58,6 +68,8 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
   `CREATE INDEX IF NOT EXISTS notes_title ON notes(title COLLATE NOCASE)`,
   `CREATE INDEX IF NOT EXISTS notes_daily ON notes(daily)`,
+  `CREATE INDEX IF NOT EXISTS notes_open_tasks ON notes(path) WHERE ${OPEN_TASK_NOTES}`,
+  `CREATE INDEX IF NOT EXISTS notes_block_ids ON notes(path) WHERE ${BLOCK_ID_NOTES}`,
   `CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
   `INSERT OR IGNORE INTO counters(name, value) VALUES ('seq', 0)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(

@@ -44,15 +44,23 @@ export function formatTaskDue(date: string, time: string | null): string {
   return time === null ? `[[${date}]]` : `[[${date}]] @${time}`
 }
 
+/** An assignee's name in task syntax, without its `@`. */
+export const ASSIGNEE_NAME = String.raw`\p{L}[\p{L}\p{N}_-]*`
+
+/** The stamps any task line may close with: a repeat rule, `#tags`, `[[Project]]` links. */
+export const TASK_STAMP = String.raw`@repeat\([^)\n]*\)|#[^\s#]+|\[\[[^\]\n]+\]\]`
+
 /**
  * What may follow a due-date link on its line: a time (even an impossible one,
  * which is then ignored as a time), then only the other task stamps
- * Kore writes or reads (`@repeat(...)`, `#tags`, `[[Project]]` links, a
- * `^block-id`), and a CRLF line's `\r`. Anything else after the date means it
+ * Kore writes or reads (`@repeat(...)`, an `@assignee`, `#tags`, `[[Project]]`
+ * links, a `^block-id`), and a CRLF line's `\r`. Anything else after the date means it
  * is part of the sentence.
  */
-const DUE_TAIL_RE =
-  /^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:@repeat\([^)\n]*\)|#[^\s#]+|\[\[[^\]\n]+\]\]|\^[A-Za-z0-9-]+))*[ \t\r]*$/
+const DUE_TAIL_RE = new RegExp(
+  String.raw`^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:${TASK_STAMP}|@${ASSIGNEE_NAME}|\^[A-Za-z0-9-]+))*[ \t\r]*$`,
+  'u',
+)
 
 /**
  * What may precede a due-date link written first: the line start or the task's

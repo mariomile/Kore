@@ -28,6 +28,22 @@ _Avoid_: Field, attribute, metadata
 A directory on disk where a note's Markdown file lives. Folders organize physical storage independently of tags; a tag may optionally specify a default folder for newly created notes.
 _Avoid_: Notebook, space
 
+**Task**:
+A checkbox line in a note that Tasks lists: it has an assignee, a due date, a priority or an id, or sits in a daily note. What is known about it (details, comments) is the list nested under it.
+_Avoid_: Todo, item, ticket
+
+**Checklist**:
+Plain checkboxes in a note, with none of those. They stay in their note.
+_Avoid_: Task
+
+**Assignee**:
+Who has a task: an agent, written `@ada` at the end of the line, or nobody, which means the user.
+_Avoid_: Owner, responsible
+
+**To approve**:
+A task its agent has finished and only the user can close, written `[?]`. `#approve` on a task is what sends it there.
+_Avoid_: In review, pending
+
 **Collection**:
 A reusable saved selection of notes across one or more tags, relations, or explicit includes and excludes.
 _Avoid_: Database, smart folder

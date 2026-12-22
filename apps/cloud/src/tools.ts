@@ -1,14 +1,24 @@
 import { OWNER, cleanWhy, type Caller } from './caller'
 import { CYBER_BRAIN_TRANSIT_KINDS } from '@kore/core/cyber-brain/format'
-import { collisionStem, noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
+import { TASK_TOOLS } from '@kore/core/tasks/task-tools'
+import { openTasksOf } from '@kore/core/tasks/task-vault'
 import { cyberBrainBrief, cyberBrainFacts } from './cyber-brain-brief'
 import { writeCyberBrainEpisode } from './cyber-brain-episode'
-import { logNoteWrite, type NoteWrite } from './cyber-brain-runs'
 import { cyberBrainSystemPath, queueCyberBrainMemory } from './cyber-brain-tools'
 import { isTagName, newNoteSource, patchProperties, replacePassage, appendBlock } from './edits'
 import { linkingNotes, moveNote } from './move-note'
-import { MAX_SOURCE_BYTES, byteLength, isNoteFolder, isNotePath, isPrivateSource } from './note'
+import { isNoteFolder } from './note'
+import {
+  ToolError,
+  createNote,
+  guardSource,
+  logWrite,
+  refuse,
+  resolveNote,
+  rewrite,
+} from './note-writes'
 import type { NoteStore, StoredNote } from './store'
+import { refuseApproval, taskVault } from './task-vault'
 
 export { cyberBrainSystemPath }
 
@@ -17,9 +27,6 @@ export interface ToolResult {
   content: { type: 'text'; text: string }[]
   isError?: true
 }
-
-/** Raised for anything the agent should read as a refusal, not a crash. */
-export class ToolError extends Error {}
 
 type Args = Record<string, unknown>
 
@@ -37,11 +44,8 @@ export const CONTRACT_PATHS = ['AGENTS.md', 'CLAUDE.md'] as const
 /** Contract text inlined into `instructions` beyond this is left to `vault_guide`. */
 export const INSTRUCTIONS_CONTRACT_MAX_CHARS = 12_000
 
-/** How many times a structural write rereads and reapplies after losing a race. */
-const WRITE_ATTEMPTS = 3
-
-/** Collision-suffix attempts before `create_note` gives up on a title. */
-const CREATE_ATTEMPTS = 20
+/** How many of the caller's own tasks `brief` carries; list_tasks has the rest. */
+const BRIEF_TASKS = 10
 
 export const INSTRUCTIONS = `Tools over the user's Kore notes, kept always on in their own Kore Cloud: \
 Markdown files with [[wiki links]], #tags, frontmatter properties, tasks, and one daily note \
@@ -55,7 +59,10 @@ it comes up; end every working session with log_episode. Writes are structural: 
 replace one passage whose exact current text you pass (edit_note), so nothing overwrites a \
 change you have not read; the user's Kore app picks every write up on its next sync. Call \
 vault_guide first: it returns the vault's own agent contract (its rules, including where memory \
-and new notes go) and a map of its folders.`
+and new notes go) and a map of its folders. The user and their agents share one task list, unless the contract names another place for tasks: \
+look at list_tasks (assignee "me") when you start, claim_task before you work on one, \
+update_task when you stop halfway or hand it over, complete_task with what came out of it, and \
+create_task for anything left to do.`
 
 const noteSchema = {
   type: 'string',
@@ -140,80 +147,6 @@ function strings(args: Args, key: string): string[] {
     throw new ToolError(`\`${key}\` must be a list of strings`)
   }
   return value as string[]
-}
-
-/** A date, a path (with or without `.md`), or a title → the live note. */
-export async function resolveNote(store: NoteStore, reference: string): Promise<StoredNote> {
-  const ref = reference.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(ref)) {
-    const daily = await store.byDaily(ref)
-    if (daily !== null) {
-      return daily
-    }
-  }
-  for (const path of ref.endsWith('.md') ? [ref] : [`${ref}.md`]) {
-    if (isNotePath(path)) {
-      const note = await store.get(path)
-      if (note !== null) {
-        return note
-      }
-    }
-  }
-  const titled = await store.byTitle(ref)
-  if (titled !== null) {
-    return titled
-  }
-  throw new ToolError(`No note matches "${ref}". Search for it first.`)
-}
-
-function guardSource(source: string): void {
-  if (isPrivateSource(source)) {
-    throw new ToolError(
-      'Kore Cloud never holds private notes. Mark a note private in the Kore app instead.',
-    )
-  }
-  if (byteLength(source) > MAX_SOURCE_BYTES) {
-    throw new ToolError('The note would be larger than Kore Cloud stores (1 MB).')
-  }
-}
-
-/**
- * Read the note, apply `edit`, and write it back guarded by the version that
- * was read. When another writer got there first, reread and reapply, so the
- * edit always lands on the current text and never replaces someone else's.
- */
-async function rewrite(
-  store: NoteStore,
-  reference: string,
-  edit: (source: string) => string,
-  caller: Caller,
-): Promise<StoredNote & { written: number }> {
-  let note = await resolveNote(store, reference)
-  for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
-    const next = edit(note.source)
-    guardSource(next)
-    const outcome = await store.write({
-      path: note.path,
-      source: next,
-      baseVersion: note.version,
-      author: caller.agent,
-      why: caller.why,
-    })
-    if (outcome.status === 'ok') {
-      return { ...note, source: next, version: outcome.version, written: outcome.version }
-    }
-    const current = await store.get(note.path)
-    if (current === null) {
-      throw new ToolError(`${note.path} was deleted while you were writing to it.`)
-    }
-    note = current
-  }
-  throw new ToolError(`${note.path} kept changing while you wrote to it. Read it and try again.`)
-}
-
-/** The run record every note write leaves in a cyber-brain vault. */
-async function logWrite(store: NoteStore, write: NoteWrite, caller: Caller): Promise<void> {
-  await logNoteWrite(store, write, caller, guardSource, refuse)
 }
 
 const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const
@@ -347,6 +280,7 @@ export const TOOLS: readonly Tool[] = [
                 : 'oldText occurs more than once. Include more surrounding words so it is unique.',
             )
           }
+          refuseApproval(source, edited.source)
           return edited.source
         },
         caller,
@@ -401,24 +335,12 @@ export const TOOLS: readonly Tool[] = [
         tags,
         record(args, 'properties'),
       )
-      guardSource(source)
-      const stem = noteFileStemForTitle(title)
-      for (let ordinal = 1; ordinal <= CREATE_ATTEMPTS; ordinal += 1) {
-        const name = collisionStem(stem, ordinal)
-        const path = folder === undefined ? notePath(name) : `${folder}/${name}.md`
-        const outcome = await store.write({
-          path,
-          source,
-          baseVersion: 0,
-          author: caller.agent,
-          why: caller.why,
-        })
-        if (outcome.status === 'ok') {
-          await logWrite(store, { kind: 'create', path, title }, caller)
-          return { path, title }
-        }
-      }
-      throw new ToolError(`No free file name for "${title}".`)
+      const path = await createNote(
+        store,
+        { title, source, ...(folder === undefined ? {} : { folder }) },
+        caller,
+      )
+      return { path, title }
     },
   },
   {
@@ -504,10 +426,6 @@ export async function vaultContract(store: NoteStore): Promise<StoredNote | null
   return null
 }
 
-function refuse(message: string): never {
-  throw new ToolError(message)
-}
-
 function budget(args: Args): number | undefined {
   const value = args.budget
   if (value === undefined || value === null) {
@@ -519,11 +437,21 @@ function budget(args: Args): number | undefined {
   return value
 }
 
+/** The shared task tools, over this Worker's notes. */
+const SHARED_TASK_TOOLS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
+  name: tool.name,
+  description: tool.description,
+  inputSchema: tool.inputSchema,
+  annotations: tool.writes ? add : read,
+  run: async (store, args, caller) =>
+    await tool.run(taskVault(store, caller), args, { agent: caller.agent, now: new Date() }),
+}))
+
 const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   {
     name: 'brief',
     description:
-      "Call first in every session, before any other memory tool. Returns about 2000 tokens of Markdown: the last working session by any agent (Claude Code, ChatGPT, Grok…) with what it left to do, the user's current priorities, open loops, the facts true today on your topic, earlier sessions and who the user is. Pass the topic of the task in a few words. If someone else left next steps, offer to continue from them.",
+      "Call first in every session, before any other memory tool. Returns about 2000 tokens of Markdown: the last working session by any agent (Claude Code, ChatGPT, Grok…) with what it left to do, the user's current priorities, open loops, the facts true today on your topic, earlier sessions and who the user is. Pass the topic of the task in a few words. If someone else left next steps, offer to continue from them. `yourTasks` lists the open tasks the user or another agent gave you.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -533,6 +461,11 @@ const CYBER_BRAIN_TOOLS: readonly Tool[] = [
           minimum: 200,
           maximum: 8000,
           description: 'Token budget (default 2000)',
+        },
+        agent: {
+          type: 'string',
+          description:
+            'Your own name, as the user calls you, when several agents share this connection',
         },
       },
     },
@@ -549,7 +482,14 @@ const CYBER_BRAIN_TOOLS: readonly Tool[] = [
         caller,
         refuse,
       )
-      return { brief: brief.text, tokens: brief.tokens, sections: brief.sections }
+      const name = string(args, 'agent') ?? caller.agent
+      const tasks = name === null ? [] : openTasksOf(await store.withOpenTasks(), name)
+      return {
+        brief: brief.text,
+        tokens: brief.tokens,
+        sections: brief.sections,
+        ...(tasks.length === 0 ? {} : { yourTasks: tasks.slice(0, BRIEF_TASKS) }),
+      }
     },
   },
   {
@@ -674,12 +614,12 @@ const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   },
 ]
 
-const ALL_TOOLS: readonly Tool[] = [...TOOLS, ...CYBER_BRAIN_TOOLS]
+const ALL_TOOLS: readonly Tool[] = [...TOOLS, ...SHARED_TASK_TOOLS, ...CYBER_BRAIN_TOOLS]
 
 /** Run one tool; refusals come back as error results, not exceptions. */
 /** The tools this caller may see: read-only agents get no write tools. */
 export function toolsFor(caller: Caller, cyberBrain = false): readonly Tool[] {
-  const catalog = cyberBrain ? ALL_TOOLS : TOOLS
+  const catalog = cyberBrain ? ALL_TOOLS : [...TOOLS, ...SHARED_TASK_TOOLS]
   return caller.canWrite ? catalog : catalog.filter((tool) => tool.annotations.readOnlyHint)
 }
 

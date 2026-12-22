@@ -67,14 +67,23 @@ private struct PullToSearch: ViewModifier {
 
 /// The downward pan behind pull to search. It begins only for a mostly
 /// vertical, downward drag whose nearest vertical scroller is at its top,
-/// runs alongside the scroll views and cancels nothing.
+/// runs alongside the scroll views and cancels nothing. The page under it
+/// holds still: the pull moves search, so that scroller gives up its
+/// overscroll until the finger lifts.
 private struct PullPan: UIGestureRecognizerRepresentable {
     var isEnabled: Bool
     let changed: (CGFloat) -> Void
     let ended: () -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// The vertical scroller under the finger, none over a header.
+        private weak var scroller: UIScrollView?
+
+        /// Keeps the page at its top while a pull runs, and lets it bounce again after.
+        func holdPage(_ hold: Bool) { scroller?.bouncesVertically = !hold }
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            scroller = nil
             guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
             // A held block moves with the finger, downward too: never a pull.
             guard !BlockDrag.holding else { return false }
@@ -86,6 +95,7 @@ private struct PullPan: UIGestureRecognizerRepresentable {
             var view = root.hitTest(pan.location(in: root), with: nil)
             while let node = view, node !== root {
                 if let scroll = node as? UIScrollView, scroll.contentSize.height > scroll.bounds.height || scroll.alwaysBounceVertical {
+                    scroller = scroll
                     return scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 16
                 }
                 view = node.superview
@@ -111,6 +121,7 @@ private struct PullPan: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
         switch recognizer.state {
+        case .began: context.coordinator.holdPage(true)
         case .changed:
             // A block lifted, or a second finger down (a pinch), after the
             // pull began: the pull lets go.
@@ -121,7 +132,9 @@ private struct PullPan: UIGestureRecognizerRepresentable {
             } else {
                 changed(recognizer.translation(in: recognizer.view).y)
             }
-        case .ended, .cancelled, .failed: ended()
+        case .ended, .cancelled, .failed:
+            context.coordinator.holdPage(false)
+            ended()
         default: break
         }
     }

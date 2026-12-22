@@ -67,7 +67,7 @@ final class ShareState: ObservableObject {
     /// `capture` only has the share's shape so far: what it holds is still being read.
     @Published private(set) var reading = false
     /// Save was tapped while reading: it goes as soon as the share is here.
-    private var saveWaits = false
+    @Published private(set) var saveWaits = false
 
     /// The note list the app last published, read once per share.
     private(set) lazy var targets = ShareTargets.load()
@@ -77,6 +77,8 @@ final class ShareState: ObservableObject {
     /// second save would mint a fresh envelope id, a duplicate capture.
     private var started = false
     private var saving = false
+    /// The sheet was closed: what is still being read is not wanted.
+    private var closed = false
 
     /// How long the "Saved" confirmation stays up before the sheet dismisses
     /// itself: long enough to read, short enough to keep the flow two-tap.
@@ -244,6 +246,13 @@ final class ShareState: ObservableObject {
                 guard let self else {
                     return
                 }
+                // Cancelled meanwhile: nothing is saved, and no copy stays.
+                guard !self.closed else {
+                    if case let .files(files) = capture {
+                        SharedFiles.discard(files)
+                    }
+                    return
+                }
                 guard let capture else {
                     self.reading = false
                     return self.update(.failed(.generic))
@@ -337,6 +346,7 @@ final class ShareState: ObservableObject {
     }
 
     func dismiss() {
+        closed = true
         if !reading {
             SharedFiles.discard(files)
         }

@@ -21,8 +21,8 @@ enum ShareWake {
 
     /// The sheet's half, while it is still on screen: iOS holds back what an
     /// app in the background starts, or what is set to start later.
-    static func schedule(for content: ShareInbox.Item.Content) -> Asked? {
-        guard let request = request(for: content, cloud: Vault.shared?.string(forKey: cloudKey)) else { return nil }
+    static func schedule(for item: ShareInbox.Item) -> Asked? {
+        guard let request = request(for: item, cloud: Vault.shared?.string(forKey: cloudKey)) else { return nil }
         return Asked(request)
     }
 
@@ -55,14 +55,14 @@ enum ShareWake {
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { answered.withLock { $0 = true } }
     }
 
-    /// Kore Cloud's public status, else the shared link, which the app reads
-    /// next anyway. Nil for words or files with no Kore Cloud: nothing is left
-    /// to fetch or send, and nobody else hears about them.
-    static func request(for content: ShareInbox.Item.Content, cloud: String?) -> URLRequest? {
+    /// Kore Cloud's public status, else the shared link when the app reads it
+    /// next. Nil for anything else with no Kore Cloud: nothing is left to
+    /// fetch or send, and no site hears about the share.
+    static func request(for item: ShareInbox.Item, cloud: String?) -> URLRequest? {
         if let cloud = cloud.flatMap(URL.init(string:)) {
             return URLRequest(url: cloud.appending(path: "info").appending(queryItems: [.init(name: "wait", value: "\(hold)")]))
         }
-        guard case .link(let url, _, _, _, _) = content else { return nil }
+        guard let url = item.linkToRead else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         return request

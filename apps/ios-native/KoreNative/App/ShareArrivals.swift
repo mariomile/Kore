@@ -29,6 +29,10 @@ enum ShareArrivals {
             }
         }
         last = pass
-        await withTaskCancellationHandler { await pass.value } onCancel: { pass.cancel() }
+        await withTaskCancellationHandler { await pass.value } onCancel: {
+            // It may still be waiting for the pass before it.
+            before?.cancel()
+            pass.cancel()
+        }
     }
 }

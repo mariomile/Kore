@@ -2,18 +2,19 @@ import Combine
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
-import os
 
 /// Opens the share sheet Kore's iPhone app has (`ShareView`, compiled from
 /// the Tauri app's own sources).
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let state = ShareState()
+    /// This sheet's, for `SheetProcess`.
+    private var number: Int?
     private var timed: Set<AnyCancellable> = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        SheetProcess.sheetOpened()
+        number = SheetProcess.open()
         timeSteps()
         view.backgroundColor = .systemBackground
         state.extensionContext = extensionContext
@@ -22,6 +23,11 @@ final class ShareViewController: UIViewController {
         // Before the view is there, so its first frame is the form.
         state.load()
         show()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        SheetProcess.close(number)
     }
 
     private func show() {
@@ -37,13 +43,7 @@ final class ShareViewController: UIViewController {
         ShareTiming.mark(.opened)
         ShareTiming.markDrawn(in: view) { [state] in state.status == .ready }
         state.$capture.combineLatest(state.$reading).first { $0 != nil && !$1 }.sink { _ in ShareTiming.mark(.read) }.store(in: &timed)
-        state.$status.sink { status in
-            switch status {
-            case .saved: ShareTiming.mark(.saved)
-            case .loading, .ready, .failed: break
-            }
-        }
-        .store(in: &timed)
+        state.$status.filter { $0 == .saved }.sink { _ in ShareTiming.mark(.saved) }.store(in: &timed)
     }
 }
 
@@ -53,28 +53,14 @@ private enum SharedReader {
     /// The app shared from can be too busy to hand the share over: asked
     /// again, this many times, before the sheet says it could not.
     private static let retries = 4
-    private static let logger = Logger(subsystem: "app.kore.native.share", category: "read")
 
     static func read(_ context: NSExtensionContext, done: @escaping (SharedCapture?, Int) -> Void) { read(context, retries: retries, done: done) }
 
     private static func read(_ context: NSExtensionContext, retries: Int, done: @escaping (SharedCapture?, Int) -> Void) {
         readOnce(context) { capture, leftOut in
             guard capture == nil, retries > 0 else { return done(capture, leftOut) }
-            let providers = context.inputItems.compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }
-            for provider in providers {
-                for type in provider.registeredTypeIdentifiers {
-                    provider.loadItem(forTypeIdentifier: type) { item, error in
-                        logger.error("no share yet: \(type, privacy: .public) gave \(item.map { String(describing: Swift.type(of: $0)) } ?? "nothing", privacy: .public), \(error.map(code) ?? "no error", privacy: .public)")
-                    }
-                }
-            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { read(context, retries: retries - 1, done: done) }
         }
-    }
-
-    private static func code(_ error: Error) -> String {
-        let error = error as NSError
-        return ([error] + error.underlyingErrors.map { $0 as NSError }).map { "\($0.domain) \($0.code)" }.joined(separator: " < ")
     }
 
     private static func readOnce(_ context: NSExtensionContext, done: @escaping (SharedCapture?, Int) -> Void) {

@@ -19,11 +19,15 @@ final class ShareWakeTests: XCTestCase {
     func testTheWakeAsksKoreCloudElseTheLinkItselfElseNobody() {
         let cloud = "https://kore.example.workers.dev"
         for content in [link(page), .text("Remember the milk"), .files(["Sunset.jpg"])] {
-            XCTAssertEqual(ShareWake.request(for: content, cloud: cloud)?.url?.absoluteString, "https://kore.example.workers.dev/info?wait=6")
+            XCTAssertEqual(ShareWake.request(for: .init(content: content), cloud: cloud)?.url?.absoluteString, "https://kore.example.workers.dev/info?wait=6")
         }
-        XCTAssertEqual(ShareWake.request(for: link(page), cloud: nil)?.url, page)
-        XCTAssertNil(ShareWake.request(for: .text("Remember the milk"), cloud: nil))
-        XCTAssertNil(ShareWake.request(for: .files(["Sunset.jpg"]), cloud: nil))
+        XCTAssertEqual(ShareWake.request(for: .init(content: link(page)), cloud: nil)?.url, page)
+        // A card in today's note is whole already: its site is not asked.
+        let card = ShareInbox.Item.Content.link(url: page, title: "A page", selection: "", description: "", look: .card)
+        XCTAssertNil(ShareWake.request(for: .init(content: card), cloud: nil))
+        XCTAssertEqual(ShareWake.request(for: .init(content: card, place: .new(title: "A page", folder: "")), cloud: nil)?.url, page)
+        XCTAssertNil(ShareWake.request(for: .init(content: .text("Remember the milk")), cloud: nil))
+        XCTAssertNil(ShareWake.request(for: .init(content: .files(["Sunset.jpg"])), cloud: nil))
     }
 
     func testAnotherBackgroundSessionIsNotAShare() {

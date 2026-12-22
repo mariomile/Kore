@@ -101,7 +101,7 @@ jobs:
         run: |
           python3 ci/make-vault.py "$PWD/ci-vault"
           mkdir -p ci-vault/Knowledge ci-vault/Archive ci-vault/Input/X
-          for n in $(seq 5000); do printf '# Kept note %s\n\nWords.\n' "$n" > "ci-vault/Archive/Kept note $n.md"; done
+          for note in $(seq 5000); do printf '# Kept note %s\n\nWords.\n' "$note" > "ci-vault/Archive/Kept note $note.md"; done
           sleep 1
           # Newer than those, so the sheet lists it without a search.
           printf '# Reading list\n\n- Dune\n' > "ci-vault/Knowledge/Reading list.md"
@@ -232,7 +232,7 @@ jobs:
           cd apps/cloud
           echo "KORE_OWNER_KEY=ci-owner" > .dev.vars
           nohup pnpm exec wrangler dev --port 8799 --ip 127.0.0.1 --persist-to "$RUNNER_TEMP/kore-cloud" > "$GITHUB_WORKSPACE/wrangler.log" 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8799/info && break; sleep 2; done
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8799/info && break; sleep 2; done
           curl -sf 'http://127.0.0.1:8799/info?wait=6' -w ' held %{time_total} s\n'
       - name: Shares from Safari with Kore closed
         if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}

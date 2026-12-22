@@ -101,7 +101,7 @@ private struct ShareForm: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            SaveButton(title: saveTitle, saved: state.status == .saved) { state.save() }
+            SaveButton(title: saveTitle, waits: state.saveWaits, saved: state.status == .saved) { state.save() }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
@@ -822,12 +822,22 @@ struct SectionLabel: View {
 
 private struct SaveButton: View {
     let title: String
+    /// Tapped, and the share is still being read.
+    let waits: Bool
     let saved: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(saved ? "Saved" : title, systemImage: saved ? "checkmark" : "arrow.down.to.line")
+            Label {
+                Text(saved ? "Saved" : title)
+            } icon: {
+                if waits, !saved {
+                    ProgressView().tint(KoreColor.app)
+                } else {
+                    Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
+                }
+            }
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
                 // The foreground ink, like the tab bar's "+" and the capture send.

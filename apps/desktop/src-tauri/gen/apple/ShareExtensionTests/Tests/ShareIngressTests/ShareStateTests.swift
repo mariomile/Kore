@@ -214,6 +214,15 @@ final class ShareStateTests: XCTestCase {
         XCTAssertEqual(state.status, .failed(.generic))
     }
 
+    func testCancelledWhileReadingSavesNothing() {
+        let (state, answer) = stateReading([page()], quick: true)
+        state.save()
+        state.dismiss()
+        answer(Self.article)
+        XCTAssertEqual(state.status, .ready)
+        XCTAssertNotEqual(state.pageTitle, "An Article", "the share read too late is dropped")
+    }
+
     func testAShareThatCannotBeReadFailsAlsoWithTheFormUp() {
         let (state, answer) = stateReading([page()], quick: true)
         state.save()

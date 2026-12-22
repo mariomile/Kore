@@ -16,6 +16,8 @@ struct KeyField: NSViewRepresentable {
     var weight: MacTokens.Weight = .medium
     var accessibilityLabel: String? = nil
     var submit: () -> Void = {}
+    /// ⇧Return, where it means something else than Return.
+    var submitBack: (() -> Void)? = nil
     var cancel: () -> Void = {}
     var leave: () -> Void = {}
     /// Names the field to the page's key watch and the flows.
@@ -24,6 +26,8 @@ struct KeyField: NSViewRepresentable {
     var wraps = false
     /// Opens with its text selected, else with the caret at its end.
     var selectsAll = true
+    /// A higher number asks for the keyboard again, the text selected.
+    var focusRequest = 0
     /// ↑ and ↓, for a picker's lit row.
     var keys: ((Arrow) -> Void)? = nil
 
@@ -51,6 +55,10 @@ struct KeyField: NSViewRepresentable {
         context.coordinator.parent = self
         if field.stringValue != text { field.stringValue = text }
         style(field)
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            DispatchQueue.main.async { [weak field] in field?.selectText(nil) }
+        }
     }
 
     private func style(_ field: NSTextField) {
@@ -83,7 +91,13 @@ struct KeyField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: KeyField
 
-        init(_ parent: KeyField) { self.parent = parent }
+        /// The last request for the keyboard it answered; a new field takes it by itself.
+        var focusRequest: Int
+
+        init(_ parent: KeyField) {
+            self.parent = parent
+            focusRequest = parent.focusRequest
+        }
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
@@ -92,6 +106,8 @@ struct KeyField: NSViewRepresentable {
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
+            case #selector(NSResponder.insertNewline(_:)) where parent.submitBack != nil && NSApp.currentEvent?.modifierFlags.contains(.shift) == true:
+                parent.submitBack?(); return true
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
             case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
             case #selector(NSResponder.moveDown(_:)) where parent.keys != nil: parent.keys?(.down); return true

@@ -7,6 +7,13 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.46 (2026-12-23)
+
+> Find goes everywhere in a note
+
+### Fixed
+- **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match, and the match stays lit in light and dark.
+
 ## 0.2.45 (2026-12-22)
 
 > Pages inside your notes, as cards you open in place

@@ -141,7 +141,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 }
             }
         }
-        text.onPlaced = { [weak session] in session?.agentMarks.place() }
+        text.onPlaced = { [weak session] in
+            session?.agentMarks.place()
+            session?.find?.paint()
+        }
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
@@ -154,9 +157,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.isAutomaticLinkDetectionEnabled = false
         text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
-        text.usesFindBar = true
         text.isContinuousSpellCheckingEnabled = spellCheck
-        text.isIncrementalSearchingEnabled = true
         text.drawsBackground = false
         text.isVerticallyResizable = true
         text.isHorizontallyResizable = false
@@ -266,9 +267,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         EditorUpdates.count += 1
         let session = context.coordinator
-        let page = context.environment.pageVisibility
-        (scroll as? PageScrollView)?.onFindBar = { page.finding = $0 }
-        (scroll as? PageScrollView)?.onFindNext = { [weak session] in session?.openNextMatch($0) ?? false }
+        session.page = context.environment.pageVisibility
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
@@ -297,6 +296,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
         coordinator.flush()
         coordinator.stopWatching()
+        MainActor.assumeIsolated { coordinator.find?.close(returnKeys: false) }
         coordinator.slash.hide()
         coordinator.links.hide()
     }
@@ -317,6 +317,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// What agents wrote or show in this note, drawn over its text.
     private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
+    /// The page this editor is in, whose corner Find's bar takes.
+    weak var page: PageVisibility?
+    /// Find, while its bar is open on this note.
+    var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
     /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
@@ -482,10 +486,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
         // Inside a closed page: that page opens, so the line is there to see.
-        let text = view.string as NSString
-        if let page = PageBlocks.hiding(offset, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) {
-            zoom(into: page)
-        }
+        openPage(hiding: offset, focus: true)
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
         // Let TextKit lay out the destination before aligning it. A distant
@@ -540,7 +541,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
         view.placeEmbedsSoon()
-        MainActor.assumeIsolated { agentMarks.textReplaced() }
+        MainActor.assumeIsolated {
+            agentMarks.textReplaced()
+            find?.textChanged()
+        }
         onText(text)
     }
 
@@ -551,6 +555,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         agentMarks.typed()
         if let storage = textView?.textStorage { styler.settlePages(in: storage) }
         checkForStrays()
+        MainActor.assumeIsolated { find?.textChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -1007,28 +1012,6 @@ final class EditorHandle {
 /// or down while the note fits (a short daily note stays put under the wheel).
 class PageScrollView: NSScrollView {
     private var watch: NSObjectProtocol?
-    /// The find bar runs along the card's top, where a lone pane's split and
-    /// ••• stand: they step aside while it is open.
-    var onFindBar: ((Bool) -> Void)?
-    /// Return in the find bar's field, asked first: true when the next match
-    /// was in a closed page, which this opened.
-    var onFindNext: ((String) -> Bool)?
-    private var findKeys: Any?
-
-    override var isFindBarVisible: Bool {
-        didSet {
-            guard isFindBarVisible != oldValue else { return }
-            onFindBar?(isFindBarVisible)
-            if let findKeys { NSEvent.removeMonitor(findKeys) }
-            findKeys = !isFindBarVisible ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard event.charactersIgnoringModifiers == "\r", event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control]),
-                      let self, event.window === self.window, let keys = self.window?.firstResponder as? NSTextView,
-                      let field = keys.delegate as? NSSearchField, let bar = self.findBarView, field.isDescendant(of: bar),
-                      self.onFindNext?(keys.string) == true else { return event }
-                return nil
-            }
-        }
-    }
 
     override var documentView: NSView? {
         didSet {
@@ -1044,7 +1027,6 @@ class PageScrollView: NSScrollView {
 
     deinit {
         if let watch { NotificationCenter.default.removeObserver(watch) }
-        if let findKeys { NSEvent.removeMonitor(findKeys) }
     }
 
     override func tile() {

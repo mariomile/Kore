@@ -564,18 +564,29 @@ struct PaneRoot: View {
                 .environment(\.paneID, page.pane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+                .overlay(alignment: .topTrailing) { PageCorner(page: page) }
         }
-        // One pane: its split and ••• sit in the card's top right corner,
-        // not in the window's band above it (Mario 2026-12-19: "devono stare
-        // dentro... sfruttiamo meglio lo spazio sopra").
-        .overlay(alignment: .topTrailing) {
-            if !visibility.split {
-                PaneCorner(pane: page.pane, route: page.route, split: false)
-                    .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, PaneCorner.inset)
-                    .opacity(visibility.finding ? 0 : 1)
-                    .allowsHitTesting(!visibility.finding)
-            }
+    }
+}
+
+/// The page's top right corner: Find's bar while it is open on this page's
+/// note, else a lone pane's split and •••, which sit in the card and not in
+/// the window's band above it (Mario 2026-12-19: "devono stare dentro...
+/// sfruttiamo meglio lo spazio sopra").
+private struct PageCorner: View {
+    let page: KeptPage
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+
+    var body: some View {
+        if let find = session.noteFind, find.session?.page === visibility {
+            NoteFindBar(find: find)
+                .frame(height: MacTokens.titleBar)
+                .padding(.horizontal, PaneCorner.inset)
+        } else if !visibility.split {
+            PaneCorner(pane: page.pane, route: page.route, split: false)
+                .frame(height: MacTokens.titleBar)
+                .padding(.trailing, PaneCorner.inset)
         }
     }
 }

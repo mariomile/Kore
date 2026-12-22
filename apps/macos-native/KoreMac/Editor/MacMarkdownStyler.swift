@@ -32,6 +32,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Blocks stand as live cards; false where no view lays them (an earlier
     /// version), so they read as typed.
     var drawsCards = true
+    /// The end of a long note took its style, a beat after the note opened or
+    /// changed whole: what its lines hide is known only now.
+    var onTailStyled: (() -> Void)?
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
@@ -39,7 +42,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private var embeds: [String: MacEmbedBlock] = [:]
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
-    private var foldRanges: [NSRange] = []
+    private(set) var foldRanges: [NSRange] = []
     /// The block the editor is zoomed into (block-zoom-plugin): only its
     /// lines show, its first reading as the page's title. A view state: the
     /// Markdown never changes. Moves with edits.
@@ -355,7 +358,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         style(storage, in: NSRange(location: from, length: end - from))
         storage.endEditing()
         tail = end < (storage.string as NSString).length ? end : nil
-        if tail != nil { scheduleTail(run) }
+        if tail != nil { scheduleTail(run) } else { onTailStyled?() }
     }
 
     /// The caret moved: restyle the line it left and the one it entered.

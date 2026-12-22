@@ -51,12 +51,12 @@ final class VaultSwitchSyncTests: XCTestCase {
     private var temp: URL!
     private let access = CloudAccess(url: "https://cloud.example", key: "k", deviceId: "iphone-1", deviceName: "iPhone")
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         temp = FileManager.default.temporaryDirectory.appendingPathComponent("switch-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: temp)
     }
 

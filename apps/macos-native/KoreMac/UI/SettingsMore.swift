@@ -438,7 +438,7 @@ struct AboutSettings: View {
                     }
                 }
             }
-            SettingsField("Memory", "What this app holds right now. Kore Native has no web view, so this is all of it.") {
+            SettingsField("Memory", "What this app holds right now. Web pages in notes run apart and are not counted.") {
                 VStack(spacing: 6) {
                     row("Footprint", memory.footprint)
                     row("Peak", memory.peak)

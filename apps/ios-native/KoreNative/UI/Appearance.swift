@@ -214,10 +214,10 @@ extension Tokens {
         }
     }
 
-    static func proseItalic(_ size: CGFloat) -> UIFont {
-        guard Appearance.font != .sans else { return interItalic(size) }
-        let base = prose(size)
-        return base.fontDescriptor.withSymbolicTraits(.traitItalic).map { UIFont(descriptor: $0, size: size) } ?? base
+    static func proseItalic(_ size: CGFloat, heavy: Bool = false) -> UIFont {
+        guard Appearance.font != .sans else { return interItalic(size, heavy: heavy) }
+        let base = prose(size, heavy ? .semibold : .regular)
+        return base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(.traitItalic)).map { UIFont(descriptor: $0, size: size) } ?? base
     }
 
     /// A paragraph's line-height multiple, opened or tightened by Line spacing.

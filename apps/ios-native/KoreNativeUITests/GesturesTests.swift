@@ -81,6 +81,11 @@ final class GesturesTests: XCTestCase {
         p(0.5)
         shot("g-block-menu")
         XCTAssertTrue(app.buttons["block-menu-Turn into"].exists, "the menu has the bar's verbs")
+        // The bar's order, then More's, and Delete apart below (Mario 2026-12-21).
+        let order = ["Turn into", "Move", "Date", "Ask AI", "Zoom", "Duplicate", "Copy", "Copy link", "Delete"]
+            .map { app.buttons["block-menu-\($0)"].firstMatch.frame.minY }
+        XCTAssertEqual(order, order.sorted(), "the verbs run in the bar's order: \(order)")
+        XCTAssertGreaterThan(order[8] - order[7], order[7] - order[6] + 8, "Delete sits in a card of its own, apart from Copy link")
         app.buttons["block-menu-Duplicate"].firstMatch.tap()
         XCTAssertTrue(waitFor("Blocks.md") { $0.components(separatedBy: "- First idea").count == 3 }, "Duplicate copied the block:\n\(read("Blocks.md"))")
         p(0.8)

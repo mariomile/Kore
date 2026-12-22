@@ -23,7 +23,7 @@ struct TypeValue: View {
                 ForEach(items, id: \.self) { OptionBadge(option: $0, colors: property.shownColors) }
             }
         default:
-            Text(TypeTable.text(value, property.type))
+            Text(TypeLens.words(value, property.type))
                 .font(.kore(role))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: isLate(value) ? Tokens.destructive : ink))

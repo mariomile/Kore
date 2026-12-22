@@ -134,9 +134,25 @@ enum DayWords {
     }
 }
 
-// MARK: Sort words
+// MARK: Words
 
 extension TypeLens {
+    /// A plain value in words: a day as people say it, a rating as stars, a
+    /// file by its name, a link by its title.
+    static func words(_ value: FrontmatterValue?, _ kind: String) -> String {
+        guard let value else { return "" }
+        switch kind {
+        case "date", "created", "updated": return DayWords.label(stored: value.text)
+        case "rating":
+            guard case let .number(count) = value, count >= 1, count <= 5 else { return value.text }
+            return stars(Int(count))
+        case "files": return value.items.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+        default: return value.items.map(linkLabel).joined(separator: ", ")
+        }
+    }
+
+    static func stars(_ count: Int) -> String { String(repeating: "★", count: count) + String(repeating: "☆", count: 5 - count) }
+
     /// What each direction of a sort does, in the words of the field's kind.
     static func sortWords(_ kind: String) -> (ascending: String, descending: String) {
         switch kind {

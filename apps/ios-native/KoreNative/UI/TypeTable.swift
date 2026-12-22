@@ -209,21 +209,4 @@ struct TypeTable: View {
     static func values(of text: String) -> [String: FrontmatterValue] {
         Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
     }
-
-    // MARK: Words
-
-    /// A plain cell's words: a day in words, a rating as stars, a link as its
-    /// title.
-    static func text(_ value: FrontmatterValue?, _ kind: String) -> String {
-        guard let value else { return "" }
-        switch kind {
-        case "date", "created", "updated":
-            return DayWords.label(stored: value.text)
-        case "rating":
-            guard case let .number(stars) = value, stars >= 1, stars <= 5 else { return value.text }
-            return String(repeating: "★", count: Int(stars)) + String(repeating: "☆", count: 5 - Int(stars))
-        default:
-            return value.items.map(NoteField.linkLabel).joined(separator: ", ")
-        }
-    }
 }

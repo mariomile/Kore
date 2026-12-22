@@ -117,7 +117,7 @@ struct TypeTablePlot {
                     values = max(values, row - Tokens.space1)
                 }
             } else if property.type != "checkbox" {
-                let texts = Set(rows.map { TypeTable.text($0.values[property.key], property.type) })
+                let texts = Set(rows.map { TypeLens.words($0.values[property.key], property.type) })
                 // The widest is among the longest few: measuring them all would cost a frame.
                 values = texts.sorted { $0.count > $1.count }.prefix(4).map { width($0, textFont) }.max() ?? 0
             }

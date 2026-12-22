@@ -76,7 +76,7 @@ struct TypeListRow: View {
                     }
                 }
                 if let prose = parts.prose {
-                    Text(TypeTable.text(row.values[prose.key], prose.type))
+                    Text(TypeLens.words(row.values[prose.key], prose.type))
                         .font(.kore(.control))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .multilineTextAlignment(.leading)

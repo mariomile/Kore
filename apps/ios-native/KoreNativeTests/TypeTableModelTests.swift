@@ -3,6 +3,14 @@ import XCTest
 
 /// What a type's table and list show: columns, groups, words and the lines on screen.
 final class TypeTableModelTests: XCTestCase {
+    func testAValueReadsInWords() {
+        XCTAssertEqual(TypeLens.words(.number(3), "rating"), "★★★☆☆")
+        XCTAssertEqual(TypeLens.words(.number(9), "rating"), "9", "a rating past five stays a number")
+        XCTAssertEqual(TypeLens.words(.list(["[[Ada|A. Lovelace]]", "[[Grace]]"]), "relations"), "A. Lovelace, Grace")
+        XCTAssertEqual(TypeLens.words(.string("assets/plan.pdf"), "files"), "plan.pdf")
+        XCTAssertEqual(TypeLens.words(nil, "text"), "")
+    }
+
     private let status = SchemaProperty(name: "Status", key: "status", type: "status", options: ["Planned", "In progress", "Done"], target: nil)
     private let due = SchemaProperty(name: "Due", key: "due", type: "date", options: [], target: nil)
 

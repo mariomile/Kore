@@ -21,6 +21,8 @@ struct TodayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// An update whose notes aren't read: a dot on the Settings button.
     @State private var unread = UnreadUpdate.shared
+    /// Kept, so the strip and the header move on at midnight by themselves.
+    @State private var today = Calendar.current.startOfDay(for: .now)
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -41,7 +43,7 @@ struct TodayScreen: View {
             header
                 .padding(.leading, KoreLayout.margin - 4)
                 .padding(.trailing, KoreLayout.margin)
-            WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { day in
+            WeekStrip(today: today, selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { day in
                 // The disk is not observed: a save has the dots ask it again.
                 _ = store.revision
                 return store.exists(store.daily.path(for: day))
@@ -113,11 +115,14 @@ struct TodayScreen: View {
             guard let request else { return }
             go(to: request.day)
         }
-        .onChange(of: toToday) { _, _ in go(to: .now) }
+        .onChange(of: toToday) { _, _ in
+            today = Calendar.current.startOfDay(for: .now)
+            go(to: today)
+        }
         // Left open across midnight: a page resting on the day that just
         // ended rolls over to the new today (Tauri's useToday).
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            let today = Calendar.current.startOfDay(for: .now)
+            today = Calendar.current.startOfDay(for: .now)
             guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today), day == yesterday else { return }
             go(to: today)
         }
@@ -166,7 +171,7 @@ struct TodayScreen: View {
 
     private var header: some View {
         let week = IsoWeek(date: visible).week
-        let onToday = Calendar.current.isDateInToday(day)
+        let onToday = Calendar.current.isDate(day, inSameDayAs: today)
         // Tauri's three columns: the month centred in the room the settings
         // button and the pills leave, shrinking or truncating before it
         // ever runs under them.
@@ -462,9 +467,6 @@ struct MonthPicker: View {
     }
 }
 
-/// Seven days around the selected one; swipe for the previous or next week.
-/// Selected is a solid accent circle that slides between days, today the accent ink,
-/// a dot marks a day with a note.
 /// The mark under a day: a daily note takes it; otherwise today keeps its
 /// accent dot while another day is selected (Tauri's week row). A view of its
 /// own, so a save redraws the dots and not the strip around them.
@@ -482,7 +484,11 @@ private struct DayDot: View {
     }
 }
 
+/// Seven days around the selected one; swipe for the previous or next week.
+/// Selected is a solid accent circle that slides between days, today the accent ink,
+/// a dot marks a day with a note.
 struct WeekStrip: View {
+    let today: Date
     @Binding var selected: Date
     /// Weeks swiped away from the selected day's week; the selection stays.
     @Binding var browsed: Int
@@ -502,7 +508,7 @@ struct WeekStrip: View {
             // what the seven cells say.
             ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
-                let isToday = calendar.isDateInToday(day)
+                let isToday = calendar.isDate(day, inSameDayAs: today)
                 let isHovered = drop.active && drop.hover == day
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {

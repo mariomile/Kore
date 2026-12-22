@@ -33,18 +33,13 @@ struct TasksScreen: View, Equatable {
     @FocusState private var searchFocused: Bool
     @AppStorage("kore.tasks.view") private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
-    @State private var counts: [TaskView: Int] = [:]
-    /// Today, for the groups: a save on a new day regroups them.
-    @State private var day = Calendar.current.startOfDay(for: .now)
+    @State private var board = TaskBoard.empty
     /// What the groups on screen are worked out from.
     private struct ShownKey: Equatable {
-        let tasks, layout: Int, pinned: Set<String>, typed: String, view: TaskView, filters: TaskFilters
+        let board: TaskBoard.Source, pinned: Set<String>, typed: String, view: TaskView, filters: TaskFilters
         let ticked: [String: TaskItem], above: [String: String?], hidden: Set<String>, order: [String: Int]
-        let projects: TaskProjects, day: Date
     }
     @State private var shownOnce = Once<ShownKey, [TaskGroup]>()
-    /// Folder notes and the projects task lines link, for the Projects view.
-    @State private var projects = TaskProjects.none
     @State private var showFilters = false
     @State private var editing: TaskItem?
     /// The edit sheet opens with the keyboard up: a task just captured.
@@ -57,8 +52,8 @@ struct TasksScreen: View, Equatable {
     var body: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
         let key = ShownKey(
-            tasks: store.tasksVersion, layout: store.layoutVersion, pinned: shownPins, typed: typed, view: view, filters: filters,
-            ticked: ticked, above: above, hidden: hidden, order: order, projects: projects, day: day)
+            board: board.source, pinned: shownPins, typed: typed, view: view, filters: filters,
+            ticked: ticked, above: above, hidden: hidden, order: order)
         let shown = shownOnce(key) {
             groups(of: rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) })
         }
@@ -167,7 +162,7 @@ struct TasksScreen: View, Equatable {
                         // Kore's views; ticked tasks come back through the
                         // filters' Completed switch, as on Kore's iPhone.
                         ForEach(TaskView.allCases.filter { $0 != .done }) { item in
-                            TaskViewChip(title: item.title, count: counts[item] ?? 0, active: view == item) {
+                            TaskViewChip(title: item.title, count: board.counts[item] ?? 0, active: view == item) {
                                 withAnimation(.koreSnappy) { view = item }
                             }
                         }
@@ -184,7 +179,7 @@ struct TasksScreen: View, Equatable {
             if store.tasksFailed, store.tasks == nil {
                 EmptyState(title: "Couldn’t load tasks.", icon: "AlertTriangle", message: nil,
                            action: ("Try again", { Task { await store.loadTasks() } }))
-            } else if (view == .done ? store.completedTasks : store.tasks) != nil, shown.isEmpty {
+            } else if (view == .done ? board.done : board.open) != nil, shown.isEmpty {
                 if typed.isEmpty {
                     EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view),
                                action: view == .done ? nil : ("Add a task", { add(to: todayTarget) }))
@@ -238,7 +233,7 @@ struct TasksScreen: View, Equatable {
         .koreFeedback(.success, trigger: done)
         .koreFeedback(.warning, trigger: stale)
         .koreFeedback(.impact, trigger: acted)
-        .modifier(TasksUpkeep(completed: view == .done || filters.archived, projects: $projects, counts: $counts, day: $day))
+        .modifier(TasksUpkeep(completed: view == .done || filters.archived, board: $board))
         .onChange(of: IntentInbox.shared.editTask, initial: true) { _, task in
             guard let task else { return }
             IntentInbox.shared.editTask = nil
@@ -257,21 +252,16 @@ struct TasksScreen: View, Equatable {
             Perf.shared.end("tasks_open")
             rerank()
         }
-        // The first counts come with the first projects, which the order needs.
-        .onChange(of: counts.isEmpty) { rerank() }
-        .onChange(of: store.tasks) { _, tasks in
+        .onChange(of: board.source) {
             if order.isEmpty { rerank() }
-            hidden = hidden.filter { key in !key.hasSuffix("|open") || tasks?.contains { Self.key($0) == key } == true }
-        }
-        .onChange(of: store.completedTasks) { _, tasks in
-            hidden = hidden.filter { key in !key.hasSuffix("|done") || tasks?.contains { Self.key($0) == key } == true }
+            if !hidden.isEmpty { hidden.formIntersection(((board.open ?? []) + (board.done ?? [])).map(Self.key)) }
         }
     }
 
     /// The list on screen: the view's tasks with the ticked ones still in
     /// the place they were ticked in, minus those that already left.
     private var rows: [TaskItem] {
-        let listed = view == .done ? store.completedTasks ?? [] : (store.tasks ?? []) + (filters.archived ? store.completedTasks ?? [] : [])
+        let listed = view == .done ? board.done ?? [] : (board.open ?? []) + (filters.archived ? board.done ?? [] : [])
         var rows = listed.filter { ticked[$0.id] == nil }
         var waiting = ticked.values.sorted { $0.id < $1.id }
         // A ticked row can sit under another ticked row: place in passes.
@@ -292,11 +282,6 @@ struct TasksScreen: View, Equatable {
     }
 
     private static func key(_ task: TaskItem) -> String { "\(task.id)|\(task.checked ? "done" : "open")" }
-
-    /// Still in the list the store last loaded for this task's state.
-    private func listed(_ task: TaskItem) -> Bool {
-        (task.checked ? store.completedTasks : store.tasks)?.contains { $0.id == task.id && $0.checked == task.checked } == true
-    }
 
     /// Ticks an open task (or, in Done, opens a ticked one): the row stays
     /// in place, struck through, a beat, then leaves, and Undo offers it back.
@@ -326,7 +311,7 @@ struct TasksScreen: View, Equatable {
     /// Hides this session's completed tasks, as Kore's Archive does.
     private func archive() {
         withAnimation(.koreSmooth.reduced(reduceMotion)) {
-            for task in ticked.values where listed(task) { hidden.insert(Self.key(task)) }
+            for task in ticked.values where board.lists(task) { hidden.insert(Self.key(task)) }
             ticked = [:]
             above = [:]
             undoable = nil
@@ -335,19 +320,18 @@ struct TasksScreen: View, Equatable {
 
     /// The groups the view shows. Those already on screen keep their place.
     private func groups(of tasks: [TaskItem]) -> [TaskGroup] {
-        let shown = view.groups(tasks, layout: store.daily, filters: filters, pinned: shownPins, projects: projects)
+        let shown = view.groups(tasks, layout: store.daily, now: board.source.day, filters: filters, pinned: shownPins, projects: board.projects)
         return view == .all || view == .projects || view == .inbox ? Self.stable(shown, order: order) : shown
     }
 
     private var pinnedPaths: Set<String> { Set(store.notes.lazy.filter(\.pinned).map(\.path)) }
 
     private func rerank() {
-        guard !counts.isEmpty else { return }
-        order = Self.rank(store.tasks, pinned: pinnedPaths, projects: projects, layout: store.daily)
+        order = Self.rank(board.open, pinned: pinnedPaths, projects: board.projects, layout: store.daily)
     }
 
     /// The pins the view on screen groups by: only All and Projects read the
-    /// notes for it, so a save redraws no other view.
+    /// notes for it, so a save that changes no task redraws no other view.
     private var shownPins: Set<String> { view == .all || view == .projects ? pinnedPaths : [] }
 
     private var todayTarget: TaskTarget {
@@ -767,48 +751,42 @@ struct TaskEditSheet: View {
     }
 }
 
-/// Keeps the Tasks screen's lists current after a save anywhere (an edit, a
+/// Keeps the Tasks screen's board current after a save anywhere (an edit, a
 /// tick). Apart from the screen, which a save that changes no task must not
-/// redraw, and off the main thread: Tasks stays built behind the other tabs,
-/// so this runs while someone is writing.
+/// redraw: Tasks stays built behind the other tabs, so this runs while
+/// someone is writing.
 private struct TasksUpkeep: ViewModifier {
     /// Whether the ticked tasks are listed too.
     let completed: Bool
-    @Binding var projects: TaskProjects
-    @Binding var counts: [TaskView: Int]
-    @Binding var day: Date
+    @Binding var board: TaskBoard
     @Environment(VaultStore.self) private var store
+    @State private var day = Calendar.current.startOfDay(for: .now)
 
     private struct Reload: Equatable {
         let revision: Int, completed: Bool
     }
 
-    /// What the projects and the counts are worked out from.
-    private struct Source: Equatable {
-        let tasks, notes, layout: Int, day: Date
-    }
-
     func body(content: Content) -> some View {
+        let source = TaskBoard.Source(tasks: store.tasksVersion, notes: store.notes.count, layout: store.layoutVersion, day: day)
         content
-            .task(id: store.revision) { await store.loadTasks() }
+            .task(id: store.revision) {
+                day = Calendar.current.startOfDay(for: .now)
+                await store.loadTasks()
+            }
             .task(id: Reload(revision: store.revision, completed: completed)) {
                 if completed { await store.loadCompletedTasks() }
             }
-            .task(id: Source(tasks: store.tasksVersion, notes: store.notes.count, layout: store.layoutVersion,
-                             day: Calendar.current.startOfDay(for: .now))) {
-                let today = Calendar.current.startOfDay(for: .now)
-                if day != today { day = today }
-                guard let open = store.tasks else { return }
-                let vault = store.vault, notes = store.notes, layout = store.daily
-                let found = await Task.detached(priority: .userInitiated) {
-                    let projects = TaskProjects.build(tasks: open, paths: notes.map(\.path)) { link in
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+                day = Calendar.current.startOfDay(for: .now)
+            }
+            .task(id: source) {
+                let vault = store.vault, notes = store.notes, open = store.tasks, done = store.completedTasks, layout = store.daily
+                let made = await Task.detached(priority: .userInitiated) {
+                    TaskBoard.make(source, open: open, done: done, layout: layout, paths: notes.map(\.path)) { link in
                         vault.resolve(link: link).flatMap { FileManager.default.fileExists(atPath: vault.url(for: $0).path) ? $0 : nil }
                     }
-                    return (projects: projects, counts: TaskView.counts(open, layout: layout, projects: projects))
                 }.value
-                guard !Task.isCancelled else { return }
-                if projects != found.projects { projects = found.projects }
-                if counts != found.counts { counts = found.counts }
+                if !Task.isCancelled { board = made }
             }
     }
 }

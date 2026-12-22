@@ -99,4 +99,16 @@ final class TaskViewTests: XCTestCase {
         let projects = TaskProjects.build(tasks: tasks, paths: notes) { $0 == "Kore" ? notes[0] : nil }
         XCTAssertEqual(TaskView.counts(tasks, layout: layout, projects: projects), [.inbox: 1, .today: 2, .upcoming: 0, .projects: 3, .all: 4])
     }
+
+    func testABoardsProjectsBelongToItsTasks() {
+        let source = TaskBoard.Source(tasks: 2, notes: 1, layout: 0, day: Calendar.current.startOfDay(for: now))
+        let linking = task(today, "[ ] call [[Kore]]", offset: 40)
+        let board = TaskBoard.make(source, open: [linking], done: nil, layout: layout, paths: ["Projects/Kore/Kore.md"]) { _ in "Projects/Kore/Kore.md" }
+        XCTAssertEqual(board.projects.linked[linking.id]?.path, "Projects/Kore/Kore.md")
+        XCTAssertEqual(board.counts[.projects], 1)
+        XCTAssertTrue(board.lists(linking))
+        var ticked = linking
+        ticked.checked = true
+        XCTAssertFalse(board.lists(ticked), "no ticked tasks were asked for")
+    }
 }

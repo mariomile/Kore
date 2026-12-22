@@ -95,6 +95,50 @@ for name, app in builds.items():
     launch.wait("semantic_index", 600)
     launch.close()
 
+
+
+def sampled(title, seconds, act, *target):
+    """Runs `act` while `sample` looks at the app every millisecond; prints
+    the main thread's calls that took 5 ms or more."""
+    out = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / f"sample-{title.replace(' ', '-')}.txt"
+    watcher = subprocess.Popen(["sample", *target[:1], str(seconds), "1", *target[1:], "-mayDie", "-file", str(out)],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    time.sleep(1.5)
+    act()
+    try:
+        said = watcher.communicate(timeout=120)[0]
+    except subprocess.TimeoutExpired:
+        watcher.kill()
+        said = "sample never finished"
+    print(f"\n=== {title} ===", flush=True)
+    if not out.exists():
+        return print(said)
+    main = out.read_text(errors="replace").split("Call graph:")[-1].split("Total number in stack")[0]
+    threads = re.split(r"\n(?=    \d+ Thread_)", main)
+    main = next((thread for thread in threads if "com.apple.main-thread" in thread or "Main Thread" in thread), threads[0])
+    for line in main.splitlines():
+        count = re.search(r"(\d+) ", line)
+        if count and int(count[1]) >= 5:
+            print(re.sub(r"  \(in ([^)]*)\).*", r"  (\1)", line)[:230])
+
+
+# Where the time goes in the newest build: its launch, a note opening, a tap.
+name, app = list(builds.items())[-1]
+install(name, app)
+for attempt in (1, 2):
+    holder = []
+    simctl("terminate", device, APP, check=False)
+    sampled(f"launch {attempt}", 2, lambda: holder.append(Launch()), "Kore Native", "-wait")
+    holder[0].wait("launch_to_list", 60)
+    if attempt == 1:
+        holder[0].close()
+time.sleep(8)
+running = subprocess.run(["pgrep", "-n", "-x", "Kore Native"], capture_output=True, text=True).stdout.strip()
+sampled("open short", 5, lambda: holder[0].link("korenative://open?path=" + quote(notes["short"]), "note_open_frame"), running)
+sampled("first tap", 5, lambda: holder[0].link("korenative://bench?do=focus", "bench_done focus"), running)
+sampled("open 300k", 5, lambda: holder[0].link("korenative://open?path=" + quote(notes["300k"]), "note_open_frame"), running)
+holder[0].close()
+
 for turn in range(rounds):
     order = list(builds.items())
     for name, app in order if turn % 2 == 0 else reversed(order):

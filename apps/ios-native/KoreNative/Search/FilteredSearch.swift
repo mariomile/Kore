@@ -16,13 +16,14 @@ extension Vault {
         }
     }
 
-    /// Nil when it was stopped (`VaultIndex.cancelSearch`).
-    func search(_ query: ParsedSearchQuery, limit: Int = 100) -> [NoteSummary]? {
+    /// Nil when it was stopped (`VaultIndex.cancelSearch`). One that does not
+    /// wait answers without the writes still on their way to the index.
+    func search(_ query: ParsedSearchQuery, limit: Int = 100, waits: Bool = true) -> [NoteSummary]? {
         guard !query.text.isEmpty || query.filtered else { return [] }
         // A widget's note picker has no index: names and first lines do.
         guard let index else { return Array(listNotes().filter { $0.matches(query.text) }.prefix(limit)) }
         do {
-            return try index.search { db in
+            return try index.search(waits: waits) { db in
                 var search = VaultSearch(query, limit: limit)
                 return try search.run(in: db)
             }

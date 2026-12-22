@@ -80,6 +80,8 @@ final class VaultIndex: @unchecked Sendable {
         var needsListing = true
         /// Many notes are being read: what is saved so far can be searched.
         var isReading = false
+        /// Files taken out of `pending` are still being read or saved.
+        var isCatchingUp = false
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
@@ -158,12 +160,27 @@ final class VaultIndex: @unchecked Sendable {
         try queue.sync { if !state.withLockUnchecked({ $0.isCurrent }) { try catchUp() } }
     }
 
+    /// Something written is not in the index yet.
+    var isBehind: Bool { state.withLockUnchecked { !$0.isCurrent || $0.isCatchingUp } }
+
+    /// `settle`, for a caller that must not hold a thread meanwhile. What
+    /// fails is the next question's to meet.
+    func settled() async {
+        await withCheckedContinuation { done in
+            queue.async {
+                if !self.state.withLockUnchecked({ $0.isCurrent }) { try? self.catchUp() }
+                done.resume()
+            }
+        }
+    }
+
     private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) throws {
         // Taken before any file is read: a write from here on is read after.
         let (paths, isListing) = state.withLockUnchecked { state in
-            defer { (state.pending, state.needsListing) = ([], false) }
+            defer { (state.pending, state.needsListing, state.isCatchingUp) = ([], false, true) }
             return (state.pending, state.needsListing)
         }
+        defer { state.withLockUnchecked { $0.isCatchingUp = false } }
         do {
             let db = try opened()
             if isListing { try list(into: db, progress: progress) } else if !paths.isEmpty { try update(paths, in: db) }
@@ -514,11 +531,15 @@ final class VaultIndex: @unchecked Sendable {
 
     /// Runs a search on a connection of its own, so `cancelSearch` stops that
     /// and nothing else. Nil when it was stopped. While many notes are being
-    /// read it answers from those saved so far, newest first.
-    func search<T>(_ ask: (SQLite) throws -> T) throws -> T? {
+    /// read it answers from those saved so far, newest first; one that does
+    /// not wait always answers from what is saved, and asks again once
+    /// `settled` when the index `isBehind`.
+    func search<T>(waits: Bool = true, _ ask: (SQLite) throws -> T) throws -> T? {
         do {
             return try repairing {
-                if !state.withLockUnchecked({ $0.isReading }) { try settle() }
+                // With no file yet there is nothing to answer from.
+                let waits = waits || !FileManager.default.fileExists(atPath: file.path)
+                if waits, !state.withLockUnchecked({ $0.isReading }) { try settle() }
                 return try ask(connection(\.searcher))
             }
         } catch let error as SQLite.Failure where error.wasInterrupted { return nil }

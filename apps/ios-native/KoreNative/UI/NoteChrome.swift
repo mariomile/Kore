@@ -610,7 +610,7 @@ final class NoteTextView: UITextView {
         selectionDisplay.follow()
     }
 
-    /// Keeps UIKit's drawn range selection on its words as the page restyles
+    /// Keeps UIKit's drawn selection and caret on their words as the page restyles
     /// and lays out around it.
     private(set) lazy var selectionDisplay = SelectionDisplay(view: self)
 
@@ -724,7 +724,7 @@ final class NoteTextView: UITextView {
     // MARK: Smooth caret
 
     /// The gliding caret (Settings, Writing): set when the note opens with
-    /// Smooth caret animation on. The system caret is then drawn zero wide.
+    /// Smooth caret animation on. The system caret is then masked out.
     private(set) var smoothCaret: SmoothCaretView?
 
     func useSmoothCaret(_ on: Bool) {
@@ -736,29 +736,17 @@ final class NoteTextView: UITextView {
         } else {
             smoothCaret?.removeFromSuperview()
             smoothCaret = nil
+            selectionDisplay.cursorView?.layer.mask = nil
         }
         updateCaret()
     }
 
-    /// UIKit's own caret view, masked out while the gliding one draws.
-    private weak var systemCaret: UIView?
-
-    /// Finds UIKit's caret in this view's tree (its class names it a cursor)
-    /// and masks it. Nil when this iOS draws it some other way: the editor
-    /// then keeps the system caret rather than showing two.
+    /// Masks UIKit's own caret out while the gliding one draws. False when
+    /// this iOS draws its caret some other way: the editor then keeps the
+    /// system caret rather than showing two.
     private func maskSystemCaret() -> Bool {
-        if let systemCaret, systemCaret.window != nil, systemCaret !== smoothCaret { return true }
-        func find(_ view: UIView) -> UIView? {
-            for sub in view.subviews where sub !== smoothCaret {
-                if String(describing: type(of: sub)).contains("Cursor") { return sub }
-                if let found = find(sub) { return found }
-            }
-            return nil
-        }
-        guard let found = find(self) else { return false }
-        let empty = CALayer()
-        found.layer.mask = empty
-        systemCaret = found
+        guard let cursor = selectionDisplay.cursorView else { return false }
+        if cursor.layer.mask == nil { cursor.layer.mask = CALayer() }
         return true
     }
 

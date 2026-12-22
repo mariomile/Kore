@@ -12,9 +12,11 @@ import UIKit
 /// above them after a selection, sliding down the page while scrolling
 /// (Mario's daily, 2026-12-20). After each layout pass the selection's two
 /// ends are measured again, and when the words moved UIKit draws it anew.
+/// UIKit's caret is left behind the same way, so it follows too, unless the
+/// gliding one draws in its place.
 @MainActor
 final class SelectionDisplay {
-    private weak var view: UITextView?
+    private weak var view: NoteTextView?
     /// Where the selection's two ends were when UIKit last drew it.
     private var drawnAt: (start: CGRect, end: CGRect)?
     /// The selection changed: the restyle that follows it (the caret's old
@@ -33,12 +35,16 @@ final class SelectionDisplay {
         return probe
     }()
 
-    init(view: UITextView) { self.view = view }
+    init(view: NoteTextView) { self.view = view }
 
-    /// After a layout pass: a range selection whose words moved since UIKit
-    /// drew it is drawn again where they are.
+    /// UIKit's own caret, wherever this iOS keeps it.
+    var cursorView: UIView? { (interaction ?? find())?.cursorView }
+
+    /// After a layout pass: a selection or caret whose words moved since
+    /// UIKit drew it is drawn again where they are.
     func follow() {
-        guard let view, view.isFirstResponder, let range = view.selectedTextRange, !range.isEmpty else {
+        guard let view, view.isFirstResponder, let range = view.selectedTextRange,
+              !range.isEmpty || view.smoothCaret == nil else {
             drawnAt = nil
             if Self.isTested { probe.removeFromSuperview() }
             return
@@ -49,7 +55,8 @@ final class SelectionDisplay {
         }
         changed = false
         drawnAt = now
-        if Self.isTested { report(range) }
+        guard Self.isTested else { return }
+        if range.isEmpty { probe.removeFromSuperview() } else { report(range) }
     }
 
     /// The selection changed: drawn again after the next layout pass, once

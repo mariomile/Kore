@@ -83,7 +83,6 @@ struct KoreNativeApp: App {
 
     init() {
         if PerfBench.on { Perf.shared.record("launch_main", ms: Perf.msSinceProcessStart()) }
-        KeyboardDebug.start()
         BackgroundSync.register()
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
@@ -364,8 +363,7 @@ struct KoreNativeApp: App {
     /// `body`, whose one expression was past what the compiler can type-check.
     private func routed(_ content: some View) -> some View {
         content
-            .background(KeyboardDebugRoom())
-            .ignoresSafeArea(KeyboardDebug.fix && !keyboard.visible ? .keyboard : [], edges: .bottom)
+            .keyboardRoom(keyboard)
             .onOpenURL(perform: open)
             // The bench's links, where a simulator asks before opening one.
             .onAppear { PerfBench.watchLinks(open) }

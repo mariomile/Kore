@@ -422,6 +422,16 @@ final class KeyboardWatch {
     @ObservationIgnored private var keyboardUp = false
 }
 
+extension View {
+    /// Room for the keyboard only while `keyboard` says it is there. SwiftUI
+    /// keeps its own count of that room, and on iOS 26 and later it can keep
+    /// it after the keyboard is gone: the tab bar, shown again by the watch,
+    /// then stood in the middle of the screen over nothing.
+    func keyboardRoom(_ keyboard: KeyboardWatch) -> some View {
+        ignoresSafeArea(keyboard.visible ? [] : .keyboard, edges: .bottom)
+    }
+}
+
 /// Paints the window itself in the app surface. UIKit leaves it black, and
 /// any frame where the pages don't cover the screen (the keyboard sliding
 /// away, a sheet settling, a rotation) showed a black band on device.

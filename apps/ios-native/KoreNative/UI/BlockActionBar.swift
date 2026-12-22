@@ -122,7 +122,11 @@ private struct BlockSheetHeader: View {
     }
 }
 
-/// Turn into: the style row and the list kinds.
+/// A sheet of `rows`: as tall as they are, clear of the home indicator.
+private func blockSheetHeight(rows: Int) -> CGFloat { 84 + CGFloat(rows) * (48 + Tokens.space2) }
+
+/// Turn into: the text styles in one row, the other kinds in tiles, named as
+/// in the slash menu. What the blocks are now is lit.
 private struct TurnIntoSheet: View {
     let model: BlockSelectionModel
     @Environment(\.dismiss) private var dismiss
@@ -132,21 +136,36 @@ private struct TurnIntoSheet: View {
         VStack(spacing: Tokens.space2) {
             BlockSheetHeader(title: "Turn into", caption: state.count == 1 ? "1 block" : "\(state.count) blocks")
             HStack(spacing: Tokens.space1) {
-                segment("Heading", .heading, font: .inter(15, .bold))
-                segment("Text", .text, font: .inter(15))
-                segment("Quote", .quote, font: .system(size: 15, design: .serif).italic())
-                pageSegment
+                style("Text", .text, font: .inter(15))
+                style("H1", .heading(1), font: .inter(17, .bold), spoken: "Heading 1")
+                style("H2", .heading(2), font: .inter(16, .bold), spoken: "Heading 2")
+                style("H3", .heading(3), font: .inter(15, .bold), spoken: "Heading 3")
+                style("Quote", .quote, font: .system(size: 15, design: .serif).italic())
             }
             .padding(Tokens.space1)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
             HStack(spacing: Tokens.space2) {
-                BlockSheetWide(title: "To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
-                BlockSheetWide(title: "Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
+                tile("Bullet list", .bullet, icon: "List")
+                tile("Numbered list", .numbered, icon: "NumberedList")
+            }
+            HStack(spacing: Tokens.space2) {
+                tile("To-do", .task, icon: "Circle")
+                tile("Code block", .code, icon: "Code", disabled: state.hasPage)
+            }
+            // What holds other blocks: a callout around them, a page of this
+            // note (one block at a time; a page's lines are the page).
+            HStack(spacing: Tokens.space2) {
+                tile("Callout", .callout, icon: SlashCommand.callout("note").icon, disabled: state.hasPage)
+                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1 || state.kind == .callout || state.kind == .code) {
+                    Haptics.selection()
+                    model.owner?.makePage()
+                    dismiss()
+                }
             }
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(244)])
+        .presentationDetents([.height(blockSheetHeight(rows: 4))])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }
@@ -158,42 +177,29 @@ private struct TurnIntoSheet: View {
         dismiss()
     }
 
-    /// Page: the block becomes a page of this note (one block at a time).
-    private var pageSegment: some View {
-        let pressed = model.state.isPage
-        let single = model.state.count == 1
-        return Button {
-            Haptics.selection()
-            model.owner?.makePage()
-            dismiss()
-        } label: {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: "Note", size: 16)
-                Text("Page").font(.inter(15))
-            }
-            .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .disabled(!single)
-        .opacity(single ? 1 : 0.3)
-        .accessibilityAddTraits(pressed ? .isSelected : [])
+    private func isOn(_ kind: BlockKind) -> Bool { !model.state.isPage && model.state.kind == kind }
+
+    /// Code opens back only as text (`BlockSelector.setKind`).
+    private func isOff(_ kind: BlockKind) -> Bool { model.state.kind == .code && kind != .text && kind != .code }
+
+    private func tile(_ title: String, _ kind: BlockKind, icon: String, disabled: Bool = false) -> some View {
+        BlockSheetWide(title: title, icon: icon, pressed: isOn(kind), disabled: disabled || isOff(kind)) { set(kind) }
     }
 
-    private func segment(_ title: String, _ kind: BlockKind, font: Font) -> some View {
-        let pressed = !model.state.isPage && model.state.kind == kind
-        return Button { set(kind) } label: {
+    private func style(_ title: String, _ kind: BlockKind, font: Font, spoken: String? = nil) -> some View {
+        Button { set(kind) } label: {
             Text(title)
                 .font(font)
-                .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
+                .foregroundStyle(Color(token: isOn(kind) ? Tokens.accentSoftText : Tokens.text))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(isOn(kind) ? Color(token: Tokens.accentSoft) : .clear))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityAddTraits(pressed ? .isSelected : [])
+        .disabled(isOff(kind))
+        .opacity(isOff(kind) ? 0.3 : 1)
+        .accessibilityLabel(spoken ?? title)
+        .accessibilityAddTraits(isOn(kind) ? .isSelected : [])
     }
 }
 
@@ -226,7 +232,7 @@ private struct BlockMoreSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(blockSheetHeight(rows: 3))])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }

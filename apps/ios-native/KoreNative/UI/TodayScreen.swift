@@ -50,18 +50,10 @@ struct TodayScreen: View {
             // they stay put while the note scrolls.
             DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in
                 store.noteChangedOnDisk(meeting)
-                if let note = store.vault.summary(of: meeting) {
-                    Perf.shared.begin("note_open")
-                    openNote(note)
-                }
+                if let note = store.vault.summary(of: meeting) { openNote(note) }
             }
 
-            DayPager(day: day, slides: !reduceMotion, onHeading: {
-                guard $0 != (heading ?? day) else { return }
-                // A swipe under the finger has no time to wait for, only frames.
-                MotionWatch.shared.watch("action.open.daily")
-                heading = $0
-            }, onRest: { day = $0; heading = nil }) { page in
+            DayPager(day: day, slides: !reduceMotion, onHeading: { if $0 != (heading ?? day) { heading = $0 } }, onRest: { day = $0; heading = nil }) { page in
                 DayPage(day: page)
                     .environment(store)
                     .environment(\.openNote, openNote)
@@ -151,7 +143,6 @@ struct TodayScreen: View {
         // Picking a day, or Today, brings a browsed-away strip back.
         browsed = 0
         heading = nil
-        PerfBench.untilNextFrame("action.open.daily")
         day = Calendar.current.startOfDay(for: target)
     }
 
@@ -184,7 +175,6 @@ struct TodayScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle())
-            .simultaneousGesture(TapGesture().onEnded { PerfBench.untilNextFrame("action.settingsOpen") })
             .accessibilityLabel("Settings")
             .accessibilityValue(unread.since == nil ? "" : "Update notes not read")
             .opacity(DayDrop.shared.active ? 0 : 1)
@@ -242,10 +232,7 @@ struct TodayScreen: View {
                 .transition(.opacity)
                 }
                 // The week, Kore's W pill: opens the weekly note of the week under the strip.
-                Button {
-                    Perf.shared.begin("note_open")
-                    openNote(IsoWeek(date: visible).summary)
-                } label: {
+                Button { openNote(IsoWeek(date: visible).summary) } label: {
                     Text("W\(week)")
                         .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.text))

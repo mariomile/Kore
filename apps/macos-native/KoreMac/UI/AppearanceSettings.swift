@@ -8,7 +8,7 @@ struct AppearanceSettings: View {
     @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.indigo.rawValue
     @AppStorage(MacAppearance.customAccentKey) private var customAccent = MacAppearance.customAccentDefault
     @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
-    @AppStorage(MacGlass.key) private var glass = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
     @AppStorage(GlassIntensity.key) private var glassIntensity = GlassIntensity.regular.rawValue
     @AppStorage(UITextSize.key) private var uiText = UITextSize.default.rawValue
     @AppStorage(ChatTextSize.key) private var chatText = ChatTextSize.medium.rawValue
@@ -28,14 +28,12 @@ struct AppearanceSettings: View {
         SettingsSection("Appearance") {
             SettingsField("Theme", "Changes Kore’s surfaces and materials as one coherent style.") {
                 HStack(spacing: MacTokens.space3) {
-                    PreviewCard("Default", lit: !glass, action: { glass = false }) {
-                        SchemePreview(theme: previewTheme, dark: currentDark)
+                    ForEach(MacLook.allCases) { style in
+                        PreviewCard(style.label, lit: look == style, action: { look = style }) {
+                            SchemePreview(theme: previewTheme, dark: currentDark, look: style)
+                        }
                     }
-                    PreviewCard("Liquid Glass", lit: glass, action: { glass = true }) {
-                        SchemePreview(theme: previewTheme, dark: currentDark, glass: true)
-                    }
-                    // Two cards on a five-column rhythm: they keep the scheme cards' width.
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                    // Three cards on a five-column rhythm: they keep the scheme cards' width.
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                 }
@@ -92,15 +90,16 @@ struct AppearanceSettings: View {
                 }), label: \.label)
             }
             // Liquid Glass keeps the system's corners (Tauri hides Corners there too).
-            if !glass {
-                LabeledRow("Corners", "How round cards, rows and buttons are.") {
+            if !look.isGlass {
+                LabeledRow("Corners", look == .flat ? "Rounds controls, cards, and dialogs. Workspace panels stay square in Flat."
+                                                    : "How round cards, rows and buttons are.") {
                     SegmentedPicker(UICorners.allCases, selected: Binding(get: { corners }, set: {
                         corners = $0
                         MacAppearance.scaleChanged()
                     }), label: \.label)
                 }
             }
-            if glass {
+            if look.isGlass {
                 LabeledRow("Glass intensity", "How much of the desktop shows through the sidebar and the window's ground.") {
                     SegmentedPicker(GlassIntensity.allCases, selected: $glassIntensity, label: \.label)
                 }
@@ -144,7 +143,7 @@ private struct AccentGrid: View {
                     .frame(width: 20, height: 20)
                     .overlay { if lit { KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent) } }
                     .padding(3)
-                    .overlay(Circle().strokeBorder(lit ? accent.swatch : hovering ? MacTokens.textMuted.opacity(0.4) : .clear, lineWidth: 2))
+                    .overlay(Circle().strokeBorder(lit ? accent.swatch : hovering ? MacTokens.textMuted.opacity(0.4) : .clear, lineWidth: 2).allowsHitTesting(false))
                     .frame(width: 28, height: 28)
                     .contentShape(Circle())
             }

@@ -60,11 +60,10 @@ enum PastedResources {
     }
 
     /// The origin of a paste into the note at `path` whose text is `text`:
-    /// private when its frontmatter says `private: true`.
+    /// private when its frontmatter says so in any way `NoteText.isPrivate` reads.
     static func origin(of path: String, text: String?) -> Origin? {
         guard !path.isEmpty else { return nil }
-        let isPrivate = text.map { NoteText.frontmatterValues($0).contains { $0.key == "private" && $0.value == .bool(true) } } ?? false
-        return Origin(source: path, isPrivate: isPrivate)
+        return Origin(source: path, isPrivate: text.map(NoteText.isPrivate) ?? false)
     }
 
     // MARK: Links

@@ -104,13 +104,14 @@ enum BlockOps {
     // MARK: Duplicate, delete, copy
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
-    /// A table's copy keeps a blank line between: right under the first, a
-    /// second table would read as more of its rows.
+    /// A table's or a callout's copy keeps a blank line between: right under
+    /// the first, the second would read as more of it.
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
         var copy = text.substring(with: block)
-        let isTable = EditorSyntax.table(text, text.lineRange(for: NSRange(location: block.location, length: 0))) != nil
+        let first = text.lineRange(for: NSRange(location: block.location, length: 0))
+        let runsOn = EditorSyntax.table(text, first) != nil || EditorSyntax.callout(text, first) != nil
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
-        if isTable { copy = "\n" + copy }
+        if runsOn { copy = "\n" + copy }
         return (NSMaxRange(block), copy)
     }
 
@@ -163,7 +164,9 @@ enum BlockOps {
     /// line changes, one undo step) and the `[[note#^id]]` to copy. nil for a
     /// code fence or a table, which have no line of their own to name.
     static func linkToLine(_ line: NSRange, note stem: String, in text: NSString, fences: [NSRange]? = nil) -> (append: (at: Int, text: String)?, link: String)? {
-        let head = BlockModel.head(of: line, in: text, fences: fences)
+        var head = BlockModel.head(of: line, in: text, fences: fences)
+        // An id after `> [!NOTE]` would be the callout's title: its last line takes it.
+        if let callout = EditorSyntax.callout(text, head) { head = text.lineRange(for: NSRange(location: NSMaxRange(callout.block) - 1, length: 0)) }
         let fences = fences ?? BlockModel.fences(in: text)
         guard head.length > 0, !fences.contains(where: { NSLocationInRange(head.location, $0) }),
               EditorSyntax.table(text, head) == nil else { return nil }

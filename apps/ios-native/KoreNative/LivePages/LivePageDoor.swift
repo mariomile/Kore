@@ -155,6 +155,23 @@ final class LivePageDoor: @unchecked Sendable {
         }
     }
 
+    /// Changes when a note the page may read does, and only then.
+    func stamp() throws -> String {
+        try answering {
+            let (inScope, values) = try scopeSQL()
+            return try index.standing("SELECT count(*), total(n.mtime), total(n.id) FROM notes n WHERE \(Self.visible) AND \(inScope)", values) {
+                "\($0.int(0)) \($0.int(1)) \($0.int(2)) \(index.isReadingNotes)"
+            }.first ?? ""
+        }
+    }
+
+    /// Changes when a note is made private or no longer is.
+    func privacy() throws -> String {
+        try answering {
+            try index.standing("SELECT count(*), total(id), total(id * id) FROM notes WHERE is_private = 1") { "\($0.int(0)) \($0.int(1)) \($0.int(2))" }.first ?? ""
+        }
+    }
+
     private func answering<T>(_ answer: () throws -> T) throws -> T {
         turn.lock()
         defer { turn.unlock() }

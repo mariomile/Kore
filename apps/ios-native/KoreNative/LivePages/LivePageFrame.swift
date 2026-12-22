@@ -51,6 +51,13 @@ enum LivePageFrame {
     /// Tells the page that the note it opened beside itself was closed.
     static let closed = "dispatchEvent(new Event('kore-close'))"
 
+    /// Tells Kore of a real tap or key, a VoiceOver press included. It runs
+    /// where the page's script cannot reach it, before any of the page's own
+    /// listeners, and an event the page made up is not trusted.
+    static let hand = """
+        for (const kind of ['click','pointerup','keydown']) addEventListener(kind, (event) => { if (event.isTrusted) webkit.messageHandlers.hand.postMessage(kind) }, true)
+        """
+
     private static func quoted(_ text: String) -> String {
         String(decoding: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), as: UTF8.self)
     }

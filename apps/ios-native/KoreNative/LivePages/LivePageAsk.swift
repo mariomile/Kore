@@ -125,7 +125,7 @@ extension LivePageDoor {
         let error: Words
     }
 
-    private static func json(refusing refusal: Refusal) -> String {
+    static func json(refusing refusal: Refusal) -> String {
         let words: RefusalAnswer.Words = switch refusal {
         case .malformed(let why): .init(code: "malformed", name: nil, message: "Kore did not understand the question: \(why).")
         case .outside(let what): .init(code: "outside", name: what, message: "This page does not say that it reads \(what).")

@@ -42,6 +42,7 @@ final class LivePageFileTests: XCTestCase {
         XCTAssertEqual(manifest.icon, "users")
         XCTAssertEqual(manifest.author, "Claude")
         XCTAssertEqual(manifest.reads, .init(types: ["type/person"], folders: ["Work/Clients"], daily: true))
+        XCTAssertEqual(manifest.readsInWords, "person notes, everything in Work/Clients, daily notes")
     }
 
     func testAMarkInEntitiesReads() {
@@ -286,6 +287,19 @@ final class LivePageDoorTests: XCTestCase {
         XCTAssertEqual(try mentions(vault, door).mapValues { $0.map(\.text) }, ["Ada Ferri": ["Ada Ferri wrote first."], "Ada Conti": ["Ada Conti called."]])
     }
 
+    func testStampsFollowOnlyTheNotesInReach() throws {
+        let vault = try PageVault(["People/Ada Ferri.md": PageVault.person("Ada Ferri"), "Other/A.md": "# A\n"])
+        let door = vault.door(types: ["person"], daily: false)
+        let stamp = try door.stamp(), privacy = try door.privacy()
+        try vault.write("Other/A.md", "# A, longer\n")
+        XCTAssertEqual(try door.stamp(), stamp)
+        try vault.write("People/Leo Conti.md", PageVault.person("Leo Conti"))
+        XCTAssertNotEqual(try door.stamp(), stamp)
+        XCTAssertEqual(try door.privacy(), privacy)
+        try vault.write("Other/A.md", "---\nprivate: true\n---\n")
+        XCTAssertNotEqual(try door.privacy(), privacy)
+    }
+
     func testAnEmptyVaultAnswersNothing() throws {
         let vault = try PageVault(["tags/type/person.md": "---\nkore: tag\n---\n"])
         XCTAssertEqual(try mentions(vault), [:])
@@ -310,5 +324,42 @@ final class LivePageDoorTests: XCTestCase {
         XCTAssertEqual(door.reply(to: #"{"ask":"open","id":"People/Ada Ferri.md","at":7}"#, today: "2026-12-22"), .open(path: "People/Ada Ferri.md", at: 7, follow: false))
         XCTAssertEqual(door.reply(to: #"{"ask":"failed","message":"x is not defined","code":"script","line":12}"#, today: "2026-12-22"),
                        .failed(.init(message: "x is not defined", isScript: true, line: 12)))
+    }
+}
+
+final class LivePageMemoryTests: XCTestCase {
+    private let base = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(UUID().uuidString)", isDirectory: true)
+    override func tearDown() { try? FileManager.default.removeItem(at: base) }
+
+    func testConsentCoversLessButNotMore() {
+        let memory = LivePageMemory(page: "People.html", in: base)
+        XCTAssertFalse(memory.allows(.init(daily: true)))
+        memory.allow(.init(types: ["person"], daily: true))
+        XCTAssertTrue(memory.allows(.init(types: ["person"])))
+        XCTAssertFalse(memory.allows(.init(types: ["person", "client"], daily: true)))
+        XCTAssertFalse(LivePageMemory(page: "Other.html", in: base).allows(.init(daily: true)))
+    }
+
+    func testThePreviousVersionIsTheLastOneThatOpened() {
+        let memory = LivePageMemory(page: "People.html", in: base)
+        XCTAssertNil(memory.version(before: "one"))
+        memory.opened("one")
+        XCTAssertNil(memory.version(before: "one"))
+        XCTAssertEqual(memory.version(before: "broken"), "one")
+        memory.opened("two")
+        XCTAssertEqual(memory.version(before: "two"), "one")
+        // Going back is a version too, so it can be undone.
+        memory.opened("one")
+        XCTAssertEqual(memory.version(before: "one"), "two")
+    }
+
+    func testAPictureShowsOnlyInItsOwnFrame() {
+        let memory = LivePageMemory(page: "People.html", in: base), frame = LivePageMemory.Frame(isDark: false, width: 390, privacy: "0")
+        memory.keep(picture: Data([1]), frame)
+        XCTAssertEqual(memory.picture(frame), Data([1]))
+        XCTAssertNil(memory.picture(.init(isDark: true, width: 390, privacy: "0")))
+        XCTAssertNil(memory.picture(.init(isDark: false, width: 390, privacy: "1")), "a note was made private since")
+        memory.forget()
+        XCTAssertNil(memory.picture(frame))
     }
 }

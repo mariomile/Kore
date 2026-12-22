@@ -131,8 +131,8 @@ final class DailyScreenTests: XCTestCase {
     /// the next line, and a tap on it opens the page.
     func testAPageOnTheFirstLineOpensWithATap() throws {
         let tomorrow = file(on: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
-        // The first line's middle, on an iPhone 17 Pro.
-        func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 249)) }
+        // The first line's middle, inside its card too, on an iPhone 17 Pro.
+        func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 272)) }
         app.swipeLeft(velocity: .fast)
         p(1)
         _ = shot("page-first-line-before")

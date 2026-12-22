@@ -113,6 +113,16 @@ final class LivePageCheckTests: XCTestCase {
         XCTAssertEqual(blank.problems, ["It draws nothing when there is nothing to show."])
     }
 
+    /// It read notes, and what it looks for is in none of them.
+    func testAPageWithNothingToSayTodayStands() {
+        let calm = ["Quiet projects", "You are up to date with every project", "Made by Claude"]
+        var run = full
+        run.lines = calm
+        let findings = LivePageFindings(full: run, empty: .init(lines: calm))
+        XCTAssertEqual(findings.problems, [])
+        XCTAssertEqual(findings.remarks, ["It draws the same as in an empty vault: right only if none of the 4 it read is what it looks for."])
+    }
+
     func testAPropertyNobodyHasIsOnlyARemark() {
         var run = full
         run.missing = ["status"]

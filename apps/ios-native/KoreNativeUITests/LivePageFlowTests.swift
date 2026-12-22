@@ -28,8 +28,9 @@ final class LivePageFlowTests: XCTestCase {
         }
         try write("People/Nadia Flow.md", "---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
         // Projects that meetings stopped naming, for the page the chat makes.
+        // By link: a name of one word is a word like any other (NameFinder).
         for name in ["Harbour", "Orbit"] { try write("Projects/\(name).md", "---\ntags: [type/project]\n---\n# \(name)\n\n- [ ] Call the printer about \(name)\n") }
-        for (weeks, names) in [(24, "Harbour and Orbit"), (21, "Orbit"), (17, "Harbour"), (14, "Orbit"), (12, "Harbour and Orbit"), (9, "Orbit"), (7, "Harbour"), (5, "Harbour")] {
+        for (weeks, names) in [(24, "[[Harbour]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Harbour]]"), (14, "[[Orbit]]"), (12, "[[Harbour]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Harbour]]"), (5, "[[Harbour]]")] {
             let met = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -7 * weeks - 1, to: Date()))
             let day = met.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
             try write("Calls/Weekly sync \(weeks).md", "---\ndate: \(day)\ntags: [type/meeting]\n---\n# Weekly sync \(weeks)\n\nWe talked about \(names).\n")
@@ -213,7 +214,8 @@ final class LivePageFlowTests: XCTestCase {
         app.buttons["back-history"].firstMatch.tap()
         wait("back on the page") { tick()?.isHittable == true }
         tick()?.tap()
-        wait("neither the words nor the tick are lost") { read(note).contains("- [x] ") && read(note).contains("Quietly") }
+        wait("the words are not lost") { read(note).contains("Quietly") }
+        wait("nor the tick") { read(note).contains("- [x] ") }
     }
 
     private func read(_ path: String) -> String { (try? String(contentsOfFile: vault + "/" + path, encoding: .utf8)) ?? "" }

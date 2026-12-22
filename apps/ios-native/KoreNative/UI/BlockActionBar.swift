@@ -3,10 +3,11 @@ import UIKit
 
 // MARK: - The action bar
 
-/// Takes the tab bar's place while blocks are selected: one row of
-/// icons (Mario 2026-12-22), the verbs in a capsule and Delete in a circle. How many and Done stand in the
-/// page's top bar (`BlockSelectionCount`, `BlockSelectionDone`), so the note
-/// keeps its room. A swipe down on it ends the selection, as Done does.
+/// Takes the tab bar's place while blocks are selected: one row of icons
+/// (Mario 2026-12-22), the verbs in a capsule and Delete in a circle. How many
+/// and Done stand in the page's top bar (`BlockSelectionCount`,
+/// `BlockSelectionDone`), so the note keeps its room. A swipe down on it ends
+/// the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
 

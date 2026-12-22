@@ -232,6 +232,9 @@ struct HostEngine: Sendable {
     let models: [AIModelOption]
     /// Ids Kore once listed and the engine no longer offers: they run the first model.
     var retired: Set<String> = []
+    /// False for an engine that only reads notes (the Mac's Cursor CLI): its
+    /// brief says so and automations never run on it.
+    var canEdit = true
     let make: @Sendable (_ system: String, _ model: String, _ effort: ChatEffort?) -> ChatEngine
 
     /// The id to run for a saved one; a model outside the list is kept as typed.

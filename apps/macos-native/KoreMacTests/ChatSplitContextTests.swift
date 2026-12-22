@@ -36,7 +36,7 @@ final class ChatSplitContextTests: XCTestCase {
         XCTAssertEqual(ClaudeCodeEngine.modelArguments("claude-haiku-4-5", nil), ["--model", "claude-haiku-4-5"])
         XCTAssertTrue(CodexEngine.handshake(root: "/v", model: "gpt-6.2-sol").contains(#""model":"gpt-6.2-sol""#))
         func params(_ effort: ChatEffort?) throws -> [String: Any] {
-            let line = Data(CodexEngine.turn(thread: "t1", prompt: "Hi", effort: effort).utf8)
+            let line = Data(CodexEngine.turn(thread: "t1", input: CodexEngine.turnInput("Hi", images: []), effort: effort).utf8)
             let turn = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
             return try XCTUnwrap(turn["params"] as? [String: Any])
         }

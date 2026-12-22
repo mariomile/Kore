@@ -46,10 +46,6 @@ class PageCard: NSView {
     var tiled = false {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }
-    /// On Flat the page's surface is the window's own (`FlatPage`), square and undrawn here.
-    var look = MacLook.standard {
-        didSet { if look != oldValue { needsDisplay = true } }
-    }
     /// The room the sidebar column takes before the card.
     private var lead: CGFloat?
     /// How much wider the last change of size left the card.
@@ -67,8 +63,8 @@ class PageCard: NSView {
 
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = tiled || look == .flat ? NSColor.clear.cgColor : MacTokens.ns(.surface).cgColor
-        layer.cornerRadius = look.pageRadius
+        layer.backgroundColor = tiled ? NSColor.clear.cgColor : MacTokens.ns(.surface).cgColor
+        layer.cornerRadius = MacTokens.radiusXl
         layer.cornerCurve = .continuous
         layer.masksToBounds = true
     }

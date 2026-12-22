@@ -5,7 +5,7 @@ import Foundation
 /// `kore` server in its own config, and adding it. Claude Code is added with
 /// its own `claude mcp add`; Cursor's JSON config is edited in place (a
 /// `.kore-backup` copy first); Codex gets the one command to paste.
-/// They run the `kore` CLI this app ships (`cliPath`).
+/// The `kore` CLI ships inside the Kore app, so Kore must be installed.
 enum MCPClients {
     enum Client: String, CaseIterable, Sendable {
         case claudeCode = "Claude Code", cursor = "Cursor", codex = "Codex"
@@ -24,7 +24,7 @@ enum MCPClients {
         case noKore, notInstalled(String), badConfig(String), failed(String)
         var errorDescription: String? {
             switch self {
-            case .noKore: "This build of Kore has no `kore` command for your agents to run."
+            case .noKore: "Install Kore first: the `kore` command your agents run ships inside it."
             case .notInstalled(let app): "\(app) isn't installed on this Mac."
             case .badConfig(let why): "The config file \(why), so Kore left it alone."
             case .failed(let why): why
@@ -32,11 +32,11 @@ enum MCPClients {
         }
     }
 
-    /// The `kore` CLI this app ships beside its own executable, built from
-    /// master (ci/bundle-cli.sh). Nil only in a build made without it.
+    /// The `kore` CLI beside the Kore app's executable.
     static var cliPath: String? {
-        guard let cli = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("kore").path else { return nil }
-        return FileManager.default.isExecutableFile(atPath: cli) ? cli : nil
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["/Applications/Kore.app/Contents/MacOS/kore", home + "/Applications/Kore.app/Contents/MacOS/kore"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     /// `codex mcp add kore -- <cli> mcp`, shell-quoted.

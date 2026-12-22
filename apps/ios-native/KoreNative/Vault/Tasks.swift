@@ -127,7 +127,7 @@ extension Vault {
         let rootPath = root.standardizedFileURL.path
         var paths: [(path: String, modified: Date)] = []
         for case let url as URL in walker {
-            let path = VaultPath.of(url, under: rootPath)
+            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
             guard VaultPath.isNote(path) else { continue }
             let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
             paths.append((path, modified))

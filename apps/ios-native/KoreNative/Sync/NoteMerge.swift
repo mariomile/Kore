@@ -38,20 +38,6 @@ enum NoteMerge {
         return (newer == .ours ? ourHeader : theirHeader) + String(decoding: body, as: UTF8.self) + "\n" + theirBody
     }
 
-    /// `keepBoth` for two texts whose common ancestor is not known: every line
-    /// of either stays, the shared ones once. No line can be told deleted from
-    /// one never there, so none is dropped.
-    static func union(ours: String, theirs: String, newer: Newer) -> String {
-        let mine = lines(ours)
-        var shared: [String] = [], cursor = 0
-        for hunk in LineDiff.hunks(mine, lines(theirs)) {
-            shared += mine[cursor..<hunk.start]
-            cursor = hunk.end
-        }
-        shared += mine[cursor...]
-        return keepBoth(base: shared.joined(separator: "\n"), ours: ours, theirs: theirs, newer: newer)
-    }
-
     /// The same lines of the body changed two ways: the clash a person
     /// settles (the note's conflict prompt). Separate lines, the same edit
     /// twice, or two additions at one spot merge without asking; the

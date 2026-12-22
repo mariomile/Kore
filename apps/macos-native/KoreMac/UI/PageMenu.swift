@@ -71,9 +71,6 @@ private struct PageMenu: View {
                 MenuRow(icon: "History", title: "Version history", hint: "⌥⌘H") {
                     run { session.focusPane(pane); session.historyPath = path }
                 }
-                MenuRow(icon: "Notes", title: "Similar notes", hint: "⌥⌘S") {
-                    run { session.focusPane(pane); session.openToTheRight(.similar(path)) }
-                }
                 if isNote {
                     MenuRow(icon: "Graph", title: "Local graph", hint: "opens right") {
                         run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }
@@ -84,19 +81,13 @@ private struct PageMenu: View {
                     MenuRow(icon: "Hash", title: "Add tag") {
                         run {
                             let carried = store.noteTags[path] ?? []
-                            ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { query in
-                                PickerChoice.tags(query, carried: carried, store: store) { tag in
-                                    FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
-                                }
-                            }
+                            _ = NSMenu(MenuAction.addTag(carried: carried, store: store) { tag in
+                                FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
+                            }).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
                         }
                     }
                     MenuRow(icon: "Plus", title: "Add a property") {
                         run { session.focusPane(pane); session.addingPropertyOn = path }
-                    }
-                    let folded = PropertyPanelPrefs.shared.isFolded(path)
-                    MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
-                        run { PropertyPanelPrefs.shared.toggleFold(path) }
                     }
                 }
                 gap
@@ -111,12 +102,12 @@ private struct PageMenu: View {
         .frame(width: 296)
         .task(id: path) {
             guard let path else { return }
-            text = session.currentText(of: path) ?? ""
+            text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
             // Resolve availability once per menu, off the main thread.
             // Keep the credential itself out of view state.
             async let metadata: Void = readFoot(path)
             if !MacSession.isPreviewRun, !NoteText.isPrivate(text) {
-                let available = await Task.detached(priority: .utility) { GitHubAuth.saved != nil }.value
+                let available = await Task.detached(priority: .utility) { GitBackup.token() != nil }.value
                 if !Task.isCancelled { shareablePath = available ? path : nil }
             }
             await metadata
@@ -127,7 +118,7 @@ private struct PageMenu: View {
 
     @ViewBuilder private func actions(_ path: String) -> some View {
         let note = store.note(at: path)
-        let pinned = NoteFrontmatter(text).pin.isPinned
+        let pinned = NoteText.frontmatterValues(text).first { $0.key == "pinned" }?.value.text == "true"
         let locked = NoteText.isPrivate(text)
         let gist = NoteGist.record(in: text)
         if let note {
@@ -226,7 +217,7 @@ private struct PageMenu: View {
         let body = NoteText.splitFrontmatter(text).1
         var next = Foot(words: body.split { $0.isWhitespace || $0.isNewline }.count)
         next.created = try? store.vault.url(for: path).resourceValues(forKeys: [.creationDateKey]).creationDate
-        if let note = store.note(at: path) { next.linksIn = await store.linkSources(of: note).count }
+        if let note = store.note(at: path) { next.linksIn = await store.backlinks(to: note).count }
         guard !Task.isCancelled else { return }
         foot = next
         if let last = await HistoryItem.lastEdit(path: path, store: store, cloud: session.cloud) {
@@ -260,8 +251,7 @@ private struct PageMenu: View {
         Task {
             defer { session.sharingNotes.remove(path) }
             do {
-                // Renewed first when the app token is near expiry (GitHubAuth).
-                let token = try await GitHubAuth.shared.token()
+                let token = await Task.detached(priority: .userInitiated) { GitBackup.token() }.value
                 if let gist {
                     try await NoteGist.unpublish(gist, token: token)
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(nil, in: $0) }

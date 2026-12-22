@@ -42,41 +42,6 @@ enum VaultPath {
 
     static func isNote(_ path: String) -> Bool { classify(path) == .note }
 
-    // MARK: Spelling
-
-    /// `path` in the one spelling Kore keeps and sends. Unicode writes an
-    /// accented letter as one character (NFC) or as a letter and an accent
-    /// (NFD). Apple's file system and Swift take both for the same name and
-    /// Foundation may list either; Kore Cloud and Git compare bytes, so the
-    /// second spelling would be a second note there.
-    static func canonical(_ path: String) -> String { path.precomposedStringWithCanonicalMapping }
-
-    /// Whether `path` is already spelled that way, byte for byte.
-    static func isCanonical(_ path: String) -> Bool { path.utf8.elementsEqual(canonical(path).utf8) }
-
-    /// Whether `path` has a second spelling at all (it holds an accented letter).
-    static func hasTwoSpellings(_ path: String) -> Bool { !path.utf8.elementsEqual(path.decomposedStringWithCanonicalMapping.utf8) || !isCanonical(path) }
-
-    /// The other spellings an app may have sent `path` under: decomposed, and
-    /// as Apple's file system does it, which leaves symbols such as ≠ whole.
-    static func otherSpellings(_ path: String) -> [String] {
-        let own = canonical(path), full = own.decomposedStringWithCanonicalMapping
-        let listed = own.unicodeScalars.map { scalar in
-            switch scalar.value {
-            case 0x2000...0x2FFF, 0xF900...0xFAFF, 0x2F800...0x2FAFF: String(scalar)
-            default: String(scalar).decomposedStringWithCanonicalMapping
-            }
-        }.joined()
-        var spellings = [full, listed].filter { !isCanonical($0) }
-        if full.utf8.elementsEqual(listed.utf8), spellings.count > 1 { spellings.removeLast() }
-        return spellings
-    }
-
-    /// The vault path of a listed file, `rootPath` being the vault's own.
-    static func of(_ url: URL, under rootPath: String) -> String {
-        canonical(String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1)))
-    }
-
     private static func isASCIILetter(_ s: Unicode.Scalar) -> Bool {
         ("A"..."Z").contains(s) || ("a"..."z").contains(s)
     }

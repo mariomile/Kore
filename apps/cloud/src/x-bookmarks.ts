@@ -1,14 +1,14 @@
-import { renderNotePlacement } from '@kore/core/connectors/pattern'
+import { appendBlockUnderBacklinkedHeading } from '@kore/core/markdown/edit'
+import { collisionStem, dailyPath, noteFileStemForTitle } from '@kore/core/graph/paths'
 import { xPostDay } from '@kore/core/x/post-card'
 import {
+  X_DAILY_SECTION,
   X_POSTS_FOLDER,
   xDailyLine,
   xPostNoteSource,
   xPostTitle,
   xPostTitles,
 } from '@kore/core/x/post-note'
-import { noteTags, readConnectorSettings, type ConnectorSettings } from './connector-settings'
-import { runApply } from './connector-apply'
 import type { FileStore } from './files'
 import { dropLease, takeLease } from './settings-row'
 import type { NoteStore } from './store'
@@ -18,14 +18,13 @@ import {
   XError,
   type XAccount,
   type XEnv,
-  X_SPEC,
   monthOf,
   readAccount,
   updateAccount,
   tokenRequest,
   xGet,
+  localDay,
 } from './x-account'
-import { localDay, placeDailyLines } from './daily-lines'
 import { cardOf, fetchesFor } from './x-card'
 import type { XPage, XTweet } from './x-tweet'
 
@@ -61,6 +60,8 @@ const TOP_PAGE_SIZE = 20
 const TWEET_FIELDS = 'created_at,note_tweet,entities,attachments,referenced_tweets,author_id'
 const EXPANSIONS =
   'author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id'
+
+const LEASE_KEY = 'x:run'
 
 /** One run's spending of outside fetches. */
 class Budget {
@@ -101,23 +102,19 @@ async function remember(db: D1Database, id: string, path: string): Promise<void>
 }
 
 /**
- * A note for this post written by someone else (the share sheet, which
- * keeps writing to `Input/X`, or the copy of the dailies' posts), in that
- * folder or the one the settings chose: found by `status/<id>` in its
- * `url:` or its card, through the two full-text indexes. A vault-root
- * folder adds nothing, so a note that only links the post is never taken.
+ * A note in `Input/X` for this post written by someone else (the share sheet,
+ * the copy of the dailies' posts): found by `status/<id>` in its `url:` or
+ * its card, through the two full-text indexes.
  */
-async function existingNote(store: NoteStore, folder: string, id: string): Promise<string | null> {
+async function existingNote(store: NoteStore, id: string): Promise<string | null> {
   if (!/^\d+$/.test(id)) {
     return null
   }
-  const folders = [X_POSTS_FOLDER, folder].filter((name) => name !== '')
   const status = new RegExp(String.raw`/status/${id}(?!\d)`)
   const hits = await store.containing(`status ${id}`, 10)
   return (
-    hits.find(
-      (hit) => folders.some((name) => hit.path.startsWith(`${name}/`)) && status.test(hit.source),
-    )?.path ?? null
+    hits.find((hit) => hit.path.startsWith(`${X_POSTS_FOLDER}/`) && status.test(hit.source))
+      ?.path ?? null
   )
 }
 
@@ -126,8 +123,6 @@ interface SyncContext {
   store: NoteStore
   files: FileStore | null
   account: XAccount
-  /** How the notes are written: the connector's settings. */
-  settings: ConnectorSettings
   budget: Budget
   /** Post id to the name of the bookmark folder it sits in. */
   folders: Map<string, string> | null
@@ -189,7 +184,7 @@ async function writePost(
   if (context.budget.left < fetchesFor(tweet)) {
     return false
   }
-  const { store, account, settings } = context
+  const { store, account } = context
   const { card, url, name, handle, words, createdAt } = await cardOf(context, tweet, page)
   const day = xPostDay(createdAt)
   const captured = localDay(new Date(), account.timeZone)
@@ -198,29 +193,20 @@ async function writePost(
     if ((await store.byTitle(title)) !== null) {
       continue
     }
-    const source = xPostNoteSource(
-      {
-        title,
-        card,
-        url,
-        name,
-        handle,
-        published: createdAt === '' ? null : createdAt.slice(0, 10),
-        collection: context.folders?.get(tweet.id) ?? null,
-        origin: 'bookmark',
-        captured,
-      },
-      { tags: noteTags(settings), shape: settings },
-    )
-    const { dir, stem } = renderNotePlacement(
-      settings.pattern,
-      { title, author: name, handle, date: day ?? '' },
+    const source = xPostNoteSource({
       title,
-    )
+      card,
+      url,
+      name,
+      handle,
+      published: createdAt === '' ? null : createdAt.slice(0, 10),
+      collection: context.folders?.get(tweet.id) ?? null,
+      origin: 'bookmark',
+      captured,
+    })
+    const stem = noteFileStemForTitle(title)
     for (let ordinal = 1; ordinal <= 5 && written === null; ordinal += 1) {
-      const path = [settings.folder, dir, `${X_SPEC.fileName(stem, ordinal)}.md`]
-        .filter((part) => part !== '')
-        .join('/')
+      const path = `${X_POSTS_FOLDER}/${collisionStem(stem, ordinal)}.md`
       const outcome = await store.write({ path, source, baseVersion: 0, author: X_AUTHOR })
       if (outcome.status === 'ok') {
         written = { path, title }
@@ -235,7 +221,7 @@ async function writePost(
   }
   await remember(context.env.DB, tweet.id, written.path)
   account.imported += 1
-  if (fresh && settings.daily !== false) {
+  if (fresh) {
     account.pendingDaily.push({ date: captured, line: xDailyLine(written.title) })
   }
   return true
@@ -266,7 +252,7 @@ async function handlePage(
   const last = tweets.at(-1)
   const sawKnown = last !== undefined && known.has(last.id)
   for (const tweet of unknown) {
-    const elsewhere = await existingNote(context.store, context.settings.folder, tweet.id)
+    const elsewhere = await existingNote(context.store, tweet.id)
     if (elsewhere !== null) {
       await remember(context.env.DB, tweet.id, elsewhere)
       continue
@@ -308,6 +294,46 @@ async function refreshIfDue(env: XEnv, account: XAccount, budget: Budget): Promi
   await updateAccount(env.DB, account)
 }
 
+/** Put waiting lines into their daily notes once those exist; lines older than yesterday go. */
+async function placeDailyLines(store: NoteStore, account: XAccount): Promise<void> {
+  const today = localDay(new Date(), account.timeZone)
+  const yesterday = localDay(new Date(Date.now() - 86_400_000), account.timeZone)
+  const waiting: XAccount['pendingDaily'] = []
+  const byDate = new Map<string, string[]>()
+  for (const entry of account.pendingDaily) {
+    if (entry.date !== today && entry.date !== yesterday) {
+      continue
+    }
+    byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry.line])
+  }
+  for (const [date, lines] of byDate) {
+    const daily = (await store.byDaily(date)) ?? (await store.get(dailyPath(date)))
+    if (daily === null) {
+      waiting.push(...lines.map((line) => ({ date, line })))
+      continue
+    }
+    const fresh = lines.filter((line) => !daily.source.includes(line))
+    if (fresh.length === 0) {
+      continue
+    }
+    const source = appendBlockUnderBacklinkedHeading(
+      daily.source,
+      X_DAILY_SECTION,
+      fresh.join('\n'),
+    )
+    const outcome = await store.write({
+      path: daily.path,
+      source,
+      baseVersion: daily.version,
+      author: X_AUTHOR,
+    })
+    if (outcome.status !== 'ok') {
+      waiting.push(...lines.map((line) => ({ date, line })))
+    }
+  }
+  account.pendingDaily = waiting
+}
+
 /**
  * One run: the rest of the first full read if it is not done, else the top
  * of the list until the first post already kept. Never throws: the error is
@@ -319,15 +345,14 @@ export async function syncBookmarks(
   files: FileStore | null,
   now: Date = new Date(),
 ): Promise<void> {
-  const lease = await takeLease(env.DB, X_SPEC.lease, now)
+  const lease = await takeLease(env.DB, LEASE_KEY, now)
   if (lease === null) {
     return
   }
   try {
-    await runApply(env.DB, store, X_SPEC)
     await runSync(env, store, files, now)
   } finally {
-    await dropLease(env.DB, X_SPEC.lease, lease)
+    await dropLease(env.DB, LEASE_KEY, lease)
   }
 }
 
@@ -350,7 +375,6 @@ async function runSync(
     store,
     files,
     account,
-    settings: await readConnectorSettings(env.DB, X_SPEC),
     budget: new Budget(FETCH_BUDGET),
     folders: null,
   }
@@ -367,14 +391,7 @@ async function runSync(
       await readTop(context)
       await readGaps(context)
     }
-    account.pendingDaily = await placeDailyLines(
-      store,
-      account.pendingDaily,
-      (entry) => entry.line,
-      context.settings.daily,
-      account.timeZone,
-      X_AUTHOR,
-    )
+    await placeDailyLines(store, account)
     account.lastError = null
   } catch (cause) {
     account.lastError = cause instanceof Error ? cause.message : String(cause)

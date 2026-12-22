@@ -26,7 +26,7 @@ struct ChatPageCard: View {
                 Text(card?.says ?? " ").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
                 if let rows = card?.rows, !rows.isEmpty {
                     VStack(spacing: Tokens.space1) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { ChatPageRow(row: $1) }
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in ChatPageRow(row: row) }
                     }
                     .padding(.top, 10)
                 }
@@ -50,15 +50,14 @@ struct ChatPageCard: View {
 /// silence they end with as an accent line.
 private struct ChatPageRow: View {
     let row: LivePageSummary.Row
-    @ScaledMetric(relativeTo: .footnote) private var titleWidth = 104.0
-    private let height = 16.0
+    @ScaledMetric(relativeTo: .footnote) private var titleWidth: CGFloat = 104
 
     var body: some View {
         HStack(alignment: .bottom, spacing: Tokens.space3) {
             Text(row.title).foregroundStyle(Color(token: Tokens.text))
                 .frame(width: row.bars == nil ? nil : titleWidth, alignment: .leading)
             if let bars = row.bars, !bars.isEmpty {
-                chart(bars).frame(height: height).padding(.bottom, 3)
+                chart(bars).frame(height: 16).padding(.bottom, 3)
             } else {
                 Spacer(minLength: 0)
                 if let detail = row.detail { Text(detail).foregroundStyle(Color(token: Tokens.textSecondary)) }
@@ -70,19 +69,18 @@ private struct ChatPageRow: View {
     }
 
     private func chart(_ bars: [Double]) -> some View {
-        let tallest = bars.max() ?? 0
-        let quiet = bars.reversed().prefix { $0 == 0 }.count
+        let tallest = CGFloat(bars.max() ?? 0), quiet = bars.reversed().prefix(while: { $0 == 0 }).count
         return Canvas { space, size in
-            let gap = 1.5, step = (size.width + gap) / Double(bars.count)
+            let gap: CGFloat = 1.5, line: CGFloat = 2.5, step = (size.width + gap) / CGFloat(bars.count)
+            func fill(_ x: CGFloat, _ width: CGFloat, _ height: CGFloat, _ ink: Color) {
+                let box = CGRect(x: x, y: size.height - height, width: width, height: height)
+                space.fill(Path(roundedRect: box, cornerRadius: min(gap, height / 2)), with: .color(ink))
+            }
             for (index, bar) in bars.dropLast(quiet).enumerated() {
-                let tall = tallest > 0 ? max(1, bar / tallest * size.height) : 1
-                let box = CGRect(x: Double(index) * step, y: size.height - tall, width: max(1, step - gap), height: tall)
-                space.fill(Path(roundedRect: box, cornerRadius: min(1.5, tall / 2)), with: .color(Color(token: Tokens.textMuted).opacity(0.6)))
+                fill(CGFloat(index) * step, max(1, step - gap), tallest > 0 ? max(1, CGFloat(bar) / tallest * size.height) : 1, Color(token: Tokens.textMuted).opacity(0.6))
             }
-            if quiet > 0 {
-                let start = Double(bars.count - quiet) * step
-                space.fill(Path(roundedRect: CGRect(x: start, y: size.height - 2.5, width: size.width - start, height: 2.5), cornerRadius: 1.25), with: .color(Color(token: Tokens.accent)))
-            }
+            let start = CGFloat(bars.count - quiet) * step
+            if quiet > 0 { fill(start, size.width - start, line, Color(token: Tokens.accent)) }
         }
     }
 }

@@ -77,9 +77,8 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertFalse(text.contains("migrations"))
     }
 
-    func testCronRunsTheXSyncEveryFifteenMinutes() throws {
-        let list = try XCTUnwrap(JSONSerialization.jsonObject(with: KoreCloudSetup.schedules) as? [[String: String]])
-        XCTAssertEqual(list, [["cron": "*/15 * * * *"]])
+    func testCronRunsTheXSyncEveryFifteenMinutes() {
+        XCTAssertEqual(KoreCloudSetup.workerSchedules, [["cron": "*/15 * * * *"]])
     }
 
     func testVersionsCompareByNumber() {

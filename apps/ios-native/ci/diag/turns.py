@@ -102,7 +102,7 @@ for turn in range(rounds):
                 text = launch.link(f"korenative://bench?do={case}", f"bench_done {case}", 60)
                 for line in re.findall(r"\[kore-native\] bench_error.*", text):
                     print(f"  {name} {case}: {line}")
-                for what, value in re.findall(r"\[kore-native\] ((?:note|long)_save(?:_indexed)?|task_tick|search_quiet|search_burst|\w+_stall_max|main_stall|main_read) ([0-9.]+)", text):
+                for what, value in re.findall(r"\[kore-native\] ((?:note|long)_save(?:_indexed)?|task_tick|search_quiet|search_burst(?:_full)?|\w+_stall_max|main_stall|main_read) ([0-9.]+)", text):
                     samples[f"{case} {what}"][name].append(float(value))
         launch.close()
     print(f"round {turn + 1} of {rounds}", flush=True)

@@ -48,6 +48,7 @@ if not store.exists() and (app / "Vault/Index/VaultIndex.swift").exists():
     # As this tree asks: it waits for the index by asking, and has one answer.
     cases = swap(cases, "await vault.index?.settled()", 'await Task.detached { _ = vault.index?.rows("SELECT 1") { _ in } }.value')
     cases = swap(cases, "for _ in 0..<10_000 where vault.index?.isBehind == false { await Task.yield() }", "try? await Task.sleep(for: .milliseconds(3))")
+    cases = swap(cases, '            guard vault.index?.isBehind == true else { return failed("no_burst") }\n', "")
     cases = swap(cases, '''        await store.lookup("design") { _ in
             if !isAnswered { Perf.shared.record(name, ms: start.elapsed) }
             isAnswered = true

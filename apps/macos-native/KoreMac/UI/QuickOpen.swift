@@ -338,7 +338,8 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { print("[kore-mac] pointer swiftui palette row \($0)"); hovering = $0 }
+        .onPointer { print("[kore-mac] pointer appkit palette row \($0)") }
     }
 }
 

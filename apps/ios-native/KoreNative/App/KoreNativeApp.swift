@@ -479,7 +479,7 @@ struct KoreNativeApp: App {
     private var stacks: some View {
         motionMark("root draws its stacks")
         return ZStack {
-            stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump).equatable() }
+            stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
             if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
             if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
         }

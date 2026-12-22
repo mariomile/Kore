@@ -21,11 +21,22 @@ final class MacMemoRecorder {
     @ObservationIgnored private var fileURL: URL?
     @ObservationIgnored private var startedAt = Date()
     @ObservationIgnored private var vault: Vault?
+    /// macOS is asking about the microphone.
+    @ObservationIgnored private var asking = false
 
     func start(vault: Vault) async {
-        guard !recording else { return }
+        guard !recording, !asking else { return }
         self.vault = vault
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { denied = true; return }
+        #if DEBUG
+        // The UI flows run where no microphone can be allowed: the panel, no take.
+        if UserDefaults.standard.bool(forKey: "KoreDemoMic") { elapsed = 0; recording = true; return }
+        #endif
+        asking = true
+        let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+        // A second press while macOS asked took the ask back (Tauri).
+        guard asking else { return }
+        asking = false
+        guard allowed else { denied = true; return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("memo-\(UUID().uuidString).m4a")
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24_000, AVNumberOfChannelsKey: 1,
                                        AVEncoderBitRateKey: 48_000, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue]
@@ -41,6 +52,11 @@ final class MacMemoRecorder {
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+    }
+
+    /// Starts a memo, or stops and saves the one running: the mic, ⇧⌘R and the palette.
+    func toggle(vault: Vault) {
+        if recording { finish() } else if asking { asking = false } else { Task { await start(vault: vault) } }
     }
 
     private func tick() {
@@ -91,7 +107,7 @@ struct AudioMemoButton: View {
 
     var body: some View {
         Button {
-            if recorder.recording { recorder.finish() } else { Task { await recorder.start(vault: store.vault) } }
+            recorder.toggle(vault: store.vault)
         } label: {
             KoreIcon(name: recorder.recording ? "Stop" : "Microphone", size: 16)
                 .foregroundStyle(recorder.recording ? MacTokens.destructive : hovering ? MacTokens.textSecondary : MacTokens.textMuted)
@@ -101,7 +117,7 @@ struct AudioMemoButton: View {
         }
         .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
-        .iconHelp(recorder.recording ? "Stop and save the memo" : "Record audio memo")
+        .iconHelp(recorder.recording ? "Stop and save the memo" : "Record audio memo  ⇧⌘R")
         .popover(isPresented: .constant(recorder.recording || recorder.denied || busy), arrowEdge: .bottom) {
             RecordingPanel(recorder: recorder, status: memos.status)
         }

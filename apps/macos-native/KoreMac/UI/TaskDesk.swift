@@ -1,0 +1,333 @@
+import AppKit
+import SwiftUI
+
+/// Tasks' selection and what is done with it (use-task-selection.ts,
+/// use-task-actions.ts, use-task-move.ts): rows are picked with the mouse or
+/// the keys, the only one picked is edited in place, and every change runs
+/// over the whole selection, one after another, with a single undo.
+@MainActor @Observable
+final class TaskDesk {
+    /// The popover open on a row, and the tasks it acts on.
+    struct Panel {
+        enum Kind { case move, schedule }
+        let kind: Kind
+        let tasks: [TaskItem]
+        let row: TaskItem.ID
+    }
+
+    private(set) var selection = RowSelection()
+    /// The task whose words are being typed: the only one selected.
+    private(set) var editing: TaskItem?
+    var draft = ""
+    var panel: Panel?
+    /// Ticked a moment ago: drawn ticked until the list drops them.
+    private(set) var ticking: Set<TaskItem.ID> = []
+    /// Ticks whose rows have not left yet. Kept apart from `ticking`, which
+    /// empties in the same update that brings the new list: read there, the
+    /// last tick would find nothing to animate for.
+    private(set) var settling = 0
+
+    /// The rows on screen, top to bottom.
+    @ObservationIgnored private var order: [TaskItem.ID] = []
+    /// The vault's tasks the ids above were read from.
+    @ObservationIgnored private var known: [TaskItem] = []
+    @ObservationIgnored private var version: Int?
+    /// The words the field opened with.
+    @ObservationIgnored private var seed = ""
+    @ObservationIgnored private var last: Task<Void, Never>?
+    @ObservationIgnored private weak var store: VaultStore?
+    @ObservationIgnored private weak var session: MacSession?
+
+    func attach(_ store: VaultStore, _ session: MacSession?) {
+        if self.store !== store { version = nil; known = [] }
+        self.store = store
+        self.session = session
+    }
+
+    /// The selected tasks in the order they show.
+    var selected: [TaskItem] {
+        let ids = selection.kept(in: order)
+        let byID = Dictionary(known.lazy.filter { self.selection.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen: Set<TaskItem.ID> = []
+        return ids.compactMap { seen.insert($0).inserted ? byID[$0] : nil }
+    }
+
+    /// The tasks a command on `task` acts on: the whole selection when the
+    /// task is part of one, else the task alone.
+    func scope(of task: TaskItem) -> [TaskItem] {
+        selection.count > 1 && selection.contains(task.id) ? selected : [task]
+    }
+
+    func shows(_ id: TaskItem.ID) -> Bool { order.contains(id) }
+
+    /// The field holds no words: Backspace takes the row out.
+    var emptied: Bool { editing != nil && draft.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    // MARK: The list
+
+    /// The rows the page shows now: the selection follows its tasks and
+    /// lets go of the ones no longer there.
+    func show(_ rows: [TaskItem]) {
+        follow()
+        order = rows.map(\.id)
+        let shown = Set(order)
+        guard selection.ids.contains(where: { !shown.contains($0) }) else { return }
+        select { $0.rename { shown.contains($0) ? $0 : nil } }
+    }
+
+    /// Reads the vault's tasks again. An id holds the task's place in its
+    /// note, so a line that grew above a task gives it a new one.
+    private func follow() {
+        guard let store, store.tasksVersion != version else { return }
+        version = store.tasksVersion
+        let now = (store.tasks ?? []) + (store.completedTasks ?? [])
+        defer { known = now }
+        guard !selection.isEmpty else { return }
+        let renamed = Self.renamed(from: known, to: now)
+        order = order.compactMap { renamed[$0]?.id }
+        selection.rename { renamed[$0]?.id }
+        guard let task = editing else { return }
+        editing = renamed[task.id]
+        if let now = editing, draft == seed {
+            seed = now.editableWords
+            draft = seed
+        }
+    }
+
+    /// Where each task of `old` is in `new`: by its place while its note has
+    /// as many tasks as before, else by its line, when only one has it.
+    static func renamed(from old: [TaskItem], to new: [TaskItem]) -> [TaskItem.ID: TaskItem] {
+        let after = Dictionary(grouping: new, by: \.notePath)
+        var renamed: [TaskItem.ID: TaskItem] = [:]
+        for (path, before) in Dictionary(grouping: old, by: \.notePath) {
+            let now = after[path] ?? []
+            if now.count == before.count {
+                for (task, moved) in zip(before.sorted { $0.offset < $1.offset }, now.sorted { $0.offset < $1.offset }) { renamed[task.id] = moved }
+            } else {
+                let was = Dictionary(grouping: before, by: \.raw), lines = Dictionary(grouping: now, by: \.raw)
+                for task in before where was[task.raw]?.count == 1 && lines[task.raw]?.count == 1 { renamed[task.id] = lines[task.raw]?.first }
+            }
+        }
+        return renamed
+    }
+
+    // MARK: Selecting
+
+    func click(_ id: TaskItem.ID, flags: NSEvent.ModifierFlags) {
+        select { if !$0.click(id, order: order, flags: flags) { $0.select(id) } }
+    }
+
+    func selectAll() { select { $0.selectAll(order) } }
+    func clear() { select { $0.clear() } }
+    func move(_ step: Int, extending: Bool) { select { $0.move(step, extending: extending, order: order) } }
+
+    /// Esc: the words typed go, then the selection. A task that never had
+    /// words leaves its note.
+    func cancel() {
+        if !seed.isEmpty { draft = seed }
+        clear()
+    }
+
+    /// Backspace on an emptied row: it goes, and the one above is next.
+    func removeEmptied() {
+        guard let task = editing else { return }
+        let at = order.firstIndex(of: task.id) ?? 0
+        let next = order.indices.contains(at == 0 ? 1 : at - 1) ? order[at == 0 ? 1 : at - 1] : nil
+        select { if let next { $0.select(next) } else { $0.clear() } }
+    }
+
+    /// Every change of the selection: the words being typed are kept first,
+    /// then the only row left selected opens its field.
+    private func select(_ change: (inout RowSelection) -> Void) {
+        keep()
+        change(&selection)
+        guard selection.sole != editing?.id else { return }
+        editing = selection.sole.flatMap { id in known.first { $0.id == id } }
+        seed = editing?.editableWords ?? ""
+        draft = seed
+    }
+
+    /// The field of `task` lost the keys. The one that took its place may be
+    /// open already: its words are not this field's to write.
+    func leave(_ task: TaskItem) {
+        if editing?.id == task.id { keep() }
+    }
+
+    /// Writes the words typed in the field; an emptied row leaves its note.
+    private func keep() {
+        guard let task = editing else { return }
+        let words = draft.trimmingCharacters(in: .whitespaces)
+        if words.isEmpty {
+            editing = nil
+            run(.delete, on: [task])
+        } else if words != seed.trimmingCharacters(in: .whitespaces) {
+            seed = words
+            draft = words
+            run(.words(words), on: [task])
+        }
+    }
+
+    // MARK: Changing
+
+    /// One change a command makes to each task it acts on.
+    struct Change {
+        let name: String
+        /// Ticks the boxes: the rows show it a moment before they leave.
+        var ticks = false
+        /// Says so, with Undo: the tasks are gone from the page.
+        var told = false
+        let edit: @Sendable (Vault, TaskItem) throws -> Void
+
+        static let tick = Change(name: "Complete Task", ticks: true) { _ = try $0.toggleTask($1) }
+        static let delete = Change(name: "Delete Task", told: true) { _ = try $0.removeTask($1) }
+        static let bullet = Change(name: "Convert to Bullet") { _ = try $0.convertTaskToBullet($1) }
+        static func words(_ words: String) -> Change {
+            Change(name: "Edit Task") { _ = try $0.updateTask($1, text: words, due: $1.due, time: $1.dueTime, priority: $1.priority) }
+        }
+        static func due(_ day: Date?) -> Change {
+            Change(name: "Schedule Task") {
+                _ = try $0.updateTask($1, text: $1.editableWords, due: day, time: day == nil ? nil : $1.dueTime, priority: $1.priority)
+            }
+        }
+        static func priority(_ level: @escaping @Sendable (Int) -> Int) -> Change {
+            Change(name: "Change Priority") {
+                _ = try $0.updateTask($1, text: $1.editableWords, due: $1.due, time: $1.dueTime, priority: level($1.priority))
+            }
+        }
+        /// none, medium, high, none (cycleTaskContentPriority).
+        static let nextPriority = priority { ($0 + 1) % 3 }
+    }
+
+    func run(_ change: Change, on tasks: [TaskItem]) {
+        enqueue { await self.apply(change, to: tasks) }
+    }
+
+    /// Runs `act` on the selection as it stands once the words being typed,
+    /// and any change before it, are in their notes.
+    private func onSelection(_ act: @escaping @MainActor ([TaskItem]) async -> Void) {
+        keep()
+        enqueue {
+            let tasks = self.selected
+            if !tasks.isEmpty { await act(tasks) }
+        }
+    }
+
+    /// ⌘↩: the open ones are done, or all of them open again when all are
+    /// done. Typing in a done task keeps the words and never reopens it.
+    func completeSelection() {
+        if editing?.checked == true { return clear() }
+        onSelection { tasks in
+            if tasks.count == 1 { self.clear() }
+            await self.apply(.tick, to: tasks.allSatisfy(\.checked) ? tasks : tasks.filter { !$0.checked })
+        }
+    }
+
+    func removeSelection() { onSelection { self.clear(); await self.apply(.delete, to: $0) } }
+    func convertSelection() { onSelection { self.clear(); await self.apply(.bullet, to: $0) } }
+    func cycleSelectionPriority() { onSelection { await self.apply(.nextPriority, to: $0) } }
+
+    /// The selection's popover, on its active row.
+    func open(_ kind: Panel.Kind) {
+        onSelection { tasks in
+            let row = self.selection.active.flatMap { id in tasks.first { $0.id == id } } ?? tasks[0]
+            self.panel = Panel(kind: kind, tasks: tasks, row: row.id)
+        }
+    }
+
+    /// A row's menu: the popover on that row, for what its commands act on.
+    func open(_ kind: Panel.Kind, on task: TaskItem) {
+        keep()
+        enqueue { self.panel = Panel(kind: kind, tasks: self.scope(of: task), row: task.id) }
+    }
+
+    /// A row's own box: on one of several selected it ticks (or unticks)
+    /// the ones like it.
+    func tick(_ task: TaskItem) {
+        keep()
+        run(.tick, on: scope(of: task).filter { $0.checked == task.checked })
+    }
+
+    func schedule(_ tasks: [TaskItem], on day: Date?) {
+        clear()
+        run(.due(day), on: tasks)
+    }
+
+    func move(_ tasks: [TaskItem], to target: TaskMove.Target, label: String) {
+        clear()
+        enqueue {
+            guard let store = self.store else { return }
+            guard let rewrites = await store.moveTasks(tasks, to: target) else {
+                self.session?.notify("Couldn’t move \(tasks.count == 1 ? "the task" : "the tasks"). Try again.", failed: true)
+                return
+            }
+            await self.reload()
+            self.session?.notify("Moved \(tasks.count == 1 ? "" : "\(tasks.count) tasks ")to \(label)", undo: self.undoable(rewrites, named: "Move Task"))
+        }
+    }
+
+    private func apply(_ change: Change, to tasks: [TaskItem]) async {
+        guard let store, !tasks.isEmpty else { return }
+        let ids = Set(tasks.map(\.id))
+        if change.ticks {
+            if tasks.contains(where: { !$0.checked }) { MacAppearance.knock() }
+            withAnimation(MacTokens.bouncy) { ticking.formUnion(ids) }
+            settling += 1
+        }
+        let batch = await store.changeTasks(tasks, change.edit)
+        let undo = batch.rewrites.isEmpty ? nil : undoable(batch.rewrites, named: change.name)
+        if batch.failed > 0 {
+            session?.notify("Couldn’t change \(batch.failed == 1 ? "a task" : "\(batch.failed) tasks"). Try again.", failed: true)
+        } else if change.told, let undo {
+            session?.notify("Deleted \(tasks.count == 1 ? "1 task" : "\(tasks.count) tasks")", undo: undo)
+        }
+        guard change.ticks else { return await reload() }
+        // The next change does not wait for the tick to be seen.
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            await reload()
+            ticking.subtract(ids)
+            try? await Task.sleep(for: .milliseconds(400))
+            settling -= 1
+        }
+    }
+
+    /// One change at a time: two over the same note would race.
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+        let before = last
+        last = Task {
+            await before?.value
+            await work()
+        }
+    }
+
+    /// Until every change asked for is in its note and on the list.
+    func settled() async {
+        while let work = last {
+            await work.value
+            if work == last { return }
+        }
+    }
+
+    private func reload() async {
+        await store?.loadTasks()
+        follow()
+    }
+
+    /// Puts the change on ⌘Z and returns the same undo for a notice; it
+    /// runs once, whichever asks first.
+    private func undoable(_ rewrites: [NoteRewrite], named name: String) -> @MainActor () -> Void {
+        var forget: @MainActor () -> Void = {}
+        let undo: @MainActor () -> Void = { [weak self] in
+            forget()
+            self?.enqueue {
+                guard let self, let store = self.store else { return }
+                let ok = await store.undo(rewrites)
+                await self.reload()
+                if !ok { self.session?.notify("The note changed since, so this can’t be undone.", failed: true) }
+            }
+        }
+        // The window's: a popover's own manager goes when it closes.
+        forget = NSApp.mainWindow?.undoManager?.remember(name, undo) ?? {}
+        return undo
+    }
+}

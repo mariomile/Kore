@@ -855,39 +855,6 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(other?.tap?.isShow, true, "SYN-36: it still asks")
     }
 
-    /// A drawn card has a button over it: VoiceOver finds Show and presses it.
-    func testSYN37_showCanBePressedWithoutAFinger() {
-        let h = opened("intro\n\n```embed\n<div>widget</div>\n```\n\nend\n")
-        defer { h.tearDown() }
-        h.caret(0)
-        func button() -> DrawnCardButton? {
-            h.view.setNeedsLayout()
-            h.view.layoutIfNeeded()
-            return h.view.subviews.compactMap { $0 as? DrawnCardButton }.first
-        }
-        XCTAssertEqual(button()?.accessibilityLabel, "Show HTML embed", "SYN-37: Show has a name")
-        XCTAssertEqual(button()?.accessibilityActivate(), true)
-        XCTAssertNotNil((h.view.textStorage.attribute(.koreBlock, at: at(h, "```embed"), effectiveRange: nil) as? EmbedBlock)?.web, "SYN-37: the embed runs")
-        XCTAssertNil(button(), "SYN-37: the button leaves with its row")
-    }
-
-    /// A page shows its bullet under the caret: no button over the words being written.
-    func testSYN38_aCardsButtonLeavesWhileItsSourceIsWritten() {
-        let h = opened("intro\n\n- A page ^page-abc123\n\nend\n")
-        defer { h.tearDown() }
-        func labels() -> [String?] {
-            h.view.setNeedsLayout()
-            h.view.layoutIfNeeded()
-            return h.view.subviews.compactMap { ($0 as? DrawnCardButton)?.accessibilityLabel }
-        }
-        h.caret(0)
-        XCTAssertEqual(labels(), ["A page"], "SYN-38")
-        h.caret(at(h, "A page") + 2)
-        XCTAssertEqual(labels(), [], "SYN-38: its source is on the page")
-        h.caret(0)
-        XCTAssertEqual(labels(), ["A page"], "SYN-38: the card is back")
-    }
-
     func testSYN34_twoDiagramsWithTheSameTextAreBothDrawn() {
         let fence = "```mermaid\nflowchart LR\n  A --> B\n```"
         let h = opened("intro\n\n\(fence)\n\nbetween\n\n\(fence)\n\nend\n")

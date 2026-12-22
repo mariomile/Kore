@@ -8,9 +8,17 @@ import SwiftUI
 struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
     let openNote: (String) -> Void
-    /// What to open on. A binding, read when Chat opens: the cover's content
-    /// is built with the value from before the tap set it.
-    var arrival: Binding<ChatArrival> = .constant(.new)
+    /// A chat to open on arrival (the tab bar's quick list), else a new one.
+    /// A binding, read when Chat opens: the cover's content is built with
+    /// the value from before the tap set it.
+    var conversation: Binding<UUID?> = .constant(nil)
+    /// A note to ask about: a new chat opens with it attached (About this note).
+    /// Read when Chat opens (a binding: the value set just before the cover
+    /// presents, not the one its content was built with).
+    var askAbout: Binding<String?> = .constant(nil)
+    /// A request to draft in a new chat's composer, unsent (a type's
+    /// "Suggest with AI"). Read when Chat opens, like `askAbout`.
+    var draftRequest: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -121,18 +129,13 @@ struct ChatScreen: View {
             }
         }
         .task {
-            switch arrival.wrappedValue {
-            case .new: break
-            case .conversation(let id): chat.open(id)
-            case .note(let path):
-                guard let note = store.vault.summary(of: path) else { return }
+            if let id = conversation.wrappedValue { chat.open(id) }
+            if let path = askAbout.wrappedValue, let note = store.vault.summary(of: path) {
                 chat.newChat()
                 chat.attached = [note]
                 composing = true
-            case .page(let page, let words):
-                chat.ask(about: page)
-                if let words { draft = words } else { composing = true }
-            case .draft(let request):
+            }
+            if let request = draftRequest.wrappedValue {
                 // No keyboard: the request is there to read and send, and focus
                 // taken while the cover zooms in leaves the composer under it.
                 chat.newChat()
@@ -255,9 +258,6 @@ struct ChatScreen: View {
 
     // MARK: Empty state
 
-    /// The page this conversation is about.
-    private var page: LivePageEntry? { chat.current.page.map(store.pages.pinned) }
-
     private var greeting: some View {
         VStack(spacing: Tokens.space4) {
             Spacer()
@@ -269,19 +269,18 @@ struct ChatScreen: View {
                 .colorInvert(if: colorScheme == .light)
                 .accessibilityHidden(true)
             VStack(spacing: Tokens.space2) {
-                Text(page.map { "What should change in \($0.name)?" } ?? ChatGreeting.line(name: ChatSettings.name))
+                Text(ChatGreeting.line(name: ChatSettings.name))
                     .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
                     .multilineTextAlignment(.center)
-                Text(page != nil ? "Kore tries every change on your notes before it keeps it." : chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
+                Text(chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
                     .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textMuted))
-                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, Tokens.space5)
             Spacer()
             Spacer()
-            if page == nil { suggestions }
+            suggestions
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
@@ -357,14 +356,12 @@ struct ChatScreen: View {
     // MARK: Transcript
 
     private var transcript: some View {
-        let cards = chat.current.pageCards, pageUndo = chat.streaming ? nil : chat.current.pageUndo?.id, last = chat.current.messages.last?.id
-        return ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(chat.current.messages) { message in
-                        MessageView(message: message, streaming: chat.streaming && message.id == last,
-                                    isMakingPage: chat.isMakingPage && message.id == last, pageCards: cards, pageUndo: pageUndo,
-                                    openNote: openNote, retry: { chat.retry(vault: store.vault, pages: store.pageTools, onWrite: wrote) },
+                        MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                                    openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
                                     undo: { line in undo(line, in: message) },
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
@@ -396,10 +393,7 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if let page {
-                ChatPageChip(page: page)
-            }
-            if (page == nil && chat.isEmpty || !chat.attached.isEmpty) && !steering {
+            if (chat.isEmpty || !chat.attached.isEmpty) && !steering {
                 // What the question runs over: all notes, or the picked ones.
                 let scope = ChatScope(titles: chat.attached.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
                 Button { composing = false; pickingNote = true } label: {
@@ -471,7 +465,6 @@ struct ChatScreen: View {
                 .focused($composing)
                 .submitLabel(.send)
                 .onSubmit { send(draft) }
-                .accessibilityIdentifier("chat-composer")
                 .padding(.horizontal, Tokens.space1)
                 .padding(.top, Tokens.space1)
             HStack(spacing: Tokens.space2) {
@@ -686,7 +679,7 @@ struct ChatScreen: View {
 
     private func send(_ text: String) {
         dictation.stop()
-        chat.send(text, vault: store.vault, pages: store.pageTools, onWrite: wrote)
+        chat.send(text, vault: store.vault, onWrite: wrote)
         draft = ""
     }
 
@@ -711,7 +704,7 @@ struct ChatScreen: View {
             flash(why)
             return
         }
-        for path in Set((line.changes ?? []).map(\.path)) where line.page == nil { store.noteChangedOnDisk(path) }
+        for path in Set((line.changes ?? []).map(\.path)) { store.noteChangedOnDisk(path) }
         Haptics.impact(.soft)
         flash("Undone")
     }
@@ -736,10 +729,6 @@ private extension View {
 private struct MessageView: View {
     let message: ChatMessage
     let streaming: Bool
-    let isMakingPage: Bool
-    /// The lines that carry a page's card, and the one with its Undo.
-    let pageCards: [UUID: String]
-    let pageUndo: UUID?
     let openNote: (String) -> Void
     let retry: () -> Void
     let undo: (ToolActivity) -> Void
@@ -786,9 +775,6 @@ private struct MessageView: View {
                     VStack(alignment: .leading, spacing: Tokens.space1) {
                         ForEach(blocks) { block in
                             switch block {
-                            case .change(let line) where line.page != nil:
-                                ChatPageStep(line: line, undo: line.id == pageUndo ? { undo(line) } : nil)
-                                if let page = pageCards[line.id] { ChatPageCard(path: page, open: openNote).padding(.vertical, Tokens.space2) }
                             case .change(let line):
                                 if line.failed { FailedToolRow(line: line) } else { activityRow(line) }
                             case .fold(let lines):
@@ -799,7 +785,6 @@ private struct MessageView: View {
                         }
                     }
                 }
-                if isMakingPage { ChatPageCardComing() }
                 if !streaming {
                     let touched = ActivityRuns.touched(message.activity)
                     if !touched.isEmpty { TouchedNoteCards(notes: touched, openNote: openNote) }
@@ -821,7 +806,7 @@ private struct MessageView: View {
                             .accessibilityIdentifier("chat-save-reply")
                         }
                     }
-                } else if streaming, message.thinking == nil, !isMakingPage {
+                } else if streaming, message.thinking == nil {
                     ThinkingDots()
                 }
                 if let error = message.error {

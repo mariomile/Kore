@@ -163,8 +163,11 @@ final class ParagraphRuler {
     private let content = NSTextContentStorage()
     private let layout = NSTextLayoutManager()
     private let container = NSTextContainer(size: .zero)
+    /// The page's own fragments: a card that opens the note keeps its room.
+    private let fragments = EditorLayout()
 
     init() {
+        layout.delegate = fragments
         content.addTextLayoutManager(layout)
         layout.textContainer = container
     }

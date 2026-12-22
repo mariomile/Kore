@@ -207,7 +207,10 @@ jobs:
           set -o pipefail
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &
-          agent=$!; trap 'kill $agent 2>/dev/null || true' EXIT
+          agent=$!
+          # The Chrome host of CaptureFlowUITests saves a page once the test types its word.
+          python3 ci/flow-capture.py run "$PWD/ci-vault" &
+          capture=$!; trap 'kill $agent $capture 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \

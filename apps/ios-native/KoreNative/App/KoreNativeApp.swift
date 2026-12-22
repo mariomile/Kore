@@ -90,6 +90,7 @@ struct KoreNativeApp: App {
         ScrollProbe.startSyncNotices()
         MainThreadWatch.shared.install()
         SystemReports.shared.start()
+        MotionProbe.start()
         PerfBench.stamp("init_done")
     }
 

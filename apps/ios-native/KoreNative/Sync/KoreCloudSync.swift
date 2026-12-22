@@ -39,6 +39,8 @@ final class KoreCloudSync {
     private(set) var step: SyncProgress?
     /// Kore Cloud no longer takes this device's key: it was removed there.
     private(set) var refused = false
+    /// The apps Kore Cloud let in, as last read (`watchAgents`).
+    private(set) var agents: [CloudAgent] = []
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
@@ -379,7 +381,6 @@ final class KoreCloudSync {
         return try await CloudClient(access: access).devices()
     }
 
-    /// The agents that connected, for Settings, Other AIs.
     /// The key an agent's sign-in takes from this device: its own device key,
     /// which Kore Cloud's sign-in page accepts from Worker 0.8.8. Nil on an
     /// older Worker, where the sign-in is approved from the Mac.
@@ -389,9 +390,28 @@ final class KoreCloudSync {
         return parts.lexicographicallyPrecedes([0, 8, 8]) ? nil : access.key
     }
 
-    func agents() async throws -> [CloudAgent] {
-        guard let access else { throw CloudError.http(401, "") }
-        return try await CloudClient(access: access).agents()
+    /// Keeps `agents` fresh while a page shows them: an app that has just been
+    /// let in finishes in its own browser, and nothing here hears of it.
+    func watchAgents() async {
+        while !Task.isCancelled {
+            await refreshAgents()
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    private func refreshAgents() async {
+        guard let client else { agents = []; return }
+        guard let now = try? await client.agents(), now != agents else { return }
+        agents = now
+    }
+
+    /// Shows an app out of Kore Cloud, every time it signed in: it has to ask again.
+    func disconnect(_ agent: ConnectedAgent) async throws {
+        guard let client else { throw CloudError.http(401, "") }
+        // Asked again first: it may have signed in once more since the page read them.
+        let grants = ConnectedAgent.rows(try await client.agents()).first { $0.id == agent.id }?.grants ?? []
+        for grant in grants { try await client.disconnect(grant) }
+        await refreshAgents()
     }
 
     /// The address an agent adds as a custom connector (`connectorUrl`).

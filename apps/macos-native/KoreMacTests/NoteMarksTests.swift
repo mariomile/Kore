@@ -87,6 +87,24 @@ import XCTest
         }
     }
 
+    func testBoldInsideItalicAndItalicInsideBold() {
+        let (_, storage) = styled("# B\n\n*\"one **two** three\"* and **four *five* six** and ***seven***\n\nEnd.\n")
+        let text = storage.string as NSString
+        for index in 0..<text.length where text.character(at: index) == 42 {
+            XCTAssertEqual(storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor, .clear, "the star at \(index) hides")
+        }
+        let size = MacMarkdownStyler.bodySize
+        let faces: [(words: [String], font: NSFont)] = [
+            (["one", "three"], MacAppearance.noteItalic(size)),
+            (["four", "six"], MacAppearance.noteFont(size, .semibold)),
+            (["two", "five", "seven"], MacAppearance.noteItalic(size, heavy: true)),
+        ]
+        XCTAssertEqual(Set(faces.map { $0.font.fontName }).count, 3, "bold italic has a face of its own")
+        for (words, font) in faces {
+            for word in words { XCTAssertEqual(storage.attribute(.font, at: at(storage, word), effectiveRange: nil) as? NSFont, font, word) }
+        }
+    }
+
     func testCodeInsideAStrikeKeepsItsFace() throws {
         let (_, storage) = styled("# S\n\nSo ~~drop `flag` now~~ ok.\n\nEnd.\n")
         XCTAssertNotNil(storage.attribute(.strikethroughStyle, at: at(storage, "now"), effectiveRange: nil))

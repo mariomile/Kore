@@ -150,7 +150,7 @@ private struct PersonalityRow: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(isActive ? MacTokens.surface : hovering ? MacTokens.surfaceHover : .clear))
         .padding(.horizontal, 4)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .contentShape(Rectangle())
         .onTapGesture { if !isActive { use() } }
     }

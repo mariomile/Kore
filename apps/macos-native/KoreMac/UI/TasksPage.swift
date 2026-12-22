@@ -504,7 +504,7 @@ struct TaskRow: View {
                 .padding(.horizontal, -MacTokens.space2)
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .onTapGesture { if !editing { desk.click(task.id, flags: NSEvent.modifierFlags) } }
         .contextMenu { TaskMenu(task: task, edit: { desk.clear(); inDialog = true }, desk: desk) }
         .koreDialog(isPresented: $inDialog) { TaskEditor(task: task) { inDialog = false } }

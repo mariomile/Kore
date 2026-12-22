@@ -699,7 +699,7 @@ private struct ChatListRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

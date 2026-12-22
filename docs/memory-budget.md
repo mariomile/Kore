@@ -4,7 +4,7 @@ Kore uses a native Tauri process, WebKit services, and optional helper
 processes. Account for them separately. RSS measures resident pages; on macOS
 physical footprint also accounts for charged nonresident memory. A process
 with little RSS can still retain gigabytes. See the
-[incident and remediation report](performance-audit-2026-08-27.md).
+incident and remediation report.
 
 ## Measure first
 

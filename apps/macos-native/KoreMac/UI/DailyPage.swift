@@ -102,7 +102,7 @@ private struct WeekEyebrow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help("Open week \(week.week)")
     }
 }

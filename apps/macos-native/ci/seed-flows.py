@@ -154,6 +154,10 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
+# Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
+rank = root.parent / "rank-vault"
+subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
+flow_env("KORE_UITEST_RANK_VAULT", rank)
 # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a new note takes the old name.
 def git(*args):
     subprocess.run(["git", "-C", str(root), "-c", "user.name=Kore", "-c", "user.email=kore@example.invalid", *args], check=True)

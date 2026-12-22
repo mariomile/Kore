@@ -520,7 +520,7 @@ private struct DeviceRow: View {
                 Menu {
                     Button("Disconnect", role: .destructive, action: onRemove)
                 } label: {
-                    KoreIcon(name: "MoreHorizontal", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 24, height: 24)
+                    KoreIcon(name: "MoreHorizontal", size: 16, spoken: "\(device.name) options").foregroundStyle(MacTokens.textSecondary).frame(width: 24, height: 24)
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
@@ -734,8 +734,11 @@ private struct BackupSection: View {
                 TauriChats.markImported(restored.root)
                 Routines.shared.adopt(restored.routines)
                 session.open(restored.root)
-                let paused = restored.routines.isEmpty ? "" : " Its automations are paused: review them in Settings → Agents before turning them on."
-                message = "Restored to \(restored.root.path(percentEncoded: false)).\(paused)"
+                let paused = restored.routines.isEmpty ? "" : " Its automations are paused: review them in Settings."
+                // The page behind Settings is the restored vault now: said over
+                // it, as the switch draws Settings anew and drops its message.
+                session.showsSettings = false
+                session.notify("Restored to \(restored.root.lastPathComponent).\(paused)", seconds: 10)
             }
         }
     }

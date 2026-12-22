@@ -348,7 +348,8 @@ extension PendingSourceNotes {
     func fill(in vault: Vault, read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read, wrote: (String) async -> Void) async {
         for item in items() where holds(item, in: vault) {
             guard !Task.isCancelled else { return }
-            guard await !Self.held.contains(item.note.id) else { continue }
+            // Read by its open page, now or since this round began.
+            guard await !Self.held.contains(item.note.id), waits(item) else { continue }
             do {
                 // The note may be gone by the time the page has answered.
                 if let content = try await read(item.note, vault), holds(item, in: vault) {

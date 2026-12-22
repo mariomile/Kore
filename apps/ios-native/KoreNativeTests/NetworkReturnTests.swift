@@ -100,17 +100,20 @@ final class NetworkReturnTests: XCTestCase {
         net.up = true
         func fill() async { await pending.fill(in: vault, read: { _, _ in try await MainActor.run { try net.read() } }, wrote: { _ in }) }
 
+        // The title settles as the page closes: the file takes its name.
+        let renamed = try vault.rename(path, to: "Reading list").path
+        pending.moved(path, to: renamed)
         PendingSourceNotes.held.insert(note.id)
         await fill()
         PendingSourceNotes.held.remove(note.id)
-        let open = try vault.read(path)
-        try ("---\nprivate: true\n---\n" + open).write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        let open = try vault.read(renamed)
+        try ("---\nprivate: true\n---\n" + open).write(to: vault.url(for: renamed), atomically: true, encoding: .utf8)
         await fill()
         XCTAssertEqual(net.asked, 0, "open, then private")
 
-        try open.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        try open.write(to: vault.url(for: renamed), atomically: true, encoding: .utf8)
         await fill()
-        let filled = try vault.read(path)
+        let filled = try vault.read(renamed)
         XCTAssertTrue(filled.contains("\n    > Read at last."), filled)
         XCTAssertTrue(filled.hasSuffix("\n- After\n"), filled)
         XCTAssertTrue(pending.items().isEmpty)
@@ -133,7 +136,7 @@ final class NetworkReturnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(net.asked, 1, "a redraw does not ask again")
 
-        let redraw = expectation(forNotification: LinkPreviews.changed, object: page as NSString)
+        let redraw = expectation(forNotification: LinkPreviews.changed, object: nil) { $0.object as? String == page }
         net.comeBack()
         await fulfillment(of: [redraw], timeout: 2)
         XCTAssertFalse(previews.asked(page))

@@ -28,7 +28,15 @@ extension NoteEditor.Coordinator {
         (view as? NoteTextView)?.outlineChanged()
     }
 
-    @objc func previewArrived() { restyleEmbeds() }
+    /// Many arrive at once (the network returned): the note draws again once.
+    @objc func previewArrived() {
+        guard !previewsDue else { return }
+        previewsDue = true
+        DispatchQueue.main.async { [weak self] in
+            self?.previewsDue = false
+            self?.restyleEmbeds()
+        }
+    }
 
     func textWidthChanged(_ width: CGFloat) {
         guard abs(width - styler.contentWidth) > 0.5 else { return }

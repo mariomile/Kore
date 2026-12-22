@@ -350,7 +350,7 @@ private struct PropertyValue: View {
                                  rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in
                                      set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
                                  } },
-                                 close: { picking = false })
+                                 close: { picking = false }, width: ChoicePicker.width(showing: choices))
                 }
         case "date":
             Button { picking = true } label: { dateFace }
@@ -522,10 +522,11 @@ private struct NoteLinkPicker: View {
                 .padding(.bottom, MacTokens.space1)
             ForEach(notes) { note in
                 PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
+                    .padding(.horizontal, MacTokens.space3)
             }
             if notes.isEmpty {
-                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
+                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
             }
         }
         .padding(MacTokens.space3)
@@ -782,7 +783,7 @@ struct PropertyDisplay: View {
             chips(items.map { "#" + $0 })
         case .list(let items):
             if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
-                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
+                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:], fits: true) } }
             } else {
                 Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
             }
@@ -790,7 +791,7 @@ struct PropertyDisplay: View {
             chips(text.split(separator: ",").map { "#" + $0.trimmingCharacters(in: .whitespaces) })
         case .string(let text):
             if let field, ["select", "status"].contains(field.type), !text.isEmpty {
-                OptionBadge(option: text, colors: field.colors)
+                OptionBadge(option: text, colors: field.colors, fits: true)
             } else if text.hasPrefix("[["), text.hasSuffix("]]") {
                 let target = String(text.dropFirst(2).dropLast(2)).components(separatedBy: "|")
                 Button { session.openLink(target[0]) } label: {
@@ -837,7 +838,7 @@ struct PickRow: View {
             HStack {
                 Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted) }
+                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1) }
             }
             .frame(minHeight: MacTokens.rowSingle)
             .contentShape(Rectangle())

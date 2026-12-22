@@ -8,11 +8,7 @@ struct Sidebar: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     /// Starts from the last read, so a column toggled back in shows its tags at once.
-    @State private var tags: [TagNode] = SidebarLists.tags
-    /// The Folders shelf's filter (sidebar-folders.tsx "Filter folders").
-    @State private var folderQuery = ""
-    /// The Tags shelf's filter (sidebar-tag-shelf.tsx "Filter tags").
-    @State private var tagQuery = ""
+    @State private var tags: [TagCount] = SidebarLists.tags
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -46,10 +42,8 @@ struct Sidebar: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
-            // The update card and the vault row hold the column's foot: the
-            // list scrolls above them and fades into that edge, so a row
-            // half out of view reads as more to scroll, never as cut.
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            SidebarTrashRow()
+                .padding(.horizontal, MacTokens.space2)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
@@ -66,7 +60,7 @@ struct Sidebar: View {
                 .padding(.bottom, MacTokens.space2)
         }
         .task(id: store.revision) {
-            tags = await store.tagTree()
+            tags = await store.tags()
             SidebarLists.tags = tags
         }
     }
@@ -118,81 +112,25 @@ struct Sidebar: View {
     /// The vault's folders, then the notes at its root (Tauri lists them
     /// under the folders, with no icon of their own).
     private var folders: some View {
-        Shelf(title: "Folders", search: $folderQuery, searchLabel: "Filter folders") {
-            if let found = MacFolderTree.filter(lists.folders, folderQuery) {
-                MacFolderTree(parent: "", depth: 0, children: found.children, expand: found.expand)
-                // While filtering only folders show (sidebar-folders.tsx).
-                if found.expand.isEmpty && folderQuery.trimmingCharacters(in: .whitespaces).isEmpty {
-                    ForEach(lists.rootNotes) { note in
-                        SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
-                            .routeMenu(.note(note.path))
-                    }
-                }
-            } else {
-                Text("No folder matches")
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textMuted)
-                    .padding(.leading, MacTokens.space2 + MacTokens.sidebarIcon + MacTokens.space2)
-                    .padding(.top, MacTokens.space2)
+        Shelf(title: "Folders") {
+            MacFolderTree(parent: "", depth: 0, children: lists.folders)
+            ForEach(lists.rootNotes) { note in
+                SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
+                    .routeMenu(.note(note.path))
             }
         }
     }
 
-    /// Every tag that is not a type, nested on `/` as Tauri's Tags shelf: a
-    /// type's sub-tags come up to the top by their full path.
     @ViewBuilder private var tagShelf: some View {
-        let shown = TagNode.shelf(tags, types: Set(store.types.map { TagMembership.fold($0.tag) }))
+        let typeTags = Set(store.types.map(\.tag))
+        let shown = tags.lazy.filter { !typeTags.contains($0.tag.lowercased()) }.prefix(30)
         if !shown.isEmpty {
-            Shelf(title: "Tags", search: $tagQuery, searchLabel: "Filter tags") {
-                if let found = TagNode.filter(shown, tagQuery) {
-                    ForEach(found.nodes) { TagBranch(node: $0, depth: 0, expand: found.expand) }
-                } else {
-                    Text("No tag matches")
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textMuted)
-                        .padding(.leading, MacTokens.space2 + MacTokens.sidebarIcon + MacTokens.space2)
-                        .padding(.top, MacTokens.space2)
+            Shelf(title: "Tags") {
+                ForEach(Array(shown)) { tag in
+                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.open(.tag(tag.tag)) }
+                        .routeMenu(.tag(tag.tag))
                 }
             }
-        }
-    }
-}
-
-/// One tag of the Tags shelf and, while open, the tags under it: as a
-/// folder, a click opens its page and its branch.
-private struct TagBranch: View {
-    let node: TagNode
-    let depth: Int
-    var expand: Set<String> = []
-    @Environment(MacSession.self) private var session
-    @AppStorage private var stored: Bool
-
-    init(node: TagNode, depth: Int, expand: Set<String> = []) {
-        self.node = node
-        self.depth = depth
-        self.expand = expand
-        _stored = AppStorage(wrappedValue: false, "kore.mac.tagOpen.\(node.key)")
-    }
-
-    private var open: Bool {
-        get { stored || expand.contains(node.key) }
-        nonmutating set { stored = newValue }
-    }
-
-    var body: some View {
-        let hasChildren = !node.children.isEmpty
-        SidebarRow(icon: "Hash", label: node.name, count: node.count, depth: depth, active: session.route == .tag(node.tag)) {
-            session.open(.tag(node.tag))
-            if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
-        }
-        .contextMenu {
-            Button("Open in New Tab") { session.newTab(.tag(node.tag)) }
-            Button("Open to the Right") { session.openToTheRight(.tag(node.tag)) }
-            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
-        }
-        .accessibilityIdentifier("sidebar.tag.\(node.key)")
-        if open && hasChildren {
-            ForEach(node.children) { TagBranch(node: $0, depth: depth + 1, expand: expand) }
         }
     }
 }
@@ -208,7 +146,7 @@ struct SidebarLists {
     var rootNotes: [NoteSummary] = []
 
     @MainActor private static var cached: (store: ObjectIdentifier, lists: SidebarLists)?
-    @MainActor static var tags: [TagNode] = []
+    @MainActor static var tags: [TagCount] = []
 
     @MainActor static func of(_ store: VaultStore) -> SidebarLists {
         let id = ObjectIdentifier(store)
@@ -242,8 +180,6 @@ private struct NavRow: View {
             button("Checklist", "Tasks  ⌘T", .tasks, active: session.route == .tasks)
             button("Chat", "Chat  ⌘J", .chat, active: session.route == .chat)
             button("Graph", "Graph", .graph, active: session.route == .graph)
-            // Canvases in the row too (Mario 2026-12-20: "dovremmo aggiungere la pagina canvas").
-            button("Layers", "Canvases", .canvases, active: isCanvas)
             if memoryKit { button("Notebook", "Memory", .memory, active: session.route == .memory) }
             Spacer()
         }
@@ -256,9 +192,6 @@ private struct NavRow: View {
     }
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
-    private var isCanvas: Bool {
-        switch session.route { case .canvases, .canvas: true; default: false }
-    }
 
     private func button(_ icon: String, _ help: String, _ route: MacRoute, active: Bool) -> some View {
         Button { session.open(route) } label: {
@@ -283,21 +216,14 @@ struct Shelf<Content: View>: View {
     /// A `+` at the label's end, shown on hover (Types: New type).
     var add: (() -> Void)? = nil
     var addHelp = ""
-    /// The shelf's filter (sidebar-disclosure.tsx): a magnifier on the
-    /// header opens a field over the rows.
-    var search: Binding<String>? = nil
-    var searchLabel = ""
     @ViewBuilder var content: Content
     @AppStorage private var open: Bool
     @State private var hovering = false
-    @State private var searching = false
 
-    init(title: String, add: (() -> Void)? = nil, addHelp: String = "", search: Binding<String>? = nil, searchLabel: String = "", @ViewBuilder content: () -> Content) {
+    init(title: String, add: (() -> Void)? = nil, addHelp: String = "", @ViewBuilder content: () -> Content) {
         self.title = title
         self.add = add
         self.addHelp = addHelp
-        self.search = search
-        self.searchLabel = searchLabel
         self.content = content()
         _open = AppStorage(wrappedValue: true, "kore.mac.shelf.\(title)")
     }
@@ -306,76 +232,35 @@ struct Shelf<Content: View>: View {
         VStack(alignment: .leading, spacing: 1) {
             // Tauri's shelf title (sidebar-disclosure.tsx): text-2xs medium,
             // tracking-wide, text-secondary, 16 pt above and nothing below.
-            // The title folds the shelf; its buttons sit beside it, not
-            // inside it, so each stays its own control (and its own AX element).
-            HStack(spacing: MacTokens.space1) {
-                Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
-                    HStack(spacing: MacTokens.space1) {
-                        Text(title)
-                            .font(MacTokens.font(MacTokens.text2xs, .medium))
-                            .tracking(0.025 * MacTokens.text2xs)
-                            .foregroundStyle(MacTokens.textSecondary)
-                        KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
-                            .foregroundStyle(MacTokens.textMuted)
-                            .opacity(hovering || !open ? 1 : 0)
-                        Spacer()
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
+                HStack(spacing: MacTokens.space1) {
+                    Text(title)
+                        .font(MacTokens.font(MacTokens.text2xs, .medium))
+                        .tracking(0.025 * MacTokens.text2xs)
+                        .foregroundStyle(MacTokens.textSecondary)
+                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .opacity(hovering || !open ? 1 : 0)
+                    Spacer()
+                    if let add {
+                        Button(action: add) {
+                            KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                                .frame(width: 20, height: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.korePlain)
+                        .iconHelp(addHelp)
+                        .opacity(hovering ? 1 : 0)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.korePlain)
-                if search != nil, !searchShown {
-                    Button {
-                        withAnimation(MacTokens.snappy) { open = true; searching = true }
-                    } label: {
-                        KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-                            .frame(width: 20, height: 20).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.korePlain)
-                    .iconHelp("Search \(title)")
-                    .accessibilityLabel("Search \(title)")
-                    .accessibilityIdentifier("shelf.search.\(title)")
-                    // Faded, not removed: still reachable by keyboard and VoiceOver.
-                    .opacity(hovering ? 1 : 0.001)
-                }
-                if let add {
-                    Button(action: add) {
-                        KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
-                            .frame(width: 20, height: 20).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.korePlain)
-                    .iconHelp(addHelp)
-                    .opacity(hovering ? 1 : 0.001)
-                }
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 20)
+                .padding(.top, MacTokens.space4)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, MacTokens.space2)
-            .frame(height: 20)
-            .padding(.top, MacTokens.space4)
-            .contentShape(Rectangle())
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
-            if open {
-                if let search, searchShown { field(search) }
-                content
-            }
+            if open { content }
         }
-    }
-
-    private var searchShown: Bool { search != nil && (searching || !(search?.wrappedValue.isEmpty ?? true)) }
-
-    /// Esc clears the field, then folds it; leaving it empty folds it.
-    private func field(_ text: Binding<String>) -> some View {
-        HStack(spacing: MacTokens.space1) {
-            KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-            KeyField(text: text, placeholder: searchLabel, size: MacTokens.textXs, weight: .regular, accessibilityLabel: searchLabel,
-                     submit: {}, cancel: {
-                         if text.wrappedValue.isEmpty { searching = false } else { text.wrappedValue = "" }
-                     }, leave: { if text.wrappedValue.isEmpty { searching = false } })
-        }
-        .padding(.horizontal, MacTokens.space3)
-        .frame(height: 28)
-        .background(Capsule().fill(MacTokens.surfaceHover))
-        .padding(.horizontal, 2)
-        .padding(.top, MacTokens.space2)
-        .padding(.bottom, MacTokens.space1)
     }
 }
 
@@ -439,42 +324,12 @@ struct MacFolderTree: View {
     let parent: String
     let depth: Int
     let children: [String: [String]]
-    /// Folders shown open whatever their stored state: a filter's matches' parents.
-    var expand: Set<String> = []
     @Environment(MacSession.self) private var session
 
     var body: some View {
         ForEach(children[parent] ?? [], id: \.self) { folder in
-            FolderBranch(folder: folder, depth: depth, children: children, expand: expand)
+            FolderBranch(folder: folder, depth: depth, children: children)
         }
-    }
-
-    /// filterFolderTree (folder-tree.ts): a folder whose name holds the query
-    /// stays whole; a folder that only leads to matches keeps those branches
-    /// and opens. Nil when nothing matches; an empty query keeps everything.
-    static func filter(_ children: [String: [String]], _ query: String) -> (children: [String: [String]], expand: Set<String>)? {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        if needle.isEmpty { return (children, []) }
-        var kept: [String: [String]] = [:]
-        var expand = Set<String>()
-        func keepWhole(_ folder: String) {
-            guard let below = children[folder] else { return }
-            kept[folder] = below
-            below.forEach(keepWhole)
-        }
-        func prune(_ folder: String) -> Bool {
-            let name = (folder as NSString).lastPathComponent
-            if !folder.isEmpty, name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
-                keepWhole(folder)
-                return true
-            }
-            let found = (children[folder] ?? []).filter(prune)
-            guard !found.isEmpty else { return false }
-            kept[folder] = found
-            if !folder.isEmpty { expand.insert(folder) }
-            return true
-        }
-        return prune("") ? (kept, expand) : nil
     }
 
     /// Every folder's direct subfolders, sorted, keyed by parent ("" = root).
@@ -501,23 +356,15 @@ private struct FolderBranch: View {
     let folder: String
     let depth: Int
     let children: [String: [String]]
-    var expand: Set<String> = []
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @AppStorage private var stored: Bool
+    @AppStorage private var open: Bool
 
-    init(folder: String, depth: Int, children: [String: [String]], expand: Set<String> = []) {
+    init(folder: String, depth: Int, children: [String: [String]]) {
         self.folder = folder
         self.depth = depth
         self.children = children
-        self.expand = expand
-        _stored = AppStorage(wrappedValue: false, "kore.mac.folderOpen.\(folder)")
-    }
-
-    /// Open as the person left it, or because a filter's match is inside.
-    private var open: Bool {
-        get { stored || expand.contains(folder) }
-        nonmutating set { stored = newValue }
+        _open = AppStorage(wrappedValue: false, "kore.mac.folderOpen.\(folder)")
     }
 
     var body: some View {
@@ -527,8 +374,6 @@ private struct FolderBranch: View {
             session.open(.folder(folder))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
-        .takesNotes(into: folder, radius: MacTokens.radiusMd)
-        .accessibilityIdentifier("sidebar.folder.\(folder)")
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
             Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
@@ -551,7 +396,7 @@ private struct FolderBranch: View {
             RouteFileItems(route: .folder(folder))
         }
         if open && hasChildren {
-            MacFolderTree(parent: folder, depth: depth + 1, children: children, expand: expand)
+            MacFolderTree(parent: folder, depth: depth + 1, children: children)
         }
     }
 }
@@ -663,9 +508,6 @@ private struct VaultFooter: View {
             .menuIndicator(.hidden)
             .onHover { hovering = $0 }
             .help(session.store?.vault.root.path ?? "Switch vault")
-            // Recently deleted sits beside Settings (Mario 2026-12-20: "mettiamo
-            // come cestino lì in basso"), only with Kore Cloud on.
-            SidebarTrashButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }
     }

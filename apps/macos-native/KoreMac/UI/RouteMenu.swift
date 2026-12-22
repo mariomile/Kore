@@ -34,19 +34,10 @@ struct RouteFileItems: View {
             Divider()
             ShareLink(item: url) { Text("Share…") }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button(copyTitle) {
+            Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.path, forType: .string)
             }
-        }
-    }
-
-    /// Tauri's words: "Copy note path", "Copy folder path".
-    private var copyTitle: String {
-        switch route {
-        case .folder: "Copy folder path"
-        case .note: "Copy note path"
-        default: "Copy path"
         }
     }
 

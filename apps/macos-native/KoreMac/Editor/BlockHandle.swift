@@ -10,8 +10,6 @@ final class BlockGrip: NSView {
     static let size = NSSize(width: 18, height: 24)
     /// The hovered block's first line.
     var line = NSRange(location: 0, length: 0)
-    /// That line's text, for VoiceOver and the UI flows.
-    var lineText = ""
     var onClick: ((BlockGrip) -> Void)?
     /// A drag moved to a point, in the text view; nil: it ended there.
     var onDrag: ((NSPoint?, NSEvent) -> Void)?
@@ -19,10 +17,6 @@ final class BlockGrip: NSView {
     /// to another note or split; `onDragOutEnded` hears how it landed.
     var onDragOut: ((NSEvent) -> Void)?
     var onDragOutEnded: ((NSDragOperation) -> Void)?
-    /// The note the dragged-out block left, and the note whose editor took
-    /// it (set by that editor at the drop), so links to it can follow.
-    var dragSource: String?
-    var landedIn: String?
     private var handedOff = false
 
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
@@ -31,12 +25,6 @@ final class BlockGrip: NSView {
     private var area: NSTrackingArea?
 
     override var isFlipped: Bool { true }
-    // VoiceOver and the UI flows find it as the block's handle.
-    override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityIdentifier() -> String { "block.grip" }
-    override func accessibilityLabel() -> String? { "Block handle" }
-    override func accessibilityValue() -> Any? { lineText }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
@@ -47,12 +35,9 @@ final class BlockGrip: NSView {
         area = next
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = pointerLandsHere(event) }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func cursorUpdate(with event: NSEvent) {
-        guard dragging || pointerLandsHere(event) else { return }
-        (dragging ? NSCursor.closedHand : NSCursor.openHand).set()
-    }
+    override func cursorUpdate(with event: NSEvent) { (dragging ? NSCursor.closedHand : NSCursor.openHand).set() }
 
     override func draw(_ dirtyRect: NSRect) {
         if hovering || dragging {
@@ -125,7 +110,20 @@ extension MacMarkdownStyler {
         if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
         if titleFromFirstHeading, line.location == Self.titleLine(text, after: frontmatter)?.location { return nil }
         if let atom = BlockModel.atom(at: line, in: text, fences: fences) { return atom }
-        return EditorSyntax.quote(text, line) ?? BlockModel.block(at: line, in: text, fences: fences)
+        let isQuote = { (range: NSRange) in text.substring(with: range).hasPrefix(">") }
+        guard isQuote(line) else { return BlockModel.block(at: line, in: text, fences: fences) }
+        var quote = line
+        while quote.location > 0 {
+            let above = text.lineRange(for: NSRange(location: quote.location - 1, length: 0))
+            guard isQuote(above) else { break }
+            quote = NSUnionRange(above, quote)
+        }
+        while NSMaxRange(quote) < text.length {
+            let below = text.lineRange(for: NSRange(location: NSMaxRange(quote), length: 0))
+            guard isQuote(below) else { break }
+            quote = NSUnionRange(quote, below)
+        }
+        return quote
     }
 }
 
@@ -147,7 +145,6 @@ extension MacNoteTextView {
         let size = BlockGrip.size
         let origin = NSPoint(x: left - size.width - MacTokens.space1, y: (frame.midY - size.height / 2).rounded())
         grip.line = line
-        grip.lineText = (string as NSString).substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
         if grip.superview == nil { addSubview(grip) }
         if grip.frame.origin != origin {
             grip.frame = NSRect(origin: origin, size: size)
@@ -162,43 +159,10 @@ extension MacNoteTextView {
         }
     }
 
-    /// A selected block's card around `block`, as the iPhone's: one inset
-    /// off the text column on each side, one small step above and below.
+    /// The selected-block wash's frame around `block` (the iPhone's
+    /// selection veil), drawn under the text by `blockWash`.
     func blockWashFrame(_ block: NSRange) -> NSRect? {
-        guard var frame = blockFrame(block) else { return nil }
-        let text = string as NSString
-        let top = letters(ofLine: text.lineRange(for: NSRange(location: block.location, length: 0)), last: false)?.minY ?? frame.minY
-        let bottom = letters(ofLine: text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)), last: true)?.maxY ?? frame.maxY
-        if bottom > top { frame = NSRect(x: frame.minX, y: top, width: frame.width, height: bottom - top) }
-        return frame.insetBy(dx: -MacTokens.space2, dy: -MacTokens.space1)
-    }
-
-    /// The box of a text line's first or last row, moved so its letters sit
-    /// in its middle (the iPhone's `BlockSelection.rect(of:)`): TextKit puts
-    /// the room between lines on one side of them. Nil for a line that draws
-    /// more than its letters (a callout, a table, a picture): its card keeps
-    /// the whole paragraph.
-    private func letters(ofLine range: NSRange, last: Bool) -> NSRect? {
-        guard let storage = textStorage, range.location < storage.length,
-              let layout = textLayoutManager, let content = layout.textContentManager,
-              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
-        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage, .macEmbed, .macRule]
-        let attributes = storage.attributes(at: range.location, effectiveRange: nil)
-        guard !drawn.contains(where: { attributes[$0] != nil }) else { return nil }
-        layout.ensureLayout(for: NSTextRange(location: start))
-        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
-        // Never the empty line TextKit hangs on a note's last paragraph.
-        let rows = fragment.textLineFragments.filter { $0.characterRange.length > 0 }
-        guard let row = last ? rows.last : rows.first else { return nil }
-        var font: NSFont?
-        row.attributedString.enumerateAttribute(.font, in: row.characterRange) { value, _, _ in
-            if let value = value as? NSFont, value.pointSize > font?.pointSize ?? 1 { font = value }
-        }
-        let bounds = row.typographicBounds
-        guard let font, bounds.height > 1, bounds.height < 2 * (font.ascender - font.descender) else { return nil }
-        let middle = bounds.minY + row.glyphOrigin.y - (font.ascender + font.descender) / 2
-        return NSRect(x: 0, y: fragment.layoutFragmentFrame.minY + textContainerOrigin.y + middle - bounds.height / 2,
-                      width: 0, height: bounds.height)
+        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2)
     }
 
     func hideGrip() {
@@ -311,7 +275,6 @@ extension EditorSession {
         guard let block = styler.gripBlock(at: line, in: text) else { return }
         let item = ListItem.parse(text.substring(with: line))
         // A code block, table or X card is one block: no Turn into, no Date, no link.
-        // A callout has no line of its own for a Date.
         let atom = BlockModel.atom(at: line, in: text, fences: styler.fences) != nil
         let menu = NSMenu()
 
@@ -326,24 +289,10 @@ extension EditorSession {
             for (title, prefix, keep) in choices {
                 kinds.addItem(BlockMenuItem(title) { [weak self] in
                     self?.onBlock(line) { _, text in
-                        let edit = BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)
+                        let edit = BlockOps.retyped(line, prefix: prefix, keepIndent: keep, in: text)
                         guard edit.replacement != text.substring(with: edit.range) else { return }
                         self?.replace(edit.range, with: edit.replacement)
-                        self?.renumber(around: edit.range.location)
-                    }
-                })
-            }
-            // Not for a callout, nor for a page: its lines are the page.
-            if !BlockOps.callouts(from: [block], in: text, fences: styler.fences).isEmpty {
-                kinds.addItem(BlockMenuItem("Callout") { [weak self] in
-                    self?.onBlock(line) { view, text in
-                        // Read again: a sync may have changed the note under the open menu.
-                        guard let self, let block = self.styler.gripBlock(at: line, in: text),
-                              let edit = BlockOps.callouts(from: [block], in: text).first,
-                              self.replace(edit.range, with: edit.replacement) else { return }
-                        // After its words: on its head the caret would show `[!NOTE]`.
-                        let words = edit.replacement.replacingOccurrences(of: #"\n+$"#, with: "", options: .regularExpression)
-                        view.setSelectedRange(NSRange(location: edit.range.location + (words as NSString).length, length: 0))
+                        self?.renumber(around: line.location)
                     }
                 })
             }
@@ -360,7 +309,7 @@ extension EditorSession {
             guard let grip else { return }
             self?.pickNoteToMove(line, from: grip)
         })
-        if !atom, EditorSyntax.callout(text, line) == nil {
+        if !atom {
             let date = NSMenuItem(title: "Date", action: nil, keyEquivalent: "")
             date.image = NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary))
             let days = NSMenu()
@@ -429,10 +378,10 @@ extension EditorSession {
             }
         })
         // The block reads as selected while its menu is open; the caret stays where it was.
-        view.blockWashes = view.blockWashFrame(block).map { [$0] } ?? []
+        view.blockWash = view.blockWashFrame(block)
         view.displayIfNeeded()
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
-        view.placeBlockCards()
+        view.blockWash = nil
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,

@@ -109,6 +109,10 @@ enum CaptureInbox {
     /// envelope over it is quarantined unread, so it must never be spooled.
     static let spoolMaxBytes = 64 * 1024
 
+    /// Whether the sheet offers the X type for a post: this app's drain has
+    /// no X type, Kore Native's does (its own CaptureInbox).
+    static let writesXType = false
+
     /// Files one share can carry: `FILE_CAPTURE_MAX_FILES` in the schema.
     static let maxFiles = 10
 

@@ -18,18 +18,6 @@ final class BlockModelTests: XCTestCase {
         return (text as NSString).replacingCharacters(in: move.range, with: move.replacement)
     }
 
-    // MARK: What a selection covers
-
-    /// Blank lines between blocks are nobody's, and end nothing: every block
-    /// past them is still selected (Mac 2026-12-21: only the first had its card).
-    func testASelectionAcrossBlankLinesHoldsEveryBlock() {
-        let text = "One\n\n- two\n  - child\n\n\nThree\n" as NSString
-        let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text) { line in
-            BlockModel.isBlank(text.substring(with: line)) ? nil : BlockModel.block(at: line, in: text)
-        }
-        XCTAssertEqual(blocks.map { text.substring(with: $0) }, ["One\n", "- two\n  - child\n", "Three\n"])
-    }
-
     // MARK: What folds
 
     /// An item folds what `block(at:)` takes under it, the same rule.

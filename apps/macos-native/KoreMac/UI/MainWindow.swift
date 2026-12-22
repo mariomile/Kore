@@ -120,7 +120,6 @@ private struct Columns: View {
         .overlay {
             if session.showsQuickOpen {
                 QuickOpen()
-                    .environment(\.pointerLayer, .palette)
                     .transition(.opacity)
             }
         }
@@ -501,7 +500,7 @@ private struct ResizeHandle: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .pointerStyle(.columnResize)
-            .onPointer { hovering = $0 }
+            .onHover { hovering = $0 }
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in

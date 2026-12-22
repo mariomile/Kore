@@ -35,7 +35,7 @@ words for the person using the app.
 - With a split open, a note picked in the palette opens in the pane you were in, not in the one under your click.
 - Restoring a backup says where the vault went.
 - VoiceOver reads the menus that show only an icon.
-- On macOS 27.3, what shows under the pointer works again: the outline, row highlights, a mention's Link, a graph's names, the × of a saved search.
+- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names.
 - The palette keeps saved searches in sight, above the recent notes.
 
 ## 0.2.44 (2026-12-22)

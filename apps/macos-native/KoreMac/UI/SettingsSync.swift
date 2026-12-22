@@ -271,7 +271,7 @@ private struct ReviewList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .onPointer { hovered = $0 ? row.id : (hovered == row.id ? nil : hovered) }
+                .onHover { hovered = $0 ? row.id : (hovered == row.id ? nil : hovered) }
                 .help(row.path)
             }
         }
@@ -554,7 +554,7 @@ private struct AddDeviceRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
     }
 }
 

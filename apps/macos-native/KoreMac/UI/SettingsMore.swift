@@ -114,7 +114,7 @@ struct ConnectedAppsSettings: View {
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.korePlain)
-            .onPointer { on in withAnimation(MacTokens.fade) { hovering = on } }
+            .onHover { on in withAnimation(MacTokens.fade) { hovering = on } }
         }
     }
 }
@@ -373,7 +373,7 @@ private struct CalendarChoice: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("calendar.option")

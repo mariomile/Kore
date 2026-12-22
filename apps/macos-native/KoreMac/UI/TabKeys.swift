@@ -83,16 +83,14 @@ struct TabMark: View {
 }
 
 /// "Closed Project Atlas · Reopen ⇧⌘T": a pill over the foot of the page for
-/// four seconds after a tab closes, so a close is never a loss (Rex's undo
-/// close). The first key typed sends it away, so it never sits over the
-/// words being written. ⇧⌘T keeps working after it goes, on the last ten closed.
+/// six seconds after a tab closes, so a close is never a loss (Rex's undo
+/// close). ⇧⌘T keeps working after it goes, on the last ten closed.
 struct ReopenPill: View {
     let closed: MacSession.ClosedTab
     @Environment(MacSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let shown: Duration = .seconds(4)
-    @State private var keys: Any?
+    static let shown: Duration = .seconds(6)
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
@@ -114,7 +112,6 @@ struct ReopenPill: View {
             }
             .buttonStyle(KorePress())
             .accessibilityLabel("Reopen tab")
-            .accessibilityIdentifier("tabs.reopen")
         }
         .padding(.leading, MacTokens.space4)
         .padding(.trailing, MacTokens.space1 + 2)
@@ -122,33 +119,15 @@ struct ReopenPill: View {
         // Solid, one step up the ramp, with a hairline: it floats over the
         // page's own text, which glass would let read through it. The ramp's
         // steps are tints, so they sit on the opaque page surface.
-        .modifier(FloatingPillSurface())
+        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
         .task(id: closed.id) {
             try? await Task.sleep(for: Self.shown)
-            dismiss()
+            withAnimation(MacTokens.snappy) { session.forgetJustClosed(closed.id) }
         }
-        .onAppear {
-            keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                // ⇧⌘T is the pill's own key: the reopen handles it.
-                if !Self.isReopen(event) { dismiss() }
-                return event
-            }
-        }
-        .onDisappear {
-            if let keys { NSEvent.removeMonitor(keys) }
-            keys = nil
-        }
-    }
-
-    private func dismiss() {
-        withAnimation(MacTokens.snappy) { session.forgetJustClosed(closed.id) }
-    }
-
-    static func isReopen(_ event: NSEvent) -> Bool {
-        event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .shift]
-            && event.charactersIgnoringModifiers?.lowercased() == "t"
     }
 }
 
@@ -165,30 +144,16 @@ struct NoticePill: View {
             Text(notice.text)
                 .font(MacTokens.font(MacTokens.textSm))
                 .foregroundStyle(MacTokens.textSecondary)
-                // Room for a reason ("… was left as it is: you added to it since").
-                .lineLimit(2)
+                .lineLimit(1)
         }
         .padding(.horizontal, MacTokens.space4)
-        .padding(.vertical, MacTokens.space2)
-        .frame(minHeight: 34)
-        .modifier(FloatingPillSurface())
+        .frame(height: 34)
+        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
-    }
-}
-
-/// The solid floating pill under Reopen and the notices: one step up the
-/// ramp on the opaque page surface, a hairline, and a shadow cast by the
-/// capsule's shape rather than by the pill's pixels, so its slide in and out
-/// redraws no blur from the content on every frame.
-private struct FloatingPillSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(Capsule().fill(MacTokens.surface)
-                .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
-                .overlay(Capsule().fill(MacTokens.surfaceHover)))
-            .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
     }
 }

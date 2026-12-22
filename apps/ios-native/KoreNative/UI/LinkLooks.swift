@@ -47,11 +47,11 @@ enum LinkLooks {
         URL(string: url).flatMap(LinkIDs.xPost) != nil
     }
 
-    /// `![](url)` of a video or a post, alone on its line, with the snapshot
+    /// `![](url)` (or `![words](url)`) of a video or a post, alone on its line, with the snapshot
     /// comment Tauri writes right after it (`<!-- {"snapshot":…} -->`).
     /// Returns the URL and where the comment starts (NSNotFound without one).
     static func preview(_ line: String) -> (url: String, comment: Int)? {
-        guard line.contains("![](") else { return nil }
+        guard line.contains("![") else { return nil }
         let text = line.trimmingCharacters(in: .whitespaces)
         let ns = text as NSString
         guard let m = previewPattern.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
@@ -60,7 +60,7 @@ enum LinkLooks {
         let comment = m.range(at: 2).location == NSNotFound ? NSNotFound : (line as NSString).range(of: "<!--").location
         return (url, comment)
     }
-    private static let previewPattern = try! NSRegularExpression(pattern: #"^!\[\]\((https?://[^)\s]+)\)(<!--\s*\{"snapshot".*-->)?$"#, options: .caseInsensitive)
+    private static let previewPattern = try! NSRegularExpression(pattern: #"^!\[[^\]\n]*\]\((https?://[^)\s]+)\)(<!--\s*\{"snapshot".*-->)?$"#, options: .caseInsensitive)
 
     /// The JSON inside a snapshot comment: its kind (`x-post`, `youtube-video`) and data.
     static func snapshot(_ line: String) -> (kind: String, data: [String: Any])? {
@@ -217,18 +217,31 @@ enum LinkLooks {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
-    /// The moments saved in `text` for the video `id`, in order: their time and words.
-    static func moments(in text: String, id: String) -> [(seconds: Int, label: String)] {
-        guard text.contains(id) else { return [] }
-        let pattern = try! NSRegularExpression(pattern: #"(?m)^\s*[-*+] \[[\d:]+\]\(https://youtu\.be/"# + NSRegularExpression.escapedPattern(for: id) + #"\?t=(\d+)\)[ \t]*(.*)$"#)
-        let ns = text as NSString
-        return pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
-            guard let seconds = Int(ns.substring(with: m.range(at: 1))) else { return nil }
-            return (seconds, ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces))
+    typealias Moment = (seconds: Int, label: String)
+
+    /// The moments saved in `text`, by video id, in order: their time and
+    /// words. A moment is a line of its own, in a list or a quote or plain
+    /// (core's MOMENT_LINE on a block's words); a line of code is none.
+    static func moments(in text: String) -> [String: [Moment]] {
+        guard text.contains("](https://youtu.be/") else { return [:] }
+        let ns = text as NSString, all = NSRange(location: 0, length: ns.length)
+        let code = text.contains("```") || text.contains("~~~") ? fencedCode.matches(in: text, range: all).map(\.range) : []
+        var found: [String: [Moment]] = [:]
+        for match in momentLines.matches(in: text, range: all) where !code.contains(where: { NSLocationInRange(match.range.location, $0) }) {
+            guard let seconds = Int(ns.substring(with: match.range(at: 2))) else { continue }
+            let label = ns.substring(with: match.range(at: 3)).trimmingCharacters(in: .whitespaces)
+            found[ns.substring(with: match.range(at: 1)), default: []].append((seconds, label))
         }
+        return found
     }
 
-    /// The video and second a `youtu.be/ID?t=N` (or `watch?v=ID&t=N`) link names.
+    static func moments(in text: String, id: String) -> [Moment] { moments(in: text)[id] ?? [] }
+
+    private static let momentLines = try! NSRegularExpression(
+        pattern: #"(?m)^[ \t]*(?:> ?)*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:"# + TaskMarks.box + #"[ \t]+)?\[[\d:]+\]\(https://youtu\.be/([\w-]+)\?t=(\d+)\)[ \t]*(.*)$"#)
+    /// A code block, to its closing fence or the end of the text.
+    private static let fencedCode = try! NSRegularExpression(pattern: #"(?m)^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|\z)"#)
+
     /// A link whose words are its own address (`[kore.app](https://kore.app)`)
     /// says nothing a pill could add: it reads as a plain link.
     static func namesItself(_ words: String, _ url: String) -> Bool {
@@ -283,10 +296,22 @@ enum LinkLooks {
         return (at, prefix)
     }
 
+    /// The video and second a `youtu.be/ID?t=N` (or `watch?v=ID&t=1m30s`)
+    /// link names; nil when it names no second.
     static func moment(_ url: String) -> (id: String, seconds: Int)? {
         guard let id = LinkIDs.youtube(url), let parts = URLComponents(string: url),
-              let t = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }
-        let digits = t.hasSuffix("s") ? String(t.dropLast()) : t
-        return Int(digits).map { (id, $0) }
+              let time = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }
+        return startSeconds(time).map { (id, $0) }
+    }
+
+    /// `90`, `90s`, `1m30s` or `1h2m3s` as whole seconds (core's `startSeconds`).
+    private static func startSeconds(_ time: String) -> Int? {
+        if let seconds = Int(time) { return seconds >= 0 ? seconds : nil }
+        // Six digits a part: a longer one is no time, and would overflow.
+        guard !time.isEmpty, let match = time.wholeMatch(of: #/(?:(\d{1,6})h)?(?:(\d{1,6})m)?(?:(\d{1,6})s)?/#) else { return nil }
+        let hours = Int(match.1 ?? "0") ?? 0
+        let minutes = Int(match.2 ?? "0") ?? 0
+        let seconds = Int(match.3 ?? "0") ?? 0
+        return hours * 3600 + minutes * 60 + seconds
     }
 }

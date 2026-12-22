@@ -10,9 +10,6 @@ struct QuickOpen: View {
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var selected = 0
-    /// The search for the last query: cancelled by the next keystroke, so
-    /// the semantic index skips queries nobody waits for any more.
-    @State private var searching: Task<Void, Never>?
     @FocusState private var focused: Bool
     /// The panel settles into place as it opens; typing works from the first frame.
     @State private var lifted = false
@@ -180,24 +177,22 @@ struct QuickOpen: View {
 
     private func refresh() {
         let q = query.trimmingCharacters(in: .whitespaces)
-        searching?.cancel()
         if commandMode { results = []; return }
         if q.isEmpty {
-            results = RecentNotes.top(store.notes, opens: store.opens, limit: 30)
+            results = Array(store.notes.sorted { (store.opens[$0.path] ?? $0.modified) > (store.opens[$1.path] ?? $1.modified) }.prefix(30))
             return
         }
-        searching = Task {
-            Perf.shared.begin("search_results")
+        Task {
             let found = await store.lookup(q)
-            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
+            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
             results = Array(found.prefix(50))
-            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             // Notes close in meaning join under the word matches, never repeating one.
             guard q.count >= 3, SemanticPrefs.enabled else { return }
             let paths = await SemanticIndex.shared.search(q, limit: 8)
-            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
+            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
             let shown = Set(results.map(\.path))
-            results += paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
+            let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+            results += paths.filter { !shown.contains($0) }.compactMap { byPath[$0] }
         }
     }
 
@@ -277,11 +272,10 @@ private struct QuickRow: View {
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
-    case today, allNotes, tasks, graph, chat, canvases, bases, memory, insights, activity, newNote, newCanvas
+    case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
-    case replaceInVault
-    case copyLink, copyDeepLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
+    case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
 
@@ -293,7 +287,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases: "Canvases"
-        case .bases: "Bases"
         case .memory: "Memory"
         case .insights: "Insights"
         case .activity: "Activity"
@@ -318,8 +311,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .shortcuts: "Keyboard shortcuts"
         case .copyLink: "Copy link to this note"
         case .copyDeepLink: "Copy deep link to this note"
-        case .copyPath: "Copy note path"
-        case .replaceInVault: "Replace in vault…"
         case .makePrivate: "Make this note private or not"
         case .attachFile: "Attach a file to this note"
         case .exportHTML: "Export this note as HTML"
@@ -330,7 +321,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
 
     /// Commands about the note in front: only offered on a note.
     var needsNote: Bool {
-        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
+        [.copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
     }
 
     /// The shortcut, as the menus bind it.
@@ -363,7 +354,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: ["map", "links", "network", "connections", "visual"]
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
-        case .bases: ["base", "obsidian", "views", "dashboard", "database", "table", "kanban"]
         case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
         case .insights: ["stats", "heatmap", "most linked", "dashboard"]
         case .activity: ["changes", "history", "agents", "undo", "log"]
@@ -384,8 +374,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .whatsNew: ["changelog", "release", "version"]
         case .shortcuts: ["keyboard", "keys", "hotkeys"]
         case .copyLink, .copyDeepLink: ["link", "copy", "share"]
-        case .copyPath: ["path", "file", "copy", "folder"]
-        case .replaceInVault: ["find", "replace", "rename", "substitute", "all notes", "everywhere", "bulk"]
         case .makePrivate: ["private", "lock", "local"]
         case .attachFile: ["attach", "file", "image", "upload"]
         case .exportHTML: ["export", "html", "share"]
@@ -402,7 +390,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases, .newCanvas: "BoardView"
-        case .bases: "TableView"
         case .newNote: "NotePlus"
         case .memory: "Bot"
         case .insights: "Sym-chart"
@@ -424,8 +411,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .whatsNew: "Info"
         case .shortcuts: "Sym-keyboard"
         case .copyLink, .copyDeepLink: "Link"
-        case .copyPath: "Copy"
-        case .replaceInVault: "Search"
         case .makePrivate: "Lock"
         case .attachFile: "Paperclip"
         case .exportHTML: "Share"
@@ -446,7 +431,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: session.go(.graph)
         case .chat: session.go(.chat)
         case .canvases: session.go(.canvases)
-        case .bases: session.go(.base("", nil))
         case .memory: session.go(.memory)
         case .insights: session.go(.insights)
         case .activity: session.go(.activity)
@@ -471,17 +455,13 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: session.openSettings(.appearance)
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true
-        case .replaceInVault: session.replacing = VaultReplaceRequest(seed: "")
-        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
+        case .copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
             case .copyLink:
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
             case .copyDeepLink: FileActions.copyDeepLink(note)
-            case .copyPath:
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
             case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)
@@ -529,70 +509,14 @@ struct NotePreview: View {
         }
     }
 
-    /// The body without frontmatter or its title heading, its first 60
-    /// lines, as a reader sees them: an X post or a video as its words, and
-    /// no comment (`<!-- -->`, `%% %%`), so no snapshot JSON ever shows.
+    /// The body without frontmatter or its title heading, its first 60 lines.
     nonisolated static func previewBody(_ text: String, title: String) -> String {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
-        var lines: [String] = []
-        var comment: String?
-        // A preview without its saved words is read from the web: never for a private note.
-        let web = !NoteText.isPrivate(text)
-        for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
-            guard lines.count < 60 else { break }
-            var line = String(raw)
-            if let close = comment {
-                guard let end = line.range(of: close) else { continue }
-                line = String(line[end.upperBound...])
-                comment = nil
-            }
-            if let preview = LinkLooks.preview(line) {
-                lines += web || LinkLooks.snapshot(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
-                continue
-            }
-            (line, comment) = Self.uncommented(line)
-            if raw.isEmpty || !line.trimmingCharacters(in: .whitespaces).isEmpty { lines.append(line) }
-        }
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(60).map(String.init)
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
         if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
-        return NoteMarks.reading(lines.joined(separator: "\n"))
-    }
-
-    /// A line without its comments, and the closing mark still owed when
-    /// one runs on past it.
-    nonisolated private static func uncommented(_ line: String) -> (String, String?) {
-        var out = "", rest = Substring(line)
-        while true {
-            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%"), code = rest.range(of: "`[^`]+`", options: .regularExpression)
-            guard let open = [html, obsidian, code].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
-            // A comment's marks inside code are code.
-            if open == code {
-                out += rest[..<open.upperBound]
-                rest = rest[open.upperBound...]
-                continue
-            }
-            let close = open == html ? "-->" : "%%"
-            out += rest[..<open.lowerBound]
-            guard let end = rest[open.upperBound...].range(of: close) else { return (out, close) }
-            rest = rest[end.upperBound...]
-        }
-    }
-
-    /// An X post or a video saved as a Preview, read as a quote of its words.
-    nonisolated private static func readable(preview url: String, line: String) -> [String] {
-        if let post = PostSnapshot.of(line: line, url: url) {
-            let byline = "> **\(post.name)**" + (post.handle.map { " @\($0)" } ?? "")
-            return [byline] + post.text.split(separator: "\n").map { "> " + $0 } + [""]
-        }
-        if let video = VideoSnapshot.of(line: line, url: url), !video.title.isEmpty {
-            return ["> ▶ \(video.title)", ""]
-        }
-        return linked(url)
-    }
-
-    nonisolated private static func linked(_ url: String) -> [String] {
-        ["[\(URL(string: url)?.host() ?? url)](\(url))", ""]
+        return lines.joined(separator: "\n")
     }
 
     /// The body's lines without frontmatter, its title heading or Markdown marks.
@@ -600,35 +524,17 @@ struct NotePreview: View {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
         var out: [String] = []
-        for raw in NoteMarks.reading(String(body)).split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
+        for raw in body.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
             var line = raw.trimmingCharacters(in: .whitespaces)
             if line == "# " + title { continue }
             while line.hasPrefix("#") { line.removeFirst() }
             line = line.trimmingCharacters(in: .whitespaces)
-            if let marker = line.range(of: "^[-*+] (" + TaskMarks.box + " )?", options: .regularExpression) {
-                line = "• " + line[marker.upperBound...]
+            for marker in ["- [ ] ", "- [x] ", "* [ ] ", "- ", "* "] where line.hasPrefix(marker) {
+                line = "• " + line.dropFirst(marker.count)
+                break
             }
             if !line.isEmpty { out.append(line) }
         }
         return out
-    }
-}
-
-/// The notes opened or edited last, newest first, without sorting the whole
-/// vault: one pass keeping the best `limit` (Quick Open and a new pane's
-/// launcher, both on an empty query). On a tie the note listed first wins,
-/// as a stable sort would order them.
-enum RecentNotes {
-    static func top(_ notes: [NoteSummary], opens: [String: Date], limit: Int) -> [NoteSummary] {
-        var top: [(note: NoteSummary, date: Date)] = []
-        top.reserveCapacity(limit + 1)
-        for note in notes {
-            let date = opens[note.path] ?? note.modified
-            if top.count == limit, let last = top.last, date <= last.date { continue }
-            let index = top.firstIndex { $0.date < date } ?? top.count
-            top.insert((note, date), at: index)
-            if top.count > limit { top.removeLast() }
-        }
-        return top.map(\.note)
     }
 }

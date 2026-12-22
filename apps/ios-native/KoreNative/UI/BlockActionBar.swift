@@ -128,8 +128,8 @@ private struct TurnIntoSheet: View {
             BlockSheetHeader(title: "Turn into", caption: state.count == 1 ? "1 block" : "\(state.count) blocks")
             HStack(spacing: Tokens.space1) {
                 style("Text", .text, font: .inter(15))
-                style("H1", .heading(1), font: .inter(18, .bold), spoken: "Heading 1")
-                style("H2", .heading(2), font: .inter(16.5, .bold), spoken: "Heading 2")
+                style("H1", .heading(1), font: .inter(17, .bold), spoken: "Heading 1")
+                style("H2", .heading(2), font: .inter(16, .bold), spoken: "Heading 2")
                 style("H3", .heading(3), font: .inter(15, .bold), spoken: "Heading 3")
                 style("Quote", .quote, font: .system(size: 15, design: .serif).italic())
             }

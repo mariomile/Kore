@@ -16,9 +16,11 @@ export default defineESLintConfig(
     // src-tauri/gen holds generated platform projects plus Apple's Share
     // Extension preprocessing JS — not code this repo authors or lints; so
     // is the cyber-brain kit vendored byte for byte into kore-kit-script.
+    // engine.js runs on the engine inside `kore`, in no TypeScript project.
     ignores: [
       './design-system/',
       './crates/kit-script/kit/',
+      './apps/cli/src/engine.js',
       '**/.wxt/',
       '**/.output/',
       '**/.wrangler/',

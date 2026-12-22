@@ -41,7 +41,8 @@
   },
   "scripts": {
     "test": "vitest run --config ../../vitest.config.ts --project core-browser --project core-node",
-    "build:indexer": "vite build --config vite.indexer.config.ts"
+    "build:indexer": "vite build --config vite.indexer.config.ts",
+    "build:sources": "vite build --config vite.sources.config.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.107",

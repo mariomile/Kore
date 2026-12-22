@@ -1,5 +1,5 @@
-# systemd unit for a host without Docker (a small VPS). Install kore and
-# kore-indexer.mjs side by side in /usr/local/bin, clone the vault to
+# systemd unit for a host without Docker (a small VPS). Install kore,
+# kore-indexer.mjs and kore-sources.mjs side by side in /usr/local/bin, clone the vault to
 # /srv/vault as the `kore` user, put the secrets in /etc/kore-host.env
 # (KORE_MCP_TOKEN, KORE_PUBLIC_URL, KORE_GIT_TOKEN), then:
 #   systemctl enable --now kore-host

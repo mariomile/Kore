@@ -36,6 +36,7 @@ pub mod proposals;
 pub mod read;
 pub mod recent;
 pub mod route;
+pub(crate) mod script;
 pub mod search;
 pub mod set;
 pub mod show;

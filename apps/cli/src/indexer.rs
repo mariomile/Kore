@@ -1,12 +1,13 @@
 //! `kore index` — build or refresh `.kore/index.sqlite` without the app.
 //!
 //! The projection is the desktop app's, not a second implementation: parsing
-//! and extraction run in `@kore/core` (the bundled `kore-indexer.mjs`,
-//! executed by Node), and every row write goes through `kore-index-store`,
+//! and extraction run in `@kore/core` (the bundled `kore-indexer.mjs`, on
+//! [`crate::engine`]), and every row write goes through `kore-index-store`,
 //! the same crate the app's Tauri commands call. This module is the host in
-//! between: it spawns Node with piped stdio and answers the core's native
-//! commands (file listing, note reads, index reads and writes) over the
-//! newline-delimited JSON bridge in `packages/core/src/headless/stdio-bridge.ts`.
+//! between: it answers the core's native commands (file listing, note reads,
+//! index reads and writes). `kore sources` runs its script under Node instead,
+//! over the newline-delimited JSON bridge in
+//! `packages/core/src/headless/stdio-bridge.ts` ([`serve`]).
 //!
 //! The first run on a graph indexes every note; later runs reconcile, reading
 //! only files whose mtime moved (so `git pull && kore index` stays cheap).
@@ -33,10 +34,6 @@ use serde_json::{json, Value};
 
 use crate::embed::{Embedder, MODEL_ID};
 use crate::error::CliError;
-
-/// The script `kore index` runs, looked up next to the `kore` binary unless
-/// `KORE_INDEXER` names it.
-pub const INDEXER_SCRIPT: &str = "kore-indexer.mjs";
 
 /// The only index session a headless run opens; core echoes it on writes.
 const GENERATION: u64 = 1;
@@ -270,6 +267,15 @@ impl Host {
     /// What this session has written so far.
     pub fn stats(&self) -> &IndexStats {
         &self.stats
+    }
+
+    /// Answer one bridge command as the core reads it: `{"ok": …}` or
+    /// `{"error": AppError}`.
+    pub fn reply(&mut self, command: &str, args: &Value) -> Value {
+        match self.handle(command, args) {
+            Ok(value) => json!({ "ok": value }),
+            Err(error) => json!({ "error": error }),
+        }
     }
 
     /// Answer one bridge command with its JSON result.
@@ -555,12 +561,10 @@ pub fn serve(
             continue;
         }
         let request: Request = serde_json::from_str(&line)
-            .map_err(|err| CliError::runtime(format!("malformed indexer request: {err}")))?;
-        let reply = match host.handle(&request.command, &request.args) {
-            Ok(value) => json!({ "id": request.id, "ok": value }),
-            Err(error) => json!({ "id": request.id, "error": error }),
-        };
-        // A closed pipe means the indexer exited; its exit status says why.
+            .map_err(|err| CliError::runtime(format!("malformed script request: {err}")))?;
+        let mut reply = host.reply(&request.command, &request.args);
+        reply["id"] = json!(request.id);
+        // A closed pipe means the script exited; its exit status says why.
         if writeln!(replies, "{reply}")
             .and_then(|()| replies.flush())
             .is_err()

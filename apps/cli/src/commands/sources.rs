@@ -1,6 +1,7 @@
 //! `kore sources` — pull Readwise highlights and Granola meetings into the
 //! graph with no app running, through the same connector engine the app
-//! uses (`packages/core/src/connectors`), hosted under Node like `kore index`.
+//! uses (`packages/core/src/connectors`), hosted under Node because it needs the
+//! network ([`crate::engine`], which runs `kore index`, has none).
 //!
 //! The core owns the policy (`packages/core/src/headless/sync-sources.ts`):
 //! which sources exist, their settings from the vault's `.kore.json` (the
@@ -13,16 +14,51 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::commands::index::run_script;
 use crate::commands::output::print_json;
+use crate::commands::script::{find_script, Script};
 use crate::commands::warn;
 use crate::error::CliError;
-use crate::indexer::Host;
+use crate::indexer::{serve, Host};
+
+const SOURCES: Script = Script {
+    file: "kore-sources.mjs",
+    variable: "KORE_SOURCES",
+    build: "pnpm --filter @kore/core build:sources",
+};
+
+/// Spawn the bundled script under Node and serve it with `host` until it
+/// exits; returns its exit code.
+fn run_script(host: &mut Host) -> Result<Option<i32>, CliError> {
+    let script = find_script(&SOURCES)?;
+    let node = std::env::var_os("KORE_NODE")
+        .filter(|node| !node.is_empty())
+        .unwrap_or_else(|| "node".into());
+    let mut child = Command::new(&node)
+        .arg(&script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|err| {
+            CliError::runtime(format!(
+                "could not start Node ({}): {err}; install Node 22 or set KORE_NODE",
+                Path::new(&node).display()
+            ))
+        })?;
+    let requests = BufReader::new(child.stdout.take().expect("piped stdout"));
+    let replies = child.stdin.take().expect("piped stdin");
+    let served = serve(host, requests, replies);
+    let status = child.wait()?;
+    served?;
+    Ok(status.code())
+}
 
 /// One source's window, as `.kore/sources.json` keeps it.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -99,7 +135,7 @@ pub fn run(
     let mut state = load_state(root)?;
     let request = json!({ "only": only, "since": since, "state": state });
     let mut host = Host::open(root)?.with_sources(request);
-    let code = run_script(&mut host, &["--sources"])?;
+    let code = run_script(&mut host)?;
     let outcome: Outcome = host
         .take_report()
         .and_then(|report| serde_json::from_value(report).ok())

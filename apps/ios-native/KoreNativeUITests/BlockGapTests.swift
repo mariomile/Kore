@@ -84,27 +84,4 @@ final class BlockGapTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- Next link") }, "the next item, not a new quote line: \(file.debugDescription)")
         shot("gaps-after-card")
     }
-
-    /// Two saved posts in a row (Mario 2026-12-22: "i post di X uno dopo
-    /// l'altro si toccano"), for the eye: SavedPostTests measures the gap.
-    func testTwoPostsInARowStandApart() throws {
-        let photo = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("assets/two-posts-photo.png")
-        try FileManager.default.createDirectory(at: photo.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let size = CGSize(width: 900, height: 1200)
-        try UIGraphicsImageRenderer(size: size).pngData {
-            UIColor.systemTeal.setFill(); $0.fill(CGRect(origin: .zero, size: size))
-            UIColor.white.setFill(); $0.cgContext.fillEllipse(in: CGRect(x: 250, y: 400, width: 400, height: 400))
-        }.write(to: photo)
-        let post = { (name: String, id: Int) in
-            "- **\(name)** [@\(name.lowercased())](https://x.com/\(name.lowercased())) [19 Dec 2026](https://x.com/\(name.lowercased())/status/\(id)) [[X posts]]\n\n  > Small tools beat big plans.\n"
-        }
-        try "# Two posts\n\nA line above.\n\n## Links\n\(post("Ada", 1))\(post("Grace", 2))  >\n  > ![](assets/two-posts-photo.png)\n"
-            .write(toFile: path.replacingOccurrences(of: "Gaps.md", with: "Two posts.md"), atomically: true, encoding: .utf8)
-        app.open(URL(string: "korenative://open?path=Two%20posts.md")!)
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
-        if allow.waitForExistence(timeout: 2) { allow.tap() }
-        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Grace'")).firstMatch.waitForExistence(timeout: 5), "the note with both posts opens")
-        p(2)
-        shot("gaps-two-posts")
-    }
 }

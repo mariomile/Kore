@@ -12,20 +12,16 @@ import UIKit
 /// above them after a selection, sliding down the page while scrolling
 /// (Mario's daily, 2026-12-20). After each layout pass the selection's two
 /// ends are measured again, and when the words moved UIKit draws it anew.
-/// UIKit's caret is left behind the same way, so it follows too, unless the
-/// gliding one draws in its place.
 @MainActor
 final class SelectionDisplay {
-    private weak var view: NoteTextView?
+    private weak var view: UITextView?
     /// Where the selection's two ends were when UIKit last drew it.
     private var drawnAt: (start: CGRect, end: CGRect)?
     /// The selection changed: the restyle that follows it (the caret's old
     /// and new lines) moves the words after UIKit asked where they are.
     private var changed = false
-    /// The interaction that draws the selection, found once for as long as
-    /// it stays on its view.
+    /// The interaction that draws the selection, found once.
     private weak var interaction: UITextSelectionDisplayInteraction?
-    private var display: UITextSelectionDisplayInteraction? { interaction?.view != nil ? interaction : find() }
 
     /// UI tests read what UIKit draws against where the words are.
     static let isTested = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
@@ -37,35 +33,23 @@ final class SelectionDisplay {
         return probe
     }()
 
-    init(view: NoteTextView) { self.view = view }
+    init(view: UITextView) { self.view = view }
 
-    /// Masks UIKit's own caret out while the gliding one draws, or shows it
-    /// again. False when this iOS draws its caret some other way.
-    @discardableResult
-    func maskCaret(_ masked: Bool) -> Bool {
-        guard let layer = display?.cursorView.layer else { return false }
-        if masked != (layer.mask != nil) { layer.mask = masked ? CALayer() : nil }
-        return true
-    }
-
-    /// After a layout pass: a selection or caret whose words moved since
-    /// UIKit drew it is drawn again where they are.
+    /// After a layout pass: a range selection whose words moved since UIKit
+    /// drew it is drawn again where they are.
     func follow() {
-        guard let view, view.isFirstResponder, let range = view.selectedTextRange,
-              !range.isEmpty || view.smoothCaret == nil else {
+        guard let view, view.isFirstResponder, let range = view.selectedTextRange, !range.isEmpty else {
             drawnAt = nil
             if Self.isTested { probe.removeFromSuperview() }
             return
         }
-        let start = view.caretRect(for: range.start)
-        let now = (start, range.isEmpty ? start : view.caretRect(for: range.end))
+        let now = (view.caretRect(for: range.start), view.caretRect(for: range.end))
         if changed || drawnAt.map({ !Self.same($0.start, now.0) || !Self.same($0.end, now.1) }) == true {
             redraw()
         }
         changed = false
         drawnAt = now
-        guard Self.isTested else { return }
-        if range.isEmpty { probe.removeFromSuperview() } else { report(range) }
+        if Self.isTested { report(range) }
     }
 
     /// The selection changed: drawn again after the next layout pass, once
@@ -76,10 +60,10 @@ final class SelectionDisplay {
     }
 
     private func redraw() {
-        guard let display else { return }
-        display.setNeedsSelectionUpdate()
+        guard let interaction = interaction ?? find() else { return }
+        interaction.setNeedsSelectionUpdate()
         // Its views move in the next layout pass; this one is under way.
-        display.layoutManagedSubviews()
+        interaction.layoutManagedSubviews()
     }
 
     /// UITextView keeps its selection display among its own interactions
@@ -108,7 +92,7 @@ final class SelectionDisplay {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
         var drawn = "none"
-        if let highlight = display?.highlightView,
+        if let highlight = (interaction ?? find())?.highlightView,
            let first = highlight.selectionRects.map(\.rect).filter({ $0.width > 1 }).first {
             let rect = highlight.convert(first, to: view)
             drawn = String(format: "%.1f,%.1f", rect.minX, rect.minY)

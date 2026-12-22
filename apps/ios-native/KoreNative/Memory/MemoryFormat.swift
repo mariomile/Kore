@@ -38,7 +38,7 @@ enum MemoryFormat {
     static func agentMark(_ agent: String) -> String? {
         if agent.hasPrefix("kore") { return "MarkKore" }
         if agent.hasPrefix("claude") { return "MarkClaude" }
-        if agent == "codex" || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
+        if agent.hasPrefix("codex") || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
         if agent.hasPrefix("grok") { return "MarkGrok" }
         if agent.hasPrefix("gemini") { return "MarkGemini" }
         if agent.hasPrefix("cursor") { return "MarkCursor" }

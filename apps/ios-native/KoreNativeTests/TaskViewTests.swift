@@ -88,8 +88,8 @@ final class TaskViewTests: XCTestCase {
         let overdue = task("Notes/A.md", "[ ] late [[2020-01-01]]")
         let jotted = task(today, "[ ] jotted")
         let old = task(yesterday, "[ ] undated old")
-        let groups = TaskView.today.groups([overdue, jotted, old], layout: layout, now: now)
+        let groups = TaskView.today.groups([overdue, jotted, old], layout: layout)
         XCTAssertEqual(groups.map(\.title), ["Overdue", "Today"])
-        XCTAssertEqual(TaskView.inbox.groups([overdue, jotted, old], layout: layout, now: now).flatMap(\.tasks).map(\.id), [old.id])
+        XCTAssertEqual(TaskView.inbox.groups([overdue, jotted, old], layout: layout).flatMap(\.tasks).map(\.id), [old.id])
     }
 }

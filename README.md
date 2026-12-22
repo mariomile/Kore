@@ -52,25 +52,31 @@ agents read and write the same notes.
 
 ## Get Kore
 
-| | App | Needs | Status |
-| --- | --- | --- | --- |
-| **Mac** | Kore Native | macOS 27, Apple Silicon | Beta |
-| **iPhone** | Kore Native | iOS 27 | Beta, through TestFlight |
-| **Older Macs** | Kore | Apple Silicon | Stable, bug fixes only |
-| **Windows** | Kore | 64-bit PC (x64) | Early, installer not signed |
+| | Needs | Status |
+| --- | --- | --- |
+| **Mac** | macOS 27, Apple Silicon | Beta |
+| **iPhone** | iOS 27 | Beta, through TestFlight |
 
-[**getkore.xyz**](https://getkore.xyz) links the newest build of each app. The
-Mac apps are signed and notarized, and update themselves.
+[**getkore.xyz**](https://getkore.xyz) links the newest build of each. The Mac
+app is signed and notarized, and updates itself. On the
+[releases page](https://github.com/mariomile/Kore/releases) it is under the
+`native-mac-v…` tags, named Kore Native.
 
-On the [releases page](https://github.com/mariomile/Kore/releases), Kore Native
-for Mac is under the `native-mac-v…` tags and Kore is under the `v…` tags. Not
-every release has a Windows installer: take the newest one with a file ending in
+### Older versions
+
+The first Kore was built with [Tauri](https://tauri.app). You can still download
+it, but it gets no new features. It opens the same vault, so you can move to the
+new app whenever you like.
+
+| | Needs | Notes |
+| --- | --- | --- |
+| **Mac** | Apple Silicon | For Macs without macOS 27 |
+| **Windows** | 64-bit PC (x64) | The only Kore for Windows today, installer not signed |
+| **iPhone** | TestFlight | Replaced by the new app |
+
+The Mac and Windows files are under the `v…` tags on the releases page. Not every
+release has a Windows installer: take the newest one with a file ending in
 `x64-setup.exe`. Windows may warn you because that installer is not signed.
-
-**Why two apps?** Kore Native is the future of Kore, and all new work goes there.
-The first Kore is built with [Tauri](https://tauri.app). It stays the app for
-Windows, and for older Macs until Kore Native does everything it does.
-Both open the same vault, so you can switch between them.
 
 ## Your vault
 
@@ -87,8 +93,8 @@ my-vault/
 ```
 
 The Markdown files are the source of truth. If the search index is lost, Kore
-builds it again from them. Chat history is kept apart from your notes. The Tauri
-app stores it in `.kore/`, so keep that folder when you move a vault.
+builds it again from them. Chat history is kept apart from your notes. The older
+Tauri app stores it in `.kore/`, so keep that folder when you move a vault.
 
 ## Sync and privacy
 
@@ -105,8 +111,8 @@ no server that sees them.
 
 Add `private: true` to a note's properties to keep it away from AI and out of
 Kore Cloud. A Git backup still includes private notes, because it is your own
-copy. [docs/privacy.md](docs/privacy.md) lists what the Tauri app sends, and
-when.
+copy. [docs/privacy.md](docs/privacy.md) lists what the older Tauri app
+sends, and when.
 
 ## For agents and scripts
 
@@ -114,7 +120,7 @@ when.
 app shows it in **Settings → Connect Agents**, with the steps for each tool.
 
 **On your computer**, the `kore` command works on the vault without opening the
-app. It comes with the Tauri app:
+app. It comes inside the Mac app:
 
 ```bash
 kore search "pricing decision"   # by words and by meaning
@@ -128,8 +134,15 @@ invisible to it.
 
 ## Build from source
 
-You need Node 22 or later, pnpm, Rust and CMake. On a Mac, install the Xcode
-Command Line Tools too.
+The Mac and iPhone apps need Xcode 27. They are not on `master` yet, and each
+has its own instructions:
+
+- [Kore for Mac](https://github.com/mariomile/Kore/tree/claude/project-thread-95ndvb/apps/macos-native)
+- [Kore for iPhone](https://github.com/mariomile/Kore/tree/claude/project-thread-8mb9ds/apps/ios-native)
+
+`master` holds the older Tauri app, Kore Cloud and the `kore` command. You need
+Node 22 or later, pnpm, Rust and CMake. On a Mac, install the Xcode Command Line
+Tools too.
 
 ```bash
 git clone https://github.com/mariomile/Kore.git
@@ -139,19 +152,13 @@ pnpm tauri:dev     # run Kore Dev, which sits beside an installed Kore
 pnpm tauri build   # build the installer for your system
 ```
 
-To see the interface without Rust, run `pnpm dev` and open
+To see its interface without Rust, run `pnpm dev` and open
 <http://localhost:1420>. It uses a demo vault.
-
-The Native apps are not on `master` yet. They need Xcode 27, and each has its
-own instructions:
-
-- [Kore Native for Mac](https://github.com/mariomile/Kore/tree/claude/project-thread-95ndvb/apps/macos-native)
-- [Kore Native for iPhone](https://github.com/mariomile/Kore/tree/claude/project-thread-8mb9ds/apps/ios-native)
 
 ### Where things are
 
 ```text
-apps/desktop      the Tauri app (React and Rust)
+apps/desktop      the older Tauri app (React and Rust)
 apps/cloud        Kore Cloud, a Cloudflare Worker
 apps/cli          the kore command and its MCP server
 apps/extension    Chrome extension that saves pages to Kore

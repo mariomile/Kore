@@ -57,11 +57,13 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
     func named(_ query: String) -> [LivePageEntry] {
         let words = query.split(separator: " ")
         guard !words.isEmpty else { return [] }
+        list()
         return entries.values.filter { page in words.allSatisfy { page.name.localizedStandardContains($0) } }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Finds every live page of the vault, once: a search is about to need them.
+    /// Finds every live page of the vault, once: a search is about to need them,
+    /// or already does.
     func list() {
         guard !isListed else { return }
         isListed = true

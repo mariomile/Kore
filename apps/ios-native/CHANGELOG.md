@@ -17,7 +17,6 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - A note shows one cursor, where you type, never a second one left behind.
-- A double tap on a link selects its word; at times it opened the link.
 - Cards, link peeks and answers show every task state and footnote, and leave comments out.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.

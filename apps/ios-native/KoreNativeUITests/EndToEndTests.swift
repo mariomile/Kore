@@ -768,4 +768,31 @@ final class EndToEndTests: XCTestCase {
         wait("the new bullet goes under the folded one's lines") { read(folded).contains("+ First\n  - Its child\n- Second\n- Last") }
         shot("return-after-folded")
     }
+
+    /// A type that keeps its notes in Trips: a note elsewhere is offered the
+    /// move, one tap or two move it once, and a note in its own folder there stays.
+    func test29MoveToATypesFolderMovesOnceAndIsOfferedOnlyOutsideIt() throws {
+        try write("---\nkore: tag\nfolder: Trips\n---\n# Expedition\n", to: "tags/expedition.md")
+        try write("---\ntags: [expedition]\n---\n# North ridge\n\nRopes and tents.\n", to: "Notes/North ridge.md")
+        try write("---\ntags: [expedition]\n---\n# South face\n\nAt home already.\n", to: "Trips/South face/South face.md")
+        try write("# Ridge log\n\nSee [[Notes/North ridge]].\n", to: "Notes/Ridge log.md")
+        let move = app.buttons["Move to Trips"].firstMatch
+        try open(note: "North ridge")
+        XCTAssertTrue(move.waitForExistence(timeout: 6), "a note outside its type's folder is offered the move")
+        shot("type-move-offered")
+        move.doubleTap()
+        wait("the note is in the type's folder, its link too") {
+            read("Trips/North ridge.md").contains("Ropes and tents.") && read("Notes/Ridge log.md").contains("[[Trips/North ridge]]")
+        }
+        XCTAssertFalse(app.buttons["operation-pill"].firstMatch.waitForExistence(timeout: 2), "the second tap fails nothing")
+        XCTAssertFalse(move.exists, "nothing left to offer")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/North ridge.md").path), "nothing is left at the old place")
+        shot("type-move-done")
+        app.terminate()
+        try open(note: "South face")
+        XCTAssertTrue(shown(app.textViews) != nil, "the note")
+        p(1)
+        XCTAssertFalse(move.exists, "a note in a folder of its own under the type's is at home")
+        shot("type-move-at-home")
+    }
 }

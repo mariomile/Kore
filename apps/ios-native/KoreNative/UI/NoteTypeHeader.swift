@@ -226,7 +226,7 @@ struct TypedNoteHeader: View {
             } label: {
                 HStack(spacing: Tokens.space1) {
                     KoreIcon(name: "FolderMove", size: 16)
-                    Text("Move to \(name)").lineLimit(1)
+                    Text(model.relocating ? "Moving…" : "Move to \(name)").lineLimit(1)
                 }
                 .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.text))
@@ -237,6 +237,7 @@ struct TypedNoteHeader: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(PressScaleStyle())
+            .disabled(model.relocating)
             .accessibilityHint("Moves the note to where \(type.name.lowercased()) notes live")
         }
         .padding(.leading, Tokens.space3)

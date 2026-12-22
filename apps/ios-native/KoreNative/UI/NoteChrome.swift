@@ -916,6 +916,7 @@ final class NoteTextView: UITextView {
     }
 
     override func resignFirstResponder() -> Bool {
+        if KeyboardDebug.on, isFirstResponder { KeyboardDebug.log("resign " + Thread.callStackSymbols.prefix(16).joined(separator: " | ")) }
         let resigned = super.resignFirstResponder()
         updateCaret()
         return resigned

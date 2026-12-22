@@ -163,7 +163,10 @@ struct KoreTabBar: View {
         // A slide along the bar switches tabs under its own menu: only a
         // switch from elsewhere closes it.
         .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
-        .onAppear { TabHold.shared.onTab = show }
+        .onAppear {
+            TabHold.shared.onTab = show
+            TabHold.shared.onChat = chat
+        }
     }
 
     private func show(_ item: AppTab) {

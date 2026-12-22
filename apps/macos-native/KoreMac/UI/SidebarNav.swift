@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// What a page's button shows and opens, the same in the open sidebar and in
@@ -68,42 +69,45 @@ struct SidebarPages<Content: View>: View {
 
 /// The sidebar's top row (sidebar-nav.tsx): Tauri's 32 pt round buttons, the
 /// chosen one on surface-active in the accent. A drag puts them in any
-/// order; the right click moves or hides one.
+/// order; the right click moves or hides one. The ones a narrow column has
+/// no room for are in the ••• at its end (`NavFit`).
 struct NavRow: View {
     @Environment(MacSession.self) private var session
     @State private var reorder = Reorder<SidebarPage>(.horizontal, space: "sidebar.nav")
     /// The selected button's disc glides to the one chosen.
     @Namespace private var selection
+    private static let inset: CGFloat = 10
 
     var body: some View {
         SidebarPages { pages in
-            HStack(spacing: MacTokens.space1) {
-                ForEach(pages, id: \.self) { page in
-                    button(page, among: pages)
+            let fit = NavFit(pages: pages.count, width: session.sidebarWidth - 2 * Self.inset)
+            let shown = Array(pages.prefix(fit.shown))
+            HStack(spacing: fit.gap) {
+                ForEach(shown, id: \.self) { page in
+                    button(page, among: pages, shown: shown)
                         .reorderSlot(page, in: reorder)
                         .transition(.opacity)
                 }
-                Spacer(minLength: 0)
+                if shown.count < pages.count {
+                    more(Array(pages.dropFirst(fit.shown))).transition(.opacity)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Self.inset)
             .coordinateSpace(.named(reorder.space))
+            .animation(MacTokens.snappy, value: fit.shown)
         }
         .animation(MacTokens.snappy, value: session.route)
     }
 
-    private func button(_ page: SidebarPage, among pages: [SidebarPage]) -> some View {
+    private func button(_ page: SidebarPage, among pages: [SidebarPage], shown: [SidebarPage]) -> some View {
         let active = page.holds(session.route)
         return Button { session.open(page.route) } label: {
-            KoreIcon(name: page.icon)
-                .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
-                .frame(width: 32, height: 32)
-                .background {
-                    if active { Circle().fill(MacTokens.surfaceActive).matchedGeometryEffect(id: "selection", in: selection) }
-                }
-                .contentShape(Circle())
+            face(page.icon, active: active)
         }
         .buttonStyle(.korePlain)
         .iconHelp(page.help)
-        .reorderHandle(page, in: reorder, among: pages) { target in
+        .reorderHandle(page, in: reorder, among: shown) { target in
             SidebarArrangement.shared.change { $0.move(page, onto: target) }
         }
         .contextMenu {
@@ -114,5 +118,36 @@ struct NavRow: View {
             Button("Hide \(page.title)") { SidebarArrangement.shared.change { $0.hide(.page(page)) } }
         }
         .accessibilityIdentifier("sidebar.nav.\(page.icon)")
+    }
+
+    /// The pages past the row's end. It wears the selection while one of them is in front.
+    private func more(_ pages: [SidebarPage]) -> some View {
+        Menu {
+            ForEach(pages, id: \.self) { page in
+                Toggle(isOn: Binding(get: { page.holds(session.route) }, set: { _ in session.open(page.route) })) {
+                    Label { Text(page.title) } icon: {
+                        if let icon = NSImage.kore(page.icon, size: MacTokens.sidebarIcon, color: .labelColor) { Image(nsImage: icon) }
+                    }
+                }
+            }
+        } label: {
+            face("MoreHorizontal", active: pages.contains { $0.holds(session.route) })
+        }
+        .menuStyle(.button)
+        .buttonStyle(.korePlain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .iconHelp("More pages")
+        .accessibilityIdentifier("sidebar.nav.more")
+    }
+
+    private func face(_ icon: String, active: Bool) -> some View {
+        KoreIcon(name: icon)
+            .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
+            .frame(width: NavFit.button, height: NavFit.button)
+            .background {
+                if active { Circle().fill(MacTokens.surfaceActive).matchedGeometryEffect(id: "selection", in: selection) }
+            }
+            .contentShape(Circle())
     }
 }

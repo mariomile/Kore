@@ -31,7 +31,6 @@ struct Sidebar: View {
             }
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
-                .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
             ScrollView {
                 // No gap between shelves: each title brings its own 16 pt

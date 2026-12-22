@@ -188,15 +188,35 @@ final class MacSession {
     var backlinksOpen = false
     var onThisDayOpen = false
 
-    /// The sidebar's width, dragged at its edge (Tauri's sidebar-resize-handle:
-    /// 200 to 800; double-click resets).
+    /// The sidebar's width, dragged at its edge (`SidebarDrag`; double-click resets).
     var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {
         didSet { UserDefaults.standard.set(sidebarWidth, forKey: "kore.mac.sidebarWidth") }
+    }
+    /// The width the sidebar had before a drag closed it: it opens again at that one.
+    @ObservationIgnored private var widthToReopen: CGFloat?
+
+    /// A drag of the sidebar's edge: this wide, opened first if it was closed.
+    func pullSidebar(to width: CGFloat) {
+        widthToReopen = nil
+        if sidebarWidth != width { sidebarWidth = width }
+        if !showsSidebar { showsSidebar = true }
+    }
+
+    /// A drag closed the sidebar. It slides out at the width it has now, and
+    /// `width` is the one kept for the next time, a relaunch included.
+    func closeSidebar(keeping width: CGFloat) {
+        widthToReopen = width
+        UserDefaults.standard.set(width, forKey: "kore.mac.sidebarWidth")
+        showsSidebar = false
     }
 
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar")
+            if showsSidebar, let width = widthToReopen {
+                widthToReopen = nil
+                sidebarWidth = width
+            }
             if showsSidebar != oldValue { ActionSignpost.begin(showsSidebar ? "sidebarOpen" : "sidebarClose") }
         }
     }

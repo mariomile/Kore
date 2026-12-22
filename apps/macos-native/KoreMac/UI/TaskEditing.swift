@@ -12,8 +12,15 @@ struct QuickTask: Equatable {
     var priority = 0
 
     static func parse(_ typed: String, now: Date = Date()) -> QuickTask {
-        var text = " " + typed + " "
         var task = QuickTask(words: "")
+        // A day linked where a due date goes is one (`[[2026-11-09]] @15:00`).
+        let stamp = TaskDates.dueStamp(typed)
+        task.due = stamp.flatMap { TaskDates.iso.date(from: $0.date) }
+        task.time = stamp?.time
+        var text = " " + (stamp.map { (typed as NSString).replacingCharacters(in: $0.full, with: " ") } ?? typed) + " "
+        // The words inside a link are a note's name, never a day or a time.
+        let links = text.matches(of: #/\[\[[^\]\n]+\]\]/#).map { String($0.output) }
+        for link in links { text = text.replacingOccurrences(of: link, with: Self.held(links.firstIndex(of: link) ?? 0)) }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
 
@@ -59,9 +66,13 @@ struct QuickTask: Equatable {
         if task.due == nil, let g = take(#"(?<=\s)(\d{4}-\d{2}-\d{2})(?=\s)"#) { task.due = TypeLens.dayFormat.date(from: g[1]) }
         // A time alone is today's.
         if task.due == nil, task.time != nil { task.due = today }
+        for (index, link) in links.enumerated() { text = text.replacingOccurrences(of: Self.held(index), with: link) }
         task.words = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         return task
     }
+
+    /// Stands for the `index`th link while the words around it are read.
+    private static func held(_ index: Int) -> String { "\u{FFFC}\(index)\u{FFFC}" }
 }
 
 /// What Quick Add read, under the line as it is typed.

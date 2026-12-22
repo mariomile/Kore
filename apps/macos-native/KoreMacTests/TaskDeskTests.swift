@@ -26,6 +26,30 @@ final class TaskDeskTests: XCTestCase {
         XCTAssertEqual(key("\u{7F}", code: 51, .command, list), .remove)
     }
 
+    func testTheFiltersOpenFromTheListAndFromAField() {
+        XCTAssertEqual(key("E", [.command, .shift]), .filters)
+        XCTAssertEqual(key("e", [.command, .shift], TaskKey.Context(editing: true, selected: 1)), .filters)
+        XCTAssertNil(key("e", .command))
+    }
+
+    func testAnOpenCardTakesOnlyItsOwnKeys() {
+        for code: UInt16 in [125, 126, 36, 76, 48, 53] { XCTAssertTrue(MacLinkCompleter.takes(keyCode: code, flags: [.numericPad, .function])) }
+        XCTAssertFalse(MacLinkCompleter.takes(keyCode: 36, flags: .command), "⌘↩ still completes the task")
+        XCTAssertFalse(MacLinkCompleter.takes(keyCode: 125, flags: .shift), "⇧↓ still grows the selection")
+        XCTAssertFalse(MacLinkCompleter.takes(keyCode: 0, flags: []))
+    }
+
+    func testANewTaskKeepsItsLinksWholeAndTakesALinkedDay() {
+        let plan = QuickTask.parse("Read [[Plan for today v2]] tomorrow")
+        XCTAssertEqual(plan.words, "Read [[Plan for today v2]]")
+        XCTAssertNotNil(plan.due)
+        let day = QuickTask.parse("Call Ada [[2026-11-09]] @15:00")
+        XCTAssertEqual(day.words, "Call Ada")
+        XCTAssertEqual(day.due.map(TaskDates.iso.string(from:)), "2026-11-09")
+        XCTAssertEqual(day.time, "15:00")
+        XCTAssertEqual(QuickTask.parse("[[Ada]] and [[Ada]]").words, "[[Ada]] and [[Ada]]")
+    }
+
     private func key(_ letter: String, _ context: TaskKey.Context) -> TaskKey? { key(letter, code: 0, [], context) }
     private func key(_ letter: String, code: UInt16, _ context: TaskKey.Context) -> TaskKey? { key(letter, code: code, [], context) }
 
@@ -98,6 +122,19 @@ final class TaskDeskTests: XCTestCase {
         desk.cancel()
         await desk.settled()
         XCTAssertEqual(note, "- [ ] one, at length\n- [ ] two\n", "Esc writes nothing")
+    }
+
+    func testADayLinkedInTheFieldIsTheTasksDueDate() async throws {
+        let desk = try await desk("- [ ] one\n- [ ] two [[2026-11-09]] @15:00\n")
+        desk.move(1, extending: false)
+        desk.draft = "one [[2026-12-25]]"
+        desk.move(1, extending: false)
+        await desk.settled()
+        XCTAssertEqual(note, "- [ ] one [[2026-12-25]]\n- [ ] two [[2026-11-09]] @15:00\n", "the day typed is not taken out")
+        desk.draft = "two [[2026-11-10]]"
+        desk.clear()
+        await desk.settled()
+        XCTAssertEqual(note, "- [ ] one [[2026-12-25]]\n- [ ] two [[2026-11-10]] @15:00\n", "it replaces the day before, at the same time")
     }
 
     func testDeletingTheSelectionLeavesTheRest() async throws {

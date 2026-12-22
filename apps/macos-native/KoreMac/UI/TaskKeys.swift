@@ -12,6 +12,8 @@ enum TaskKey: Equatable {
     /// Return: the next task, beside the active one.
     case add
     case quickAdd
+    /// Opens the page's filters.
+    case filters
     /// `g`, then a view's letter (Todoist's "go to").
     case awaitView, show(TaskView)
 
@@ -42,6 +44,7 @@ enum TaskKey: Equatable {
             case ("p", [.command, .shift]) where picked: self = .cyclePriority
             case ("s", [.command, .shift]) where picked: self = .schedule
             case ("m", [.command, .shift]) where picked: self = .moveTo
+            case ("e", [.command, .shift]): self = .filters
             case ("a", .command) where !context.editing: self = .selectAll
             case (let key, []) where !context.editing:
                 if context.awaitsView, let view = Self.views[key] { self = .show(view); return }
@@ -102,6 +105,8 @@ struct TaskKeyWatch: NSViewRepresentable {
             if let text = responder as? NSTextView {
                 guard let field = text.delegate as? KeyField.Field, field.identifier?.rawValue == TaskRow.fieldID,
                       pane.map(field.isDescendant(of:)) ?? true, !text.hasMarkedText() else { return nil }
+                // An open suggestion card moves, picks and closes with these.
+                if field.suggesting(), MacLinkCompleter.takes(keyCode: event.keyCode, flags: event.modifierFlags) { return nil }
                 return true
             }
             guard let view = responder as? NSView, let pane else { return false }

@@ -13,6 +13,7 @@ struct TasksPage: View {
     @AppStorage("kore.mac.tasksView") private var viewName = TaskView.today.rawValue
     @State private var desk = TaskDesk()
     @State private var searching = false
+    @State private var filterSpot = MenuAnchor.Spot()
     @State private var filter = ""
     /// The new-task line, while it is open.
     @State private var adding: NewTaskPlace?
@@ -178,46 +179,52 @@ struct TasksPage: View {
     /// priority and due, and the open tasks' tags (each writes `#tag` into
     /// the search, so the filter stays visible). Lit while one is on.
     private var filterMenu: some View {
-        Menu {
-            if view == .all {
-                Section("Tasks") {
-                    bucket("Pinned tasks", \.pinned)
-                    bucket("Current tasks", \.current)
-                    bucket("Overdue tasks", \.overdue)
-                    bucket("Upcoming tasks", \.upcoming)
-                    bucket("Other tasks", \.other)
-                }
-            }
-            bucket("Show archived tasks", \.archived)
-            Divider()
-            Picker("Priority", selection: $priorityFilter) {
-                Text("Any priority").tag("any"); Text("High").tag("high"); Text("Medium or higher").tag("medium")
-            }
-            Picker("Due", selection: $dueFilter) {
-                Text("Any date").tag("any"); Text("With a date").tag("dated"); Text("No date").tag("undated")
-            }
-            let tags = current.tags.prefix(12)
-            if !tags.isEmpty {
-                Section("Tags") {
-                    ForEach(Array(tags), id: \.self) { entry in
-                        Toggle("#\(entry.tag)  \(entry.count)", isOn: Binding(get: { hasTag(entry.tag) }, set: { _ in toggleTag(entry.tag) }))
-                    }
-                }
-            }
-            if filtered {
-                Divider()
-                Button("Clear filters") { priorityFilter = "any"; dueFilter = "any"; filters = TaskFilters() }
-            }
-        } label: {
+        Button { openFilters() } label: {
             KoreIcon(name: "Sliders", size: 16)
                 .foregroundStyle(filtered ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .iconHelp("Task filters")
+        .buttonStyle(.korePlain)
+        .background(MenuAnchor(spot: filterSpot))
+        .iconHelp("Task filters  ⇧⌘E")
+        .accessibilityIdentifier("tasks.filters")
+    }
+
+    /// The click and ⇧⌘E open the same menu: SwiftUI's own `Menu` has no way
+    /// to be opened by a key.
+    private func openFilters() { filterSpot.pop(NSHostingMenu(rootView: filterItems)) }
+
+    @ViewBuilder private var filterItems: some View {
+        if view == .all {
+            Section("Tasks") {
+                bucket("Pinned tasks", \.pinned)
+                bucket("Current tasks", \.current)
+                bucket("Overdue tasks", \.overdue)
+                bucket("Upcoming tasks", \.upcoming)
+                bucket("Other tasks", \.other)
+            }
+        }
+        bucket("Show archived tasks", \.archived)
+        Divider()
+        Picker("Priority", selection: $priorityFilter) {
+            Text("Any priority").tag("any"); Text("High").tag("high"); Text("Medium or higher").tag("medium")
+        }
+        Picker("Due", selection: $dueFilter) {
+            Text("Any date").tag("any"); Text("With a date").tag("dated"); Text("No date").tag("undated")
+        }
+        let tags = current.tags.prefix(12)
+        if !tags.isEmpty {
+            Section("Tags") {
+                ForEach(Array(tags), id: \.self) { entry in
+                    Toggle("#\(entry.tag)  \(entry.count)", isOn: Binding(get: { hasTag(entry.tag) }, set: { _ in toggleTag(entry.tag) }))
+                }
+            }
+        }
+        if filtered {
+            Divider()
+            Button("Clear filters") { priorityFilter = "any"; dueFilter = "any"; filters = TaskFilters() }
+        }
     }
 
     private var filtered: Bool { priorityFilter != "any" || dueFilter != "any" || filters != TaskFilters() }
@@ -338,6 +345,7 @@ struct TasksPage: View {
         case .moveTo: desk.open(.move)
         case .add: addBesideActive(in: groups)
         case .quickAdd: adding = NewTaskPlace()
+        case .filters: openFilters()
         case .awaitView: awaitedView = Date()
         case .show(let view): show(view)
         }
@@ -529,9 +537,9 @@ struct TaskRow: View {
             .frame(minWidth: 160, alignment: .leading)
             .overlay {
                 KeyField(text: Binding(get: { desk.draft }, set: { desk.draft = $0 }), placeholder: "Empty task", size: MacTokens.textXs, weight: .regular,
-                         accessibilityLabel: "Task", leave: { desk.leave(task) }, id: Self.fieldID, wraps: true, selectsAll: false)
-                    // The field's cell insets its text by 2.
-                    .padding(.horizontal, -2)
+                         accessibilityLabel: "Task", leave: { desk.leave(task) }, id: Self.fieldID, wraps: true, selectsAll: false, suggests: store)
+                    // The words start where they do at rest, and wrap no sooner.
+                    .padding(.trailing, -2)
             }
     }
 
@@ -579,13 +587,14 @@ private struct NewTaskField: View {
     @Binding var text: String
     let commit: () -> Void
     let cancel: () -> Void
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
             Circle().strokeBorder(MacTokens.textMuted, lineWidth: 1.25).frame(width: 16, height: 16)
             // KeyField: SwiftUI focus on appear is dropped inside a kept page.
             KeyField(text: $text, placeholder: "New task", size: MacTokens.textXs, weight: .regular,
-                     accessibilityLabel: "New task", submit: commit, cancel: cancel)
+                     accessibilityLabel: "New task", submit: commit, cancel: cancel, suggests: store)
         }
         .frame(height: MacTokens.rowSingle)
     }

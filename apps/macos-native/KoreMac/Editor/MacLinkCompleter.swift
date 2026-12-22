@@ -125,8 +125,16 @@ final class MacLinkCompleter {
         panel.orderOut(nil)
     }
 
+    /// The card is showing, so it takes the keys in `takes`.
+    var isOpen: Bool { current != nil && panel != nil }
+
+    /// The keys an open card takes before anything else on the page reads them.
+    static func takes(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+        flags.isDisjoint(with: [.command, .option, .control, .shift]) && [125, 126, 36, 76, 48, 53].contains(keyCode)
+    }
+
     func handle(_ selector: Selector) -> Bool {
-        guard current != nil, panel != nil else { return false }
+        guard isOpen else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
             model.selected = (model.selected + 1) % max(1, model.rows.count)

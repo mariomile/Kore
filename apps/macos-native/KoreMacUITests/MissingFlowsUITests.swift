@@ -126,6 +126,53 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         XCTAssertFalse(waitForFile("Moveflow/Moveflow.md") { !$0.contains("keyflow") }.contains("keyflow"), "and takes both out of the project")
     }
 
+    /// `[[` and `#` in a task's own field offer the vault's notes and tags:
+    /// ↓ and Return belong to the card while it is open, to the rows after.
+    /// ⇧⌘E opens the filters.
+    func testATaskLinksANoteAndATagWhileItIsTyped() {
+        let app = launch(["-kore.mac.tasksView", "all"])
+        menu(app, "Tasks")
+        app.buttons["Search tasks"].firstMatch.click()
+        let search = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Search or #tag…'")).firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "the search field opens")
+        search.click()
+        search.typeText("linkflow")
+        let task = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'linkflowchart' OR label CONTAINS 'linkflowchart'")).firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 30), "the Tasks page lists the seeded task")
+        task.click()
+        XCTAssertTrue(app.textFields["tasks.words"].firstMatch.waitForExistence(timeout: 10), "a click opens the row's words")
+
+        app.typeText(" [[Harbor")
+        let note = app.staticTexts.matching(NSPredicate(format: "value == 'Harbor flow' OR label == 'Harbor flow'")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "[[ lists the notes")
+        shot(app, "task-link-card")
+        app.typeText("\r")
+        XCTAssertTrue(note.waitForNonExistence(timeout: 10), "Return picks the note and closes the card")
+        app.typeText(" #linkflowt")
+        let tag = app.staticTexts.matching(NSPredicate(format: "value == 'linkflowtag' OR label == 'linkflowtag'")).firstMatch
+        XCTAssertTrue(tag.waitForExistence(timeout: 10), "# lists the tags")
+        shot(app, "task-tag-card")
+        app.typeText("\r")
+        XCTAssertTrue(tag.waitForNonExistence(timeout: 10), "Return picks the tag")
+        app.typeKey(.downArrow, modifierFlags: [])
+        let line = "- [ ] Read the linkflowchart [[Harbor flow]] #linkflowtag\n- [ ] File the linkflowmemo\n"
+        let text = waitForFile("Linkflow errands.md") { $0.contains(line) }
+        XCTAssertTrue(text.contains(line), "the row keeps the link and the tag: \(text)")
+
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let archived = app.menuItems["Show archived tasks"].firstMatch
+        XCTAssertTrue(archived.waitForExistence(timeout: 10), "⇧⌘E opens the filters from the field")
+        shot(app, "task-filters")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(archived.waitForNonExistence(timeout: 10), "Esc closes them")
+        app.buttons["tasks.filters"].firstMatch.click()
+        XCTAssertTrue(archived.waitForExistence(timeout: 10), "a click opens the same menu")
+        archived.click()
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.menuItems["Clear filters"].firstMatch.waitForExistence(timeout: 10), "the choice was kept")
+        app.menuItems["Clear filters"].firstMatch.click()
+    }
+
     /// A reply that read the note beside the chat shows "1 note" over it,
     /// opens to the note, and the header's Notes in this chat lists it.
     func testAChatReplyShowsTheNotesItRead() {

@@ -124,7 +124,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 travel = max(travel, abs(point.x - liftX))
                 follow(y)
                 // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
-                if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }
+                if travel >= Tokens.space2 { edgeScrollIfNeeded(finger: y, in: view) }
             }
         case .ended:
             Self.holding = false
@@ -174,30 +174,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             return rect.minY < visible.maxY
         }
 
-        // Frontmatter stays put; a fence, a table or a post's card moves as one piece.
-        var pieces = protected.fences
-        for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
-            if let piece = BlockModel.atom(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
-        }
-        var units: [Unit] = []
-        for line in lines {
-            if let frontmatter = protected.frontmatter, line.range.location < NSMaxRange(frontmatter) { continue }
-            if let piece = pieces.first(where: { NSLocationInRange(line.range.location, $0) }),
-               let last = units.last, NSLocationInRange(last.range.location, piece) {
-                units[units.count - 1].range = NSUnionRange(last.range, line.range)
-                units[units.count - 1].rect = last.rect.union(line.rect)
-                continue
-            }
-            units.append(line)
-        }
-        // A piece cut by the screen edge stays out: moving around part of it
-        // would split it.
-        let whole = { (unit: Unit) -> Bool in
-            guard let piece = pieces.first(where: { NSLocationInRange(unit.range.location, $0) }) else { return true }
-            return NSEqualRanges(NSIntersectionRange(piece, unit.range), piece)
-        }
-        while let first = units.first, !whole(first) { units.removeFirst() }
-        while let last = units.last, !whole(last) { units.removeLast() }
+        var units = Self.whole(lines, in: text, protected)
         guard let index = units.firstIndex(where: { $0.rect.minY <= point.y && point.y < $0.rect.maxY }) else { return false }
         let heldText = text.substring(with: units[index].range)
         guard !heldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -360,9 +337,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     // MARK: Edge scroll
 
     /// Starts the frame clock when the finger is near the page's top or bottom.
-    private func edgeScrollIfNeeded(in view: UITextView) {
-        guard let card = lifted else { return }
-        fingerOnScreen = card.center.y + grab - view.contentOffset.y
+    /// The finger itself, not the card: a post cut by the screen's edge stops
+    /// the card above it, and only the scroll brings the rest of it in.
+    private func edgeScrollIfNeeded(finger y: CGFloat, in view: UITextView) {
+        guard lifted != nil else { return }
+        fingerOnScreen = y - view.contentOffset.y
         guard edgeScroll == nil, edgeSpeed(in: view) != 0 else { return }
         let link = CADisplayLink(target: self, selector: #selector(edgeTick))
         link.add(to: .main, forMode: .common)
@@ -399,6 +378,34 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         follow(finger + y)
     }
 
+    /// `lines` as the blocks a drag moves: the frontmatter left out, and a
+    /// fence, a table or a post's card one piece. A piece the screen cuts
+    /// stays out: moving around part of it would split it.
+    private static func whole(_ lines: [Unit], in text: NSString, _ protected: (frontmatter: NSRange?, fences: [NSRange])) -> [Unit] {
+        var pieces = protected.fences
+        for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
+            if let piece = BlockModel.atom(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
+        }
+        var units: [Unit] = []
+        for line in lines {
+            if let frontmatter = protected.frontmatter, line.range.location < NSMaxRange(frontmatter) { continue }
+            if let piece = pieces.first(where: { NSLocationInRange(line.range.location, $0) }),
+               let last = units.last, NSLocationInRange(last.range.location, piece) {
+                units[units.count - 1].range = NSUnionRange(last.range, line.range)
+                units[units.count - 1].rect = last.rect.union(line.rect)
+                continue
+            }
+            units.append(line)
+        }
+        let whole = { (unit: Unit) -> Bool in
+            guard let piece = pieces.first(where: { NSLocationInRange(unit.range.location, $0) }) else { return true }
+            return NSEqualRanges(NSIntersectionRange(piece, unit.range), piece)
+        }
+        while let first = units.first, !whole(first) { units.removeFirst() }
+        while let last = units.last, !whole(last) { units.removeLast() }
+        return units
+    }
+
     /// Adds the lines now wholly on screen above the first unit or below
     /// the last, snapshotted as the others were, the cover grown under them.
     private func extendUnits(in view: UITextView) {
@@ -419,14 +426,13 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             let rect = CGRect(x: 0, y: frame.minY + inset.top, width: view.bounds.width, height: frame.height)
             guard length > 0, visible.contains(CGRect(x: visible.minX, y: rect.minY, width: 1, height: rect.height)) else { return rect.minY < visible.maxY }
             let range = NSRange(location: location, length: length)
-            if let frontmatter = protected.frontmatter, location < NSMaxRange(frontmatter) { return true }
-            // Code and tables move only whole: their lines never join one by one.
-            if protected.fences.contains(where: { NSLocationInRange(location, $0) }) || EditorSyntax.table(text, range) != nil { return true }
             if NSMaxRange(range) <= first { above.append(Unit(range: range, rect: rect)) }
             if location >= last { below.append(Unit(range: range, rect: rect)) }
             return rect.minY < visible.maxY
         }
-        // Only lines that touch the units, so the run stays unbroken.
+        above = Self.whole(above, in: text, protected)
+        below = Self.whole(below, in: text, protected)
+        // Only blocks that touch the units, so the run stays unbroken.
         var joinAbove: [Unit] = []
         for unit in above.reversed() where NSMaxRange(unit.range) == (joinAbove.first?.range.location ?? first) { joinAbove.insert(unit, at: 0) }
         var joinBelow: [Unit] = []

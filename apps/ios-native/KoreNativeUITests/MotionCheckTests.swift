@@ -17,10 +17,13 @@ final class MotionCheckTests: XCTestCase {
         }
     }
 
-    func testPressingTheOpenTabLosesNothing() {
+    /// The other half: with no stall, the check sees none. Half the stall is
+    /// the line, not a frame: this also runs in Debug, where the touch alone
+    /// can take over 8.3 ms. AnimationTests holds motions to a frame.
+    func testNoStallIsSeenWhereThereIsNone() {
         let app = MotionCheck.launch()
         // The tab already open: the press alone, no page to build.
         let daily = app.buttons["Daily"].firstMatch
-        assertSmooth("Press on the open tab", back: { daily.tap() }) { daily.tap() }
+        assertSmooth("Press on the open tab", limit: 30, back: { daily.tap() }) { daily.tap() }
     }
 }

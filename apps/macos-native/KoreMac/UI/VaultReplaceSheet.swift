@@ -36,11 +36,11 @@ struct VaultReplaceSheet: View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             Text("Replace in vault").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
             HStack(spacing: MacTokens.space2) {
-                SettingsTextField(placeholder: "Find", text: $needle, width: 262)
+                SettingsTextField(placeholder: "Find", text: $needle, width: nil)
                     .focused($focused)
                     .accessibilityIdentifier("replace.find")
                     .onSubmit { Task { await scan() } }
-                SettingsTextField(placeholder: "Replace with", text: $replacement, width: 262)
+                SettingsTextField(placeholder: "Replace with", text: $replacement, width: nil)
                     .accessibilityIdentifier("replace.with")
                     .onSubmit { Task { await scan() } }
             }
@@ -65,8 +65,7 @@ struct VaultReplaceSheet: View {
                     .accessibilityIdentifier("replace.apply")
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 600)
+        .dialogCard(width: 600)
         .onAppear { needle = seed; focused = true }
     }
 
@@ -76,7 +75,7 @@ struct VaultReplaceSheet: View {
     }
 
     @ViewBuilder private var results: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 2) {
                 if let outcome {
                     Text(outcome).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)

@@ -33,7 +33,7 @@ struct Sidebar: View {
             NavRow()
                 .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
-            ScrollView {
+            PageScroll {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {

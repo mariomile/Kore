@@ -1096,7 +1096,7 @@ private struct CollectionLane: View {
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 28)
-            ScrollView {
+            PageScroll {
                 VStack(spacing: MacTokens.space2) {
                     ForEach(column.rows) { row in
                         CollectionCard(row: row, properties: properties)
@@ -1109,7 +1109,7 @@ private struct CollectionLane: View {
         }
         .padding(MacTokens.space2)
         // Lanes run to the page's foot and scroll their own cards; they never grow the window.
-        .frame(width: 240, alignment: .top)
+        .frame(width: 240, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
             .fill(targeted ? MacTokens.accentSoft : MacTokens.surfaceApp))

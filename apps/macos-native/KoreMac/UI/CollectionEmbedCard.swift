@@ -287,7 +287,7 @@ struct CollectionEmbedCard: View {
     /// `group:` on a table: a shelf label per value with its rows (Plan 29 V1b).
     private func groupedTable(rows: [TypeRow], by property: SchemaProperty, visible: [SchemaProperty]) -> some View {
         let shown = Array(visible.filter { $0.key != property.key }.prefix(3))
-        return ScrollView {
+        return PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(TypeLens.lanes(rows, by: property).filter { !$0.rows.isEmpty }) { lane in
                     HStack(spacing: MacTokens.space2) {

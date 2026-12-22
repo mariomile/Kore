@@ -131,14 +131,13 @@ struct ChatNotesOverview: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, MacTokens.space6)
             } else {
-                ScrollView {
+                PageScroll {
                     VStack(spacing: 0) { ForEach(paths, id: \.self) { ChatContextNoteRow(path: $0) } }
                 }
                 .frame(maxHeight: 360)
             }
         }
-        .padding(MacTokens.space2)
-        .frame(width: 300)
+        .menuCard(width: 300)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat.notesOverview")
     }

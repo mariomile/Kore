@@ -112,7 +112,7 @@ struct ReopenPill: View {
         // page's own text, which glass would let read through it. The ramp's
         // steps are tints, so they sit on the opaque page surface.
         .modifier(FloatingPillSurface())
-        .frame(maxWidth: 420)
+        .panelWidth(upTo: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
         .task(id: closed.id) {
             try? await Task.sleep(for: Self.shown)
@@ -194,7 +194,7 @@ struct NoticePill: View {
         .padding(.trailing, notice.undo == nil ? MacTokens.space4 : MacTokens.space1 + 2)
         .frame(minHeight: 34)
         .modifier(FloatingPillSurface())
-        .frame(maxWidth: 420)
+        .panelWidth(upTo: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
     }
 }

@@ -292,7 +292,7 @@ private struct PausedDeletionList: View {
         let shown = expanded ? sorted : Array(sorted.prefix(5))
         if !sorted.isEmpty {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
-                ScrollView {
+                PageScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(shown, id: \.self) { path in
                             let folder = (path as NSString).deletingLastPathComponent

@@ -195,7 +195,7 @@ struct LibraryFilePage: View {
     @State private var text: String??
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: MacTokens.space1) {
                     Text(Library.title(path))

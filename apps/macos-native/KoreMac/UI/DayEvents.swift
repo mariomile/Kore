@@ -261,8 +261,7 @@ struct AddMeetingSheet: View {
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
         }
-        .padding(MacTokens.space5)
-        .frame(width: 440)
+        .dialogCard(width: 440)
         .background(MacTokens.surface)
     }
 

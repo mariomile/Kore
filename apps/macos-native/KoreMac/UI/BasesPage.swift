@@ -9,7 +9,7 @@ struct BasesPage: View {
     @State private var paths: [String]?
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                     Text("Bases").font(MacTokens.headline).foregroundStyle(MacTokens.text)

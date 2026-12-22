@@ -178,8 +178,7 @@ private struct RecordingPanel: View {
                 }
             }
         }
-        .padding(MacTokens.space3)
-        .frame(width: 240)
+        .popoverCard(width: 240)
     }
 
     static func clock(_ t: TimeInterval) -> String {

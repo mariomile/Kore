@@ -167,8 +167,7 @@ struct TaskEditor: View {
                     .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 460)
+        .dialogCard(width: 460)
         .onAppear {
             words = task.editableWords
             if let d = task.due { hasDue = true; due = d }

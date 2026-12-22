@@ -22,7 +22,7 @@ struct ChatPage: View {
                 ChatMessages(chat: chat, inset: NotesTable.inset)
             }
             ChatComposer(chat: chat)
-                .frame(maxWidth: MacTokens.readingWidth + 32)
+                .panelWidth(upTo: MacTokens.readingWidth + 32)
                 .padding(.horizontal, MacTokens.space6)
                 .padding(.bottom, MacTokens.space3)
         }
@@ -186,7 +186,7 @@ struct ChatComposer: View {
                 .buttonStyle(.korePlain)
                 .iconHelp("Add a note to the chat")
                 .popover(isPresented: $picking, arrowEdge: .top) {
-                    ChatNotePicker { note in
+                    NotePicker(prompt: "Add a note") { note in
                         if !chat.attached.contains(where: { $0.path == note.path }) { chat.attached.append(note) }
                         picking = false
                         focused = true
@@ -615,8 +615,7 @@ private struct ChatList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search chats", width: 168)
-                Spacer(minLength: 0)
+                FilterField(text: $query, placeholder: "Search chats", width: nil)
                 Button {
                     chat.newChat()
                     done()
@@ -632,7 +631,7 @@ private struct ChatList: View {
                 }
                 .buttonStyle(.korePlain)
             }
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 2) {
                     section("Pinned", filter(chat.history.pinned))
                     section("Recent chats", filter(chat.history.recents))
@@ -643,11 +642,11 @@ private struct ChatList: View {
                             .padding(MacTokens.space3)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 360)
         }
-        .padding(MacTokens.space3)
-        .frame(width: 300)
+        .popoverCard(width: 300)
     }
 
     private func filter(_ list: [Conversation]) -> [Conversation] {
@@ -700,34 +699,6 @@ private struct ChatListRow: View {
         }
         .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
-    }
-}
-
-/// "+" and "@": find a note and add it to the next message.
-private struct ChatNotePicker: View {
-    let pick: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var query = ""
-
-    var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let notes = q.isEmpty
-            ? Array(store.notes.sorted { $0.modified > $1.modified }.prefix(8))
-            : Array(store.notes.filter { $0.matches(q) }.prefix(8))
-        VStack(alignment: .leading, spacing: 2) {
-            FilterField(text: $query, placeholder: "Add a note", width: 248)
-                .padding(.bottom, MacTokens.space1)
-            ForEach(notes) { note in
-                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space3)
-            }
-            if notes.isEmpty {
-                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                    .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
-            }
-        }
-        .padding(MacTokens.space3)
-        .frame(width: 272)
     }
 }
 

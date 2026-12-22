@@ -74,8 +74,7 @@ struct ConnectGitHubSheet: View {
                 SettingsButton(title: "Cancel") { wizard.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 480)
+        .dialogCard(width: 480)
         .task(id: wizard.step) {
             if wizard.step == .auth { usePat = usePat || wizard.startWithToken; await wizard.probeSignIn() }
         }
@@ -96,13 +95,13 @@ struct ConnectGitHubSheet: View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             choice("Create a new private repository", selected: wizard.mode == .create) { wizard.mode = .create }
             if wizard.mode == .create {
-                SettingsTextField(placeholder: "New repository name", text: $wizard.repoName, width: 432)
+                SettingsTextField(placeholder: "New repository name", text: $wizard.repoName, width: nil)
                     .onSubmit { wizard.continueFromRepo() }
                     .accessibilityIdentifier("github.repoName")
             }
             choice("Use an existing repository", selected: wizard.mode == .existing) { wizard.mode = .existing }
             if wizard.mode == .existing {
-                SettingsTextField(placeholder: "owner/name", text: $wizard.existingRepo, width: 432)
+                SettingsTextField(placeholder: "owner/name", text: $wizard.existingRepo, width: nil)
                     .onSubmit { wizard.continueFromRepo() }
                     .accessibilityIdentifier("github.existing")
             }
@@ -189,7 +188,7 @@ struct ConnectGitHubSheet: View {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     Text("Personal access token").font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
                     Text("It stays in this Mac's Keychain, never in your vault.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
-                    SettingsTextField(placeholder: "github_pat_…", text: $wizard.token, mono: true, width: 400, secure: true)
+                    SettingsTextField(placeholder: "github_pat_…", text: $wizard.token, mono: true, width: nil, secure: true)
                         .onSubmit { Task { await wizard.saveToken() } }
                         .accessibilityIdentifier("github.token")
                 }

@@ -249,7 +249,7 @@ struct LinkList: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            PageScroll {
                 VStack(spacing: 0) {
                     ForEach(Array(model.rows.enumerated()), id: \.offset) { i, row in
                         line(row, lit: i == model.selected)

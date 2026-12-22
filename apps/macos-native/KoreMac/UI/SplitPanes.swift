@@ -687,13 +687,13 @@ struct PaneLauncher: View {
     var body: some View {
         // The picks sit high in a tall pane; in a short one the gap above gives way first.
         GeometryReader { proxy in
-        ScrollView {
+        PageScroll {
             VStack(spacing: MacTokens.space6) {
                 field
                 if trimmed.isEmpty { picks }
                 if !results.isEmpty { list }
             }
-            .frame(maxWidth: 448)
+            .panelWidth(upTo: 448)
             .padding(.horizontal, MacTokens.space8)
             .padding(.top, max(MacTokens.space12, proxy.size.height * 0.18))
             .padding(.bottom, MacTokens.space8)

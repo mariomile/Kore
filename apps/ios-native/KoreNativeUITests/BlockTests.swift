@@ -68,6 +68,11 @@ final class BlockTests: XCTestCase {
         let turn = app.buttons["Turn into"].firstMatch
         XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar replaces the tab bar")
         shot("v20-blocks-selected")
+        // How many and Done stand in the top bar, the note's way back stays.
+        XCTAssertLessThan(app.buttons["Done, 1 block selected"].firstMatch.frame.maxY, row(1), "Done is in the top bar")
+        XCTAssertTrue(app.staticTexts["block-selection-count"].firstMatch.exists, "the count is in the top bar")
+        XCTAssertTrue(app.buttons["back-history"].firstMatch.exists, "Back stays")
+        XCTAssertFalse(app.buttons["Note actions"].firstMatch.exists, "Done takes the place of the note's actions")
         // A tap on another block adds it.
         pt(200, row(5)).tap()
         p(0.6)
@@ -90,6 +95,7 @@ final class BlockTests: XCTestCase {
         app.buttons["Done, 1 block selected"].firstMatch.tap()
         p(0.8)
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "Done brings the tab bar back")
+        XCTAssertTrue(app.buttons["Note actions"].firstMatch.exists, "and the note's actions")
     }
 
     /// A tap on a selected block deselects it; a second swipe does too.

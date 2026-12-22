@@ -5,9 +5,9 @@ import SwiftUI
 struct ShortcutsSheet: View {
     @Environment(\.koreDismiss) private var dismiss
 
-    private static let groups: [(String, [(String, String)])] = [
+    private static var groups: [(String, [(String, String)])] { [
         ("Notes", [("New note", "⌘N"), ("New chat", "⇧⌘N"), ("Search or quick open", "⌘K"), ("Commands", "⌘K then >"),
-                   ("Quick Entry, from anywhere", "⇧⌘/")]),
+                   ("Quick Entry, from anywhere", QuickEntry.shortcut.label)]),
         ("Go to", [("Today", "⌘D"), ("All notes", "⇧⌘A"), ("Tasks", "⌘T"), ("Chat", "⌘J"),
                    ("Back", "⌘["), ("Forward", "⌘]"), ("Previous day", "⌥⌘←"), ("Next day", "⌥⌘→")]),
         ("Tabs and panels", [("New tab", "⌥⌘T"), ("Close tab", "⌘W"), ("Reopen closed tab", "⇧⌘T"), ("Go to tab", "⌥⌘1–⌥⌘9"), ("Next tab", "⌃⇥"), ("Previous tab", "⌃⇧⇥"),
@@ -18,7 +18,7 @@ struct ShortcutsSheet: View {
                      ("Heading 1 to 6", "⌘1…⌘6"), ("Body text", "⌘0"), ("Numbered list", "⇧⌘7"), ("Bulleted list", "⇧⌘8"), ("Checklist", "⇧⌘9"), ("Indent, outdent", "⌘] ⌘["),
                      ("Slash menu", "/"), ("Link a note", "[[ or ⇧⌘K"), ("Fold section", "⌥⌘["), ("Unfold section", "⌥⌘]"), ("Move block up", "⌥↑"), ("Move block down", "⌥↓"), ("Zoom into block", "⌘⇧."), ("Zoom out", "⌘⇧,"),
                      ("Focus mode", "⌃⇧⌘F"), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")]),
-    ]
+    ] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {

@@ -140,7 +140,7 @@ final class EmbedBlock: NSObject {
     static func excerpt(_ markdown: String) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var fenced = false
-        let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = NoteMarks.reading(markdown).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         for raw in lines {
             if raw.hasPrefix("```") { fenced.toggle(); continue }
             var line = raw
@@ -159,9 +159,9 @@ final class EmbedBlock: NSObject {
                 attributes[.font] = Tokens.inter(level == 1 ? 18 : 16, .semibold)
                 paragraph.paragraphSpacingBefore = 4
             } else if let m = line.range(of: #"^(\s*)[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
-                let done = TaskMarks.closed(in: line[m])
-                line = (done ? "●  " : "○  ") + String(line[m.upperBound...])
-                if done { attributes[.foregroundColor] = Tokens.textMuted }
+                let state = NoteMarks.TaskState(marker: line[m]) ?? .todo
+                line = state.sign + "  " + String(line[m.upperBound...])
+                if state.isClosed { attributes[.foregroundColor] = Tokens.textMuted }
             } else if let m = line.range(of: #"^\s*[-*+] "#, options: .regularExpression) {
                 line = "•  " + String(line[m.upperBound...])
             } else if let m = line.range(of: #"^>\s?(\[![A-Za-z-]+\][+-]?\s?)?"#, options: .regularExpression) {

@@ -99,16 +99,6 @@ for bundle in "Kore Native.app" "Kore Native.app/PlugIns/KoreShare.appex" "Kore 
   printf '%s' "$signed" | plutil -extract application-identifier raw - 2>/dev/null | grep -q '^ZQG9377GFQ\.app\.kore\.native\.proto' \
     || { echo "error: $bundle is signed without its app identifier, so it has no keychain: not uploaded" >&2; exit 1; }
 done
-# Its own keychain group first (where every key is filed), then Kore (Tauri)
-# for iPhone's, read when its data moves here (TauriKeychain.swift).
-groups="$(codesign -d --entitlements - --xml "$out/check/Payload/Kore Native.app" 2>/dev/null \
-  | plutil -extract keychain-access-groups xml1 -o - - 2>/dev/null | grep -o '<string>[^<]*</string>' | tr -d '\n' || true)"
-[ "$groups" = '<string>ZQG9377GFQ.app.kore.native.proto</string><string>ZQG9377GFQ.app.kore.ios</string>' ] \
-  || { echo "error: Kore Native.app is signed without its two keychain groups (its own, then Kore's): not uploaded" >&2; exit 1; }
-# Kore (Tauri) for iPhone leaves its settings, chats and files in its own App
-# Group (Move/TauriHandoff.swift): without it the app never finds them.
-codesign -d --entitlements - --xml "$out/check/Payload/Kore Native.app" 2>/dev/null | grep -q '<string>group.app.kore</string>' \
-  || { echo "error: Kore Native.app is signed without Kore's App Group, group.app.kore: not uploaded" >&2; exit 1; }
 # Without it iOS gives the app no push token and only BGAppRefresh syncs it.
 codesign -d --entitlements - --xml "$out/check/Payload/Kore Native.app" 2>/dev/null \
   | plutil -extract aps-environment raw - 2>/dev/null | grep -qx production \

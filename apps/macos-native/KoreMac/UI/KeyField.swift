@@ -54,7 +54,7 @@ struct KeyField: NSViewRepresentable {
     }
 
     private func style(_ field: NSTextField) {
-        let font = MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero), weight)
+        let font = MacTokens.scaledInter(size, weight)
         field.font = font
         field.textColor = MacTokens.ns(.text)
         field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [

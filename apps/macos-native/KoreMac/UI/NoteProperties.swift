@@ -783,7 +783,7 @@ struct PropertyDisplay: View {
             chips(items.map { "#" + $0 })
         case .list(let items):
             if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
-                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:], fits: true) } }
+                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
             } else {
                 Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
             }
@@ -791,7 +791,7 @@ struct PropertyDisplay: View {
             chips(text.split(separator: ",").map { "#" + $0.trimmingCharacters(in: .whitespaces) })
         case .string(let text):
             if let field, ["select", "status"].contains(field.type), !text.isEmpty {
-                OptionBadge(option: text, colors: field.colors, fits: true)
+                OptionBadge(option: text, colors: field.colors)
             } else if text.hasPrefix("[["), text.hasSuffix("]]") {
                 let target = String(text.dropFirst(2).dropLast(2)).components(separatedBy: "|")
                 Button { session.openLink(target[0]) } label: {

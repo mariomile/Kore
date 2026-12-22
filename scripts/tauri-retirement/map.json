@@ -1916,8 +1916,13 @@
       },
       "ios": {
         "status": "progress",
-        "why": "the last Tauri iPhone build packs them in the shared App Group; Native does not import them yet",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8B6gsTkqMrKfEp5WknF7XiQ"
+        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8B6gsTkqMrKfEp5WknF7XiQ",
+        "code": ["apps/ios-native/KoreNative/Move/TauriFiles.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testEverythingTheOldAppHadIsHereWhenItIsDone",
+          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
+        ]
       },
       "items": [
         "command:native_handoff_status",

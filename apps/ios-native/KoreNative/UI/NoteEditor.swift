@@ -701,6 +701,8 @@ struct NoteEditor: UIViewRepresentable {
         var retired: Bool { retiredBy != nil }
         /// Set once the page is gone: its last text is on its way to the file.
         var closed = false
+        /// A redraw for the previews that arrived is on its way.
+        var previewsDue = false
         /// The pasted X posts being read, and what reads them (a test's own).
         var postReads: [Task<Void, Never>] = []
         var pendingPosts = PendingSourceNotes.shared

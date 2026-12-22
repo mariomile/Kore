@@ -4,20 +4,22 @@ import XCTest
 /// tauri-retirement.yml): each flow names the map.json capability it proves
 /// and prints one `[retire-ui] {"capability","probe","ok","detail"}` line when
 /// it ends, passed or failed, which clean-mac.py reads. A capability with no
-/// flow here counts as not proven. Backup restore, settings import and chat
-/// history import join as their threads land on the Mac owner branch.
+/// flow here counts as not proven. BackupRestoreFlowUITests proves two; settings
+/// import joins as its thread lands on the Mac owner branch.
 class RetirementFlowTestCase: KoreFlowTestCase {
     /// What this flow proves, set at its start.
     var proves: (capability: String, probe: String)?
+    /// Further capabilities the same flow proves: a failure fails them all.
+    var alsoProves: [(capability: String, probe: String)] = []
     var detail = ""
     /// Set when the runner lacks what the flow needs: the test skips (the
     /// everyday E2E run stays green) and the gate still reads it as not proven.
     var unproven = false
 
     override func tearDown() {
-        if let proves {
+        for proven in [proves].compactMap({ $0 }) + alsoProves {
             let ok = !unproven && (testRun?.totalFailureCount ?? 1) == 0
-            let line: [String: Any] = ["capability": proves.capability, "probe": proves.probe, "ok": ok,
+            let line: [String: Any] = ["capability": proven.capability, "probe": proven.probe, "ok": ok,
                                        "detail": ok || unproven ? detail : "failed: \(name) \(detail)"]
             if let data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]),
                let json = String(data: data, encoding: .utf8) {

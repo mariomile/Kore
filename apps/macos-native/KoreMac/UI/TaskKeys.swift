@@ -103,6 +103,9 @@ struct TaskKeyWatch: NSViewRepresentable {
             let pane = sequence(first: self as NSView, next: \.superview).first { $0 is PaneBox } as? PaneBox
             guard pane?.dimmed != true, let responder = window.firstResponder else { return nil }
             if let text = responder as? NSTextView {
+                // The filters open from any field of the page (the search, a new task).
+                if TaskKey(keyCode: event.keyCode, letter: event.charactersIgnoringModifiers ?? "", flags: event.modifierFlags, context: .init(editing: true)) == .filters,
+                   let field = text.delegate as? NSView, let pane, field.isDescendant(of: pane) { return true }
                 guard let field = text.delegate as? KeyField.Field, field.identifier?.rawValue == TaskRow.fieldID,
                       pane.map(field.isDescendant(of:)) ?? true, !text.hasMarkedText() else { return nil }
                 // An open suggestion card moves, picks and closes with these.

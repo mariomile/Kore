@@ -183,11 +183,8 @@ final class TaskDesk {
         static let bullet = Change(name: "Convert to Bullet") { _ = try $0.convertTaskToBullet($1) }
         static func words(_ words: String) -> Change {
             Change(name: "Edit Task") { vault, task in
-                // A day typed or picked as a link is the task's new due date.
-                let stamp = TaskDates.dueStamp(words)
-                let typed = stamp?.date == TaskDates.dueStamp(task.editableWords)?.date ? nil : stamp
-                let due = typed.flatMap { TaskDates.iso.date(from: $0.date) } ?? task.due
-                _ = try vault.updateTask(task, text: words, due: due, time: typed?.time ?? task.dueTime, priority: task.priority)
+                _ = try vault.updateTask(task, text: words, due: task.linkedDay(in: words) ?? task.due,
+                                         time: task.linkedTime(in: words) ?? task.dueTime, priority: task.priority)
             }
         }
         static func due(_ day: Date?) -> Change {

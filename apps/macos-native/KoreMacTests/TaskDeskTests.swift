@@ -47,6 +47,12 @@ final class TaskDeskTests: XCTestCase {
         XCTAssertEqual(day.words, "Call Ada")
         XCTAssertEqual(day.due.map(TaskDates.iso.string(from:)), "2026-11-09")
         XCTAssertEqual(day.time, "15:00")
+        for typed in ["Call Ada [[2026-11-09]] p1", "p1 [[2026-11-09]] Call Ada", "Call Ada [[2026-11-09]] at 15 p1", "Call Ada tomorrow [[2026-11-09]] !!"] {
+            let task = QuickTask.parse(typed)
+            XCTAssertEqual(task.words, "Call Ada", typed)
+            XCTAssertEqual(task.due.map(TaskDates.iso.string(from:)), "2026-11-09", typed)
+            XCTAssertEqual(task.priority, 2, typed)
+        }
         XCTAssertEqual(QuickTask.parse("[[Ada]] and [[Ada]]").words, "[[Ada]] and [[Ada]]")
     }
 
@@ -135,6 +141,13 @@ final class TaskDeskTests: XCTestCase {
         desk.clear()
         await desk.settled()
         XCTAssertEqual(note, "- [ ] one [[2026-12-25]]\n- [ ] two [[2026-11-10]] @15:00\n", "it replaces the day before, at the same time")
+    }
+
+    func testANewTaskWithNoDayPickedKeepsTheOneItLinks() throws {
+        let vault = Vault(root: root)
+        try "".write(to: root.appendingPathComponent("List.md"), atomically: true, encoding: .utf8)
+        try vault.addTask(words: "Call Ada [[2026-11-09]] @15:00", due: nil, time: nil, priority: 0, to: "List.md")
+        XCTAssertTrue(note.contains("- [ ] Call Ada [[2026-11-09]] @15:00"), note)
     }
 
     func testDeletingTheSelectionLeavesTheRest() async throws {

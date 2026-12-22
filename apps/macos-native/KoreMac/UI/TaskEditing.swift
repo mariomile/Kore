@@ -13,11 +13,7 @@ struct QuickTask: Equatable {
 
     static func parse(_ typed: String, now: Date = Date()) -> QuickTask {
         var task = QuickTask(words: "")
-        // A day linked where a due date goes is one (`[[2026-11-09]] @15:00`).
-        let stamp = TaskDates.dueStamp(typed)
-        task.due = stamp.flatMap { TaskDates.iso.date(from: $0.date) }
-        task.time = stamp?.time
-        var text = " " + (stamp.map { (typed as NSString).replacingCharacters(in: $0.full, with: " ") } ?? typed) + " "
+        var text = " " + typed + " "
         // The words inside a link are a note's name, never a day or a time.
         let links = text.matches(of: #/\[\[[^\]\n]+\]\]/#).map { String($0.output) }
         for link in links { text = text.replacingOccurrences(of: link, with: Self.held(links.firstIndex(of: link) ?? 0)) }
@@ -64,10 +60,15 @@ struct QuickTask: Equatable {
             }
         }
         if task.due == nil, let g = take(#"(?<=\s)(\d{4}-\d{2}-\d{2})(?=\s)"#) { task.due = TypeLens.dayFormat.date(from: g[1]) }
-        // A time alone is today's.
-        if task.due == nil, task.time != nil { task.due = today }
         for (index, link) in links.enumerated() { text = text.replacingOccurrences(of: Self.held(index), with: link) }
         task.words = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        // A day linked where a due date goes is the due date, over one in words.
+        if let stamp = TaskDates.dueStamp(task.words), let day = TaskDates.iso.date(from: stamp.date) {
+            task.due = day
+            task.words = TaskDates.settingDue(nil, in: task.words).trimmingCharacters(in: .whitespaces)
+        }
+        // A time alone is today's.
+        if task.due == nil, task.time != nil { task.due = today }
         return task
     }
 
@@ -140,6 +141,20 @@ struct TaskMenu: View {
     }
 }
 
+extension TaskItem {
+    /// The day linked in `words` where a due date goes, when it was not there
+    /// before: typed or picked, it is the task's new due date.
+    func linkedDay(in words: String) -> Date? {
+        guard let stamp = TaskDates.dueStamp(words), stamp.date != TaskDates.dueStamp(editableWords)?.date else { return nil }
+        return TaskDates.iso.date(from: stamp.date)
+    }
+
+    /// The time written after that day.
+    func linkedTime(in words: String) -> String? {
+        linkedDay(in: words) == nil ? nil : TaskDates.dueStamp(words)?.time
+    }
+}
+
 /// The task editor sheet (task-editor.tsx): words, due date and time, priority.
 struct TaskEditor: View {
     let task: TaskItem
@@ -189,7 +204,9 @@ struct TaskEditor: View {
     }
 
     private func save() {
-        let text = words, day = hasDue ? due : nil, stamp = hasDue && hasTime ? Self.clock.string(from: time) : nil, level = priority
+        let text = words, level = priority
+        let day = task.linkedDay(in: text) ?? (hasDue ? due : nil)
+        let stamp = task.linkedTime(in: text) ?? (hasDue && hasTime ? Self.clock.string(from: time) : nil)
         close()
         Task {
             _ = await store.updateTask(task, text: text, due: day, time: stamp, priority: level)

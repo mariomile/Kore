@@ -109,6 +109,9 @@ final class MacLinkCompleter {
         if let closedAt, found?.start != closedAt { self.closedAt = nil }
         guard let found, found.start != closedAt, let store = MacSession.current?.store else { hide(); return }
         let rows = Self.rows(for: found, store: store)
+        if found.kind == .tag, let load = store.tagLoad {
+            Task { [weak self] in await load.value; self?.update() }
+        }
         guard !rows.isEmpty else { hide(); return }
         if current?.text != found.text || current?.kind != found.kind { model.selected = 0 }
         current = found

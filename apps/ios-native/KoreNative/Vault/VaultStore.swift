@@ -435,11 +435,14 @@ final class VaultStore {
     /// Every tag, most used first, for `#query` suggestions: loaded once,
     /// then grown by the tags typed or added in this app.
     @ObservationIgnored private var tagNames: [String]?
+    /// The load under way, for a suggestion card to fill in once it ends.
+    @ObservationIgnored private(set) var tagLoad: Task<Void, Never>?
 
     func tagSuggestions(for query: String, limit: Int = 8) -> [String] {
         if tagNames == nil {
             tagNames = []
-            Task {
+            tagLoad = Task {
+                defer { tagLoad = nil }
                 let vault = self.vault
                 tagNames = (await Task.detached(priority: .userInitiated) { vault.tags(members: false) }.value).map(\.tag)
             }

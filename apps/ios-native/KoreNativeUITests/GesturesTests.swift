@@ -197,47 +197,49 @@ final class GesturesTests: XCTestCase {
         let notes = app.buttons["Notes"].firstMatch
         let daily = app.buttons["Daily"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 5), "the bar")
-        // Hold Notes, slide to Daily, let go on the bar: Daily's menu stays.
+        // Hold Notes, slide to Daily, let go: Daily is open, no menu left over it.
         notes.press(forDuration: 0.6, thenDragTo: daily, withVelocity: .slow, thenHoldForDuration: 0.5)
         p(0.6)
         let menu = any("tab-hold-menu")
-        XCTAssertTrue(menu.waitForExistence(timeout: 3), "the held tab's menu")
-        XCTAssertTrue(app.staticTexts["Recent days"].exists, "the menu followed the finger to Daily")
+        XCTAssertFalse(menu.exists, "letting go after a slide closes the menu")
+        XCTAssertTrue(daily.isSelected, "on the tab under the finger")
         shot("g-tab-slide")
-        let yesterday = app.buttons["tab-hold-Yesterday"].firstMatch
-        XCTAssertTrue(yesterday.exists, "Daily's recent days")
-        let target = yesterday.frame
-        // A tap off the menu closes it.
-        pt(200, 200).tap()
+        // Held still and let go: no menu left either.
+        daily.press(forDuration: 0.8)
         p(0.6)
-        XCTAssertFalse(menu.exists, "a tap elsewhere closes the menu")
+        XCTAssertFalse(menu.exists, "letting go of a hold kept still closes the menu")
+        XCTAssertTrue(daily.isSelected, "on the tab it held")
+        shot("g-tab-held")
 
-        // From another tab, hold Daily and slide up onto Yesterday, let go: it opens.
+        // From another tab, hold Daily and slide up onto Yesterday (the fifth
+        // of six rows up from the bar), let go: that day opens.
         app.buttons["Tasks"].firstMatch.tap()
         p(0.8)
         let start = daily.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let over = pt(target.midX, target.midY - 40)
+        let over = start.withOffset(CGVector(dx: 40, dy: -236))
         start.press(forDuration: 0.6, thenDragTo: over, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(1.2)
         XCTAssertFalse(menu.exists, "letting go on a row closes the menu")
         XCTAssertTrue(daily.isSelected, "and opens it: Daily is the tab now")
+        let yesterday = (Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now).formatted(date: .complete, time: .omitted)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", yesterday)).firstMatch.isSelected, "on yesterday")
         shot("g-tab-slide-opened")
 
         // Slide onto Tasks: the page switches as the finger goes (Mario
-        // 2026-12-21), and with no recents there is no menu to keep.
+        // 2026-12-21), and with no recents there is no menu.
         let tasks = app.buttons["Tasks"].firstMatch
         notes.press(forDuration: 0.6, thenDragTo: tasks, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(0.8)
         XCTAssertTrue(tasks.isSelected, "sliding onto Tasks opens Tasks")
-        XCTAssertFalse(menu.exists, "Tasks has no menu to leave open")
+        XCTAssertFalse(menu.exists, "no menu on Tasks")
         shot("g-tab-slide-tasks")
 
-        // Chat's menu has its own heading.
+        // Held still on Chat and let go: Chat opens, as a held tab's page does.
         app.buttons["Chat"].firstMatch.press(forDuration: 0.8)
-        p(0.6)
-        XCTAssertTrue(app.staticTexts["Recent chats"].waitForExistence(timeout: 3), "Chat's menu")
+        p(1)
+        XCTAssertFalse(menu.exists, "no menu left on Chat")
+        XCTAssertFalse(tasks.isHittable, "Chat is open")
         shot("g-tab-chat")
-        pt(200, 200).tap()
     }
 
     // MARK: Title

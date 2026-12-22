@@ -21,6 +21,7 @@ struct TodayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// An update whose notes aren't read: a dot on the Settings button.
     @State private var unread = UnreadUpdate.shared
+    @State private var blocks = BlockSelectionModel.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -50,10 +51,18 @@ struct TodayScreen: View {
             // they stay put while the note scrolls.
             DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in
                 store.noteChangedOnDisk(meeting)
-                if let note = store.vault.summary(of: meeting) { openNote(note) }
+                if let note = store.vault.summary(of: meeting) {
+                    Perf.shared.begin("note_open")
+                    openNote(note)
+                }
             }
 
-            DayPager(day: day, slides: !reduceMotion, onHeading: { if $0 != (heading ?? day) { heading = $0 } }, onRest: { day = $0; heading = nil }) { page in
+            DayPager(day: day, slides: !reduceMotion, onHeading: {
+                guard $0 != (heading ?? day) else { return }
+                // A swipe under the finger has no time to wait for, only frames.
+                MotionWatch.shared.watch("action.open.daily")
+                heading = $0
+            }, onRest: { day = $0; heading = nil }) { page in
                 DayPage(day: page)
                     .environment(store)
                     .environment(\.openNote, openNote)
@@ -143,6 +152,7 @@ struct TodayScreen: View {
         // Picking a day, or Today, brings a browsed-away strip back.
         browsed = 0
         heading = nil
+        PerfBench.untilNextFrame("action.open.daily")
         day = Calendar.current.startOfDay(for: target)
     }
 
@@ -152,13 +162,15 @@ struct TodayScreen: View {
         WeekStrip.visibleDay(selected: heading ?? day, browsed: browsed)
     }
 
+    /// Selected blocks: how many and Done take the month's and the pills'
+    /// place, unless a block is being carried to a day.
+    private var selecting: Bool { blocks.active && !DayDrop.shared.active }
+
     private var header: some View {
-        let week = IsoWeek(date: visible).week
-        let onToday = Calendar.current.isDateInToday(day)
         // Tauri's three columns: the month centred in the room the settings
         // button and the pills leave, shrinking or truncating before it
         // ever runs under them.
-        return HeaderColumns {
+        HeaderColumns {
             // Pushed onto the Daily stack's path, so a rebuild of the page
             // under it never drops it.
             NavigationLink(value: SettingsRoute()) {
@@ -175,83 +187,82 @@ struct TodayScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle())
+            .simultaneousGesture(TapGesture().onEnded { PerfBench.untilNextFrame("action.settingsOpen") })
             .accessibilityLabel("Settings")
             .accessibilityValue(unread.since == nil ? "" : "Update notes not read")
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
 
-            Button { showMonth = true } label: {
-                HStack(spacing: Tokens.space1) {
-                    // A carried block: the title names where it would land (Tauri's strip).
-                    if let carrying = dropTitle {
-                        Text(carrying)
-                            .font(.kore(.headline))
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .contentTransition(.identity)
-                            .accessibilityIdentifier("day-drop-title")
-                    } else {
-                    Text(visible.formatted(.dateTime.month(.wide).year()))
+            if selecting { BlockSelectionCount() } else { monthButton }
+            if selecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } else { pills }
+        }
+        .animation(.koreFade, value: DayDrop.shared.active)
+    }
+
+    private var monthButton: some View {
+        Button { showMonth = true } label: {
+            HStack(spacing: Tokens.space1) {
+                // A carried block: the title names where it would land (Tauri's strip).
+                if let carrying = dropTitle {
+                    Text(carrying)
                         .font(.kore(.headline))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                        .truncationMode(.tail)
                         .contentTransition(.identity)
-                    KoreIcon(name: "ChevronDown", size: 16)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .layoutPriority(1)
-                    }
+                        .accessibilityIdentifier("day-drop-title")
+                } else {
+                Text(visible.formatted(.dateTime.month(.wide).year()))
+                    .font(.kore(.headline))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .truncationMode(.tail)
+                    .contentTransition(.identity)
+                KoreIcon(name: "ChevronDown", size: 16)
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .layoutPriority(1)
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                // A block held here moves the strip on a week at a time.
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { DayDrop.shared.monthRect = $0 }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Pick a day, \(visible.formatted(.dateTime.month(.wide).year()))")
-
-            HStack(spacing: 6) {
-                // Away from today, a pill brings you back. The month stays
-                // centred either way (`HeaderColumns`), so it never moves.
-                if !onToday || browsed != 0 {
-                Button { go(to: .now) } label: {
-                    Text("Today")
-                        .font(.kore(.control, .medium))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(minWidth: 32, minHeight: 32)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle())
-                .transition(.opacity)
-                }
-                // The week, Kore's W pill: opens the weekly note of the week under the strip.
-                Button { openNote(IsoWeek(date: visible).summary) } label: {
-                    Text("W\(week)")
-                        .font(.kore(.control, .medium))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .contentTransition(.numericText())
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(minWidth: 32, minHeight: 32)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Open week \(week)")
-            }
-            .opacity(DayDrop.shared.active ? 0 : 1)
-            .allowsHitTesting(!DayDrop.shared.active)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            // A block held here moves the strip on a week at a time.
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { DayDrop.shared.monthRect = $0 }
         }
-        .animation(.koreFade, value: DayDrop.shared.active)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pick a day, \(visible.formatted(.dateTime.month(.wide).year()))")
+    }
+
+    private var pills: some View {
+        let week = IsoWeek(date: visible).week
+        let onToday = Calendar.current.isDateInToday(day)
+        return HStack(spacing: 6) {
+            // Away from today, a pill brings you back. The month stays
+            // centred either way (`HeaderColumns`), so it never moves.
+            if !onToday || browsed != 0 {
+            Button { go(to: .now) } label: {
+                Text("Today")
+                    .font(.kore(.control, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+            }
+            .buttonStyle(HeaderPillStyle())
+            .transition(.opacity)
+            }
+            // The week, Kore's W pill: opens the weekly note of the week under the strip.
+            Button {
+                Perf.shared.begin("note_open")
+                openNote(IsoWeek(date: visible).summary)
+            } label: {
+                Text("W\(week)")
+                    .font(.kore(.control, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .contentTransition(.numericText())
+            }
+            .buttonStyle(HeaderPillStyle())
+            .accessibilityLabel("Open week \(week)")
+        }
+        .opacity(DayDrop.shared.active ? 0 : 1)
+        .allowsHitTesting(!DayDrop.shared.active)
     }
 
     /// While a block is carried: "Drop on a day", "Move to Fri, Dec 11", or
@@ -264,6 +275,22 @@ struct TodayScreen: View {
         return "Move to \(DayDrop.label(of: hover))"
     }
 
+}
+
+/// The header's pills: a 32 capsule in a 44 target.
+private struct HeaderPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, Tokens.space3)
+            .frame(minWidth: 32, minHeight: 32)
+            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.koreSnappy, value: configuration.isPressed)
+    }
 }
 
 /// Three columns, Tauri's `grid-cols-[1fr_auto_1fr]`: the leading and

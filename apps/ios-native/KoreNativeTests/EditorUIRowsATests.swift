@@ -274,6 +274,26 @@ final class EditorUIRowsATests: XCTestCase {
         }
     }
 
+    /// A double tap on a word selected the note's last one: UIKit looks for
+    /// the tap again as the note takes the keyboard, before the next layout pass.
+    func testSEL30_aTapIsFoundWhereItWasAsTheNoteTakesTheKeyboard() throws {
+        final class Touch: UIEvent { override var type: UIEvent.EventType { .touches } }
+        let h = EditorHarness("Ship the beta to early readers.\n\nThe launch date moves if a test finds a blocker.\n|")
+        defer { h.tearDown() }
+        _ = h.view.resignFirstResponder()
+        EditorHarness.spin(0.5)
+        let word = (h.text as NSString).range(of: "beta")
+        let inside = try XCTUnwrap(h.view.position(from: h.view.beginningOfDocument, offset: word.location + 2))
+        let caret = h.view.caretRect(for: inside), point = CGPoint(x: caret.midX, y: caret.midY)
+        func found() throws -> Int {
+            h.view.offset(from: h.view.beginningOfDocument, to: try XCTUnwrap(h.view.closestPosition(to: point)))
+        }
+        XCTAssertEqual(try found(), word.location + 2, "SEL-30: with the keyboard down")
+        _ = h.view.hitTest(point, with: Touch())
+        XCTAssertTrue(h.view.becomeFirstResponder())
+        XCTAssertEqual(try found(), word.location + 2, "SEL-30: as the note takes the keyboard")
+    }
+
     func testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning() {
         let text = longNote(lines: 200)
         let h = EditorHarness(raw: text, selection: NSRange(location: 4000, length: 0))
@@ -293,6 +313,20 @@ final class EditorUIRowsATests: XCTestCase {
     }
 
     // MARK: SEL
+
+    /// SEL-04: a circle of waits between the link's single and double tap
+    /// lets UIKit fail either one, and the double tap opens the link.
+    func testSEL04_theLinksTwoTapsNeverWaitForEachOther() throws {
+        let h = EditorHarness("See [[Wiki Link]].|")
+        defer { h.tearDown() }
+        let single = try XCTUnwrap(h.coordinator.linkTap)
+        let double = try XCTUnwrap(h.coordinator.linkDoubleTap)
+        XCTAssertFalse(h.coordinator.gestureRecognizer(single, shouldBeRequiredToFailBy: double), "SEL-04: the double tap does not wait for the single")
+        XCTAssertFalse(h.coordinator.gestureRecognizer(double, shouldBeRequiredToFailBy: single), "SEL-04: only a tap on a link waits for the double")
+        let system = UITapGestureRecognizer()
+        h.view.addGestureRecognizer(system)
+        XCTAssertTrue(h.coordinator.gestureRecognizer(single, shouldBeRequiredToFailBy: system), "SEL-04: the text view's own taps still wait")
+    }
 
     func testSEL07_boldOverAWholeHeadingLine() {
         // What a triple tap selects: the heading's text, or the line with its `## `.

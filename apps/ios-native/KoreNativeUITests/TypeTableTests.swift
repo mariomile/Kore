@@ -1,7 +1,7 @@
 import XCTest
 
 /// The type page as a table, as Tauri's (bench/feedback/2026-12-09/tauri-reference,
-/// screenshots v30-type-table-*): the view pill, `#`, Title and one column per
+/// screenshots v30-type-table-*): the view pill, Title and one column per
 /// field, a row opening its note, and List bringing back the rows.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
@@ -115,7 +115,7 @@ final class TypeTableTests: XCTestCase {
         // The view is kept per type: an earlier run may have left Grid.
         if app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3), "the view pill")
-        XCTAssertTrue(shows("Title, Company"), "the header names the fields")
+        XCTAssertTrue(app.buttons["column-title"].firstMatch.exists && app.buttons["column-company"].firstMatch.exists, "the header names the fields")
         shot("v30-type-table")
         choose("Grid")
         XCTAssertTrue(app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 3), "Grid is kept")
@@ -129,7 +129,7 @@ final class TypeTableTests: XCTestCase {
         tap("Project")
         // The layout is kept per type: an earlier run may have left another.
         if !app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
-        XCTAssertTrue(shows("Title, Status"))
+        XCTAssertTrue(app.buttons["column-status"].firstMatch.exists)
         shot("v30-type-table-project")
         // The fields scroll sideways under Title.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))

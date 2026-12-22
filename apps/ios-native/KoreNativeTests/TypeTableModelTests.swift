@@ -76,4 +76,23 @@ final class TypeTableModelTests: XCTestCase {
         XCTAssertEqual(window.lines(from: 400, to: 900), 4..<4)
         XCTAssertEqual(LineWindow(heights: []).lines(from: 0, to: 10), 0..<0)
     }
+
+    func testAListRowPutsTheDayBesideTheTitleAndProseUnderIt() {
+        let properties = [
+            SchemaProperty(name: "Status", key: "status", type: "status", options: ["Todo"], target: nil),
+            SchemaProperty(name: "Due", key: "due", type: "date", options: [], target: nil),
+            SchemaProperty(name: "Role", key: "role", type: "text", options: [], target: nil),
+            SchemaProperty(name: "About", key: "about", type: "text", options: [], target: nil),
+            SchemaProperty(name: "Done", key: "done", type: "checkbox", options: [], target: nil),
+        ]
+        let note = NoteSummary(path: "a.md", title: "A", preview: "", modified: .distantPast, folder: "")
+        let row = TypeRow(note: note, values: [
+            "status": .string("Todo"), "due": .string("2026-01-08"), "role": .string("Mentor"),
+            "about": .string("A long line that says what this note is for, in a sentence of its own."), "done": .bool(false),
+        ])
+        let parts = TypeTableModel.listParts(row, properties)
+        XCTAssertEqual(parts.day?.key, "due")
+        XCTAssertEqual(parts.prose?.key, "about")
+        XCTAssertEqual(parts.rest.map(\.key), ["status", "role"], "an unticked box and empty fields stay out")
+    }
 }

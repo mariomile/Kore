@@ -768,7 +768,7 @@ struct NoteListScreen: View {
                 if pinned { store.unpin(pin.id) } else { store.pin(pin) }
             } label: { Label(pinned ? "Unpin" : "Pin to Notes", image: pinned ? "PinOff" : "Pin") }
         } label: {
-            glassLabel("Settings")
+            glassLabel("MoreHorizontal")
         }
         .accessibilityLabel("\(type.name) settings")
     }

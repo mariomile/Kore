@@ -42,6 +42,21 @@ enum TypeTableModel {
         }
     }
 
+    /// Where a list row puts its fields: the first day beside the title, the
+    /// first long text under it, the other filled ones on one line.
+    static func listParts(_ row: TypeRow, _ columns: [SchemaProperty]) -> (day: SchemaProperty?, prose: SchemaProperty?, rest: [SchemaProperty]) {
+        let filled = columns.filter { property in
+            let cell = TypeLens.cell(row, property)
+            return property.type == "checkbox" ? cell.checked : !cell.text.isEmpty
+        }
+        let day = filled.first { $0.type == "date" }
+        let prose = filled.first { $0.type == "text" && TypeLens.cell(row, $0).text.count > proseLength }
+        return (day, prose, filled.filter { $0.key != day?.key && $0.key != prose?.key })
+    }
+
+    /// A text longer than this reads as a sentence, not as a value.
+    private static let proseLength = 48
+
     /// Whether a note is over: a ticked "done" box, or a status that says so.
     /// Its dates are then history, never late.
     static func finished(_ row: TypeRow, _ properties: [SchemaProperty]) -> Bool {

@@ -110,8 +110,9 @@ final class BlockTests: XCTestCase {
         turn.tap()
         p(1)
         shot("callout-sheet-pressed")
-        callout.swipeDown(velocity: .fast)
-        p(0.6)
+        // The dimmed page closes the sheet.
+        pt(200, 480).tap()
+        p(0.8)
         app.buttons["Done, 1 block selected"].firstMatch.tap()
         p(1)
         shot("callout-page")

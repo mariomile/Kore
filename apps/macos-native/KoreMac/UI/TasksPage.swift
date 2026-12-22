@@ -10,10 +10,6 @@ struct TasksPage: View {
     @Environment(VaultStore.self) private var store
     @AppStorage("kore.mac.tasksView") private var viewName = TaskView.today.rawValue
     @State private var ticking: Set<String> = []
-    /// Ticks whose row has not left yet. Kept apart from `ticking`, which
-    /// empties in the same update that brings the new list: read there, the
-    /// last tick would find nothing to animate for.
-    @State private var settling = 0
     @State private var searching = false
     @State private var filter = ""
     @State private var adding = false
@@ -27,26 +23,38 @@ struct TasksPage: View {
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
     /// Shared by every Tasks page: opening it again draws from the last lists.
-    @MainActor private static let listing = TaskListing()
-    /// This page's search over its view: another pane keeps its own.
-    @State private var page = TaskListing.Page()
-    /// The day the groups were made for: midnight and coming back to the app
-    /// move it, so Today and Overdue follow the clock without a save.
-    @State private var today = Calendar.current.startOfDay(for: Date())
+    @MainActor private static let listing = Listing()
 
-    private var current: TaskListing {
-        let daily = store.daily
-        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion,
-                                        filters: filters, day: today, daily: daily.folder + "|" + daily.format)
-        let listing = Self.listing
-        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date()) {
-            Set(store.notes.filter(\.pinned).map(\.path))
-        }
-        return listing
+    /// Every view's groups, worked out once per change of the tasks, the
+    /// pins or the filters: the chips' counts grouped all tasks once per
+    /// view in every draw.
+    private final class Listing {
+        struct Key: Equatable { let store: ObjectIdentifier, tasks: Int, notes: Int, filter: String, priority: String, due: String, filters: TaskFilters }
+        var key: Key?
+        var byView: [TaskView: [TaskGroup]] = [:]
+        var filtered: [TaskView: [TaskGroup]] = [:]
+        var open = 0
+        /// The open tasks' tags, most used first, for the filter menu.
+        var tags: [TagCount] = []
     }
 
-    private var narrowing: TaskListing.Narrowing {
-        TaskListing.Narrowing(view: view, text: filter, priority: priorityFilter, due: dueFilter)
+    private var current: Listing {
+        let key = Listing.Key(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion, filter: filter, priority: priorityFilter, due: dueFilter, filters: filters)
+        let listing = Self.listing
+        if listing.key != key {
+            listing.key = key
+            let pinned = Set(store.notes.filter(\.pinned).map(\.path))
+            let open = store.tasks ?? [], done = store.completedTasks ?? []
+            // Show archived lists the ticked tasks with the open ones.
+            let listed = open + (filters.archived ? done : [])
+            listing.byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
+                (v, v.groups(v == .done ? done : listed, layout: store.daily, filters: filters, pinned: pinned))
+            })
+            listing.filtered = listing.byView.mapValues(narrowed)
+            listing.open = open.filter { !$0.checked }.count
+            listing.tags = Self.tagCounts(open)
+        }
+        return listing
     }
 
     var body: some View {
@@ -124,21 +132,15 @@ struct TasksPage: View {
             .padding(.trailing, NotesTable.trailing)
             .padding(.bottom, MacTokens.space8)
             .frame(maxWidth: 880, alignment: .leading)
-            // A ticked task leaves and the rows below close the gap. Only a
-            // tick animates: the list loading on open (or a vault change)
-            // lands at once, since animating it resolved every row's colours
-            // frame by frame (the page's slowest first turn in the bench).
-            .animation(settling == 0 ? nil : MacTokens.snappy, value: store.tasksVersion)
+            // A ticked task leaves and the rows below close the gap.
+            .animation(MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: store.revision) { await store.loadTasks() }
-        // Ticked tasks load for Done or Show archived only, as on iPhone.
-        .task(id: CompletedLoad(revision: store.revision, needed: view == .done || filters.archived)) {
-            if view == .done || filters.archived { await store.loadCompletedTasks() }
+        .task(id: store.revision) {
+            await store.loadTasks()
+            await store.loadCompletedTasks()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in rollDay() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in rollDay() }
     }
 
     /// The views as filled chips, the active one in the accent's soft tone
@@ -263,14 +265,21 @@ struct TasksPage: View {
         }
     }
 
-    private var groups: [TaskGroup] { page.groups(narrowing, in: current) }
+    private var groups: [TaskGroup] { current.filtered[view] ?? [] }
 
-    private func rollDay() {
-        let day = Calendar.current.startOfDay(for: Date())
-        if day != today { today = day }
+    private func narrowed(_ all: [TaskGroup]) -> [TaskGroup] {
+        let q = filter.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty || priorityFilter != "any" || dueFilter != "any" else { return all }
+        let words = q.split(separator: " ").map(String.init)
+        return all.compactMap { group in
+            var g = group
+            g.tasks = group.tasks.filter { task in
+                // Every word must match: `#tag` words are tags, the rest plain text.
+                words.allSatisfy { task.text.localizedStandardContains($0) } && TaskFilter.keep(task, priority: priorityFilter, due: dueFilter)
+            }
+            return g.tasks.isEmpty ? nil : g
+        }
     }
-
-    private struct CompletedLoad: Equatable { let revision: Int, needed: Bool }
 
     private func groups(for view: TaskView) -> [TaskGroup] { current.byView[view] ?? [] }
 
@@ -283,14 +292,11 @@ struct TasksPage: View {
     private func toggle(_ task: TaskItem) {
         if !task.checked { MacAppearance.knock() }
         withAnimation(MacTokens.bouncy) { _ = ticking.insert(task.id) }
-        settling += 1
         Task {
             _ = await store.toggle(task)
             try? await Task.sleep(for: .milliseconds(450))
             await store.loadTasks()
             ticking.remove(task.id)
-            try? await Task.sleep(for: .milliseconds(400))
-            settling -= 1
         }
     }
 }

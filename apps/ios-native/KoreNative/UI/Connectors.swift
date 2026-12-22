@@ -11,6 +11,7 @@ struct ConnectedAppsPage: View {
             CalendarGroup()
             ContactsGroup()
             ConnectorsGroup()
+            XBookmarksGroup()
         }
         .koreCollectionTitle("Connected apps")
     }
@@ -82,45 +83,14 @@ struct CalendarGroup: View {
     }
 }
 
-/// Readwise, Granola and the other sources (the `connectors` search section).
+/// Granola and Readwise, synced by Kore Cloud (Granola by this device while
+/// there is no Kore Cloud), the `connectors` search section.
 struct ConnectorsGroup: View {
-    private let sync = ConnectorSync.shared
-
     var body: some View {
         KoreSection(label: "Meetings and highlights", footer: "Meetings and highlights arrive as plain notes in your vault.") {
-            ForEach(ConnectorDef.all, id: \.id) { def in
-                SheetRow { row(def) } sheet: { ConnectorSheet(id: def.id) }
-                    .buttonStyle(KorePressStyle())
-                    .accessibilityIdentifier("connector-\(def.id.rawValue)")
-            }
+            GranolaRow()
+            ReadwiseCloudRow()
         }
-    }
-
-    private func row(_ def: ConnectorDef) -> some View {
-        KoreRow(leading: AnyView(ConnectorLogo(id: def.id, size: KoreLayout.glyphSlot)), title: def.label, accessory: .valueChevron(value(def.id)))
-            .padding(.horizontal, Tokens.rowPadding)
-            .accessibilityElement(children: .combine)
-    }
-
-    private func value(_ id: ConnectorID) -> String {
-        guard sync.connected.contains(id) else { return "Not connected" }
-        let s = sync.current(id)
-        return s.enabled ? s.syncEvery.label : "Off"
-    }
-}
-
-/// The real logo of a source, in a round tile.
-struct ConnectorLogo: View {
-    let id: ConnectorID
-    var size: CGFloat = 32
-
-    var body: some View {
-        Image(id == .granola ? "LogoGranola" : "LogoReadwise")
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
     }
 }
 
@@ -162,80 +132,36 @@ struct ConnectorSheet: View {
 
 private struct ConnectForm: View {
     let id: ConnectorID
-    @State private var token = ""
     @State private var importPast = false
     @State private var busy = false
     @State private var error: String?
-    @Environment(\.openURL) private var openURL
     private var def: ConnectorDef { ConnectorDef.of(id) }
 
     var body: some View {
-        Section {
-            HStack(spacing: Tokens.space3) {
-                Text(def.tokenLabel)
-                SecureField("Paste here", text: $token)
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .onSubmit(connect)
-                    .accessibilityIdentifier("connector-token")
-                    .accessibilityLabel("\(def.label) \(def.tokenLabel)")
+        TokenConnectForm(source: def.label, tokenLabel: def.tokenLabel, tokenNoun: def.tokenNoun, tokenURL: def.tokenURL,
+                         footer: def.tokenHint ?? def.detail, busy: busy, problem: error, connect: connect) {
+            Section {
+                Toggle("Import past items", isOn: $importPast)
+                    .tint(Color(token: Tokens.accent))
+                    .frame(minHeight: KoreLayout.rowSingle)
+                    .accessibilityIdentifier("connector-import")
+            } footer: {
+                Text("Leave off if another app already wrote them into this vault.").font(.kore(.secondary))
             }
-            .frame(minHeight: KoreLayout.rowSingle)
-        } footer: {
-            Text(def.tokenHint ?? def.detail).font(.kore(.secondary))
+            .listRowSeparator(.hidden)
         }
-        .listRowSeparator(.hidden)
-        Section {
-            Toggle("Import past items", isOn: $importPast)
-                .tint(Color(token: Tokens.accent))
-                .frame(minHeight: KoreLayout.rowSingle)
-                .accessibilityIdentifier("connector-import")
-        } footer: {
-            Text("Leave off if another app already wrote them into this vault.").font(.kore(.secondary))
-        }
-        .listRowSeparator(.hidden)
-        Section {
-            if let error {
-                Text(error).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
-                    .listRowBackground(Color.clear)
-            }
-            let ready = !busy && !token.trimmingCharacters(in: .whitespaces).isEmpty
-            Button(action: connect) {
-                Text(busy ? "Checking…" : "Connect")
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
-            }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!ready)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
-            .accessibilityIdentifier("connector-connect")
-            Button { openURL(def.tokenURL) } label: {
-                Text("Get \(def.tokenNoun)")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .listRowBackground(Color.clear)
-        }
-        .listRowSeparator(.hidden)
     }
 
-    private func connect() {
-        guard !busy, !token.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    private func connect(_ token: String) async -> Bool {
         busy = true
         error = nil
-        Task {
-            do {
-                try await ConnectorSync.shared.connect(id, token: token, importPast: importPast)
-                token = ""
-            } catch { self.error = error.localizedDescription }
-            busy = false
+        defer { busy = false }
+        do {
+            try await ConnectorSync.shared.connect(id, token: token, importPast: importPast)
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
         }
     }
 }
@@ -294,7 +220,7 @@ private struct ConnectedGroups: View {
             }
             CommitField(label: "File name", value: pattern, placeholder: def.defaultPattern, draft: $patternDraft, plain: true) { text in
                 do {
-                    let normalized = try ConnectorPlacement.normalizePattern(text, for: def)
+                    let normalized = try ConnectorPlacement.normalizePattern(text, for: def.patternSpec)
                     sync.update(id) { $0.pattern = normalized == def.defaultPattern ? nil : normalized }
                     problem = nil
                 } catch { problem = error.localizedDescription }
@@ -304,7 +230,7 @@ private struct ConnectedGroups: View {
                 sync.update(id) { $0.tags = parsed.isEmpty ? nil : parsed }
             }
         } header: { SectionTitle(text: "Destination") } footer: {
-            Text(ConnectorPlacement.preview(def, folder: folderDraft ?? folder, pattern: patternDraft ?? pattern))
+            Text(ConnectorPlacement.preview(def.patternSpec, folder: folderDraft ?? folder, pattern: patternDraft ?? pattern))
                 .font(.kore(.secondary))
                 .accessibilityIdentifier("connector-preview")
         }
@@ -382,8 +308,27 @@ private struct ConnectedGroups: View {
 /// A labelled text field in a settings list that saves when the user is done
 /// (return, or leaving the field), not on every key, so a half-typed folder
 /// is never saved. `draft` follows the typing, for a live preview.
-private struct CommitField: View {
+struct CommitField: View {
     let label: String
+    let value: String
+    let placeholder: String
+    @Binding var draft: String?
+    var plain = false
+    let commit: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: Tokens.space3) {
+            Text(label)
+            CommitTextField(value: value, placeholder: placeholder, draft: $draft, plain: plain, commit: commit)
+                .accessibilityIdentifier("field-\(label)")
+        }
+        .frame(minHeight: KoreLayout.rowSingle)
+    }
+}
+
+/// The field itself: `commit` when the edit ends (Done, or a tap elsewhere),
+/// `draft` while it is under way. Setting `draft` changes the text being typed.
+struct CommitTextField: View {
     let value: String
     let placeholder: String
     @Binding var draft: String?
@@ -393,28 +338,24 @@ private struct CommitField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: Tokens.space3) {
-            Text(label)
-            TextField(placeholder, text: $text)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .textInputAutocapitalization(plain ? .never : .sentences)
-                .autocorrectionDisabled(plain)
-                .submitLabel(.done)
-                .focused($focused)
-                .onSubmit { done() }
-                .accessibilityIdentifier("field-\(label)")
-        }
-        .frame(minHeight: KoreLayout.rowSingle)
-        .onAppear { text = value }
-        .onChange(of: value) { _, new in if !focused { text = new } }
-        .onChange(of: text) { _, new in if focused { draft = new } }
-        .onChange(of: focused) { _, isFocused in if !isFocused { done() } }
+        TextField(placeholder, text: $text)
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .textInputAutocapitalization(plain ? .never : .sentences)
+            .autocorrectionDisabled(plain)
+            .submitLabel(.done)
+            .focused($focused)
+            .onAppear { text = value }
+            .onChange(of: value) { _, new in if !focused { text = new } }
+            .onChange(of: text) { _, new in if focused { draft = new } }
+            .onChange(of: draft) { _, new in if let new, new != text { text = new } }
+            // Done ends the edit too, so one edit commits once.
+            .onChange(of: focused) { _, isFocused in if !isFocused { done() } }
     }
 
     private func done() {
         commit(text)
         draft = nil
-        if !focused { text = value }
+        text = value
     }
 }

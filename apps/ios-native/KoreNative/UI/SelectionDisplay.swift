@@ -48,6 +48,18 @@ final class SelectionDisplay {
         return true
     }
 
+    /// Masks UIKit's tint and handles out while a ring stands for the
+    /// selection (a post selected whole), or shows them again.
+    func maskSelection(_ masked: Bool) {
+        guard masked || selectionMasked, let display else { return }
+        selectionMasked = masked
+        for part in [display.highlightView as UIView] + display.handleViews.map({ $0 as UIView }) where masked != (part.layer.mask != nil) {
+            part.layer.mask = masked ? CALayer() : nil
+        }
+    }
+
+    private var selectionMasked = false
+
     /// After a layout pass: a selection or caret whose words moved since
     /// UIKit drew it is drawn again where they are.
     func follow() {

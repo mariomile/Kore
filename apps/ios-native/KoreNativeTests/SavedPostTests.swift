@@ -108,21 +108,118 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
-    /// The caret keeps the height of its letters inside the card, at both
-    /// ends of a post: the room around the card never stretches it.
-    func testTheCaretStaysInsideThePost() throws {
+    // MARK: A closed block
+
+    /// Two posts with the keyboard up, the caret at the end of the line above.
+    private func typing() throws -> (h: EditorHarness, first: PostBlock.Post, second: PostBlock.Post) {
         let (h, first, second) = try twoPosts()
-        defer { h.tearDown() }
         _ = h.view.becomeFirstResponder()
-        for (post, at) in [(0, second - 1), (0, first), (1, second), (1, (h.text as NSString).range(of: "\n\nAfter").location)] {
-            h.caret(at)
-            EditorHarness.spin(0.1)
-            let edges = postEdges(h)
-            let rect = h.view.caretRect(for: try XCTUnwrap(h.view.selectedTextRange).start)
-            XCTAssertGreaterThanOrEqual(rect.minY, edges[post].top, "at \(at): \(rect) in \(edges[post])")
-            XCTAssertLessThanOrEqual(rect.maxY, edges[post].bottom, "at \(at): \(rect) in \(edges[post])")
-            XCTAssertLessThan(rect.height, 2 * Tokens.bodySize, "at \(at)")
+        h.caret("A line above.".utf16.count)
+        let text = h.text as NSString
+        return (h, try XCTUnwrap(PostBlock.at(first, in: text)), try XCTUnwrap(PostBlock.at(second, in: text)))
+    }
+
+    /// The caret never stops in a post, nor does its Markdown ever show.
+    func testTheCaretPassesOverPosts() throws {
+        let (h, first, second) = try typing()
+        defer { h.tearDown() }
+        let after = (h.text as NSString).range(of: "\nAfter").location
+        h.caret(first.range.location + 9)
+        XCTAssertEqual(h.view.selectedRange, NSRange(location: after, length: 0), "down over both")
+        h.caret(NSMaxRange(second.range))
+        XCTAssertEqual(h.view.selectedRange, NSRange(location: first.range.location - 1, length: 0), "and up")
+        for post in [first, second] {
+            XCTAssertTrue(h.view.isHidden(NSRange(location: post.range.location, length: 2)))
         }
+        XCTAssertEqual(fragments(h).filter { $0.byline != nil }.count, 2)
+    }
+
+    /// Backspace under a post selects it, again deletes it; Undo brings it back.
+    func testBackspaceSelectsThenDeletes() throws {
+        let (h, _, second) = try typing()
+        defer { h.tearDown() }
+        let before = h.text
+        h.caret((before as NSString).range(of: "After").location)
+        h.backspace(2)
+        h.view.layoutIfNeeded()
+        XCTAssertEqual(h.view.selectedRange, second.range)
+        let ring = try XCTUnwrap(h.view.subviews.first { $0.accessibilityIdentifier == "selected-post" }, "the ring")
+        let edges = postEdges(h)
+        XCTAssertEqual(ring.frame.minY, edges[1].top - 2, accuracy: 1)
+        XCTAssertEqual(ring.frame.maxY, edges[1].bottom + 2, accuracy: 1)
+        h.backspace()
+        XCTAssertFalse(h.text.contains("Grace"), h.text)
+        XCTAssertTrue(h.text.contains("Ada"))
+        h.view.layoutIfNeeded()
+        XCTAssertNil(h.view.subviews.first { $0.accessibilityIdentifier == "selected-post" })
+        h.undo()
+        XCTAssertTrue(h.text.contains("Grace"), h.text)
+    }
+
+    /// Return and words typed on a selected post go on a line under it.
+    func testTypingOnASelectedPostGoesUnderIt() throws {
+        for keys in ["\nHi", "Hi"] {
+            let (h, first, second) = try typing()
+            defer { h.tearDown() }
+            let one = (h.text as NSString).substring(with: first.range), two = (h.text as NSString).substring(with: second.range)
+            h.select(first.range)
+            h.type(keys)
+            XCTAssertTrue(h.text.contains(one + "\n\nHi\n" + two), h.text)
+        }
+    }
+
+    /// Edit text: the words alone, in the card, as one step of Undo.
+    func testEditTextChangesOnlyTheWords() throws {
+        let (h, first, _) = try typing()
+        defer { h.tearDown() }
+        let before = h.text
+        h.coordinator.editWords(at: first.range.location)
+        EditorHarness.spin(0.1)
+        let field = try XCTUnwrap(h.view.subviews.first { $0.accessibilityIdentifier == "post-words" } as? UITextView)
+        let edges = postEdges(h)
+        XCTAssertEqual(field.text, "Words of the post.")
+        XCTAssertTrue(field.frame.minY > edges[0].top && field.frame.maxY < edges[0].bottom, "\(field.frame) in \(edges[0])")
+        field.text = "New words.\n\nAnd more."
+        field.delegate?.textViewDidChange?(field)
+        h.view.layoutIfNeeded()
+        XCTAssertLessThan(field.frame.maxY, postEdges(h)[0].bottom, "the card grows with them")
+        XCTAssertEqual(h.text, before, "nothing is written while they are open")
+        h.view.postWords?.finish()
+        XCTAssertNil(h.view.postWords)
+        XCTAssertTrue(h.text.contains("**Ada**"))
+        XCTAssertTrue(h.text.contains("  > New words.\n  >\n  > And more.\n"), h.text)
+        XCTAssertFalse(h.view.subviews.contains { $0.accessibilityIdentifier == "post-words" })
+        h.undo()
+        XCTAssertEqual(h.text, before)
+    }
+
+    /// A touch in the room between two posts, or on the page under the last
+    /// block when it is one, asks for an empty line there.
+    func testATouchBetweenPostsMakesRoom() throws {
+        let (h, first, second) = try twoPosts(after: "")
+        defer { h.tearDown() }
+        let edges = postEdges(h), x = h.view.bounds.midX
+        let one = try XCTUnwrap(PostBlock.at(first, in: h.text as NSString)), two = try XCTUnwrap(PostBlock.at(second, in: h.text as NSString))
+        XCTAssertEqual(h.coordinator.postToWriteUnder(at: CGPoint(x: x, y: (edges[0].bottom + edges[1].top) / 2), in: h.view), one)
+        XCTAssertEqual(h.coordinator.postToWriteUnder(at: CGPoint(x: x, y: edges[1].bottom + 40), in: h.view), two)
+        XCTAssertNil(h.coordinator.postToWriteUnder(at: CGPoint(x: x, y: (edges[1].top + edges[1].bottom) / 2), in: h.view))
+        h.coordinator.writeUnder(one, in: h.view)
+        h.type("Hi")
+        let text = h.text as NSString
+        XCTAssertEqual(text.range(of: "Hi").location, NSMaxRange(one.range) + 2)
+    }
+
+    /// The menu of a post holds only what a closed block can do.
+    func testAPostsMenu() throws {
+        let (h, first, _) = try twoPosts()
+        defer { h.tearDown() }
+        let selector = try XCTUnwrap(h.coordinator.blockSelector)
+        selector.select(first)
+        let state = selector.model.state
+        XCTAssertEqual(BlockVerb.bar(state) + BlockVerb.more(state), [.move, .askAI, .zoom, .duplicate, .copy, .copyText, .editText])
+        selector.copyWords()
+        XCTAssertEqual(h.pasteboard, "Words of the post.")
+        selector.clear()
     }
 
     /// A selected post is held whole: its highlight runs one inset
@@ -263,7 +360,7 @@ final class SavedPostTests: XCTestCase {
     func testAPostIndentsWhole() throws {
         let h = try editor("- Should I?\n" + byline + "  > Words.\n  >\n  > More.\n")
         defer { h.tearDown() }
-        h.view.selectedRange = NSRange(location: 14, length: 0)
+        h.select(try XCTUnwrap(PostBlock.at(14, in: h.text as NSString)).range)
         h.command(.indent)
         XCTAssertEqual(h.text, "- Should I?\n  " + byline + "    > Words.\n    >\n    > More.\n")
         XCTAssertNotNil(EditorSyntax.xCard(h.text as NSString, NSRange(location: 14, length: 0)))

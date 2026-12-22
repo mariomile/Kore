@@ -28,11 +28,14 @@ before = lambda name: f"        {T}(\"{name}\")\n" + r"\g<0>"
 edit("Perf/PerfBench.swift",
      (r"^    static func enter\(\) \{", """    private static var ticked: CFTimeInterval = 0
     private static var parts: [String: Double] = [:]
-    static func tick(_ name: String) {
-        guard on else { return }
-        let now = CACurrentMediaTime()
-        if depth > 0 { parts[name, default: 0] += now - ticked }
-        ticked = now
+    /// Called from the styler too, which runs on the main thread undeclared.
+    nonisolated static func tick(_ name: String) {
+        MainActor.assumeIsolated {
+            guard on else { return }
+            let now = CACurrentMediaTime()
+            if depth > 0 { parts[name, default: 0] += now - ticked }
+            ticked = now
+        }
     }
 
     static func enter() {"""),

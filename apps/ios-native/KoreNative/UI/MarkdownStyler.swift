@@ -1718,11 +1718,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in matches {
             s.removeAttribute(.koreLink, range: at(m.range))
             // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
-            if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
                 s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
                 continue
             }
-            if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
                 var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
@@ -1740,7 +1740,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             // Still downloading from iCloud: no raw Markdown in the card or
             // the page while it comes (it draws when it lands).
-            if !active, let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), images?.isComing(embed.source) == true {
+            if !active, let embed = ImageEmbed.read(ns.substring(with: m.range)), images?.isComing(embed.source) == true {
                 s.addAttributes(hidden, range: at(m.range))
                 continue
             }

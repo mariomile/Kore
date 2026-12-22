@@ -146,7 +146,8 @@ for name in ("clip.mp4", "clip.webm", "memo.m4a"):
 video = '![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {"snapshot":{"kind":"youtube-video","data":{"title":"Flow video","author_name":"Flow channel"}}} -->'
 # Tasks that hold a post, a video and a pasted picture (TaskEmbedFlowUITests).
 embedded = post.replace("Audit Author", "Ada Lovelace").replace("Auditflow words of the post.", "An embedflow bar that follows the note you are in, and says who is writing.")
-(root / "Embedflow tasks.md").write_text("# Embedflow tasks\n\n- [ ] Build an embedflow bar like " + embedded + "\n- [ ] Watch the embedflow talk " + video + "\n- [ ] Drop the embedflow column ![[Pasted image 20260712181836.png]], then give the buttons room.\n- [ ] " + embedded + "\n")
+(root / "Embedflow home.md").write_text("# Embedflow home\n\nWhere the bar lives.\n")
+(root / "Embedflow tasks.md").write_text("# Embedflow tasks\n\n- [ ] Build an embedflow bar for [[Embedflow home]] like " + embedded + "\n- [ ] Watch the embedflow talk " + video + "\n- [ ] Drop the embedflow column ![[Pasted image 20260712181836.png]], then give the buttons room.\n- [ ] " + embedded + "\n")
 moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 (root / "Video flow.md").write_text("# Video flow\n\n" + video + "\n\n" + moment % ("1:30", 90, "What a neuron is") + moment % ("5:12", 312, "Weights and biases") + "\n" + "\n\n".join(f"Notes on the talk, paragraph {n}." for n in range(1, 60)) + "\n")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.

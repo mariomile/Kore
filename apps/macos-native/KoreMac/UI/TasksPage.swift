@@ -518,13 +518,13 @@ struct TaskRow: View {
         let words = task.words, embeds = task.embeds
         return VStack(alignment: .leading, spacing: 2) {
             if editing { field } else if !words.isEmpty || embeds.isEmpty {
-                Text(words.isEmpty ? task.text : words)
+                Text(words.isEmpty ? task.shownText : words)
                     .font(MacTokens.row)
                     .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
                     .strikethrough(done, color: MacTokens.textMuted)
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1) }
+            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done).accessibilityAddTraits(selected ? .isSelected : []) }
         }
     }
 
@@ -568,7 +568,8 @@ struct TaskRow: View {
 
 /// A post, video or picture in a task, on one line under its words.
 private struct TaskEmbedLine: View {
-    let embed: TaskEmbed
+    let embed: InlineEmbed
+    let done: Bool
 
     var body: some View {
         HStack(spacing: MacTokens.space2) {
@@ -582,7 +583,7 @@ private struct TaskEmbedLine: View {
             Text(embed.label).lineLimit(1)
         }
         .font(MacTokens.meta)
-        .foregroundStyle(MacTokens.textSecondary)
+        .foregroundStyle(done ? MacTokens.textMuted : MacTokens.textSecondary)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("task.embed")
     }

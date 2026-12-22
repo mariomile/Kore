@@ -22,7 +22,7 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         search.click()
         // The post's own words: they find the task that is only the post too.
         search.typeText("embedflow")
-        XCTAssertTrue(text(app, "Build an embedflow bar like").waitForExistence(timeout: 30), "the Tasks page lists the seeded tasks")
+        XCTAssertTrue(text(app, "Build an embedflow bar for Embedflow home like").waitForExistence(timeout: 30), "the Tasks page lists the seeded tasks")
         return app
     }
 
@@ -34,7 +34,7 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         for raw in ["snapshot", "Pasted image", "!["] { XCTAssertFalse(text(app, raw).exists, "no row shows \(raw)") }
         shot(app, "task-embeds")
 
-        text(app, "Build an embedflow bar like").click()
+        text(app, "Build an embedflow bar for Embedflow home like").click()
         let field = app.textFields["tasks.words"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "a click opens the row's words")
         XCTAssertFalse((field.value as? String ?? "").contains("snapshot"), "the field hides the stored data: \(field.value ?? "")")
@@ -45,6 +45,14 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         while !note.contains(" soon"), Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
         let line = note.components(separatedBy: "\n").first { $0.contains("embedflow bar") } ?? ""
         XCTAssertTrue(line.contains("status/1868000000000000001)<!-- {\"snapshot\"") && line.hasSuffix("--> soon"), "the edit kept the snapshot: \(line)")
+    }
+
+    func testABacklinkQuotesTheTaskAsWords() {
+        let app = launch()
+        quickOpen(app, "Embedflow home")
+        XCTAssertTrue(text(app, "Ada Lovelace · An embedflow bar").waitForExistence(timeout: 30), "the backlink quotes the post on one line")
+        XCTAssertFalse(text(app, "snapshot").exists, "and not its stored data")
+        shot(app, "task-embeds-backlink")
     }
 
     func testRowsInTheDarkTheme() {

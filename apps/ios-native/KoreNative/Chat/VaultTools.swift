@@ -161,7 +161,7 @@ struct VaultTools: Sendable {
             known[task.notePath] = isHidden
             return !isHidden
         }.prefix(limit)
-        let text = found.map { "- \($0.raw.prefix(3)) \($0.text) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
+        let text = found.map { "- \($0.raw.prefix(3)) \(Self.listed($0)) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
         return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks"))
     }
 
@@ -204,18 +204,24 @@ struct VaultTools: Sendable {
         let pool: [TaskItem]
         if let ref, let path = resolve(ref) { pool = vault.tasks(in: path) }
         else { pool = vault.todayFirstTasks(limit: 500) }
-        let matches = pool.filter { $0.text.lowercased() == needle }
-        let candidates = matches.isEmpty ? pool.filter { $0.text.lowercased().contains(needle) } : matches
+        let matches = pool.filter { $0.text.lowercased() == needle || Self.listed($0).lowercased() == needle }
+        let candidates = matches.isEmpty ? pool.filter { $0.text.lowercased().contains(needle) || Self.listed($0).lowercased().contains(needle) } : matches
         guard candidates.count == 1, let task = candidates.first else {
             throw ToolError.noMatch(candidates.isEmpty ? "No open task matches \"\(words)\"." : "\(candidates.count) open tasks match \"\(words)\"; use more of its words or pass its note.")
         }
         _ = try writable(task.notePath)
         let before = try? vault.read(task.notePath)
         _ = try vault.toggleTask(task, onlyComplete: true)
-        return Output(text: "Ticked \"\(task.label)\" in \(task.notePath).", activity: ToolActivity(tool: "complete_task", summary: "Ticked \u{201C}\(task.label)\u{201D}", paths: [task.notePath], changes: [change(task.notePath, before: before)]), wrote: [task.notePath])
+        return Output(text: "Ticked \"\(task.shownText)\" in \(task.notePath).", activity: ToolActivity(tool: "complete_task", summary: "Ticked \u{201C}\(task.shownText)\u{201D}", paths: [task.notePath], changes: [change(task.notePath, before: before)]), wrote: [task.notePath])
     }
 
     // MARK: Helpers
+
+    /// A task as `tasks` lists it: its text, a post or picture by its label.
+    private static func listed(_ task: TaskItem) -> String {
+        guard !task.embeds.isEmpty else { return task.shownText }
+        return ([task.words] + task.embeds.map(\.label)).filter { !$0.isEmpty }.joined(separator: " ")
+    }
 
     /// The note as this tool left it, for the chat's Undo.
     func change(_ path: String, before: String?) -> NoteChange {

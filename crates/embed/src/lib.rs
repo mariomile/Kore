@@ -1,7 +1,6 @@
 //! The local embedding model (Plan 09): EmbeddingGemma, downloaded on demand
 //! into app data and never bundled, run in-process with llama.cpp. One crate
-//! for the app (which downloads and embeds) and the `kore` CLI (which embeds
-//! queries with the file the app downloaded), so both always run the same
+//! for the app and the `kore` CLI, so both always download and run the same
 //! model with the same prompts. Ported from upstream reflect-open (MIT),
 //! `crates/embed`.
 

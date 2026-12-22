@@ -1,11 +1,8 @@
-import { readVaultSettings } from '../connectors/vault-settings'
-import { embedStatus } from '../embeddings/commands'
-import { semanticExcludedFolders } from '../embeddings/exclusions'
-import { backfillEmbeddings } from '../embeddings/pipeline'
 import { errorMessage } from '../errors'
 import { setBridge } from '../ipc/bridge'
 import { openIndex } from '../indexing/commands'
 import { rebuildIndex, syncIndex } from '../indexing/indexer'
+import { embedIndexPass } from './embed-index'
 import { createStdioBridge } from './stdio-bridge'
 import { planSources, syncSources } from './sync-sources'
 
@@ -19,9 +16,9 @@ import { planSources, syncSources } from './sync-sources'
  * connectors into the graph and indexes again, so what they wrote is
  * searchable at once.
  *
- * When the host serves a loaded embedding model (`kore index --embed`), the
- * pass ends with the app's own incremental embedding backfill, so semantic
- * search stays current with no app open.
+ * When the host has the embedding model (`kore index --embed`), the pass ends
+ * by embedding what changed ({@link embedIndexPass}), so semantic search
+ * stays current with no app open.
  *
  * Stdout carries the bridge protocol, so every log goes to stderr. Exits 0
  * when the index is current, 1 on failure, 2 when some notes were skipped
@@ -51,33 +48,25 @@ async function main(argv: readonly string[]): Promise<number> {
         console.error(`kore index: skipped ${note.path}: ${note.message}`)
       },
     }
-    if (argv.includes('--rebuild')) {
-      await rebuildIndex(options)
-    } else {
-      await syncIndex(options)
-    }
-    if (sources !== undefined) {
-      // The index above lets the engine find notes the plugins already wrote.
-      const reports = await syncSources(sources, generation)
-      if (reports.some((report) => report.created + report.updated > 0)) {
-        await syncIndex(options)
-      }
-    }
-    await embedIndexedNotes(generation)
+    const rebuild = argv.includes('--rebuild')
+    await embedIndexPass({
+      generation,
+      full: rebuild,
+      indexNotes: async () => {
+        await (rebuild ? rebuildIndex(options) : syncIndex(options))
+        if (sources !== undefined) {
+          // The index above lets the engine find notes the plugins already wrote.
+          const reports = await syncSources(sources, generation)
+          if (reports.some((report) => report.created + report.updated > 0)) {
+            await syncIndex(options)
+          }
+        }
+      },
+    })
   } finally {
     bridge.close()
   }
   return skipped > 0 ? 2 : 0
-}
-
-/** The app's embedding backfill; a host without a model reports none. */
-async function embedIndexedNotes(generation: number): Promise<void> {
-  const status = await embedStatus()
-  if (status.status !== 'ready') {
-    return
-  }
-  const excludedFolders = semanticExcludedFolders(await readVaultSettings(generation))
-  await backfillEmbeddings({ generation, modelId: status.model, excludedFolders })
 }
 
 main(process.argv.slice(2)).then(

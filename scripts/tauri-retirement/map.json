@@ -168,6 +168,7 @@
       },
       "items": [
         "app-command:semantic.enable",
+        "cli:model",
         "command:embed_apply",
         "command:embed_ensure",
         "command:embed_model_downloaded",

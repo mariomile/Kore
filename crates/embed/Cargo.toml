@@ -5,8 +5,7 @@ description = "The local embedding model: its pinned spec, the download, and lla
 edition = "2021"
 
 [features]
-# The pinned, resumable model download. The app downloads; the CLI only reads
-# the file the app already has, so it builds without an HTTP client.
+# The pinned, resumable model download.
 download = ["dep:reqwest", "dep:sha2", "dep:tokio"]
 
 [dependencies]

@@ -105,14 +105,14 @@ final class BlockSelectionModel {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
         if owner == nil { sheet = nil }
-        withAnimation(.smooth(duration: 0.3)) { self.state = state }
+        withAnimation(.smooth(duration: 0.3).reduced(ReduceMotion.isOn)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
         sheet = nil
-        withAnimation(.smooth(duration: 0.3)) { state = State() }
+        withAnimation(.smooth(duration: 0.3).reduced(ReduceMotion.isOn)) { state = State() }
     }
 }
 

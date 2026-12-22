@@ -46,13 +46,13 @@ struct NoteEditorScreen: View {
             .sheet(isPresented: $showAbout) { NoteAboutSheet(note: note) }
             .sheet(isPresented: $showVersions) {
                 NoteVersionsSheet(path: note.path) { picked in
-                    withAnimation(.snappy) { versionPreview = picked }
+                    withAnimation(.snappy.reduced(ReduceMotion.isOn)) { versionPreview = picked }
                 }
             }
             .overlay {
                 if let versionPreview {
                     NoteVersionOverlay(path: note.path, preview: versionPreview, isPrivate: chrome.link.isPrivate) {
-                        withAnimation(.snappy) { self.versionPreview = nil }
+                        withAnimation(.snappy.reduced(ReduceMotion.isOn)) { self.versionPreview = nil }
                     } restore: { source in
                         chrome.restoreVersion(source)
                     }
@@ -86,7 +86,7 @@ struct NoteEditorScreen: View {
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
             .task {
                 let found = await store.backlinks(to: note)
-                withAnimation(.snappy) { backlinks = found }
+                withAnimation(.snappy.reduced(ReduceMotion.isOn)) { backlinks = found }
             }
             .overlay(alignment: .bottom) {
                 if chrome.clash { ClashBanner(chrome: chrome) }
@@ -100,7 +100,7 @@ struct NoteEditorScreen: View {
         if let conflicted {
             ConflictNoteView(text: conflicted, path: note.path) { resolved in
                 store.didSave(path: note.path, text: resolved)
-                withAnimation(.snappy) { self.conflicted = nil }
+                withAnimation(.snappy.reduced(ReduceMotion.isOn)) { self.conflicted = nil }
             }
             .environment(store)
         } else {
@@ -196,7 +196,7 @@ struct NoteEditorScreen: View {
                     // As Tauri's iPhone: the page goes quiet, the keyboard
                     // stays down, and the pill reads "Focus" until you type.
                     Button {
-                        withAnimation(.snappy) { FocusMode.shared.set(true) }
+                        withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
                     } label: { Label("Focus mode", image: "Locate") }
                     if cloud.connected || VersionsDemo.on {
                         Button { showVersions = true } label: { Label("Versions", image: "History") }

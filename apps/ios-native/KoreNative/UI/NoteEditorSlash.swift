@@ -33,8 +33,8 @@ extension NoteEditor.Coordinator {
         place(menu, in: view)
         guard appearing else { return }
         menu.alpha = 0
-        menu.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
-        UIView.animate(springDuration: 0.32, bounce: 0.18) {
+        menu.transform = ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+        UIView.koreAnimate(springDuration: 0.32, bounce: 0.18) {
             menu.alpha = 1
             menu.transform = .identity
         }

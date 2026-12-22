@@ -298,7 +298,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         // The other carried blocks gather under the card, the rest close up.
         if !riders.isEmpty {
             let positions = layout()
-            UIView.animate(springDuration: 0.3, bounce: 0.1) {
+            UIView.koreAnimate(springDuration: 0.3, bounce: 0.1) {
                 for i in self.riders { self.units[i].snapshot?.alpha = 0 }
                 for i in self.rest { self.units[i].snapshot?.frame.origin.y = positions[i] ?? self.units[i].rect.minY }
             }
@@ -309,8 +309,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         if toDay { DayDrop.shared.begin() }
 
         Haptics.impact(.medium)
-        let reduce = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(springDuration: 0.3, bounce: 0.2) {
+        let reduce = ReduceMotion.isOn
+        UIView.koreAnimate(springDuration: 0.3, bounce: 0.2) {
             card.transform = reduce ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
         }
         UIView.animate(withDuration: 0.2) { card.height = .overPage }
@@ -337,7 +337,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         slot = nearest
         Haptics.selection()
         let positions = layout()
-        UIView.animate(springDuration: 0.35, bounce: 0.15) {
+        UIView.koreAnimate(springDuration: 0.35, bounce: 0.15) {
             for i in others { self.units[i].snapshot?.frame.origin.y = positions[i] ?? self.units[i].rect.minY }
         }
     }
@@ -480,7 +480,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let others = units.indices.filter { $0 != held }
         let riders = riders
         let originals = Dictionary(uniqueKeysWithValues: others.map { ($0, units[$0].rect.minY) })
-        UIView.animate(springDuration: 0.3, bounce: 0.1, animations: {
+        UIView.koreAnimate(springDuration: 0.3, bounce: 0.1, animations: {
             card.transform = .identity
             card.frame.origin.y = target
             if !commit || !riders.isEmpty && self.slot == self.startSlot {
@@ -605,7 +605,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             let originals = Dictionary(uniqueKeysWithValues: units.indices.map { ($0, units[$0].rect.minY) })
             UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
                 for i in self.units.indices where i != self.held { self.units[i].snapshot?.frame.origin.y = originals[i] ?? 0 }
-                card.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.9, y: 0.9)
+                card.transform = ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.9, y: 0.9)
                 // Off the page it is a raised card, readable over whatever it crosses.
                 card.face.backgroundColor = Tokens.surfaceHover
                 card.height = .overScreen
@@ -633,7 +633,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         view.addSubview(card)
         card.center = center
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-            card.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
+            card.transform = ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
             card.face.backgroundColor = view.backgroundColor
             card.height = .overPage
         }
@@ -657,7 +657,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         if NSMaxRange(cut) == text.length, !text.substring(with: cut).hasSuffix("\n"), cut.location > 0 { cut = NSRange(location: cut.location - 1, length: cut.length + 1) }
         let block = DayDrop.block(text.substring(with: range), for: day)
         let removed = text.substring(with: cut)
-        let reduce = UIAccessibility.isReduceMotionEnabled
+        let reduce = ReduceMotion.isOn
         let location = cut.location
         let saved = onMoved
         // The lines leave this page only once they are in the day's note.

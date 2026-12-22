@@ -78,7 +78,7 @@ struct ChatJumps: ViewModifier {
                     }
                     .buttonStyle(PressScaleStyle())
                     .padding(.top, Tokens.space1)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(ReduceMotion.isOn ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .accessibilityIdentifier("chat-previous-message")
                 } }
                 .animation(.koreSnappy, value: showPrevious)

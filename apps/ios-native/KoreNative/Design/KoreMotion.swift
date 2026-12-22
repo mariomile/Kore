@@ -27,7 +27,7 @@ extension Animation {
 
     /// A token's spring, or the fade when Reduce Motion is on: no caller has
     /// to ask. What moves far should also stand still (a plain `.opacity`
-    /// transition); a view reads `accessibilityReduceMotion` for that.
+    /// transition): `ReduceMotion.isOn`.
     static func kore(_ spring: KoreTokensGen.Motion.Spring, reduceMotion: Bool = ReduceMotion.isOn) -> Animation {
         Animation(spring).reduced(reduceMotion)
     }
@@ -55,3 +55,17 @@ enum ReduceMotion {
         #endif
     }
 }
+
+#if canImport(UIKit)
+extension UIView {
+    /// UIKit's side of `reduced`: this spring, or the fade's short ease when
+    /// Reduce Motion is on.
+    static func koreAnimate(springDuration: TimeInterval, bounce: CGFloat, options: UIView.AnimationOptions = [],
+                            animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
+        guard ReduceMotion.isOn else {
+            return animate(springDuration: springDuration, bounce: bounce, options: options, animations: animations, completion: completion)
+        }
+        animate(withDuration: KoreTokensGen.Motion.fade, delay: 0, options: options.union(.curveEaseOut), animations: animations, completion: completion)
+    }
+}
+#endif

@@ -59,13 +59,15 @@ enum MotionProbe {
     }
 
     private static func saw(_ input: Input) {
-        let now = DispatchTime.now().uptimeNanoseconds
-        if log == nil {
-            log = MotionLog(began: now)
+        let first = log == nil
+        if first {
             // What this turn did before the touch is not the motion's.
             MainThreadWatch.shared.reset()
             wokeCPU = cpu()
         }
+        // Read after the reset, or a turn that starts here would miss its own tap.
+        let now = DispatchTime.now().uptimeNanoseconds
+        if first { log = MotionLog(began: now) }
         lastInput = now
         switch input {
         case .down(let point):

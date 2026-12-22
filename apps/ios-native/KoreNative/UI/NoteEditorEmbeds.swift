@@ -410,8 +410,8 @@ enum WikiLinkPreview {
         backdrop.addSubview(glass)
         window.addSubview(backdrop)
         glass.alpha = 0
-        glass.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
-        UIView.animate(springDuration: 0.3, bounce: 0.15) {
+        glass.transform = ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.94, y: 0.94)
+        UIView.koreAnimate(springDuration: 0.3, bounce: 0.15) {
             glass.alpha = 1
             glass.transform = .identity
         }

@@ -89,11 +89,14 @@ extension XCTestCase {
     }
 
     /// A switch that stays in its place and goes back with the same press.
-    func assertToggles(_ name: String, _ element: XCUIElement, startsOpen: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+    /// `shows` is what it opens, so a press that did nothing cannot pass.
+    func assertToggles(_ name: String, _ element: XCUIElement, shows: XCUIElement? = nil, startsOpen: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         guard let spot = spot(element, name, file: file, line: line) else { return }
         let verbs = startsOpen ? ["closes", "opens"] : ["opens", "closes"]
         assertSmooth("\(name) \(verbs[0])", back: spot.press, file: file, line: line, spot.press)
+        if let shows { XCTAssertEqual(shows.exists, !startsOpen, "\(name) \(verbs[0])", file: file, line: line) }
         assertSmooth("\(name) \(verbs[1])", file: file, line: line, spot.press)
+        if let shows { XCTAssertEqual(shows.exists, startsOpen, "\(name) \(verbs[1])", file: file, line: line) }
     }
 
     /// A choice of two, each on its own button. It ends on `from`.

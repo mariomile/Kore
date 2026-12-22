@@ -329,7 +329,7 @@ private struct BlockDateSheet: View {
                 row("Today", days: 0)
                 row("Tomorrow", days: 1)
                 row("In a week", days: 7)
-                Button { withAnimation(.smooth) { picking = true } } label: {
+                Button { withAnimation(.smooth.reduced(ReduceMotion.isOn)) { picking = true } } label: {
                     HStack(spacing: Tokens.space3) {
                         KoreIcon(name: "Calendar", size: 18)
                             .foregroundStyle(Color(token: Tokens.text))

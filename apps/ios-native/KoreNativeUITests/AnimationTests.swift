@@ -108,12 +108,16 @@ final class AnimationTests: XCTestCase {
     func testTasks() {
         tab("Tasks").tap()
         rest(1.5)
-        assertSwitches("Tasks view changes", button("Today, "), button("All, "))
+        assertSwitches("Tasks view changes", button("Today, "), button("Inbox, "))
         guard let tick = spot(app.buttons["Mark as done"].firstMatch, "Task ticked") else { return }
         let undo = app.buttons["Undo"].firstMatch
-        assertSmooth("Task ticked, leaves the list", tick.press)
+        assertSmooth("Task ticked", tick.press)
         XCTAssertTrue(undo.waitForExistence(timeout: 3), "the tick can be undone")
-        undo.tap()
+        rest(1)
+        let ticked = button("Archive 1 completed")
+        guard let archive = spot(ticked, "Ticked task leaves the list") else { return }
+        assertSmooth("Ticked task leaves the list", archive.press)
+        XCTAssertTrue(ticked.waitForNonExistence(timeout: 2), "the ticked task is archived")
     }
 
     // MARK: A note

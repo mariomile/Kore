@@ -124,10 +124,10 @@ final class BlockHoldMenu {
         self.menu = host
 
         Haptics.impact(.light)
-        let reduce = UIAccessibility.isReduceMotionEnabled
+        let reduce = ReduceMotion.isOn
         host.view.alpha = 0
         host.view.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
-        UIView.animate(springDuration: 0.32, bounce: 0.18) {
+        UIView.koreAnimate(springDuration: 0.32, bounce: 0.18) {
             blur.alpha = 1
             snapshot.frame = place.card
             host.view.alpha = 1
@@ -172,7 +172,7 @@ final class BlockHoldMenu {
         settled = false
         guard animated else { overlay.removeFromSuperview(); return }
         overlay.isUserInteractionEnabled = false
-        UIView.animate(springDuration: 0.25, bounce: 0, animations: {
+        UIView.koreAnimate(springDuration: 0.25, bounce: 0, animations: {
             blur?.alpha = 0
             menu?.view.alpha = 0
             card?.alpha = 0

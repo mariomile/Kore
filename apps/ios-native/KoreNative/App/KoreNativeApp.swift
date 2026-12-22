@@ -339,7 +339,7 @@ struct KoreNativeApp: App {
                             if blocks.active {
                                 BlockActionBar()
                                     .frame(maxWidth: 480)
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    .transition(ReduceMotion.isOn ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                             }
                         }
                 }
@@ -354,7 +354,7 @@ struct KoreNativeApp: App {
                         // Selected blocks: their action bar takes the tab bar's place.
                         if blocks.active {
                             BlockActionBar()
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .transition(ReduceMotion.isOn ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                         } else if !keyboard.visible, !FocusMode.shared.active {
                             tabBar(vertical: false, chatZoom: chatZoom)
                                 .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)

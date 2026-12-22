@@ -27,11 +27,21 @@ final class LinkPreviews {
 
     private var previews: [String: LinkPreview] = [:]
     private var failed: Set<String> = []
+    /// The ones the network failed, and how many times each was asked again.
+    private var unreached: [String: Int] = [:]
+    private var retry: Task<Void, Never>?
     private var loading: Set<String> = []
-    private let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kore-link-previews.json")
+    private let file: URL
+    private let fetch: (URL) async throws -> LinkPreview?
+    private let wait: (Int) async -> Bool
     private static let maxAge: TimeInterval = 7 * 24 * 3600
 
-    private init() {
+    init(file: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kore-link-previews.json"),
+         fetch: @escaping (URL) async throws -> LinkPreview? = LinkPreviews.fetch,
+         wait: @escaping (Int) async -> Bool = { await NetworkReturn.wait(after: $0) }) {
+        self.file = file
+        self.fetch = fetch
+        self.wait = wait
         if let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String: LinkPreview].self, from: data) {
             // A short link read before it was followed kept LinkedIn's name: read again.
             previews = stored.filter {
@@ -50,34 +60,60 @@ final class LinkPreviews {
         if let preview = previews[url] { return preview }
         guard !failed.contains(url), !loading.contains(url), let target = URL(string: url) else { return nil }
         loading.insert(url)
-        Task.detached(priority: .utility) {
-            let preview = await Self.fetch(target)
-            await MainActor.run { self.arrived(url, preview) }
+        Task.detached(priority: .utility) { [fetch] in
+            do {
+                let preview = try await fetch(target)
+                await self.arrived(url, preview)
+            } catch {
+                await self.arrived(url, nil, unreached: NetworkReturn.isNetwork(error))
+            }
         }
         return nil
     }
 
-    @MainActor private func arrived(_ url: String, _ preview: LinkPreview?) {
+    @MainActor private func arrived(_ url: String, _ preview: LinkPreview?, unreached isUnreached: Bool = false) {
         loading.remove(url)
-        guard let preview else { failed.insert(url); return }
+        guard let preview else {
+            failed.insert(url)
+            if isUnreached { askAgainLater(url) } else { unreached[url] = nil }
+            return
+        }
+        unreached[url] = nil
         previews[url] = preview
         if let data = try? JSONEncoder().encode(previews) { try? data.write(to: file, options: .atomic) }
         NotificationCenter.default.post(name: Self.changed, object: url)
     }
 
+    /// Forgets the failure once the network may answer, and has the pages on
+    /// screen draw again: what they still show is asked for, a link gone
+    /// from its note or a note made private is not.
+    @MainActor private func askAgainLater(_ url: String) {
+        unreached[url] = unreached[url].map { $0 + 1 } ?? 0
+        retry?.cancel()
+        let waiting = unreached.filter { failed.contains($0.key) }
+        retry = Task { @MainActor in
+            let back = await wait(waiting.values.min() ?? 0)
+            guard !Task.isCancelled else { return }
+            failed.subtract(waiting.keys)
+            if back { unreached = [:] }
+            for url in waiting.keys { NotificationCenter.default.post(name: Self.changed, object: url) }
+        }
+    }
+
     // MARK: Fetch
 
-    private static func fetch(_ url: URL) async -> LinkPreview? {
+    /// Nil for a page that names itself nothing; throws when it was not reached.
+    private static func fetch(_ url: URL) async throws -> LinkPreview? {
         // A `lnkd.in` short link that leaves LinkedIn is a card for the page
         // it points to: a video, a post or a page like any pasted link.
-        if url.host?.lowercased() == "lnkd.in", let target = await shortLinkTarget(url) {
-            return await fetch(target)
+        if url.host?.lowercased() == "lnkd.in", let target = try await shortLinkTarget(url) {
+            return try await fetch(target)
         }
-        if let id = LinkIDs.xPost(url) { return await fetchPost(id) }
-        if LinkIDs.youtube(url.absoluteString) != nil { return await fetchVideo(url) }
+        if let id = LinkIDs.xPost(url) { return try await fetchPost(id) }
+        if LinkIDs.youtube(url.absoluteString) != nil { return try await fetchVideo(url) }
         // A LinkedIn feed link goes to the sign-in wall; its embed page is public.
         let url = linkedInEmbed(url) ?? url
-        guard var preview = await fetchPage(url) else { return nil }
+        guard var preview = try await fetchPage(url) else { return nil }
         if LinkIDs.isLinkedIn(url) {
             preview.title = cleanLinkedInTitle(preview.title)
             preview.site = "LinkedIn"
@@ -85,26 +121,26 @@ final class LinkPreviews {
         return preview
     }
 
-    private static func fetchPage(_ url: URL) async -> LinkPreview? {
-        guard let (html, final) = await load(url) else { return nil }
+    private static func fetchPage(_ url: URL) async throws -> LinkPreview? {
+        guard let (html, final) = try await load(url) else { return nil }
         return parsePage(html, url: final)
     }
 
     /// The page's HTML (the first 512 KB) and where it ended up.
-    private static func load(_ url: URL) async -> (String, URL)? {
+    private static func load(_ url: URL) async throws -> (String, URL)? {
         var request = URLRequest(url: url, timeoutInterval: 15)
         // Pages answer a browser with their tags; a bare client often gets less.
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
         return (String(decoding: data.prefix(512 * 1024), as: UTF8.self), response.url ?? url)
     }
 
     /// Where a `lnkd.in` link goes: it answers with a "you are leaving
     /// LinkedIn" page whose button holds the address. Nil for a link that
     /// stays on LinkedIn (the page itself is the card then).
-    private static func shortLinkTarget(_ url: URL) async -> URL? {
-        guard let (html, final) = await load(url) else { return nil }
+    private static func shortLinkTarget(_ url: URL) async throws -> URL? {
+        guard let (html, final) = try await load(url) else { return nil }
         if final.host?.lowercased() != "lnkd.in", !LinkIDs.isLinkedIn(final) { return final }
         return shortLinkTarget(in: html)
     }
@@ -228,12 +264,12 @@ final class LinkPreviews {
 
     /// A YouTube video from YouTube's oEmbed answer, as core's `resolveYouTubeEmbed`:
     /// its title, channel and thumbnail. Nothing but the link is sent.
-    private static func fetchVideo(_ url: URL) async -> LinkPreview? {
+    private static func fetchVideo(_ url: URL) async throws -> LinkPreview? {
         var parts = URLComponents(string: "https://www.youtube.com/oembed")!
         parts.queryItems = [URLQueryItem(name: "url", value: url.absoluteString), URLQueryItem(name: "format", value: "json")]
-        guard let request = parts.url,
-              let (data, response) = try? await URLSession.shared.data(from: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
+        guard let request = parts.url else { return nil }
+        let (data, response) = try await URLSession.shared.data(from: request)
+        guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let title = json["title"] as? String else { return nil }
         return LinkPreview(kind: .video, title: decodeEntities(title), description: nil, site: "YouTube",
@@ -247,8 +283,8 @@ final class LinkPreviews {
         return URL(string: "https://cdn.syndication.twimg.com/tweet-result?id=\(id)&lang=en&token=\(token)")
     }
 
-    private static func fetchPost(_ id: String) async -> LinkPreview? {
-        guard let json = (try? await XPostAnswer.json(id)) ?? nil,
+    private static func fetchPost(_ id: String) async throws -> LinkPreview? {
+        guard let json = try await XPostAnswer.json(id),
               let text = json["text"] as? String, let user = json["user"] as? [String: Any],
               let name = user["name"] as? String, let handle = user["screen_name"] as? String else { return nil }
         var words = text

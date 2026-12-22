@@ -342,11 +342,13 @@ extension HTMLNode {
 extension PendingSourceNotes {
     /// Reads the content of the notes waiting in `vault` and writes it into
     /// them, merged with what was edited since. A note in another vault
-    /// waits, as does one the network failed; one moved or deleted meanwhile
-    /// is left as it is. `wrote` hears each path, on the caller's task.
+    /// waits, as does one the network failed, one made private and one its
+    /// open page is reading; one moved or deleted meanwhile is left as it is.
+    /// `wrote` hears each path, on the caller's task.
     func fill(in vault: Vault, read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read, wrote: (String) async -> Void) async {
         for item in items() where holds(item, in: vault) {
             guard !Task.isCancelled else { return }
+            guard await !Self.held.contains(item.note.id) else { continue }
             do {
                 // The note may be gone by the time the page has answered.
                 if let content = try await read(item.note, vault), holds(item, in: vault) {
@@ -354,7 +356,7 @@ extension PendingSourceNotes {
                         let base = try vault.read(item.path)
                         // Its own line only: the same post shared twice is two lines.
                         if let at = Self.line(card, in: base) {
-                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.block(with: content)), to: item.path, base: base)
+                            _ = try vault.save(base.replacingCharacters(in: at, with: XPostCard.indented(item.note.block(with: content), by: XPostCard.indent(of: card))), to: item.path, base: base)
                         }
                     } else {
                         _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
@@ -369,7 +371,7 @@ extension PendingSourceNotes {
     }
 
     private func holds(_ item: Item, in vault: Vault) -> Bool {
-        guard let text = try? vault.read(item.path) else { return false }
+        guard let text = try? vault.read(item.path), !NoteText.isPrivate(text) else { return false }
         if let card = item.card { return Self.line(card, in: text) != nil }
         return text.contains("\nid: \(item.note.id)\n")
     }
@@ -411,6 +413,35 @@ enum XPostCard {
         return note.block(with: content)
     }
 
+    /// `read` for a page that stays open: a try the network failed is made
+    /// again when it may answer (`NetworkReturn`), as long as `wanted` says
+    /// the head still stands where it may be read.
+    static func reading(_ note: SourceNote, keepingImagesIn vault: Vault,
+                        read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read,
+                        wait: (Int) async -> Bool = { await NetworkReturn.wait(after: $0) },
+                        wanted: @MainActor () -> Bool) async -> Reading {
+        var tries = 0
+        while !Task.isCancelled {
+            guard await wanted() else { return .settled }
+            do {
+                guard let content = try await read(note, vault), case .post = content.body else { return .settled }
+                return .card(note.block(with: content))
+            } catch {
+                guard NetworkReturn.isNetwork(error) else { return .refused }
+                tries = await wait(tries) ? 0 : tries + 1
+            }
+        }
+        return .refused
+    }
+
+    enum Reading: Equatable {
+        case card(String)
+        /// Nothing left to read: the post is gone, or its head is.
+        case settled
+        /// Not now: X refused, or the page closed first.
+        case refused
+    }
+
     private static let emptyBullet = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+] ?$"#)
 
     /// The indent of `line` when it is an empty bullet: a post pasted there
@@ -419,6 +450,9 @@ enum XPostCard {
         let ns = line as NSString
         return emptyBullet.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
     }
+
+    /// How deep a head already written stands.
+    static func indent(of head: String) -> String { String(head.prefix { $0 == " " || $0 == "\t" }) }
 
     /// `card` as an item `indent` in, under a parent item.
     static func indented(_ card: String, by indent: String) -> String {
@@ -454,7 +488,7 @@ enum XPostCard {
         return (card, NSRange(location: caret.location + grown, length: caret.length))
     }
 
-    private static func note(_ url: String) -> SourceNote? {
+    static func note(_ url: String) -> SourceNote? {
         guard let link = URL(string: url), LinkIDs.xPost(link) != nil else { return nil }
         return SourceNote(url: link, title: "", look: .text)
     }

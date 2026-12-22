@@ -10,6 +10,7 @@ extension MacRoute {
         case .allNotes, .note: "Note"
         case .tasks: "Checklist"
         case .graph, .localGraph: "Graph"
+        case .similar: "Notes"
         case .chat: "Chat"
         case .folder: "Folder"
         case .type: "Layers"
@@ -35,6 +36,7 @@ extension MacRoute {
 /// strip's own tab menu; "New tab" at the foot.
 struct SidebarTabs: View {
     @Environment(MacSession.self) private var session
+    @State private var newTabOpen = false
 
     var body: some View {
         Shelf(title: "Tabs") {
@@ -44,9 +46,11 @@ struct SidebarTabs: View {
                 SidebarTabRow(tab: tab, index: index, active: tab.id == session.tabs[session.active].id)
                     .transition(.opacity)
             }
-            SidebarRow(icon: "Plus", label: "New tab", active: false) { session.newTab() }
+            SidebarRow(icon: "Plus", label: "New tab", active: newTabOpen) { newTabOpen = true }
                 .foregroundStyle(MacTokens.textMuted)
                 .help("New tab  ⌥⌘T")
+                .accessibilityIdentifier("tabs.new")
+                .popover(isPresented: $newTabOpen, arrowEdge: .trailing) { NewTabPicker { newTabOpen = false } }
         }
         .animation(MacTokens.snappy, value: session.tabs.map(\.id))
     }
@@ -76,6 +80,7 @@ private struct SidebarTabRow: View {
                 Text(session.title(of: tab.route))
                     .font(MacTokens.row)
                     .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
+                    .accessibilityIdentifier("tabs.row.title")
                 if let beside {
                     Text(beside)
                         .font(MacTokens.font(MacTokens.text2xs))
@@ -96,6 +101,7 @@ private struct SidebarTabRow: View {
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
             .accessibilityLabel("Close tab")
+            .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, MacTokens.space1)
@@ -144,12 +150,12 @@ struct CollapsedRail: View {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
                 .frame(width: 32, height: 32)
-            VStack(spacing: MacTokens.space1) {
-                RailButton(icon: "Pencil", help: "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
-                RailButton(icon: "Note", help: "All notes  ⌘⇧A", active: session.route == .allNotes) { session.go(.allNotes) }
-                RailButton(icon: "Checklist", help: "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
-                RailButton(icon: "Chat", help: "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
-                RailButton(icon: "Graph", help: "Graph", active: session.route == .graph) { session.go(.graph) }
+            SidebarPages { pages in
+                VStack(spacing: MacTokens.space1) {
+                    ForEach(pages, id: \.self) { page in
+                        RailButton(icon: page.icon, help: page.help, active: page.holds(session.route)) { session.go(page.route) }
+                    }
+                }
             }
             .padding(.top, MacTokens.space3)
             Spacer(minLength: 0)

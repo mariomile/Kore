@@ -34,8 +34,8 @@ enum BlockKey {
     var pattern: String {
         switch self {
         case .numbers: #"^[ \t]*\d+\. "#
-        case .checklist: #"^[ \t]*[-*+] \[[ xX]\] "#
-        default: #"^[ \t]*[-*+] (?!\[[ xX]\] )"#
+        case .checklist: #"^[ \t]*[-*+] "# + TaskMarks.box + " "
+        default: #"^[ \t]*[-*+] (?!"# + TaskMarks.box + " )"
         }
     }
 }
@@ -64,7 +64,10 @@ extension EditorSession {
         }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.
-        let filled = lines.count == 1 ? lines : lines.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        // A page keeps its kind, closed (its card) or open (its title).
+        let own = lines.filter { line in !isOpenPageTitle(line, in: text) && !styler.pages.contains { NSLocationInRange(line.location, $0.block) } }
+        let filled = own.count == 1 ? own : own.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard !filled.isEmpty else { return true }
         let prefix: String
         var keepIndent = true
         switch key {

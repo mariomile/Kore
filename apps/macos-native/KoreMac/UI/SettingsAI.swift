@@ -42,7 +42,7 @@ struct AISettings: View {
                     .padding(8)
                     .frame(height: 110)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
                     .overlay(alignment: .topLeading) {
                         if instructions.isEmpty {
                             Text("Be concise. Challenge my assumptions and ask clarifying questions.")
@@ -208,7 +208,7 @@ private struct AddProvider: View {
                         .font(MacTokens.font(MacTokens.textSm))
                         .padding(.horizontal, 10).frame(width: 300, height: 32)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
                     SettingsButton(title: "Add", kind: .primary, disabled: AICatalog.requiresKey(id) && key.trimmingCharacters(in: .whitespaces).isEmpty) {
                         _ = store.add(provider: id, model: model.isEmpty ? (AICatalog.info(id).models.first?.id ?? "") : model,
                                       baseURL: id == .openAICompatible ? baseURL : nil, apiKey: key, makeDefault: store.providers.isEmpty)
@@ -287,7 +287,9 @@ struct OtherAIsSettings: View {
                 }
             }
             if MCPClients.cliPath == nil {
-                SettingsNote("The agents on this Mac run the `kore` command, which comes with the Kore app. Install Kore to add them.")
+                SettingsNote("The agents on this Mac run the `kore` command, and this build of Kore has none.")
+            } else if case .failed(let why) = AgentIndex.shared.state {
+                SettingsNote("Your agents may miss this vault’s latest changes: the index they read could not be updated (\(why)). Kore tries again in a few minutes.")
             }
         }
         SettingsSection("What they know about you") {

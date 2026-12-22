@@ -134,8 +134,11 @@ final class LivePageFlowTests: XCTestCase {
         open("Failing page")
         let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This page has a problem'")).firstMatch
         XCTAssertTrue(problem.waitForExistence(timeout: 20), "its error is on screen")
-        XCTAssertTrue(words("Half a page").exists, "over what it managed to draw")
+        let drawn = words("Half a page")
+        XCTAssertTrue(drawn.exists, "over what it managed to draw")
         shot("problem")
+        XCTAssertGreaterThan(drawn.frame.minY, app.buttons["Page actions"].firstMatch.frame.maxY, "a page with no style of its own starts under the bar")
+        XCTAssertGreaterThan(drawn.frame.height, 24, "in letters the size of the phone's")
     }
 
     /// The largest text size: nothing cut, one thing under the other.

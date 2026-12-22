@@ -113,7 +113,7 @@ extension NoteEditor.Coordinator {
         guard let anchor = IntentInbox.shared.anchor, anchor.path == path, let page = view as? NoteTextView else { return }
         IntentInbox.shared.anchor = nil
         switch anchor.spot {
-        case .fragment(let target): _ = jumpToHeading("#" + target, in: page)
+        case .fragment(let target): _ = jumpToHeading("#" + target, in: page, arriving: true)
         case .words(let words): showMatch(words, in: page)
         case .offset(let offset):
             let text = page.textStorage.string as NSString
@@ -139,9 +139,9 @@ extension NoteEditor.Coordinator {
         if range.location != NSNotFound { show(range, in: view) }
     }
 
-    /// Scrolls `range` into view under a soft accent wash that fades.
+    /// Opens the note on `range`, under a soft accent wash that fades.
     private func show(_ range: NSRange, in view: NoteTextView) {
-        view.reveal(range.location)
+        view.reveal(range.location, arriving: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak view] in
             guard let view, let start = view.position(from: view.beginningOfDocument, offset: range.location),
                   let end = view.position(from: start, offset: range.length),

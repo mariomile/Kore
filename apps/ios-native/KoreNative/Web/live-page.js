@@ -65,5 +65,10 @@
 :where(a) { color: var(--kore-accent); }
 :where(:focus-visible) { outline: 2px solid var(--kore-accent); outline-offset: 2px; }
 :where(::selection) { background: var(--kore-accent-soft); }`
-  document.documentElement.prepend(base)
+  // Without it an iPhone lays the page out for a desk and shrinks it to fit;
+  // a page's own, read later, wins.
+  const viewport = document.createElement('meta')
+  viewport.name = 'viewport'
+  viewport.content = 'width=device-width, initial-scale=1'
+  document.documentElement.prepend(viewport, base)
 })()

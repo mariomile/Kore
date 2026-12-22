@@ -176,7 +176,8 @@ struct NotesPage: View {
         let vault = store.vault
         let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
         guard !Task.isCancelled else { return }
-        files = found
+        // The same files again would list and sort the vault a second time.
+        if files != found { files = found }
         filesRead = true
     }
 
@@ -345,19 +346,19 @@ struct NotesTable: View {
     var body: some View {
         // Resizing changes column widths, not the table's backing data.
         let summaries = FolderSummaries.of(store)
-        let entries = folders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
+        let rows = NotesRowTable.Rows(folders: folders, counts: folders.map { summaries[$0]?.count ?? 0 }, notes: notes, tags: store.noteTags)
         return GeometryReader { geo in
-            table(NotesGrid(width: geo.size.width), entries: entries)
+            table(NotesGrid(width: geo.size.width), rows: rows)
         }
     }
 
-    private func table(_ grid: NotesGrid, entries: [NotesRowTable.Entry]) -> some View {
+    private func table(_ grid: NotesGrid, rows: NotesRowTable.Rows) -> some View {
         VStack(spacing: 0) {
             NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Type"), updated: Text("Updated"))
                 .font(MacTokens.meta)
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.vertical, MacTokens.space2)
-            NotesRowTable(entries: entries, grid: grid, bottomInset: MacTokens.space6,
+            NotesRowTable(rows: rows, grid: grid, bottomInset: MacTokens.space6,
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in

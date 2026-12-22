@@ -26,7 +26,7 @@ final class SearchFlowUITests: KoreFlowTestCase {
     }
 
     func testAQuoteFindsTheNoteThatSaysItFirst() {
-        let app = launch(vault: "KORE_UITEST_RANK_VAULT")
+        let app = launch()
         for (n, query) in ["Health, love, and your mission", "Nothing else matters", "health, love"].enumerated() {
             search(app, query)
             if n == 0 { shot(app, "search-quote") }
@@ -41,7 +41,7 @@ final class SearchFlowUITests: KoreFlowTestCase {
     }
 
     func testSameTitleNotesBothShowWithTheirFolders() {
-        let app = launch(vault: "KORE_UITEST_RANK_VAULT")
+        let app = launch()
         search(app, "almanack")
         shot(app, "search-same-title")
         XCTAssertEqual(titles(app, "The Almanack").count, 2, "both notes titled The Almanack show")

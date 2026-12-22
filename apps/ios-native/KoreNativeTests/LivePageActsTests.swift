@@ -118,6 +118,18 @@ final class LivePageActsTests: XCTestCase {
         XCTAssertEqual(try text(vault, "Projects/Booking.md"), try XCTUnwrap(Self.files["Projects/Booking.md"]) + "\nWritten since.\n")
     }
 
+    /// `stage` has no declared values: "idea" leaves with the only note that had it.
+    @MainActor func testTheValueJustReplacedCanBePickedAgain() async throws {
+        let vault = try PageVault(Self.files), door = door(vault), (acts, _) = acts(vault, door)
+        var offered: [[String]] = []
+        for value in ["build", "idea"] {
+            acts.pick = { offered.append($0.options); return $0.options.first { $0 == value } }
+            _ = await acts.run(try door.choice(of: "stage", for: "Projects/Booking.md"))
+        }
+        XCTAssertEqual(offered, [["build", "idea"], ["build", "idea"]])
+        XCTAssertEqual(try text(vault, "Projects/Booking.md"), Self.files["Projects/Booking.md"])
+    }
+
     @MainActor func testNothingIsWrittenWhenTheNoteMovedOn() async throws {
         let vault = try PageVault(Self.files), door = door(vault), (acts, told) = acts(vault, door)
         let task = try XCTUnwrap(door.tasks(.init(which: .type("project"))).items.first)

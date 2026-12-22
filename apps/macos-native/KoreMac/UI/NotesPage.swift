@@ -224,19 +224,19 @@ struct NotesPage: View {
     }
 
     private var listedSubfolders: [String] {
-        if case .folder(let folder) = scope { return SidebarLists.of(store).folders[folder] ?? [] }
+        if case .folder(let folder) = scope { return MacFolderTree.index(store.notes)[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = subfolderList
         if !children.isEmpty {
-            let tree = SidebarLists.of(store).folders, summaries = FolderSummaries.of(store)
+            let tree = MacFolderTree.index(store.notes)
             // Tauri's card section: folders as folders, 13rem and up.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in
-                    FolderCard(folder: child, summary: summaries[child] ?? FolderSummary(), subfolders: tree[child]?.count ?? 0)
-                        .takesNotes(into: child, radius: MacTokens.radiusXl)
+                    FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
+                               subfolders: tree[child]?.count ?? 0)
                 }
             }
         }
@@ -258,8 +258,9 @@ struct NotesTable: View {
 
     var body: some View {
         // Resizing changes column widths, not the table's backing data.
-        let summaries = FolderSummaries.of(store)
-        let entries = folders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
+        let entries = folders.map { folder in
+            NotesRowTable.Entry.folder(folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
+        } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
         return GeometryReader { geo in
             table(NotesGrid(width: geo.size.width), entries: entries)
         }
@@ -294,28 +295,25 @@ struct NotesTable: View {
 struct NotesGrid: Equatable {
     var subject: CGFloat = 240
     var snippet: CGFloat = 0
-    var types: CGFloat = 128
+    var types: CGFloat = 176
     var updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
         let available = max(0, width - NotesTable.inset - NotesTable.trailing)
-        // A readable subject first, then the date, the type chips and the
-        // snippet. The snippet takes what is left once the subject has its
-        // 200–240 and the chips their 128: at a 1000 pt window it reads a
-        // sentence, not 18 characters (UX audit A12).
+        // Keep a readable subject before admitting a date, tags or snippet.
         subject = available
         types = 0
         guard available >= 144 + NotesGrid.gap + updated else { updated = 0; return }
         subject -= updated + NotesGrid.gap
         guard subject >= 180 + NotesGrid.gap + 88 else { return }
-        types = min((subject - NotesGrid.gap) / 4, 128)
+        types = min((subject - NotesGrid.gap) / 3, 176)
         subject -= types + NotesGrid.gap
-        guard subject >= 200 + NotesGrid.gap + 120 else { return }
-        let kept = max(200, min(240, subject * 0.4))
-        snippet = subject - kept - NotesGrid.gap
-        subject = kept
+        if subject >= 240 + NotesGrid.gap + 80 {
+            snippet = subject - 240 - NotesGrid.gap
+            subject = 240
+        }
     }
 }
 
@@ -518,14 +516,54 @@ struct NoteCard<Chips: View>: View {
         .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
-        // Onto a folder card, a folder tile or a sidebar folder: moves it there.
-        .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
         .accessibilityIdentifier("note.card")
     }
 }
 
 extension NoteCard where Chips == EmptyView {
     init(note: NoteSummary) { self.init(note: note) { EmptyView() } }
+}
+
+/// Chips that wrap onto the next line instead of widening the card
+/// (Tauri's `flex flex-wrap gap-1.5`).
+struct ChipFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = Self.rows(subviews, width: width, spacing: spacing)
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in Self.rows(subviews, width: bounds.width, spacing: spacing) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
+                x += min(size.width, bounds.width) + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    /// Subviews in rows no wider than `width`; one wider than the row gets
+    /// a row of its own and is offered the row's width (a text truncates).
+    static func rows(_ subviews: Subviews, width: CGFloat, spacing: CGFloat) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
+        var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            let w = min(size.width, width)
+            if let last = rows.last, !last.items.isEmpty, last.width + spacing + w <= width {
+                rows[rows.count - 1] = (last.items + [index], last.width + spacing + w, max(last.height, size.height))
+            } else {
+                rows.append(([index], w, size.height))
+            }
+        }
+        return rows
+    }
 }
 
 /// A grid card's surface (grid-card-classes.ts): the page's surface one
@@ -540,22 +578,11 @@ struct GridCardSurface: ViewModifier {
         // won't fit is clipped by the card, never widens it past the column.
         content
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-            // The card's content is clipped to it, its shadow is not: clipped
-            // after the background, the lift never showed outside the card.
+            .background(shape.fill(MacTokens.surface)
+                .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
             .clipShape(shape)
-            // The resting shadow stays put and the lifted one fades in over
-            // it: only an opacity moves, never a blur radius redrawn per frame.
-            .background {
-                ZStack {
-                    shape.fill(MacTokens.surface)
-                        .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
-                        .opacity(hovering ? 1 : 0)
-                    shape.fill(MacTokens.surface)
-                        .shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
-                }
-                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
-            }
             .contentShape(shape)
+            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
     }
 }
 
@@ -745,10 +772,6 @@ struct NoteMenu: View {
                 NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
             },
             .button("Copy deep link") { FileActions.copyDeepLink(note) },
-            .button("Copy note path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
-            },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
             .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },

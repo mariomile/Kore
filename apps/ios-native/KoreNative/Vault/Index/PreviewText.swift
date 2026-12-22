@@ -111,7 +111,7 @@ enum PreviewText {
         while start < scanned.count {
             let end = scanned[start...].firstIndex { $0 == 10 || $0 == 13 || $0 == 0x2028 || $0 == 0x2029 } ?? scanned.count
             let line = scanned[start..<end]
-            if line.contains(35) || line.contains(47), let length = scaffolding.length(in: text, at: start) {
+            if line.contains(35) || line.contains(47), let length = scaffolding.length(in: text, at: start, before: end) {
                 lines.append(TextSpan(from: start, to: start + length))
             }
             start = end + 1

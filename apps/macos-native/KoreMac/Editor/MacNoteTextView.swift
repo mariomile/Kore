@@ -61,6 +61,18 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
     }
 }
 
+extension NSTextLayoutFragment {
+    /// The space before a note's first paragraph, which TextKit drops. What
+    /// draws in that room (a picture, a card's edge, a table's header) hands
+    /// it back as its `topMargin`; nil on any other line.
+    var openingRoom: CGFloat? {
+        guard let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
+              let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
+              let style = string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return nil }
+        return style.paragraphSpacingBefore
+    }
+}
+
 /// A list line that draws its bullet dot or round checkbox in the gutter,
 /// centred on the first line's capitals: Kore's markers, not characters.
 final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
@@ -68,6 +80,14 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     var padding: CGFloat = 0
     weak var host: NSView?
     static let box: CGFloat = 16
+
+    /// A callout, saved post, code block or table that opens the note.
+    override var topMargin: CGFloat {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
+              string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
+        else { return super.topMargin }
+        return openingRoom ?? super.topMargin
+    }
 
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds

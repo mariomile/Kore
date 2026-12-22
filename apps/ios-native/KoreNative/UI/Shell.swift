@@ -50,6 +50,8 @@ extension EnvironmentValues {
     /// pages under it (0 on iPad, where it is a rail, or while typing).
     /// Things pinned to the bottom, like a toast, sit above it.
     @Entry var tabBarClearance: CGFloat = 0
+    /// True once Kore knows that the keyboard is gone (`keyboardRoom`).
+    @Entry var keyboardIsDown = false
 }
 
 /// Kore's iPhone tab bar (mobile/mobile-tab-bar.tsx) on Liquid Glass: a
@@ -422,13 +424,23 @@ final class KeyboardWatch {
     @ObservationIgnored private var keyboardUp = false
 }
 
+/// Room for the keyboard only while Kore says it is up. SwiftUI keeps its own
+/// count of that room, in the screen and again in each page of a stack, and
+/// can keep it after the keyboard is gone: the tab bar, shown again by
+/// `KeyboardWatch`, then stood in the middle of the screen over nothing.
+private struct KeyboardRoom: ViewModifier {
+    @Environment(\.keyboardIsDown) private var keyboardIsDown
+
+    func body(content: Content) -> some View {
+        content.ignoresSafeArea(keyboardIsDown ? .keyboard : [], edges: .bottom)
+    }
+}
+
 extension View {
-    /// Room for the keyboard only while `keyboard` says it is there. SwiftUI
-    /// keeps its own count of that room, and on iOS 26 and later it can keep
-    /// it after the keyboard is gone: the tab bar, shown again by the watch,
-    /// then stood in the middle of the screen over nothing.
+    /// The room this screen leaves for the keyboard follows `keyboard`, and so
+    /// does that of every page inside it (`pageSurface`).
     func keyboardRoom(_ keyboard: KeyboardWatch) -> some View {
-        ignoresSafeArea(keyboard.visible ? [] : .keyboard, edges: .bottom)
+        modifier(KeyboardRoom()).environment(\.keyboardIsDown, !keyboard.visible)
     }
 }
 
@@ -459,9 +471,10 @@ extension View {
     /// The app's surface behind a page of a stack, edge to edge. UIKit paints
     /// every page in the system background (pure black in dark mode), which
     /// shows wherever the SwiftUI page does not reach: beside the keyboard's
-    /// round corners, and while it slides away.
+    /// round corners, and while it slides away. The page also gives the
+    /// keyboard's room up with the screen (`keyboardRoom`).
     func pageSurface() -> some View {
-        containerBackground(Color(token: Tokens.surfaceApp), for: .navigation)
+        modifier(KeyboardRoom()).containerBackground(Color(token: Tokens.surfaceApp), for: .navigation)
     }
 }
 

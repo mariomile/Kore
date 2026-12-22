@@ -1,17 +1,24 @@
 #!/bin/bash
-# The tap and launch measure on a Mac someone works on, before and after the
-# keyboard bar's fix, in turns on one simulator:
+# The tap, opening and launch measure on a Mac someone works on, with and
+# without some of this branch's commits, in turns on one simulator:
 #
-#   scripts/heavy apps/ios-native/ci/diag/mac.sh <simulator udid> [rounds]
+#   scripts/heavy apps/ios-native/ci/diag/mac.sh <simulator udid> [rounds] [commit...]
 #
+# "before" is HEAD without the commits named, newest first; none named, it is
+# without any of this branch's speed work (its commits since the owner branch).
 # Builds both in throwaway worktrees, prints every sample, and removes the
 # worktrees. Results: <temporary folder>/kore-tap/result.txt and the samples.
 set -euo pipefail
 device=$1 rounds=${2:-20}
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 work="${TMPDIR:-/tmp}/kore-tap"
-fix=$(git -C "$repo" log -1 --format=%H --grep='no longer waits for the keyboard bar')
-[ -n "$fix" ] || { echo "no commit with the fix here" >&2; exit 1; }
+shift $(($# < 2 ? $# : 2))
+out=("$@")
+if [ ${#out[@]} = 0 ]; then
+  base=$(git -C "$repo" merge-base HEAD origin/claude/project-thread-8mb9ds)
+  while read -r commit; do out+=("$commit"); done < <(git -C "$repo" log --no-merges --grep='^fix(ios-native)' --format=%H "$base..HEAD" -- apps/ios-native/KoreNative)
+fi
+echo "measuring:"; for commit in "${out[@]}"; do git -C "$repo" log -1 --format='  %h %s' "$commit"; done
 mkdir -p "$work"
 export RUNNER_TEMP="$work"
 trap 'for name in before after; do git -C "$repo" worktree remove --force "$work/$name" 2> /dev/null || true; done' EXIT
@@ -19,7 +26,9 @@ trap 'for name in before after; do git -C "$repo" worktree remove --force "$work
 for name in before after; do
   git -C "$repo" worktree remove --force "$work/$name" 2> /dev/null || true
   git -C "$repo" worktree add --quiet --detach "$work/$name" HEAD
-  if [ $name = before ]; then git -C "$repo" show "$fix" -- apps/ios-native/KoreNative | git -C "$work/$name" apply -R; fi
+  if [ $name = before ]; then 
+    for commit in "${out[@]}"; do git -C "$repo" show "$commit" -- apps/ios-native/KoreNative | git -C "$work/$name" apply -R --3way; done
+  fi
   cd "$work/$name/apps/ios-native"
   python3 ci/diag/ticks.py .
   xcodegen --quiet

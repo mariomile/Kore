@@ -70,7 +70,8 @@ edit("Perf/PerfBench.swift",
      (r'^            print\(String\(format: "\[kore-native\] focus_layout.*$', r"\g<0>" + """
             print(String(format: "[kore-native] tap_cpu %.2f", cpu() - worked))"""))
 # `-KoreBenchLateBar YES`: the bar is made by the tap, as before the fix.
-edit("UI/NoteBar.swift",
+if (root / "UI/NoteBar.swift").exists():
+    edit("UI/NoteBar.swift",
      (r"^        current\(\)\.makeAhead\(width:.*$", '        if UserDefaults.standard.bool(forKey: "KoreBenchLateBar") { return }\n' + r"\g<0>"))
 edit("UI/NoteChrome.swift",
      (r"^        fill\?\.style\(around: selectedRange\)$", after("style_around")),

@@ -31,6 +31,12 @@ def running():
     return ""
 
 
+def cpu(pid):
+    """Seconds of processor time the app has used so far."""
+    said = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
+    return sum(float(part) * 60 ** power for power, part in enumerate(reversed(said.replace("-", ":").split(":")))) if said else None
+
+
 def keep(build, step, text):
     for name, value in re.findall(r"\[kore-native\] (\w+) ([0-9.]+)", text):
         samples[f"{step} {name}"][build].append(float(value))
@@ -165,11 +171,16 @@ for turn in range(rounds):
     for name, app in order if turn % 2 == 0 else reversed(order):
         install(name, app)
         for kind, path in notes.items():
+            began = time.time()
             launch = Launch(device, vault)
             launch.wait("launch_to_list", 60)
             time.sleep(6)
             if kind == "short":
                 keep(name, "launch", launch.text())
+                # `Launch` closes the last app first, for a second and a half.
+                time.sleep(max(0, began + 16.5 - time.time()))
+                if (used := cpu(running())) is not None:
+                    samples["launch cpu_seconds_in_15"][name].append(used)
             keep(name, f"open {kind}", launch.link("korenative://open?path=" + quote(path), "note_open_frame"))
             for tap in ("first", "later"):
                 keep(name, f"tap {kind} {tap}", launch.link("korenative://bench?do=focus", "bench_done focus"))

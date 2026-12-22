@@ -477,7 +477,7 @@ struct KoreNativeApp: App {
 
     private var stacks: some View {
         ZStack {
-            stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
+            stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump).equatable() }
             if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
             if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
         }

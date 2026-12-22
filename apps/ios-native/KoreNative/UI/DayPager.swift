@@ -30,29 +30,45 @@ struct DayPager<Page: View>: UIViewControllerRepresentable {
 
     private func update(_ controller: DayPagerController, _ context: Context) {
         // Each page is hosted on its own: what it reads of the screen around
-        // it goes along, again when it changes (the tab bar leaves for the
+        // it goes along, and follows when it changes (the tab bar leaves for the
         // keyboard, another tab takes the screen). It runs on to the bottom edge, under the bar.
-        let around = DayPagerController.Around(clearance: context.environment.tabBarClearance, active: context.environment.editorTabActive)
-        controller.makePage = { day in
-            AnyView(page(day).environment(\.tabBarClearance, around.clearance).environment(\.editorTabActive, around.active)
-                .ignoresSafeArea(.container, edges: .bottom))
-        }
-        controller.around = around
+        let around = controller.around
+        around.set(clearance: context.environment.tabBarClearance, active: context.environment.editorTabActive)
+        controller.makePage = { day in AnyView(AroundPage(around: around, page: page(day))) }
         controller.onHeading = onHeading
         controller.onRest = onRest
     }
 }
 
+/// What the pages read of the screen around them. Observed, so a change
+/// reaches only what reads it: made again with it, all five days were redrawn
+/// at every change of tab, while the tab bar's pill was sliding.
+@Observable
+final class DayPagerAround {
+    private(set) var clearance: CGFloat = 0
+    private(set) var active = true
+
+    func set(clearance: CGFloat, active: Bool) {
+        if self.clearance != clearance { self.clearance = clearance }
+        if self.active != active { self.active = active }
+    }
+}
+
+private struct AroundPage<Page: View>: View {
+    let around: DayPagerAround
+    let page: Page
+
+    var body: some View {
+        page
+            .environment(\.tabBarClearance, around.clearance)
+            .environment(\.editorTabActive, around.active)
+            .ignoresSafeArea(.container, edges: .bottom)
+    }
+}
+
 final class DayPagerController: UIViewController, UIScrollViewDelegate {
     var makePage: (Date) -> AnyView = { _ in AnyView(EmptyView()) }
-    /// What the pages read of the screen around them.
-    struct Around: Equatable { var clearance: CGFloat = 0; var active = true }
-    var around = Around() {
-        didSet {
-            guard around != oldValue else { return }
-            for (index, host) in pages { host.rootView = makePage(day(index)) }
-        }
-    }
+    let around = DayPagerAround()
     var onHeading: (Date) -> Void = { _ in }
     var onRest: (Date) -> Void = { _ in }
 

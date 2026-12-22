@@ -12,7 +12,11 @@ struct DayJump: Equatable {
     let day: Date
 }
 
-struct TodayScreen: View {
+struct TodayScreen: View, Equatable {
+    /// Redrawn for what it is asked to show, and not each time the tabs
+    /// around it are (a tab pressed): see `TasksScreen`.
+    static func == (a: Self, b: Self) -> Bool { a.toToday == b.toToday && a.jump == b.jump }
+
     /// Bumped from outside (New, Daily) to come back to today.
     var toToday = 0
     var jump: DayJump? = nil

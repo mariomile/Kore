@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// The daily note (Tauri's daily page): the day as its subject,
-/// accent when it is today, its meetings as pills under it, the
+/// The daily note (Tauri's daily page): the day as its subject over a
+/// hairline, accent when it is today, its meetings as pills under it, the
 /// day's note below, written to the vault's daily folder on the first key,
 /// and On this day folded at the bottom. The date pill floats at the card's
 /// top right to step through days.
 struct DailyPage: View {
     let day: Date
     @Environment(MacSession.self) private var session
-    @Environment(\.pageVisibility) private var visibility
     @Environment(VaultStore.self) private var store
     @State private var handle = EditorHandle()
 
@@ -20,7 +19,7 @@ struct DailyPage: View {
                   footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
-                  onText: { text in session.setLive(path, text) },
+                  onText: { text in session.livePath = path; session.liveText = text },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
@@ -28,7 +27,7 @@ struct DailyPage: View {
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 DatePill(day: day) { session.showsMonth = true }
                     .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, visibility.split ? MacTokens.space5 : PaneCorner.room)
+                    .padding(.trailing, MacTokens.space5)
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
@@ -44,7 +43,7 @@ struct DailyPage: View {
 }
 
 /// The day's subject (daily-day-heading.tsx): `Sat, December 12th, 2026`,
-/// the note title's role, accent on today, space (not a line) before the text.
+/// the note title's role, accent on today, a hairline under it as Tauri.
 struct DayHeader: View {
     let day: Date
 
@@ -62,11 +61,9 @@ struct DayHeader: View {
                 .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
                 .padding(.bottom, MacTokens.space3)
             // The day's meetings, under the date and before the text.
-            // No divider under the pills (design system): space separates
-            // the heading from the text.
             DayEventPills(day: day)
-            // What agents did since you last wrote, over today's text only.
-            if Calendar.current.isDateInToday(day) { MacAwayCard().padding(.top, MacTokens.space3) }
+            // The hairline under the date belongs to the content column.
+            Rectangle().fill(MacTokens.border).frame(height: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)
@@ -102,7 +99,7 @@ private struct WeekEyebrow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .help("Open week \(week.week)")
     }
 }
@@ -133,6 +130,6 @@ struct DatePill: View {
 
     private func step(_ days: Int) {
         let next = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
-        session.go(.on(next))
+        session.go(Calendar.current.isDateInToday(next) ? .today : .day(next))
     }
 }

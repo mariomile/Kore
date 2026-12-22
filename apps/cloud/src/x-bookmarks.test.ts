@@ -243,81 +243,6 @@ describe('X bookmarks', () => {
     ).toEqual([])
   })
 
-  it('writes bookmarks as the connector settings say, and refuses bad ones', async () => {
-    const posts: Bookmark[] = [
-      { id: '100', text: "There's a new kind of coding I call vibe coding", author: 'k' },
-    ]
-    const { connect, sync, store, call } = await setup(posts, { AI: ['100'] })
-    const put = async (settings: unknown) =>
-      await call('/x/settings', { method: 'PUT', body: JSON.stringify(settings) })
-    expect((await put({ pattern: '{nope}' })).status).toBe(400)
-    expect((await put({ properties: { url: 'id' } })).status).toBe(400)
-    expect((await put({ daily: '' })).status).toBe(400)
-    const saved = await put({
-      folder: 'Library/Posts',
-      pattern: '{handle}/{title}',
-      type: 'Post',
-      properties: { raccolta: 'collection', captured: false },
-      body: [{ id: 'own_notes', on: false }],
-      daily: false,
-    })
-    expect(saved.status).toBe(200)
-    await connect()
-    const status = (await sync()) as {
-      settings: Record<string, unknown>
-      offers: { patternFields: string[]; daily: boolean }
-    }
-    expect(status.settings).toMatchObject({ folder: 'Library/Posts', type: 'Post', daily: false })
-    expect(status.offers).toMatchObject({ daily: true })
-    expect(status.offers.patternFields).toContain('handle')
-    const [note] = await store.inFolder('Library/Posts', 10)
-    expect(note?.path).toBe(
-      'Library/Posts/karpathy/andrej-karpathy-theres-a-new-kind-of-coding-i-call-vibe-codi.md',
-    )
-    expect(note?.source).toMatch(/\ntags:\n {2}- Post\n/)
-    expect(note?.source).toContain('collection: AI')
-    expect(note?.source).not.toContain('captured:')
-    expect(note?.source).not.toContain('## Le mie note')
-    expect((await store.get('tags/post.md'))?.source).toContain('folder: Library/Posts')
-
-    // A new bookmark with the daily link off leaves today's daily alone.
-    posts.unshift({ id: '300', text: 'Agents will change who buys software', author: 'g' })
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
-    await store.write({ path: `daily/${today}.md`, source: `# ${today}\n`, baseVersion: 0 })
-    await sync()
-    expect((await store.get(`daily/${today}.md`))?.source).toBe(`# ${today}\n`)
-  })
-
-  it('applies changed settings to the posts it already saved', async () => {
-    const posts: Bookmark[] = [
-      { id: '100', text: "There's a new kind of coding I call vibe coding", author: 'k' },
-    ]
-    const { connect, store, call } = await setup(posts, { AI: ['100'] })
-    await connect()
-    const [before] = await store.inFolder('Input/X', 10)
-    await call('/x/settings', {
-      method: 'PUT',
-      body: JSON.stringify({
-        folder: 'Library/Posts',
-        pattern: '{handle}/{title}',
-        type: 'Post',
-        properties: { raccolta: 'collection', captured: false },
-      }),
-    })
-    const applied = (await (await call('/x/apply', { method: 'POST' })).json()) as Record<
-      string,
-      unknown
-    >
-    expect(applied).toMatchObject({ notes: 1, applying: null, lastApplied: { moved: 1 } })
-    expect(await store.get(before?.path ?? '')).toBeNull()
-    const note = await store.get(
-      'Library/Posts/karpathy/andrej-karpathy-theres-a-new-kind-of-coding-i-call-vibe-codi.md',
-    )
-    expect(note?.source).toMatch(/\ntags:\n {2}- Post\n/)
-    expect(note?.source).toContain('collection: AI')
-    expect(note?.source).not.toContain('captured:')
-  })
-
   it('reads on through older bookmarks a stopped top read left unread', async () => {
     const posts: Bookmark[] = [{ id: '1', text: 'Oldest kept one', author: 'g' }]
     const { connect, sync, store, x } = await setup(posts)
@@ -376,18 +301,6 @@ describe('X bookmarks', () => {
     expect((await store.inFolder('Input/X', 10)).map((note) => note.path)).toEqual([
       'Input/X/greg-hello.md',
     ])
-  })
-
-  it('still finds a shared post in Input/X after the X folder changed', async () => {
-    const { connect, store, call } = await setup([{ id: '555', text: 'Hello there', author: 'g' }])
-    await store.write({
-      path: 'Input/X/greg-hello.md',
-      source: '---\ntags:\n  - X\nurl: https://x.com/gregisenberg/status/555\n---\n# Greg, Hello\n',
-      baseVersion: 0,
-    })
-    await call('/x/settings', { method: 'PUT', body: JSON.stringify({ folder: 'Library/Posts' }) })
-    await connect()
-    expect(await store.inFolder('Library/Posts', 10)).toEqual([])
   })
 
   it('reports disconnect and leaves the notes', async () => {

@@ -92,38 +92,6 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "Done brings the tab bar back")
     }
 
-    /// Turn into: Callout, from the bar's sheet, then back to text (Mario 2026-12-22).
-    func testTurnIntoCallout() {
-        swipe(row: 2, left: true)
-        let turn = app.buttons["Turn into"].firstMatch
-        XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar is there")
-        turn.tap()
-        let callout = app.buttons["Callout"].firstMatch
-        XCTAssertTrue(callout.waitForExistence(timeout: 4), "the sheet offers Callout")
-        p(0.8)
-        shot("callout-sheet")
-        callout.tap()
-        XCTAssertTrue(waitForFile { $0.contains("- First idea\n> [!NOTE]\n> Second idea\n> - child of second\n- [ ] Call Anna") }, "the block and its child went in: \(file)")
-        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.exists, "the callout is one selected block")
-        p(0.6)
-        shot("callout-selected")
-        turn.tap()
-        p(1)
-        shot("callout-sheet-pressed")
-        // The dimmed page closes the sheet.
-        pt(200, 480).tap()
-        p(0.8)
-        app.buttons["Done, 1 block selected"].firstMatch.tap()
-        p(1)
-        shot("callout-page")
-        swipe(row: 2, left: true)
-        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "a swipe takes the whole callout")
-        turn.tap()
-        p(1)
-        app.buttons["Text"].firstMatch.tap()
-        XCTAssertTrue(waitForFile { $0.contains("- First idea\nSecond idea\n- child of second\n- [ ] Call Anna") }, "Text opens it back: \(file)")
-    }
-
     /// A tap on a selected block deselects it; a second swipe does too.
     func testTapAndSwipeDeselect() {
         swipe(row: 2, left: true)

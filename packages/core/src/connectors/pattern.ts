@@ -24,7 +24,10 @@ export interface NotePlacement {
  * Validate a user-entered pattern for `connector`, returning it trimmed;
  * throws a `parse` error naming the problem.
  */
-export function normalizeConnectorPattern(pattern: string, connector: Connector): string {
+export function normalizeConnectorPattern(
+  pattern: string,
+  connector: Pick<Connector, 'label' | 'patternFields'>,
+): string {
   const trimmed = pattern.trim().replaceAll(/^\/+|\/+$/g, '')
   if (trimmed === '') {
     throw new KoreError('parse', 'The file name pattern can’t be empty')

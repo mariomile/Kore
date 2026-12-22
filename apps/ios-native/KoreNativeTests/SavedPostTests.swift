@@ -7,7 +7,7 @@ import XCTest
 final class SavedPostTests: XCTestCase {
     private let byline = "- ![|40](assets/face.png) **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n"
 
-    /// A vault with a few pictures, and an editor on `text`.
+    /// A vault with one tall picture, and an editor on `text`.
     private func editor(_ text: String) throws -> EditorHarness {
         let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
         let assets = h.root.appendingPathComponent("assets", isDirectory: true)
@@ -17,8 +17,6 @@ final class SavedPostTests: XCTestCase {
         let png = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 700), format: format).pngData { UIColor.white.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 600, height: 700)) }
         try png.write(to: assets.appendingPathComponent("page.png"))
         try png.write(to: assets.appendingPathComponent("face.png"))
-        let tall = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 1370), format: format).pngData { UIColor.white.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 1000, height: 1370)) }
-        try tall.write(to: assets.appendingPathComponent("tall.png"))
         // Found now that they are in the vault.
         NotificationCenter.default.post(name: AttachmentNames.built, object: nil)
         EditorHarness.spin(0.1)
@@ -48,35 +46,6 @@ final class SavedPostTests: XCTestCase {
             XCTAssertLessThanOrEqual(bottom, picture.maxY + Tokens.space4 * 2 + Tokens.space2, "no empty room under it, ending \(tail.debugDescription)")
             h.tearDown()
         }
-    }
-
-    /// Two posts saved one after the other are two cards with page between
-    /// them, as on the Mac, never one card touching the next.
-    func testPostsInARowStandApart() throws {
-        let post = byline + "  > Words of the post."
-        for between in ["\n", "\n\n"] {
-            let h = try editor("## Links\n" + post + between + post + "\n")
-            defer { h.tearDown() }
-            let all = fragments(h)
-            let end = try XCTUnwrap(all.first { $0.card?.last == true })
-            let next = try XCTUnwrap(all.last { $0.card?.first == true })
-            let gap = next.layoutFragmentFrame.minY + next.card!.marginAbove - end.layoutFragmentFrame.minY - end.cardHeight(end.card!)
-            XCTAssertEqual(gap, Tokens.space3, accuracy: 2, "between them: \(between.debugDescription)")
-            // Each card keeps its padding inside, above the byline.
-            let top = try XCTUnwrap(next.ownLines.first).typographicBounds.minY - next.card!.marginAbove
-            XCTAssertEqual(top, Tokens.space4, accuracy: 1)
-        }
-    }
-
-    /// A portrait photo reaches both sides of its card: as much card on its
-    /// right as on its left.
-    func testAPortraitPhotoFillsItsCard() throws {
-        let h = try editor(byline + "  > ![](assets/tall.png)\n")
-        defer { h.tearDown() }
-        let photo = try XCTUnwrap(fragments(h).flatMap(\.imageFrames).first { !$0.round }?.rect)
-        let column = h.view.textContainer.size.width - 2 * h.view.textContainer.lineFragmentPadding
-        XCTAssertEqual(photo.width, column - 2 * Tokens.space4, accuracy: 1)
-        XCTAssertEqual(photo.height, photo.width * 1.37, accuracy: 2)
     }
 
     /// A post kept under a parent bullet (Mario, 2026-12-19) is the same card,

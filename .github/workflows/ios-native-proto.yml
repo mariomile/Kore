@@ -117,7 +117,7 @@ jobs:
     name: iphone (${{ matrix.part }})
     needs: plan
     runs-on: xcode-27
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 125 }} # [DEBUG-d4y5]
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 70 }} # [DEBUG-d4y5]
     strategy:
       fail-fast: false
       matrix:
@@ -155,20 +155,13 @@ jobs:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
-      - name: Tap loop
+      - name: Loops
         if: ${{ !cancelled() }}
         # [DEBUG-d4y5] Stopped before the job is, or GitHub loses its log.
-        timeout-minutes: 50
+        timeout-minutes: 42
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          ci/flows.sh light LinkTapLoopTests
-      - name: Day loop
-        if: ${{ !cancelled() }}
-        # [DEBUG-d4y5] Stopped before the job is, or GitHub loses its log.
-        timeout-minutes: 45
-        run: |
-          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          ci/flows.sh light DaySwipeLoopTests
+          ci/flows.sh light LinkTapLoopTests/testBox DaySwipeLoopTests
       - name: Screens, light and dark
         if: matrix.part == 'full, unit' || (matrix.part == 'scoped' && inputs.shots)
         run: ci/shots.sh

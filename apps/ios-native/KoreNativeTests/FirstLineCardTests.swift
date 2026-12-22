@@ -48,6 +48,17 @@ final class FirstLineCardTests: XCTestCase {
         XCTAssertNotNil(h.view.zoomBar, "the page opens")
     }
 
+    /// Turn into: Page writes the note by itself: until the next key, the
+    /// page was on screen and not in the file.
+    func testTurnIntoPageIsSaved() {
+        let h = EditorHarness("- One\n- Two|")
+        defer { h.tearDown() }
+        h.coordinator.makePage(at: 0)
+        let deadline = Date().addingTimeInterval(5)
+        while !h.file.contains("- One ^page-"), Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertTrue(h.file.contains("- One ^page-"), h.file)
+    }
+
     /// Each takes the same room on the first line as further down.
     func testACardTakesTheSameRoomOnTheFirstLine() throws {
         let post = "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post."

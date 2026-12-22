@@ -15,6 +15,9 @@ struct CollectionTableRow: View, Equatable {
     let peeked: Bool
     let finished: Bool
     let actions: CollectionTableActions
+    let fill: RowFill
+    /// Its cells are in, not only its title.
+    @State var whole: Bool
     @State private var hovering = false
 
     nonisolated static func == (lhs: CollectionTableRow, rhs: CollectionTableRow) -> Bool {
@@ -24,7 +27,7 @@ struct CollectionTableRow: View, Equatable {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Array(layout.columns.enumerated()), id: \.element.id) { index, column in
+            ForEach(Array(layout.columns.prefix(whole ? layout.columns.count : 1).enumerated()), id: \.element.id) { index, column in
                 cell(column)
                     .frame(width: column.width, height: CollectionTablePlot.rowHeight, alignment: .leading)
                     .overlay(alignment: .trailing) { if index < layout.columns.count - 1 { GridLine(vertical: true) } }
@@ -32,6 +35,13 @@ struct CollectionTableRow: View, Equatable {
                     .overlay { if cursor == column.id { CellRing() } }
                     .background(tone)
                     .frozenColumn(layout.stop(of: index))
+            }
+            if !whole {
+                ColumnLines(widths: layout.columns.dropFirst().map(\.width))
+                    .fill(MacTokens.border)
+                    .frame(width: layout.width - layout.start(of: 1), height: CollectionTablePlot.rowHeight)
+                    .background(tone)
+                    .onAppear { fill.add { whole = true } }
             }
         }
         .onPointer { hovering = $0 }
@@ -106,6 +116,21 @@ struct CollectionTableRow: View, Equatable {
     private func editor(_ property: SchemaProperty) -> some View {
         CollectionCellEditor(property: property, value: row.values[property.key],
                              set: { actions.set(row.note, property, $0) }, done: actions.done)
+    }
+}
+
+/// The grid of the cells still to come, as one shape.
+private struct ColumnLines: Shape {
+    let widths: [CGFloat]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(CGRect(x: 0, y: rect.maxY - 1, width: rect.width, height: 1))
+        var end: CGFloat = 0
+        for width in widths.dropLast() {
+            end += width
+            path.addRect(CGRect(x: end - 1, y: 0, width: 1, height: rect.height - 1))
+        }
+        return path
     }
 }
 

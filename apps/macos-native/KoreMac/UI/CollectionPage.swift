@@ -189,7 +189,7 @@ struct CollectionPage: View {
                     EmptyState(icon: "TimelineView", title: "No dates to draw", detail: "Add a date field to the type first.")
                 }
             default:
-                CollectionTable(rows: rows, properties: type.properties, state: state, tag: type.tag,
+                CollectionTable(rows: rows, properties: type.properties, state: state, tag: type.tag, loading: loading,
                                 searching: !TypeSearch.words(query).isEmpty, choices: choices, readOnly: source?.readOnly ?? [],
                                 write: write, create: { create(state, values: $1, titled: $0) })
             }

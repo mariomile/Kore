@@ -9,6 +9,8 @@ struct CollectionTable: View {
     let properties: [SchemaProperty]
     let state: TypeViewState
     let tag: String
+    /// The rows' values are still being read.
+    let loading: Bool
     /// A search is on: it looks inside the folded groups too.
     var searching = false
     /// The values each field's filter offers, by field key.
@@ -25,7 +27,7 @@ struct CollectionTable: View {
         let view = state.current
         let key = CollectionTablePlot.Key(rows: rows, properties: properties, view: view, hidden: Set(state.hidden),
                                           folded: searching ? [] : folded, scale: MacAppearance.uiScale)
-        CollectionTableGrid(plot: plotOnce(key) { CollectionTablePlot(key) },
+        CollectionTableGrid(plot: plotOnce(key) { CollectionTablePlot(key) }, loading: loading,
                             columns: ColumnActions(state: state, tag: tag, choices: choices),
                             readOnly: readOnly, write: write, create: create,
                             fold: { lane, shut in
@@ -45,6 +47,7 @@ struct CollectionCursor: Equatable {
 /// edited, the peek, a new row's title, the rows picked with ⌘ and ⇧.
 private struct CollectionTableGrid: View {
     let plot: CollectionTablePlot
+    let loading: Bool
     let columns: ColumnActions
     let readOnly: Set<String>
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
@@ -69,6 +72,7 @@ private struct CollectionTableGrid: View {
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var view = Viewport()
     @State private var actions = CollectionTableActions()
+    @State private var fill = RowFill()
 
     private static let endOfTable = "\u{0}"
     private static let peekWidth: CGFloat = 380
@@ -109,6 +113,9 @@ private struct CollectionTableGrid: View {
             // Held arrows run past notes nobody asked to read.
             if peeked != nil { try? await Task.sleep(for: .milliseconds(70)) }
             if !Task.isCancelled { peeked = cursor?.path }
+        }
+        .onChange(of: loading, initial: true) { _, loading in
+            if !loading { fill.start() }
         }
         .koreDialog(item: $settingProperty) { target in
             BulkPropertySheet(count: target.notes.count, properties: settable) { property, value in
@@ -180,7 +187,7 @@ private struct CollectionTableGrid: View {
         let held = here?.path == row.id
         return CollectionTableRow(row: row, layout: layout, cursor: held ? here?.column : nil, editing: held && editing == here,
                                   selected: selection.contains(row.id), peeked: peeking && (peeked ?? here?.path) == row.id,
-                                  finished: plot.finished.contains(row.id), actions: actions)
+                                  finished: plot.finished.contains(row.id), actions: actions, fill: fill, whole: fill.done)
             .equatable()
     }
 

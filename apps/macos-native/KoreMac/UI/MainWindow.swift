@@ -276,7 +276,7 @@ extension MacRoute {
     /// for in: the sidebar and the tabs answer at once, the page comes the turn after.
     var buildsNextTurn: Bool {
         switch self {
-        case .allNotes, .tag, .folder, .graph: true
+        case .allNotes, .tag, .folder, .graph, .type, .base: true
         default: false
         }
     }

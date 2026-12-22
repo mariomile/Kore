@@ -13,6 +13,10 @@ struct AgentActivityEvent: Equatable, Sendable {
     let passages: [String]
     /// For a write: the lines it added, trimmed, blank lines left out.
     let lines: [String]
+    /// The note's title as the log named it (a write carries none).
+    var title: String? = nil
+    /// For a write: the edit that takes it back, nil when there is none.
+    var undo: NoteEdit? = nil
     let atMs: Int64
 }
 
@@ -47,19 +51,32 @@ enum AgentActivity {
                   let path = json["path"] as? String,
                   let kind = json["kind"] as? String, at >= sinceMs else { continue }
             let name = displayName(agent: agent, client: json["client"] as? String)
+            let title = json["title"] as? String
             switch kind {
             case "read":
-                events.append(AgentActivityEvent(agent: name, kind: .read, path: path, passages: [], lines: [], atMs: at))
+                events.append(AgentActivityEvent(agent: name, kind: .read, path: path, passages: [], lines: [], title: title, atMs: at))
             case "show":
-                events.append(AgentActivityEvent(agent: name, kind: .show, path: path, passages: json["passages"] as? [String] ?? [], lines: [], atMs: at))
+                events.append(AgentActivityEvent(agent: name, kind: .show, path: path, passages: json["passages"] as? [String] ?? [], lines: [], title: title, atMs: at))
             case "write":
-                let added = (json["added"] as? String ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                events.append(AgentActivityEvent(agent: name, kind: .write, path: path, passages: [], lines: added, atMs: at))
+                let added = (json["added"] as? String ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                events.append(AgentActivityEvent(agent: name, kind: .write, path: path, passages: [], lines: added, title: title, undo: undo(json), atMs: at))
             default:
                 continue
             }
         }
         return events
+    }
+
+    /// The edit that takes a write back (`undoFor`), anchored on the unchanged
+    /// line beside it so it lands where the agent wrote. A note the agent
+    /// made has nothing to go back to.
+    private static func undo(_ write: [String: Any]) -> NoteEdit? {
+        func text(_ key: String) -> String { write[key] as? String ?? "" }
+        let (added, removed, before, after) = (text("added"), text("removed"), text("contextBefore"), text("contextAfter"))
+        if write["created"] as? Bool == true || added == removed { return nil }
+        if !before.isEmpty { return NoteEdit(oldText: before + added, newText: before + removed) }
+        if !after.isEmpty { return NoteEdit(oldText: added + after, newText: removed + after) }
+        return added.isEmpty ? nil : NoteEdit(oldText: added, newText: removed)
     }
 
     /// The complete lines appended since byte `offset`, and where to read
@@ -76,6 +93,35 @@ enum AgentActivity {
         guard let end = bytes.lastIndex(of: 10) else { return ("", from) }
         bytes = bytes.prefix(through: end)
         return (String(decoding: bytes, as: UTF8.self), from + UInt64(bytes.count))
+    }
+
+    // MARK: Lines
+
+    /// Shorter lines match too much of a note to be told apart.
+    private static let minLine = 3
+
+    /// Where a write's `lines` stand in a note's text, without their line
+    /// breaks. A line with no word in it (`---`, a fence) is never one, and
+    /// neither is one of the frontmatter's.
+    static func lineRanges(in text: String, lines: [String]) -> [NSRange] {
+        let wanted = Set(lines.filter { $0.utf16.count >= minLine && $0.contains { $0.isLetter || $0.isNumber } })
+        guard !wanted.isEmpty else { return [] }
+        let whole = text as NSString
+        var ranges: [NSRange] = []
+        var location = NoteFrontmatter(text).bodyOffset
+        while location < whole.length {
+            let (content, next) = line(at: location, in: whole)
+            if wanted.contains(whole.substring(with: content).trimmingCharacters(in: .whitespaces)) { ranges.append(content) }
+            location = next
+        }
+        return ranges
+    }
+
+    /// The line at `location` without its line break, and where the next starts.
+    private static func line(at location: Int, in text: NSString) -> (content: NSRange, next: Int) {
+        var start = 0, next = 0, end = 0
+        text.getLineStart(&start, end: &next, contentsEnd: &end, for: NSRange(location: location, length: 0))
+        return (NSRange(location: start, length: end - start), next)
     }
 
     // MARK: Passages
@@ -97,6 +143,12 @@ enum AgentActivity {
             // A link's address is not what the page reads: `](url)` is left out.
             if unit == 93, index + 1 < units.count, units[index + 1] == 40, let close = units[(index + 2)...].firstIndex(of: 41) {
                 index = close
+                continue
+            }
+            // Nor is the note a named link goes to: `[[note|name]]` reads as its name.
+            if unit == 91, index + 1 < units.count, units[index + 1] == 91,
+               let end = units[index...].firstIndex(of: 93), let bar = units[index..<end].firstIndex(of: 124) {
+                index = bar
                 continue
             }
             if syntax.contains(unit) { continue }
@@ -137,12 +189,10 @@ enum AgentActivity {
         var blocks: [(start: Int, text: NSString, at: [Int])] = []
         var location = 0
         while location < whole.length {
-            let line = whole.lineRange(for: NSRange(location: location, length: 0))
-            var content = line
-            while content.length > 0, [10, 13].contains(whole.character(at: NSMaxRange(content) - 1)) { content.length -= 1 }
+            let (content, next) = line(at: location, in: whole)
             let n = normalize(whole.substring(with: content))
             blocks.append((content.location, n.text as NSString, n.at))
-            location = NSMaxRange(line)
+            location = next
         }
         var ranges: [NSRange] = []
         for passage in passages {

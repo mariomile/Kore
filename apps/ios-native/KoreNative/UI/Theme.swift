@@ -95,9 +95,8 @@ enum Tokens {
         return UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight.system)
     }
 
-    /// Regular, or semibold for italic words inside bold ones.
-    static func interItalic(_ size: CGFloat, heavy: Bool = false) -> UIFont {
-        UIFont(name: heavy ? "InterVariableItalic-TextSemiBoldItalic" : "InterVariableItalic-TextItalic", size: size) ?? .italicSystemFont(ofSize: size)
+    static func interItalic(_ size: CGFloat) -> UIFont {
+        UIFont(name: "InterVariableItalic-TextItalic", size: size) ?? .italicSystemFont(ofSize: size)
     }
 
     static func mono(_ size: CGFloat) -> UIFont {

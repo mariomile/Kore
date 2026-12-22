@@ -94,8 +94,11 @@ final class NoteChromeModel {
     var titleCollapse: CGFloat = 0
     /// The page is scrolled at all: its top edge fades under the bar.
     var scrolled = false
-    /// The note has sections to jump between: the bar offers its outline.
+    /// The note has sections to jump between: its menu offers the outline.
     var hasOutline = false
+    /// The section on screen, named under the title in the bar ("Outline"
+    /// above the first one). Nil without sections and while typing.
+    var section: String?
     /// The note's name, drawn above a leading `#` line that says something
     /// else (an Obsidian vault names notes by file, #872). Nil otherwise.
     var inlineName: String?
@@ -142,6 +145,8 @@ final class NoteChromeModel {
     @ObservationIgnored var headings: () -> [OutlineEntry] = { [] }
     /// The section on screen, an index into `headings()`.
     @ObservationIgnored var currentSection: () -> Int? = { nil }
+    /// Opens the jump list under the bar.
+    @ObservationIgnored var openOutline: () -> Void = {}
     /// Scrolls the page to the heading starting at this offset.
     @ObservationIgnored var jump: (Int) -> Void = { _ in }
     /// Opens a note on the stack the page is on.
@@ -245,10 +250,12 @@ final class NoteChromeModel {
     }
 }
 
-/// One heading of a note, as the outline rail lists it.
+/// One heading of a note, as its outline lists it.
 struct OutlineEntry: Equatable {
     let level: Int
     let text: String
     /// Where its line starts in the note.
     let location: Int
+
+    var name: String { text.isEmpty ? "Untitled heading" : text }
 }

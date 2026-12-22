@@ -216,14 +216,14 @@ extension NoteEditor.Coordinator {
         chrome.tintLines = { [weak self] in self?.tintLines() }
         chrome.headings = { [weak self] in
             guard let text = self?.textView?.textStorage.string else { return [] }
-            return OutlineRail.headings(in: text)
+            return NoteOutline.headings(in: text)
         }
         chrome.currentSection = { [weak self] in
             guard let view = self?.textView as? NoteTextView else { return nil }
-            view.outline?.show(OutlineRail.headings(in: view.textStorage.string))
-            view.outlineChanged()
+            view.sections = NoteOutline.headings(in: view.textStorage.string)
             return view.currentSection()
         }
+        chrome.openOutline = { [weak self] in (self?.textView as? NoteTextView)?.openOutline() }
         chrome.jump = { [weak self] location in (self?.textView as? NoteTextView)?.reveal(location) }
         observe(.koreNoteChangedOnDisk) { [weak self] note in
             guard let self, let changed = note.object as? String, changed == self.path else { return }

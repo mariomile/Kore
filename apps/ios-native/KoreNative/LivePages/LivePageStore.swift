@@ -12,8 +12,9 @@ extension VaultStore {
 
     /// The place in the app of the page read as `document`.
     func livePageSeat(for document: LivePageDocument, _ manifest: LivePageManifest, theme: LivePageFrame.Theme) -> LivePageSeat {
-        LivePageSeat(path: document.path, html: document.html, manifest: manifest, root: vault.root, index: vault.index,
-                     memory: LivePageMemory(page: document.path, vault: vaultID), theme: theme)
+        let vault = vault
+        return LivePageSeat(path: document.path, html: document.html, manifest: manifest, root: vault.root, index: vault.index,
+                            memory: LivePageMemory(page: document.path, vault: vaultID), theme: theme)
     }
 
     /// Writes `html` over the page at `path`, and shows it.

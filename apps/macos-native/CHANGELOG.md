@@ -27,6 +27,7 @@ words for the person using the app.
 
 ### Fixed
 - `/page` no longer makes a separate note.
+- Two fingers across a wide board inside a note move its lanes and no longer leave the note.
 - Delete at the end of a line brings the next list item up without its marker.
 - A note with an accent in its name stays one note in Kore Cloud.
 - Diagrams, formulas and HTML embeds show on macOS 27: they took their room and stayed blank.

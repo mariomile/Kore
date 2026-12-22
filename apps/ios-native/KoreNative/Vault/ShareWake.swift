@@ -9,7 +9,7 @@ enum ShareWake {
     private static let prefix = "app.kore.native.share."
     private static let cloudKey = "share.wake.cloud"
     /// Long enough for the sheet to leave, mostly.
-    private static let delay: TimeInterval = 2
+    private static let delay: TimeInterval = 5
     /// Without a network for this long, the share waits for Kore to open.
     private static let patience: TimeInterval = 24 * 3600
 

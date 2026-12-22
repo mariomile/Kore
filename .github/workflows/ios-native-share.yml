@@ -17,8 +17,8 @@ on:
         description: A commit to time first, which must have ShareTiming.swift
         default: ''
       parts:
-        description: What to run, of unit, sheets, safari and why (samples the sheet as it opens)
-        default: unit sheets safari
+        description: What to run, of unit, opening (the sheet timed with no UI test around it), sheets and safari
+        default: unit opening sheets safari
 
 concurrency:
   group: ios-native-share-${{ github.ref }}
@@ -78,6 +78,9 @@ jobs:
           # What is timed and shared from Safari is the app as it ships.
           build . KoreNative Release
           if [ -d "$RUNNER_TEMP/before" ]; then build "$RUNNER_TEMP/before/apps/ios-native" KoreNative Release; fi
+          cd bench/patches/share-compare
+          xcodebuild build-for-testing -project TauriShare.xcodeproj -scheme Compare -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 $SIGN > build-compare.log 2>&1 || { grep "error:" build-compare.log | sort -u; exit 1; }
       - name: Boot one simulator
         if: ${{ !cancelled() }}
         run: ci/boot-simulator.sh
@@ -122,6 +125,20 @@ jobs:
           sleep 30
           xcrun simctl terminate "$DEVICE" app.kore.native.proto || true
           SH
+          cat > "$RUNNER_TEMP/opening.sh" <<'SH'
+          #!/bin/bash
+          # opening.sh <rounds>: opens the sheet of the Kore installed on a link,
+          # then on a photo, each time in a new process and once more in the same.
+          set -uo pipefail
+          xcrun simctl install "$DEVICE" "$GITHUB_WORKSPACE/apps/ios-native/bench/patches/share-compare/build/Build/Products/Debug-iphonesimulator/TauriShare.app"
+          for _ in $(seq "$1"); do
+            for kind in link photo; do
+              pkill -x KoreShare
+              SIMCTL_CHILD_OPEN=app.kore.native.proto.share SIMCTL_CHILD_KIND=$kind \
+                xcrun simctl launch --console --terminate-running-process "$DEVICE" app.kore.sharecompare
+            done
+          done
+          SH
           cat > "$RUNNER_TEMP/sheets.sh" <<'SH'
           #!/bin/bash
           # sheets.sh <light|dark> <shots folder>: opens the sheets on each kind of share.
@@ -148,8 +165,20 @@ jobs:
           exit $status
           SH
           chmod +x "$RUNNER_TEMP"/*.sh
+      # Before any UI test: the first one turns accessibility on for good.
+      - name: How fast the sheet opens
+        if: ${{ !cancelled() && contains(inputs.parts, 'opening') }}
+        run: |
+          old="$RUNNER_TEMP/before/apps/ios-native"
+          if [ -d "$old" ]; then "$RUNNER_TEMP/open.sh" "$old"; "$RUNNER_TEMP/timed.sh" before-opening "$RUNNER_TEMP/opening.sh" 4 || true; fi
+          "$RUNNER_TEMP/open.sh" "$PWD"
+          "$RUNNER_TEMP/timed.sh" opening "$RUNNER_TEMP/opening.sh" 4
+          sudo sample KoreShare 8 1 -wait -mayDie -file "$GITHUB_WORKSPACE/opening.txt" > /dev/null 2>&1 &
+          sleep 1; "$RUNNER_TEMP/opening.sh" 1 || true
+          sleep 8; sudo pkill -x sample || true
+          sed -n '/Call graph/,/Total number/p' "$GITHUB_WORKSPACE/opening.txt" | cut -c1-200 | head -1500
       - name: 'Before: every kind of share, then Safari'
-        if: ${{ !cancelled() && inputs.before }}
+        if: ${{ !cancelled() && inputs.before && contains(inputs.parts, 'sheets') }}
         # Its own flows may fail here: only its times are read.
         run: |
           old="$RUNNER_TEMP/before/apps/ios-native"
@@ -178,20 +207,11 @@ jobs:
       - name: Shares from Safari with Kore closed
         if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}
         run: '"$RUNNER_TEMP/timed.sh" safari "$RUNNER_TEMP/safari.sh" "$PWD"'
-      - name: What the sheet does as it opens
-        if: ${{ !cancelled() && contains(inputs.parts, 'why') }}
-        env:
-          SHARES: -only-testing:KoreNativeUITests/EndToEndTests/test10ALinkBecomesANewNoteInAFolder
-        run: |
-          sample KoreShare 15 2 -wait -mayDie -file "$GITHUB_WORKSPACE/opening.txt" > /dev/null 2>&1 &
-          "$RUNNER_TEMP/timed.sh" sampled "$RUNNER_TEMP/safari.sh" "$PWD" || true
-          wait
-          head -c 60000 "$GITHUB_WORKSPACE/opening.txt" | cut -c1-220
       - name: What woke Kore
         if: always()
         run: |
           xcrun simctl spawn "$DEVICE" log show --last 25m --style compact \
-            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR eventMessage CONTAINS "Will request wake"' 2>/dev/null | cut -c1-260 | tail -60 || true
+            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR (process == "dasd" AND eventMessage CONTAINS "app.kore.native")' 2>/dev/null | cut -c1-260 | tail -90 || true
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         run: ci/log-shots.sh 900

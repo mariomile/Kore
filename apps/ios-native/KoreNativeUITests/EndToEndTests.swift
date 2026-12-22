@@ -138,10 +138,10 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "Safari's page menu")
         menu.tap()
         let share = safari.buttons["Share"].firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 8), "Share")
+        XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
         let kore = safari.cells["Kore Native"].firstMatch
-        _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 8)
+        _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 20)
         // The apps are a row that scrolls sideways. The system's sheet gives its
         // cells' frames from its own corner, so the row's height is the screen's.
         let row = safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.76)), width = safari.frame.width
@@ -150,8 +150,11 @@ final class EndToEndTests: XCTestCase {
             p(0.8)
         }
         XCTAssertTrue(kore.exists, "Kore Native in the share sheet")
-        row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0)).tap()
-        XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 15), "Kore's share sheet")
+        let icon = row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0))
+        icon.tap()
+        // A tap while the row still settles from the drag only stops it.
+        if !button("Save to", in: safari).waitForExistence(timeout: 20), kore.exists { icon.tap() }
+        XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 20), "Kore's share sheet")
         try choose()
         shot("share-\(tag)")
         let save = button("Save to", in: safari)

@@ -12,6 +12,8 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     var pinned = false
     /// Frontmatter `aliases:`: other names `[[links]]` reach it by.
     var aliases: [String] = []
+    /// `pinned: <number>`: its place among the pinned notes.
+    var pinOrder: Double? = nil
 
     var id: String { path }
 
@@ -111,7 +113,7 @@ struct Vault: Sendable {
                 let head = Self.readHead(target)
                 guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == .note else { return }
                 let parsed = NoteText.summarize(head: head, path: path, naming: layout.naming) { (try? read(path)) ?? head }
-                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
+                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
             }
         }
         return notes.compactMap { $0 }.sorted { $0.modified > $1.modified }
@@ -135,7 +137,7 @@ struct Vault: Sendable {
         let target = url(for: path)
         guard let modified = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
         let parsed = NoteText.summarize((try? read(path)) ?? "", path: path, naming: naming)
-        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
+        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
     }
 
     /// The note a `[[link]]` names, as Kore resolves it: the exact file, else

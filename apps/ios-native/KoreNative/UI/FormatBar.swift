@@ -3,8 +3,7 @@ import UIKit
 /// The keyboard's accessory, as Tauri's iPhone formatting toolbar: a flat
 /// row of 44 pt tools in the page colour, packed from the left, with Hide
 /// keyboard pinned right. While a `[[link` or a `#tag` is being typed the
-/// row turns into suggestions, like QuickType, and grows so the chips float
-/// clear of the keyboard.
+/// row turns into suggestions, like QuickType.
 final class FormatBar: UIView {
     /// The same tools, in the same order, as the Tauri iPhone keyboard
     /// toolbar (apps/desktop/src/mobile/formatting-toolbar.tsx).
@@ -91,19 +90,10 @@ final class FormatBar: UIView {
     private let suggestionsScroll = UIScrollView()
     private let suggestions = UIStackView()
     private var shown: [String] = []
-    private static let toolsHeight: CGFloat = 44
-    /// Room for the tallest chip (44), a little above it, and below it the
-    /// gap the slash menu also keeps from the keyboard.
-    private static let suggestionsHeight = Tokens.space1 + 44 + Tokens.space2
     private var buttons: [Action: UIButton] = [:]
     private var repeatTimer: Timer?
     private var capabilities = Capabilities()
     private var showingFormats = false
-
-    /// The keyboard gives its accessory this height.
-    override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: shown.isEmpty ? Self.toolsHeight : Self.suggestionsHeight)
-    }
 
     private func offers(_ action: Action) -> Bool { only?.contains(action) ?? true }
 
@@ -137,9 +127,8 @@ final class FormatBar: UIView {
     init(only: Set<Action>? = nil, onAction: @escaping (Action) -> Void) {
         self.only = only
         self.onAction = onAction
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.toolsHeight))
-        // A flexible height is what makes the keyboard follow intrinsicContentSize.
-        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
+        autoresizingMask = .flexibleWidth
         // Opaque in the page colour: the keyboard's own backdrop (black in
         // dark mode) otherwise shows as a band around the bar while the
         // keyboard slides in or out.
@@ -196,8 +185,7 @@ final class FormatBar: UIView {
             // Tauri's formatting toolbar: flat, full width, 44 high, 4 pt in from each side.
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.space1),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.space1),
-            // On the keyboard, so the tools stay put as the bar grows.
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             toolsScroll.heightAnchor.constraint(equalToConstant: 44),
             tools.leadingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.leadingAnchor),
             tools.trailingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.trailingAnchor),
@@ -212,23 +200,19 @@ final class FormatBar: UIView {
         suggestions.alignment = .center
         suggestions.translatesAutoresizingMaskIntoConstraints = false
         suggestionsScroll.showsHorizontalScrollIndicator = false
-        // Edge to edge: a chip that doesn't fit runs off the screen, never
-        // cut short of it. The margin scrolls with the chips.
-        suggestionsScroll.contentInsetAdjustmentBehavior = .never
-        suggestionsScroll.contentInset = UIEdgeInsets(top: 0, left: Tokens.space2, bottom: 0, right: Tokens.space2)
         suggestionsScroll.translatesAutoresizingMaskIntoConstraints = false
         suggestionsScroll.alpha = 0
         suggestionsScroll.isHidden = true
         suggestionsScroll.addSubview(suggestions)
         addSubview(suggestionsScroll)
         NSLayoutConstraint.activate([
-            suggestionsScroll.leadingAnchor.constraint(equalTo: leadingAnchor),
-            suggestionsScroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            suggestionsScroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.space2),
+            suggestionsScroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.space2),
             suggestionsScroll.topAnchor.constraint(equalTo: topAnchor),
             suggestionsScroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             suggestions.leadingAnchor.constraint(equalTo: suggestionsScroll.contentLayoutGuide.leadingAnchor),
             suggestions.trailingAnchor.constraint(equalTo: suggestionsScroll.contentLayoutGuide.trailingAnchor),
-            suggestions.bottomAnchor.constraint(equalTo: suggestionsScroll.frameLayoutGuide.bottomAnchor, constant: -Tokens.space2),
+            suggestions.centerYAnchor.constraint(equalTo: suggestionsScroll.frameLayoutGuide.centerYAnchor),
         ])
     }
 
@@ -259,7 +243,6 @@ final class FormatBar: UIView {
     /// actions back. Crossfades, so the capsule never jumps.
     func show(_ items: [Suggestion]) {
         guard items.map(\.id) != shown else { return }
-        let resizes = items.isEmpty != shown.isEmpty
         shown = items.map(\.id)
         suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for item in items {
@@ -286,10 +269,9 @@ final class FormatBar: UIView {
             button.accessibilityIdentifier = "suggestion-\(item.title)"
             suggestions.addArrangedSubview(button)
         }
-        suggestionsScroll.contentOffset = CGPoint(x: -suggestionsScroll.contentInset.left, y: 0)
+        suggestionsScroll.contentOffset = .zero
         let showing = !items.isEmpty
         if showing { suggestionsScroll.isHidden = false }
-        if resizes { invalidateIntrinsicContentSize() }
         UIView.animate(withDuration: 0.15, animations: {
             self.suggestionsScroll.alpha = showing ? 1 : 0
             self.actions.alpha = showing ? 0 : 1

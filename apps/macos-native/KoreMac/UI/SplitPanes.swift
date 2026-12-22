@@ -681,6 +681,8 @@ struct PaneLauncher: View {
     @State private var results: [NoteSummary] = []
     @State private var highlight = 0
     @FocusState private var focused: Bool
+    /// The split is drawn: its two panes in place, this one still empty.
+    @State private var opened = false
 
     /// Also the kinds the tab strip's + offers (NewTabPicker).
     static let picks: [(label: String, icon: String, route: MacRoute)] = [
@@ -692,6 +694,18 @@ struct PaneLauncher: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
+        // The turn that opens a split also wraps the page beside it anew: the
+        // pane shows first, what it offers the turn after.
+        if opened {
+            launcher
+        } else {
+            Color.clear.onAppear {
+                ActionSignpost.afterCommit { DispatchQueue.main.async { opened = true } }
+            }
+        }
+    }
+
+    private var launcher: some View {
         // The picks sit high in a tall pane; in a short one the gap above gives way first.
         GeometryReader { proxy in
         PageScroll {

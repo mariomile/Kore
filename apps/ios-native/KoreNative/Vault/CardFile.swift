@@ -62,6 +62,8 @@ enum CardLook: Hashable, Sendable {
     case video
     case canvas
     case base
+    /// Rows of cells in a text file.
+    case table
     /// Nothing to draw, and why.
     case plain(Reason)
 
@@ -81,9 +83,10 @@ enum CardLook: Hashable, Sendable {
     private static let a4: CGFloat = 210 / 297
 
     private static let documents: Set<String> = [
-        "csv", "doc", "docx", "epub", "ics", "json", "key", "log", "numbers", "odp", "ods", "odt", "pages",
-        "ppt", "pptx", "rtf", "tsv", "txt", "xls", "xlsx", "xml", "yaml", "yml",
+        "doc", "docx", "epub", "ics", "json", "key", "log", "numbers", "odp", "ods", "odt", "pages",
+        "ppt", "pptx", "rtf", "txt", "xls", "xlsx", "xml", "yaml", "yml",
     ]
+    private static let tables: Set<String> = ["csv", "tsv"]
     private static let videos: Set<String> = ["3gp", "m4v", "mov", "mp4"]
 
     /// What the file's name promises, for the moment before `read` answers.
@@ -95,7 +98,11 @@ enum CardLook: Hashable, Sendable {
         case .web: self = .webPage
         case .canvas: self = .canvas
         case .base: self = .base
-        case .other: self = Self.videos.contains(ext) ? .video : Self.documents.contains(ext) ? .page(ratio: Self.a4) : .plain(.noPreview)
+        case .other:
+            if Self.videos.contains(ext) { self = .video }
+            else if Self.tables.contains(ext) { self = .table }
+            else if Self.documents.contains(ext) { self = .page(ratio: Self.a4) }
+            else { self = .plain(.noPreview) }
         }
     }
 

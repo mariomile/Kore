@@ -4,7 +4,7 @@ import ImageIO
 import QuickLookThumbnailing
 
 /// The pictures on cards: a photo scaled down, a PDF's first page, what Quick
-/// Look draws of a web page, a video or a document. Three are drawn at a time,
+/// Look draws of a video or a document, the top of a web page. Three are drawn at a time,
 /// off the main thread; a card scrolled away before its turn is dropped; the
 /// newest stay in memory up to a limit.
 final class CardPictures: @unchecked Sendable {
@@ -13,6 +13,8 @@ final class CardPictures: @unchecked Sendable {
     /// The longest side of a drawn picture: a card's width at 2x, with room for a tall one.
     static let side = 768
     private static let quickLookLimit: TimeInterval = 10
+    /// A web page over this many bytes is not drawn.
+    private static let webPageLimit = 8 << 20
 
     private let cache = NSCache<NSString, CGImage>()
     private let queue = OperationQueue()
@@ -41,14 +43,18 @@ final class CardPictures: @unchecked Sendable {
     /// The file's picture; nil when there is none, or when the task was cancelled.
     func picture(_ file: CardFile) async -> CGImage? {
         if let hit = cached(file) { return hit }
+        var image = await drawn(file)
+        if image == nil, file.kind == .web, !Task.isCancelled { image = await Self.webPage(file) }
+        if let image { cache.setObject(image, forKey: key(file), cost: image.bytesPerRow * image.height) }
+        return image
+    }
+
+    private func drawn(_ file: CardFile) async -> CGImage? {
         let drawing = Drawing(file)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 // Runs for a cancelled drawing too, so the wait always ends.
-                drawing.completionBlock = { [self, unowned drawing] in
-                    if let image = drawing.image { cache.setObject(image, forKey: key(file), cost: image.bytesPerRow * image.height) }
-                    continuation.resume(returning: drawing.image)
-                }
+                drawing.completionBlock = { [unowned drawing] in continuation.resume(returning: drawing.image) }
                 (Self.usesQuickLook(file) ? quickLookQueue : queue).addOperation(drawing)
             }
         } onCancel: {
@@ -88,7 +94,7 @@ final class CardPictures: @unchecked Sendable {
     private static func draw(_ file: CardFile, stop: DispatchSemaphore) -> CGImage? {
         guard file.isOnDisk else { return nil }
         if usesQuickLook(file) { return quickLook(file.url, stop: stop) }
-        return file.kind == .pdf ? pdf(file.url) : photo(file.url)
+        return file.kind == .pdf ? CGPDFDocument(file.url as CFURL).flatMap(pdf) : photo(file.url)
     }
 
     private static func photo(_ url: URL) -> CGImage? {
@@ -102,8 +108,8 @@ final class CardPictures: @unchecked Sendable {
     }
 
     /// The first page on white paper, as wide as the card.
-    private static func pdf(_ url: URL) -> CGImage? {
-        guard let document = CGPDFDocument(url as CFURL), document.isUnlocked || document.unlockWithPassword(""),
+    private static func pdf(_ document: CGPDFDocument) -> CGImage? {
+        guard document.isUnlocked || document.unlockWithPassword(""),
               let page = document.page(at: 1), let size = page.shownSize else { return nil }
         // A page far taller than it is wide (a receipt, a long print) keeps its width.
         let scale = CGFloat(side) / size.width
@@ -121,6 +127,18 @@ final class CardPictures: @unchecked Sendable {
         context.clip(to: page.getBoxRect(.cropBox))
         context.drawPDFPage(page)
         return context.makeImage()
+    }
+
+    /// The top of a page Quick Look has no picture of.
+    private static func webPage(_ file: CardFile) async -> CGImage? {
+        guard file.isOnDisk, file.bytes <= webPageLimit else { return nil }
+        let html = await Task.detached(priority: .userInitiated) {
+            (try? Data(contentsOf: file.url)).flatMap { String(data: $0, encoding: .utf8) ?? String(data: $0, encoding: .isoLatin1) }
+        }.value
+        guard let html, let page = await WebPagePicture.pdf(of: html) else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            CGDataProvider(data: page as CFData).flatMap { CGPDFDocument($0) }.flatMap(pdf)
+        }.value
     }
 
     /// Quick Look's own thumbnail, waited for on its lane until it answers,

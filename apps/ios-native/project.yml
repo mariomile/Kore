@@ -108,12 +108,13 @@ targets:
         excludes:
           [
             VaultStore.swift,
-            BaseCard.swift,
+            WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
+            CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
@@ -200,12 +201,13 @@ targets:
       - path: KoreNative/Vault
         excludes: [
             VaultStore.swift,
-            BaseCard.swift,
+            WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
+            CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,

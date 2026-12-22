@@ -36,8 +36,8 @@ struct FileCardContent: View {
             }
         case .canvas:
             titled { well { CanvasFileThumbnail(file: card) }.aspectRatio(1.6, contentMode: .fit).padding(.horizontal, CardStyle.inset).padding(.bottom, CardStyle.inset) }
-        case .base:
-            titled { BaseTable(file: card).padding(.horizontal, CardStyle.inset).padding(.bottom, CardStyle.inset) }
+        case .base, .table:
+            titled { TableThumbnail(file: card).padding(.horizontal, CardStyle.inset).padding(.bottom, CardStyle.inset) }
         case .plain(let reason):
             titled {
                 well {
@@ -152,11 +152,11 @@ private struct CanvasFileThumbnail: View {
     }
 }
 
-/// The top of a base's first view.
-private struct BaseTable: View {
+/// The top of a base's first view or of a CSV file.
+private struct TableThumbnail: View {
     let file: CardFile
     @Environment(VaultStore.self) private var store
-    @State private var table: BaseCard?
+    @State private var table: CardTable?
     @State private var read = false
 
     private static let line: CGFloat = 28
@@ -174,10 +174,12 @@ private struct BaseTable: View {
         }
         // As tall as it can get, read or not: the grid never moves.
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: Self.line * CGFloat(BaseCard.maxRows + 1), alignment: .topLeading)
+        .frame(height: Self.line * CGFloat(CardTable.maxRows + 1), alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: CardStyle.radius, style: .continuous).fill(CardStyle.surfaceHover))
         .task(id: Reading(file: file, revision: store.revision)) {
-            let fresh = await BaseCards.shared.card(at: file.url, in: store.vault, notes: store.notes, revision: store.revision)
+            let fresh = file.kind == .base
+                ? await BaseCards.shared.table(at: file.url, in: store.vault, notes: store.notes, revision: store.revision)
+                : await Task.detached(priority: .userInitiated) { CardTable.delimited(at: file.url) }.value
             guard !Task.isCancelled else { return }
             table = fresh
             read = true

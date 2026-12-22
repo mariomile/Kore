@@ -67,6 +67,22 @@ final class CardFilesTests: XCTestCase {
         XCTAssertNotNil(CardPictures.shared.cached(page))
     }
 
+    func testAWebPageDrawsItsTop() async throws {
+        try Data("<!doctype html><body style='margin:0;background:#f00'><div style='height:200px;background:#00f'>".utf8).write(to: root.appendingPathComponent("page.html"))
+        let drawn = await CardPictures.shared.picture(try file("page.html"))
+        let image = try XCTUnwrap(drawn)
+        let top = ink(image, 0.5, 0.1)
+        XCTAssertGreaterThan(top[2], 200, "the top of the page is on top: \(top)")
+        XCTAssertLessThan(top[0], 60, "\(top)")
+    }
+
+    func testACSVFileShowsItsFirstRows() throws {
+        try Data("Item;Note;Cost;Paid\r\nBoards;\"One; \"\"two\"\"\";1200;yes\r\nLights;;340\r\n".utf8).write(to: root.appendingPathComponent("costs.csv"))
+        XCTAssertEqual(CardLook.read(try file("costs.csv")), .table)
+        XCTAssertEqual(CardTable.delimited(at: root.appendingPathComponent("costs.csv")),
+                       CardTable(columns: ["Item", "Note", "Cost"], rows: [["Boards", "One; \"two\"", "1200"], ["Lights", "", "340"]]))
+    }
+
     /// The colour at a point, measured from the picture's top left.
     private func ink(_ image: CGImage, _ x: CGFloat, _ y: CGFloat) -> [UInt8] {
         var pixel = [UInt8](repeating: 0, count: 4)

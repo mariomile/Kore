@@ -10,6 +10,7 @@ import SwiftUI
 struct TasksPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @AppStorage("kore.mac.tasksView") private var viewName = TaskView.today.rawValue
     @State private var desk = TaskDesk()
     @State private var searching = false
@@ -37,12 +38,10 @@ struct TasksPage: View {
 
     private var current: TaskListing {
         let daily = store.daily
-        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion,
+        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, pinned: Set(store.notes.lazy.filter(\.pinned).map(\.path)),
                                         filters: filters, day: today, daily: daily.folder + "|" + daily.format)
         let listing = Self.listing
-        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date()) {
-            Set(store.notes.filter(\.pinned).map(\.path))
-        }
+        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date())
         return listing
     }
 
@@ -141,10 +140,13 @@ struct TasksPage: View {
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: store.revision) { await store.loadTasks() }
+        // Kept behind other tabs, the page leaves saves alone until it shows.
+        .task(id: visibility.front ? store.revision : nil) {
+            if visibility.front { await store.loadTasks() }
+        }
         // Ticked tasks load for Done or Show archived only, as on iPhone.
-        .task(id: CompletedLoad(revision: store.revision, needed: view == .done || filters.archived)) {
-            if view == .done || filters.archived { await store.loadCompletedTasks() }
+        .task(id: CompletedLoad(revision: visibility.front ? store.revision : nil, needed: view == .done || filters.archived)) {
+            if visibility.front, view == .done || filters.archived { await store.loadCompletedTasks() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in rollDay() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in rollDay() }
@@ -246,6 +248,7 @@ struct TasksPage: View {
     static func tagCounts(_ tasks: [TaskItem]) -> [TagCount] {
         var counts: [String: TagCount] = [:]
         for task in tasks {
+            guard task.text.utf8.contains(UInt8(ascii: "#")) else { continue }
             let text = task.text as NSString
             for match in tagPattern.matches(in: task.text, range: NSRange(location: 0, length: text.length)) {
                 let tag = text.substring(with: match.range(at: 1))
@@ -363,7 +366,7 @@ struct TasksPage: View {
         if day != today { today = day }
     }
 
-    private struct CompletedLoad: Equatable { let revision: Int, needed: Bool }
+    private struct CompletedLoad: Equatable { let revision: Int?, needed: Bool }
 
     private func groups(for view: TaskView) -> [TaskGroup] { current.byView[view] ?? [] }
 

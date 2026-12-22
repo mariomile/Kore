@@ -11,7 +11,9 @@ final class TaskListing {
     struct Source: Equatable {
         let store: ObjectIdentifier
         let tasks: Int
-        let notes: Int
+        /// The pinned notes, whose groups come first: a save that pins
+        /// nothing and changes no task groups nothing.
+        let pinned: Set<String>
         let filters: TaskFilters
         let day: Date
         let daily: String
@@ -36,15 +38,14 @@ final class TaskListing {
     private(set) var groupings = 0
 
     /// Groups again only when `source` changed.
-    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date, pinned: () -> Set<String>) {
+    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date) {
         guard source != self.source else { return }
         self.source = source
         groupings += 1
-        let pins = pinned()
         // Show archived lists the ticked tasks with the open ones.
         let listed = openTasks + (source.filters.archived ? done : [])
         byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, pinned: pins))
+            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, pinned: source.pinned))
         })
         open = openTasks.filter { !$0.checked }.count
         tags = TasksPage.tagCounts(openTasks)

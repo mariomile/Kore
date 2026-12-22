@@ -160,6 +160,12 @@ struct QuickOpen: View {
     }
 
     enum Row: Hashable {
+        /// The same thing to open, though a note's row may have changed since.
+        func isSame(as other: Row) -> Bool {
+            if case .note(let note) = self, case .note(let before) = other { return note.path == before.path }
+            return self == other
+        }
+
         case note(NoteSummary)
         case create(String)
         case command(PaletteCommand)
@@ -217,10 +223,12 @@ struct QuickOpen: View {
         }
         searching = Task {
             Perf.shared.begin("search_results")
-            let found = await store.lookup(q)
+            await store.lookup(q) { found in
+                guard query.trimmingCharacters(in: .whitespaces) == q else { return }
+                show(Array(found.prefix(50)))
+                ActionSignpost.afterCommit { Perf.shared.end("search_results") }
+            }
             guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
-            results = Array(found.prefix(50))
-            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             // Notes close in meaning join under the word matches, never repeating one.
             guard q.count >= 3, SemanticPrefs.enabled else { return }
             let paths = await SemanticIndex.shared.search(q, limit: 8)
@@ -228,6 +236,15 @@ struct QuickOpen: View {
             let shown = Set(results.map(\.path))
             results += paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
         }
+    }
+
+    /// An answer can come twice while notes are being read (a sync): a row
+    /// picked with the arrows meanwhile stays the one Return opens.
+    private func show(_ found: [NoteSummary]) {
+        let picked = selected != resting && rows.indices.contains(selected) ? rows[selected] : nil
+        results = found
+        guard let picked else { return }
+        selected = rows.firstIndex { $0.isSame(as: picked) } ?? resting
     }
 
     private func open() {

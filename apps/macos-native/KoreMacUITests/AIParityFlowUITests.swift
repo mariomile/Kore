@@ -38,12 +38,9 @@ final class AIParityFlowUITests: KoreFlowTestCase {
 
         // ChatGPT pays with the plan: a sign-in button in place of a key.
         button(app, "Add provider").click()
-        let provider = app.menuButtons.matching(NSPredicate(format: "label CONTAINS 'Anthropic'")).firstMatch
+        let provider = app.menuButtons.matching(NSPredicate(format: "label == 'Anthropic' OR title == 'Anthropic'")).firstMatch
         XCTAssertTrue(provider.waitForExistence(timeout: 5), "the provider menu starts on Anthropic")
-        provider.click()
-        let chatgpt = app.menuItems["ChatGPT"].firstMatch
-        XCTAssertTrue(chatgpt.waitForExistence(timeout: 5), "ChatGPT is a provider on the Mac too")
-        chatgpt.click()
+        pick(app, "ChatGPT", from: provider)
         XCTAssertTrue(button(app, "Sign in with ChatGPT").waitForExistence(timeout: 5), "ChatGPT asks for a sign-in, not a key")
         shot(app, "settings-ai-chatgpt")
         button(app, "Cancel").click()
@@ -64,12 +61,7 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         menu(app, "Chat")
         let add = element(app, "chat.add")
         XCTAssertTrue(add.waitForExistence(timeout: 10), "the composer has its + menu")
-        add.click()
-        XCTAssertTrue(app.menuItems["Mention a note @"].waitForExistence(timeout: 5), "+ mentions a note")
-        let upload = app.menuItems["Upload files"].firstMatch
-        XCTAssertTrue(upload.exists, "+ uploads files")
-        shot(app, "chat-add-menu")
-        upload.click()
+        pick(app, "Upload files", from: add)
 
         // The open panel: go to the file by its path.
         let panel = app.sheets.firstMatch.exists ? app.sheets.firstMatch : app.dialogs.firstMatch

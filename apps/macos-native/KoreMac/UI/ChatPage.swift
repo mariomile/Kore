@@ -9,6 +9,7 @@ import SwiftUI
 struct ChatPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var showsChats = false
     @State private var showsNotes = false
 
@@ -104,7 +105,8 @@ struct ChatPage: View {
                 Divider()
                 Button("AI settings…") { MacSession.current?.openSettings(.ai) }
             } label: {
-                KoreIcon(name: "Sliders").foregroundStyle(MacTokens.textSecondary)
+                KoreIcon(name: "Sliders", spoken: "Chat options").foregroundStyle(MacTokens.textSecondary)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -113,7 +115,7 @@ struct ChatPage: View {
             .iconHelp("Chat options")
         }
         .padding(.leading, MacTokens.space3)
-        .padding(.trailing, MacTokens.space4)
+        .padding(.trailing, visibility.split ? MacTokens.space3 : PaneCorner.room(for: .chat))
         .frame(height: 44)
     }
 }
@@ -207,7 +209,7 @@ struct ChatComposer: View {
                     Button { importing = true } label: { Label { Text("Upload files") } icon: { KoreIcon(name: "Paperclip") } }
                     Button { picking = true } label: { Label { Text("Mention a note @") } icon: { KoreIcon(name: "Note") } }
                 } label: {
-                    KoreIcon(name: "Plus")
+                    KoreIcon(name: "Plus", spoken: "Add files or notes to the chat")
                         .foregroundStyle(MacTokens.textSecondary)
                         .frame(width: 30, height: 30)
                         .contentShape(Circle())

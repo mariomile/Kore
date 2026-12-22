@@ -356,13 +356,25 @@ extension NoteEditor.Coordinator {
 
     /// An X post's first line just written (`XPostCard.head`): once the
     /// post is read, its whole card takes that line's place, as the
-    /// share sheet's card does. Offline, and in a private note, the line
-    /// stays, the post's link.
+    /// share sheet's card does. Offline the line waits, the post's link, for
+    /// the network; left before that, it waits with the share sheet's
+    /// (`PendingSourceNotes`). In a private note it stays.
     func readPostCard(_ url: String, head: String, indent: String = "", near: Int, in view: UITextView) {
-        guard styler.previewsAllowed, XPostCard.head(url) == head else { return }
-        let vault = vault
-        Task { @MainActor [weak self, weak view] in
-            guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
+        guard styler.previewsAllowed, XPostCard.head(url) == head, let note = XPostCard.note(url) else { return }
+        let vault = vault, pending = pendingPosts, read = readPost, wait = waitForNetwork
+        let item = PendingSourceNotes.Item(note: note, path: path, card: indent + head)
+        PendingSourceNotes.held.insert(note.id)
+        try? pending?.add(item)
+        postReads.append(Task { @MainActor [weak self, weak view] in
+            defer { PendingSourceNotes.held.remove(note.id) }
+            let reading = await XPostCard.reading(note, keepingImagesIn: vault, read: read, wait: wait) {
+                guard let text = view?.textStorage.string else { return false }
+                return !NoteText.isPrivate(text) && XPostCard.place(of: indent + head, in: text as NSString, near: near) != nil
+            }
+            // Left before the post was read: the app writes the card into the file.
+            guard !Task.isCancelled, reading != .refused else { return }
+            pending?.remove(item)
+            guard case .card(let card) = reading, let self, let view,
                   let at = XPostCard.place(of: indent + head, in: view.textStorage.string as NSString, near: near) else { return }
             // The page goes with a caret left on the line, as after any
             // paste; a reader who moved on stays where they are.
@@ -382,7 +394,7 @@ extension NoteEditor.Coordinator {
             // The photos above the caret are laid out first, or it stops short.
             page?.revealCaret(afterResize: true)
             DispatchQueue.main.async { [weak page] in page?.revealCaret(afterResize: true) }
-        }
+        })
     }
 
     /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)

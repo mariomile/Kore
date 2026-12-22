@@ -214,6 +214,9 @@ struct PendingSourceNotes {
     /// Older than this, the page is not coming back.
     static let maxAge: TimeInterval = 7 * 24 * 3600
     let folder: URL
+    /// The notes, by id, whose open page is reading the post itself: `fill`
+    /// would write the same card under the reader's caret.
+    @MainActor static var held: Set<String> = []
 
     /// Nil without the App Group (an unsigned build).
     static var shared: PendingSourceNotes? {

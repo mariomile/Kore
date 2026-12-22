@@ -99,6 +99,26 @@ final class TauriMoveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: container.appending(path: "tauri-handoff").path))
     }
 
+    /// Fixtures/tauri-handoff was written by the old app's own code
+    /// (`write_handoff` in native_handoff.rs) from a small vault, so the two
+    /// halves are checked against each other and not against our copy of it.
+    func testBringsInAFolderTheOldAppWrote() async throws {
+        let written = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Fixtures/tauri-handoff")
+        try FileManager.default.copyItem(at: written, to: container.appending(path: "tauri-handoff"))
+        let move = TauriMove(try waiting(), defaults: defaults, keys: keys(["kore-cloud-device": device()]))
+        await move.run(in: VaultSession())
+        XCTAssertEqual(move.phase, .done)
+
+        let root = try root(named: "Written by Tauri")
+        for path in ["notes/Diary.md", "audio-memos/memo.m4a", ".kore.json", ".trash/Gone.md"] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: path).path), path)
+        }
+        let chat = try XCTUnwrap(ChatHistory().conversation(XCTUnwrap(UUID(uuidString: TauriHandoffFixture.chatID))))
+        XCTAssertEqual(chat.messages.map(\.text), ["What now?", "Ship it."])
+        XCTAssertEqual(chat.messages[0].images?.first.flatMap(ChatImages.data), Data("photo".utf8))
+        XCTAssertEqual(defaults.string(forKey: "dateFormat"), "dmy")
+    }
+
     func testAMoveCutShortGoesOnInTheSameVault() async throws {
         let fixture = try TauriHandoffFixture(container: container)
         let index = container.appending(path: "tauri-handoff/settings.json"), whole = try Data(contentsOf: index)

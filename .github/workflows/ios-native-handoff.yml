@@ -99,6 +99,9 @@ jobs:
               -only-testing:KoreNativeUITests/TauriMoveFlowTests > "flow-$scheme.log" 2>&1 || { red=1; grep -E "error:|failed" "flow-$scheme.log" | head -20; }
           done
           exit $red
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        run: apps/ios-native/ci/log-shots.sh 900
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

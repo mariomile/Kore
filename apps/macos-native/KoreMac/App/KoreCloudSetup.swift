@@ -150,6 +150,10 @@ enum KoreCloudSetup {
         let url: String
     }
 
+    /// The Worker's cron triggers, as `WORKER_SCHEDULES` in packages/core/src/cloud/provision.ts sets them: the X
+    /// bookmarks sync runs every 15 minutes. Cloudflare replaces the whole list on PUT.
+    static let schedules = Data(#"[{"cron":"*/15 * * * *"}]"#.utf8)
+
     static func provision(_ cf: Cloudflare, accountId: String?, workerName: String, layout: String, ownerKey: String,
                           replaceKey: Bool, step: @escaping @MainActor (Step) -> Void) async throws -> Provisioned {
         guard let bundleURL = bundledWorker, let bundle = try? Data(contentsOf: bundleURL) else {
@@ -173,6 +177,8 @@ enum KoreCloudSetup {
                                   ownerKey: created || replaceKey ? ownerKey : nil, bucket: bucket,
                                   createLive: deployed?.migration_tag != liveMigrationTag)
         let _: Cloudflare.Ignored = try await cf.call("PUT", "/accounts/\(account.id)/workers/scripts/\(workerName)", body: upload.body, type: upload.type)
+        let _: Cloudflare.Ignored = try await cf.call("PUT", "/accounts/\(account.id)/workers/scripts/\(workerName)/schedules",
+                                                      body: schedules, type: "application/json")
         await step(.worker(created: created))
         let subdomain = try await ensureSubdomain(cf, account.id, fallback: "kore-\(account.id.prefix(8))")
         let _: Cloudflare.Ignored = try await cf.call("POST", "/accounts/\(account.id)/workers/scripts/\(workerName)/subdomain",

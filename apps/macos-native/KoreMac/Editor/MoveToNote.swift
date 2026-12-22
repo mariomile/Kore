@@ -31,7 +31,7 @@ extension EditorSession {
             : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
         guard editStaysInZoom(branch) else { NSSound.beep(); return }
         let piece = text.substring(with: branch)
-        guard (try? vault.appendBlock(piece, to: note.path, seed: nil)) != nil else { NSSound.beep(); return }
+        guard let landing = try? vault.appendBlock(piece, to: note.path, seed: nil) else { NSSound.beep(); return }
         changedOnDisk(note.path)
         let gone = BlockOps.removal(of: branch, in: text)
         view.undoManager?.beginUndoGrouping()
@@ -39,7 +39,7 @@ extension EditorSession {
             storage.replaceCharacters(in: gone, with: "")
             view.didChangeText()
         }
-        registerMoveUndo(piece, in: note.path)
+        registerMoveUndo(landing, in: note.path)
         view.undoManager?.endUndoGrouping()
         view.setSelectedRange(NSRange(location: min(gone.location, storage.length), length: 0))
         flush()
@@ -47,12 +47,18 @@ extension EditorSession {
     }
 
     /// Undo takes the piece back out of the other note; redo adds it again.
-    private func registerMoveUndo(_ piece: String, in other: String, added: Bool = true) {
+    private func registerMoveUndo(_ landing: Vault.BlockLanding, in other: String, added: Bool = true) {
         guard let undo = textView?.undoManager else { return }
         undo.registerUndo(withTarget: self) { session in
-            if added { _ = try? session.vault.removeBlock(piece, from: other) } else { try? session.vault.appendBlock(piece, to: other, seed: nil) }
+            let next: Vault.BlockLanding?
+            if added {
+                next = (try? session.vault.removeBlock(landing, from: other)) == true ? landing : nil
+            } else {
+                next = try? session.vault.appendBlock(landing.piece, to: other, seed: nil)
+            }
+            guard let next else { return }
             session.changedOnDisk(other)
-            session.registerMoveUndo(piece, in: other, added: !added)
+            session.registerMoveUndo(next, in: other, added: !added)
         }
     }
 

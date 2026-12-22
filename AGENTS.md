@@ -25,8 +25,8 @@ UX. Four products share the vault format:
 | --- | --- | --- | --- |
 | **Kore Native for iPhone** (SwiftUI, TextKit 2) | `apps/ios-native/` | `claude/project-thread-8mb9ds` | TestFlight app `app.kore.native.proto` via `apps/ios-native/scripts/testflight.sh <version>` |
 | **Kore Native for Mac** (SwiftUI + AppKit/TextKit 2, macOS 27) | `apps/macos-native/` (compiles the iPhone app's `Vault/`, `Search/`, `Sync/` in place, see its `project.yml`) | `claude/project-thread-95ndvb` | DMG from `.github/workflows/macos-native-dmg.yml` on a push whose commit message holds `[dmg]` |
-| **Kore (Tauri)** Mac, iPhone, Windows | `apps/desktop/`, `packages/`, `crates/` | `master` | bump via `release/dmg` and `release/testflight` (below) |
-| **Kore Cloud** (Cloudflare Worker: D1, R2, MCP, OAuth, sync) | `apps/cloud/` | `master` | deployed into Mario's own Cloudflare by the app's setup |
+| **Kore (Tauri)** Mac, iPhone, Windows | `apps/desktop/`, `packages/`, `crates/` | `master` | releases stopped; ships only when Mario asks for a **bump** (below) |
+| **Kore Cloud** (Cloudflare Worker: D1, R2, MCP, OAuth, sync) | `apps/cloud/` | `master` | `kore-cloud-worker.yml` publishes each `master` build to the `kore-cloud-worker` branch; the Mac app installs it into the user's own Cloudflare |
 
 What that means for your work:
 

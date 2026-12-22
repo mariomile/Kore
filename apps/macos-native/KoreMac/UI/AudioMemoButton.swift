@@ -116,7 +116,7 @@ struct AudioMemoButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .iconHelp(recorder.recording ? "Stop and save the memo" : "Record audio memo  ⇧⌘R")
         .popover(isPresented: .constant(recorder.recording || recorder.denied || busy), arrowEdge: .bottom) {
             RecordingPanel(recorder: recorder, status: memos.status)

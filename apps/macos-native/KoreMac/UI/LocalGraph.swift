@@ -58,8 +58,8 @@ struct LocalGraphPage: View {
                         GraphDrawing.draw(graph.map, in: &context, place: place, zoom: 1, hovered: hovered, query: "", labelsAll: true)
                     }
                     .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        if case .active(let at) = phase { hovered = GraphDrawing.nearest(graph.map, to: at, place: place) } else { hovered = nil }
+                    .onPointerMove { at in
+                        hovered = at.flatMap { GraphDrawing.nearest(graph.map, to: $0, place: place) }
                     }
                     .onTapGesture { at in
                         guard let i = GraphDrawing.nearest(graph.map, to: at, place: place) else { return }
@@ -100,7 +100,7 @@ private struct GraphControl: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

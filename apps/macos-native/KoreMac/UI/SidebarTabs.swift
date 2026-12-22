@@ -111,7 +111,7 @@ private struct SidebarTabRow: View {
             .toneFade(hovering).animation(MacTokens.snappy, value: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help(session.title(of: tab.route))
         .draggable(TabDrag(tab: tab.id)) {
             Text(session.title(of: tab.route))
@@ -197,7 +197,7 @@ private struct RailButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .iconHelp(help)
     }
 }

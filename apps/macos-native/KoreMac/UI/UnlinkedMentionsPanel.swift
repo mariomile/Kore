@@ -113,7 +113,7 @@ private struct MentionRow: View {
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd).fill(hovering ? MacTokens.surfaceHover : .clear))
         .padding(.leading, MacTokens.space3)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityElement(children: .contain)
         // The pill shows on hover only; VoiceOver reaches Link from the row.
         .accessibilityAction(named: "Link this mention", link)

@@ -84,12 +84,20 @@ enum ContextSources {
         var rest = question[range.upperBound...]
         while let open = rest.range(of: "(path: ") {
             let after = rest[open.upperBound...]
-            guard let close = after.firstIndex(of: ")") else { break }
-            let path = String(after[..<close])
+            // Up to the next note or the line's end: a name may hold a ")".
+            guard let close = after.range(of: "), [[") ?? after.range(of: "))", options: .backwards) else { break }
+            let path = String(after[..<close.lowerBound])
             if !path.isEmpty, seen.insert(path).inserted { out.append(path) }
-            rest = after[close...]
+            rest = after[close.lowerBound...]
         }
         return out
+    }
+
+    /// Every note the conversation carried, once each, first seen first
+    /// (core transcript.ts conversationContextNotes): the "Notes in this chat" tally.
+    static func conversation(_ messages: [ChatMessage]) -> [String] {
+        var seen = Set<String>()
+        return messages.flatMap { $0.sources ?? [] }.filter { seen.insert($0).inserted }
     }
 
     /// "1 note" / "3 notes".

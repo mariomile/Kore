@@ -116,17 +116,7 @@ final class AgentLiveMarks {
     /// file when it changes, so the lines may take a moment to be on the page.
     private func live(agent: String, lines: [String], attempt: Int = 0) {
         guard let view, !lines.isEmpty else { return }
-        let text = view.textStorage.string as NSString
-        var ranges: [NSRange] = []
-        var location = 0
-        let wanted = Set(lines)
-        while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
-            var content = line
-            while content.length > 0, [10, 13].contains(text.character(at: NSMaxRange(content) - 1)) { content.length -= 1 }
-            if wanted.contains(text.substring(with: content).trimmingCharacters(in: .whitespaces)) { ranges.append(content) }
-            location = NSMaxRange(line)
-        }
+        let ranges = AgentActivity.lineRanges(in: view.textStorage.string, lines: lines)
         guard let last = ranges.last else {
             if attempt < 6 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.live(agent: agent, lines: lines, attempt: attempt + 1) } }
             return

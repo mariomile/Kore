@@ -257,6 +257,9 @@ final class NoteTextView: UITextView {
     var webEmbeds: WebEmbeds?
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
+    /// Room right of the text kept for the selection rings while blocks are
+    /// selected (Mario 2026-12-21: the text narrows only while selecting).
+    var selectionGutter: CGFloat = 0 { didSet { if selectionGutter != oldValue { chromeChanged() } } }
     private static let zoomBarHeight: CGFloat = 40
 
     // MARK: Find
@@ -654,6 +657,7 @@ final class NoteTextView: UITextView {
     /// and the fields' room under the title.
     private func placeChrome(width: CGFloat) {
         var insets = baseInsets
+        insets.right += selectionGutter
         if let header {
             header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: headerHeight)
             insets.top += headerHeight
@@ -815,17 +819,13 @@ final class NoteTextView: UITextView {
     }
 
     /// The tint and handles of a selection start and end where the caret
-    /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
-    /// starts at its words (`fromFirstLetters`). The selection itself moves off
-    /// the letters' ink for its handles (`handleEdges`); a found word's wash or
-    /// a held link's glow has none.
+    /// would stand (`SelectionDisplay.onCaretEdges`), moved off the letters'
+    /// ink (`handleEdges`), and each line between starts at its words
+    /// (`fromFirstLetters`).
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
         let rects = super.selectionRects(for: range)
         guard !range.isEmpty else { return rects }
-        var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
-        if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
-            (start, end) = handleEdges(for: range, start: start, end: end)
-        }
+        let (start, end) = handleEdges(for: range, start: caretRect(for: range.start), end: caretRect(for: range.end))
         return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start)
     }
 

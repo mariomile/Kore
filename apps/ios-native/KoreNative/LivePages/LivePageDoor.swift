@@ -15,13 +15,13 @@ final class LivePageDoor: @unchecked Sendable {
     private let scope: LivePageManifest.Scope
     /// One question at a time: a page that asks a hundred gets them in turn.
     private let turn = NSLock()
-    private var read: [String: ReadNote] = [:]
-    private var readFor: Int?
+    private let reader: MentionReader
 
     init(root: URL, index: VaultIndex, reads scope: LivePageManifest.Scope) {
         self.root = root
         self.index = index
         self.scope = scope
+        reader = MentionReader(root: root, index: index)
     }
 
     enum Refusal: Error, Equatable {
@@ -34,7 +34,10 @@ final class LivePageDoor: @unchecked Sendable {
         /// The index cannot be read now.
         case unavailable
 
-        enum Kind: String { case type, folder }
+        enum Kind: String {
+            case type, folder
+            func words(_ name: String) -> String { "\(rawValue) “\(name)”" }
+        }
     }
 
     // MARK: Questions
@@ -115,7 +118,11 @@ final class LivePageDoor: @unchecked Sendable {
         let next: Int?
         /// Asked-for properties that no note of the kind has.
         let missing: [String]
-        /// Notes are still being read: the answer will grow.
+        /// Types and folders of the page's mark that are not in this vault,
+        /// as `type “meeting”`: what it would find there is not in the answer.
+        let absent: [String]
+        /// Notes are still being read: the answer will grow, and nothing is
+        /// called missing yet.
         let reading: Bool
     }
 
@@ -127,7 +134,7 @@ final class LivePageDoor: @unchecked Sendable {
             let part = Self.part(all, question.limit, question.after)
             let (values, missing) = try properties(question.properties, of: question.which, for: part.items.map(\.path))
             return Page(items: part.items.map { NoteAnswer(id: $0.path, title: $0.title, properties: values[$0.path] ?? [:]) },
-                        total: all.count, next: part.next, missing: missing, reading: index.isReadingNotes)
+                        total: all.count, next: part.next, missing: missing, absent: try absent(), reading: index.isReadingNotes)
         }
     }
 
@@ -135,13 +142,14 @@ final class LivePageDoor: @unchecked Sendable {
         try answering {
             guard Self.isDay(question.since), Self.isDay(question.until) else { throw Refusal.malformed("since and until are days, written 2026-12-31") }
             let (wanted, hidden) = try notes(which: question.of)
-            let found = try mentions(of: wanted, hidden: hidden, since: question.since, until: question.until)
+            let found = try reader.mentions(of: wanted, hidden: hidden, in: try scopeSQL(), since: question.since, until: question.until)
             let kept = wanted.indices.filter { (found[$0]?.count ?? 0) >= max(1, question.days) }
             let part = Self.part(kept, question.limit, question.after)
             let (values, missing) = try properties(question.properties, of: question.of, for: part.items.map { wanted[$0].path })
-            return Page(items: part.items.map { i in
-                MentionedNote(note: NoteAnswer(id: wanted[i].path, title: wanted[i].title, properties: values[wanted[i].path] ?? [:]), mentions: found[i] ?? [])
-            }, total: kept.count, next: part.next, missing: missing, reading: index.isReadingNotes)
+            return Page(items: part.items.map { place in
+                let note = wanted[place]
+                return MentionedNote(note: NoteAnswer(id: note.path, title: note.title, properties: values[note.path] ?? [:]), mentions: found[place] ?? [])
+            }, total: kept.count, next: part.next, missing: missing, absent: try absent(), reading: index.isReadingNotes)
         }
     }
 
@@ -192,12 +200,12 @@ final class LivePageDoor: @unchecked Sendable {
 
     /// Notes an answer may speak of. One that could not be read yet (size -1)
     /// may be private, so it waits.
-    private static let visible = "n.kind IN ('note', 'daily') AND n.is_private = 0 AND n.size >= 0"
+    static let visible = "n.kind IN ('note', 'daily') AND n.is_private = 0 AND n.size >= 0"
 
     private func scopeSQL() throws -> (String, [SQLite.Value]) {
         var parts: [String] = [], values: [SQLite.Value] = []
-        // A type that is gone is named when the page asks about it: the rest
-        // of what it reads still answers.
+        // A type that is gone is named in the answer (`absent`): the rest of
+        // what the page reads still answers.
         let types = try scope.types.flatMap { try keys(ofType: $0) }
         for (sql, bound) in types.map(Self.typeSQL) + scope.folders.map(Self.folderSQL) {
             parts.append(sql)
@@ -233,28 +241,40 @@ final class LivePageDoor: @unchecked Sendable {
     private func sql(which: Which) throws -> (String, [SQLite.Value]) {
         switch which {
         case .type(let name):
-            let bare = { (type: String) in type.hasPrefix("type/") ? String(type.dropFirst(5)) : type }
-            let wanted = bare(TagMembership.fold(name))
-            guard scope.types.contains(where: { wanted == bare($0) || wanted.hasPrefix(bare($0) + "/") }) else { throw Refusal.outside("the type “\(name)”") }
+            let wanted = LivePageManifest.bare(TagMembership.fold(name))
+            guard scope.types.map(LivePageManifest.bare).contains(where: { wanted == $0 || wanted.hasPrefix($0 + "/") }) else { throw Refusal.outside("the type “\(name)”") }
             let keys = try keys(ofType: wanted)
-            guard !keys.isEmpty else { throw Refusal.missing(.type, name) }
+            guard !keys.isEmpty else {
+                if index.isReadingNotes { return ("0", []) }
+                throw Refusal.missing(.type, name)
+            }
             let parts = keys.map(Self.typeSQL)
             return ("(" + parts.map(\.0).joined(separator: " OR ") + ")", parts.flatMap(\.1))
         case .folder(let name):
             guard let folder = DailyLayout.normalize(name), !folder.isEmpty else { throw Refusal.malformed("“\(name)” is not a folder inside the vault") }
             let wanted = TextRules.foldPath(folder)
             guard scope.folders.map(TextRules.foldPath).contains(where: { wanted == $0 || wanted.hasPrefix($0 + "/") }) else { throw Refusal.outside("the folder “\(name)”") }
-            let (sql, values) = Self.folderSQL(folder)
-            // By its notes first: a disk may tell `clients` from `Clients`, Kore does not.
-            var isFolder: ObjCBool = false
-            guard try !index.standing("SELECT 1 FROM notes n WHERE \(Self.visible) AND \(sql) LIMIT 1", values, { _ in }).isEmpty
-                || (FileManager.default.fileExists(atPath: root.appendingPathComponent(folder).path, isDirectory: &isFolder) && isFolder.boolValue)
-            else { throw Refusal.missing(.folder, name) }
-            return (sql, values)
+            guard try holds(folder: folder) else { throw Refusal.missing(.folder, name) }
+            return Self.folderSQL(folder)
         }
     }
 
-    private struct Row { let path: String, title: String }
+    private func holds(folder: String) throws -> Bool {
+        // By its notes first: a disk may tell `clients` from `Clients`, Kore does not.
+        let (sql, values) = Self.folderSQL(folder)
+        if try !index.standing("SELECT 1 FROM notes n WHERE \(Self.visible) AND \(sql) LIMIT 1", values, { _ in }).isEmpty { return true }
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: root.appendingPathComponent(folder).path, isDirectory: &isFolder) && isFolder.boolValue
+    }
+
+    /// What the mark names and this vault does not have (any more).
+    private func absent() throws -> [String] {
+        guard !index.isReadingNotes else { return [] }
+        return try scope.types.filter { try keys(ofType: $0).isEmpty }.map { Refusal.Kind.type.words(LivePageManifest.bare($0)) }
+            + scope.folders.filter { try !holds(folder: $0) }.map(Refusal.Kind.folder.words)
+    }
+
+    struct Row { let path: String, title: String }
 
     /// The notes `which` names, by title; `hidden` are the ones the page is
     /// not told of, kept so that their names are not taken for another's.
@@ -288,7 +308,7 @@ final class LivePageDoor: @unchecked Sendable {
         }
         // None of a new type's notes may have it yet: only a vault that has
         // such notes can be missing one.
-        return (found, paths.isEmpty ? [] : keys.filter { !seen.contains($0) })
+        return (found, paths.isEmpty || index.isReadingNotes ? [] : keys.filter { !seen.contains($0) })
     }
 
     private static func value(_ text: String, _ kind: String) -> PropertyValue {
@@ -302,150 +322,4 @@ final class LivePageDoor: @unchecked Sendable {
 
     /// `[[Studio Nord]]` as `Studio Nord`.
     private static func shown(_ text: String) -> String { text.contains("[[") ? LatestDecision.plainInline(text) : text }
-
-    // MARK: Mentions
-
-    /// A note with a date: a daily note, or one with `date:` in its frontmatter.
-    private struct Dated {
-        let id: Int64
-        let path: String
-        let title: String
-        let day: String
-        let isDaily: Bool
-        let stamp: String
-    }
-
-    private static let day = """
-        coalesce(n.daily_date, (SELECT substr(ltrim(p.value, '["'), 1, 10) FROM note_properties p WHERE p.note_path = n.path AND p.key = 'date'
-          AND ltrim(p.value, '["') GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' LIMIT 1))
-        """
-
-    /// What one note says, kept while the page is open.
-    private struct ReadNote {
-        let stamp: String
-        /// By the asked-for note's place in the list.
-        let found: [Int: Mention]
-    }
-
-    private func mentions(of wanted: [Row], hidden: [Row], since: String, until: String) throws -> [Int: [Mention]] {
-        let (inScope, values) = try scopeSQL()
-        let dated = try index.standing("""
-            SELECT id, path, title, day, daily, mtime, size FROM (
-              SELECT n.id AS id, n.path AS path, n.title AS title, \(Self.day) AS day, n.daily_date IS NOT NULL AS daily, n.mtime AS mtime, n.size AS size
-              FROM notes n WHERE \(Self.visible) AND \(inScope))
-            WHERE day >= ? AND day <= ?
-            """, values + [.text(since), .text(until)]) {
-            Dated(id: $0.int(0), path: $0.text(1), title: $0.text(2), day: $0.text(3), isDaily: $0.bool(4), stamp: "\($0.int(5))/\($0.int(6))")
-        }
-        guard !dated.isEmpty, !wanted.isEmpty else { return [:] }
-        let unsettled = index.unsettled
-
-        // The hidden come after the wanted: found, so that a first name two
-        // share is nobody's, and dropped before anything leaves `read`.
-        let known = wanted + hidden
-        let place = Dictionary(uniqueKeysWithValues: known.enumerated().map { ($1.path, $0) })
-        var names = known.enumerated().map { (name: $1.title, owner: $0) }
-        for alias in try index.standing("SELECT note_path, alias FROM aliases", [], { (path: $0.text(0), name: $0.text(1)) }) {
-            if let owner = place[alias.path] { names.append((alias.name, owner)) }
-        }
-        var finder = NameFinder()
-        for (name, owner) in names { finder.learn(name, owner: owner) }
-
-        // What was read answers again only while the same names are looked for.
-        var hasher = Hasher()
-        hasher.combine(wanted.count)
-        for (name, owner) in names { hasher.combine(name); hasher.combine(owner) }
-        let asked = hasher.finalize()
-        if readFor != asked { (read, readFor) = ([:], asked) }
-
-        var links: [String: [(owner: Int, at: Int)]] = [:]
-        for link in try index.standing("SELECT target_path, source_path, pos_from FROM backlinks", [], { (to: $0.text(0), from: $0.text(1), at: Int($0.int(2))) }) {
-            if let owner = place[link.to] { links[link.from, default: []].append((owner, link.at)) }
-        }
-        let named = try holding(names.filter { $0.owner < wanted.count }.map(\.name))
-        let candidates = dated.filter { (links[$0.path] != nil || named.contains($0.id)) && !unsettled.contains($0.path) }
-
-        let unread = candidates.filter { read[$0.path]?.stamp != $0.stamp }
-        var fresh = [ReadNote?](repeating: nil, count: unread.count)
-        fresh.withUnsafeMutableBufferPointer { buffer in
-            let buffer = buffer
-            DispatchQueue.concurrentPerform(iterations: unread.count) { i in
-                autoreleasepool { buffer[i] = self.read(unread[i], finder: finder, links: links[unread[i].path] ?? [], wanted: wanted.count) }
-            }
-        }
-        for (note, result) in zip(unread, fresh) { read[note.path] = result }
-
-        var found: [Int: [String: Mention]] = [:]
-        for note in candidates {
-            for (owner, mention) in read[note.path]?.found ?? [:] where wanted[owner].path != note.path {
-                let known = found[owner]?[note.day]
-                if known.map({ Self.isBetter(mention, than: $0) }) ?? true { found[owner, default: [:]][note.day] = mention }
-            }
-        }
-        return found.mapValues { $0.values.sorted { $0.day < $1.day } }
-    }
-
-    /// Of two notes of one day: the one with words to quote, then the meeting's
-    /// own over the daily note, then by path so the answer never flickers.
-    private static func isBetter(_ a: Mention, than b: Mention) -> Bool {
-        func rank(_ mention: Mention) -> Int { (mention.place == .sentence ? 0 : 2) + (mention.daily ? 1 : 0) }
-        return rank(a) == rank(b) ? a.note < b.note : rank(a) < rank(b)
-    }
-
-    /// The notes whose words hold one of `names` whole, by full-text search:
-    /// the few that are worth opening.
-    private func holding(_ names: [String]) throws -> Set<Int64> {
-        var found: Set<Int64> = []
-        let phrases = names.map { NameFinder.words($0).map(\.key).joined(separator: " ") }.filter { $0.contains(" ") }.map { "\"\($0)\"" }
-        for start in stride(from: 0, to: phrases.count, by: 100) {
-            let some = phrases[start..<min(start + 100, phrases.count)].joined(separator: " OR ")
-            found.formUnion(try index.standing("SELECT rowid FROM search_fts WHERE search_fts MATCH ?", [.text(some)]) { $0.int(0) })
-        }
-        return found
-    }
-
-    private func read(_ note: Dated, finder: NameFinder, links: [(owner: Int, at: Int)], wanted: Int) -> ReadNote? {
-        guard let data = try? Data(contentsOf: root.appendingPathComponent(note.path)) else { return nil }
-        let source = String(decoding: data, as: UTF8.self)
-        let frontmatter = NoteFrontmatter(source)
-        // It may have been made private since the index read it.
-        guard !frontmatter.isPrivate else { return nil }
-        let units = Array(source.utf16)
-        let sentences = NoteSentences.read(units, from: frontmatter.bodyOffset)
-        let words = sentences.map { NameFinder.words($0.text) }
-
-        func mention(_ place: Mention.Place, _ text: String, _ at: Int) -> Mention {
-            Mention(day: note.day, note: note.path, title: note.title, daily: note.isDaily, place: place, text: Self.clipped(text), at: at)
-        }
-        var found: [Int: Mention] = [:]
-        func add(_ owner: Int, _ place: Mention.Place, _ text: String, _ at: Int) {
-            if found[owner] == nil || (found[owner]?.place != .sentence && place == .sentence) { found[owner] = mention(place, text, at) }
-        }
-        for (sentence, words) in zip(sentences, words) {
-            let linked = links.filter { $0.at >= sentence.from && $0.at < sentence.to }.map(\.owner)
-            for owner in linked + finder.owners(in: words) { add(owner, sentence.isHeading ? .heading : .sentence, sentence.text, sentence.from) }
-        }
-        for owner in finder.owners(in: NameFinder.words(note.title)) { add(owner, .title, note.title, 0) }
-        for property in frontmatter.properties {
-            for owner in finder.owners(in: NameFinder.words(property.value)) { add(owner, .property, "", 0) }
-        }
-        for link in links where link.at < frontmatter.bodyOffset { add(link.owner, .property, "", 0) }
-
-        // A note about someone ("Call with Ada Ferri") goes on with the first
-        // name alone. Trusted only there, and only when no one else in the
-        // note shares it.
-        let firsts = Dictionary(grouping: found.keys) { finder.firstWord(of: $0) ?? "" }
-        for (first, owners) in firsts where !first.isEmpty && owners.count == 1 {
-            guard let owner = owners.first, let known = found[owner], known.place != .sentence,
-                  let i = words.indices.first(where: { i in !sentences[i].isHeading && words[i].contains { $0.key == first && $0.isCapital } }) else { continue }
-            add(owner, .sentence, sentences[i].text, sentences[i].from)
-        }
-        return ReadNote(stamp: note.stamp, found: found.filter { $0.key < wanted })
-    }
-
-    static let sentenceLimit = 400
-
-    private static func clipped(_ text: String) -> String {
-        text.count <= sentenceLimit ? text : text.prefix(sentenceLimit - 1).trimmingCharacters(in: .whitespaces) + "…"
-    }
 }

@@ -47,7 +47,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var riders: Set<Int> = []
     private var travel: CGFloat = 0
     private var liftY: CGFloat = 0
-    private var liftX: CGFloat = 0
     private var grab: CGFloat = 0
     private var lifted: UIView?
     private var cover: UIView?
@@ -114,31 +113,17 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = point.y
         switch state {
-        case .began: Self.holding = true; liftX = point.x; lift(at: y, in: view)
+        case .began: Self.holding = true; lift(at: y, in: view)
         case .changed:
-            if strip(point, in: view) {
-                // Headed for a day: a carry, never the block's menu.
-                stopEdgeScroll()
-                travel = max(travel, Tokens.space2)
-                holdMenu?.cancel()
-            } else {
-                travel = max(travel, abs(point.x - liftX))
+            if strip(point, in: view) { stopEdgeScroll() } else {
                 follow(y)
                 // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
                 if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }
             }
         case .ended:
             Self.holding = false
-            let still = lifted != nil && !overStrip && travel < Tokens.space2 && carried.isEmpty
-            if still {
-                // Selected now, once, not when the card has settled: the menu
-                // takes taps from this moment and may move or delete the block.
-                heldStill?(units[held].range.location)
-                holdMenu?.settle()
-            } else {
-                holdMenu?.cancel()
-            }
-            if overStrip { land(in: view) } else { drop(in: view, commit: !still) }
+            if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true { holdMenu?.settle() } else { holdMenu?.cancel() }
+            if overStrip { land(in: view) } else { drop(in: view, commit: true) }
         case .cancelled, .failed:
             Self.holding = false
             holdMenu?.cancel()
@@ -505,6 +490,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
             if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
+            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.dropped != true { self.heldStill?(self.units[self.held].range.location) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })

@@ -1,7 +1,6 @@
 import Foundation
 
-// Connectors (Granola; Readwise now runs on Kore Cloud, `ReadwiseCloud`): a
-// Swift port of packages/core/src/connectors.
+// Connectors (Granola, Readwise): a Swift port of packages/core/src/connectors.
 // A connector is a read-only source of notes; the engine owns placement,
 // finding a note again across runs and devices, and the rule that a file Kore
 // did not write is never touched. Foundation only, so the same files compile
@@ -10,7 +9,7 @@ import Foundation
 // MARK: - Definitions
 
 enum ConnectorID: String, CaseIterable, Identifiable, Sendable {
-    case granola
+    case granola, readwise
     var id: String { rawValue }
 }
 
@@ -71,10 +70,7 @@ struct ConnectorDef: Sendable {
     let fetchNotes: @Sendable (ConnectorFetchInput) -> AsyncThrowingStream<ConnectorNote, Error>
 
     /// The connector library, in display order.
-    static let all: [ConnectorDef] = [.granola]
-
-    /// Its logo in the asset catalogs, `Logo<Label>`.
-    var logo: String { "Logo" + label }
+    static let all: [ConnectorDef] = [.granola, .readwise]
     static func of(_ id: ConnectorID) -> ConnectorDef { all.first { $0.id == id }! }
 }
 
@@ -106,13 +102,6 @@ enum HTTP {
 
     /// What `URLSearchParams` leaves unescaped.
     static let queryAllowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~*"))
-
-    /// A time as the sources' `since` filters want it, with milliseconds.
-    static func isoString(_ date: Date) -> String {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.string(from: date)
-    }
 
     static func sleep(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
 
@@ -240,19 +229,6 @@ enum ConnectorMarkdown {
 
 // MARK: - Placement (pattern.ts)
 
-/// What a source offers to a file name pattern: its fields, an example item
-/// for the preview, and the pattern it starts with.
-struct PatternSpec: Sendable {
-    let label: String
-    let fields: [String]
-    let example: [String: String]
-    let defaultPattern: String
-}
-
-extension ConnectorDef {
-    var patternSpec: PatternSpec { PatternSpec(label: label, fields: patternFields, example: exampleFields, defaultPattern: defaultPattern) }
-}
-
 enum ConnectorPlacement {
     private static let token = try! NSRegularExpression(pattern: #"\{([a-z]+)\}"#)
 
@@ -273,12 +249,12 @@ enum ConnectorPlacement {
         return trimmed
     }
 
-    static func normalizePattern(_ pattern: String, for spec: PatternSpec) throws -> String {
+    static func normalizePattern(_ pattern: String, for def: ConnectorDef) throws -> String {
         let trimmed = pattern.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^/+|/+$"#, with: "", options: .regularExpression)
         if trimmed.isEmpty { throw ConnectorError(kind: .parse, message: "The file name pattern can’t be empty") }
         let names = tokens(in: trimmed)
-        for name in names where !spec.fields.contains(name) {
-            throw ConnectorError(kind: .parse, message: "{\(name)} isn’t a \(spec.label) field; use \(spec.fields.map { "{\($0)}" }.joined(separator: ", "))")
+        for name in names where !def.patternFields.contains(name) {
+            throw ConnectorError(kind: .parse, message: "{\(name)} isn’t a \(def.label) field; use \(def.patternFields.map { "{\($0)}" }.joined(separator: ", "))")
         }
         if names.isEmpty { throw ConnectorError(kind: .parse, message: "Use at least one field, like {title}, or every note gets the same name") }
         return trimmed
@@ -316,9 +292,9 @@ enum ConnectorPlacement {
     }
 
     /// Where a typical item would land with this folder and pattern: the settings preview.
-    static func preview(_ spec: PatternSpec, folder: String, pattern: String) -> String {
-        let usable = (try? normalizePattern(pattern, for: spec)) ?? spec.defaultPattern
-        let (dir, stem) = render(usable, fields: spec.example, fallbackStem: spec.label)
+    static func preview(_ def: ConnectorDef, folder: String, pattern: String) -> String {
+        let usable = (try? normalizePattern(pattern, for: def)) ?? def.defaultPattern
+        let (dir, stem) = render(usable, fields: def.exampleFields, fallbackStem: def.label)
         let cleanFolder = folder.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^/+|/+$"#, with: "", options: .regularExpression)
         return [cleanFolder, dir, "\(stem).md"].filter { !$0.isEmpty }.joined(separator: "/")
     }

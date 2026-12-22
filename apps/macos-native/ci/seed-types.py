@@ -127,9 +127,26 @@ _ago = lambda years: _today.replace(year=_today.year - years) if not (_today.mon
 FILES = {
   # On this day: last year's and three years ago's daily notes.
   "daily/%s.md" % _ago(1).isoformat(): "Shipped the first Atlas prototype to three teams. Ada thinks the sync story is the hook.\n\n- [x] Demo to Ada\n",
-  "daily/%s.md" % _ago(3).isoformat(): "First day at the new studio. Set up the vault and wrote the plan for the year.\n",
+  "daily/%s.md" % _ago(3).isoformat(): "First day at the new studio. Set up the vault and [wrote the plan](https://example.com/plan?s=12) for the year.\n",
   "Projects.base": "filters:\n  and:\n    - file.hasTag(\"project\")\nformulas:\n  days_left: (date(due) - today()).days\nviews:\n  - type: table\n    name: Active\n    order:\n      - file.name\n      - status\n      - due\n      - formula.days_left\n  - type: cards\n    name: Gallery\n",
   "Files/Pricing.html": "<!doctype html><html><head><title>Atlas pricing</title><style>body{font:16px -apple-system;margin:40px;color:#17181c}h1{font-size:28px}td{padding:8px 16px;border-bottom:1px solid #eee}</style></head><body><h1>Atlas pricing</h1><table><tr><td>Team</td><td>$8 / seat</td></tr><tr><td>Business</td><td>$14 / seat</td></tr></table><p id=n></p><script>document.getElementById('n').textContent='Scripts run: '+(2+2)</script></body></html>\n",
+  # The note-drag flow: a card in Inbox goes to Archive.
+  "Inbox/Drag me.md": "# Drag me\n\nOnto a folder.\n",
+  "Archive/Old plan.md": "# Old plan\n\nKept for the record.\n",
+  # Callouts with paragraphs and a list inside (Mario 2026-12-20).
+  "Callout sample.md": "# Callout sample\n\n> [!summary] What's in this module\n> A guide for people starting from zero.\n>\n> **Five things to take home:**\n>\n> - 401 means who are you\n> - 403 means not allowed\n> - Keys never in the browser\n>\n> **Level:** beginners.\n\nAfter the callout.\n\n## Success comes down to caring\n[Sahil Bloom on Twitter / X](https://x.com/SahilBloom/status/1736000000000000000)\n**Author**: Sahil Bloom\n",
+  # Room around an X post's card (GapFlowUITests, Mario 2026-12-20).
+  "Gaps sample.md": "# Gaps sample\n- [@brian_armstrong](https://x.com/brian_armstrong/status/1) [[X posts]]\n- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n  > So much of success comes down to just being someone who cares.",
+  # Agent ink for the While you were away flow (-KoreAgentInkSeed): runs a
+  # few minutes in the future, so no earlier flow's typing hides them.
+  ".ink-seed.json": json.dumps([{"path": "Projects/Garden.md", "agent": "Claude", "why": "Planned the garden", "minutesAgo": -5},
+                                {"path": "Projects/Orbit.md", "agent": "Codex", "minutesAgo": -4}]),
+  # Undo on that card (AwayCardFlowUITests): Gemini added a line to one note
+  # and made another; the flow writes in both before it undoes Gemini.
+  "Away edited flow.md": "# Away edited flow\n\nWritten before the agent.\nLeft by the agent.\n",
+  "Away made flow.md": "# Away made flow\n\nMade by the agent.\n",
+  ".ink-seed-undo.json": json.dumps([{"path": "Away edited flow.md", "agent": "Gemini", "minutesAgo": -3, "added": "Left by the agent."},
+                                     {"path": "Away made flow.md", "agent": "Gemini", "minutesAgo": -3}]),
   "Files/Brief.pdf": _pdf(["Atlas launch brief", "Ten teams before the holidays.", "Pricing: decide by Dec 16."]),
 }
 for rel, text in FILES.items():

@@ -41,7 +41,7 @@
   // An error the page does not handle is Kore's to show, never a blank page.
   const failed = (error, line) => {
     const message = String((error && error.message) || error || 'Unknown error').slice(0, 300)
-    post({ ask: 'failed', message, code: error instanceof KoreError ? error.code : 'script', line: line || 0 }).catch(() => {})
+    post({ ask: 'failed', message, refusal: error instanceof KoreError, line: line || 0 }).catch(() => {})
   }
   addEventListener('error', (event) => failed(event.error || event.message, event.lineno))
   addEventListener('unhandledrejection', (event) => failed(event.reason))

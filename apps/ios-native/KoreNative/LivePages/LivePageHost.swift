@@ -21,7 +21,6 @@ import WebKit
     /// The page's own error, shown over what it managed to draw.
     private(set) var failure: LivePageFailure?
     let html: String
-    let manifest: LivePageManifest
     @ObservationIgnored let view: WKWebView
     @ObservationIgnored let door: LivePageDoor
     /// Shows a note at a place in its text; true when it stands beside the page.
@@ -34,12 +33,14 @@ import WebKit
     @ObservationIgnored private let asks = DispatchQueue(label: "app.kore.live-page", qos: .userInitiated)
     @ObservationIgnored private var asking = 0
     @ObservationIgnored private var stamp: String?
-    @ObservationIgnored private var today = LivePageHost.day()
+    @ObservationIgnored private var today = NoteTemplates.isoDay(Date())
     @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var changedMeanwhile = false
     /// Its document is in, and it has asked nothing more since.
     @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored let memory: LivePageMemory
+    /// It opened well, and this version of it is kept.
+    @ObservationIgnored private var isKept = false
     /// What it shows is not in its kept picture yet.
     @ObservationIgnored private var isPictureDue = false
     @ObservationIgnored private var pictureFrom = Date.distantPast
@@ -48,6 +49,15 @@ import WebKit
     /// Looks since the page last answered one.
     @ObservationIgnored private var silent = 0
 
+    /// Answers given since the last beat, and the seconds they took.
+    @ObservationIgnored private var answers = 0
+    @ObservationIgnored private var answering = 0.0
+    /// Beats in a row that it asked without rest.
+    @ObservationIgnored private var runaway = 0
+
+    /// A page that asks more than this between two beats, or keeps Kore
+    /// answering for more seconds than this, time after time, is a loop.
+    private static let answersPerBeat = 60, answeringPerBeat = 1.0
     /// More questions than this at once is a page gone wrong.
     private static let asksLimit = 32
     /// The picture is taken again at most this often.
@@ -56,12 +66,11 @@ import WebKit
     private static let world = WKContentWorld.defaultClient
     private static let prelude = Bundle.main.url(forResource: "live-page", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
-    init(html: String, manifest: LivePageManifest, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme) {
+    init(html: String, reads: LivePageManifest.Scope, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme) {
         self.html = html
         self.memory = memory
-        self.manifest = manifest
         self.theme = theme
-        door = LivePageDoor(root: root, index: index, reads: manifest.reads)
+        door = LivePageDoor(root: root, index: index, reads: reads)
         let page = LivePageScheme(html: html)
         view = WKWebView(frame: .zero, configuration: Self.configuration(page))
         super.init()
@@ -139,12 +148,12 @@ import WebKit
     /// at most once a second.
     func notesChanged() {
         guard phase == .shown else { return }
-        guard !isChecking else { changedMeanwhile = true; return }
-        isChecking = true
+        guard !isChecking, !isCovered else { changedMeanwhile = true; return }
+        (isChecking, changedMeanwhile) = (true, false)
         asks.async { [door] in
             let now = try? door.stamp()
             Task { @MainActor in
-                let day = Self.day()
+                let day = NoteTemplates.isoDay(Date())
                 if now != self.stamp || day != self.today {
                     (self.stamp, self.today) = (now, day)
                     self.pictureIsDue()
@@ -152,28 +161,42 @@ import WebKit
                 }
                 try? await Task.sleep(for: .seconds(1))
                 self.isChecking = false
-                guard self.changedMeanwhile else { return }
-                self.changedMeanwhile = false
-                self.notesChanged()
+                if self.changedMeanwhile { self.notesChanged() }
             }
         }
     }
 
     /// Called every couple of seconds while the page is on screen: is it still
-    /// there? One stuck in a loop answers nothing, and is let go.
-    func look() {
-        guard phase != .stopped else { return }
-        guard silent < 4 else { stop(); return }
+    /// there? One stuck in a loop answers nothing, and is let go; one that
+    /// answers and stands well is kept, with its picture.
+    func beat() {
+        guard phase != .stopped, !isCovered else { return }
+        let isBusy = (answers > Self.answersPerBeat || answering > Self.answeringPerBeat) && stamp?.hasSuffix("true") != true
+        runaway = isBusy ? runaway + 1 : 0
+        (answers, answering) = (0, 0)
+        guard silent < 4, runaway < 4 else { stop(); return }
         silent += 1
         view.evaluateJavaScript("scrollY", in: nil, in: Self.world) { [weak self] result in
             guard let self else { return }
             silent = 0
             guard phase == .shown, failure == nil, asking == 0 else { return }
-            memory.opened(html)
+            if !isKept {
+                isKept = true
+                asks.async { [memory, html] in memory.opened(html) }
+            }
             // Only its top: that is where the page opens.
             if case .success(let scroll) = result, (scroll as? Double) == 0 { takePicture() }
         }
-        if stamp == nil || stamp?.hasSuffix("true") == true || today != Self.day() { notesChanged() }
+        if changedMeanwhile || stamp == nil || stamp?.hasSuffix("true") == true || today != NoteTemplates.isoDay(Date()) { notesChanged() }
+    }
+
+    /// Its window is minimised or under others: nothing is refreshed for no one.
+    private var isCovered: Bool {
+        #if os(macOS)
+        view.window.map { !$0.occlusionState.contains(.visible) } ?? false
+        #else
+        false
+        #endif
     }
 
     private func stop() {
@@ -198,6 +221,8 @@ import WebKit
             settling = nil
             pictureIsDue()
             phase = .shown
+            // Something may have changed since its first answers.
+            notesChanged()
         }
     }
 
@@ -241,29 +266,37 @@ import WebKit
         }
     }
 
-    private static func day() -> String { Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
-
     // MARK: Questions
 
     fileprivate func asked(_ json: String, _ reply: @escaping @MainActor (Any?, String?) -> Void) {
         guard asking < Self.asksLimit else { reply(LivePageDoor.json(refusing: .malformed("too many questions at once")), nil); return }
         asking += 1
-        let today = Self.day()
+        let today = NoteTemplates.isoDay(Date())
+        // Kore's own look at the hand, not the page's word for it; now, since
+        // the question may wait its turn.
+        let isByHand = touched.timeIntervalSinceNow > -1
         asks.async { [door] in
+            let began = Date()
             let answer = door.reply(to: json, today: today)
+            let took = Date().timeIntervalSince(began)
             Task { @MainActor in
                 self.asking -= 1
-                reply(self.act(on: answer), nil)
+                self.answers += 1
+                self.answering += took
+                reply(self.act(on: answer, isByHand: isByHand), nil)
             }
         }
     }
 
-    private func act(on answer: LivePageDoor.Reply) -> String {
+    private func act(on answer: LivePageDoor.Reply, isByHand: Bool) -> String {
         switch answer {
-        case .data(let json): return json
+        case .data(let json):
+            // What was missing is back; if it is not, the page says so again.
+            if failure?.isRefusal == true { failure = nil }
+            return json
+        case .refused(let json): return json
         case .open(let path, let at, let follow):
-            // Kore's own look at the hand, not the page's word for it.
-            guard touched.timeIntervalSinceNow > -1 else { return LivePageDoor.json(refusing: .malformed("a note opens only from a tap or a key")) }
+            guard isByHand else { return LivePageDoor.json(refusing: .malformed("a note opens only from a tap or a key")) }
             return LivePageDoor.Reply.opened(beside: show(path, at, follow))
         case .failed(let failure):
             if self.failure == nil { self.failure = failure }

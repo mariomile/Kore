@@ -26,12 +26,15 @@ final class BlockHoldMenu {
     private(set) var shown = false
     /// The finger let go: the menu takes taps.
     private(set) var settled = false
+    /// Closed without keeping the block selected, maybe before the hold selected it.
+    private(set) var dropped = false
 
     /// The block lifted (`card`, the drag's own card in the text view): the
     /// menu comes after `restDelay` unless `cancel` comes first.
     func arm(card: UIView) {
         dismiss(animated: false)
         source = card
+        dropped = false
         timer = Timer.scheduledTimer(withTimeInterval: Self.restDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.show() }
         }
@@ -55,6 +58,9 @@ final class BlockHoldMenu {
         overlay?.isUserInteractionEnabled = true
         UIAccessibility.post(notification: .screenChanged, argument: menu?.view)
     }
+
+    /// Whether a menu is up or coming.
+    var armed: Bool { timer != nil || shown }
 
     private func show() {
         timer = nil
@@ -142,7 +148,10 @@ final class BlockHoldMenu {
     @objc private func scrimTapped() { close(keepSelection: false) }
 
     private func close(keepSelection: Bool) {
-        if !keepSelection { BlockSelectionModel.shared.owner?.clear() }
+        if !keepSelection {
+            dropped = true
+            BlockSelectionModel.shared.owner?.clear()
+        }
         dismiss(animated: true)
     }
 
@@ -199,10 +208,12 @@ struct BlockHoldMenuView: View {
     /// Opens one of the action bar's sheets over the selected block.
     private func sheet(_ sheet: BlockActionBar.Sheet) {
         close(true)
-        model.sheet = sheet
+        model.sheetRequest = sheet
     }
 
     private func run(_ action: (BlockSelector) -> Void) {
+        // The hold selects its block as the card settles: a tap that comes
+        // first waits for nothing and does nothing.
         guard let selector = model.owner else { return }
         Haptics.selection()
         action(selector)

@@ -1290,8 +1290,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         if let m = Self.quote.firstMatch(in: lineText, range: local) {
-            // Tauri's quote: muted prose 1em in, a 2pt accent-soft rule down
-            // the left, 0.6em above and below the whole quote.
+            // A quote: muted prose 1em in, 0.6em above and below the whole
+            // quote. Nothing is drawn beside it, as on the Mac.
             let isQuote = { (r: NSRange) in Self.quote.firstMatch(in: text.substring(with: r), range: NSRange(location: 0, length: r.length)) != nil }
             let first = line.location == 0 || !isQuote(text.paragraphRange(for: NSRange(location: line.location - 1, length: 0)))
             let end = NSMaxRange(text.paragraphRange(for: line))
@@ -1305,7 +1305,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: body], range: line)
             let heading = styleQuotedHeading(s, lineText, line, p, active: active)
             s.addAttribute(.paragraphStyle, value: p, range: line)
-            s.addAttribute(.koreCard, value: CardPart(first: first, last: last, rule: true), range: line)
             if heading == nil { marker(s, at(m.range), active: active) }
             styleInline(s, lineText, line, active: active, linkFont: heading)
             return
@@ -2227,16 +2226,14 @@ final class CardPart: NSObject {
     /// A table row's column edges inside the grid, from the text column's
     /// left edge (empty while the row shows its raw pipes).
     let columns: [CGFloat]
-    /// A plain quote's line: Tauri's 2pt accent-soft rule down the left.
-    let rule: Bool
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
     /// The room above the card's first line that stays outside the card.
     let marginAbove: CGFloat
-    /// A card with a ground of its own, neither a table's grid nor a quote's rule.
-    var filled: Bool { !grid && !rule }
+    /// A card with a ground of its own, not a table's grid.
+    var filled: Bool { !grid }
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0, marginAbove: CGFloat = 0) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], inset: CGFloat = 0, marginAbove: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2244,7 +2241,6 @@ final class CardPart: NSObject {
         self.label = label
         self.grid = grid
         self.columns = columns
-        self.rule = rule
         self.inset = inset
         self.marginAbove = marginAbove
     }
@@ -2347,7 +2343,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// too: without it the next line was drawn over the card and the card,
     /// outside its own fragment, took no tap.
     override var topMargin: CGFloat {
-        guard block != nil || linkCard != nil || images != nil || card?.rule == false,
+        guard block != nil || linkCard != nil || images != nil || card != nil,
               let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
               let style = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         else { return super.topMargin }
@@ -2684,18 +2680,6 @@ final class MarkerFragment: NSTextLayoutFragment {
         let traits = host?.traitCollection ?? UITraitCollection.current
         // From the text column's left edge, whatever this fragment's own indent.
         let height = cardHeight(card)
-        if card.rule {
-            // A quote's rule runs the height of its lines, joined across them.
-            // On whole pixels, so one line's rule meets the next one's.
-            let scale = host?.window?.screen.scale ?? traits.displayScale
-            let snap = { (y: CGFloat) in ((self.layoutFragmentFrame.minY + y) * scale).rounded() / scale - self.layoutFragmentFrame.minY }
-            let top = snap(card.first ? (textLineFragments.first?.typographicBounds.minY ?? 0) : 0)
-            let bottom = snap(card.last ? (ownLines.last?.typographicBounds.maxY ?? height) : height) + (card.last ? 0 : 1)
-            // Opaque, so the pixel two lines share draws once.
-            Self.over(Tokens.accentSoft.resolvedColor(with: traits), Tokens.surfaceApp.resolvedColor(with: traits)).setFill()
-            UIRectFill(CGRect(x: point.x + columnLeft, y: point.y + top, width: 2, height: bottom - top))
-            return
-        }
         // Each slice's edges on whole pixels, opaque and a point over the next
         // slice: no hairline between lines, wherever the page has scrolled to.
         let scale = host?.window?.screen.scale ?? host?.traitCollection.displayScale ?? 3

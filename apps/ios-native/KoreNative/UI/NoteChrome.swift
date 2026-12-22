@@ -734,7 +734,7 @@ final class NoteTextView: UITextView {
             let frame = fragment.layoutFragmentFrame
             // The title's line, without the room left under it.
             bottom = frame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
-            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last, !part.rule { bottom = frame.minY + marker.cardHeight(part) }
+            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last { bottom = frame.minY + marker.cardHeight(part) }
             return false
         }
         return bottom

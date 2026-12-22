@@ -319,6 +319,19 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(h.file.hasPrefix("> [!note]- T"), "SYN-26: the fold sign survives a save")
     }
 
+    /// A plain quote is its indent and its quieter ink: no card, no rule beside it.
+    func testSYN39_quoteIsSetInWithNothingDrawnBesideIt() {
+        let h = opened("> Bring less\n> than you need\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        for words in ["Bring", "than"] {
+            let start = at(h, words)
+            XCTAssertNil(attribute(h, .koreCard, start), "SYN-39: nothing is drawn beside \(words)")
+            XCTAssertEqual((attribute(h, .paragraphStyle, start) as? NSParagraphStyle)?.headIndent, Tokens.space4, "SYN-39: \(words) is set in")
+            XCTAssertEqual(ink(h, start), rgba(Tokens.textSecondary, h), "SYN-39: \(words) is quieter")
+        }
+    }
+
     /// What a title hides stays hidden under the title's own ink: its date's
     /// chip was drawn over the raw date, and its links showed their brackets.
     func testSYN26c_calloutTitleHidesItsInlineMarks() {

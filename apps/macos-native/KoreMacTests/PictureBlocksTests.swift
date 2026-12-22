@@ -64,6 +64,15 @@ import XCTest
         styler.imageURL = { [folder] in folder?.appendingPathComponent($0) }
         let view = MacNoteTextView(usingTextLayoutManager: true)
         view.frame = NSRect(x: 0, y: 0, width: 700, height: 900)
+        // The page is laid out only in a window.
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        let layoutDelegate = MacEditorLayout()
+        // Both are held weakly by the text.
+        defer { withExtendedLifetime((styler, layoutDelegate, window)) {} }
+        layoutDelegate.host = view
+        view.textLayoutManager?.delegate = layoutDelegate
         view.textStorage?.delegate = styler
         view.string = intro + source + "\n\nafter\n"
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
@@ -74,9 +83,13 @@ import XCTest
             return try XCTUnwrap(layout.textLayoutFragment(for: place))
         }
         let opening = try fragment((intro as NSString).length)
-        XCTAssertGreaterThanOrEqual(opening.drawnFrame.minY, -0.5, "nothing is drawn above the page")
+        // The text starts lower on the page by the room its first line draws in.
+        let page = view.textContainerOrigin.y, top = MacTokens.space6 - 0.5
+        XCTAssertGreaterThanOrEqual(page + opening.drawnFrame.minY, top, "nothing is drawn over what is above the text")
         if let picture = (opening as? MacImageFragment)?.boxes.first {
-            XCTAssertGreaterThanOrEqual(picture.minY + opening.layoutFragmentFrame.minY, -0.5, "the picture is inside the page")
+            XCTAssertGreaterThanOrEqual(page + picture.minY + opening.layoutFragmentFrame.minY, top, "the picture is inside the page")
+            let middle = CGPoint(x: view.textContainerOrigin.x + picture.midX, y: page + picture.midY + opening.layoutFragmentFrame.minY)
+            XCTAssertEqual(view.picture(at: middle)?.source, "a.png", "a click finds the picture")
         }
         return try fragment((view.string as NSString).range(of: "after").location).layoutFragmentFrame.minY - opening.drawnFrame.minY
     }

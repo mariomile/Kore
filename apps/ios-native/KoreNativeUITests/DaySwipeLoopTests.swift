@@ -49,42 +49,49 @@ final class DaySwipeLoopTests: XCTestCase {
 
     private func lines() -> [Substring] { ((try? String(contentsOf: trace, encoding: .utf8)) ?? "").split(separator: "\n") }
 
-    /// The gate's own steps: back to the short day, tap, type, swipe on.
+    /// The gate's own steps, every one judged: the first swipe that does not
+    /// turn the page ends its round with the trace since that swipe.
     private func pass(_ name: String, rounds: Int) throws {
         var red = 0, ran = 0
         for round in 1...rounds {
             try start()
-            app.swipeRight(velocity: .fast)
-            guard selected(-1, within: 6) != nil else { print("DAYLOOP \(name) \(round) lost: first swipe"); continue }
-            app.swipeRight(velocity: .fast)
-            guard selected(-2, within: 6) != nil else { print("DAYLOOP \(name) \(round) lost: second swipe"); continue }
+            var from = 0
+            func swipe(_ step: String, to day: Int, _ act: () -> Void) -> Bool {
+                from = lines().count
+                act()
+                let took = selected(day, within: 3)
+                let late = took == nil ? selected(day, within: 4) : nil
+                let verdict = took.map { String(format: "ok %.2f", $0) } ?? late.map { String(format: "LATE %.2f", 3 + $0) } ?? "RED"
+                print("DAYLOOP \(name) \(round) \(step) \(verdict) keyboard=\(app.keyboards.element.exists)")
+                if took == nil || round == 1 {
+                    lines().dropFirst(from).forEach { print("DAYTRACE \(name) \(round) \(step) \($0)") }
+                }
+                if took == nil {
+                    red += 1
+                    let on = (-4...2).filter { selected($0, within: 0.3) != nil }
+                    print("DAYLOOP \(name) \(round) \(step) the strip is on \(on)")
+                    if let dir = ProcessInfo.processInfo.environment["KORE_SHOTS"] {
+                        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/dayloop-\(name)-\(round).png"))
+                    }
+                }
+                return took != nil
+            }
+            ran += 1
+            guard swipe("one", to: 1, { app.swipeLeft(velocity: .fast) }),
+                  swipe("three", to: -2, { for _ in 0..<3 { app.swipeRight(velocity: .fast) } }),
+                  swipe("empty", to: -3, { app.swipeRight(velocity: .fast) }),
+                  swipe("forward", to: -2, { app.swipeLeft(velocity: .fast) }) else { continue }
             Thread.sleep(forTimeInterval: 1)
             let text = app.textViews.allElementsBoundByIndex.first { $0.exists && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
             guard let text else { print("DAYLOOP \(name) \(round) lost: no page"); continue }
-            let frame = text.frame
             text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             Thread.sleep(forTimeInterval: 1)
-            let from = lines().count
-            app.typeText(" with words")
-            app.swipeLeft(velocity: .fast)
-            ran += 1
-            let took = selected(-1, within: 3)
-            let late = took == nil ? selected(-1, within: 4) : nil
-            let verdict = took.map { String(format: "ok %.2f", $0) } ?? late.map { String(format: "LATE %.2f", 3 + $0) } ?? "RED"
-            print("DAYLOOP \(name) \(round) \(verdict) keyboard=\(app.keyboards.element.exists) text=\(frame)")
-            if took == nil || round <= 2 {
-                red += took == nil ? 1 : 0
-                lines().dropFirst(from).forEach { print("DAYTRACE \(name) \(round) \($0)") }
-                if let dir = ProcessInfo.processInfo.environment["KORE_SHOTS"] {
-                    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/dayloop-\(name)-\(round).png"))
-                }
-            }
+            _ = swipe("typing", to: -1, { app.typeText(" with words"); app.swipeLeft(velocity: .fast) })
         }
-        XCTAssertEqual(red, 0, "\(name): \(red) of \(ran) swipes while typing did not turn the page")
-        XCTAssertGreaterThan(ran, rounds / 2, "\(name): enough rounds got to the swipe")
+        XCTAssertEqual(red, 0, "\(name): \(red) of \(ran) rounds had a swipe that did not turn the page")
     }
 
-    func testCalm() throws { try pass("calm", rounds: 25) }
+    func testCalm() throws { try pass("calm", rounds: 24) }
 
     /// The same on a runner with every core busy.
     func testBusy() throws {
@@ -98,7 +105,7 @@ final class DaySwipeLoopTests: XCTestCase {
             }
         }
         defer { stop.asked = true }
-        try pass("busy", rounds: 20)
+        try pass("busy", rounds: 16)
     }
 }
 

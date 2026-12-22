@@ -285,24 +285,6 @@ struct Vault: Sendable {
         throw CocoaError(.fileWriteFileExists)
     }
 
-    /// Takes `edits` back out of the note at `path`, decided on the text the
-    /// file holds as it is written. A note that only the edits made goes to
-    /// the trash. Throws when the file can't be read or written.
-    func undo(_ edits: [NoteUndo.Edit], at path: String) throws -> NoteUndo.Plan {
-        struct NothingToWrite: Error {}
-        var plan = NoteUndo.Plan(change: .none, stayed: 0, left: nil)
-        do {
-            try change(path) { onDisk in
-                plan = NoteUndo.plan(edits, now: onDisk)
-                guard case .write(let text) = plan.change else { throw NothingToWrite() }
-                return text
-            }
-        } catch is NothingToWrite {
-            if plan.change == .remove { _ = try trash(path) }
-        }
-        return plan
-    }
-
     /// Takes moved lines back out of `path` (an undone move), only where
     /// they are sure to be the ones that landed: at their place while the
     /// note still starts as the move left it, else the one copy of them in

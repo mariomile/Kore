@@ -29,7 +29,7 @@ struct TypedNoteHeader: View {
                 // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
                 row(types)
             }
-            if let misplaced = types.first(where: { !$0.holds(folder: folder) && model.path != $0.path }) {
+            if let misplaced = NoteType.home(of: types.filter { $0.path != model.path }, outside: folder) {
                 moveBar(misplaced)
             }
             if model.isPrivate { privateMark }
@@ -225,8 +225,12 @@ struct TypedNoteHeader: View {
                 model.moveTo(home)
             } label: {
                 HStack(spacing: Tokens.space1) {
-                    KoreIcon(name: "FolderMove", size: 16)
-                    Text(model.relocating ? "Moving…" : "Move to \(name)").lineLimit(1)
+                    if model.relocating {
+                        ProgressView().controlSize(.mini).frame(width: 16, height: 16)
+                    } else {
+                        KoreIcon(name: "FolderMove", size: 16)
+                    }
+                    Text("Move to \(name)").lineLimit(1)
                 }
                 .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.text))

@@ -39,7 +39,7 @@ What that means for your work:
   renewed only where native does better.
 - **The Native apps are not on `master`.** They live on their owner branches
   above, together with their workflows (`.github/workflows/ios-native-*.yml`,
-  `macos-native-*.yml`, `native-chat.yml`). Read them with
+  `macos-native-*.yml`, `native-*.yml`). Read them with
   `git fetch origin <branch>` and `git show FETCH_HEAD:<path>`. Each app's
   `README.md`, `CHANGELOG.md` and `bench/` hold its own run and gate notes.
 - **Owner branches merge and release; features get their own branch.** A
@@ -446,15 +446,18 @@ below ([Development workflow](#development-workflow)). These additional gates ar
   image; bump its tag with the `playwright` dependency). A nightly run on master
   repeats it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
   a real failure to fix, not to skip.
-- **iPhone Native tests run on one shared workflow**, `ios-native-proto.yml` on
-  the owner branch. Use it from your branch, never a copy: GitHub runs five Mac
-  jobs at once for the whole repo. Cheap checks run on Linux, then one Mac job
-  builds the app once and tests it. A feature branch starts a run by hand and
-  gets the smoke tests plus the ones its files point to
-  (`scripts/native-ci-plan.mjs`):
-  `gh api -X POST repos/mariomile/Kore/actions/workflows/ios-native-proto.yml/dispatches -f ref=<branch>`,
-  with `-f 'inputs[flows]=<Class>'` to add some and `-f 'inputs[full]=true'`
-  for all.
+- **Native tests run on two shared workflows**, `macos-native-proto.yml` and
+  `ios-native-proto.yml`, on the owner branches. Use them from your branch,
+  never a copy: GitHub runs five Mac jobs at once for the whole repo. Cheap
+  checks run on Linux, then one Mac job builds the app once and tests it. A
+  feature branch starts a run by hand and gets the smoke tests plus the ones
+  its files point to (`scripts/native-ci-plan.mjs`):
+  `gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches -f ref=<branch>`,
+  with `-f 'inputs[flows]=<Class>'` to add some. Test what you changed, once,
+  on the commit you hand over (Mario 2026-12-22); the full suite
+  (`-f 'inputs[full]=true'`) runs once per release. The Mac owner branch
+  always runs every flow, and only that green `mac (full)` job lets a DMG out.
+  A Mac flow's notes go in `apps/macos-native/ci/seed-flows.py`.
 - **The long Native runs start at night** (`native-nightly.yml`, on `master`):
   the Mac bench and the full iPhone pass, on the head of each owner branch.
 - **Tauri retirement map.** The lint job runs

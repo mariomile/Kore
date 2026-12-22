@@ -44,20 +44,22 @@ final class LivePageActsTests: XCTestCase {
         XCTAssertEqual(manifest.changes, .init(tasks: true, properties: ["status"]))
         XCTAssertEqual(manifest.changesInWords, "tick tasks and change status")
         XCTAssertTrue(try LivePageManifest(json: #"{"name":"Quiet","reads":{"daily":true}}"#).changes.isEmpty)
-        for wrong in ["true", #"{"tasks":"yes"}"#, #"{"properties":"status"}"#, #"{"properties":["private"]}"#] { XCTAssertThrowsError(try changes(wrong), wrong) }
+        for wrong in ["true", #"{"tasks":"yes"}"#, #"{"properties":"status"}"#, #"{"properties":["private"]}"#, #"{"properties":["Private"]}"#, #"{"properties":["sensitivity"]}"#] { XCTAssertThrowsError(try changes(wrong), wrong) }
     }
 
     func testThePersonIsAskedOnceAndAgainWhenItWantsMore() {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: base) }
         let memory = LivePageMemory(page: "Pages/Quiet.html", in: base)
-        XCTAssertEqual(memory.lets(.init()), false, "a page that changes nothing asks nothing")
-        XCTAssertNil(memory.lets(.init(tasks: true)))
-        memory.answer(.init(tasks: true), true)
-        XCTAssertEqual(memory.lets(.init(tasks: true)), true)
-        XCTAssertNil(memory.lets(.init(tasks: true, properties: ["status"])))
-        memory.answer(.init(tasks: true, properties: ["status"]), false)
-        XCTAssertEqual(memory.lets(.init(tasks: true)), false, "a no stands for less too")
+        let desk = LivePageManifest.Scope(folders: ["Projects"]), more = LivePageManifest.Scope(folders: ["Projects"], daily: true)
+        XCTAssertEqual(memory.lets(.init(), in: desk), false, "a page that changes nothing asks nothing")
+        XCTAssertNil(memory.lets(.init(tasks: true), in: desk))
+        memory.answer(.init(tasks: true), in: desk, true)
+        XCTAssertEqual(memory.lets(.init(tasks: true), in: desk), true)
+        XCTAssertNil(memory.lets(.init(tasks: true, properties: ["status"]), in: desk))
+        XCTAssertNil(memory.lets(.init(tasks: true), in: more), "a yes is for the notes it read then")
+        memory.answer(.init(tasks: true, properties: ["status"]), in: more, false)
+        XCTAssertEqual(memory.lets(.init(tasks: true), in: desk), false, "a no stands for less too")
     }
 
     func testAChangeOutsideTheMarkIsRefused() throws {

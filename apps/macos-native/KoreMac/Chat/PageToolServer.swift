@@ -11,6 +11,8 @@ final class PageToolServer: Sendable {
     let environment: [String: String]
     private let listener: NWListener
     private let queue: DispatchQueue
+    /// Answers what the CLI asks, until `stop`.
+    private let work: Task<Void, Never>
 
     private static let tokenKey = "KORE_PAGES_TOKEN"
 
@@ -20,9 +22,17 @@ final class PageToolServer: Sendable {
         let listener = try NWListener(using: parameters, on: .any), queue = DispatchQueue(label: "app.kore.native.page-tools")
         let token = UUID().uuidString + UUID().uuidString
         let answers = PageToolProtocol(token: token) { await tools.answer($0, input: $1, out) }
+        let (requests, asked) = AsyncStream<Asked>.makeStream()
         listener.newConnectionHandler = { connection in
             connection.start(queue: queue)
-            receive(connection, Data(), answers)
+            receive(connection, Data(), asked)
+        }
+        let work = Task {
+            await withDiscardingTaskGroup { group in
+                for await (request, connection) in requests {
+                    group.addTask { send(await answers.answer(request), connection) }
+                }
+            }
         }
         let states = AsyncStream<NWListener.State> { states in listener.stateUpdateHandler = { states.yield($0) } }
         listener.start(queue: queue)
@@ -30,7 +40,7 @@ final class PageToolServer: Sendable {
             switch state {
             case .ready:
                 guard let port = listener.port?.rawValue else { throw CancellationError() }
-                return PageToolServer(listener, queue, port: port, token: token)
+                return PageToolServer(listener, queue, work, port: port, token: token)
             case .failed(let error): throw error
             case .cancelled: throw CancellationError()
             default: continue
@@ -40,22 +50,28 @@ final class PageToolServer: Sendable {
         throw CancellationError()
     }
 
-    private init(_ listener: NWListener, _ queue: DispatchQueue, port: UInt16, token: String) {
-        (self.listener, self.queue) = (listener, queue)
+    private init(_ listener: NWListener, _ queue: DispatchQueue, _ work: Task<Void, Never>, port: UInt16, token: String) {
+        (self.listener, self.queue, self.work) = (listener, queue, work)
         server = McpServer(id: PageToolProtocol.name, name: PageToolProtocol.name, transport: .http(url: "http://127.0.0.1:\(port)/mcp"), tokenKey: Self.tokenKey)
         environment = [Self.tokenKey: token]
     }
 
-    func stop() { listener.cancel() }
+    /// The reply is over, or was stopped: what it still asks for is not done.
+    func stop() {
+        listener.cancel()
+        work.cancel()
+    }
 
-    private static func receive(_ connection: NWConnection, _ received: Data, _ answers: PageToolProtocol) {
+    private typealias Asked = (ToolServerRequest, NWConnection)
+
+    private static func receive(_ connection: NWConnection, _ received: Data, _ asked: AsyncStream<Asked>.Continuation) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { data, _, isComplete, error in
             let received = received + (data ?? Data())
             switch ToolServerRequest.read(received) {
             case .more where isComplete || error != nil: connection.cancel()
-            case .more: receive(connection, received, answers)
+            case .more: receive(connection, received, asked)
             case .bad: send(.init(status: 400), connection)
-            case .whole(let request): Task { send(await answers.answer(request), connection) }
+            case .whole(let request): asked.yield((request, connection))
             }
         }
     }

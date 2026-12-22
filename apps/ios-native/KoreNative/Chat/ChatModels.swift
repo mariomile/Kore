@@ -23,8 +23,8 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// The page this line made or changed.
     var page: String? { PageTools.writes.contains(tool) && !failed ? paths.first : nil }
 
-    /// The page's name in "Changed Quiet projects", which the line shows bold.
-    var changedPage: String? { tool == PageTools.change && page != nil ? String(summary.trimmingPrefix("Changed ")) : nil }
+    /// The name of the page it changed, which the line shows bold.
+    var changedPage: String? = nil
 
     /// The Kore icon for this tool's row.
     var icon: String {
@@ -96,7 +96,7 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var pageCards: [UUID: String] {
         var seen: Set<String> = [], cards: [UUID: String] = [:]
         for line in messages.flatMap(\.activity) {
-            guard let page = line.page, line.undone != true || line.tool == PageTools.change, seen.insert(page).inserted else { continue }
+            guard let page = line.page, seen.insert(page).inserted else { continue }
             cards[line.id] = page
         }
         return cards

@@ -74,7 +74,7 @@ final class PageToolsTests: XCTestCase {
         _ = try await desk.tools.run("make_page", input: ["html": acting])
         let memory = desk.memory("Pages/Quiet projects.html")
         XCTAssertTrue(memory.allows(.init(types: ["project"])))
-        XCTAssertNil(memory.lets(.init(properties: ["status"])))
+        XCTAssertNil(memory.lets(.init(properties: ["status"]), in: .init(types: ["project"])))
     }
 
     func testAReadyPageIsMadeByItsNameOrReadToStartFrom() async throws {
@@ -196,8 +196,6 @@ final class PageToolsTests: XCTestCase {
         // Asked about a page from elsewhere: its first correction shows it.
         chat.messages.append(ChatMessage(role: .assistant, text: "", activity: [other]))
         XCTAssertEqual(chat.pageCards[other.id], "Pages/People.html")
-        chat.messages[0].activity[2].undone = true
-        XCTAssertNil(chat.pageCards[made.id], "a page unmade has no card")
     }
 
     func testUndoPutsAPageBackExactlyOrLeavesItAlone() async throws {

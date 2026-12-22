@@ -11,10 +11,10 @@ import Foundation
 /// One door serves one open page: what it read of the notes stays in memory
 /// until the page closes. Ask off the main thread.
 final class LivePageDoor: @unchecked Sendable {
-    private let root: URL
-    private let index: VaultIndex
+    let root: URL
+    let index: VaultIndex
     private let scope: LivePageManifest.Scope
-    private let changes: LivePageManifest.Changes
+    let changes: LivePageManifest.Changes
     /// What was changed from this page, and not taken back, since it opened.
     private var deeds: [LivePageDeed] = []
     /// One question at a time: a page that asks a hundred gets them in turn.
@@ -160,7 +160,7 @@ final class LivePageDoor: @unchecked Sendable {
 
     /// A task as a page hands it back: found again by its words, box left
     /// out, when the note changed above it.
-    private struct TaskID: Codable {
+    struct TaskID: Codable {
         let note: String, at: Int, words: String
 
         var text: String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -246,66 +246,7 @@ final class LivePageDoor: @unchecked Sendable {
             .filter { !unsettled.contains($0.note) }
     }
 
-    // MARK: Changes
-
-    /// The task a hand is on, for Kore to tick.
-    func tick(_ id: String, done: Bool) throws -> LivePageAct {
-        guard changes.tasks else { throw Refusal.unsaid("tasks") }
-        guard let id = TaskID(id) else { throw Refusal.malformed("“task” is not the id of a task") }
-        _ = try opens(id.note)
-        // Where it stands now, and whether it is done, is seen when it is
-        // written. An open box: opening it again also takes back the next
-        // occurrence a repeating task left.
-        return try answering {
-            let title = try index.standing("SELECT title FROM notes WHERE path = ?", [.path(id.note)]) { $0.text(0) }.first ?? ""
-            return .tick(TaskItem(notePath: id.note, offset: id.at, raw: "[ ]" + id.words, text: "", noteTitle: title, noteModified: .distantPast), done: done)
-        }
-    }
-
-    /// The values a property of a note can take: those its type declares,
-    /// else those the notes this page reads hold.
-    func choice(of key: String, for note: String) throws -> LivePageAct {
-        guard changes.properties.contains(key) else { throw Refusal.unsaid("“\(key)”") }
-        let path = try opens(note)
-        return try answering {
-            let title = try index.standing("SELECT title FROM notes WHERE path = ?", [.path(path)]) { $0.text(0) }.first ?? ""
-            let tags = try index.standing("SELECT tag_key FROM tags WHERE note_path = ? AND member = 1", [.path(path)]) { $0.text(0) }
-            let declared = Vault(root: root).tagSchemas(for: tags).lazy.flatMap(\.properties).first { $0.key == key }
-            let held = try index.standing("SELECT value, value_type FROM note_properties WHERE note_path = ? AND key = ?", [.path(path), .text(key)]) { (value: $0.text(0), kind: $0.text(1)) }.first
-            var options = declared?.options ?? []
-            if declared == nil {
-                let (inScope, values) = try scopeSQL()
-                options = try index.standing("""
-                    SELECT DISTINCT p.value FROM note_properties p JOIN notes n ON n.path = p.note_path
-                    WHERE p.key = ? AND p.value_type = 'string' AND \(Self.visible) AND \(inScope) ORDER BY p.value LIMIT \(Self.choicesLimit + 1)
-                    """, [.text(key)] + values) { $0.text(0) }.filter { !$0.isEmpty }
-            }
-            guard declared.map({ ["select", "status"].contains($0.type) }) ?? (held?.kind != "list"), !options.isEmpty, options.count <= Self.choicesLimit else {
-                throw Refusal.malformed("“\(key)” has no list of values to choose from")
-            }
-            if let value = held?.value, !value.isEmpty, !options.contains(value) { options.append(value) }
-            return .choose(LivePageChoice(path: path, title: title, key: key, name: declared?.name ?? key.capitalized, options: options, current: held?.value))
-        }
-    }
-
-    /// The properties of the mark that no note it reads could be given another
-    /// value of: a page has no use for them.
-    func withoutChoice() throws -> [String] {
-        let (inScope, values) = try scopeSQL()
-        return try changes.properties.filter { key in
-            let note = try answering {
-                try index.standing("""
-                    SELECT n.path FROM notes n LEFT JOIN note_properties p ON p.note_path = n.path AND p.key = ?
-                    WHERE \(Self.visible) AND \(inScope) ORDER BY p.key IS NULL, n.daily_date IS NOT NULL, n.path LIMIT 1
-                    """, [.text(key)] + values) { $0.text(0) }.first
-            }
-            guard let note else { return false }
-            do { _ = try choice(of: key, for: note); return false } catch Refusal.malformed { return true }
-        }
-    }
-
-    /// More values than this, declared by no type, are words and not a choice.
-    private static let choicesLimit = 24
+    // MARK: Changes (LivePageDoorActs)
 
     func acted(_ deeds: [LivePageDeed]) {
         turn.lock()
@@ -343,7 +284,7 @@ final class LivePageDoor: @unchecked Sendable {
         }
     }
 
-    private func answering<T>(_ answer: () throws -> T) throws -> T {
+    func answering<T>(_ answer: () throws -> T) throws -> T {
         turn.lock()
         defer { turn.unlock() }
         do { return try answer() } catch let refusal as Refusal { throw refusal } catch {
@@ -369,7 +310,7 @@ final class LivePageDoor: @unchecked Sendable {
     /// may be private, so it waits.
     static let visible = "n.kind IN ('note', 'daily') AND n.is_private = 0 AND n.size >= 0"
 
-    private func scopeSQL() throws -> (String, [SQLite.Value]) {
+    func scopeSQL() throws -> (String, [SQLite.Value]) {
         var parts: [String] = [], values: [SQLite.Value] = []
         // A type that is gone is named in the answer (`absent`): the rest of
         // what the page reads still answers.

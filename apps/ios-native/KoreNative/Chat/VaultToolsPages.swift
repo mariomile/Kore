@@ -114,7 +114,7 @@ struct PageTools: Sendable {
         // One the person never let in still has to ask them.
         let memory = memory(page.path)
         if case .live(let old) = LivePageFile(html: page.html), memory.allows(old.reads) { memory.allow(manifest.reads) }
-        return kept(next, before: page.html, at: page.path, findings, look, ToolActivity(tool: Self.change, summary: "Changed \(manifest.name)"))
+        return kept(next, before: page.html, at: page.path, findings, look, ToolActivity(tool: Self.change, summary: "Changed \(manifest.name)", changedPage: manifest.name))
     }
 
     /// A page that stands, or what is wrong with it.

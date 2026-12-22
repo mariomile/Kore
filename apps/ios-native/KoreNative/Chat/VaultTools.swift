@@ -61,12 +61,14 @@ struct VaultTools: Sendable {
     /// words, so that it can put it right.
     func answer(_ name: String, input: [String: Any], _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> (text: String, isError: Bool) {
         out.yield(.began(tool: name))
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<Output, Error> in
+        let work = Task.detached(priority: .userInitiated) { () -> Result<Output, Error> in
             do {
                 if let pages, PageTools.names.contains(name) { return .success(try await pages.run(name, input: input)) }
                 return .success(try run(name, input: input))
             } catch { return .failure(error) }
-        }.value
+        }
+        // Stop reaches it too: a page still on trial is not kept.
+        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         switch result {
         case .success(let output):
             out.yield(.activity(output.activity))

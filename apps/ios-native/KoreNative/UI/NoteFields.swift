@@ -133,7 +133,8 @@ final class NoteChromeModel {
     var fileTypes: [NoteType]? { didSet { if fileTypes != oldValue { reloadSchemas(force: true) } } }
     /// Opens the note's Add tag picker.
     @ObservationIgnored var addTag: () -> Void = {}
-    /// The file is being renamed or moved: the page closes when it is done.
+    /// The file is being renamed or moved, and the page closes when it is
+    /// done: the offer to move it goes at the tap, back only if that fails.
     var relocating = false
     /// Moves the note to a folder (its type's home).
     @ObservationIgnored var moveTo: (String) -> Void = { _ in }

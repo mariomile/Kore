@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { DEFAULT_VAULT_LAYOUT, type VaultLayout } from '@kore/core/graph/vault-layout'
 import { fakeKV } from './kv-fake'
@@ -32,12 +32,24 @@ function rpc(body: unknown, token: string) {
 
 let registered = 0
 
-/** The whole OAuth sign-in an agent like Claude does, approved with `key`; returns its access token. */
-async function connectAgent(choice: {
+interface AgentChoice {
   name: string
   access: 'read' | 'write'
   key?: string
-}): Promise<string> {
+}
+
+interface SignedIn {
+  clientId: string
+  accessToken: string
+  refreshToken: string
+}
+
+async function connectAgent(choice: AgentChoice): Promise<string> {
+  return (await signInAgent(choice)).accessToken
+}
+
+/** The whole OAuth sign-in an agent like Claude does, approved with `key`. */
+async function signInAgent(choice: AgentChoice): Promise<SignedIn> {
   const registration = (await (
     await fetchWorker('/oauth/register', {
       method: 'POST',
@@ -102,7 +114,23 @@ async function connectAgent(choice: {
     })
   ).json()) as { access_token: string; refresh_token?: string }
   expect(token.refresh_token).toBeTruthy()
-  return token.access_token
+  return {
+    clientId: registration.client_id,
+    accessToken: token.access_token,
+    refreshToken: token.refresh_token ?? '',
+  }
+}
+
+function refresh(agent: SignedIn): Promise<Response> {
+  return fetchWorker('/oauth/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: agent.refreshToken,
+      client_id: agent.clientId,
+    }),
+  })
 }
 
 describe('Kore Cloud Worker', () => {
@@ -223,6 +251,39 @@ describe('Kore Cloud Worker', () => {
       )
     ).json()) as { result: { isError?: boolean } }
     expect(refused.result.isError).toBe(true)
+  })
+
+  describe('how long an agent stays connected', () => {
+    const DAY = 24 * 60 * 60_000
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('keeps an agent that is used past its first month', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const agent = await signInAgent({ name: 'Claude', access: 'write' })
+      for (let week = 1; week <= 8; week += 1) {
+        vi.setSystemTime(Date.now() + 7 * DAY)
+        const renewed = await refresh(agent)
+        expect(renewed.status, `week ${week}`).toBe(200)
+        const token = (await renewed.json()) as { refresh_token: string }
+        agent.refreshToken = token.refresh_token
+      }
+    })
+
+    it('keeps an agent left alone for two months and drops one left for four', async () => {
+      // Day 44 is before the registration's own renewal, so it must outlive the rest that follows.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const rested = await signInAgent({ name: 'Rested', access: 'read' })
+      const forgotten = await signInAgent({ name: 'Forgotten', access: 'read' })
+      vi.setSystemTime(Date.now() + 44 * DAY)
+      const renewed = await refresh(rested)
+      expect(renewed.status).toBe(200)
+      rested.refreshToken = ((await renewed.json()) as { refresh_token: string }).refresh_token
+      vi.setSystemTime(Date.now() + 76 * DAY)
+      expect((await refresh(rested)).status).toBe(200)
+      expect((await refresh(forgotten)).status).toBe(400)
+    })
   })
 
   it('lists connected agents for the owner and disconnects one', async () => {

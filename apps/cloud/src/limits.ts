@@ -14,3 +14,16 @@ export { WORKER_VERSION } from '@kore/core/cloud/worker-version'
  * with the URL from spending that budget and blocking sign-ins.
  */
 export const MAX_REGISTRATIONS_PER_DAY = 25
+
+/**
+ * How long an agent stays connected without using Kore: each use starts the
+ * count again. The OAuth library's default is a fixed 30 days from the
+ * approval, which signs out an agent that works every day.
+ */
+export const AGENT_IDLE_SECONDS = 90 * 24 * 60 * 60
+
+/**
+ * How long a client registration lasts. The library renews it only on a use
+ * past its half-life, so it takes twice the idle time to never end first.
+ */
+export const REGISTRATION_SECONDS = 2 * AGENT_IDLE_SECONDS

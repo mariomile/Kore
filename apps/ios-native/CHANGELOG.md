@@ -7,6 +7,17 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.47 (2026-12-22)
+
+### New
+- Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
+- Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
+- Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
+
+### Fixed
+- A double tap on a word selects that word, never the last one of the note.
+- An X post or link pasted while the network is down becomes its card as soon as the connection returns.
+
 ## 0.3.46 (2026-12-22)
 
 ### New
@@ -21,9 +32,12 @@ words for the person using the app: what they can now do, what works better.
 - Cards, link peeks and answers show every task state and footnote, and leave comments out.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.
+- The tab bar no longer stays halfway up the screen after the keyboard goes away.
 - X posts saved one after the other no longer touch, and a tall photo fills its post.
 - A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
 - VoiceOver can open the cards in a note, and press Show on an embed.
+- A note in its own folder inside its type's folder is no longer offered a move, and tapping Move to twice moves the note once.
+- The same error shows once, not stacked.
 
 ## 0.3.45 (2026-12-22)
 

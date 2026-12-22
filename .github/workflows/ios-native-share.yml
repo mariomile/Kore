@@ -19,6 +19,9 @@ on:
       parts:
         description: What to run, of unit, opening (the sheet timed with no UI test around it), sheets and safari
         default: unit opening sheets safari
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
 
 concurrency:
   group: ios-native-share-${{ github.ref }}
@@ -34,11 +37,11 @@ env:
     -only-testing:KoreNativeUITests/EndToEndTests/test08AnXPostGoesToTheNotePickedWithItsPhoto
     -only-testing:KoreNativeUITests/EndToEndTests/test09TheSamePostSharedTwiceIsKeptOnce
     -only-testing:KoreNativeUITests/EndToEndTests/test10ALinkBecomesANewNoteInAFolder
-    -only-testing:KoreNativeUITests/EndToEndTests/test29TwoSharesInARowAreCompleteWithKoreClosed
+    -only-testing:KoreNativeUITests/EndToEndTests/test31TwoSharesInARowAreCompleteWithKoreClosed
 
 jobs:
   share:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     defaults:
       run:

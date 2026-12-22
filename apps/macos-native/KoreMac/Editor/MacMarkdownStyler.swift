@@ -1375,14 +1375,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
         (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
-        (EditorSyntax.bold, .bold),
-        (try! NSRegularExpression(pattern: #"__(?=\S)(.+?)(?<=\S)__"#), .bold),
-        (EditorSyntax.italic, .italic),
         (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
         (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
+        // Before the stars and underscores, tags and dates an address may hold.
+        (EditorSyntax.bareURL, .url),
+        (EditorSyntax.bold, .bold),
+        (EditorSyntax.italic, .italic),
+        (EditorSyntax.underscored, .italic),
         (try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#), .tag),
         (try! NSRegularExpression(pattern: #"(?<![\w/-])\d{4}-\d{2}-\d{2}(?:@\d{1,2}:\d{2})?(?![\w-])"#), .date),
-        (EditorSyntax.bareURL, .url),
     ]
 
     private enum Inline {
@@ -1755,7 +1756,7 @@ struct ListItem {
 
     static func parse(_ raw: String) -> ListItem? {
         let ns = raw as NSString
-        guard let m = pattern.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        guard !EditorSyntax.isRule(raw), let m = pattern.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) else { return nil }
         let indent = ns.substring(with: m.range(at: 1))
         // A tab is one level; spaces count two to a level (Obsidian's and Kore's lists).
         let depth = indent.filter { $0 == "\t" }.count + indent.filter { $0 == " " }.count / 2

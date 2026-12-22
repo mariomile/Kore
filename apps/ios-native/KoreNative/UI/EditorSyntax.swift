@@ -39,8 +39,8 @@ enum EditorSyntax {
     // MARK: Web links
 
     /// A web address written bare in the text (not inside `[..](..)` or `<..>`),
-    /// without the sentence's closing punctuation.
-    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://(?:[^\s<>()\[\]]|\([^\s<>()\[\]]*\))*(?:[^\s<>()\[\].,;:!?'"]|\([^\s<>()\[\]]*\))"#)
+    /// without the sentence's closing punctuation or a mark that closes around it.
+    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://(?:[^\s<>()\[\]]|\([^\s<>()\[\]]*\))*(?:[^\s<>()\[\].,;:!?'"*_~]|\([^\s<>()\[\]]*\))"#)
 
     /// The page a paragraph draws as a card, as Tauri's link cards: the
     /// paragraph is one http(s) URL, bare or as `[url](url)`.
@@ -58,9 +58,9 @@ enum EditorSyntax {
 
     // MARK: Emphasis
 
-    /// `**words**`, which may hold `*more marks*`. Marks sit against their
-    /// words (`** a **` is not bold) and an escaped `\*` is no mark. The body
-    /// is atomic, so a line of unclosed stars costs one pass.
+    /// `**words**` or `__words__`; the first may hold `*more marks*`. Marks
+    /// sit against their words (`** a **` is not bold) and an escaped `\*` is
+    /// no mark. The body is atomic, so a line of unclosed stars costs one pass.
     static let bold = try! NSRegularExpression(pattern: #"""
         (?<!\\)\*\*
         (?: \*[^\s*][^*\n]*\*(?!\*) | (?=[^\s*]) )     # opens on an italic pair, or on a word
@@ -69,17 +69,24 @@ enum EditorSyntax {
               | (?<!\*)\*(?!\*)                                     # a star of its own (`2 * 3`)
             )* )
         (?<=[^\s\\])\*\*
+        |
+        (?<![\w\\])__(?=[^\s_])
+        (?> (?: [^_\n] | _(?!_) )* )
+        (?<=[^\s\\])__(?!\w)
         """#, options: .allowCommentsAndWhitespace)
 
-    /// `*words*` or `_words_`, which may hold `**bold**`. Right after or
-    /// before a `**` too (`**a***b*`, `**a *b***`), never inside a word
-    /// (`2*3*4`, `snake_case`).
+    /// `*words*`, which may hold `**bold**`. Right after or before a `**`
+    /// too (`**a***b*`, `**a *b***`), never inside a word (`2*3*4`).
     static let italic = try! NSRegularExpression(pattern: #"""
         (?: (?<![*\w\\]) | (?<=[^*]\*\*) | (?<=^\*\*) )
         \*(?!\s|\*(?!\*[^*\s]))
         (?: [^*\n] | \*\*[^*\n]+\*\* )+
         (?<![\s\\])\*(?: (?![*\w]) | (?=\*\*(?!\*)) )
-        |
+        """#, options: .allowCommentsAndWhitespace)
+
+    /// `_words_`, which may hold `*words*` and `snake_case`: a pattern of its
+    /// own, so each may sit inside the other.
+    static let underscored = try! NSRegularExpression(pattern: #"""
         (?<![\w\\_])_(?![\s_])
         (?: [^_\n] | (?<=\w)_(?=\w) )+
         (?<![\s\\])_(?![\w_])

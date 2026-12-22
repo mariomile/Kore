@@ -49,7 +49,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var liftY: CGFloat = 0
     private var liftX: CGFloat = 0
     private var grab: CGFloat = 0
-    private var lifted: UIView?
+    private var lifted: LiftedCard?
     private var cover: UIView?
     private var tint: UIColor?
     /// The held block is on Daily: it may leave the page for a day
@@ -281,24 +281,14 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
 
         // The held block: a card with a soft shadow, a touch larger.
         let rect = units[held].rect
-        let card = UIView(frame: rect)
-        card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = 0
-        card.layer.shadowRadius = 18
-        card.layer.shadowOffset = CGSize(width: 0, height: 8)
-        card.layer.shadowPath = UIBezierPath(roundedRect: card.bounds.insetBy(dx: Tokens.space2, dy: 0), cornerRadius: Tokens.radiusXl).cgPath
-        let face = UIView(frame: card.bounds.insetBy(dx: Tokens.space2, dy: 0))
-        face.backgroundColor = view.backgroundColor
-        face.layer.cornerRadius = Tokens.radiusXl
-        face.layer.cornerCurve = .continuous
-        face.clipsToBounds = true
-        card.addSubview(face)
+        let card = LiftedCard(frame: rect)
+        card.face.backgroundColor = view.backgroundColor
         if let snapshot = units[held].snapshot {
             snapshot.frame.origin = CGPoint(x: -Tokens.space2, y: 0)
-            face.addSubview(snapshot)
+            card.face.addSubview(snapshot)
         }
         if carried.count > 1 {
-            stack(card, count: carried.count, face: face)
+            stack(card, count: carried.count)
         }
         view.addSubview(card)
         lifted = card
@@ -323,12 +313,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         UIView.animate(springDuration: 0.3, bounce: 0.2) {
             card.transform = reduce ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
         }
-        let shadow = CABasicAnimation(keyPath: "shadowOpacity")
-        shadow.fromValue = 0
-        shadow.toValue = 0.16
-        shadow.duration = 0.2
-        card.layer.add(shadow, forKey: "lift")
-        card.layer.shadowOpacity = 0.16
+        UIView.animate(withDuration: 0.2) { card.height = .overPage }
     }
 
     private func follow(_ y: CGFloat) {
@@ -464,7 +449,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
 
     /// The lifted card reads as a stack: a second sheet peeks under it and
     /// a badge counts the blocks it carries.
-    private func stack(_ card: UIView, count: Int, face: UIView) {
+    private func stack(_ card: LiftedCard, count: Int) {
+        let face = card.face
         let under = UIView(frame: face.frame.offsetBy(dx: 0, dy: Tokens.space1).insetBy(dx: Tokens.space2, dy: 0))
         under.backgroundColor = Tokens.surfaceHover
         under.layer.cornerRadius = Tokens.radiusXl
@@ -507,12 +493,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })
-        let shadow = CABasicAnimation(keyPath: "shadowOpacity")
-        shadow.fromValue = card.layer.shadowOpacity
-        shadow.toValue = 0
-        shadow.duration = 0.25
-        card.layer.add(shadow, forKey: "drop")
-        card.layer.shadowOpacity = 0
+        UIView.animate(withDuration: 0.25) { card.height = .down }
         Haptics.impact(.light)
     }
 
@@ -626,8 +607,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 for i in self.units.indices where i != self.held { self.units[i].snapshot?.frame.origin.y = originals[i] ?? 0 }
                 card.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.9, y: 0.9)
                 // Off the page it is a raised card, readable over whatever it crosses.
-                card.subviews.first?.backgroundColor = Tokens.surfaceHover
-                card.layer.shadowOpacity = 0.28
+                card.face.backgroundColor = Tokens.surfaceHover
+                card.height = .overScreen
             }
         } else if overStrip, inWindow.y > top + Tokens.space4 {
             leaveStrip(in: view)
@@ -653,8 +634,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         card.center = center
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
             card.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
-            card.subviews.first?.backgroundColor = view.backgroundColor
-            card.layer.shadowOpacity = 0.16
+            card.face.backgroundColor = view.backgroundColor
+            card.height = .overPage
         }
     }
 

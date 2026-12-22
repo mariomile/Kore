@@ -25,7 +25,7 @@ struct ThinkingGlow: View {
                 .rotationEffect(.degrees(turning ? 360 : 0))
                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
             ZStack {
-                light.mask(shape.strokeBorder(lineWidth: 10)).blur(radius: 12)
+                light.mask(SoftRing(shape: shape))
                 light.mask(shape.strokeBorder(lineWidth: 2))
             }
         }
@@ -35,6 +35,22 @@ struct ThinkingGlow: View {
             guard !reduceMotion else { return }
             withAnimation(.linear(duration: 3.2).repeatForever(autoreverses: false)) { turning = true }
         }
+    }
+}
+
+/// The halo's ring, blurred once into a picture: only the light behind it
+/// turns, so no frame pays for the blur.
+private struct SoftRing: View {
+    let shape: RoundedRectangle
+    /// Room for the blur to run out in.
+    private static let room = Tokens.space6 + Tokens.space3
+
+    var body: some View {
+        shape.strokeBorder(lineWidth: 10)
+            .padding(Self.room)
+            .blur(radius: 12)
+            .drawingGroup()
+            .padding(-Self.room)
     }
 }
 

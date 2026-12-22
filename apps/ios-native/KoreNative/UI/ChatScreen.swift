@@ -1450,7 +1450,8 @@ private struct EffortSlider: View {
                         ForEach(stops) { stop in
                             Circle()
                                 .fill(Color(token: Tokens.surface).opacity(stop == effort ? 1 : 0.45))
-                                .frame(width: stop == effort ? 12 : 6, height: stop == effort ? 12 : 6)
+                                .frame(width: 12, height: 12)
+                                .scaleEffect(stop == effort ? 1 : 0.5)
                                 .frame(width: step, height: 44)
                                 .contentShape(Rectangle())
                                 .onTapGesture { effort = stop }

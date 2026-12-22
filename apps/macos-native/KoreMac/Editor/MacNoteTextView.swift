@@ -400,12 +400,6 @@ final class MacNoteTextView: NSTextView {
     /// The text took the keys.
     var onFocus: () -> Void = {}
 
-    override func becomeFirstResponder() -> Bool {
-        let took = super.becomeFirstResponder()
-        if took { onFocus() }
-        return took
-    }
-
     override func scrollRangeToVisible(_ range: NSRange) {
         guard embedded else { return super.scrollRangeToVisible(range) }
         guard let rect = glyphRect(for: range) ?? firstRectForLine(range),
@@ -1342,7 +1336,9 @@ final class MacNoteTextView: NSTextView {
 
     override func becomeFirstResponder() -> Bool {
         defer { followCaretSoon() }
-        return super.becomeFirstResponder()
+        let took = super.becomeFirstResponder()
+        if took { onFocus() }
+        return took
     }
 
     override func resignFirstResponder() -> Bool {

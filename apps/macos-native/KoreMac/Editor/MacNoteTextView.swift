@@ -1254,7 +1254,10 @@ final class MacNoteTextView: NSTextView {
     /// Pasted lines at `selection`, the caret after them; a hidden `^id`
     /// stays on the line it names (`ZoomedItem.pasted`).
     private func typePasted(_ pasted: String, in selection: NSRange) {
-        let selection = PostBlock.sparing(selection, writing: pasted, in: string as NSString)
+        // Beside a post, the line break between them stays.
+        if case .edit(let edit) = PostBlock.change(selection, typing: pasted, caret: selection, in: string as NSString) {
+            return type(edit.text, in: edit.range, caret: edit.caret)
+        }
         if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
             type(edit.replacement, in: edit.range, caret: edit.caret)
         } else {

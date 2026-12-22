@@ -88,7 +88,7 @@ scripts/heavy apps/ios-native/bench/perf-compare-tauri.sh [Kore Native.app] [run
 
 ## Today's numbers (2026-12-22)
 
-82d6eac5d (0.3.42 and the speed log), two runs of `perf-gate.sh --lower` on
+82d6eac5d (0.3.44 and the speed log), two runs of `perf-gate.sh --lower` on
 the same build. The Mac was still loaded during run 1's cold launches.
 
 | Metric | Target | Run 1 | Run 2 | Budget |

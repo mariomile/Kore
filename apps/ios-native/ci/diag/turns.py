@@ -59,12 +59,12 @@ class Launch:
         print(f"  no {words} in {seconds} s", flush=True)
         return ""
 
-    def link(self, link, words):
+    def link(self, link, words, seconds=15):
         start = len(Path(self.log.name).read_text(errors="replace"))
         ready = links.with_suffix(".new")
         ready.write_text(link)
         ready.rename(links)
-        text = self.wait(words, 15, start)
+        text = self.wait(words, seconds, start)
         time.sleep(0.4)
         return text
 
@@ -97,6 +97,13 @@ for turn in range(rounds):
                 found, shown = float(got["lap_looked_up"]), float(got["search_results"])
                 for step, value in (("found", found), ("shown", shown), ("drawn", shown - found)):
                     samples[f"{kind} {step}"][name].append(value)
+        if name != "old":  # it has no store cases
+            for case in ("save", "tick", "burst"):
+                text = launch.link(f"korenative://bench?do={case}", f"bench_done {case}", 60)
+                for line in re.findall(r"\[kore-native\] bench_error.*", text):
+                    print(f"  {name} {case}: {line}")
+                for what, value in re.findall(r"\[kore-native\] ((?:note|long)_save(?:_indexed)?|task_tick|search_quiet|search_burst|\w+_stall_max|main_stall|main_read) ([0-9.]+)", text):
+                    samples[f"{case} {what}"][name].append(float(value))
         launch.close()
     print(f"round {turn + 1} of {rounds}", flush=True)
 
@@ -105,4 +112,5 @@ for name, values in sorted(samples.items()):
         got = values.get(build, [])
         if len(got) > 1:
             low, middle, high = statistics.quantiles(got, n=4)
-            print(f"{name:<18} {build:<6} median {middle:7.2f}  [{low:.2f} {high:.2f}]  mean {statistics.mean(got):7.2f}  n={len(got)}")
+            p95 = sorted(got)[int((len(got) - 1) * 0.95)]
+            print(f"{name:<24} {build:<6} median {middle:7.2f}  [{low:.2f} {high:.2f}]  mean {statistics.mean(got):7.2f}  p95 {p95:7.2f}  n={len(got)}")

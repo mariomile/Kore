@@ -170,7 +170,7 @@ struct Bench {
         await typing(day, keystroke: "dayKeystroke", save: "daySaveBlock")
         // What a page is measured against: a note in its place.
         session.newTab(.note(away)); await settle()
-        await besides("Note", day, opening: plain)
+        await besides("Note", day, plain)
 
         let page = "Pages/People 1.html"
         guard let html = try? String(contentsOf: store.vault.url(for: page), encoding: .utf8), case .live(let manifest) = LivePageFile(html: html) else { return }
@@ -185,14 +185,14 @@ struct Bench {
             print("[kore-bench] page drawn by \(Int((CACurrentMediaTime() - t0) * 1000)) ms")
             await settle()
         }
-        await besides("Page", day, opening: plain)
+        await besides("Page", day, plain)
         let shows = await showsPage()
         print("[kore-bench] page still beside: \(shows), window seen: \(window.occlusionState.contains(.visible))")
     }
 
     /// With `kind` in front: today beside it, typed in, then back and forth
     /// over that split: a note opens in a new tab, the split comes back.
-    private mutating func besides(_ kind: String, _ day: String, opening notes: [String]) async {
+    private mutating func besides(_ kind: String, _ day: String, _ notes: [String]) async {
         session.split(.right, route: .note(day)); await settle()
         await typing(day, keystroke: "keystrokeBeside\(kind)", save: "saveBlockBeside\(kind)")
         let split = session.tabs[session.active].id

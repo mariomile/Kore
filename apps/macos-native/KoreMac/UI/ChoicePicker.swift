@@ -36,7 +36,8 @@ struct ChoicePicker: View {
     /// The rows for what is typed.
     let rows: (String) -> [PickerChoice]
     let close: () -> Void
-    var width: CGFloat = 256
+    var width: CGFloat = Self.widths.lowerBound
+    private static let widths: ClosedRange<CGFloat> = 256...400
     @State private var query = ""
     @State private var lit = 0
 
@@ -96,7 +97,8 @@ struct ChoicePicker: View {
     /// past the widest, the badge shortens in its middle.
     static func width(showing options: [String]) -> CGFloat {
         let widest = options.map(OptionBadge.width).max() ?? 0
-        return min(max(256, widest + ChoiceRow.besideBadge + 2 * MacTokens.space2), 400)
+        let whole = widest + ChoiceRow.besideBadge + 2 * MacTokens.space2
+        return min(max(whole, widths.lowerBound), widths.upperBound)
     }
 
     private func choose(_ index: Int, in shown: [PickerChoice]) {
@@ -108,7 +110,8 @@ struct ChoicePicker: View {
 }
 
 private struct ChoiceRow: View {
-    /// What a row holds besides its option's badge: the insets, the gap and the check.
+    /// What a row holds besides its option's badge: the insets, the check and the gaps
+    /// around the spacer (its own least length and the stack's two).
     static let besideBadge = 2 * MacTokens.space3 + 3 * MacTokens.space2 + checkSize
     private static let checkSize: CGFloat = 12
     let choice: PickerChoice

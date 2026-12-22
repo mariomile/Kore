@@ -599,7 +599,7 @@ private struct TypeIconPopover: View {
         let shown = TagSymbols.all.filter { query.trimmingCharacters(in: .whitespaces).isEmpty || $0.name.contains(query.trimmingCharacters(in: .whitespaces).lowercased()) || $0.hint.lowercased().contains(query.trimmingCharacters(in: .whitespaces).lowercased()) }
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search icons", width: current == nil ? 312 : 196)
+                FilterField(text: $query, placeholder: "Search icons", width: current == nil ? 316 : 200)
                 if current != nil {
                     Button { pick(nil) } label: {
                         Text("Remove icon").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.destructive)
@@ -624,7 +624,8 @@ private struct TypeIconPopover: View {
             .frame(height: 260)
         }
         .padding(MacTokens.space3)
-        .frame(width: 336)
+        // Eight cells and their gaps, between the insets.
+        .frame(width: 316 + 2 * MacTokens.space3)
         .accessibilityIdentifier("type-icon-picker")
     }
 }

@@ -46,8 +46,10 @@ final class PickerFlowUITests: KoreFlowTestCase {
     func testLongOptionsStayInsideThePicker() {
         for theme in ["light", "dark"] {
             let app = launch(["-kore.mac.theme", theme])
-            for (note, shotName) in [("Episode flow", "picker-runs"), ("Long option flow", "picker-long")] {
+            for (note, body, shotName) in [("Episode flow", "Episode flow body", "picker-runs"), ("Long option flow", "Long option body", "picker-long")] {
                 quickOpen(app, note)
+                let text = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", body, body)).firstMatch
+                XCTAssertTrue(text.waitForExistence(timeout: 30), "\(note) opens")
                 let runs = app.buttons["runs"].firstMatch
                 XCTAssertTrue(runs.waitForExistence(timeout: 30), "\(note) shows its runs")
                 runs.click()

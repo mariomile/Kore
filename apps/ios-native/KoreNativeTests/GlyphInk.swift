@@ -10,20 +10,15 @@ enum GlyphInk {
     /// its glyph's bounding box set at where TextKit lays the character.
     @MainActor
     static func rect(_ view: NoteTextView, at offset: Int) -> CGRect? {
-        let text = view.textStorage.string as NSString
-        let whole = text.rangeOfComposedCharacterSequence(at: offset)
-        guard let p = view.position(from: view.beginningOfDocument, offset: whole.location),
-              let q = view.position(from: p, offset: whole.length), let one = view.textRange(from: p, to: q),
-              let font = view.textStorage.attribute(.font, at: whole.location, effectiveRange: nil) as? UIFont else { return nil }
-        let letter = text.substring(with: whole) as NSString
+        guard let p = view.position(from: view.beginningOfDocument, offset: offset),
+              let q = view.position(from: p, offset: 1), let one = view.textRange(from: p, to: q),
+              let font = view.textStorage.attribute(.font, at: offset, effectiveRange: nil) as? UIFont else { return nil }
+        let ch = (view.textStorage.string as NSString).substring(with: NSRange(location: offset, length: 1))
+        var chars = Array(ch.utf16), glyphs = [CGGlyph](repeating: 0, count: chars.count)
+        guard CTFontGetGlyphsForCharacters(font as CTFont, &chars, &glyphs, chars.count) else { return nil }
+        let box = CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, glyphs, nil, 1)
         let slot = view.firstRect(for: one)
-        let advance = letter.size(withAttributes: [.font: font]).width
-        // An accented letter reads by its base; an emoji fills its advance.
-        var box = CGRect(x: 0, y: 0, width: advance, height: slot.height)
-        var chars = [letter.character(at: 0)], glyphs: [CGGlyph] = [0]
-        if CTFontGetGlyphsForCharacters(font as CTFont, &chars, &glyphs, 1) {
-            box = CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, glyphs, nil, 1)
-        }
+        let advance = (ch as NSString).size(withAttributes: [.font: font]).width
         // firstRect's end less the advance: where the glyph's origin stands.
         let origin = slot.maxX - advance
         return CGRect(x: origin + box.minX, y: slot.minY, width: box.width, height: slot.height)

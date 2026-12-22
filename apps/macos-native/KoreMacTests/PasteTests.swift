@@ -31,6 +31,21 @@ import XCTest
         XCTAssertEqual(text.selectedRange(), NSRange(location: (text.string as NSString).length, length: 0))
     }
 
+    /// A private note's post is a card with no fetch behind it.
+    func testAPrivateNotesPostIsNeverFetched() {
+        let post = "https://x.com/kore/status/1868000000000000001"
+        for (head, fetched) in [("", true), ("---\nprivate: true\n---\n\n", false)] {
+            board.clearContents()
+            board.setString(post, forType: .string)
+            let text = view(head, selected: NSRange(location: max(0, (head as NSString).length - 1), length: 0))
+            var asked = false
+            text.onPostCardHead = { _, _, _ in asked = true }
+            XCTAssertTrue(text.pasteAsKore(board))
+            XCTAssertTrue(text.string.contains(post))
+            XCTAssertEqual(asked, fetched, head)
+        }
+    }
+
     func testLinesPastedIntoAnItemStayInIt() {
         board.setString("x\ny\nz", forType: .string)
         let text = view("- a", selected: NSRange(location: 3, length: 0))

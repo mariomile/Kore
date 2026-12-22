@@ -16,6 +16,7 @@ words for the person using the app: what they can now do, what works better.
 - A file in a note shows the name you gave it, and moments in lists, quotes and tasks can be tapped.
 
 ### Fixed
+- A note shows one cursor, where you type, never a second one left behind.
 - Cards, link peeks and answers show every task state and footnote, and leave comments out.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.

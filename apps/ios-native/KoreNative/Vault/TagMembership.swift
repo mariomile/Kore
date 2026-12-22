@@ -9,11 +9,13 @@ enum TagMembership {
     static func fold(_ tag: String) -> String { TextRules.lowercase(tag) }
 
     /// The folded tags of the body's membership lines.
-    static func lineTags(_ body: String) -> [String] { lineTagNames(body).map(fold) }
+    static func lineTags(_ body: [UInt16]) -> [String] { lineTagNames(body).map(fold) }
 
     /// The tags of the body's membership lines as written, each once.
-    static func lineTagNames(_ body: String) -> [String] {
-        let blocks = paragraphs(Array(body.utf16))
+    static func lineTagNames(_ body: String) -> [String] { lineTagNames(Array(body.utf16)) }
+
+    private static func lineTagNames(_ body: [UInt16]) -> [String] {
+        let blocks = paragraphs(body)
         var candidates: [ArraySlice<UInt16>] = []
         if let first = blocks.first {
             if first.count > 1, first.first == 35, first[first.startIndex + 1] != 10, Unit.isWhite(Int(first[first.startIndex + 1])) {
@@ -67,7 +69,7 @@ enum TagMembership {
     /// A note's member tags, folded: frontmatter first, then membership lines.
     static func memberTags(frontmatter: [String], body: String) -> [String] {
         var keys: [String] = []
-        for tag in frontmatter.map(fold) + lineTags(body) where !tag.isEmpty && !keys.contains(tag) { keys.append(tag) }
+        for tag in frontmatter.map(fold) + lineTagNames(body).map(fold) where !tag.isEmpty && !keys.contains(tag) { keys.append(tag) }
         return keys
     }
 }

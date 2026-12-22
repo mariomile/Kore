@@ -73,8 +73,9 @@ struct UnitPattern: @unchecked Sendable {
     /// Length of the match that starts at `index`, or nil. No pattern here
     /// matches nothing, and "not found" is not `NSNotFound` everywhere: Linux
     /// says {0, 0}, which read as a match sends the inline parser round forever.
-    func length(in text: NSString, at index: Int) -> Int? {
-        let range = NSRange(location: index, length: text.length - index)
+    /// Nothing from `end` on is read, for a pattern that stays in one line.
+    func length(in text: NSString, at index: Int, before end: Int? = nil) -> Int? {
+        let range = NSRange(location: index, length: (end ?? text.length) - index)
         let found = regex.rangeOfFirstMatch(in: text as String, options: .anchored, range: range)
         return found.location == index && found.length > 0 ? found.length : nil
     }

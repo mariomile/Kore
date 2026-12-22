@@ -88,7 +88,6 @@ struct KoreTabBar: View {
     /// Tauri's use-double-tap window: 450 ms.
     @State private var lastTap: (tab: AppTab, at: Date)?
     @Namespace private var selection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let outer = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space3)) : AnyLayout(HStackLayout(spacing: Tokens.space3))
@@ -171,7 +170,7 @@ struct KoreTabBar: View {
 
     private func show(_ item: AppTab) {
         if tab != item { PerfBench.untilNextFrame("tab_switch") }
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
+        withAnimation(.koreSnappy) { tab = item }
     }
 
     private func select(_ item: AppTab) {
@@ -511,9 +510,10 @@ struct SwipeBack: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil else { return false }
             guard let pan = gesture as? UIPanGestureRecognizer, gesture !== nav.interactivePopGestureRecognizer else { return true }
-            // The full-page swipe: only a rightward, mostly horizontal drag.
+            // The full-page swipe: only a rightward, mostly horizontal drag,
+            // off anything that scrolls sideways.
             let v = pan.velocity(in: pan.view)
-            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5 && !pan.startsOnSidewaysScroller
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {

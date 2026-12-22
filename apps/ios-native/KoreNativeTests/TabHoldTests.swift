@@ -62,15 +62,38 @@ final class TabHoldTests: XCTestCase {
         XCTAssertFalse(hold.open, "and no menu stays")
     }
 
-    func testAHoldKeepsItsMenuAndATapOnATabOpensIt() {
+    func testLettingGoOfAHoldKeptStillClosesTheMenu() {
         let (hold, opened) = bar()
         let notes = CGPoint(x: 116, y: 808)
         hold.began(at: notes)
+        XCTAssertEqual(hold.slot, .tab(.all), "the menu shows while the finger is down")
         hold.ended(at: notes)
-        XCTAssertTrue(hold.open, "held still, the menu waits for a tap")
-        hold.tappedAway(at: CGPoint(x: 180, y: 808))
-        XCTAssertFalse(hold.open, "a tap on a tab closes it")
-        XCTAssertEqual(opened(), [.all, .tasks], "and opens that tab at once")
+        XCTAssertFalse(hold.open, "letting go closes it, without a slide too")
+        XCTAssertEqual(opened(), [.all], "on the page it held")
+    }
+
+    func testLettingGoOnARowOpensIt() {
+        let (hold, _) = bar()
+        var picked = 0
+        hold.menus[.tab(.all)] = [QuickItem(id: "a", title: "A", icon: "Note") { picked += 1 }]
+        hold.began(at: CGPoint(x: 116, y: 808))
+        hold.rowFrames["a"] = CGRect(x: 20, y: 720, width: 248, height: 44)
+        hold.moved(to: CGPoint(x: 116, y: 740))
+        XCTAssertEqual(hold.hovered, "a", "the row lights up under the finger")
+        hold.ended(at: CGPoint(x: 116, y: 740))
+        XCTAssertEqual(picked, 1, "letting go on it opens it")
+        XCTAssertFalse(hold.open, "and closes the menu")
+    }
+
+    func testLettingGoOffTheMenuOnlyClosesIt() {
+        let (hold, opened) = bar()
+        hold.frames[.chat] = CGRect(x: 282, y: 784, width: 48, height: 48)
+        hold.onChat = { XCTFail("Chat does not open") }
+        hold.began(at: CGPoint(x: 306, y: 808))
+        hold.moved(to: CGPoint(x: 200, y: 300))
+        hold.ended(at: CGPoint(x: 200, y: 300))
+        XCTAssertFalse(hold.open, "the menu is gone")
+        XCTAssertEqual(opened(), [], "and nothing opened")
     }
 
     func testVoiceOverOpensNoEmptyMenu() {

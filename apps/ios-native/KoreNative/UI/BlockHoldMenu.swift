@@ -33,7 +33,7 @@ final class BlockHoldMenu {
     private var card: UIView?
     private var menu: UIHostingController<BlockHoldMenuView>?
     private var timer: Timer?
-    private weak var source: UIView?
+    private weak var source: LiftedCard?
     private(set) var shown = false
     /// The finger let go: the menu takes taps.
     private(set) var settled = false
@@ -41,7 +41,7 @@ final class BlockHoldMenu {
     /// The block lifted (`card`, the drag's own card in the text view): the
     /// menu comes after `restDelay` unless `cancel` comes first. The word at
     /// `point` is read now, while nothing is selected yet.
-    func arm(card: UIView, at point: CGPoint) {
+    func arm(card: LiftedCard, at point: CGPoint) {
         dismiss(animated: false)
         source = card
         held = word(point)
@@ -104,7 +104,7 @@ final class BlockHoldMenu {
         snapshot.layer.shadowOpacity = 0.18
         snapshot.layer.shadowRadius = 20
         snapshot.layer.shadowOffset = CGSize(width: 0, height: 10)
-        snapshot.layer.shadowPath = source.layer.shadowPath
+        snapshot.layer.shadowPath = source.outline
         snapshot.accessibilityElementsHidden = true
         overlay.addSubview(snapshot)
 

@@ -1,15 +1,7 @@
 {
   "blur UI/Motion.swift": {
     "count": 2,
-    "why": "To fix: the thinking glow turns a blurred ring forever, and streamed words sharpen as they arrive."
-  },
-  "shadow UI/BlockDrag.swift": {
-    "count": 4,
-    "why": "To fix: the lifted block's shadow fades in and out; fade a shadow layer's opacity instead."
-  },
-  "size UI/ChatScreen.swift": {
-    "count": 1,
-    "why": "To fix: the effort slider's dot grows by its frame; scale it instead."
+    "why": "The glow's ring is blurred once and only turned under. To fix: streamed words sharpen as they arrive."
   },
   "size UI/NoteCardPreview.swift": {
     "count": 1,

@@ -450,6 +450,6 @@ extension NoteChromeModel {
     /// Folds the note's properties to their line of pills, or opens them.
     func toggleProperties() {
         Haptics.selection()
-        withAnimation(Animation.koreSmooth.reduced(UIAccessibility.isReduceMotionEnabled)) { propertiesFolded = propertiesOpen }
+        withAnimation(Animation.koreSmooth) { propertiesFolded = propertiesOpen }
     }
 }

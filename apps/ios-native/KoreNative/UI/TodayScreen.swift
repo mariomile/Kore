@@ -78,15 +78,15 @@ struct TodayScreen: View {
         .background(PinchIn(enabled: !zoomed) {
             Haptics.impact(.light)
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = true }
+            withAnimation(.koreSmooth) { zoomed = true }
         })
         .overlay {
             if zoomed {
                 MonthZoom(origin: heading ?? day, open: { target in
                     go(to: target)
-                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
+                    withAnimation(.koreSmooth) { zoomed = false }
                 }, close: {
-                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
+                    withAnimation(.koreSmooth) { zoomed = false }
                 })
                 .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
             }
@@ -554,11 +554,11 @@ struct WeekStrip: View {
             }
         }
         .onChange(of: start, initial: true) { DayDrop.shared.days = days }
-        .animation(.koreSmooth.reduced(reduceMotion), value: drop.hover)
+        .animation(.koreSmooth, value: drop.hover)
         .animation(.koreFade, value: drop.active)
         // The circle slides however the day changed: a tap here, a page
         // swiped below, a jump from the month.
-        .animation(.koreSnappy.reduced(reduceMotion), value: selected)
+        .animation(.koreSnappy, value: selected)
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }

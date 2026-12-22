@@ -4,8 +4,8 @@ import Foundation
 /// What the main thread was running while a turn held a frame up: its call
 /// stack, read every millisecond from a thread of its own. MotionProbe adds it
 /// to the turns over a frame, so a red animation test names the work to move.
-/// Only with the probe on, and it sees nothing outside the simulator on an
-/// Apple chip: it stops the main thread for each look.
+/// Only with the probe on, and only on a Mac with an Apple chip, never on a
+/// phone: it stops the main thread for each look.
 final class MainThreadSampler: @unchecked Sendable {
     private static let depth = 600
     private let main: thread_act_t
@@ -49,7 +49,7 @@ final class MainThreadSampler: @unchecked Sendable {
     /// Follows the frame pointers, reading with a call that fails instead of
     /// crashing on a bad address.
     private func walk() -> Int {
-        #if targetEnvironment(simulator) && arch(arm64)
+        #if arch(arm64) && (targetEnvironment(simulator) || os(macOS))
         var state = arm_thread_state64_t()
         var size = mach_msg_type_number_t(MemoryLayout<arm_thread_state64_t>.size / MemoryLayout<natural_t>.size)
         let read = withUnsafeMutablePointer(to: &state) { pointer in

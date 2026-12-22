@@ -4,10 +4,10 @@ import UIKit
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
 /// app): the page switches to the tab under the finger as it goes (Mario
 /// 2026-12-21, Tasks too), its recents menu comes up over it, and letting go
-/// on a row opens it. Letting go after a slide closes the menu, on the page
-/// under the finger. Only a tab held still keeps its menu, for a tap; a tap
-/// anywhere else closes it, and one on a tab opens that tab too (Mario
-/// 2026-12-22). On the iPad's rail the menu stands beside the bar.
+/// on a row opens it. The menu lives only as long as the finger is down:
+/// letting go always closes it, on the page under the finger (Mario
+/// 2026-12-22). Only VoiceOver's "Recent items" opens it for taps. On the
+/// iPad's rail the menu stands beside the bar.
 @MainActor @Observable
 final class TabHold {
     static let shared = TabHold()
@@ -43,11 +43,9 @@ final class TabHold {
     var rail: Bool { bar.height > bar.width }
     /// Where the finger was when it last landed on a tab.
     @ObservationIgnored private var landed: CGPoint = .zero
-    /// The finger went on from the tab it first held.
-    @ObservationIgnored private var slid = false
     /// Switches the page to a tab the finger slid onto (the bar sets it).
     @ObservationIgnored var onTab: ((AppTab) -> Void)?
-    /// Opens Chat, which a slide only names until the finger lets go there.
+    /// Opens Chat, which a hold only shows the menu of until the finger lets go there.
     @ObservationIgnored var onChat: (() -> Void)?
     /// A hold just happened: the tab's own tap that may follow is not a tap.
     @ObservationIgnored private(set) var swallowTap = false
@@ -59,7 +57,6 @@ final class TabHold {
         guard let slot = slot(at: point, in: Self.reach) else { return }
         swallowTap = true
         pressing = true
-        slid = false
         landed = point
         show(slot)
         Haptics.impact(.medium)
@@ -69,7 +66,6 @@ final class TabHold {
         guard pressing else { return }
         if let slot = slot(at: point, in: Self.lane), slot != self.slot, slides(to: point) {
             landed = point
-            slid = true
             show(slot)
             // A tab's own switch ticks (the bar's feedback); Chat only opens its menu.
             if slot == .chat { Haptics.selection() }
@@ -88,33 +84,19 @@ final class TabHold {
         guard pressing else { return }
         pressing = false
         let picked = row(at: point)
-        hovered = nil
-        if let picked {
-            close()
-            picked.action()
-        } else if let slot, slid || !onBar(point) || !hasMenu(slot) {
-            // After a slide, off the bar and off the menu, or on a tab with
-            // nothing to offer: the page under the finger is the pick.
-            close()
-            if slid, slot == .chat, onBar(point) { onChat?() }
-        }
-        // Held still: the menu stays, for a tap.
-    }
-
-    /// A tap off the open menu: it closes, and what it hit on the bar opens.
-    func tappedAway(at point: CGPoint) {
+        let chat = slot == .chat && slot(at: point, in: Self.reach) == .chat
         close()
-        switch slot(at: point, in: { $0 }) {
-        case .tab(let tab): onTab?(tab)
-        case .chat: onChat?()
-        case nil: break
+        if let picked {
+            picked.action()
+        } else if chat {
+            // A tab's page is already open under the finger; Chat waited for this.
+            onChat?()
         }
     }
 
     func cancelled() {
         DispatchQueue.main.async { self.swallowTap = false }
         pressing = false
-        hovered = nil
         close()
     }
 
@@ -128,6 +110,7 @@ final class TabHold {
     }
 
     func close() {
+        hovered = nil
         guard slot != nil else { return }
         withAnimation(.koreSnappy) {
             slot = nil
@@ -173,10 +156,6 @@ final class TabHold {
     /// Across the bar or down the iPad's rail alike.
     private static func distance(_ frame: CGRect, _ point: CGPoint) -> CGFloat {
         hypot(frame.midX - point.x, frame.midY - point.y)
-    }
-
-    private func onBar(_ point: CGPoint) -> Bool {
-        !bar.isNull && Self.reach(bar).contains(point)
     }
 
     /// The tab under the finger: where two reaches overlap, the nearer one.
@@ -248,10 +227,10 @@ struct TabHoldOverlay: View {
                 let place = Self.place(tab: tab.offsetBy(dx: -origin.x, dy: -origin.y), rail: rail, in: proxy.size)
                 ZStack {
                     if !hold.pressing {
-                        // Off the menu, a tap closes it (no dim: the page stays as it is).
+                        // VoiceOver's menu: off it, a tap closes it (no dim: the page stays as it is).
                         Color.clear
                             .contentShape(Rectangle())
-                            .onTapGesture(coordinateSpace: .global) { hold.tappedAway(at: $0) }
+                            .onTapGesture { hold.close() }
                             .accessibilityLabel("Close menu")
                             .accessibilityAddTraits(.isButton)
                     }
@@ -267,7 +246,7 @@ struct TabHoldOverlay: View {
             }
         }
         .ignoresSafeArea()
-        .animation(.koreSnappy.reduced(reduceMotion), value: hold.slot)
+        .animation(.koreSnappy, value: hold.slot)
     }
 
     /// Where the held tab's menu sits, as padding in a layer that

@@ -588,7 +588,7 @@ struct ChatScreen: View {
     /// Folds the menu back into the composer and runs `action` as it goes.
     private func closeAdd(then action: (() -> Void)? = nil) {
         addOpen = false
-        withAnimation(.koreSnappy.reduced(reduceMotion)) {
+        withAnimation(.koreSnappy) {
             addOut = 0
         } completion: {
             if !addOpen { addMounted = false }
@@ -1450,7 +1450,8 @@ private struct EffortSlider: View {
                         ForEach(stops) { stop in
                             Circle()
                                 .fill(Color(token: Tokens.surface).opacity(stop == effort ? 1 : 0.45))
-                                .frame(width: stop == effort ? 12 : 6, height: stop == effort ? 12 : 6)
+                                .frame(width: 12, height: 12)
+                                .scaleEffect(stop == effort ? 1 : 0.5)
                                 .frame(width: step, height: 44)
                                 .contentShape(Rectangle())
                                 .onTapGesture { effort = stop }

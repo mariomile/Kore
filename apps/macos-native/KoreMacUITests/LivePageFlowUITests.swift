@@ -22,7 +22,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(words(app, "usually every week").exists, "and their rhythm")
         shot(app, "live-page")
 
-        said.click()
+        // The button, not the line: it says the same words for VoiceOver.
+        app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "asked for plan 4", "asked for plan 4")).firstMatch.click()
         let note = app.textViews.firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 15), "the sentence's note opens beside the page")
         XCTAssertTrue(said.exists, "the page stays")

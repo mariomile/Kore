@@ -10,15 +10,18 @@ import Foundation
 /// `LivePageHostTests` proves them together, against a listener.
 enum LivePageFrame {
     static let scheme = "kore-page"
-    /// The page's own address: the only one that ever loads.
-    static let url = URL(string: "\(scheme)://page/")!
+    /// An address for a page that opens: the only one that ever loads in it.
+    /// New each time, so nothing a page keeps (in memory, while the app runs)
+    /// is there for another page, nor for itself the next time.
+    static func address() -> URL { URL(string: "\(scheme)://\(UUID().uuidString.lowercased())/")! }
 
     /// Sent as a header, so it holds before the first byte of the page.
-    /// `sandbox` without `allow-same-origin` also leaves the page no storage.
+    /// `allow-same-origin` gives it nothing to reach, its address being its
+    /// alone; without it WebKit calls every error of its script "Script error".
     static let policy = [
         "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src data: blob:", "media-src data: blob:",
         "font-src data:", "connect-src 'none'", "frame-src 'none'", "child-src 'none'", "worker-src 'none'", "object-src 'none'",
-        "form-action 'none'", "base-uri 'none'", "webrtc 'block'", "sandbox allow-scripts",
+        "form-action 'none'", "base-uri 'none'", "webrtc 'block'", "sandbox allow-scripts allow-same-origin",
     ].joined(separator: "; ")
 
     static let headers = [
@@ -29,7 +32,7 @@ enum LivePageFrame {
     /// Every address but the page's own, of any kind.
     static let blockList = """
         [{"trigger":{"url-filter":".*"},"action":{"type":"block"}},
-         {"trigger":{"url-filter":"^\(scheme)://page/$"},"action":{"type":"ignore-previous-rules"}}]
+         {"trigger":{"url-filter":"^\(scheme)://[0-9a-f-]+/$"},"action":{"type":"ignore-previous-rules"}}]
         """
 
     /// The colours and sizes a page draws with, as CSS variables on its root.

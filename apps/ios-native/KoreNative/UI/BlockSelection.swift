@@ -12,15 +12,18 @@ import UIKit
 
 /// What a block reads as, as the Turn into sheet offers it.
 enum BlockKind: Hashable {
-    case heading, text, quote, task, bullet
+    case heading, text, quote, task, bullet, callout
 
-    var prefix: String {
+    /// The marker its line gets; nil for a callout, which goes around whole
+    /// blocks (`BlockOps.callouts`).
+    var prefix: String? {
         switch self {
         case .heading: "## "
         case .text: ""
         case .quote: "> "
         case .task: "- [ ] "
         case .bullet: "- "
+        case .callout: nil
         }
     }
 
@@ -29,7 +32,7 @@ enum BlockKind: Hashable {
         if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
         if rest.range(of: #"^([-*+]|\d+\.) "#, options: .regularExpression) != nil { return .bullet }
         if rest.range(of: #"^#{1,6} "#, options: .regularExpression) != nil { return .heading }
-        if rest.hasPrefix(">") { return .quote }
+        if rest.hasPrefix(">") { return EditorSyntax.isCalloutHead(line) ? .callout : .quote }
         return .text
     }
 }
@@ -38,7 +41,7 @@ enum BlockKind: Hashable {
 @MainActor protocol BlockEditing: AnyObject {
     /// The block starting on the line at `location`: that line and the deeper lines under it.
     func blockRange(at location: Int) -> NSRange
-    /// The table or code block `location` is anywhere in.
+    /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
     func canMoveBlock(at location: Int, up: Bool) -> Bool
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
@@ -645,8 +648,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// What a table or a code block says: its cells, its code.
+    /// What a table, a code block or a callout says: its cells, its code, its words.
     private static func spoken(_ block: String) -> String {
+        if block.hasPrefix(">") {
+            let text = block as NSString
+            return "Callout: " + RichText.plain(BlockOps.turned(NSRange(location: 0, length: text.length), into: "", keepIndent: true, in: text).replacement)
+        }
         guard block.hasPrefix("|") else {
             return "Code: " + block.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.joined(separator: "\n")
         }
@@ -679,32 +686,45 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// A marker or a date on its first line, or a step in, would break a
-    /// table or a code block: it is left alone, and says so.
+    /// table, a code block or a callout: it is left alone, and says so.
     private func staysAsIs(_ start: Int) -> Bool {
-        guard editor?.wholeBlock(at: start) != nil else { return false }
-        IntentInbox.shared.notice = "Tables and code blocks stay as they are."
+        guard let view, let block = editor?.wholeBlock(at: start) else { return false }
+        let isCallout = BlockKind.of((view.textStorage.string as NSString).substring(with: block)) == .callout
+        IntentInbox.shared.notice = isCallout ? "A callout stays as it is." : "Tables and code blocks stay as they are."
         return true
     }
 
     func setKind(_ kind: BlockKind) {
         guard let view else { return }
+        guard let prefix = kind.prefix else { return makeCallouts() }
         eachBlock { start in
-            if staysAsIs(start) { return }
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: start, length: 0))
-            var lineText = text.substring(with: line)
-            if lineText.hasSuffix("\n") { lineText.removeLast() }
-            let indent = lineText.prefix { $0 == " " || $0 == "\t" }
-            let rest = lineText.dropFirst(indent.count)
-            var marker = 0
-            if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
-                marker = (String(rest[m]) as NSString).length
-            }
+            // A callout opens back into its lines; a table or code block can't.
+            if BlockKind.of(text.substring(with: line)) != .callout, staysAsIs(start) { return }
             // A heading or a quote stands at the left margin; a list keeps its depth.
-            let keepIndent = kind == .task || kind == .bullet || kind == .text
-            let replaced = NSRange(location: line.location, length: (String(indent) as NSString).length + marker)
-            view.edit(replaced, (keepIndent ? String(indent) : "") + kind.prefix)
+            let edit = BlockOps.turned(line, into: prefix, keepIndent: kind != .heading && kind != .quote, in: text)
+            view.edit(edit.range, edit.replacement)
         }
+    }
+
+    /// The selected blocks inside callouts, neighbours in one, selected after.
+    private func makeCallouts() {
+        guard let view, let editor else { return }
+        let edits = BlockOps.callouts(from: starts.map { editor.blockRange(at: $0) }, in: view.textStorage.string as NSString)
+        guard !edits.isEmpty else {
+            if state(in: view).kind != .callout { IntentInbox.shared.notice = "Tables, code blocks and pages can't go in a callout." }
+            return
+        }
+        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
+        var gained = 0
+        starts = edits.map { edit in
+            defer { gained += (edit.replacement as NSString).length - edit.range.length }
+            // Past the blank line that may keep it apart from a quote above.
+            return edit.range.location + gained + (edit.replacement.hasPrefix("\n") ? 1 : 0)
+        }
+        editor.blocksEdited()
+        refresh()
     }
 
     /// The blocks become to-dos due on `day`, listed in Tasks.

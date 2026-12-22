@@ -85,8 +85,8 @@ final class BlockGapTests: XCTestCase {
         shot("gaps-after-card")
     }
 
-    /// Two saved posts in a row stand apart (Mario 2026-12-22: "i post di X
-    /// uno dopo l'altro si toccano"), read off the screen itself.
+    /// Two saved posts in a row (Mario 2026-12-22: "i post di X uno dopo
+    /// l'altro si toccano"), for the eye: SavedPostTests measures the gap.
     func testTwoPostsInARowStandApart() throws {
         let photo = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("assets/two-posts-photo.png")
         try FileManager.default.createDirectory(at: photo.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -103,25 +103,8 @@ final class BlockGapTests: XCTestCase {
         app.open(URL(string: "korenative://open?path=Two%20posts.md")!)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
-        p(2.5)
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Grace'")).firstMatch.waitForExistence(timeout: 5), "the note with both posts opens")
+        p(2)
         shot("gaps-two-posts")
-
-        // Down the cards' left padding, clear of words: card, page, card.
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
-        let scale = CGFloat(image.width) / app.frame.width
-        let strip = try XCTUnwrap(image.cropping(to: CGRect(x: (24 * scale).rounded(), y: 0, width: 1, height: CGFloat(image.height))))
-        var pixels = [UInt8](repeating: 0, count: strip.height * 4)
-        let context = try XCTUnwrap(CGContext(data: &pixels, width: 1, height: strip.height, bitsPerComponent: 8, bytesPerRow: 4,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: strip.height))
-        var runs: [(tone: UInt8, points: CGFloat)] = []
-        for row in 0..<strip.height {
-            let tone = pixels[row * 4]
-            if runs.last?.tone == tone { runs[runs.count - 1].points += 1 / scale } else { runs.append((tone, 1 / scale)) }
-        }
-        let gap = runs.indices.dropFirst().dropLast().first { i in
-            runs[i - 1].tone == runs[i + 1].tone && runs[i - 1].tone != runs[i].tone && runs[i - 1].points > 60 && runs[i + 1].points > 60 && runs[i].points < 40
-        }
-        XCTAssertEqual(try XCTUnwrap(gap.map { runs[$0].points }, "no page between the two cards: \(runs)"), 12, accuracy: 2)
     }
 }

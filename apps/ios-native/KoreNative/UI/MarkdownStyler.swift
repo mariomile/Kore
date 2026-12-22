@@ -821,15 +821,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
         // TextKit keeps no room above a note's first line: a post that opens
-        // the day has no margin there.
-        let margin = line.location == 0 ? 0 : Self.postMargin
-        if card.first { p.paragraphSpacingBefore = Tokens.space4 + margin }
+        // the day has no margin there, and its padding inside the byline.
+        let opensNote = line.location == 0
+        let marginAbove = opensNote ? 0 : Self.postMargin
+        if card.first { p.paragraphSpacingBefore = Tokens.space4 + marginAbove }
         if card.last { p.paragraphSpacing = Tokens.space4 + Self.postMargin }
         if content.length == 0 {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, margin: margin), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: marginAbove), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -838,8 +839,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
         if card.first, !active, let byline = XByline(lineText) {
-            // A post that opens the day has its padding inside the line too.
-            let height = XByline.height + (line.location == 0 ? Tokens.space4 : 0)
+            let height = XByline.height + (opensNote ? Tokens.space4 : 0)
             p.minimumLineHeight = height
             p.maximumLineHeight = height
             s.addAttribute(.paragraphStyle, value: p, range: line)
@@ -951,7 +951,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             styleInline(s, lineText, content, active: active, linkFont: heading)
         }
-        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label, margin: Self.blockMargin)
+        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label, marginAbove: Self.blockMargin)
         s.addAttribute(.koreCard, value: part, range: line)
     }
 
@@ -2174,9 +2174,9 @@ final class CardPart: NSObject {
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
     /// The room above the card's first line that stays outside the card.
-    let margin: CGFloat
+    let marginAbove: CGFloat
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0, margin: CGFloat = 0) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0, marginAbove: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2186,7 +2186,7 @@ final class CardPart: NSObject {
         self.columns = columns
         self.rule = rule
         self.inset = inset
-        self.margin = margin
+        self.marginAbove = marginAbove
     }
 }
 
@@ -2614,7 +2614,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
-        let margin = card.first ? card.margin : 0
+        let margin = card.first ? card.marginAbove : 0
         let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {

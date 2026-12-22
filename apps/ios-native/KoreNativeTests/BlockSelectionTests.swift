@@ -54,13 +54,13 @@ final class BlockSelectionTests: XCTestCase {
 
     /// Turn into on every selected block: the note, and what the sheet lights after it.
     func testTurnIntoTheKindsOfTheMac() {
-        func turned(_ content: String, _ needles: [String], _ kinds: BlockKind...) -> String {
+        func turned(_ content: String, _ needles: [String], _ kinds: BlockKind..., lit: BlockKind? = nil) -> String {
             let h = opened(content)
             defer { h.tearDown() }
             for needle in needles { h.coordinator.blockSelector?.select(at(h, needle)) }
             for kind in kinds {
                 h.coordinator.blockSelector?.setKind(kind)
-                XCTAssertEqual(BlockSelectionModel.shared.state.kind, kind, "\(kind) is lit in \(h.text)")
+                XCTAssertEqual(BlockSelectionModel.shared.state.kind, lit ?? kind, "\(kind) in \(h.text)")
             }
             EditorHarness.spin(0)
             return h.text
@@ -71,9 +71,10 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(turned(list, ["First"], .heading(1), .heading(3)), "### First\nSecond\n\nlast")
         XCTAssertEqual(turned(list, ["First", "Second"], .code), "```\nFirst\nSecond\n```\n\nlast")
         XCTAssertEqual(turned(list, ["First", "Second"], .code, .text), list)
-        // Opened, the last code is a block like any other: its fence is gone from the page too.
+        // Opened, the last code is a block like any other: its fence is gone from the page too,
+        // and the sheet lights what its lines are.
         let codes = "```\nA\n```\n```\n1. b\n1. c\n```\n\nlast"
-        XCTAssertEqual(turned(codes, ["1. b"], .text), "```\nA\n```\n1. b\n1. c\n\nlast", "its lines as they are")
+        XCTAssertEqual(turned(codes, ["1. b"], .text, lit: .numbered), "```\nA\n```\n1. b\n1. c\n\nlast", "its lines as they are")
         let diagram = "```Mermaid\ngraph TD\n```\n\nlast"
         let h = opened(diagram)
         defer { h.tearDown() }

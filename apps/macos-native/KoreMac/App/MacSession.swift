@@ -524,6 +524,19 @@ final class MacSession {
         Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
     }
 
+    /// Edit > Find: in the note that has the keys, itself or its find bar,
+    /// else in the focused pane's note.
+    func find(_ action: NSTextFinder.Action) {
+        guard !isCovered else { return }
+        let window = NSApp.mainWindow
+        let held = (window?.firstResponder as? NSView)?.enclosingScrollView?.documentView as? MacNoteTextView
+        guard let text = held ?? Self.find(MacNoteTextView.self, in: Self.find(PaneArea.self, in: window?.contentView)?.focusedBox) else { return NSSound.beep() }
+        if held == nil { window?.makeFirstResponder(text) }
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        text.performTextFinderAction(item)
+    }
+
     /// `next` in one pane of the tab in front, which takes the focus.
     func go(_ next: MacRoute, in pane: MacPane.ID) {
         focusPane(pane)

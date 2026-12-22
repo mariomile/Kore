@@ -71,17 +71,14 @@ final class BlockGapTests: XCTestCase {
         shot("gaps-space-before-card")
     }
 
-    func testReturnAtTheCardsEndStartsTheNextItem() {
-        // The note's end is the card's words' end: a tap on the empty page
-        // under the card puts the caret there (the simulator's soft
-        // keyboard takes no Cmd-Down).
+    func testReturnUnderThePostStartsALine() {
+        // The note ends with the post: a tap on the empty page under it asks
+        // for a line there.
         tap(200, firstRow + 270)
-        app.typeText("\n")
-        p(0.8)
         shot("gaps-return-under-card")
         // The file is checked once the new item has words.
         app.typeText("Next link")
-        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- Next link") }, "the next item, not a new quote line: \(file.debugDescription)")
+        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n\nNext link") }, "a line of its own under the post, not a new quote line: \(file.debugDescription)")
         shot("gaps-after-card")
     }
 
@@ -120,5 +117,65 @@ final class BlockGapTests: XCTestCase {
         XCTAssertTrue(app.buttons["Done, 2 blocks selected"].firstMatch.waitForExistence(timeout: 4), "both posts, not the line")
         p(0.6)
         shot("gaps-two-posts-selected")
+    }
+
+    /// A saved post is one closed block (Mario 2026-12-22): a line under it, a
+    /// line between two, Backspace selects it, Edit text changes its words, a
+    /// tap opens it on X.
+    func testAPostIsAClosedBlock() throws {
+        let post = { (name: String, id: Int) in
+            "- **\(name)** [@\(name.lowercased())](https://x.com/\(name.lowercased())) [19 Dec 2026](https://x.com/\(name.lowercased())/status/\(id)) [[X posts]]\n\n  > Small tools beat big plans.\n"
+        }
+        let closed = path.replacingOccurrences(of: "Gaps.md", with: "Closed.md")
+        try "# Closed\n\nA line above.\n\n\(post("Ada", 1))\(post("Grace", 2))".write(toFile: closed, atomically: true, encoding: .utf8)
+        func holds(_ words: String) -> Bool {
+            for _ in 0..<30 {
+                if (try? String(contentsOfFile: closed, encoding: .utf8))?.contains(words) == true { return true }
+                p(0.3)
+            }
+            return false
+        }
+        app.open(URL(string: "korenative://open?path=Closed.md")!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Grace'")).firstMatch.waitForExistence(timeout: 5))
+        p(1.5)
+        shot("post-closed")
+        // The empty page under the last post.
+        tap(200, firstRow + 370)
+        app.typeText("Under")
+        XCTAssertTrue(holds("Grace") && holds("plans.\n\nUnder"), "a line under the post")
+        let back = XCUIKeyboardKey.delete.rawValue
+        app.typeText(String(repeating: back, count: 6))
+        let ring = app.descendants(matching: .any).matching(identifier: "selected-post").firstMatch
+        XCTAssertTrue(ring.waitForExistence(timeout: 4), "Backspace under a post selects it")
+        shot("post-selected")
+        // The room above it, between the two.
+        tap(200, ring.frame.minY - 4)
+        app.typeText("Between")
+        XCTAssertTrue(holds("plans.\n\nBetween\n- **Grace"), "a tap between two posts makes a line")
+        shot("post-between")
+        app.typeText(String(repeating: back, count: 8))
+        XCTAssertTrue(ring.waitForExistence(timeout: 4), "and Backspace there selects the one above")
+        let card = ring.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card.midX, dy: card.maxY - 24)).press(forDuration: 0.9)
+        let edit = app.buttons["Edit text"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 4), "a hold opens the post's menu")
+        p(0.6)
+        shot("post-menu")
+        edit.tap()
+        let words = app.textViews["post-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 4), "Edit text opens the words")
+        p(0.6)
+        app.typeText(" Always.")
+        p(0.4)
+        shot("post-words")
+        app.buttons["post-words-done"].firstMatch.tap()
+        XCTAssertTrue(holds("  > Small tools beat big plans. Always.\n"), "the words are in the note")
+        p(0.8)
+        shot("post-edited")
+        // Anywhere else on the card: the post on X.
+        tap(card.midX, card.maxY - 24)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "a tap opens the post on X")
     }
 }

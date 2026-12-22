@@ -68,6 +68,8 @@ enum BlockKind: Hashable {
     /// Copies a `[[note#^id]]` link to the block at `location`, giving it an
     /// id first when it has none; false for blocks a link can't name.
     func copyLink(at location: Int) -> Bool
+    /// Opens the words of the X post at `start` for editing, in its card.
+    func editWords(at start: Int)
 }
 
 /// "The editor with selected blocks", for the action bar (block-selection-store.ts).
@@ -89,6 +91,9 @@ final class BlockSelectionModel {
         /// The only selected block is a page (it opens; any other zooms).
         var isPage = false
         var hasPage = false
+        /// The only selected block is a saved X post, and whether it has words.
+        var isPost = false
+        var hasWords = false
         /// The date every selected block carries (`YYYY-MM-DD`), else nil.
         var date: String?
     }
@@ -504,6 +509,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             guard let m = line.range(of: #"\[\[(\d{4}-\d{2}-\d{2})\]\]"#, options: .regularExpression) else { return nil }
             return String(line[m].dropFirst(2).dropLast(2))
         })
+        let post = starts.count == 1 ? PostBlock.at(starts[0], in: text) : nil
         let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
         let canIndent = starts.allSatisfy { start in
             let line = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
@@ -519,6 +525,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
                      hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
+                     isPost: post != nil,
+                     hasWords: post.map { !PostBlock.words(of: $0, in: text).isEmpty } ?? false,
                      date: dates.count == 1 ? dates.first ?? nil : nil)
     }
 
@@ -837,6 +845,22 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         Haptics.notify(.success)
     }
 
+    /// Copy text, for the one selected post: what it says, not its Markdown card.
+    func copyWords() {
+        guard let view, let start = starts.first else { return }
+        let text = view.textStorage.string as NSString
+        guard let post = PostBlock.at(start, in: text) else { return }
+        RichText.copy(PostBlock.words(of: post, in: text).map(\.text).joined(separator: "\n\n"))
+        Haptics.notify(.success)
+    }
+
+    /// Edit text, for the one selected post.
+    func editWords() {
+        guard let editor, let start = starts.first else { return }
+        clear()
+        editor.editWords(at: start)
+    }
+
     func remove() {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
@@ -936,6 +960,16 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let left = view.textContainerInset.left + view.textContainer.lineFragmentPadding - Tokens.space2
         let right = view.bounds.width - Tokens.space2
         return CGRect(x: left, y: band.minY, width: right - left, height: band.height)
+    }
+
+    /// A saved post's card as it is drawn.
+    func postCard(_ post: PostBlock.Post) -> CGRect? {
+        guard let view, post.range.location < view.textStorage.length,
+              let card = view.textStorage.attribute(.koreCard, at: post.range.location, effectiveRange: nil) as? CardPart else { return nil }
+        let rows = rect(of: post.item, in: view).insetBy(dx: 0, dy: Tokens.space2)
+        let padding = view.textContainer.lineFragmentPadding
+        return CGRect(x: view.textContainerInset.left + padding + card.inset, y: rows.minY,
+                      width: view.textContainer.size.width - 2 * padding - card.inset, height: rows.height)
     }
 
     /// The rows `range` shows and a little room around them: from its first

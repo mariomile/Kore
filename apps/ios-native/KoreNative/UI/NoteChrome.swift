@@ -369,7 +369,7 @@ final class NoteTextView: UITextView {
         bring(rect, animated: animated)
     }
 
-    private func bring(_ rect: CGRect, animated: Bool) {
+    func bring(_ rect: CGRect, animated: Bool) {
         var visible = bounds.height - adjustedContentInset.top
         if let keyboard = Self.keyboard.frame, window != nil {
             visible -= max(0, bounds.maxY - convert(keyboard, from: nil).minY)
@@ -613,6 +613,73 @@ final class NoteTextView: UITextView {
         }
         updateCaret()
         selectionDisplay.follow()
+        updatePostRing()
+        postWords?.place()
+    }
+
+    // MARK: Saved X posts
+
+    /// The card of the post the selection is, in this view's coordinates.
+    var selectedPost: (() -> CGRect?)?
+    /// Where a finger came down on the text; nil when it left or moved away.
+    var onTouch: ((CGPoint?) -> Void)?
+    /// Before the keyboard composes over the selection.
+    var willMark: (() -> Void)?
+    /// A post's words open for editing in its card.
+    var postWords: PostWords?
+    private var postRing: UIView?
+
+    /// The selected post wears the ring a selected picture has on the Mac, in
+    /// place of UIKit's tint and handles.
+    func updatePostRing() {
+        guard isFirstResponder, selectedRange.length > 0, let card = selectedPost?() else {
+            guard postRing != nil else { return }
+            postRing?.removeFromSuperview()
+            postRing = nil
+            selectionDisplay.maskSelection(false)
+            return
+        }
+        let ring = postRing ?? UIView()
+        if ring.superview == nil {
+            ring.isUserInteractionEnabled = false
+            ring.layer.borderWidth = 2
+            ring.layer.cornerRadius = Tokens.radiusXl + 2
+            ring.layer.cornerCurve = .continuous
+            ring.isAccessibilityElement = true
+            ring.accessibilityLabel = "Post selected"
+            ring.accessibilityIdentifier = "selected-post"
+            addSubview(ring)
+            postRing = ring
+        }
+        ring.layer.borderColor = Tokens.accent.resolvedColor(with: traitCollection).cgColor
+        let frame = card.insetBy(dx: -2, dy: -2)
+        if ring.frame != frame { ring.frame = frame }
+        selectionDisplay.maskSelection(true)
+    }
+
+    override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        willMark?()
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if touches.count == 1, let touch = touches.first { onTouch?(touch.location(in: self)) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesMoved(touches, with: event)
+        if isDragging { onTouch?(nil) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        onTouch?(nil)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        onTouch?(nil)
     }
 
     /// Keeps UIKit's drawn selection and caret on their words as the page restyles
@@ -1237,7 +1304,7 @@ final class NoteTextView: UITextView {
         if g !== panGestureRecognizer {
             let point = g.location(in: self)
             if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
-            if webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
+            if postWords?.contains(point) == true || webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)
     }

@@ -25,6 +25,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private(set) static var holding = false
     /// Points a hold leaves alone (a link's own menu).
     var skip: ((CGPoint) -> Bool)?
+    /// Points whose block lifts wherever it is held, also while typing.
+    var liftsAnywhere: ((CGPoint) -> Bool)?
+    /// A block is about to be drawn lifted.
+    var willLift: (() -> Void)?
     /// The selected blocks a hold on `range` carries, the held one among
     /// them, in text order; nil when nothing is selected and it moves alone.
     var group: ((NSRange) -> [NSRange]?)?
@@ -84,7 +88,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard let view else { return false }
         let point = g.location(in: view)
-        if view.isFirstResponder, point.x > view.textContainerInset.left + 20 { return false }
+        if view.isFirstResponder, point.x > view.textContainerInset.left + 20, liftsAnywhere?(point) != true { return false }
         // A hold on a link asks how it reads (LinkLookMenu), never lifts its block.
         if skip?(point) == true { return false }
         return collect(at: point, in: view)
@@ -113,7 +117,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = point.y
         switch state {
-        case .began: Self.holding = true; liftX = point.x; lift(at: y, in: view)
+        case .began: Self.holding = true; liftX = point.x; willLift?(); lift(at: y, in: view)
         case .changed:
             if strip(point, in: view) {
                 // Headed for a day: a carry, never the block's menu.

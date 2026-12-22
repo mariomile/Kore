@@ -20,6 +20,8 @@ extension NoteEditor.Coordinator {
             if text.contains("\n") || (textView.textStorage.string as NSString).substring(with: range).contains("\n") { styler.needsFullRestyle = true }
             return true
         }
+        // A saved X post is one block: no key goes into it.
+        if changeAtPost(range, text, in: textView) { return false }
         let storage = textView.textStorage.string as NSString
         let replaced = storage.substring(with: range)
         // Deleting a fence or the frontmatter fence reshapes blocks below

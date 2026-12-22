@@ -6,6 +6,7 @@ import os
 /// three places: an os_signpost interval (Instruments), one stdout line
 /// `[kore-native] <name> <ms>` (read by the harness from
 /// `xcrun simctl launch --console`), and the in-memory log the perf sheet shows.
+/// The shipped app's own times also go to the speed log (Speed/SpeedRecorder).
 /// Main-thread only.
 @Observable
 final class Perf {
@@ -26,14 +27,22 @@ final class Perf {
         let id = OSSignpostID(log: log)
         os_signpost(.begin, log: log, name: "kore", signpostID: id, "%{public}s", name)
         open[name] = (DispatchTime.now().uptimeNanoseconds, id)
+        SpeedRecorder.shared.began(name)
+    }
+
+    /// The app leaves the screen: what is still running would count the time away.
+    func dropRunning() {
+        for (name, started) in open { os_signpost(.end, log: log, name: "kore", signpostID: started.id, "%{public}s", name) }
+        open = [:]
     }
 
     /// Ends `name` if it is running. Safe to call twice: the second call is a no-op,
     /// so "first frame" hooks can fire on every appearance.
-    func end(_ name: String) {
+    /// `bytes`: the size of the note's text, where one opened.
+    func end(_ name: String, bytes: Int? = nil) {
         guard let started = open.removeValue(forKey: name) else { return }
         os_signpost(.end, log: log, name: "kore", signpostID: started.id, "%{public}s", name)
-        record(name, ms: Double(DispatchTime.now().uptimeNanoseconds - started.start) / 1_000_000)
+        record(name, ms: Double(DispatchTime.now().uptimeNanoseconds - started.start) / 1_000_000, bytes: bytes)
     }
 
     /// Milliseconds since `name` began, while it runs.
@@ -41,7 +50,8 @@ final class Perf {
         open[name].map { Double(DispatchTime.now().uptimeNanoseconds - $0.start) / 1_000_000 }
     }
 
-    func record(_ name: String, ms: Double) {
+    func record(_ name: String, ms: Double, bytes: Int? = nil) {
+        SpeedRecorder.shared.measured(name, ms: ms, bytes: bytes)
         print(String(format: "[kore-native] %@ %.2f", name, ms))
         samples.append(Sample(name: name, ms: ms))
         if samples.count > 400 { samples.removeFirst(samples.count - 400) }

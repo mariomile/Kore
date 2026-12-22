@@ -37,7 +37,7 @@ final class DailyScreenTests: XCTestCase {
         let yearAgo = calendar.date(byAdding: .year, value: -1, to: today) ?? today
         try write("- A walk by the river\n- Dinner with Ada\n", on: yearAgo)
         for days in [-2, -1, 1, 2] {
-            try write("- A short day\n", on: calendar.date(byAdding: .day, value: days, to: today) ?? today)
+            try write("- A short day\n- The line under it\n", on: calendar.date(byAdding: .day, value: days, to: today) ?? today)
         }
         app.launchArguments = ["-KoreVaultPath", vault.path, "-list.openOnFolders", "NO", "-appearance.theme", scheme]
         app.launch()
@@ -121,6 +121,39 @@ final class DailyScreenTests: XCTestCase {
         let first = try XCTUnwrap(rows.first), last = try XCTUnwrap(rows.last)
         XCTAssertEqual(last - first, 4, accuracy: 1, "a whole dot: \(first) to \(last)")
         XCTAssertEqual(color(image, day.frame.midX, last + 4), background, "with room under it")
+    }
+
+    /// A day whose first line becomes a page: its card keeps its place above
+    /// the next line, and a tap on it opens the page.
+    func testAPageOnTheFirstLineOpensWithATap() throws {
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(tomorrow)
+        let file = vault.appendingPathComponent("daily/\(name).md")
+        // The first line's middle, on an iPhone 17 Pro.
+        func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 249)) }
+        app.swipeLeft(velocity: .fast)
+        p(1)
+        _ = shot("page-first-line-before")
+        at(300).press(forDuration: 0.02, thenDragTo: at(150), withVelocity: .slow, thenHoldForDuration: 0.1)
+        let turn = app.buttons["Turn into"].firstMatch
+        XCTAssertTrue(turn.waitForExistence(timeout: 5), "the swipe selects the first line")
+        turn.tap()
+        p(1)
+        app.buttons["Page"].firstMatch.tap()
+        let saved = expectation(for: NSPredicate { _, _ in
+            (try? String(contentsOf: file, encoding: .utf8))?.range(of: #"^- A short day \^page-\w+\n- The line under it\n"#, options: .regularExpression) != nil
+        }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 8), .completed, "the line is a page and keeps its words")
+        let done = app.buttons["Done, 1 block selected"].firstMatch
+        if done.exists { done.tap() }
+        p(1)
+        _ = shot("page-first-line")
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch
+        XCTAssertFalse(back.exists, "the whole day shows")
+        at(200).tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "a tap on the card opens the page")
+        p(0.6)
+        _ = shot("page-first-line-open")
     }
 
     /// Swipes land on the day beside, however fast they come, and what was

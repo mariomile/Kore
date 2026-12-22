@@ -105,8 +105,7 @@ enum LinkContent {
         }
         let face = post.avatar?.replacing(/_normal(\.\w+)$/) { "_200x200\($0.output.1)" }
         let avatar = if let face { await keep(face, as: "x-avatar-\(post.handle)", in: vault) } else { nil as String? }
-        return .init(body: .post(.init(name: post.name, handle: post.handle, avatar: avatar, posted: post.posted, words: post.words, images: images,
-                                       video: post.video, quoted: post.quoted)),
+        return .init(body: .post(.init(name: post.name, handle: post.handle, avatar: avatar, posted: post.posted, words: post.words, images: images)),
                      author: "@" + post.handle)
     }
 
@@ -218,10 +217,6 @@ struct XPostAnswer {
     var images: [String]
     /// A long post, answered with its first 280 characters.
     var isCut: Bool
-    /// One of its pictures is a video's poster.
-    var video: Bool
-    /// The post it quotes.
-    var quoted: XPostNote.Quoted?
 
     /// A post by its id: X's own endpoint, else FxEmbed's public one in the
     /// same words, since X refuses everybody for days at a time. Nil for a
@@ -270,19 +265,13 @@ struct XPostAnswer {
         }
         let media = ((tweet["media"] as? [String: Any])?["all"] as? [[String: Any]] ?? []).compactMap { item -> [String: Any]? in
             // As X's endpoint has it: the address without the asked size.
-            (item["thumbnail_url"] as? String ?? item["url"] as? String)?.split(separator: "?").first.map {
-                ["media_url_https": String($0), "type": item["type"] as? String == "photo" ? "photo" : "video"]
-            }
+            (item["thumbnail_url"] as? String ?? item["url"] as? String)?.split(separator: "?").first.map { ["media_url_https": String($0)] }
         }
         var answer: [String: Any] = [
             "text": text, "entities": ["urls": links], "mediaDetails": media,
             "user": ["name": author["name"] ?? "", "screen_name": author["screen_name"] ?? "", "profile_image_url_https": author["avatar_url"] ?? ""],
         ]
         if let seconds = (tweet["created_timestamp"] as? NSNumber)?.doubleValue { answer["created_at"] = Date(timeIntervalSince1970: seconds).formatted(.iso8601) }
-        if let quote = tweet["quote"] as? [String: Any], let by = quote["author"] as? [String: Any] {
-            answer["quoted_tweet"] = ["text": quote["text"] ?? "", "id_str": quote["id"] ?? "",
-                                      "user": ["name": by["name"] ?? "", "screen_name": by["screen_name"] ?? ""]]
-        }
         return answer
     }
 
@@ -307,18 +296,7 @@ struct XPostAnswer {
             words = words.replacingOccurrences(of: short, with: SourceNote.link(link["display_url"] as? String ?? full, full))
         }
         self.words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let media = json["mediaDetails"] as? [[String: Any]] ?? []
-        images = media.compactMap { $0["media_url_https"] as? String }
-        video = media.contains { ($0["type"] as? String).map { $0 != "photo" } ?? false }
-        quoted = (json["quoted_tweet"] as? [String: Any]).flatMap(Self.quoted)
-    }
-
-    /// The quoted post as the card draws it: who, its link and its words.
-    private static func quoted(_ json: [String: Any]) -> XPostNote.Quoted? {
-        guard let user = json["user"] as? [String: Any], let handle = user["screen_name"] as? String, !handle.isEmpty,
-              let id = json["id_str"] as? String, !id.isEmpty else { return nil }
-        let words = HTMLNode.unescaped(json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return .init(url: XPostNote.statusURL(handle: handle, id: id), name: user["name"] as? String ?? "", handle: handle, words: words)
+        images = (json["mediaDetails"] as? [[String: Any]] ?? []).compactMap { $0["media_url_https"] as? String }
     }
 
     /// The type X serves a picture as: the address's own, else its `format`.

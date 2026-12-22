@@ -31,8 +31,11 @@ final class OpenerController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { print("gave up"); exit(1) }
         Task {
             for _ in 0..<2 {
+                let asked = Date.now
                 let (service, request, page) = try await start()
-                present(page, animated: true)
+                let answered = Date.now
+                await withCheckedContinuation { done in present(page, animated: true) { done.resume() } }
+                print("asked>made \(Int(answered.timeIntervalSince(asked) * 1000)) ms, made>up \(Int(Date.now.timeIntervalSince(answered) * 1000)) ms")
                 try await Task.sleep(for: .seconds(5))
                 await withCheckedContinuation { done in dismiss(animated: true) { done.resume() } }
                 service.perform(NSSelectorFromString("cancelExtensionRequestWithIdentifier:"), with: request)
@@ -62,7 +65,7 @@ final class OpenerController: UIViewController {
     private func start() async throws -> (service: NSObject, request: NSUUID, page: UIViewController) {
         typealias Find = @convention(c) (AnyObject, Selector, NSString, UnsafeMutableRawPointer?) -> Unmanaged<NSObject>?
         typealias Answer = @convention(block) (NSUUID?, UIViewController?, NSError?) -> Void
-        typealias Start = @convention(c) (AnyObject, Selector, NSArray, Answer) -> Void
+        typealias Start = @convention(c) (AnyObject, Selector, NSArray, @escaping Answer) -> Void
         let find = NSSelectorFromString("extensionWithIdentifier:error:")
         let start = NSSelectorFromString("instantiateViewControllerWithInputItems:connectionHandler:")
         guard let kind = NSClassFromString("NSExtension"), let finder = class_getClassMethod(kind, find),

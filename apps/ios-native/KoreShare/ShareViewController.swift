@@ -33,13 +33,12 @@ final class ShareViewController: UIViewController {
 
     private func timeSteps() {
         ShareTiming.mark(.opened)
+        ShareTiming.markDrawn(in: view) { [state] in state.status == .ready }
         state.$capture.combineLatest(state.$reading).first { $0 != nil && !$1 }.sink { _ in ShareTiming.mark(.read) }.store(in: &timed)
         state.$status.sink { status in
             switch status {
-            // On screen once the frame that draws it is committed.
-            case .ready: DispatchQueue.main.async { CATransaction.setCompletionBlock { ShareTiming.mark(.drawn) } }
             case .saved: ShareTiming.mark(.saved)
-            case .loading, .failed: break
+            case .loading, .ready, .failed: break
             }
         }
         .store(in: &timed)

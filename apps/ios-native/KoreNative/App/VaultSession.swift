@@ -65,7 +65,7 @@ final class VaultSession {
             if saved.storage == .icloud {
                 Task { await openSaved(saved) }
             } else if let root = VaultLibrary.root(of: saved, documents: nil), FileManager.default.fileExists(atPath: root.path) {
-                activate(saved, root: root)
+                activate(Self.demoKoreCloud(saved), root: root)
             } else {
                 // A folder from Files that moved out of reach: say so, and offer it again.
                 if saved.storage == .picked { lostFolder = saved }
@@ -73,14 +73,14 @@ final class VaultSession {
             }
         } else if let first = VaultLibrary.deviceVaults().first, let root = VaultLibrary.root(of: first, documents: nil) {
             // A vault made by an earlier build: nobody has to choose again.
-            activate(first, root: root)
+            activate(Self.demoKoreCloud(first), root: root)
         } else {
             chooseVault()
         }
     }
 
     /// Harness only, `-KoreDemoKoreCloud icloud|device`: a Kore Cloud that
-    /// never answers (cloud.invalid) paired with the harness's folder; with
+    /// never answers (cloud.invalid) paired with the vault that opens; with
     /// `icloud` the folder stands in for an iCloud vault, to show the move.
     /// A debug build also takes `-KoreDemoKoreCloudURL <wrangler dev URL>`
     /// and `-KoreDemoKoreCloudKey <its key>`: a test Cloud that answers

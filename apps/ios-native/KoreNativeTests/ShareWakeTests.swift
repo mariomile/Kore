@@ -19,11 +19,11 @@ final class ShareWakeTests: XCTestCase {
     func testTheWakeAsksKoreCloudElseTheLinkItselfElseNobody() {
         let cloud = "https://kore.example.workers.dev"
         for content in [link(page), .text("Remember the milk"), .files(["Sunset.jpg"])] {
-            XCTAssertEqual(ShareWake.address(for: content, cloud: cloud)?.absoluteString, "https://kore.example.workers.dev/info")
+            XCTAssertEqual(ShareWake.request(for: content, cloud: cloud)?.url?.absoluteString, "https://kore.example.workers.dev/info?wait=6")
         }
-        XCTAssertEqual(ShareWake.address(for: link(page), cloud: nil), page)
-        XCTAssertNil(ShareWake.address(for: .text("Remember the milk"), cloud: nil))
-        XCTAssertNil(ShareWake.address(for: .files(["Sunset.jpg"]), cloud: nil))
+        XCTAssertEqual(ShareWake.request(for: link(page), cloud: nil)?.url, page)
+        XCTAssertNil(ShareWake.request(for: .text("Remember the milk"), cloud: nil))
+        XCTAssertNil(ShareWake.request(for: .files(["Sunset.jpg"]), cloud: nil))
     }
 
     func testAnotherBackgroundSessionIsNotAShare() {

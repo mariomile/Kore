@@ -9,6 +9,10 @@ import XCTest
 /// simulator it can, so each share runs with that folder closed and the app
 /// has to take it from the shared inbox, as on the phone.
 ///
+/// With a test Kore Cloud (KORE_CLOUD, KORE_CLOUD_KEY; a Debug build), a share
+/// must be complete, and in Kore Cloud, with Kore left closed. Without one
+/// nothing makes iOS wake Kore in time, so the share is taken as Kore opens.
+///
 /// The tests run in order (the numbers) and build on one another's notes.
 /// X posts and example.com are read from the real web.
 final class EndToEndTests: XCTestCase {
@@ -67,7 +71,10 @@ final class EndToEndTests: XCTestCase {
         Self.ready = true
     }
 
-    override func tearDownWithError() throws { try reach(true) }
+    override func tearDownWithError() throws {
+        if (testRun?.failureCount ?? 0) > 0 { shot("failed-\(name.filter(\.isLetter).suffix(40))") }
+        try reach(true)
+    }
 
     /// The app's data folder, found beside the test runner's own.
     private var container: URL {
@@ -94,9 +101,31 @@ final class EndToEndTests: XCTestCase {
 
     private func launch() {
         app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        if let cloud = env["KORE_CLOUD"], let key = env["KORE_CLOUD_KEY"] {
+            app.launchArguments += ["-KoreDemoKoreCloud", "device", "-KoreDemoKoreCloudURL", cloud, "-KoreDemoKoreCloudKey", key]
+        }
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25), "Kore opens on the vault")
         p(1.5)
+    }
+
+    /// Leaves Kore closed where Kore Cloud wakes it, else opens it.
+    private func letKoreTakeTheShare() { if env["KORE_CLOUD"] == nil { launch() } }
+
+    /// Whether Kore Cloud holds the note as it is on disk.
+    private func inCloud(_ path: String) -> Bool {
+        guard let cloud = env["KORE_CLOUD"], let key = env["KORE_CLOUD_KEY"], let url = URL(string: cloud + "/sync/changes?since=0&limit=1000") else { return true }
+        var request = URLRequest(url: url), answer: Data?
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "authorization")
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            answer = data
+            done.signal()
+        }.resume()
+        done.wait()
+        let page = answer.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        let notes = page?["changes"] as? [[String: Any]] ?? []
+        return notes.last { $0["path"] as? String == path }?["source"] as? String == read(path)
     }
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
@@ -138,6 +167,8 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "Safari's page menu")
         menu.tap()
         let share = safari.buttons["Share"].firstMatch
+        // On a machine still busy the first tap can go nowhere.
+        if !share.waitForExistence(timeout: 10) { menu.tap() }
         XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
         let kore = safari.cells["Kore Native"].firstMatch
@@ -310,7 +341,9 @@ final class EndToEndTests: XCTestCase {
         launch()
         try share("https://example.com/?e2e=link", as: "link")
         XCTAssertFalse(read(today).contains("e2e=link"), "the sheet alone cannot reach the vault here, as on the phone")
-        wait("the link is in today with Kore closed", 30) { read(today).contains("https://example.com/?e2e=link") }
+        letKoreTakeTheShare()
+        wait("the link is in today", 30) { read(today).contains("https://example.com/?e2e=link") }
+        wait("and in Kore Cloud", 20) { inCloud(today) }
         launch()
         shot("link-in-today")
     }
@@ -318,7 +351,8 @@ final class EndToEndTests: XCTestCase {
     func test08AnXPostGoesToTheNotePickedWithItsPhoto() throws {
         launch()
         try share(Self.post, as: "x-post") { pick(note: "Saved posts") }
-        wait("the post's words and photo are in the note picked, with Kore closed", 40) {
+        letKoreTakeTheShare()
+        wait("the post's words and photo are in the note picked", 40) {
             let note = read("Notes/Saved posts.md")
             return note.contains("Four more years") && note.contains("![")
         }
@@ -365,7 +399,8 @@ final class EndToEndTests: XCTestCase {
         launch()
         try share("https://www.swift.org/about/", as: "first-of-two") { pick(note: "Garden plan 7") }
         try share(Self.post, as: "second-of-two", again: true) { pick(note: "Garden plan 8") }
-        wait("the link is in the first note") { read("Notes/Garden plan 7.md").contains("https://www.swift.org/about/") }
+        letKoreTakeTheShare()
+        wait("the link is in the first note", 30) { read("Notes/Garden plan 7.md").contains("https://www.swift.org/about/") }
         wait("the post's words are in the second", 40) { read("Notes/Garden plan 8.md").contains("Four more years") }
     }
 

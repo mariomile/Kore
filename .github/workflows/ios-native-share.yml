@@ -1,7 +1,7 @@
 # The Native share sheet, in a simulator in the cloud: the sheet's own tests
 # (Tauri's and Native's), then both sheets side by side for an X post, a link,
 # plain text, a photo and a PDF, light and dark, then shares from Safari with
-# Kore closed. Every Native share is timed by the sheet's signposts; `before`
+# Kore closed, which a test Kore Cloud on the runner completes. Every Native share is timed by the sheet's signposts; `before`
 # times an older commit on the same machine, to compare. Run by hand:
 #
 #   gh api -X POST repos/mariomile/kore/actions/workflows/ios-native-share.yml/dispatches \
@@ -75,9 +75,18 @@ jobs:
               grep -q "TEST BUILD SUCCEEDED" "build-$2.log")
           }
           ${{ contains(inputs.parts, 'unit') && 'build . KoreNativeUnit Debug' || '' }}
-          # What is timed and shared from Safari is the app as it ships.
-          build . KoreNative Release
-          if [ -d "$RUNNER_TEMP/before" ]; then build "$RUNNER_TEMP/before/apps/ios-native" KoreNative Release; fi
+          # What is timed is the app as it ships.
+          ${{ (contains(inputs.parts, 'opening') || contains(inputs.parts, 'sheets')) && 'build . KoreNative Release' || '' }}
+          # Only a debug build pairs with a test Kore Cloud.
+          ${{ contains(inputs.parts, 'safari') && 'build . KoreNative Debug' || '' }}
+          old="$RUNNER_TEMP/before/apps/ios-native"
+          if [ -d "$old" ]; then
+            # Timed with this commit's own marks.
+            cp KoreShare/ShareTiming.swift "$old/KoreShare/"
+            sed -i '' -e '/ShareTiming.mark(.closed)/d' -e 's/case .ready: DispatchQueue.*/case .ready: break/' \
+              -e 's/^        ShareTiming.mark(.opened)$/&; ShareTiming.markDrawn(in: view) { [state] in state.status == .ready }/' "$old/KoreShare/ShareViewController.swift"
+            build "$old" KoreNative Release
+          fi
           cd bench/patches/share-compare
           xcodebuild build-for-testing -project TauriShare.xcodeproj -scheme Compare -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 $SIGN > build-compare.log 2>&1 || { grep "error:" build-compare.log | sort -u; exit 1; }
@@ -151,14 +160,14 @@ jobs:
           SH
           cat > "$RUNNER_TEMP/safari.sh" <<'SH'
           #!/bin/bash
-          # safari.sh <app folder>: shares from Safari with Kore closed.
+          # safari.sh <app folder> <Debug|Release>: shares from Safari with Kore closed.
           set -uo pipefail
           cd "$1"
           xcrun simctl ui "$DEVICE" appearance light
           xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
-          xcrun simctl install "$DEVICE" "build/Build/Products/Release-iphonesimulator/Kore Native.app"
+          xcrun simctl install "$DEVICE" "build/Build/Products/$2-iphonesimulator/Kore Native.app"
           TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
-            xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+            xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$2" \
             -destination "id=$DEVICE" -derivedDataPath build $SHARES > shares.log 2>&1
           status=$?
           grep -E "error:|Test Case .* (passed|failed)" shares.log
@@ -185,7 +194,7 @@ jobs:
           mkdir -p "$old/shots"
           "$RUNNER_TEMP/open.sh" "$old"
           TEST_RUNNER_SHEETS="Kore Native" "$RUNNER_TEMP/timed.sh" before-kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/before-shots" || true
-          "$RUNNER_TEMP/timed.sh" before-safari "$RUNNER_TEMP/safari.sh" "$old" || true
+          "$RUNNER_TEMP/timed.sh" before-safari "$RUNNER_TEMP/safari.sh" "$old" Release || true
       - name: Both sheets, light and dark
         if: ${{ !cancelled() && contains(inputs.parts, 'sheets') }}
         run: |
@@ -204,9 +213,32 @@ jobs:
         run: |
           cd ci-vault 2>/dev/null || exit 0
           find . -name "*.md" -newer "Input/X/Old post.md" | head -20 | while read -r note; do echo "=== $note"; cat "$note"; done
+      - name: Install pnpm
+        if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install Node
+        if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: A test Kore Cloud (wrangler dev, its own owner key)
+        if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}
+        working-directory: .
+        run: |
+          export WRANGLER_SEND_METRICS=false
+          pnpm install --frozen-lockfile --filter "@kore/cloud..." --ignore-scripts
+          cd apps/cloud
+          echo "KORE_OWNER_KEY=ci-owner" > .dev.vars
+          nohup pnpm exec wrangler dev --port 8799 --ip 127.0.0.1 --persist-to "$RUNNER_TEMP/kore-cloud" > "$GITHUB_WORKSPACE/wrangler.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8799/info && break; sleep 2; done
+          curl -sf 'http://127.0.0.1:8799/info?wait=6' -w ' held %{time_total} s\n'
       - name: Shares from Safari with Kore closed
         if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}
-        run: '"$RUNNER_TEMP/timed.sh" safari "$RUNNER_TEMP/safari.sh" "$PWD"'
+        run: |
+          key=$(curl -sf -X POST http://127.0.0.1:8799/devices -H 'authorization: Bearer ci-owner' -H 'content-type: application/json' \
+            -d '{"name":"CI iPhone","kind":"iphone"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["key"])')
+          export TEST_RUNNER_KORE_CLOUD=http://127.0.0.1:8799 TEST_RUNNER_KORE_CLOUD_KEY="$key"
+          "$RUNNER_TEMP/timed.sh" safari "$RUNNER_TEMP/safari.sh" "$PWD" Debug
       - name: What woke Kore
         if: always()
         run: |
@@ -224,6 +256,7 @@ jobs:
             apps/ios-native/before-shots
             *.ndjson
             opening.txt
+            wrangler.log
           if-no-files-found: ignore
       - name: Errors
         if: failure()

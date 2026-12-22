@@ -1,3 +1,4 @@
+import UIKit
 import os
 
 /// When each step of a share happened: a signpost for Instruments, which CI
@@ -23,5 +24,32 @@ enum ShareTiming {
     static func mark(_ step: Step) {
         let name = step.rawValue, sinceStart = Int(Perf.msSinceProcessStart())
         signposter.emitEvent("share", "\(name, privacy: .public) \(sinceStart, privacy: .public)")
+    }
+
+    /// Marks the form drawn, once `ready`: the tick after the one that found
+    /// it in its window comes with that frame handed to the screen.
+    @MainActor static func markDrawn(in view: UIView, ready: @escaping () -> Bool) {
+        let watch = FrameWatch(view: view, ready: ready)
+        CADisplayLink(target: watch, selector: #selector(FrameWatch.tick)).add(to: .main, forMode: .common)
+    }
+
+    @MainActor private final class FrameWatch: NSObject {
+        private weak var view: UIView?
+        private let ready: () -> Bool
+        private var found = false
+
+        init(view: UIView, ready: @escaping () -> Bool) {
+            self.view = view
+            self.ready = ready
+        }
+
+        @objc func tick(_ link: CADisplayLink) {
+            guard let view else { return link.invalidate() }
+            if found {
+                ShareTiming.mark(.drawn)
+                link.invalidate()
+            }
+            found = view.window != nil && ready()
+        }
     }
 }

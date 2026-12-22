@@ -1139,9 +1139,14 @@
         ]
       },
       "ios": {
-        "status": "missing",
-        "why": "Native iPhone never imports the Tauri iPhone chat history",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
+        "status": "progress",
+        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "code": ["apps/ios-native/KoreNative/Move/TauriHandoff.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testEverythingTheOldAppHadIsHereWhenItIsDone",
+          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
+        ]
       },
       "items": ["durable-table:chat_conversations", "durable-table:chat_messages"]
     },
@@ -1877,9 +1882,14 @@
         ]
       },
       "ios": {
-        "status": "missing",
-        "why": "Native iPhone reads no Tauri iPhone settings.json: everything is set again by hand",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf"
+        "status": "progress",
+        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "code": ["apps/ios-native/KoreNative/Move/TauriPhoneSettings.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testAChoiceMadeHereWinsAndAnUnknownOneIsLeftOut",
+          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
+        ]
       },
       "items": [
         "command:settings_load",
@@ -1901,9 +1911,14 @@
         "why": "Mac copies each Tauri \"kore\" item once on first use"
       },
       "ios": {
-        "status": "missing",
-        "why": "Native iPhone (app.kore.native.proto) cannot read the Tauri iPhone app's keychain items (other access group): keys and pairing are entered again",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf"
+        "status": "progress",
+        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf",
+        "code": ["apps/ios-native/KoreNative/Move/TauriSecrets.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testKeysSetUpHereStayAndSignInsAreNeverMixed",
+          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
+        ]
       },
       "items": ["command:secret_delete", "command:secret_get", "command:secret_set"]
     },

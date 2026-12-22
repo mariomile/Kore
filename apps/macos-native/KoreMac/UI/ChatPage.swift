@@ -86,7 +86,7 @@ struct ChatPage: View {
                 Divider()
                 Button("AI settings…") { MacSession.current?.openSettings(.ai) }
             } label: {
-                KoreIcon(name: "Sliders").foregroundStyle(MacTokens.textSecondary)
+                KoreIcon(name: "Sliders", spoken: "Chat options").foregroundStyle(MacTokens.textSecondary)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -185,7 +185,7 @@ struct ChatComposer: View {
                     Button { importing = true } label: { Label { Text("Upload files") } icon: { KoreIcon(name: "Paperclip") } }
                     Button { picking = true } label: { Label { Text("Mention a note @") } icon: { KoreIcon(name: "Note") } }
                 } label: {
-                    KoreIcon(name: "Plus")
+                    KoreIcon(name: "Plus", spoken: "Add files or notes to the chat")
                         .foregroundStyle(MacTokens.textSecondary)
                         .frame(width: 30, height: 30)
                         .background(Circle().fill(MacTokens.surfaceHover))

@@ -49,17 +49,4 @@ final class BackupRestoreFlowUITests: KoreFlowTestCase {
         shot(app, "backup-restored-chat" + suffix)
         app.terminate()
     }
-
-    /// Picks `path` in the open panel showing now: Go to Folder, then its button.
-    private func choose(_ app: XCUIApplication, _ path: String, button: String) {
-        let pick = app.buttons[button].firstMatch
-        XCTAssertTrue(pick.waitForExistence(timeout: 10), "the panel shows \(button)")
-        app.typeKey("g", modifierFlags: [.command, .shift])
-        sleep(1)
-        app.typeText(path + "\r")
-        sleep(2)
-        XCTAssertTrue(pick.isEnabled, "\(path) can be picked")
-        pick.click()
-        sleep(1)
-    }
 }

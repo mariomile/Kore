@@ -434,7 +434,7 @@ extension View {
     /// lines up with the words however many lines they wrap to. Without it
     /// a glyph's bottom sits on the baseline and it rides high.
     func onFirstTextLine(_ textSize: CGFloat) -> some View {
-        let cap = MacTokens.inter((textSize * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)).capHeight
+        let cap = MacTokens.scaledInter(textSize).capHeight
         return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
     }
 }

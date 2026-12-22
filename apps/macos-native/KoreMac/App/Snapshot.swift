@@ -594,7 +594,7 @@ extension MacSession {
         for (name, size, _) in cases {
             guard let icon = frames.icon[name], let text = frames.text[name] else { off.append("\(name) unmeasured"); continue }
             // The first line's box: one line height from the text's top.
-            let line = MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
+            let line = MacTokens.scaledInter(size)
             let lineHeight = ceil(line.ascender - line.descender + line.leading)
             let delta = icon.midY - (text.minY + lineHeight / 2)
             if abs(delta) > 1 { off.append("\(name) \(String(format: "%.1f", delta))pt") }

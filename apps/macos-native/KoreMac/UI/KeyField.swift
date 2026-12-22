@@ -40,7 +40,7 @@ struct KeyField: NSViewRepresentable {
         field.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingTail
         field.cell?.usesSingleLineMode = !wraps
         field.cell?.wraps = wraps
-        field.identifier = id.map(NSUserInterfaceItemIdentifier.init)
+        field.identifier = id.map { NSUserInterfaceItemIdentifier($0) }
         field.delegate = context.coordinator
         field.setAccessibilityLabel(accessibilityLabel)
         style(field)

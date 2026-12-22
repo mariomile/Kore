@@ -785,13 +785,14 @@ final class EndToEndTests: XCTestCase {
             read("Trips/North ridge.md").contains("Ropes and tents.") && read("Notes/Ridge log.md").contains("[[Trips/North ridge]]")
         }
         XCTAssertFalse(app.buttons["operation-pill"].firstMatch.waitForExistence(timeout: 2), "the second tap fails nothing")
+        XCTAssertTrue(app.buttons["Open folder Trips"].firstMatch.waitForExistence(timeout: 6), "the page is back, in its new folder")
+        XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "with its type")
         XCTAssertFalse(move.exists, "nothing left to offer")
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/North ridge.md").path), "nothing is left at the old place")
         shot("type-move-done")
         app.terminate()
         try open(note: "South face")
-        XCTAssertTrue(shown(app.textViews) != nil, "the note")
-        p(1)
+        XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "the note, with its type")
         XCTAssertFalse(move.exists, "a note in a folder of its own under the type's is at home")
         shot("type-move-at-home")
     }

@@ -1095,7 +1095,7 @@ final class NoteTextView: UITextView {
     // MARK: Outline
 
     /// The note's section headings, read again when nobody is typing.
-    var sections: [OutlineEntry] = []
+    var sections: [OutlineEntry]?
 
     /// Told the name of the section on screen at every step of a scroll, nil
     /// for none: the note has no section, or the keyboard is up.
@@ -1103,7 +1103,7 @@ final class NoteTextView: UITextView {
     private weak var outlinePanel: OutlinePanel?
 
     private func followOutline() {
-        guard !sections.isEmpty, !isFirstResponder else {
+        guard let sections, !sections.isEmpty, !isFirstResponder else {
             picked = nil
             onSection?(nil)
             return
@@ -1111,9 +1111,11 @@ final class NoteTextView: UITextView {
         onSection?(currentSection().map { sections[$0].name } ?? "Outline")
     }
 
-    /// The jump list, under the bar.
+    /// The jump list, under the bar. It is for reading: the keyboard goes
+    /// down first, and what was typed is in the list.
     func openOutline() {
-        guard let window, !sections.isEmpty else { return }
+        _ = resignFirstResponder()
+        guard let window, let sections, !sections.isEmpty else { return }
         Haptics.selection()
         let panel = OutlinePanel(entries: sections, now: currentSection()) { [weak self] in self?.reveal($0) }
         panel.open(from: convert(CGPoint(x: bounds.midX, y: bounds.minY + adjustedContentInset.top), to: window), in: window)
@@ -1136,6 +1138,7 @@ final class NoteTextView: UITextView {
     /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
         if isTracking { picked = nil }
+        guard let sections else { return nil }
         if let picked { return sections.lastIndex { $0.location <= picked } }
         let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let top = contentOffset.y + adjustedContentInset.top, last = max(0, contentSize.height - page)

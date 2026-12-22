@@ -17,7 +17,7 @@ final class InkedLinesTests: XCTestCase {
     private func marks(_ runs: [AgentRun], in text: String, spot: ((NSRange) -> Int?)? = nil) -> [String] {
         let whole = text as NSString
         let body = NoteFrontmatter(text).bodyOffset
-        return InkedLines(runs, path: "n.md").places(in: text, spot: spot ?? { $0.location < body ? nil : $0.location }).map {
+        return InkedLines(runs, path: "n.md").carried(to: text).places(in: text, spot: spot ?? { $0.location < body ? nil : $0.location }).map {
             "\($0.runId): " + whole.substring(with: whole.lineRange(for: NSRange(location: $0.start, length: 0))).trimmingCharacters(in: .newlines)
         }
     }
@@ -33,7 +33,7 @@ final class InkedLinesTests: XCTestCase {
     func testALineIsToldFromAnotherWithItsWords() {
         let before = "---\ntype: company\n---\n# Acme\n\nsame\nmine\n"
         let after = "---\ntype: company\n---\n# Acme\n\nsame\nmine\n\n---\nsame\n"
-        let places = InkedLines([run("a", [(before, after)])], path: "n.md").places(in: after) { $0.location }
+        let places = InkedLines([run("a", [(before, after)])], path: "n.md").carried(to: after).places(in: after) { $0.location }
         XCTAssertEqual(places, [InkPlace(start: (after as NSString).length - 5, runId: "a")], "the last line, not the first one that reads the same")
     }
 

@@ -144,9 +144,10 @@ extension NoteEditor.Coordinator {
     /// none while the keyboard is up).
     func refreshOutline() {
         guard let view = textView as? NoteTextView else { return }
-        view.sections = NoteOutline.headings(in: view.textStorage.string)
+        let sections = NoteOutline.headings(in: view.textStorage.string)
+        view.sections = sections
         view.chromeChanged()
-        let has = !view.sections.isEmpty
+        let has = !sections.isEmpty
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
@@ -186,7 +187,7 @@ extension NoteEditor.Coordinator {
         guard let old = styler.caret else { return }
         styler.caret = nil
         styler.restyleLines(textView.textStorage, at: [old])
-        inkMarks?.caretMoved()
+        inkMarks?.shownChanged()
     }
 
     func moveCaret(to offset: Int, in view: UITextView) {
@@ -205,7 +206,7 @@ extension NoteEditor.Coordinator {
         styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
-        inkMarks?.caretMoved()
+        inkMarks?.shownChanged()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text

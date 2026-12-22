@@ -1022,7 +1022,7 @@ final class EditorUIRowsATests: XCTestCase {
         defer { h.tearDown() }
         h.view.layoutIfNeeded()
         let target = (text as NSString).range(of: "## Section 6").location
-        h.coordinator.chrome.jump(target)
+        h.view.reveal(target)
         EditorHarness.spin(0.7)
         let r = rect(h, at: target + 3)
         XCTAssertTrue(r.minY >= h.view.contentOffset.y - 2 && r.maxY <= h.view.contentOffset.y + h.view.bounds.height, "KBD-23: the heading is on screen after the jump, rect \(r) offset \(h.view.contentOffset.y)")
@@ -1040,7 +1040,7 @@ final class EditorUIRowsATests: XCTestCase {
         _ = h.view.resignFirstResponder()
         EditorHarness.spin(0.1)
         XCTAssertEqual(chrome.section, "Outline", "KBD-28: above the first section")
-        chrome.jump((text as NSString).range(of: "## Section 2").location)
+        h.view.reveal((text as NSString).range(of: "## Section 2").location)
         EditorHarness.spin(0.7)
         XCTAssertEqual(chrome.section, "Section 2", "KBD-28: the section jumped to")
     }

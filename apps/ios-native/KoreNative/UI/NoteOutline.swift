@@ -1,4 +1,3 @@
-import SwiftUI
 import UIKit
 
 /// A note's sections as its outline lists them, for any note with one
@@ -31,7 +30,7 @@ enum NoteOutline {
     }
 }
 
-/// The jump list the bar's title opens: a glass card that drops from under
+/// The jump list the bar's title and the note's menu open: a glass card that drops from under
 /// the bar. A tap outside, or a pick, folds it back.
 final class OutlinePanel: UIControl {
     private static let width: CGFloat = 272
@@ -144,72 +143,5 @@ final class OutlinePanel: UIControl {
     override func accessibilityPerformEscape() -> Bool {
         close()
         return true
-    }
-}
-
-/// The note's outline from its menu: every section heading, indented by
-/// level, the one on screen marked; a tap scrolls the page to it.
-struct OutlineSheet: View {
-    let model: NoteChromeModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let entries = model.headings()
-        let now = model.currentSection()
-        let shallowest = entries.map(\.level).min() ?? 1
-        NavigationStack {
-            ScrollViewReader { reader in
-            List {
-                ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
-                    let depth = min(entry.level - shallowest, 3)
-                    Button {
-                        Haptics.selection()
-                        dismiss()
-                        // Scroll once the sheet is on its way down.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.jump(entry.location) }
-                    } label: {
-                        HStack(spacing: Tokens.space2) {
-                            Text(entry.name)
-                                .font(.inter(depth == 0 ? 16 : 15, depth == 0 ? .semibold : .regular))
-                                .foregroundStyle(Color(token: index == now ? Tokens.accent : depth == 0 ? Tokens.text : Tokens.textSecondary))
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.leading, CGFloat(depth) * Tokens.space4)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Color(token: index == now ? Tokens.surfaceHover : Tokens.surface))
-                    .listRowSeparator(.hidden)
-                    // Rows as tall as a touch, not the system's roomy default:
-                    // a long note's sections fit on the half sheet.
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space4, bottom: 0, trailing: Tokens.space4))
-                    .accessibilityAddTraits(index == now ? .isSelected : [])
-                    .id(index)
-                }
-            }
-            .koreList()
-            .environment(\.defaultMinListRowHeight, 44)
-            .onAppear { if let now { reader.scrollTo(now, anchor: .center) } }
-            }
-            .overlay {
-                if entries.isEmpty {
-                    EmptyState(title: "No sections", icon: "List", message: "Headings you write show here.")
-                        .allowsHitTesting(false)
-                }
-            }
-            .navigationTitle("Outline")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }
-                        .accessibilityLabel("Close")
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Color(token: Tokens.surfaceApp))
     }
 }

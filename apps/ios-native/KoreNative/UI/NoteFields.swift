@@ -37,8 +37,6 @@ enum ChromeSheet: Identifiable, Equatable {
     case properties(String?)
     /// A new property's name and kind.
     case addProperty
-    /// The note's sections, to jump to one.
-    case outline
     case cover
     /// The vault's types, to add one to the note.
     case types
@@ -48,7 +46,6 @@ enum ChromeSheet: Identifiable, Equatable {
         case .types: "types"
         case let .properties(key): "properties-\(key ?? "")"
         case .addProperty: "add-property"
-        case .outline: "outline"
         case .cover: "cover"
         }
     }
@@ -141,14 +138,8 @@ final class NoteChromeModel {
     var relocating = false
     /// Moves the note to a folder (its type's home).
     @ObservationIgnored var moveTo: (String) -> Void = { _ in }
-    /// The note's section headings as the text has them now.
-    @ObservationIgnored var headings: () -> [OutlineEntry] = { [] }
-    /// The section on screen, an index into `headings()`.
-    @ObservationIgnored var currentSection: () -> Int? = { nil }
     /// Opens the jump list under the bar.
     @ObservationIgnored var openOutline: () -> Void = {}
-    /// Scrolls the page to the heading starting at this offset.
-    @ObservationIgnored var jump: (Int) -> Void = { _ in }
     /// Opens a note on the stack the page is on.
     @ObservationIgnored var openNote: (NoteSummary) -> Void = { _ in }
     /// Opens the note a backlink comes from: a daily note shows in Daily at its date.

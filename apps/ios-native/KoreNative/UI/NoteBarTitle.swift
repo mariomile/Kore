@@ -38,23 +38,22 @@ private struct NoteOutlineButton: View {
 
     var body: some View {
         Button(action: open) {
-            // The largest text sizes leave no room for two lines in a bar.
-            ViewThatFits(in: .vertical) {
-                VStack(spacing: 0) {
-                    name
-                    if let section {
-                        HStack(spacing: Tokens.space1) {
-                            Text(section)
-                                .font(.kore(.secondary, .medium))
-                                .lineLimit(1)
-                                .contentTransition(.opacity)
-                            KoreIcon(name: "ChevronDown", size: 12)
-                        }
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .transition(.opacity)
+            VStack(spacing: 0) {
+                Text(title)
+                    .font(Self.font(.headline, .semibold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                if let section {
+                    HStack(spacing: Tokens.space1) {
+                        Text(section)
+                            .font(Self.font(.secondary, .medium))
+                            .lineLimit(1)
+                            .contentTransition(.opacity)
+                        KoreIcon(name: "ChevronDown", size: 12)
                     }
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .transition(.opacity)
                 }
-                name
             }
             .frame(height: KoreLayout.target)
             .contentShape(Rectangle())
@@ -69,10 +68,9 @@ private struct NoteOutlineButton: View {
         .accessibilityIdentifier("note-bar-title")
     }
 
-    private var name: some View {
-        Text(title)
-            .font(.kore(.headline))
-            .foregroundStyle(Color(token: Tokens.text))
-            .lineLimit(1)
+    /// A role's face, which follows the text size until the two lines fill the
+    /// bar: a bar is as tall at every text size.
+    private static func font(_ role: KoreTokensGen.Role, _ weight: Tokens.Weight) -> Font {
+        .inter(min(Tokens.role(role).pointSize, role.iPhone.size * 1.15), weight)
     }
 }

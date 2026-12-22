@@ -205,7 +205,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         view.endEditing(true)
         if beforeZoom == nil { beforeZoom = view.place() }
         styler.setZoom(range, in: view.textStorage)
-        inkMarks?.refresh()
+        inkMarks?.shownChanged()
         let text = view.textStorage.string as NSString
         let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
         let crumbs: [(title: String, go: () -> Void)] = path.map { crumb in
@@ -232,7 +232,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     func zoomOut() {
         guard let view = textView as? NoteTextView else { return }
         styler.setZoom(nil, in: view.textStorage)
-        inkMarks?.refresh()
+        inkMarks?.shownChanged()
         view.zoomBar = nil
         view.webEmbeds?.textChanged()
         if let beforeZoom { view.go(to: beforeZoom) }

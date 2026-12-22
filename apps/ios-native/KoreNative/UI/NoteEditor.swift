@@ -168,7 +168,7 @@ struct NoteEditorScreen: View {
                         Divider()
                     }
                     if chrome.hasOutline {
-                        Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
+                        Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
                     }
                     Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
                     // As Tauri's iPhone: the page goes quiet, the keyboard

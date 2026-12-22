@@ -18,8 +18,12 @@ final class AgentInkMarks {
     private var runs: [AgentRun] = []
     /// What `runs` wrote here, worked out again only when they change.
     private var inked: InkedLines?
-    /// How many parts of the note were out of sight at the last look.
-    private var unseen = 0
+    /// Those lines in the text as last read.
+    private var read: (text: String, lines: InkedLines)?
+    /// Counts the readings: only the latest one's marks are placed.
+    private var turn = 0
+    /// The parts of the note its page did not show at the last look.
+    private var unseen: [NSRange] = []
     private var hosts: [UIHostingController<AnyView>] = []
     private var pending: DispatchWorkItem?
     private var observer: NSObjectProtocol?
@@ -48,25 +52,47 @@ final class AgentInkMarks {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    /// The caret went to another line: one inside a folded section shows it.
-    func caretMoved() {
-        guard let view, inked != nil, styler.unseen(view.textStorage.string as NSString).count != unseen else { return }
-        refresh()
+    /// The page may show other parts of the note: a fold, a zoom, or the caret
+    /// on a line that opens one.
+    func shownChanged() {
+        guard let view, read != nil, styler.unseen(view.textStorage.string as NSString) != unseen else { return }
+        mark()
     }
 
-    /// Finds the marked lines, makes room under them, and places the marks.
+    /// Finds the runs' lines in the text as it is now and marks them. Compared
+    /// line by line off the main thread; only the latest reading counts.
     func refresh() {
         guard let view else { return }
+        turn += 1
         let now = AgentInk.shared.runs(touching: path)
-        if now != runs {
-            runs = now
-            inked = now.isEmpty ? nil : InkedLines(now, path: path)
+        if now != runs { inked = nil }
+        runs = now
+        guard !now.isEmpty else {
+            read = nil
+            return mark()
         }
-        let text = view.textStorage.string as NSString
-        let unseen = inked == nil ? [] : styler.unseen(text)
-        self.unseen = unseen.count
-        let places = inked?.places(in: text as String) { styler.inkSpot($0, in: text, unseen: unseen) } ?? []
-        styler.setInkPlaces(places, in: view.textStorage)
+        let turn = self.turn, path = self.path, text = view.textStorage.string, known = inked
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let inked = known ?? InkedLines(now, path: path)
+            let lines = inked.carried(to: text)
+            DispatchQueue.main.async {
+                guard let self, self.turn == turn else { return }
+                self.inked = inked
+                self.read = (text, lines)
+                self.mark()
+            }
+        }
+    }
+
+    /// Makes room under the marked lines and places the marks. A text changed
+    /// since it was read keeps the marks it has: `textChanged` reads it again.
+    private func mark() {
+        guard let view else { return }
+        let text = view.textStorage.string
+        guard read == nil || read?.text == text else { return }
+        let whole = text as NSString, unseen = read == nil ? [] : styler.unseen(whole)
+        self.unseen = unseen
+        styler.setInkPlaces(read?.lines.places(in: text) { styler.inkSpot($0, in: whole, unseen: unseen) } ?? [], in: view.textStorage)
         DispatchQueue.main.async { [weak self] in self?.place() }
     }
 
@@ -84,7 +110,6 @@ final class AgentInkMarks {
         }
         // TextKit leaves no room after a last line that ends the text: the page makes it.
         var reach: CGFloat = 0
-        defer { view.inkReach = reach }
         while hosts.count > marks.count { hosts.removeLast().view.removeFromSuperview() }
         let width = view.bounds.width - 2 * Tokens.space4
         for (index, mark) in marks.enumerated() {
@@ -124,5 +149,6 @@ final class AgentInkMarks {
                 reach = host.view.frame.maxY - view.textContainerInset.top
             }
         }
+        view.inkReach = reach
     }
 }

@@ -28,8 +28,8 @@ extension [InkPlace] {
 /// The lines the inked runs wrote in one note, and where their marks go.
 /// Lines are told apart by their place, not their words: a note has more than
 /// one `---`, and the first one opens its properties. No UI here.
-struct InkedLines {
-    private let written: LineAgents
+struct InkedLines: Sendable {
+    private var written: LineAgents
     /// The runs' ids, newest first.
     private let runs: [String]
 
@@ -44,12 +44,18 @@ struct InkedLines {
         }
     }
 
+    /// The same lines in `text`; what changed since is no run's.
+    func carried(to text: String) -> InkedLines {
+        var next = self
+        next.written = written.carried(to: text)
+        return next
+    }
+
     /// One mark under each stretch a run wrote (blank lines keep a stretch
-    /// going). `spot` says where the line starts that a mark about a line sits
+    /// going), in `text`, the one these lines were carried to. `spot` says where the line starts that a mark about a line sits
     /// under: the line's own, or the last of the block it is in; nil when the
     /// page does not show it. A block several runs wrote in is the newest's.
     func places(in text: String, spot: (NSRange) -> Int?) -> [InkPlace] {
-        let now = written.carried(to: text)
         let whole = text as NSString
         // Where each stretch ends, with the owner's lines (no run) between them.
         var ends: [(spot: Int, runId: String?)] = []
@@ -62,7 +68,7 @@ struct InkedLines {
             }
         }
         var next = 0
-        for (line, runId) in zip(now.lines, now.agents) {
+        for (line, runId) in zip(written.lines, written.agents) {
             let end = whole.range(of: "\n", options: .literal, range: NSRange(location: next, length: whole.length - next))
             let range = NSRange(location: next, length: (end.location == NSNotFound ? whole.length : NSMaxRange(end)) - next)
             next = NSMaxRange(range)

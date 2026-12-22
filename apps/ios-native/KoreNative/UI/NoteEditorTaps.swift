@@ -186,6 +186,7 @@ extension NoteEditor.Coordinator {
         guard let old = styler.caret else { return }
         styler.caret = nil
         styler.restyleLines(textView.textStorage, at: [old])
+        inkMarks?.caretMoved()
     }
 
     func moveCaret(to offset: Int, in view: UITextView) {
@@ -204,6 +205,7 @@ extension NoteEditor.Coordinator {
         styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
+        inkMarks?.caretMoved()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text

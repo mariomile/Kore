@@ -21,6 +21,7 @@ words for the person using the app: what they can now do, what works better.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 - Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
 - Swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
+- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
 
 ## 0.3.46 (2026-12-22)
 

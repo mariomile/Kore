@@ -668,7 +668,7 @@ final class NoteTextView: UITextView {
         if zoomBar != nil { insets.top += Self.zoomBarHeight + 2 * Tokens.space2 }
         if let footer {
             let laidOut = textEnd().map { $0 + insets.top }
-            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)
+            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, inkReach))
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays
@@ -713,8 +713,20 @@ final class NoteTextView: UITextView {
     private var titleRoom: CGFloat = 0
     var onTitleRoom: ((CGFloat) -> Void)?
 
-    /// Where the laid-out line holding `range` ends, in the text container.
-    private func lineBottom(_ range: NSRange) -> CGFloat? {
+    /// How far down, in the text container, agent ink's mark under the note's
+    /// last line reaches: the footer starts below it.
+    var inkReach: CGFloat = 0 { didSet { if abs(inkReach - oldValue) > 0.5 { chromeChanged() } } }
+
+    /// Where a mark under the line holding `range` can start, in view
+    /// coordinates: below the fields under the title, below a card's edge.
+    func inkTop(under range: NSRange) -> CGFloat? {
+        if let titleLine, titleLine.location == range.location, let belowTitle, !belowTitle.isHidden { return belowTitle.frame.maxY }
+        return lineBottom(range, card: true).map { $0 + textContainerInset.top }
+    }
+
+    /// Where the laid-out line holding `range` ends, in the text container,
+    /// or with `card` the card it is the last line of.
+    private func lineBottom(_ range: NSRange, card: Bool = false) -> CGFloat? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         var bottom: CGFloat?
@@ -722,6 +734,7 @@ final class NoteTextView: UITextView {
             let frame = fragment.layoutFragmentFrame
             // The title's line, without the room left under it.
             bottom = frame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
+            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last, !part.rule { bottom = frame.minY + marker.cardHeight(part) }
             return false
         }
         return bottom

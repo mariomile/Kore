@@ -196,6 +196,14 @@ final class EditorHarness {
     /// The note opened again from its file.
     func reopen() { coordinator.load(); Self.spin(0.01) }
 
+    /// The lines agent ink has a mark under, in the note's order.
+    var inkedLines: [String] {
+        let whole = text as NSString
+        return coordinator.styler.inkPlaces.map {
+            whole.substring(with: whole.lineRange(for: NSRange(location: $0.start, length: 0))).trimmingCharacters(in: .newlines)
+        }
+    }
+
     /// The caret's rect as drawn, in the text view.
     var caretRect: CGRect {
         guard let p = view.selectedTextRange?.end else { return .null }

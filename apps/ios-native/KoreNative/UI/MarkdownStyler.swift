@@ -427,6 +427,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             pending.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
             pending.shift(startingAt: editedRange.location + replaced, by: delta)
         }
+        inkPlaces = inkPlaces.moved(in: text, edited: editedRange, by: delta)
         // The membership lines move with the edit: only a change in them restyles far lines.
         // One the edit replaced any of is gone: read again, it restyles.
         if !membership.isEmpty {
@@ -609,14 +610,44 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// Room under the lines agent ink marks (`AgentInkMarks`), by the
-    /// line's trimmed text, as that line's spacing after: the mark sits in it.
-    private(set) var inkRoom: [String: CGFloat] = [:]
+    /// The marks agent ink has in the note (`AgentInkMarks`), moving with the
+    /// edits. Each one's line keeps `inkRoom` after it: the mark sits in it.
+    private(set) var inkPlaces: [InkPlace] = []
+    /// The mark and a little air.
+    static let inkRoom: CGFloat = 48
 
-    func setInkRoom(_ room: [String: CGFloat], in storage: NSTextStorage) {
-        guard room != inkRoom else { return }
-        inkRoom = room
-        restyleUnlessComposing(storage)
+    func setInkPlaces(_ places: [InkPlace], in storage: NSTextStorage) {
+        guard places != inkPlaces else { return }
+        let moved = places.map(\.start) != inkPlaces.map(\.start)
+        inkPlaces = places
+        if moved { restyleUnlessComposing(storage) }
+    }
+
+    /// The parts of the note its page does not show: the properties, what a
+    /// fold or the zoom put away, the lines that are only tags.
+    func unseen(_ text: NSString) -> [NSRange] {
+        var parts = foldedBodies(text) + membership
+        if let frontmatter = blocks.frontmatter { parts.append(frontmatter) }
+        if let zoom {
+            parts.append(NSRange(location: 0, length: zoom.location))
+            parts.append(NSRange(location: NSMaxRange(zoom), length: max(0, text.length - NSMaxRange(zoom))))
+        }
+        return parts
+    }
+
+    /// Where the line starts that a mark about `line` sits under: the last of
+    /// its block, as a card, a table and a fence each read as one piece. Nil
+    /// for a line the page does not show.
+    func inkSpot(_ line: NSRange, in text: NSString, unseen: [NSRange]) -> Int? {
+        guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
+        // A page zoomed into shows its lines, not its card.
+        let widget = blocks.widgets.map(\.range).first { widget in
+            NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
+        }
+        guard let block = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)), block.length > 0 else { return line.location }
+        let last = text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)).location
+        // A folded callout ends at its title.
+        return unseen.holds(last) ? line.location : last
     }
 
     /// The wash behind each line an agent wrote ("Show who wrote each
@@ -718,6 +749,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// The sections folded away: a folded one shows while the caret is in it.
+    private func foldedBodies(_ text: NSString) -> [NSRange] {
+        sections(text).filter { $0.isFolded(folded) && $0.body.length > 0 }
+            .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }
+    }
+
     private func styleRange(_ storage: NSTextStorage, in range: NSRange) {
         let text = storage.string as NSString
         // The text holds still for the pass: lazy list walks are shared.
@@ -729,9 +766,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let sections = Self.timed("sections") { self.sections(text) }
         let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
-        // A folded section folds away, unless the caret went into it.
-        let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
-            .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }
+        let hiddenBodies = foldedBodies(text)
+        // Agent ink's room goes under any kind of line the page shows.
+        let inked = Set(inkPlaces.map(\.start))
+        let unseen = inked.isEmpty ? [] : self.unseen(text)
         let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var table = EditorSyntax.TableLayout()
         var location = range.location
@@ -785,11 +823,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 styleLine(storage, text, content, active: active)
                 hideBlockId(storage, text, content, active: active)
-                if !inkRoom.isEmpty, let room = inkRoom[text.substring(with: content).trimmingCharacters(in: .whitespaces)],
-                   let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
-                    p.paragraphSpacing += room
-                    storage.addAttribute(.paragraphStyle, value: p, range: line)
-                }
                 // Every heading or list item with something under it has its
                 // fold chevron, as Tauri's iPhone draws a heading's; one with
                 // nothing to fold has none. A folded bullet wears Tauri's ring.
@@ -801,6 +834,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 } else if let titleFold, titleLineRange(in: text) == line {
                     storage.addAttribute(.koreFold, value: FoldMark(key: HeadingFolds.properties, folded: titleFold), range: line)
                 }
+            }
+            if inked.contains(line.location), !unseen.holds(line.location),
+               let spaced = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                spaced.paragraphSpacing += Self.inkRoom
+                storage.addAttribute(.paragraphStyle, value: spaced, range: line)
             }
             if !lineWash.isEmpty { washLine(storage, text, content) }
             location = NSMaxRange(line)
@@ -2761,4 +2799,9 @@ final class TitleIcon: NSObject {
     var glyphSize: CGSize { NSAttributedString(string: glyph, attributes: [.font: UIFont.systemFont(ofSize: size * 0.85)]).size() }
     /// The glyph's width and a gap, as the line's first-line indent.
     var room: CGFloat { ceil(glyphSize.width) + Tokens.space2 }
+}
+
+extension [NSRange] {
+    /// Whether one of them holds the character at `location`.
+    func holds(_ location: Int) -> Bool { contains { NSLocationInRange(location, $0) } }
 }

@@ -222,7 +222,26 @@ enum BlockOps {
             let rest = line.drop { $0 == " " || $0 == "\t" }
             return rest.range(of: markerPattern, options: .regularExpression).map { String(rest[$0.upperBound...]) } ?? String(rest)
         }
+        // A fence of its own (a callout may hold one) would end this one.
+        .filter { !$0.hasPrefix("```") }
         return (block, "```\n" + lines.joined(separator: "\n") + "\n```" + (newline ? "\n" : ""))
+    }
+
+    /// The edits, in text order, that turn `blocks` (in text order) into code:
+    /// neighbours (`runs`) share one fence, a callout gets its own.
+    static func fenced(from blocks: [NSRange], in text: NSString) -> [Edit] {
+        let callouts = blocks.filter { opened($0, in: text) != nil }
+        let others = runs(of: blocks, in: text).map { $0.reduce($0[0], NSUnionRange) }
+        return (callouts + others).sorted { $0.location < $1.location }.map { fenced($0, in: text) }
+    }
+
+    /// The edit that opens the code block `fence` back into its lines, as they are.
+    static func unfenced(_ fence: NSRange, in text: NSString) -> Edit {
+        var (lines, newline) = self.lines(of: fence, in: text)
+        lines.removeFirst()
+        // (One still open runs to the note's end, with no fence to drop.)
+        if lines.last?.trimmingCharacters(in: .whitespaces).hasPrefix("```") == true { lines.removeLast() }
+        return (fence, lines.joined(separator: "\n") + (newline ? "\n" : ""))
     }
 
     // MARK: Table rows
@@ -295,5 +314,18 @@ enum BlockOps {
             }
         }
         return edits
+    }
+
+    /// The same for every list the blocks starting at `starts` (in text order) are in.
+    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
+        let fences = BlockModel.fences(in: text)
+        var edits: [Int: (range: NSRange, number: String)] = [:]
+        var end: Int?
+        for start in starts {
+            // Right under the last one: the same list, counted with it.
+            if start != end { for edit in renumbered(around: start, in: text) { edits[edit.range.location] = edit } }
+            end = NSMaxRange(BlockModel.block(at: text.lineRange(for: NSRange(location: start, length: 0)), in: text, fences: fences))
+        }
+        return edits.values.sorted { $0.range.location < $1.range.location }
     }
 }

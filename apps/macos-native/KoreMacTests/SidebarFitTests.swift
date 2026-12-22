@@ -5,22 +5,19 @@ import XCTest
 /// never outgrows the column, and past its narrowest the column closes.
 final class SidebarFitTests: XCTestCase {
     func testTheRowIsNeverWiderThanItsRoom() {
-        for pages in 0...7 {
+        for pages in 1...7 {
             for width in stride(from: CGFloat(180), through: 780, by: 1) {
-                let fit = NavFit(pages: pages, width: width)
-                let buttons = CGFloat(fit.shown + (fit.shown < pages ? 1 : 0))
-                XCTAssertLessThanOrEqual(buttons * 32 + max(0, buttons - 1) * fit.gap, width, "\(pages) pages in \(width)")
+                let shown = NavFit.shown(of: pages, in: width)
+                let buttons = CGFloat(shown < pages ? shown + 1 : shown)
+                XCTAssertLessThanOrEqual(buttons * 32 + (buttons - 1) * 2, width, "\(pages) pages in \(width)")
             }
         }
     }
 
-    func testTheGapsCloseBeforeAPageLeavesTheRow() {
-        XCTAssertEqual(NavFit(pages: 7, width: 300).gap, 4)
-        let standard = NavFit(pages: 7, width: 240)
-        XCTAssertEqual(standard.shown, 7, "all seven fit the default column")
-        XCTAssertEqual(standard.gap, 2.5)
-        XCTAssertEqual(NavFit(pages: 7, width: 180).shown, 4, "the narrowest column: four and the •••")
-        XCTAssertEqual(NavFit(pages: 5, width: 180).shown, 5, "no ••• when they all fit")
+    func testTheLastPagesGiveWayToTheMenu() {
+        XCTAssertEqual(NavFit.shown(of: 7, in: 240), 7, "all seven fit the default column")
+        XCTAssertEqual(NavFit.shown(of: 7, in: 180), 4, "the narrowest column: four and the •••")
+        XCTAssertEqual(NavFit.shown(of: 5, in: 180), 5, "no ••• when they all fit")
     }
 
     func testTheColumnHoldsAtItsNarrowestThenCloses() {

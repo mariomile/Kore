@@ -24,15 +24,16 @@ final class SidebarResizeFlowUITests: KoreFlowTestCase {
     }
 
     func testPulledPastItsNarrowestItClosesAndTheEdgeOpensItAgain() {
-        let app = launchOpen()
+        var app = launchOpen()
+        pull(app, to: 300)
         let wide = edge(app)
         pull(app, to: 60)
         XCTAssertEqual(edge(app), 44, accuracy: 2, "the sidebar closed to its strip")
         XCTAssertFalse(element(app, "sidebar.nav.Pencil").isHittable, "its row is gone")
         shot(app, "sidebar-pulled-shut")
-        app.typeKey("\\", modifierFlags: .command)
-        sleep(1)
-        XCTAssertEqual(edge(app), wide, accuracy: 2, "it opens again as wide as before the drag")
+        app.terminate()
+        app = launchOpen()
+        XCTAssertEqual(edge(app), wide, accuracy: 2, "it opens again as wide as before the drag, after a relaunch too")
         pull(app, to: 60)
         pull(app, to: 320)
         XCTAssertEqual(edge(app), 320, accuracy: 6, "the strip's edge pulls it open")
@@ -51,7 +52,8 @@ final class SidebarResizeFlowUITests: KoreFlowTestCase {
     private func launchOpen(_ extra: [String] = []) -> XCUIApplication {
         let app = launch(extra)
         XCTAssertTrue(element(app, "sidebar.resize").waitForExistence(timeout: 30), "the sidebar's edge can be dragged")
-        if edge(app) < 100 { app.typeKey("\\", modifierFlags: .command); sleep(1) }
+        if edge(app) < 100 { menu(app, "Toggle Sidebar"); sleep(1) }
+        XCTAssertGreaterThan(edge(app), 190, "the sidebar is open")
         return app
     }
 

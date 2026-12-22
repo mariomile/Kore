@@ -80,22 +80,22 @@ struct NavRow: View {
 
     var body: some View {
         SidebarPages { pages in
-            let fit = NavFit(pages: pages.count, width: session.sidebarWidth - 2 * Self.inset)
-            let shown = Array(pages.prefix(fit.shown))
-            HStack(spacing: fit.gap) {
+            let room = NavFit.shown(of: pages.count, in: session.sidebarWidth - 2 * Self.inset)
+            let shown = Array(pages.prefix(room))
+            HStack(spacing: NavFit.gap) {
                 ForEach(shown, id: \.self) { page in
                     button(page, among: pages, shown: shown)
                         .reorderSlot(page, in: reorder)
                         .transition(.opacity)
                 }
                 if shown.count < pages.count {
-                    more(Array(pages.dropFirst(fit.shown))).transition(.opacity)
+                    more(Array(pages.dropFirst(room))).transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Self.inset)
             .coordinateSpace(.named(reorder.space))
-            .animation(MacTokens.snappy, value: fit.shown)
+            .animation(MacTokens.snappy, value: room)
         }
         .animation(MacTokens.snappy, value: session.route)
     }

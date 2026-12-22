@@ -1,23 +1,17 @@
 import CoreGraphics
 
-/// How the sidebar's top row fits a width: its buttons first close the gaps
-/// between them, then the last ones move into a ••• at the row's end. It is
-/// never wider than the column, whatever pages the person shows.
-struct NavFit: Equatable {
+/// How the sidebar's top row fits a width: the pages with no room for their
+/// button move into a ••• at the row's end, so the row is never wider than
+/// the column. The gap is fixed: the icons hold still while the edge is dragged.
+enum NavFit {
     static let button: CGFloat = 32
-    static let gap: CGFloat = 4
+    /// Seven pages fit the default column.
+    static let gap: CGFloat = 2
 
-    /// How many pages keep their own button.
-    let shown: Int
-    let gap: CGFloat
-
-    init(pages: Int, width: CGFloat) {
-        let slots = max(1, Int(width / Self.button))
-        shown = pages <= slots ? pages : slots - 1
-        let buttons = min(pages, slots)
-        let spare = (width - CGFloat(buttons) * Self.button) / CGFloat(max(1, buttons - 1))
-        // Half points, so the icons stay on the pixel grid as the column moves.
-        gap = min(Self.gap, max(0, (spare * 2).rounded(.down) / 2))
+    /// How many of `pages` keep a button of their own in `width`.
+    static func shown(of pages: Int, in width: CGFloat) -> Int {
+        let slots = max(1, Int((width + gap) / (button + gap)))
+        return pages <= slots ? pages : slots - 1
     }
 }
 

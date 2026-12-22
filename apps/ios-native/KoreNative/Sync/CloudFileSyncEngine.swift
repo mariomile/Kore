@@ -19,6 +19,8 @@ final class CloudFileState {
         var refused: [String: String]?
         /// The first pull has begun and not ended. Optional: older indexes have none.
         var joining: Bool?
+        /// Every path is in Kore's one spelling. Optional: older indexes mixed two (CloudSyncState).
+        var oneSpelling: Bool?
     }
 
     private let file: URL
@@ -32,14 +34,27 @@ final class CloudFileState {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("files.json")
         hold = SyncFlag(file: Self.holdFile(beside: file))
-        index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+        index = Self.load(file)
     }
 
     /// A state that lives only in memory, for tests.
     init(file: URL) {
         self.file = file
         hold = SyncFlag(file: Self.holdFile(beside: file))
-        index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+        index = Self.load(file)
+    }
+
+    /// An older record's version of an accented path may be that of a second
+    /// copy in Kore Cloud: 0 makes the next sync ask (CloudSyncState.useOneSpelling).
+    private static func load(_ file: URL) -> Index {
+        var index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+        guard index.oneSpelling != true else { return index }
+        for (path, synced) in index.files where VaultPath.hasTwoSpellings(path) {
+            index.files[path] = nil
+            index.files[VaultPath.canonical(path)] = Synced(version: 0, hash: synced.hash, size: synced.size, modifiedMs: 0)
+        }
+        index.oneSpelling = true
+        return index
     }
 
     var cursor: Int { index.cursor }
@@ -216,7 +231,7 @@ actor CloudFileSyncEngine {
 
     /// Files written or removed on this device: the next `flush` (or sync) pushes them.
     func localChanged(_ paths: [String]) {
-        pending.formUnion(paths.filter(CloudFileRules.isSyncedFilePath))
+        pending.formUnion(paths.map(VaultPath.canonical).filter(CloudFileRules.isSyncedFilePath))
     }
 
     /// Pushes the files `localChanged` named: no pull, no look at the others.
@@ -326,7 +341,7 @@ actor CloudFileSyncEngine {
         if let base, base.modifiedMs != 0, base.modifiedMs == s.modifiedMs { return .nothing }
         guard let local = readLocal(path) else { return .undecided }
         if local.bytes.count > CloudFileRules.maxBytes { return .kept(CloudFileRules.tooLarge) }
-        if var base, base.hash == local.hash {
+        if var base, base.version > 0, base.hash == local.hash {
             // An echo of a write that already agrees: remember its mtime so scans skip it.
             base.modifiedMs = local.modifiedMs
             state.remember(path, base)
@@ -498,6 +513,20 @@ actor CloudFileSyncEngine {
         state.remember(change.path, theirs)
     }
 
+    /// A change to a second copy of a file, under the other spelling of its
+    /// path (CloudSyncEngine.landTwin): bytes this device lacks are kept,
+    /// beside a file that differs, and its deletion takes nothing away.
+    private func landTwin(_ twin: CloudFileChange) async throws {
+        let path = VaultPath.canonical(twin.path)
+        guard let hash = twin.hash, readLocal(path)?.hash != hash else { return }
+        if stat(path) == nil, !evicted(path) {
+            try put(await fetch(hash), at: path)
+            pending.insert(path)
+        } else if !state.joining {
+            try keep(await fetch(hash), beside: path)
+        }
+    }
+
     private func isOwnDeletion(_ change: CloudFileChange) -> Bool {
         change.hash == nil && deletedHere[change.path].map { change.version <= $0 } ?? false
     }
@@ -516,10 +545,15 @@ actor CloudFileSyncEngine {
         // Past a mass deletion not said yes to, the rest is only read: the
         // question lists every file it would take, and nothing lands.
         var holding = false
+        // Second copies under the other spelling of a path land after the files themselves.
+        var twins: [CloudFileChange] = []
         while true {
             guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
             var updates: [CloudFileChange] = []
             for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) {
+                guard VaultPath.isCanonical(change.path) else { twins.append(change); continue }
+                // Deleted after its second copy last changed: that copy brings nothing back.
+                if change.hash == nil { twins.removeAll { $0.path == change.path } }
                 let isTracked = state.synced(change.path) != nil
                 guard change.hash == nil, !isOwnDeletion(change), isTracked || (state.joining && stat(change.path) != nil) else {
                     updates.append(change)
@@ -536,7 +570,7 @@ actor CloudFileSyncEngine {
                 continue
             }
             for change in updates { try await apply(change) }
-            if removals.isEmpty {
+            if removals.isEmpty, twins.isEmpty {
                 state.setCursor(cursor)
                 state.save()
             }
@@ -547,6 +581,7 @@ actor CloudFileSyncEngine {
             return true
         }
         for change in removals { try await apply(change) }
+        for twin in twins { try await landTwin(twin) }
         state.setCursor(cursor)
         state.joining = false
         state.save()

@@ -12,6 +12,7 @@ final class FormatTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         // Each test starts from the same note (a replace in one must not leak into the next).
+        try? FileManager.default.createDirectory(atPath: (note as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try? "# Launch notes\n\nShip the beta to early readers this week.\n\nPricing stays simple and fair for everyone.\n\n- Write the announcement\n- Record the demo\n- Tell the waitlist\n\nThe launch date moves if the beta finds a blocker.\n"
             .write(toFile: note, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]

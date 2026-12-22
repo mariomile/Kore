@@ -15,6 +15,9 @@ on:
       runs:
         description: Runs per build (alternated)
         default: '4'
+      focus:
+        description: YES times the key actions and the media note, store the saves, searches and a sync
+        default: 'YES'
 
 concurrency:
   group: macos-native-ab-${{ github.ref }}-${{ inputs.base }}
@@ -60,6 +63,7 @@ jobs:
         working-directory: apps/macos-native
         env:
           RUNS: ${{ inputs.runs || '4' }}
+          FOCUS: ${{ inputs.focus || 'YES' }}
         run: |
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
           mkdir -p bench-vault/tags/type
@@ -69,8 +73,8 @@ jobs:
           base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           mkdir -p ab/head ab/base
           run() {
-            ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus YES \
-                -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > /dev/null & echo $! > app.pid )
+            ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus "$FOCUS" \
+                -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "$2.log" & echo $! > app.pid )
             for i in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true
           }

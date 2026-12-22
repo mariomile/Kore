@@ -102,42 +102,84 @@ final class PostBlockTests: XCTestCase {
 
     func testBackspaceUnderAPostSelectsIt() throws {
         let (text, at) = parse("P\n^Words"), one = post(in: text)
-        XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .init(remove: nil, select: one))
+        XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(one, removing: nil))
         XCTAssertNil(PostBlock.backspace(at: at.location + 1, in: text))
     }
 
     func testBackspaceOnAnEmptyLineTakesTheLine() {
         for note in ["P\n^", "P\n^\n- Next", "P\n^\n\nWords"] {
             let (text, at) = parse(note), one = post(in: text)
-            XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .init(remove: NSRange(location: NSMaxRange(one), length: 1), select: one), note)
+            XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(one, removing: NSRange(location: NSMaxRange(one), length: 1)), note)
         }
         // The only empty line before plain words: without it Markdown reads them as the post's.
         let (text, at) = parse("P\n^\nWords")
-        XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .init(remove: nil, select: post(in: text)))
+        XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(post(in: text), removing: nil))
     }
 
     func testDeleteAtTheEndOfTheLineAboveSelectsThePost() {
         let (text, at) = parse("Above^\nP")
-        XCTAssertEqual(PostBlock.forwardDelete(at: at.location, in: text), post(in: text))
+        XCTAssertEqual(PostBlock.forwardDelete(at: at.location, in: text), .select(post(in: text), removing: nil))
         XCTAssertNil(PostBlock.forwardDelete(at: at.location - 1, in: text))
     }
 
+    func testBackspaceOnTheLineItMadeGoesBackToThePost() {
+        for (note, gone) in [("P\n\n^", 2), ("P\n\n^\nP", 2), ("P\n\n^\nWords", 1)] {
+            let (text, at) = parse(note), one = post(in: text)
+            XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(one, removing: NSRange(location: at.location - gone, length: gone)), note)
+        }
+        // The break before words stays: they would read as the post's.
+        let (words, at) = parse("P\n\n^Words")
+        XCTAssertEqual(PostBlock.backspace(at: at.location, in: words), .select(post(in: words), removing: nil))
+        let (item, start) = parse("P\n\n^- Item")
+        XCTAssertNil(PostBlock.backspace(at: start.location, in: item))
+    }
+
+    func testWordsRightUnderAPostGetABreak() {
+        let (text, at) = parse("P\n^")
+        let edit = PostBlock.Edit(range: at, text: "\nH", caret: at.location + 2)
+        XCTAssertEqual(PostBlock.change(at, typing: "H", caret: at, in: text), .edit(edit))
+        XCTAssertNil(PostBlock.change(at, typing: "\n", caret: at, in: text))
+        let (under, bar) = parse("P\n\n^")
+        XCTAssertNil(PostBlock.change(bar, typing: "H", caret: bar, in: under), "a break is there")
+    }
+
     func testADeletionNeverCutsAPost() {
-        let (text, _) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
-        XCTAssertEqual(PostBlock.cut(by: NSRange(location: end - 4, length: 7), in: text)?.range, one, "a word deleted from the line under it")
-        XCTAssertNil(PostBlock.cut(by: NSRange(location: 2, length: end), in: text), "taken whole it goes")
-        XCTAssertNil(PostBlock.cut(by: NSRange(location: 0, length: 4), in: text))
+        let (text, bar) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
+        let change = { (range: NSRange) in PostBlock.change(range, typing: "", caret: bar, in: text) }
+        XCTAssertEqual(change(NSRange(location: end - 4, length: 7)), .select(one, removing: nil), "a word deleted from the line under it")
+        XCTAssertNil(change(NSRange(location: 2, length: end - 1)), "taken whole it goes")
+        XCTAssertNil(change(NSRange(location: 0, length: 4)))
     }
 
     func testWordsNeverJoinThePostBesideThem() {
-        let (text, _) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
+        let (text, bar) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
+        let spared = { (range: NSRange, typed: String) -> NSRange? in
+            guard case .edit(let edit) = PostBlock.change(range, typing: typed, caret: bar, in: text) else { return nil }
+            return edit.range
+        }
         let upTo = NSRange(location: 2, length: one.location - 2)
-        XCTAssertEqual(PostBlock.sparing(upTo, writing: "", in: text), NSRange(location: 2, length: 3), "its byline keeps a line of its own")
-        XCTAssertEqual(PostBlock.sparing(upTo, writing: "x\n", in: text), upTo)
+        XCTAssertEqual(spared(upTo, ""), NSRange(location: 2, length: 3), "its byline keeps a line of its own")
+        XCTAssertNil(spared(upTo, "x\n"))
         let line = NSRange(location: 0, length: one.location)
-        XCTAssertEqual(PostBlock.sparing(line, writing: "", in: text), line, "a whole line above it goes")
-        XCTAssertEqual(PostBlock.sparing(line, writing: "x", in: text), NSRange(location: 0, length: 5))
-        XCTAssertEqual(PostBlock.sparing(NSRange(location: end, length: 3), writing: "", in: text), NSRange(location: end + 1, length: 2), "nor do the words under it")
+        XCTAssertNil(spared(line, ""), "a whole line above it goes")
+        XCTAssertEqual(spared(line, "x"), NSRange(location: 0, length: 5))
+        XCTAssertEqual(spared(NSRange(location: end, length: 3), ""), NSRange(location: end + 1, length: 2), "nor do the words under it")
+    }
+
+    func testTheCaretStaysInTheZoom() {
+        let (text, _) = parse("Above\nP\nBelow^"), one = post(in: text)
+        let zoom = NSRange(location: one.location, length: one.length + 1)
+        XCTAssertEqual(PostBlock.snap(caret(one.location + 3), previous: caret(0), in: text, zoom: zoom), one)
+        XCTAssertEqual(PostBlock.snap(caret(one.location + 3), previous: caret(0), in: text), caret(NSMaxRange(one) + 1))
+    }
+
+    func testTheGapUnderHisWords() {
+        let text = "\(Self.post)\n\n  My own.\n\(Self.post)" as NSString
+        let above = PostBlock.card(at: text.range(of: "My own").location, in: text), under = PostBlock.card(at: text.length - 2, in: text)
+        XCTAssertNotNil(above)
+        XCTAssertEqual(PostBlock.gap(from: above, to: under), above)
+        XCTAssertNil(PostBlock.gap(from: above, to: above))
+        XCTAssertEqual(PostBlock.last(in: text), under)
     }
 
     func testDeletingAPostLeavesTheNoteAroundIt() throws {

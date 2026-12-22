@@ -184,6 +184,7 @@ extension NoteEditor.Coordinator {
             guard !self.retired else { return }
             // A word still being composed is kept as it stands: there is no later save.
             if self.textView?.markedTextRange != nil { self.textView?.unmarkText() }
+            self.closePostWords()
             self.flush()
             self.retiredBy = taken
             // The file is written under another name now: the app fills the card in there.

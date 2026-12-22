@@ -55,14 +55,9 @@ final class PostWords: NSObject, UITextViewDelegate {
         styler.openWords = nil
         for view in fields as [UIView] + [done] { view.removeFromSuperview() }
         guard let host, let start else { return onClose(nil) }
-        // The note may have moved under the fields (its properties written);
-        // words that are no longer the ones opened are left alone.
         let text = host.textStorage.string as NSString
-        guard let post = PostBlock.at(start, in: text) else { return onClose(nil) }
-        restyle(post.range)
-        let now = PostBlock.words(of: post, in: text)
-        guard now.map(\.text) == runs.map(\.text) else { return onClose(nil) }
-        onClose(PostBlock.rewording(now, as: texts, in: text))
+        if let post = PostBlock.at(start, in: text) { restyle(post.range) }
+        onClose(PostBlock.rewording(postAt: start, opened: runs, as: texts, in: text))
     }
 
     /// Whether `point`, in the note's coordinates, is on a field or on Done.
@@ -72,7 +67,12 @@ final class PostWords: NSObject, UITextViewDelegate {
 
     /// Puts the fields and Done where the card stands.
     func place() {
-        guard !isClosed, let host, let open = styler.openWords, let byline = line(at: open.post, in: host) else { return }
+        guard !isClosed, let host, let open = styler.openWords else { return }
+        guard PostBlock.at(open.post, in: host.textStorage.string as NSString)?.range.location == open.post, let byline = line(at: open.post, in: host) else {
+            // The note changed under it: the post is no longer there.
+            DispatchQueue.main.async { [weak self] in self?.finish() }
+            return
+        }
         let padding = host.textContainer.lineFragmentPadding
         let card = host.textStorage.attribute(.koreCard, at: open.post, effectiveRange: nil) as? CardPart
         let left = host.textContainerInset.left + padding + (card?.inset ?? 0)

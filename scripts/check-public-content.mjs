@@ -1,6 +1,6 @@
 // The repo is public: fails when a change adds a capture, document or
-// archive outside the app's own assets, or a personal contact detail (the `detect changes` job
-// in ci.yml).
+// archive outside the app's own assets, an internal document, or a personal
+// contact detail (the `detect changes` job in ci.yml).
 //
 //   git diff --unified=0 <base> <head> | node scripts/check-public-content.mjs
 //
@@ -15,6 +15,11 @@ const MEDIA =
 // screenshots of a PR body (test vault only, see AGENTS.md).
 const MEDIA_HOMES =
   /^(?:\.pr-shots\/\d+\/|apps\/desktop\/(?:src|public)\/|apps\/desktop\/src-tauri\/(?:icons|gen\/apple\/)|apps\/extension\/(?:public|store-assets)\/|apps\/ios-native\/KoreNative\/Resources\/|apps\/macos-native\/(?:KoreMac\/Resources|WhatsNew)\/)/
+
+// Plans, state, specs and audits live in the private Kore-internal repo. A PR
+// from a clone made before the history was cleaned adds them back, and fails here.
+const INTERNAL =
+  /^(?:docs\/(?:plans|porting|superpowers|agents)\/|docs\/(?:STATE|roadmap|delivery-log|planning-index)\.md$|apps\/ios-native\/bench\/(?:spec|design|feedback|reference)\/|apps\/ios-native\/bench\/.*\.md$)/
 
 const PERSONAL = [
   [
@@ -40,8 +45,11 @@ function privateContentIn(diff) {
       for (const [what, pattern] of PERSONAL) {
         if (pattern.test(line)) findings.add(`${file}: ${what}`)
       }
-    } else if (line.startsWith('new file mode') && MEDIA.test(file) && !MEDIA_HOMES.test(file)) {
-      findings.add(`${file}: a capture, document or archive outside the app's assets`)
+    } else if (line.startsWith('new file mode')) {
+      if (INTERNAL.test(file)) findings.add(`${file}: an internal document`)
+      if (MEDIA.test(file) && !MEDIA_HOMES.test(file)) {
+        findings.add(`${file}: a capture, document or archive outside the app's assets`)
+      }
     }
   }
   return [...findings]
@@ -51,7 +59,7 @@ const findings = privateContentIn(readFileSync(0, 'utf8'))
 for (const finding of findings) console.error(`::error::${finding}`)
 if (findings.length > 0) {
   console.error(
-    'This repo is public. Captures from a real device or vault never go in it (AGENTS.md).',
+    'This repo is public. Captures from a real device or vault and internal documents never go in it (AGENTS.md).',
   )
   process.exit(1)
 }

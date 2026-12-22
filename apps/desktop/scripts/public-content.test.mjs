@@ -41,6 +41,20 @@ describe('check-public-content', () => {
     })
   })
 
+  it('refuses internal documents, and keeps public docs and bench scripts', () => {
+    expect(
+      check(
+        added('docs/plans/36-next.md', 'a plan') +
+          added('apps/ios-native/bench/spec/editor.md', 'a spec') +
+          added('docs/privacy.md', 'public') +
+          added('apps/ios-native/bench/make-bench-vault.py', 'pass'),
+      ).findings,
+    ).toEqual([
+      'docs/plans/36-next.md: an internal document',
+      'apps/ios-native/bench/spec/editor.md: an internal document',
+    ])
+  })
+
   it('lets app assets, PR shots, example addresses, deletions and existing pictures through', () => {
     expect(
       check(

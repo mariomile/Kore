@@ -52,6 +52,8 @@ jobs:
           fetch-depth: ${{ inputs.before && 0 || 1 }}
           filter: ${{ inputs.before && 'blob:none' || '' }}
           persist-credentials: false
+      - name: Start in the morning, so no run crosses midnight
+        run: ../../scripts/native-ci-morning.sh
       - name: The older commit beside this one
         if: inputs.before
         env:

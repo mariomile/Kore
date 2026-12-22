@@ -58,7 +58,7 @@ final class PictureFlowUITests: KoreFlowTestCase {
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThan(rail.frame.minX, window.maxX - 80, "on the right edge")
         XCTAssertLessThan(abs(rail.frame.midY - window.midY), window.height * 0.25, "centred on the pane, not at the top")
-        rail.hover()
+        rest(on: rail)
         let section = app.buttons["Second section"].firstMatch
         XCTAssertTrue(section.waitForExistence(timeout: 5), "pointing at it opens the card with every section, as words")
         shot(app, "outline-open")

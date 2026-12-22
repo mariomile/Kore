@@ -45,9 +45,10 @@ class RetirementFlowTestCase: KoreFlowTestCase {
 }
 
 final class RetirementFlowUITests: RetirementFlowTestCase {
-    /// Readwise from Settings > Connected apps, answered by the recorded
-    /// replies (bench/connector-fixtures): Connect, Sync now, and the book's
-    /// note lands in the vault's Readwise folder.
+    /// Granola from Settings > Connected apps, answered by the recorded
+    /// replies (bench/connector-fixtures): Connect, Sync now, and the
+    /// meeting's note lands in the vault. Readwise runs on Kore Cloud, so
+    /// ReadwiseFlowUITests covers it.
     func testAConnectorRunWritesItsNote() {
         proves = ("connectors", "a connector run writes its note")
         let fixtures = ProcessInfo.processInfo.environment["KORE_FIXTURES"] ?? ""
@@ -57,21 +58,26 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         let apps = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Connected apps' OR value == 'Connected apps'")).firstMatch
         XCTAssertTrue(apps.waitForExistence(timeout: 10), "Settings has Connected apps")
         apps.click()
-        let readwise = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Readwise'")).firstMatch
-        XCTAssertTrue(readwise.waitForExistence(timeout: 10), "Connected apps lists Readwise")
-        readwise.click()
+        let granola = element(app, "settings.app.granola")
+        XCTAssertTrue(granola.waitForExistence(timeout: 10), "Connected apps lists Granola")
+        granola.click()
         let field = app.secureTextFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Readwise asks for its token")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Granola asks for its token")
         field.click()
         field.typeText("fixture-token")
+        // The recorded meetings are from before today.
+        let box = app.checkBoxes["Import past items"].firstMatch
+        let past = box.exists ? box : app.switches["Import past items"].firstMatch
+        XCTAssertTrue(past.exists, "it offers the past meetings")
+        past.click()
         app.buttons.matching(NSPredicate(format: "label == 'Connect'")).firstMatch.click()
         let sync = app.buttons.matching(NSPredicate(format: "label == 'Sync now'")).firstMatch
-        if sync.waitForExistence(timeout: 15) { sync.click() }
+        if sync.waitForExistence(timeout: 15), sync.isEnabled { sync.click() }
         shot(app, "retire-connector")
-        let note = waitForNote(in: "Readwise", containing: "Atomic Habits")
+        let note = waitForNote(in: "", containing: "Move the review to Monday")
         detail = note.map { "wrote \($0.lastPathComponent)" } ?? ""
-        print("[e2e] readwise note: \(note?.path ?? "none")")
-        XCTAssertNotNil(note, "the run wrote the book's note under Readwise/")
+        print("[e2e] granola note: \(note?.path ?? "none")")
+        XCTAssertNotNil(note, "the run wrote the meeting's note")
     }
 
     /// Kore Cloud both ways against the local Worker tauri-retirement.yml

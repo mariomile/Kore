@@ -101,7 +101,7 @@ private struct NewCanvasCard: View {
         .buttonStyle(.korePlain)
         .accessibilityLabel("New canvas")
         .accessibilityIdentifier("canvas.new")
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
     }
 }
@@ -152,7 +152,7 @@ private struct CanvasTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)
             thumbnail = await Task.detached {

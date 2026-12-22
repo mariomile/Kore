@@ -151,8 +151,11 @@ targets:
           copyFiles:
             destination: executables
         optional: true
+      # Copied, not a resource: a build that skips bundle-cli.sh (the bench) fails on a missing one.
       - path: CLI/kore-indexer.mjs
-        buildPhase: resources
+        buildPhase:
+          copyFiles:
+            destination: resources
         optional: true
       # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
       - path: ../ios-native/KoreNative/Resources/Icons.xcassets

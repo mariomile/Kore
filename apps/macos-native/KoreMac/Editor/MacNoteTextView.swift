@@ -641,9 +641,11 @@ final class MacNoteTextView: NSTextView {
         if !cardedBlocks.isEmpty { placeBlockCards() }
         guard embedRange != nil else { return }
         let places = embedPlaces()
+        if let first = places.first, let last = places.last {
+            layOut(through: NSRange(location: first.start, length: last.start - first.start + 1))
+        }
         for (place, start) in places {
             guard let location = content.location(content.documentRange.location, offsetBy: start) else { continue }
-            manager.ensureLayout(for: NSTextRange(location: location))
             guard let fragment = manager.textLayoutFragment(for: location) else { continue }
             let block = place.block
             let lineTop = fragment.textLineFragments.first?.typographicBounds.minY ?? 0

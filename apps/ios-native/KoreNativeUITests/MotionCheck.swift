@@ -46,10 +46,10 @@ extension XCTestCase {
     func assertSmooth(_ name: String, limit: Double = MotionLog.frame, back: (() -> Void)? = nil,
                       file: StaticString = #filePath, line: UInt = #line, _ touches: () -> Void) {
         if let back {
-            for step in [touches, back] {
-                step()
-                Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
-            }
+            touches()
+            Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
+            back()
+            Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
         }
         let start = DispatchTime.now().uptimeNanoseconds
         touches()

@@ -249,6 +249,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared
+      # So are the cards' pictures.
+      - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CardPreviewTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

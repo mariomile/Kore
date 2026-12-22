@@ -274,7 +274,7 @@ struct SlashList: View {
                         row(command, lit: i == model.selected)
                             .id(i)
                             .onTapGesture { model.pick(command) }
-                            .onPointer { if $0 { model.selected = i } }
+                            .onHover { if $0 { model.selected = i } }
                     }
                 }
                 .padding(Self.inset)

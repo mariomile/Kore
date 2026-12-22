@@ -57,7 +57,7 @@ struct ShelfMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .focused($focused)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .opacity(shelfHovered || focused ? 1 : 0.001)
         .iconHelp("\(title) options")
         .accessibilityIdentifier("shelf.options.\(title)")
@@ -85,7 +85,7 @@ struct HiddenSidebarItems: View {
         .buttonStyle(.korePlain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .padding(.horizontal, MacTokens.space2)
         .padding(.top, MacTokens.space4)
         .accessibilityIdentifier("sidebar.hidden")

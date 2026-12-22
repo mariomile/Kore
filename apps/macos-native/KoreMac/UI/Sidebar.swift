@@ -316,7 +316,7 @@ struct Shelf<Content: View>: View {
             .frame(height: 20)
             .padding(.top, MacTokens.space4)
             .contentShape(Rectangle())
-            .onPointer { hovering = $0 }
+            .onHover { hovering = $0 }
             if open {
                 if let search, searchShown { field(search) }
                 content
@@ -400,7 +400,8 @@ struct SidebarRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { print("[kore-mac] pointer swiftui sidebar row \($0)"); hovering = $0 }
+        .onPointer { print("[kore-mac] pointer appkit sidebar row \($0)") }
     }
 }
 
@@ -563,7 +564,7 @@ struct SearchPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .help("Search  ⌘K")
     }
 }
@@ -634,7 +635,7 @@ private struct VaultFooter: View {
             .menuStyle(.button)
             .buttonStyle(.korePlain)
             .menuIndicator(.hidden)
-            .onPointer { hovering = $0 }
+            .onHover { hovering = $0 }
             .help(session.store?.vault.root.path ?? "Switch vault")
             // Recently deleted sits beside Settings (Mario 2026-12-20: "mettiamo
             // come cestino lì in basso"), only with Kore Cloud on.

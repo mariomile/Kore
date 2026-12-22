@@ -119,7 +119,6 @@ private struct Columns: View {
         .overlay {
             if session.showsQuickOpen {
                 QuickOpen()
-                    .environment(\.pointerLayer, .palette)
                     .transition(.opacity)
             }
         }

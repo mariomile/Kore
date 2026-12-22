@@ -198,7 +198,7 @@ private struct TabPill: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .contentShape(shape)
         .onTapGesture { session.select(tab.id) }
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         // Dragged along the strip it takes another tab's place; onto a pane,
         // it opens there or beside (PaneArea).
         .draggable(TabDrag(tab: tab.id)) {

@@ -6,6 +6,11 @@ on:
   push:
     branches: [claude/project-thread-cy87be]
     paths: ['apps/ios-native/ci/diag/**', '.github/workflows/ios-native-speed-diag.yml']
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The machine's label
+        default: xcode-27
 
 permissions:
   contents: read
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   tap:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 75
     defaults:
       run:

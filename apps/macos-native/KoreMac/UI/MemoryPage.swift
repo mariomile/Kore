@@ -143,7 +143,7 @@ struct MemoryPage: View {
                         let narrow = geo.size.width < 700
                         HStack(alignment: .top, spacing: MacTokens.space6) {
                             if !narrow || selected == nil {
-                                ScrollView {
+                                PageScroll {
                                     MemoryEpisodeList(episodes: overview.episodes, selected: narrow ? "" : entry.path) { selected = $0 }
                                         .padding(.bottom, MacTokens.space8)
                                 }
@@ -152,7 +152,7 @@ struct MemoryPage: View {
                                 .frame(maxWidth: narrow ? 520 : nil, alignment: .leading)
                             }
                             if !narrow || selected != nil {
-                                ScrollView {
+                                PageScroll {
                                     VStack(alignment: .leading, spacing: MacTokens.space3) {
                                         if narrow {
                                             Button { selected = nil } label: {
@@ -180,7 +180,7 @@ struct MemoryPage: View {
                     .padding(.trailing, MacTokens.space6)
                 }
             } else {
-                ScrollView {
+                PageScroll {
                     MemoryOverviewSections(data: overview, identity: identity(config))
                         .frame(maxWidth: 720, alignment: .leading)
                         .padding(.leading, NotesTable.inset - 10)

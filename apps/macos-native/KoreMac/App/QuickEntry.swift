@@ -178,7 +178,7 @@ private struct QuickEntryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(width: 548)
+        .panelWidth(548)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
         // Floating over any app, the card needs its edge (Tauri's border-border).
         .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)).allowsHitTesting(false))

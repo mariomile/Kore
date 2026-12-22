@@ -94,7 +94,7 @@ struct TrashPage: View {
     private enum LoadState { case loading, loaded, failed }
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: MacTokens.space6) {
                 VStack(alignment: .leading, spacing: MacTokens.space1) {
                     Text("Recently deleted")

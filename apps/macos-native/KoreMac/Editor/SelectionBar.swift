@@ -251,7 +251,7 @@ struct LinkPicker: View {
             }
             .padding(MacTokens.space1)
         }
-        .frame(width: 340)
+        .panelWidth(340)
         .onAppear { focused = true }
     }
 

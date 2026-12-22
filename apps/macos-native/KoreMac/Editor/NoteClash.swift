@@ -34,7 +34,7 @@ struct ClashBanner: View {
         .padding(.horizontal, MacTokens.space4)
         .padding(.vertical, MacTokens.space3)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
-        .frame(maxWidth: 720)
+        .panelWidth(upTo: 720)
         .padding(MacTokens.space4)
         .transition(.offset(y: MacTokens.space6).combined(with: .opacity))
         .accessibilityElement(children: .contain)

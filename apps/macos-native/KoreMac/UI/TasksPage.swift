@@ -67,7 +67,7 @@ struct TasksPage: View {
     }
 
     private func list(_ groups: [TaskGroup]) -> some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 // One line: title and count, then search, layout and + (mock "Tasks").
                 AdaptiveToolbar(title: "Tasks", dismissOnSearch: searching) {

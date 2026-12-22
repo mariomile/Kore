@@ -369,12 +369,12 @@ struct SettingsMenu: View {
     }
 }
 
-/// Tauri's settings input: a bordered field on the page surface.
+/// Tauri's settings input: a bordered field on the page surface. Without a width it fills the room it is in.
 struct SettingsTextField: View {
     let placeholder: String
     @Binding var text: String
     var mono = false
-    var width: CGFloat = 240
+    var width: CGFloat? = 240
     var secure = false
 
     var body: some View {

@@ -73,7 +73,7 @@ struct NoteOutline: View {
 
     private var card: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(headings.enumerated()), id: \.element.offset) { index, heading in
                         OutlineRow(heading: heading, depth: depth(heading), current: index == current) {
@@ -89,7 +89,7 @@ struct NoteOutline: View {
             .scrollBounceBehavior(.basedOnSize)
             .onAppear { if headings.indices.contains(current) { proxy.scrollTo(headings[current].offset, anchor: .center) } }
         }
-        .frame(width: 224)
+        .panelWidth(224)
         .frame(maxHeight: Self.maxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))

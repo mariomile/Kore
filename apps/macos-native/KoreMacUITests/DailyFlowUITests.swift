@@ -26,6 +26,22 @@ class KoreFlowTestCase: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        expectWholeLeadingEdges(app, in: name)
+    }
+
+    /// Every picture a flow takes is also measured: nothing in an open popover
+    /// or Kore dialog starts to the left of it, where it would be cut off.
+    private func expectWholeLeadingEdges(_ app: XCUIApplication, in shot: String) {
+        guard let tree = try? app.snapshot() else { return print("\(shot): its edges could not be measured") }
+        func check(_ item: XCUIElementSnapshot, inside panel: XCUIElementSnapshot?) {
+            if let panel, [.staticText, .button, .textField].contains(item.elementType), !item.frame.isEmpty {
+                XCTAssertGreaterThanOrEqual(item.frame.minX, panel.frame.minX - 1,
+                                            "\(shot): “\(item.label)” \(item.identifier) is cut off on the left")
+            }
+            let isPanel = item.elementType == .popover || item.identifier == "kore.dialog"
+            for child in item.children { check(child, inside: isPanel ? item : panel) }
+        }
+        check(tree, inside: nil)
     }
 
     /// How many sampled pixels of `element` stand out from its corner on screen: a

@@ -59,7 +59,7 @@ struct ChoicePicker: View {
             .frame(height: 28)
             .background(Capsule().fill(MacTokens.surfaceHover))
             .padding(MacTokens.space2)
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, choice in
                         if let section = choice.section, index == 0 || shown[index - 1].section != section {
@@ -89,7 +89,7 @@ struct ChoicePicker: View {
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: width)
+        .panelWidth(width)
         .accessibilityIdentifier("picker")
     }
 

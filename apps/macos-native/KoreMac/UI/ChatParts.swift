@@ -69,7 +69,7 @@ private struct ChatModelPopover: View {
     var body: some View {
         let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
                                           models: { store.models(for: $0) }, current: chat.model)
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(sections) { section in
                     head(section.title, section.via)
@@ -107,7 +107,7 @@ private struct ChatModelPopover: View {
             .padding(MacTokens.space1)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 340)
+        .panelWidth(340)
         .frame(maxHeight: 560)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -298,7 +298,7 @@ struct ChatEmptyState: View {
                     StarterCard(text: starter.text, detail: starter.detail, icon: starter.icon) { ask(starter.text) }
                 }
             }
-            .frame(maxWidth: 560)
+            .panelWidth(upTo: 560)
         }
         .padding(.horizontal, MacTokens.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

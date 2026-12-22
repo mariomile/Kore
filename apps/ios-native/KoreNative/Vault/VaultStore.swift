@@ -735,15 +735,20 @@ final class VaultStore {
     /// the list changes once, however many notes came down.
     func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
         let vault = self.vault
-        let read = await Task.detached(priority: .userInitiated) {
-            vault.index?.wrote(changed + removed)
-            return changed.compactMap { vault.indexed($0) }
-        }.value
         let gone = Set(removed).union(changed)
+        await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
+        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary]
+        // Merged off the main thread too, and again when the list changed
+        // meanwhile: the answer is older than it.
+        repeat {
+            asked = notesVersion
+            let listed = notes
+            (read, next) = await Task.detached(priority: .userInitiated) {
+                let read = changed.compactMap { vault.indexed($0) }
+                return (read, listed.replacing(gone, with: read.map(\.note)))
+            }.value
+        } while asked != notesVersion
         forgetShapes(where: gone.contains)
-        var next = notes.filter { !gone.contains($0.path) }
-        next.append(contentsOf: read.map(\.note))
-        next.sort { $0.modified > $1.modified }
         var tags = noteTags
         for path in gone { tags[path] = nil }
         for (note, found) in read where !found.isEmpty { tags[note.path] = found }

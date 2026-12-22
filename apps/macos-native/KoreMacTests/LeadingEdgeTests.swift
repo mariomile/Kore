@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import KoreMac
+@testable import Kore_Native
 
 /// Content wider than its panel or page keeps its start (Design/LeadingEdge.swift).
 @MainActor

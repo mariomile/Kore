@@ -87,6 +87,7 @@ struct KoreNativeApp: App {
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
         ScrollProbe.startSyncNotices()
+        MotionProbe.start()
         PerfBench.start()
         PerfBench.stamp("init_done")
     }

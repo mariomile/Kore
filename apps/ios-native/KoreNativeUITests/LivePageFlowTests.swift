@@ -87,12 +87,12 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(words("Nadia Flow asked for plan 1").waitForExistence(timeout: 5), "the line's first day shows what was said then")
         shot("swept")
 
-        words("Nadia Flow asked for plan 1").tap()
-        let note = app.textViews.firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 10), "its note opens")
+        // The button, not the line: it says the same words for VoiceOver.
+        app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Nadia Flow asked for plan 1'")).firstMatch.tap()
+        let note = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Nadia Flow asked for plan 1'")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "the note the words are in opens")
         p(0.8)
         shot("note")
-        XCTAssertTrue(((note.value as? String) ?? "").contains("Nadia Flow asked for plan 1"), "the note the words are in")
 
         app.buttons["back-history"].firstMatch.tap()
         XCTAssertTrue(words("Nadia Flow asked for plan 1").waitForExistence(timeout: 10), "back finds the page as it was left")

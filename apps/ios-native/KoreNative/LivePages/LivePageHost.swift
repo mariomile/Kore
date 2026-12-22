@@ -21,6 +21,7 @@ import WebKit
     /// The page's own error, shown over what it managed to draw.
     private(set) var failure: LivePageFailure?
     let html: String
+    @ObservationIgnored let url = LivePageFrame.address()
     @ObservationIgnored let view: WKWebView
     @ObservationIgnored let door: LivePageDoor
     /// Shows a note at a place in its text; true when it stands beside the page.
@@ -71,7 +72,7 @@ import WebKit
         self.memory = memory
         self.theme = theme
         door = LivePageDoor(root: root, index: index, reads: reads)
-        let page = LivePageScheme(html: html)
+        let page = LivePageScheme(url: url, html: html)
         view = WKWebView(frame: .zero, configuration: Self.configuration(page))
         super.init()
         view.navigationDelegate = self
@@ -127,7 +128,7 @@ import WebKit
             let now = try? door.stamp()
             Task { @MainActor in self.stamp = now }
         }
-        view.load(URLRequest(url: LivePageFrame.url))
+        view.load(URLRequest(url: url))
     }
 
     func follow(_ theme: LivePageFrame.Theme) {
@@ -307,11 +308,11 @@ import WebKit
 
 extension LivePageHost: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        action.request.url == LivePageFrame.url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
+        action.request.url == url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        response.response.url == LivePageFrame.url && response.canShowMIMEType ? .allow : .cancel
+        response.response.url == url && response.canShowMIMEType ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { settle() }
@@ -339,11 +340,12 @@ private final class LivePageEar: NSObject, WKScriptMessageHandlerWithReply, WKSc
 
 /// Serves the page, and nothing else, at its one address.
 private final class LivePageScheme: NSObject, WKURLSchemeHandler {
+    private let url: URL
     private let body: Data
-    init(html: String) { body = Data(html.utf8) }
+    init(url: URL, html: String) { (self.url, body) = (url, Data(html.utf8)) }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
-        guard task.request.url == LivePageFrame.url, let response = HTTPURLResponse(url: LivePageFrame.url, statusCode: 200, httpVersion: nil, headerFields: LivePageFrame.headers) else {
+        guard task.request.url == url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: LivePageFrame.headers) else {
             task.didFailWithError(URLError(.unsupportedURL)); return
         }
         task.didReceive(response)

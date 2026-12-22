@@ -110,7 +110,7 @@ struct ConnectedAppsSettings: View {
                 .padding(MacTokens.space4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.2), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.2), lineWidth: 1).allowsHitTesting(false))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.korePlain)
@@ -282,6 +282,7 @@ private struct CalendarDetail: View {
                     }
                 }
             }
+            if calendar.status == .fullAccess { CalendarChoiceRow() }
             SettingsNote("One click on a meeting writes it into the daily note as plain Markdown. Calendar access stays on this Mac.")
         }
         ContactsSection()
@@ -289,10 +290,93 @@ private struct CalendarDetail: View {
 
     private var detail: String {
         switch calendar.status {
-        case .fullAccess: "They show in the daily page’s right panel."
+        case .fullAccess: "They show under the date on the daily page."
         case .notDetermined: "Kore asks macOS once for your calendars."
         default: "macOS has calendar access off for Kore Native."
         }
+    }
+}
+
+/// "N/M calendars selected" and the per-calendar chooser
+/// (calendar-integration-field.tsx), grouped by account.
+private struct CalendarChoiceRow: View {
+    private let calendar = MacDayEvents.shared
+    @State private var choosing = false
+
+    var body: some View {
+        let groups = calendar.calendarsBySource
+        let all = groups.flatMap(\.calendars)
+        if all.isEmpty {
+            SettingsNote("No calendars found. Add accounts in System Settings → Internet Accounts.")
+        } else {
+            LabeledRow("Calendars", "\(all.filter(calendar.shows).count)/\(all.count) calendars selected") {
+                SettingsButton(title: "Choose calendars…") { choosing = true }
+                    .accessibilityIdentifier("calendar.choose")
+            }
+            .koreDialog(isPresented: $choosing) { CalendarChooser { choosing = false } }
+        }
+    }
+}
+
+private struct CalendarChooser: View {
+    let close: () -> Void
+    private let calendar = MacDayEvents.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space4) {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                Text("Choose calendars").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text("Select the calendars Kore shows beside your daily note.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: MacTokens.space4) {
+                    ForEach(calendar.calendarsBySource, id: \.source) { group in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.source).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).padding(.horizontal, MacTokens.space2)
+                            ForEach(group.calendars, id: \.calendarIdentifier) { item in CalendarChoice(item: item) }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 420)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                SettingsButton(title: "Done", kind: .primary, action: close)
+            }
+        }
+        .padding(MacTokens.space6)
+        .frame(width: 420)
+        .accessibilityIdentifier("calendar.chooser")
+    }
+}
+
+/// One calendar: its colour, its name, a check while it shows.
+private struct CalendarChoice: View {
+    let item: EKCalendar
+    private let calendar = MacDayEvents.shared
+    @State private var hovering = false
+
+    var body: some View {
+        let on = calendar.shows(item)
+        Button { calendar.set(item, shown: !on) } label: {
+            HStack(spacing: MacTokens.space2) {
+                Circle().fill(Color(cgColor: item.cgColor)).frame(width: 8, height: 8)
+                Text(item.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: MacTokens.space2)
+                KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.accent).opacity(on ? 1 : 0)
+            }
+            .padding(.horizontal, MacTokens.space2)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("calendar.option")
     }
 }
 
@@ -330,8 +414,9 @@ private struct ContactsSection: View {
 // MARK: Vault
 
 /// Settings > Vault > Search (search-section.tsx): search by meaning with
-/// the folders it leaves out, and Rebuild index. Meaning runs on Apple's own
-/// language model, so there is no model to download.
+/// the folders it leaves out, and Rebuild index. ⌘K runs on Apple's own
+/// language model; the agents on this Mac run on the one they share with
+/// every Kore (`AgentModel`), downloaded once when it is turned on.
 private struct SearchSettings: View {
     @Environment(MacSession.self) private var session
     @State private var rebuilding = false
@@ -355,6 +440,7 @@ private struct SearchSettings: View {
                 if let semanticStatus { LabeledRow("Status", semanticStatus) { EmptyView() } }
                 excludedField
             }
+            agentsField
             SettingsSwitch("OCR assets", "Make text in images and PDFs searchable, read on this Mac by Apple’s own text recognition. Private notes are skipped.", isOn: $ocrAuto)
                 .onChange(of: ocrAuto) { _, on in AssetOCR.automatic = on }
             LabeledRow("Backfill assets", backfilled.map { "\($0.described) read, \($0.skipped) skipped: already read, private or not shown in any note." }
@@ -383,6 +469,24 @@ private struct SearchSettings: View {
         .task(id: semantic) { await load() }
     }
 
+    @ViewBuilder private var agentsField: some View {
+        let model = AgentModel.shared
+        SettingsSwitch("Semantic search for agents", "Claude Code, Codex and your other agents find notes by meaning too. Downloads a 330 MB model once, then runs entirely on this Mac.",
+                       isOn: Binding(get: { model.on }, set: { model.set($0) }))
+        if model.on {
+            switch model.state {
+            case .downloading(let fraction):
+                LabeledRow("Model", "Downloading… \(Int(fraction * 100))%") { EmptyView() }
+            case .failed(let why):
+                LabeledRow("Model", why) { SettingsButton(title: "Try again") { model.set(true) } }
+            case .ready:
+                LabeledRow("Model", "Ready on this Mac") { EmptyView() }
+            case .unknown, .missing:
+                EmptyView()
+            }
+        }
+    }
+
     /// Tauri's Excluded folders: chips with a way back in, and a menu of the
     /// folders not already covered by an excluded parent.
     private var excludedField: some View {
@@ -401,7 +505,7 @@ private struct SearchSettings: View {
                     .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
                 }
-                let offered = folders.filter { !MacSemantic.isExcluded($0 + "/", excluded) }
+                let offered = folders.filter { !SemanticExclusions.isExcluded($0 + "/", excluded) }
                 if !offered.isEmpty {
                     Menu {
                         ForEach(offered, id: \.self) { folder in Button(folder) { save(excluded + [folder]) } }
@@ -416,7 +520,7 @@ private struct SearchSettings: View {
 
     private func load() async {
         guard let store = session.store else { return }
-        excluded = MacSemantic.excluded(root: store.vault.root)
+        excluded = SemanticExclusions.excluded(root: store.vault.root)
         folders = await store.folders()
         guard semantic else { semanticStatus = nil; return }
         for _ in 0..<40 {
@@ -429,8 +533,8 @@ private struct SearchSettings: View {
 
     private func save(_ next: [String]) {
         guard let store = session.store else { return }
-        try? MacSemantic.setExcluded(next, root: store.vault.root)
-        excluded = MacSemantic.excluded(root: store.vault.root)
+        try? SemanticExclusions.setExcluded(next, root: store.vault.root)
+        excluded = SemanticExclusions.excluded(root: store.vault.root)
         MacSemantic.update(store)
     }
 }
@@ -509,7 +613,15 @@ struct AboutSettings: View {
                     }
                 }
             }
-            SettingsField("Memory", "What this app holds right now. Kore Native has no web view, so this is all of it.") {
+            if let file = SpeedRecorder.shared.file {
+                LabeledRow("Speed data", "How long opening, typing, searching and saving took on this Mac. Only numbers: no titles, no text, nothing you searched for. It stays here until you share it.") {
+                    SettingsButton(title: "Show in Finder", icon: "Folder") {
+                        SpeedRecorder.shared.flush()
+                        NSWorkspace.shared.activateFileViewerSelecting([file])
+                    }
+                }
+            }
+            SettingsField("Memory", "What this app holds right now. Web pages in notes run apart and are not counted.") {
                 VStack(spacing: 6) {
                     row("Footprint", memory.footprint)
                     row("Peak", memory.peak)

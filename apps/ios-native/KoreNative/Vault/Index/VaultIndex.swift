@@ -13,7 +13,7 @@ import os
 /// background; a question asked before that is done waits for it.
 final class VaultIndex: @unchecked Sendable {
     /// Raise when the tables change: the file starts over.
-    private static let schema = 4
+    private static let schema = 5
     /// Notes read and saved together. An interrupted first read resumes
     /// after the last batch.
     private static let batch = 256
@@ -401,7 +401,7 @@ final class VaultIndex: @unchecked Sendable {
         CREATE TABLE descriptions (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL) WITHOUT ROWID;
         CREATE TABLE notes (
           id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, path_key TEXT NOT NULL, title TEXT NOT NULL, title_key TEXT NOT NULL,
-          preview TEXT NOT NULL, kind TEXT NOT NULL, daily_date TEXT, is_private INTEGER NOT NULL, is_pinned INTEGER NOT NULL,
+          preview TEXT NOT NULL, kind TEXT NOT NULL, daily_date TEXT, is_private INTEGER NOT NULL, is_pinned INTEGER NOT NULL, pinned_order REAL,
           has_conflict INTEGER NOT NULL, mtime INTEGER NOT NULL, size INTEGER NOT NULL, note_id TEXT);
         CREATE INDEX notes_path_key ON notes(path_key);
         CREATE INDEX notes_mtime ON notes(mtime DESC);
@@ -461,9 +461,9 @@ final class VaultIndex: @unchecked Sendable {
         let path = SQLite.Value.text(note.path)
         try remove(note.path, from: db)
         try db.run(
-            "INSERT INTO notes (path, path_key, title, title_key, preview, kind, daily_date, is_private, is_pinned, has_conflict, mtime, size, note_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO notes (path, path_key, title, title_key, preview, kind, daily_date, is_private, is_pinned, pinned_order, has_conflict, mtime, size, note_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             path, .text(TextRules.foldPath(note.path)), .text(note.title), .text(TextRules.fold(note.title)), .text(note.preview), .text(note.kind.rawValue),
-            .optional(note.day), .int(note.frontmatter.isPrivate ? 1 : 0), .int(note.frontmatter.pin.isPinned ? 1 : 0), .int(note.hasConflict ? 1 : 0), .int(file.modified), .int(file.size), .optional(note.frontmatter.id))
+            .optional(note.day), .int(note.frontmatter.isPrivate ? 1 : 0), .int(note.frontmatter.pin.isPinned ? 1 : 0), note.frontmatter.pin.order.map(SQLite.Value.real) ?? .null, .int(note.hasConflict ? 1 : 0), .int(file.modified), .int(file.size), .optional(note.frontmatter.id))
         let properties = note.properties.map { "\($0.key) \($0.value)" }
         let body = ([note.text, assets] + properties).filter { !$0.isEmpty }.joined(separator: "\n")
         try db.run("INSERT INTO search_fts (rowid, title, body) VALUES (?, ?, ?)", .int(db.lastInserted), .text(note.title), .text(body))

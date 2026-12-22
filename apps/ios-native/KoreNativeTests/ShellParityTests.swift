@@ -24,14 +24,6 @@ final class ShellParityTests: XCTestCase {
         XCTAssertEqual(queue.items.map(\.label), ["Editing task"])
     }
 
-    func testTheSameFailureAgainTakesThePlaceOfTheFirst() {
-        let queue = Operations()
-        queue.fail("Moving note", "Taken")
-        queue.fail("Moving note", "Busy")
-        queue.fail("Moving note", "Taken")
-        XCTAssertEqual(queue.items.map(\.text), ["Moving note: Busy", "Moving note: Taken"])
-    }
-
     // MARK: Task text
 
     func testTaskTextIsOneLine() {

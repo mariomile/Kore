@@ -55,21 +55,9 @@ final class FocusMode {
 /// The only chrome focus mode keeps, top right under the safe area.
 struct FocusModeBar: View {
     @State private var focus = FocusMode.shared
-    @State private var blocks = BlockSelectionModel.shared
 
     var body: some View {
-        if focus.active, blocks.active {
-            // The header is away: how many and Done stand here instead.
-            HStack(spacing: Tokens.space3) {
-                BlockSelectionCount()
-                BlockSelectionDone()
-                    .frame(minHeight: KoreLayout.target)
-            }
-            .padding(.horizontal, Tokens.space4)
-            .padding(.vertical, Tokens.space1)
-            .background(Capsule().fill(Color(token: Tokens.surface)))
-            .transition(.opacity)
-        } else if focus.active {
+        if focus.active {
             HStack(spacing: Tokens.space1) {
                 Text(focus.words.map { "\($0.formatted()) \($0 == 1 ? "word" : "words")" } ?? "Focus")
                     .font(.inter(14))

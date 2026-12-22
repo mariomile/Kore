@@ -19,6 +19,7 @@ struct MainWindow: View {
 private struct Columns: View {
     let session: MacSession
     @State private var sideOpen: CGFloat
+    @AppStorage(MacLook.key) private var look = MacLook.standard
 
     init(session: MacSession) {
         self.session = session
@@ -34,22 +35,42 @@ private struct Columns: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // A tab just closed: Reopen, over the foot of the page it left.
                 .overlay(alignment: .bottom) {
-                    if let closed = session.justClosed {
-                        ReopenPill(closed: closed)
-                            .padding(.bottom, MacTokens.space5)
-                            .id(closed.id)
-                    } else if let notice = session.notice {
-                        NoticePill(notice: notice)
-                            .padding(.bottom, MacTokens.space5)
-                            .id(notice.id)
+                    // The springs belong to the pill alone: on the page they
+                    // would animate whatever else the same change moves (a
+                    // tab closed sets Reopen and swaps the page in one turn).
+                    ZStack {
+                        if let closed = session.justClosed {
+                            ReopenPill(closed: closed)
+                                .padding(.bottom, MacTokens.space5)
+                                .id(closed.id)
+                        } else if let bar = session.actionBar {
+                            bar.view
+                                .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+                                .padding(.bottom, MacTokens.space5)
+                                .id(bar.id)
+                                .transition(.opacity.combined(with: .offset(y: 8)))
+                        } else if let notice = session.notice {
+                            NoticePill(notice: notice)
+                                .padding(.bottom, MacTokens.space5)
+                                .id(notice.id)
+                        }
                     }
+                    .animation(MacTokens.snappy, value: session.justClosed)
+                    .animation(MacTokens.snappy, value: session.notice)
+                    .animation(MacTokens.snappy, value: session.actionBar?.id)
+                    // A notice can slide in with no input behind it (a save, a
+                    // sync): the pace is held for its spring too.
+                    .onChange(of: session.notice) { FrameMeter.shared.hold(for: FrameMeter.afterInput) }
                 }
-                .animation(MacTokens.snappy, value: session.justClosed)
-                .animation(MacTokens.snappy, value: session.notice)
                 .modifier(CardLift())
-                .padding(.leading, MacTokens.space2)
-                .padding(.bottom, MacTokens.space2)
+                .padding(.leading, look.gutter)
+                .padding(.bottom, look.gutter)
                 .frame(minWidth: 360)
+                // Tabs in the sidebar leave the title bar's line to the
+                // sidebar alone (Tauri #926): the card rises to the gutter,
+                // the toggle and arrows stay over the sidebar by the lights.
+                .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
+                .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -73,22 +94,25 @@ private struct Columns: View {
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
             }
+            .padding(.top, MacTokens.titleBar)
         }
-        .padding(.trailing, MacTokens.space2)
+        .padding(.trailing, look.gutter)
         .onChange(of: session.showsSidebar) { _, shown in
             withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
         }
         // The same band owns the controls in both tab placements.
-        .padding(.top, MacTokens.titleBar)
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
-                let tab = session.tabs[session.active]
-                if !tab.isSplit { PaneCorner(pane: tab.focus, route: session.route, split: false) }
             }
             .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
+        }
+        .background {
+            if look == .flat {
+                FlatPage(side: CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen, open: sideOpen)
+            }
         }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
@@ -104,6 +128,7 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
+        .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
         .navigationTitle(session.vaultName)
     }
 }
@@ -127,7 +152,8 @@ extension MacRoute {
 
 /// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
 /// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
-/// AppKit lays them out again on every resize, so they are moved back each time.
+/// AppKit lays them out again on every resize and whenever the window's title
+/// changes (each note opened), so they are moved back each time they move.
 struct TrafficLights: NSViewRepresentable {
     let lineHeight: CGFloat
 
@@ -137,6 +163,8 @@ struct TrafficLights: NSViewRepresentable {
     final class Placer: NSView {
         let lineHeight: CGFloat
         private var observers: [NSObjectProtocol] = []
+        /// `place` is moving them: its own moves are not AppKit's.
+        private var placing = false
 
         init(lineHeight: CGFloat) {
             self.lineHeight = lineHeight
@@ -155,10 +183,24 @@ struct TrafficLights: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.place() }
                 })
             }
+            if let close = window.standardWindowButton(.closeButton) {
+                close.postsFrameChangedNotifications = true
+                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.placing else { return }
+                        // At once, so the wrong place is never drawn, and once
+                        // more when AppKit has finished with the other two.
+                        self.place()
+                        DispatchQueue.main.async { [weak self] in self?.place() }
+                    }
+                })
+            }
             DispatchQueue.main.async { self.place() }
         }
 
         func place() {
+            placing = true
+            defer { placing = false }
             guard let window, let close = window.standardWindowButton(.closeButton),
                   let bar = close.superview?.superview else { return }
             var frame = bar.frame
@@ -185,6 +227,7 @@ private struct TabPages: View {
     @Environment(VaultStore.self) private var store
     /// Most recent first; the tabs whose pages are kept.
     @State private var kept: [MacTab.ID] = []
+    @AppStorage(MacLook.key) private var look = MacLook.standard
     private static let keep = 4
 
     var body: some View {
@@ -194,10 +237,11 @@ private struct TabPages: View {
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn,
-                  column: tab.isSplit ? nil : session.route.readingColumn, session: session, store: store)
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
+            .onChange(of: session.route) { session.agents.routeChanged() }
     }
 }
 
@@ -222,6 +266,8 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
+    /// The note's find bar is open along its top.
+    var finding = false
     init(front: Bool) { self.front = front }
 }
 
@@ -234,7 +280,8 @@ extension EnvironmentValues {
 /// (an accent change or a vault edit re-renders the pages on screen, not all
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
-/// with layer actions off, so it is never animated. A split tab's panes are
+/// with layer actions off, so it is never animated. The one exception is a
+/// live page left moments ago (`PaneBox.staysInWindow`). A split tab's panes are
 /// tiled by `PaneArea`, each in a card of its own.
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
@@ -249,17 +296,16 @@ private struct KeptPages: NSViewRepresentable {
     /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
     let lead: CGFloat
     let column: CGFloat?
+    let look: MacLook
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
     private static let left = 6
 
-    final class Coordinator {
+    @MainActor final class Coordinator {
         final class Host {
             let box: PaneBox
             let visibility: PageVisibility
-            /// What had the keys when the page went out of sight.
-            weak var focus: NSView?
             init(box: PaneBox, visibility: PageVisibility) {
                 self.box = box
                 self.visibility = visibility
@@ -269,6 +315,23 @@ private struct KeptPages: NSViewRepresentable {
         /// The pages panes have left, most recent first.
         var recent: [KeptPage] = []
         var front: [KeptPage] = []
+        /// Lends the focused page and the one Back or Forward leads to to a swipe.
+        let stage = SwipeStage()
+        /// Builds a page's view (the representable's `root`, as last updated).
+        var make: ((KeptPage, PageVisibility) -> AnyView)?
+
+        /// The kept host of `key`, built now when there is none.
+        func host(_ key: KeptPage) -> Host? {
+            if let host = hosts[key] { return host }
+            guard let make else { return nil }
+            let visibility = PageVisibility(front: false)
+            let view = NSHostingView(rootView: make(key, visibility))
+            view.sizingOptions = []
+            view.safeAreaRegions = []
+            let host = Host(box: PaneBox(content: view, pane: key.pane), visibility: visibility)
+            hosts[key] = host
+            return host
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -281,16 +344,34 @@ private struct KeptPages: NSViewRepresentable {
         area.onMove = { [session] in session.movePane($0, to: $1, side: $2) }
         area.dropTree = { [session] in session.tabs[session.active].tree }
         area.onDropTab = { [session] in session.drop(tab: $0, on: $1, zone: $2) }
+        let hosts = context.coordinator
+        hosts.stage.area = area
+        hosts.stage.pages = { [weak hosts, session] back in
+            guard let hosts else { return nil }
+            let tab = session.tabs[session.active]
+            guard let pane = tab.pane(tab.focus), let peer = back ? pane.back.last : pane.forward.last,
+                  let current = hosts.front.first(where: { $0.pane == pane.id }).flatMap({ hosts.hosts[$0] }) else { return nil }
+            let key = KeptPage(tab: tab.id, pane: pane.id, route: peer)
+            // A page no pane kept is built now and joins the recent ones, so it outlives the swipe.
+            if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
+            guard let next = hosts.host(key) else { return nil }
+            return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
+                                    peerWasOut: next.box.isOutOfSight)
+        }
+        SwipeStage.shared = hosts.stage
         return area
     }
 
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
+        container.look = look
         container.follow(lead: lead)
         let hosts = context.coordinator
+        hosts.make = { [self] in root($0, $1) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
+        // A landed swipe's boxes go back to their places once swapped below.
+        defer { hosts.stage.settle(); CATransaction.commit() }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -302,24 +383,14 @@ private struct KeptPages: NSViewRepresentable {
             host.box.removeFromSuperview()
             hosts.hosts[key] = nil
         }
-        for key in pages where hosts.hosts[key] == nil {
-            let visibility = PageVisibility(front: false)
-            let view = NSHostingView(rootView: root(key, visibility))
-            view.sizingOptions = []
-            view.safeAreaRegions = []
-            let box = PaneBox(content: view, pane: key.pane)
-            hosts.hosts[key] = Coordinator.Host(box: box, visibility: visibility)
-        }
+        for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
         let window = container.window
         // Keys never go on into a page that is out of sight; the page keeps
         // what had them for when it comes back.
-        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil {
-            if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: host.box) {
-                host.focus = responder
-                window?.makeFirstResponder(nil)
-            }
-            host.box.removeFromSuperview()
+        for (key, host) in hosts.hosts where !shown.contains(key) && !host.box.isOutOfSight && !hosts.stage.holds(host.box) {
+            if host.box.keepKeys() { window?.makeFirstResponder(nil) }
+            host.box.leaveSight()
             host.visibility.front = false
         }
         let split = tree != nil
@@ -330,24 +401,22 @@ private struct KeptPages: NSViewRepresentable {
             host.box.carded = split
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
-            if host.box.superview !== container {
-                container.addSubview(host.box)
+            if host.box.isOutOfSight {
+                host.box.isHidden = false
+                if host.box.superview !== container { container.addSubview(host.box) }
                 host.visibility.front = true
             }
         }
         container.place(boxes, tree: tree, focus: focus)
         let arrived = hosts.front != front
         hosts.front = front
-        if arrived, let key = front.first(where: { $0.pane == focus }), let host = hosts.hosts[key],
-           let saved = host.focus, saved.isDescendant(of: host.box) {
-            window?.makeFirstResponder(saved)
-            host.focus = nil
-        }
+        if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
         AnyView(PaneRoot(page: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(PageUnderCover())
             .environment(\.pageVisibility, visibility)
             .environment(session)
             .environment(store))
@@ -375,6 +444,7 @@ struct PageView: View {
         case .tasks: TasksPage()
         case .graph: GraphPage()
         case .localGraph(let path): LocalGraphPage(path: path).id(path)
+        case .similar(let path): SimilarNotesPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
         case .folder(let folder): FolderPage(folder: folder)
@@ -386,8 +456,9 @@ struct PageView: View {
         case .insights: InsightsPage()
         case .activity: ActivityPage()
         case .trash: TrashPage()
-        case .base(let path, let view): BaseDatabasePage(path: path, view: view).id(path)
-        case .file(let path): FilePage(path: path).id(path)
+        case .base(let path, let view):
+            if path.isEmpty { BasesPage() } else { BaseDatabasePage(path: path, view: view).id(path) }
+        case .file(let path): VaultFilePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         case .browser: BrowserPage()
         case .launcher: PaneLauncher()
@@ -449,5 +520,17 @@ private struct ResizeHandle: View {
         let window = NSApp.keyWindow?.frame.width ?? 1280
         let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
         return min(cap, max(range.lowerBound, value.rounded()))
+    }
+}
+
+/// A page under a dialog or the Settings card takes no pointer: each kept
+/// page is a hosting view of its own, so the card drawn over the window
+/// never stopped its hovers (rows lit up under the type editor, Mario
+/// 2026-12-20). AppKit pieces inside a page ask `pointerLandsHere`.
+private struct PageUnderCover: ViewModifier {
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(!session.isCovered)
     }
 }

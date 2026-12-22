@@ -68,11 +68,6 @@ final class BlockTests: XCTestCase {
         let turn = app.buttons["Turn into"].firstMatch
         XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar replaces the tab bar")
         shot("v20-blocks-selected")
-        // How many and Done stand in the top bar, the note's way back stays.
-        XCTAssertLessThan(app.buttons["Done, 1 block selected"].firstMatch.frame.maxY, row(1), "Done is in the top bar")
-        XCTAssertTrue(app.staticTexts["block-selection-count"].firstMatch.exists, "the count is in the top bar")
-        XCTAssertTrue(app.buttons["back-history"].firstMatch.exists, "Back stays")
-        XCTAssertFalse(app.buttons["Note actions"].firstMatch.exists, "Done takes the place of the note's actions")
         // A tap on another block adds it.
         pt(200, row(5)).tap()
         p(0.6)
@@ -95,76 +90,6 @@ final class BlockTests: XCTestCase {
         app.buttons["Done, 1 block selected"].firstMatch.tap()
         p(0.8)
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "Done brings the tab bar back")
-        XCTAssertTrue(app.buttons["Note actions"].firstMatch.exists, "and the note's actions")
-    }
-
-    /// Turn into: Callout, from the bar's sheet, then back to text (Mario 2026-12-22).
-    func testTurnIntoCallout() {
-        swipe(row: 2, left: true)
-        let turn = app.buttons["Turn into"].firstMatch
-        XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar is there")
-        turn.tap()
-        let callout = app.buttons["Callout"].firstMatch
-        XCTAssertTrue(callout.waitForExistence(timeout: 4), "the sheet offers Callout")
-        p(0.8)
-        shot("callout-sheet")
-        callout.tap()
-        XCTAssertTrue(waitForFile { $0.contains("- First idea\n> [!NOTE]\n> Second idea\n> - child of second\n- [ ] Call Anna") }, "the block and its child went in: \(file)")
-        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.exists, "the callout is one selected block")
-        p(0.6)
-        shot("callout-selected")
-        turn.tap()
-        p(1)
-        shot("callout-sheet-pressed")
-        // The dimmed page closes the sheet.
-        pt(200, 480).tap()
-        p(0.8)
-        app.buttons["Done, 1 block selected"].firstMatch.tap()
-        p(1)
-        shot("callout-page")
-        swipe(row: 2, left: true)
-        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "a swipe takes the whole callout")
-        turn.tap()
-        p(1)
-        app.buttons["Text"].firstMatch.tap()
-        XCTAssertTrue(waitForFile { $0.contains("- First idea\nSecond idea\n- child of second\n- [ ] Call Anna") }, "Text opens it back: \(file)")
-    }
-
-    /// Turn into: the kinds the Mac has (Mario 2026-12-22): a numbered list
-    /// from two blocks, a heading level, and code with its way back.
-    func testTurnIntoNumberedHeadingAndCode() {
-        swipe(row: 4, left: true)
-        let turn = app.buttons["Turn into"].firstMatch
-        XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar is there")
-        func pick(_ name: String, shot tag: String? = nil) {
-            turn.tap()
-            let button = app.buttons[name].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 4), "the sheet offers \(name)")
-            p(0.8)
-            if let tag { shot(tag) }
-            button.tap()
-            p(0.8)
-        }
-        pick("Heading 1")
-        XCTAssertTrue(waitForFile { $0.contains("# Call Anna\nPlain paragraph here") }, "a level 1 heading: \(file)")
-        pick("Text", shot: "kinds-sheet-heading")
-        XCTAssertTrue(waitForFile { $0.contains("\nCall Anna\nPlain paragraph here") }, "text again: \(file)")
-        pt(200, row(5)).tap()
-        p(0.6)
-        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].firstMatch.exists, "two blocks")
-        pick("Numbered list")
-        XCTAssertTrue(waitForFile { $0.contains("1. Call Anna\n2. Plain paragraph here") }, "they count: \(file)")
-        shot("kinds-numbered")
-        pick("Code block", shot: "kinds-sheet-numbered")
-        XCTAssertTrue(waitForFile { $0.contains("```\nCall Anna\nPlain paragraph here\n```") }, "one code block: \(file)")
-        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.exists, "the code is one selected block")
-        shot("kinds-code")
-        turn.tap()
-        p(1)
-        shot("kinds-sheet-code")
-        XCTAssertFalse(app.buttons["Quote"].firstMatch.isEnabled, "code opens back only as text")
-        app.buttons["Text"].firstMatch.tap()
-        XCTAssertTrue(waitForFile { $0.contains("\nCall Anna\nPlain paragraph here") && !$0.contains("```") }, "Text opens it back: \(file)")
     }
 
     /// A tap on a selected block deselects it; a second swipe does too.

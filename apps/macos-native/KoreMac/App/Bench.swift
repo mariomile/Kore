@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 /// Speed against Tauri: `-KoreBench <file.json>` runs the scenarios of
 /// Tauri's performance gate (apps/desktop/e2e/perf-gate.mjs) on the same
@@ -74,6 +75,14 @@ struct Bench {
     }
 
     private mutating func run() async {
+        if UserDefaults.standard.bool(forKey: "KoreBenchPages") { await pages(); return }
+        // `-KoreBenchFocus YES`: only the key actions and the media note
+        // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
+        if UserDefaults.standard.bool(forKey: "KoreBenchFocus") {
+            await actions()
+            await media()
+            return
+        }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }
@@ -125,6 +134,7 @@ struct Bench {
         }
         await settingsScroll()
         await actions()
+        await media()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
         await profile(long)
@@ -133,6 +143,72 @@ struct Bench {
         await profileActions()
         await profileBack()
         await profileSettingsClose()
+    }
+
+    /// The same few actions in a vault with live pages and without
+    /// (`-KoreBenchPages YES`, ci/page-gate.mjs compares the two): a page
+    /// costs nothing until it is open. Then one open: how soon it shows, and
+    /// the keys of a note it reads, typed beside it.
+    private mutating func pages() async {
+        let files = Self.markdown(in: store.vault.root)
+        let plain = files.filter { $0.path.hasPrefix("Notes/") }.sorted { $0.size > $1.size }.prefix(5).map(\.path)
+        guard let long = plain.first, let away = plain.last, let day = files.map(\.path).filter({ $0.hasPrefix("daily/") }).max() else { return }
+        for _ in 0..<2 {
+            var tabs: [(MacTab.ID, String)] = []
+            for path in plain {
+                record("noteOpen", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+                tabs.append((session.tabs[session.active].id, path))
+                await settle()
+            }
+            for (id, path) in tabs.reversed() {
+                record("tabSwitch", await timeToShow(snippet(of: path)) { session.select(id) })
+                await settle()
+            }
+            for (id, _) in tabs { session.close(id) }
+        }
+        await typing(long, keystroke: "keystroke", save: "saveBlock")
+        await typing(day, keystroke: "dayKeystroke", save: "daySaveBlock")
+        // What a page is measured against: a note in its place.
+        session.newTab(.note(away)); await settle()
+        await besides("Note", day, plain)
+
+        let page = "Pages/People 1.html"
+        guard let html = try? String(contentsOf: store.vault.url(for: page), encoding: .utf8), case .live(let manifest) = LivePageFile(html: html) else { return }
+        LivePageMemory(page: page, vault: store.vaultID).allow(manifest.reads)
+        session.newTab(.note(away)); await settle()
+        for _ in 0..<4 {
+            session.go(.note(away)); await settle()
+            let t0 = CACurrentMediaTime()
+            let (_, turn, _) = await measured({ session.go(.file(page)) }, panel: false)
+            record("pageTurn", turn)
+            while await !showsPage(), CACurrentMediaTime() - t0 < 20 { try? await Task.sleep(for: .milliseconds(5)) }
+            print("[kore-bench] page drawn by \(Int((CACurrentMediaTime() - t0) * 1000)) ms")
+            await settle()
+        }
+        await besides("Page", day, plain)
+        let shows = await showsPage()
+        print("[kore-bench] page still beside: \(shows), window seen: \(window.occlusionState.contains(.visible))")
+    }
+
+    /// With `kind` in front: today beside it, typed in, then back and forth
+    /// over that split: a note opens in a new tab, the split comes back.
+    private mutating func besides(_ kind: String, _ day: String, _ notes: [String]) async {
+        session.split(.right, route: .note(day)); await settle()
+        await typing(day, keystroke: "keystrokeBeside\(kind)", save: "saveBlockBeside\(kind)")
+        let split = session.tabs[session.active].id
+        for path in notes {
+            record("noteOpenFrom\(kind)", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+            let opened = session.tabs[session.active].id
+            await settle()
+            record("tabSwitchTo\(kind)", await timeToShow(snippet(of: day)) { session.select(split) })
+            await settle()
+            session.close(opened)
+        }
+    }
+
+    private func showsPage() async -> Bool {
+        guard let view = Self.all(WKWebView.self, in: window.contentView).first(where: { Self.shown($0) }) else { return false }
+        return ((try? await view.evaluateJavaScript("document.querySelectorAll('.person').length")) as? Int ?? 0) > 0
     }
 
     /// Where the main thread's time goes in the slowest key actions, each
@@ -260,6 +336,8 @@ struct Bench {
         window.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: start, length: 0))
         let typed = "the quick brown fox "
+        let updates = EditorUpdates.count
+        defer { record(keystroke + "EditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(3 * typed.count)) }
         for _ in 0..<3 {
             var keys: [Double] = []
             for character in typed {
@@ -489,6 +567,85 @@ struct Bench {
             record(metric, Self.percentile(frames, 0.95))
             try? await Task.sleep(for: .milliseconds(1500))
         }
+    }
+
+    /// Notes heavy with pictures (ci/seed-media.py, shaped like Mario's
+    /// saved X posts): a day of posts with 8 to 11 pictures each, and a note
+    /// 150 posts link to, its backlinks folded then opened. Each open, the
+    /// longest main-thread turn while its pictures arrive, and the scroll.
+    private mutating func media() async {
+        let day = "Media/X day.md", hub = "Media/X posts.md"
+        guard FileManager.default.fileExists(atPath: store.vault.url(for: day).path) else { return }
+        let away = Self.markdown(in: store.vault.root).first { $0.path.hasPrefix("Knowledge/") }?.path ?? day
+        for _ in 0..<3 {
+            record("mediaNoteOpen", await timeToShow(snippet(of: day)) { session.go(.note(day)) })
+            record("mediaNoteSettle", await longestBlock(for: 3))
+            _ = await timeToShow(snippet(of: away)) { session.go(.note(away)) }
+            await settle()
+        }
+        _ = await timeToShow(snippet(of: day)) { session.go(.note(day)) }
+        await settle()
+        if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: day)) }), let scroll = text.enclosingScrollView {
+            let sampler = Self.startSample(seconds: 4)
+            await scrollPasses(scroll, metric: "mediaNoteScrollFrame", step: 120, turn: true)
+            Self.printMain(await Self.finish(sampler), label: "media note scroll")
+        }
+        session.backlinksOpen = false
+        for _ in 0..<3 {
+            record("backlinkHubOpen", await timeToShow(snippet(of: hub)) { session.go(.note(hub)) })
+            record("backlinkHubSettle", await longestBlock(for: 3))
+            _ = await timeToShow(snippet(of: away)) { session.go(.note(away)) }
+            await settle()
+        }
+        _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
+        await settle()
+        // The sampler attaches first: attaching holds the process for a moment,
+        // which an expand timed right after it would count.
+        let sampler = Self.startSample(seconds: 6)
+        try? await Task.sleep(for: .milliseconds(800))
+        for _ in 0..<3 {
+            session.backlinksOpen = false
+            await settle()
+            let t0 = CACurrentMediaTime()
+            let bodies = IncomingBacklinks.bodies
+            session.backlinksOpen = true
+            await Task.yield()
+            let t1 = CACurrentMediaTime()
+            window.contentView?.layoutSubtreeIfNeeded()
+            let t2 = CACurrentMediaTime()
+            window.displayIfNeeded()
+            CATransaction.flush()
+            let t3 = CACurrentMediaTime()
+            record("backlinksExpand", (t3 - t0) * 1000)
+            // Where the turn goes: SwiftUI's update before layout, layout, drawing.
+            record("backlinksExpandUpdate", (t1 - t0) * 1000)
+            record("backlinksExpandLayout", (t2 - t1) * 1000)
+            record("backlinksExpandDraw", (t3 - t2) * 1000)
+            record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
+            record("backlinksExpandSettle", await longestBlock(for: 1))
+        }
+        Self.printMain(await Self.finish(sampler), label: "backlinks expand")
+        if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
+            await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)
+            let typed = "abc"
+            window.makeFirstResponder(text)
+            text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+            var keys: [Double] = []
+            let updates = EditorUpdates.count
+            for _ in 0..<4 {
+                for character in typed {
+                    let t = CACurrentMediaTime()
+                    text.insertText(String(character), replacementRange: text.selectedRange())
+                    await nextFrame()
+                    keys.append((CACurrentMediaTime() - t) * 1000)
+                    try? await Task.sleep(for: .milliseconds(90))
+                }
+            }
+            record("backlinkHubEditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(max(1, keys.count)))
+            record("backlinkHubKeystroke", Self.median(keys))
+            record("backlinkHubKeystrokeP95", Self.percentile(keys, 0.95))
+        }
+        session.backlinksOpen = false
     }
 
     // MARK: Probes

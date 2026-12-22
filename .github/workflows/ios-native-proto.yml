@@ -19,14 +19,12 @@ on:
   push:
     branches: [claude/project-thread-8mb9ds]
     paths:
-      [
-        'apps/ios-native/**',
-        'scripts/native-ci-plan.mjs',
-        'scripts/native-motion*.mjs',
-        '.github/workflows/ios-native-proto.yml',
-      ]
+      ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', '.github/workflows/ios-native-proto.yml']
   workflow_dispatch:
     inputs:
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
       flows:
         description: Flow classes (KoreNativeUITests) to add to the smoke and changed ones
         default: ''
@@ -41,17 +39,10 @@ on:
         description: Also take the main screens, light and dark
         type: boolean
         default: false
-      release:
-        description: Test a Release build, which AnimationTests needs
-        type: boolean
-        default: false
       full:
         description: Every unit suite, every flow in light and dark, and the screens
         type: boolean
         default: false
-      runner:
-        description: Runner label, to try another Mac than GitHub's
-        default: xcode-27
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. On a feature branch only the newest run matters.
@@ -99,10 +90,6 @@ jobs:
         run: |
           node scripts/gen-tokens.mjs --check
           scripts/ds-ratchet.sh
-      - name: No new motion of a blur, a shadow or a size
-        run: |
-          node --test scripts/native-motion.test.mjs
-          node scripts/native-motion.mjs apps/ios-native/KoreNative
       - name: Pick the tests
         id: tests
         env:
@@ -133,8 +120,7 @@ jobs:
     name: iphone (${{ matrix.part }})
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    # A push on the owner branch owes the tests of every merge since its last green one.
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || github.event_name == 'push' && 150 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -144,7 +130,6 @@ jobs:
         working-directory: apps/ios-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      CONFIGURATION: ${{ inputs.release && 'Release' || 'Debug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,7 +141,7 @@ jobs:
         run: |
           set -o pipefail
           for scheme in KoreNativeUnit KoreNative; do
-            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
               | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true

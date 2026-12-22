@@ -1,15 +1,28 @@
 import AppKit
 
+/// Where an opened note should land: a link's `#Heading` or `#^id`, or a
+/// place in its text.
+enum NoteLanding: Equatable {
+    case fragment(String)
+    case offset(Int)
+}
+
 /// Links to a line or a heading (block-id-plugin, copy-block-link.ts): a
 /// followed `[[Note#^id]]` or `[[Note#Heading]]` lands on its line and
 /// flashes it; "Copy link to line" gives a line an Obsidian `^id` when it
 /// has none and copies `[[Note#^id]]`. The styler hides the id; the caret
 /// steps around it, so typing at the end of the line never moves it.
 extension EditorSession {
-    /// Scrolls to the line `fragment` names and flashes it; a beep when the
+    /// Scrolls to the line `place` is in and flashes it; a beep when the
     /// note has no such line.
-    func land(on fragment: String) {
-        guard let view = textView, let offset = BlockIds.offset(of: fragment, in: view.string) else { NSSound.beep(); return }
+    func land(on place: NoteLanding) {
+        guard let view = textView else { return }
+        let found: Int? = switch place {
+        case .fragment(let fragment): BlockIds.offset(of: fragment, in: view.string)
+        // The note may have grown shorter since it was read.
+        case .offset(let offset): min(max(0, offset), (view.string as NSString).length)
+        }
+        guard let offset = found else { NSSound.beep(); return }
         reveal(offset)
         flashLine(at: offset)
     }
@@ -36,7 +49,7 @@ extension EditorSession {
     /// A caret landing inside a hidden `^id` stops at the line's visible end;
     /// a step right from there goes on to the next line.
     func stepAroundId(from old: NSRange, to new: NSRange) -> NSRange {
-        guard !idStepOff, new.length == 0, let view = textView,
+        guard !caretRulesOff, new.length == 0, let view = textView,
               let tail = styler.hiddenIdTail(at: new.location, in: view.string as NSString),
               new.location > tail.location, new.location <= NSMaxRange(tail) else { return new }
         let text = view.string as NSString
@@ -56,10 +69,10 @@ extension EditorSession {
         if let append = link.append {
             let end = NSRange(location: append.at, length: 0)
             guard view.shouldChangeText(in: end, replacementString: append.text) else { return }
-            idStepOff = true
-            storage.replaceCharacters(in: end, with: append.text)
-            view.didChangeText()
-            idStepOff = false
+            withoutCaretRules {
+                storage.replaceCharacters(in: end, with: append.text)
+                view.didChangeText()
+            }
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(link.link, forType: .string)

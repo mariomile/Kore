@@ -111,7 +111,9 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     /// A fresh sidebar with its shelves folded to one line each, so all of
     /// it is on screen and a drag covers a known distance.
     private func launchFresh(_ extra: [String] = [], shot name: String = "sidebar-arrange-default") -> XCUIApplication {
-        let app = ready(launch(["-KoreFreshSidebar", "-kore.mac.sidebarTabs", "NO"] + extra))
+        // The bare flag goes last: before a pair, it takes the pair's key as its
+        // value, and the "NO" left over is a file to open, so no window opens.
+        let app = ready(launch(["-kore.mac.sidebarTabs", "NO"] + extra + ["-KoreFreshSidebar"]))
         shot(app, name)
         fold(app, ["Pinned", "Folders", "Types", "Tags"])
         return app

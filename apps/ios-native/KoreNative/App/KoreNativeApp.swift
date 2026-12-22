@@ -364,8 +364,10 @@ struct KoreNativeApp: App {
 
     /// Where links, Shortcuts, widgets and other screens' asks land. Apart from
     /// `body`, whose one expression was past what the compiler can type-check.
+    /// The keyboard's room is set here, around the pills over the tab bar too.
     private func routed(_ content: some View) -> some View {
         content
+            .keyboardRoom(keyboard)
             .onOpenURL(perform: open)
             // The bench's links, where a simulator asks before opening one.
             .onAppear { PerfBench.watchLinks(open) }

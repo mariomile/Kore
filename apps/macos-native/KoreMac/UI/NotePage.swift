@@ -12,6 +12,7 @@ struct NotePage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
+    @State private var mentions: [UnlinkedMention] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
     /// This pane's text, for its outline: a split's other note keeps its own.
@@ -25,10 +26,15 @@ struct NotePage: View {
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
                                          handle.rewrite { NoteText.settingFrontmatter($0, key: key, value: value) }
-                                     })
+                                     },
+                                     contactTitle: store.daily.date(of: path) == nil ? summary.displayTitle : nil,
+                                     rewrite: { change in handle.rewrite(change) })
                     .environment(session)
                     .environment(store),
-                  footer: AnyView(IncomingBacklinks(links: backlinks)
+                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
+                      IncomingBacklinks(links: backlinks)
+                      UnlinkedMentionsPanel(mentions: mentions)
+                  }
                   .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
@@ -87,6 +93,9 @@ struct NotePage: View {
                 // ran: its answer is stale.
                 guard !Task.isCancelled else { return }
                 backlinks = found
+                let named = await store.unlinkedMentions(to: summary)
+                guard !Task.isCancelled else { return }
+                mentions = named
             }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
@@ -180,6 +189,9 @@ struct NoteHeader: View {
     var root: URL? = nil
     /// Sets one frontmatter key (nil removes it) through the editor.
     var set: (String, String?) -> Void = { _, _ in }
+    /// The title a suggested contact must match; nil on daily notes.
+    var contactTitle: String? = nil
+    var rewrite: ((String) -> String) -> Void = { _ in }
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -191,6 +203,9 @@ struct NoteHeader: View {
     @State private var coverWidth: CGFloat = 0
     @State private var coverLink = ""
     @State private var coverLinkInvalid = false
+    @State private var contact: ContactSuggestions.Match?
+    /// Added or ignored here: stays hidden while the editor's save catches up.
+    @State private var settledContact: String?
 
     private static let coverHeight: CGFloat = 160
 
@@ -221,9 +236,15 @@ struct NoteHeader: View {
             if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
                 NoteProperties(path: path, text: session.liveHead, reveal: hovering)
             }
+            if let contact, contact.fullName != settledContact {
+                SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onHover { hovering = $0 }
+        .animation(MacTokens.snappy, value: contact)
+        .suggestedContact($contact, path: path, title: IsoWeek(path: path) == nil ? contactTitle : nil, store: store)
     }
 
     // MARK: Pieces

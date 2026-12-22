@@ -51,6 +51,15 @@ final class AgentLinksTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "not json")
     }
 
+    func testReadsTheModelDownloadsLines() throws {
+        let read = { (text: String) in try JSONDecoder().decode(AgentModel.Line.self, from: Data(text.utf8)) }
+        XCTAssertEqual(try read(#"{"done":50,"total":200}"#).fraction, 0.25)
+        let state = try read(#"{"model":"m","size":200,"path":"/models/m.gguf"}"#)
+        XCTAssertNil(state.fraction)
+        XCTAssertEqual(state.path, "/models/m.gguf")
+        XCTAssertNil(try read(#"{"model":"m","size":200,"path":null}"#).path)
+    }
+
     /// The bundled CLI and indexer, run as the app runs them after a change.
     /// Builds made without ci/bundle-cli.sh (the chat and push workflows) skip it.
     func testTheBundledKoreIndexesAVault() throws {

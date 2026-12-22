@@ -76,12 +76,13 @@ final class AgentIndex {
         if again { again = false; changed() }
     }
 
-    /// One `kore index --embed` pass over the vault at `root`.
+    /// One `kore index` pass over the vault at `root`, with the vectors unless
+    /// the user turned search by meaning for agents off (`AgentModel`).
     nonisolated static func index(_ root: URL, cli: String) -> State {
         guard let node = AgentCLI.binary("node") else { return .noNode }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: cli)
-        process.arguments = ["--graph", root.path, "index", "--embed"]
+        process.arguments = ["--graph", root.path, "index"] + (AgentModel.embeds ? ["--embed"] : [])
         var env = ProcessInfo.processInfo.environment
         env["KORE_NODE"] = node
         process.environment = env

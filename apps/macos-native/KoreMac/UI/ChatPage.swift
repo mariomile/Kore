@@ -10,6 +10,7 @@ struct ChatPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var showsChats = false
+    @State private var showsNotes = false
 
     var body: some View {
         let chat = session.chat
@@ -55,6 +56,16 @@ struct ChatPage: View {
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
             Spacer(minLength: MacTokens.space2)
+            Button { showsNotes.toggle() } label: {
+                KoreIcon(name: "Note").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.korePlain)
+            .iconHelp("Notes in this chat")
+            .accessibilityIdentifier("chat.notesButton")
+            .popover(isPresented: $showsNotes, arrowEdge: .bottom) {
+                ChatNotesOverview(paths: ContextSources.conversation(chat.current.messages))
+                    .environment(session).environment(store)
+            }
             Menu {
                 Button("New chat") { chat.newChat() }
                 Button("Copy chat") {
@@ -266,6 +277,7 @@ private struct ChatMessageView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space3) {
+                if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
                 if !message.activity.isEmpty {
                     let blocks = ActivityRuns.blocks(message.activity)
                     VStack(alignment: .leading, spacing: 2) {

@@ -4,16 +4,18 @@ import SwiftUI
 /// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
 /// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
 /// its sandboxed frame), any ` ```embed ` of a private note (a lock row), or
-/// a `![[Note]]` line (the note it embeds); the body it holds and the room
-/// it takes.
+/// a line that is one embed: a note, a video or audio file, a YouTube
+/// Preview; the body it holds and the room it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed) }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), video(MacVideoPreview) }
 
     let body: String
     let kind: Kind
     /// A collection's room is its rows; a web card's is what it measured,
     /// so it grows in place when the drawing reports its height.
     var height: CGFloat
+    /// How far in its line starts: a list item's or a quote's card sits under its words.
+    var indent: CGFloat = 0
     /// An HTML embed whose Show was pressed: its frame stands for the row.
     private(set) var shown = false
     /// Its card's way back to the row when the note turns private.
@@ -35,6 +37,8 @@ final class MacEmbedBlock: NSObject {
         case .html: "h:" + body
         case .locked: "l:" + body
         case .note: "n:" + body
+        case .media: "f:" + body
+        case .video: "v:" + body
         }
     }
     var key: String { Self.key(kind, body) }
@@ -43,8 +47,16 @@ final class MacEmbedBlock: NSObject {
     /// a card drawn again opens at its own height, not a guess.
     static var measured: [String: CGFloat] = [:]
 
-    /// A `![[Note]]` card spans one line, not a fence.
-    var isNote: Bool { if case .note = kind { true } else { false } }
+    /// The card stands for one line, not a fence.
+    var isLine: Bool {
+        switch kind {
+        case .note, .media, .video: true
+        case .collection, .diagram, .math, .html, .locked: false
+        }
+    }
+
+    /// The YouTube Preview the card plays.
+    var video: MacVideoPreview? { if case .video(let preview) = kind { preview } else { nil } }
 
     /// Rows the card shows before "Open".
     static let preview = 8

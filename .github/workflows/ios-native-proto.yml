@@ -180,4 +180,7 @@ jobs:
           if-no-files-found: ignore
       - name: Errors
         if: failure()
-        run: grep -hE "error:|XCTAssert|failed" build-*.log unit.log flows-*.log 2>/dev/null | sort -u | head -100
+        run: |
+          grep -hE "error:|XCTAssert|failed" build-*.log unit.log flows-*.log 2>/dev/null | sort -u | head -100
+          # Where the app stopped, when it crashed under a test.
+          find ~/Library/Logs/DiagnosticReports -name "Kore Native*.ips" -exec ci/crash-frames.py {} +

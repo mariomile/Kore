@@ -1,44 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A table's selected rows (use-list-selection): ⌘-click toggles a row,
-/// ⇧-click takes the run from the last clicked one, a plain click opens the
-/// note and lets the selection go.
-struct RowSelection: Equatable {
-    private(set) var paths: Set<String> = []
-    private(set) var anchor: String?
-
-    var isEmpty: Bool { paths.isEmpty }
-    func contains(_ path: String) -> Bool { paths.contains(path) }
-
-    /// Applies a click with these modifiers; true when the click was a
-    /// selection gesture (the row must not open).
-    mutating func click(_ path: String, order: [String], flags: NSEvent.ModifierFlags) -> Bool {
-        if flags.contains(.command) {
-            if paths.remove(path) == nil { paths.insert(path) }
-            anchor = path
-            return true
-        }
-        if flags.contains(.shift) {
-            guard let to = order.firstIndex(of: path) else { return true }
-            let from = anchor.flatMap { order.firstIndex(of: $0) } ?? to
-            paths.formUnion(order[min(from, to)...max(from, to)])
-            if anchor == nil { anchor = path }
-            return true
-        }
-        clear()
-        return false
-    }
-
-    mutating func clear() {
-        paths = []
-        anchor = nil
-    }
-
-    /// Only the rows the view still shows (a filter or a move can take some away).
-    func kept(in order: [String]) -> [String] { order.filter(paths.contains) }
-}
-
 /// What a selection can do (all-notes-bulk-bar.tsx): tag, move, set a
 /// field, trash. It sits above the table, as Notion's.
 struct CollectionBulkBar: View {
@@ -54,41 +16,22 @@ struct CollectionBulkBar: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        HStack(spacing: MacTokens.space1) {
-            Text("\(notes.count) selected")
-                .font(MacTokens.font(MacTokens.textXs))
-                .monospacedDigit()
-                .foregroundStyle(MacTokens.textSecondary)
-                .padding(.leading, MacTokens.space3)
-                .padding(.trailing, MacTokens.space1)
-                .accessibilityIdentifier("bulk.count")
+        RowSelectionBar(count: notes.count, clear: clear) {
             // Tags in Kore's picker at the pointer (as PageMenu's Add tag); Move stays an NSMenu.
-            BarButton("Add tag (\(notes.count))", action: {
+            SelectionAction("Add tag (\(notes.count))", action: {
                 ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { PickerChoice.tags($0, carried: [], store: store) { tag($0) } }
             }) {
-                BulkLabel(icon: "Hash", text: "Tag")
+                SelectionActionLabel(icon: "Hash", text: "Tag")
             }
-            BarButton("Move (\(notes.count))", action: {
+            SelectionAction("Move (\(notes.count))", action: {
                 guard case let .submenu(folders) = MenuAction.moveTo(current: commonFolder ?? "\u{0}", store: store, pick: { move(to: $0) }).kind else { return }
                 pop(folders)
-            }) { BulkLabel(icon: "FolderMove", text: "Move") }
+            }) { SelectionActionLabel(icon: "FolderMove", text: "Move") }
             if !settable.isEmpty {
-                BarButton("Set property (\(notes.count))", action: setProperty) { BulkLabel(icon: "Layers", text: "Property") }
+                SelectionAction("Set property (\(notes.count))", action: setProperty) { SelectionActionLabel(icon: "Layers", text: "Property") }
             }
-            BarButton("Trash (\(notes.count))", action: trash) { BulkLabel(icon: "Trash", text: "Trash", destructive: true) }
-            BarButton("Clear selection", action: clear) {
-                KoreIcon(name: "Close", size: 14)
-                    .foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 28, height: 28)
-            }
-            // Esc lets the selection go.
-            .background(Button("", action: clear).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
+            SelectionAction("Trash (\(notes.count))", action: trash) { SelectionActionLabel(icon: "Trash", text: "Trash", destructive: true) }
         }
-        .padding(MacTokens.space1)
-        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bulk.bar")
     }
 
     private var settable: [SchemaProperty] { Self.settable(properties) }
@@ -248,7 +191,40 @@ struct BulkPropertySheet: View {
     }
 }
 
-private struct BulkLabel: View {
+/// The floating bar over a list's selection: how many rows, what can be
+/// done with them, and a cross (or Esc) that lets them go.
+struct RowSelectionBar<Actions: View>: View {
+    let count: Int
+    let clear: () -> Void
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            Text("\(count) selected")
+                .font(MacTokens.font(MacTokens.textXs))
+                .monospacedDigit()
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.leading, MacTokens.space3)
+                .padding(.trailing, MacTokens.space1)
+                .accessibilityIdentifier("bulk.count")
+            actions()
+            SelectionAction("Clear selection", action: clear) {
+                KoreIcon(name: "Close", size: 14)
+                    .foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 28, height: 28)
+            }
+            // Esc lets the selection go.
+            .background(Button("", action: clear).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
+        }
+        .padding(MacTokens.space1)
+        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bulk.bar")
+    }
+}
+
+struct SelectionActionLabel: View {
     let icon: String
     let text: String
     var destructive = false
@@ -274,7 +250,7 @@ private struct BulkLabel: View {
 /// (On CI a click on the bar fired a tap on the bar itself but reached none
 /// of its controls, Button or tap: the hairline over it took the hit, so it
 /// no longer tests for hits.)
-private struct BarButton<Label: View>: View {
+struct SelectionAction<Label: View>: View {
     let label: String
     let action: () -> Void
     @ViewBuilder let content: () -> Label

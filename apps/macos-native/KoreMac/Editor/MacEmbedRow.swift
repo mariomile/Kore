@@ -50,13 +50,19 @@ struct MacEmbedNotice: View {
     }
 }
 
+/// A card that may hold something worth keeping (a page, a player): while it
+/// does, scrolling it away hides it instead of throwing it away.
+@MainActor protocol MacKeptCard: NSView {
+    var isKept: Bool { get }
+}
+
 /// An ` ```embed ` of raw HTML: the row until Show, then the markup in a
 /// web view that cannot reach the app (no base URL, a non-persistent store:
 /// an opaque origin, as Tauri's frame without `allow-same-origin`). A link
 /// clicked in it opens in the browser; the markup's own scripts stay in the
 /// frame, as in Tauri's. Show holds for this card while its note is open: a
 /// note opened again asks again.
-final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
+final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
     private let block: MacEmbedBlock
     private let edit: () -> Void
     /// Show was pressed: the fence's line takes the frame's height.
@@ -78,8 +84,8 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
 
     override var isFlipped: Bool { true }
 
-    /// The markup is running: scrolled away, the card hides rather than goes.
-    var isShowing: Bool { block.shown }
+    /// The markup is running once shown.
+    var isKept: Bool { block.shown }
 
     override func layout() {
         super.layout()
@@ -93,7 +99,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let web = content as? WKWebView { ink(web) }
+        if let web = content as? MacSurfaceWebView { ink(web) }
     }
 
     private func showRow() {
@@ -111,14 +117,14 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
     private func showFrame() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let web = WKWebView(frame: bounds, configuration: config)
-        web.setValue(false, forKey: "drawsBackground")
+        let web = MacSurfaceWebView(frame: bounds, configuration: config)
         web.navigationDelegate = self
         web.wantsLayer = true
         web.layer?.cornerRadius = MacTokens.radiusXl
         web.layer?.masksToBounds = true
         web.setAccessibilityLabel("HTML embed")
         place(web)
+        web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
         web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
     }
 
@@ -130,12 +136,17 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
     }
 
     /// The theme's ink in place: a reload would lose what the widget holds.
-    private func ink(_ web: WKWebView) {
+    private func ink(_ web: MacSurfaceWebView) {
         web.evaluateJavaScript(WebEmbedPage.ink(css(.text)), completionHandler: nil)
+        web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { (webView as? MacSurfaceWebView)?.showPage() }
+
     /// The theme may have changed (or the card joined its window) while it loaded.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ink(webView) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let web = webView as? MacSurfaceWebView { ink(web) }
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let url = WebEmbedPage.pressedLink(action) {

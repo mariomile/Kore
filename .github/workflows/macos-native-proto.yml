@@ -15,7 +15,13 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches:
+      [
+        claude/project-thread-95ndvb,
+        claude/project-thread-6x8yp8,
+        claude/project-thread-6ny9ez,
+        claude/project-thread-yi82l7,
+      ]
     paths:
       [
         'apps/macos-native/**',
@@ -138,6 +144,22 @@ jobs:
         run: ci/bundle-cli.sh
       - name: A runner's day that does not end mid-run
         run: ../../scripts/native-ci-morning.sh
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          key: native-mac-cli
+      - name: The kore CLI and capture host from master (what the agents run)
+        run: ci/bundle-cli.sh
       - name: Generate the project
         run: ci/generate.sh
       # One build for everything below. Ad hoc signed: XCUITest needs a
@@ -157,6 +179,26 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
             | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
+      # The DMG is an optimised build, and Swift 6.4's optimiser once settled
+      # one batch's sync answers on another batch's notes (2026-12-22): the
+      # tests that keep notes safe run on a Release build too.
+      - name: Sync tests on a Release build
+        if: needs.plan.outputs.full == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build-release ENABLE_TESTABILITY=YES \
+            -only-testing:KoreMacTests/DeletionHoldTests -only-testing:KoreMacTests/SyncSafetyTests -only-testing:KoreMacTests/MoveSyncTests \
+            -only-testing:KoreMacTests/SpellingTwinTests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee release-test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" release-test.log && grep -qE "Executed [1-9]" release-test.log
+      - uses: actions/cache@v4
+        with:
+          path: ~/kore-models
+          key: embeddinggemma-300m-q8_0-0f741b5a6585
+      - name: Agents search by meaning (the bundled kore, no Tauri)
+        run: KORE_MODEL_DIR="$HOME/kore-models" ci/prove-agent-search.sh "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)"
       - name: The made-up vault
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo
@@ -177,9 +219,12 @@ jobs:
       - name: End-to-end flows (real app)
         run: |
           set -o pipefail
+          # The agent of AgentLiveFlowUITests writes once the test types its word.
+          python3 ci/flow-agent.py run "$PWD/ci-vault" &
+          agent=$!
           # The Chrome host of CaptureFlowUITests saves a page once the test types its word.
           python3 ci/flow-capture.py run "$PWD/ci-vault" &
-          capture=$!; trap 'kill $capture 2>/dev/null || true' EXIT
+          capture=$!; trap 'kill $agent $capture 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
@@ -205,6 +250,30 @@ jobs:
                       shutil.copy(src, pathlib.Path("shots") / ("e2e-" + pathlib.Path(name).stem + ".png"))
           PY
           ls shots | grep e2e || true
+      - name: Connected apps evidence (Readwise, X)
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          [ -f e2e-shots/manifest.json ] || exit 0
+          python3 - <<'PY'
+          import base64, json, pathlib
+          root = pathlib.Path("e2e-shots")
+          for test in json.loads((root / "manifest.json").read_text()):
+              tid = test.get("testIdentifier", "")
+              if "Readwise" not in tid and "XBookmarks" not in tid:
+                  continue
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName", "")
+                  src = root / a["exportedFileName"]
+                  if name.startswith("App UI hierarchy"):
+                      print(f"::group::{tid} UI hierarchy")
+                      print("\n".join(src.read_text(errors="replace").splitlines()[:400]))
+                      print("::endgroup::")
+                  elif src.suffix.lower() == ".png" and (name.startswith("readwise-") or name.startswith("x-")):
+                      print(f"SHOT-BEGIN {name.split('_')[0]}")
+                      print(base64.b64encode(src.read_bytes()).decode())
+                      print("SHOT-END")
+          PY
       - name: Motion demo (screen recording)
         if: always()
         run: |

@@ -235,6 +235,7 @@ struct KoreNativeApp: App {
                         otherTabsBuilt = true
                         launchedGeneration = session.generation
                         store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
+                        store.onFileMove = { PendingSourceNotes.shared?.moved($0, to: $1) }
                         cloud.resume()
                         session.icloud?.start()
                         startAgentFeed()
@@ -299,6 +300,7 @@ struct KoreNativeApp: App {
             .onChange(of: allPath.count) { bar.show() }
             .onChange(of: dailyPath.count) { bar.show() }
             .onChange(of: tasksPath.count) { bar.show() }
+            .task { while await NetworkReturn.wait() { fillSourceNotes() } }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 fillSourceNotes()

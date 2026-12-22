@@ -608,6 +608,7 @@ struct NoteEditor: UIViewRepresentable {
         coordinator.liveMarks?.disappeared()
         coordinator.flush()
         coordinator.closed = true
+        coordinator.postReads.forEach { $0.cancel() }
         coordinator.settleTitle()
     }
 
@@ -700,6 +701,13 @@ struct NoteEditor: UIViewRepresentable {
         var retired: Bool { retiredBy != nil }
         /// Set once the page is gone: its last text is on its way to the file.
         var closed = false
+        /// A redraw for the previews that arrived is on its way.
+        var previewsDue = false
+        /// The pasted X posts being read, and what reads them (a test's own).
+        var postReads: [Task<Void, Never>] = []
+        var pendingPosts = PendingSourceNotes.shared
+        var readPost: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read
+        var waitForNetwork: (Int) async -> Bool = { await NetworkReturn.wait(after: $0) }
         let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
         /// Keeps a write queued behind a failed one from merging its lines away.
         let saves = NoteSaveChain()

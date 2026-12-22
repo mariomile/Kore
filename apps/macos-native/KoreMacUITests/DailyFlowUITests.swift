@@ -9,16 +9,13 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// What was on screen when a flow failed, under the flow's name.
-    override func tearDown() {
-        if testRun?.hasSucceeded == false {
-            let app = XCUIApplication()
-            if app.state == .runningForeground {
-                let name = self.name.split(separator: " ").last.map { $0.trimmingCharacters(in: ["]"]) } ?? "flow"
-                shot(app, "failed-\(name)")
-            }
-        }
-        super.tearDown()
+    /// A failed flow leaves its screen in the log, and its elements.
+    override func record(_ issue: XCTIssue) {
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "failed-" + name.filter { $0.isLetter || $0.isNumber }
+        screen.lifetime = .keepAlways
+        add(screen)
+        super.record(issue)
     }
 
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
@@ -67,7 +64,8 @@ class KoreFlowTestCase: XCTestCase {
         for host in hosts {
             let allow = XCUIApplication(bundleIdentifier: host).buttons["Allow"].firstMatch
             guard allow.exists else { continue }
-            print("[e2e] macOS asked, from \(host): allowed")
+            let words = XCUIApplication(bundleIdentifier: host).staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
+            print("[e2e] macOS asked, from \(host): allowed \(words)")
             allow.click()
             app.activate()
         }
@@ -122,6 +120,29 @@ class KoreFlowTestCase: XCTestCase {
         // The first word only: a space picks the selected item at once.
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])
+        // The menu fades out, and takes a click that comes before it is gone.
+        sleep(1)
+    }
+
+    /// Rests the pointer on `element`, coming from beside it: a pointer that
+    /// lands there in one jump does not always count as entering.
+    func rest(on element: XCUIElement) {
+        // Measured once, from the window: what opens under the pointer may take the element's place.
+        let frame = element.frame, window = XCUIApplication().windows.firstMatch, corner = window.frame.origin
+        let middle = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
+        middle.withOffset(CGVector(dx: -frame.width / 2 - 24, dy: 0)).hover()
+        for x in [-4, -2, 0] as [CGFloat] { middle.withOffset(CGVector(dx: x, dy: 0)).hover() }
+    }
+
+    /// Scrolls what is in the middle of the window until `element` is whole on
+    /// screen: a short screen leaves the end of a page under its edge, and a
+    /// click there lands nowhere.
+    func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
+        let window = app.windows.firstMatch
+        for _ in 0..<15 where element.frame.maxY > window.frame.maxY - 80 || !element.isHittable {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -120)
+            usleep(300_000)
+        }
     }
 
     /// Presses at `start`, carries slowly to `end` and rests there before it

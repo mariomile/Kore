@@ -81,7 +81,6 @@ extension EditorSession {
         guard !caretRulesOff, let view = textView, !styler.pages.isEmpty || styler.zoom != nil else { return new }
         let text = view.string as NSString
         guard new.length == 0 else {
-            if showFound(new, in: text) { return new }
             // In an open page's title a selection holds its words, never what makes it a page.
             if let item = styler.zoomedItem(in: text), new.location >= item.root.location, NSMaxRange(new) <= NSMaxRange(item.root) {
                 let title = item.title(in: text), end = NSMaxRange(title)
@@ -106,19 +105,27 @@ extension EditorSession {
         return NSRange(location: max(at, first ?? at), length: 0)
     }
 
-    /// Find selected words a closed page hides: the page opens on them.
-    /// Only Find selects there while the keyboard is in its field.
-    private func showFound(_ range: NSRange, in text: NSString) -> Bool {
-        guard let view = textView, view.isFinding,
-              let page = PageBlocks.hiding(range.location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom),
-              range.length < page.block.length, NSMaxRange(range) <= NSMaxRange(page.block) else { return false }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let view = self.textView, view.selectedRange() == range else { return }
-            self.zoom(into: page, focus: false)
-            view.setSelectedRange(range)
-            view.scrollRangeToVisible(range)
-        }
+    /// Find's next match, when a closed page hides it: the page opens on it.
+    /// AppKit's Find counts such a match and never goes to it, as the text has
+    /// no place on screen. False when the match is in sight, for Find itself.
+    func openNextMatch(_ words: String) -> Bool {
+        guard let view = textView, !words.isEmpty, !styler.pages.isEmpty else { return false }
+        let text = view.string as NSString
+        let from = NSMaxRange(view.selectedRange())
+        var match = text.range(of: words, options: .caseInsensitive, range: NSRange(location: from, length: text.length - from))
+        if match.location == NSNotFound { match = text.range(of: words, options: .caseInsensitive) }
+        guard match.location != NSNotFound, let page = page(hiding: match, in: text) else { return false }
+        zoom(into: page, focus: false)
+        view.setSelectedRange(match)
+        view.scrollRangeToVisible(match)
+        view.showFindIndicator(for: match)
         return true
+    }
+
+    private func page(hiding range: NSRange, in text: NSString) -> PageBlocks.Page? {
+        guard let page = PageBlocks.hiding(range.location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom),
+              range.length < page.block.length, NSMaxRange(range) <= NSMaxRange(page.block) else { return nil }
+        return page
     }
 
     // MARK: Writing in an open page
@@ -238,12 +245,6 @@ extension MacNoteTextView {
         setSelectedRange(caret)
         if gone.length > 0 { type("", in: gone, caret: gone.location) } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
         return true
-    }
-
-    /// The find bar has the keyboard: a selection made now is its match.
-    var isFinding: Bool {
-        guard let window, window.isKeyWindow, let held = window.firstResponder as? NSView, held !== self else { return false }
-        return enclosingScrollView?.findBarView.map { held.isDescendant(of: $0) } ?? false
     }
 
     /// Return on a selected card opens it, as on a selected picture.

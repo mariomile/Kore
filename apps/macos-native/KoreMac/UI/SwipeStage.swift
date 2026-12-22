@@ -17,7 +17,7 @@ final class SwipeStage {
         let current: PaneBox
         let peer: PaneBox
         let peerVisibility: PageVisibility
-        /// The peer's box was out of the window before the swipe.
+        /// The peer's box was out of sight before the swipe.
         let peerWasOut: Bool
     }
 
@@ -62,7 +62,8 @@ final class SwipeStage {
         CATransaction.setDisableActions(true)
         pages.peer.frame = pages.current.frame
         pages.peer.carded = pages.current.carded
-        if pages.peer.superview !== area {
+        if pages.peer.isOutOfSight {
+            pages.peer.isHidden = false
             area.addSubview(pages.peer, positioned: back ? .below : .above, relativeTo: pages.current)
         }
         pages.peerVisibility.front = true
@@ -115,7 +116,7 @@ final class SwipeStage {
         }
         move(0)
         if swipe.pages.peerWasOut {
-            swipe.pages.peer.removeFromSuperview()
+            swipe.pages.peer.leaveSight()
             swipe.pages.peerVisibility.front = false
         }
         clear(swipe)

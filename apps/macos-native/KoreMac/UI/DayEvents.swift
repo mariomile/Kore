@@ -185,7 +185,7 @@ private struct EventPill: View {
         }
         .buttonStyle(.korePlain)
         .help(help)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

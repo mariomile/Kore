@@ -51,7 +51,7 @@ struct FolderCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(KorePress(scale: 0.985))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
         .accessibilityLabel("\((folder as NSString).lastPathComponent), \(countLabel)")
         .contextMenu {

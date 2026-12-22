@@ -13,6 +13,8 @@ enum MotionProbe {
     private static var log: MotionLog?
     private static var lastInput: UInt64 = 0
     private static var sampler: MainThreadSampler?
+    /// Processor time the main thread had used when its turn began.
+    private static var wokeCPU: UInt64 = 0
     /// The stacks of each stretch over a frame, by its place in the log.
     private static var stacks: [Int: [[UInt]]] = [:]
     /// Where the finger went down, until it moves away from there.
@@ -25,8 +27,12 @@ enum MotionProbe {
         MainThreadWatch.shared.install()
         MainThreadWatch.shared.onStretch = heard
         let sampler = MainThreadSampler()
-        MainThreadWatch.shared.onWake = sampler.turnBegan
+        MainThreadWatch.shared.onWake = {
+            wokeCPU = cpu()
+            sampler.turnBegan()
+        }
         Self.sampler = sampler
+        wokeCPU = cpu()
         // Every window's touches pass here, sheets and the keyboard included.
         guard let original = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.sendEvent(_:))),
               let watched = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.kore_sendWatchedEvent(_:))) else { return }
@@ -40,6 +46,7 @@ enum MotionProbe {
             log = MotionLog(began: now)
             // What this turn did before the touch is not the motion's.
             MainThreadWatch.shared.reset()
+            wokeCPU = cpu()
         }
         lastInput = now
         // Two fingers are a gesture, never a tap.
@@ -61,7 +68,8 @@ enum MotionProbe {
 
     /// The end of a turn of the main thread. The log closes here and nowhere
     /// else, so a turn that runs past the end is in it, however long it was.
-    private static func heard(_ stretch: MotionLog.Stretch) {
+    private static func heard(at: UInt64, ms: Double) {
+        let stretch = MotionLog.Stretch(at: at, wall: ms, cpu: Double(cpu() - wokeCPU) / 1_000_000)
         let ran = sampler?.turnEnded() ?? []
         guard var log, let path else { return }
         log.stretches.append(stretch)
@@ -81,6 +89,9 @@ enum MotionProbe {
             MotionLog.append(log, to: path)
         }
     }
+
+    /// Read on the main thread.
+    private static func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
 
     /// A resting main thread has no turns: this makes one when the motion is over.
     private static var waking = false

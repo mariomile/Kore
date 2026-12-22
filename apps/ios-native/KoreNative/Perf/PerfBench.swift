@@ -2,9 +2,9 @@ import QuartzCore
 import UIKit
 
 /// The "Tutto istantaneo" bench (bench/instant.md). The frame hook and the
-/// launch marks are always on (a display link that fires once); the main
-/// thread watch and the scroll and typing drivers only run with
-/// `-KorePerfBench YES`, which `scripts/perf-gate.sh` passes.
+/// launch marks are always on (a display link that fires once); the scroll and
+/// typing drivers only run with `-KorePerfBench YES`, which
+/// `scripts/perf-gate.sh` passes.
 @MainActor
 enum PerfBench {
     static let on = UserDefaults.standard.bool(forKey: "KorePerfBench")
@@ -35,6 +35,16 @@ enum PerfBench {
         FrameOnce(body).start()
     }
 
+    /// Times `name` from now, just before the change it is about, to the frame
+    /// that shows it, then counts the frames its motion misses.
+    static func untilNextFrame(_ name: String) {
+        Perf.shared.begin(name)
+        afterNextFrame {
+            Perf.shared.end(name)
+            MotionWatch.shared.watch(name)
+        }
+    }
+
     /// Records `name` as the time since the process started, on the next
     /// frame, once per process.
     static func launchMark(_ name: String) {
@@ -59,11 +69,6 @@ enum PerfBench {
         print(String(format: "[kore-native] at_%@ %.1f", name, Perf.msSinceProcessStart()))
     }
     private static var stamped: Set<String> = []
-
-    static func start() {
-        guard on else { return }
-        MainThreadWatch.shared.install()
-    }
 
     /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
     static func run(_ items: [URLQueryItem]) {

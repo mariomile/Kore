@@ -90,7 +90,10 @@ final class ChatKeyboardUITests: XCTestCase {
         }
         let table = app.descendants(matching: .any).matching(identifier: "chat.table").firstMatch
         XCTAssertTrue(table.waitForExistence(timeout: 20), "the table")
-        XCTAssertTrue(said("That's all of them.").waitForExistence(timeout: 30), "the answer ends")
+        // Watched while it arrives: the pipes never show as words.
+        let end = said("That's all of them."), raw = said("| Type"), limit = Date().addingTimeInterval(30)
+        while !end.exists, Date() < limit { XCTAssertFalse(raw.exists, "no raw table while it arrives") }
+        XCTAssertTrue(end.exists, "the answer ends")
         XCTAssertFalse(said("|---").exists, "no raw table")
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot("chat-table")

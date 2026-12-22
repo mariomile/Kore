@@ -76,10 +76,12 @@ struct ChatThinking: Codable, Hashable, Sendable {
 /// Puts a reply's words together as they arrive.
 enum ReplyWords {
     /// `text` with `delta` after it. What the model says after a step is a new
-    /// paragraph: the engines send the two pieces with nothing in between.
+    /// paragraph, one blank line below: the engines send the two pieces with
+    /// nothing, a newline or a blank line in between.
     static func adding(_ delta: String, to text: String, afterStep: Bool) -> String {
-        let apart = !afterStep || text.isEmpty || delta.isEmpty || text.last?.isNewline == true || delta.first?.isNewline == true
-        return text + (apart ? "" : "\n\n") + delta
+        guard afterStep, !text.isEmpty else { return text + delta }
+        let newlines = text.reversed().prefix { $0.isNewline }.count
+        return text + String(repeating: "\n", count: max(0, 2 - newlines)) + delta.drop { $0.isNewline }
     }
 }
 

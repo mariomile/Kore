@@ -25,14 +25,17 @@ struct ReplyTable: Equatable {
         let next = index + 1 < lines.count ? lines[index + 1].trimmingCharacters(in: .whitespaces) : ""
         let header = cells(head)
         guard let sides = sides(next), sides.count == header.count else {
-            guard streaming, head.hasPrefix("|"), index + 2 >= lines.count, next.allSatisfy({ "|-: ".contains($0) }) else { return nil }
+            guard streaming, head.hasPrefix("|") || !next.isEmpty, index + 2 >= lines.count, next.allSatisfy({ "|-: ".contains($0) }) else { return nil }
             index = lines.count
             return .arriving
         }
         index += 2
         var rows: [[String]] = []
-        while index < lines.count, lines[index].contains("|") {
-            let row = cells(lines[index].trimmingCharacters(in: .whitespaces))
+        while index < lines.count {
+            let line = lines[index].trimmingCharacters(in: .whitespaces)
+            // A row looks like its header; a list item naming `[[Note|label]]` is no row.
+            guard head.hasPrefix("|") ? line.hasPrefix("|") : isBareRow(line) else { break }
+            let row = cells(line, arriving: streaming && index == lines.count - 1)
             rows.append(header.indices.map { $0 < row.count ? row[$0] : "" })
             index += 1
         }
@@ -50,25 +53,39 @@ struct ReplyTable: Equatable {
         return sides
     }
 
+    /// A row of a table written without outer pipes.
+    private static func isBareRow(_ line: String) -> Bool {
+        line.contains("|") && line.prefixMatch(of: /#{1,6}\s|[-*+>]\s|\d+[.)]\s|```/) == nil
+    }
+
     /// The cells between the pipes. `\|` is a pipe in the text, and the one in
-    /// `[[Note|label]]` belongs to the link.
-    private static func cells(_ line: String) -> [String] {
+    /// `[[Note|label]]` belongs to the link, also while the link is `arriving`.
+    private static func cells(_ line: String, arriving: Bool = false) -> [String] {
         var cells: [String] = [], cell = "", inLink = false
-        var rest = line[...]
-        if rest.hasPrefix("|") { rest.removeFirst() }
-        while let character = rest.first {
-            if rest.hasPrefix("\\|") {
-                cell += "|"
-                rest.removeFirst(2)
+        for index in line.indices {
+            let character = line[index]
+            guard character == "|" else {
+                cell.append(character)
+                if character == "[", cell.hasSuffix("[[") { inLink = arriving || line[index...].contains("]]") }
+                if character == "]", cell.hasSuffix("]]") { inLink = false }
                 continue
             }
-            if rest.hasPrefix("[[") { inLink = rest.contains("]]") } else if rest.hasPrefix("]]") { inLink = false }
-            if character == "|", !inLink { cells.append(cell); cell = "" } else { cell.append(character) }
-            rest.removeFirst()
+            if cell.last == "\\" {
+                cell.removeLast()
+                cell.append("|")
+            } else if inLink {
+                cell.append("|")
+            } else if index > line.startIndex {
+                cells.append(cell)
+                cell = ""
+            }
         }
         // The closing pipe ends the row; it opens no column.
         if !cell.trimmingCharacters(in: .whitespaces).isEmpty || cells.isEmpty { cells.append(cell) }
-        return cells.map { $0.trimmingCharacters(in: .whitespaces).replacing(/<br\s*\/?>/.ignoresCase(), with: "\n") }
+        return cells.map { text in
+            let text = text.trimmingCharacters(in: .whitespaces)
+            return text.contains("<") ? text.replacing(/<br\s*\/?>/.ignoresCase(), with: "\n") : text
+        }
     }
 
     /// Column widths in `room`: each as wide as its words while they all fit;

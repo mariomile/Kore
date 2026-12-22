@@ -19,6 +19,8 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     var changes: [NoteChange]? = nil
     /// Set once the user pressed Undo on this line.
     var undone: Bool? = nil
+    /// A helper's step, taken while the model itself may be mid-sentence.
+    var aside: Bool? = nil
 
     /// The Kore icon for this tool's row.
     var icon: String {

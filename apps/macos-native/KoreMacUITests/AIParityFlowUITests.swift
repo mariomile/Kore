@@ -60,6 +60,7 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         menu(app, "Chat")
         let add = element(app, "chat.add")
         XCTAssertTrue(add.waitForExistence(timeout: 10), "the composer has its + menu")
+        XCTAssertTrue(named(app, "Add files or notes to the chat").exists, "VoiceOver names it")
         pick(app, "Upload files", from: add)
 
         choose(app, file.path, button: "Open")

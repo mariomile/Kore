@@ -190,7 +190,8 @@ private final class LineParser: AgentLineReader {
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
                       let name = block["name"] as? String else { return nil }
                 let input = block["input"] as? [String: Any] ?? [:]
-                let line = activity(tool: name, input: input)
+                var line = activity(tool: name, input: input)
+                line.aside = topLevel ? nil : true
                 guard line.tool == "edit_note" else { return .chat(.activity(line)) }
                 writes[id] = line
                 return nil

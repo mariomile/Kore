@@ -583,14 +583,14 @@ struct MacMarkdownText: View {
         case .collection(let fence):
             CollectionPreview(fence: fence)
         case .table(let table):
-            ReplyTableView(table: table, band: MacTokens.surfaceHover, radius: MacTokens.radiusLg) { text, header in
-                Text(Self.inline(text))
-                    .font(MacTokens.font(size - 1, header ? .semibold : .regular))
-                    .foregroundStyle(header ? MacTokens.textSecondary : MacTokens.text)
-            }
+            ReplyTableView(table: table, style: ReplyTableStyle(
+                band: MacTokens.surfaceHover, radius: MacTokens.radiusLg,
+                headFont: MacTokens.font(size - 1, .semibold), headInk: MacTokens.textSecondary,
+                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: Self.inline)
+                .equatable()
         case .rule:
             // A pause in the answer: a short tone mark, never a full-width line.
-            Capsule().fill(MacTokens.surfaceActive).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
+            Capsule().fill(MacTokens.surfaceHover).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
         case .paragraph(let text):
             Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
         }

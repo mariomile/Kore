@@ -91,7 +91,10 @@ private enum Loop {
     /// Runs one tool; a bad input or a failing tool goes back to the model as text.
     static func run(_ name: String, rawInput: String, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> String {
         let parsed: [String: Any]? = rawInput.isEmpty ? [:] : (try? JSONSerialization.jsonObject(with: Data(rawInput.utf8))) as? [String: Any]
-        guard let input = parsed else { return "INVALID_JSON: the input was not a complete JSON object. Send it again." }
+        guard let input = parsed else {
+            out.yield(.activity(ToolActivity(tool: name, summary: "The request arrived incomplete, asking again", failed: true)))
+            return "INVALID_JSON: the input was not a complete JSON object. Send it again."
+        }
         return await run(name, input: input, tools: tools, out)
     }
 

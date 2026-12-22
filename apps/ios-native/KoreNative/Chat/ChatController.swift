@@ -187,12 +187,14 @@ final class ChatController {
                     }
                     current.messages[index].thinking?.settle(at: Date())
                     switch event {
+                    // An empty piece opens a block; its words are still to come.
+                    case .text(""): break
                     case .text(let delta):
                         current.messages[index].text = ReplyWords.adding(delta, to: current.messages[index].text, afterStep: stepped)
                         stepped = false
                     case .activity(let line):
                         current.messages[index].activity.append(line)
-                        stepped = true
+                        stepped = stepped || line.aside != true
                     case .reasoning: break
                     case .wrote(let path):
                         AIWrites.record(path)

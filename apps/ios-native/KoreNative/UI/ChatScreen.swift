@@ -487,7 +487,7 @@ struct ChatScreen: View {
         // Pulled down into the keys, the composer takes them along. A shorter
         // drag stays the field's, to scroll a long draft.
         .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { drag in
-            if composing, drag.location.y > composerHeight { composing = false }
+            if composing, drag.translation.height > abs(drag.translation.width), drag.location.y > composerHeight { composing = false }
         })
         .overlay(alignment: .bottomLeading) {
             // Stands on top of the composer, growing upward.
@@ -994,11 +994,11 @@ struct MarkdownText: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, Tokens.space2)
         case .table(let table):
-            ReplyTableView(table: table, band: Color(token: Tokens.surfaceHover), radius: Tokens.radiusLg) { text, header in
-                Text(Self.inline(text))
-                    .font(.kore(.control, header ? .semibold : .regular))
-                    .foregroundStyle(Color(token: header ? Tokens.textSecondary : Tokens.text))
-            }
+            ReplyTableView(table: table, style: ReplyTableStyle(
+                band: Color(token: Tokens.surfaceHover), radius: Tokens.radiusLg,
+                headFont: .kore(.control, .semibold), headInk: Color(token: Tokens.textSecondary),
+                font: .kore(.control), ink: Color(token: Tokens.text)), inline: Self.inline)
+                .equatable()
         case .image(let url, let alt):
             ReplyImage(url: url, alt: alt)
         case .note(let path):

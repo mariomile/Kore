@@ -93,6 +93,7 @@ struct AnthropicEngine: ChatEngine {
     /// failing tool goes back to Claude as an error so it can correct itself.
     private func call(_ name: String, id: String, input: Any?, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> [String: Any] {
         guard let input = input as? [String: Any] else {
+            out.yield(.activity(ToolActivity(tool: name, summary: "The request arrived incomplete, asking again", failed: true)))
             return ["type": "tool_result", "tool_use_id": id, "content": "INVALID_JSON: the input was not a complete JSON object. Send it again.", "is_error": true]
         }
         let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in

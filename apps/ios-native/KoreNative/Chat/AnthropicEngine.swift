@@ -89,24 +89,13 @@ struct AnthropicEngine: ChatEngine {
         throw ChatError.tooManySteps
     }
 
-    /// Runs one tool and returns its `tool_result` block. A bad input or a
-    /// failing tool goes back to Claude as an error so it can correct itself.
+    /// Runs one tool and returns its `tool_result` block.
     private func call(_ name: String, id: String, input: Any?, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> [String: Any] {
         guard let input = input as? [String: Any] else {
             return ["type": "tool_result", "tool_use_id": id, "content": "INVALID_JSON: the input was not a complete JSON object. Send it again.", "is_error": true]
         }
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
-            Result { try tools.run(name, input: input) }
-        }.value
-        switch result {
-        case .success(let output):
-            out.yield(.activity(output.activity))
-            output.wrote.forEach { out.yield(.wrote($0)) }
-            return ["type": "tool_result", "tool_use_id": id, "content": output.text]
-        case .failure(let error):
-            out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
-            return ["type": "tool_result", "tool_use_id": id, "content": error.localizedDescription, "is_error": true]
-        }
+        let answer = await tools.answer(name, input: input, out)
+        return ["type": "tool_result", "tool_use_id": id, "content": answer.text].merging(answer.isError ? ["is_error": true] : [:]) { $1 }
     }
 
     private struct Turn { var content: [[String: Any]]; var stopReason: String; var invalid: Set<String> }
@@ -153,6 +142,7 @@ struct AnthropicEngine: ChatEngine {
             case "content_block_start":
                 guard let index = event["index"] as? Int, let block = event["content_block"] as? [String: Any] else { continue }
                 blocks[index] = block
+                if block["type"] as? String == "tool_use", let name = block["name"] as? String { out.yield(.began(tool: name)) }
             case "content_block_delta":
                 guard let index = event["index"] as? Int, let delta = event["delta"] as? [String: Any] else { continue }
                 switch delta["type"] as? String {

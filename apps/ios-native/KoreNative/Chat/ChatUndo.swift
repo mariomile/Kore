@@ -15,12 +15,17 @@ enum ChatUndo {
     }
 
     /// Puts every note back, last change first. Checks them all before
-    /// writing any, so an Undo never lands halfway.
+    /// writing any, so an Undo never lands halfway. One that is back already
+    /// (a page's "Previous version" did it) counts as done.
     static func revert(_ changes: [NoteChange], in vault: Vault) throws {
-        for change in changes where ((try? vault.read(change.path)) ?? "") != change.after {
-            throw Failure.movedOn(change.path)
+        let left = try changes.filter { change in
+            let now = try? vault.read(change.path)
+            if now == nil, change.before == nil, !Vault.present(vault.url(for: change.path)) { return false }
+            if let now, now == change.before { return false }
+            guard now ?? "" == change.after else { throw Failure.movedOn(change.path) }
+            return true
         }
-        for change in changes.reversed() {
+        for change in left.reversed() {
             if let before = change.before {
                 _ = try vault.save(before, to: change.path, base: change.after)
             } else {

@@ -68,22 +68,7 @@ private enum Loop {
     static func run(_ name: String, rawInput: String, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> String {
         let parsed: [String: Any]? = rawInput.isEmpty ? [:] : (try? JSONSerialization.jsonObject(with: Data(rawInput.utf8))) as? [String: Any]
         guard let input = parsed else { return "INVALID_JSON: the input was not a complete JSON object. Send it again." }
-        return await run(name, input: input, tools: tools, out)
-    }
-
-    static func run(_ name: String, input: [String: Any], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> String {
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
-            Result { try tools.run(name, input: input) }
-        }.value
-        switch result {
-        case .success(let output):
-            out.yield(.activity(output.activity))
-            output.wrote.forEach { out.yield(.wrote($0)) }
-            return output.text
-        case .failure(let error):
-            out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
-            return error.localizedDescription
-        }
+        return await tools.answer(name, input: input, out).text
     }
 
     static func stream(_ build: @escaping @Sendable (AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> Void) -> AsyncThrowingStream<ChatEvent, Error> {
@@ -179,7 +164,10 @@ struct ChatCompletionsEngine: ChatEngine {
                         var entry = calls[index] ?? ("", "", "")
                         if let id = call["id"] as? String { entry.id = id }
                         if let function = call["function"] as? [String: Any] {
-                            if let name = function["name"] as? String { entry.name += name }
+                            if let name = function["name"] as? String {
+                                entry.name += name
+                                if !name.isEmpty { out.yield(.began(tool: entry.name)) }
+                            }
                             if let arguments = function["arguments"] as? String { entry.arguments += arguments }
                         }
                         calls[index] = entry
@@ -251,6 +239,8 @@ struct ResponsesEngine: ChatEngine {
                         sawSummary = true
                     case "response.output_text.delta":
                         if let piece = event["delta"] as? String { out.yield(.text(piece)) }
+                    case "response.output_item.added":
+                        if let item = event["item"] as? [String: Any], item["type"] as? String == "function_call", let name = item["name"] as? String { out.yield(.began(tool: name)) }
                     case "response.output_item.done":
                         if let item = event["item"] as? [String: Any] { items.append(item) }
                     case "response.incomplete":
@@ -319,7 +309,7 @@ struct GeminiEngine: ChatEngine {
                 var responses: [[String: Any]] = []
                 for call in calls {
                     guard let name = call["name"] as? String else { continue }
-                    let result = await Loop.run(name, input: call["args"] as? [String: Any] ?? [:], tools: tools, out)
+                    let result = await tools.answer(name, input: call["args"] as? [String: Any] ?? [:], out).text
                     responses.append(["functionResponse": ["name": name, "response": ["result": result]]])
                 }
                 contents.append(["role": "user", "parts": responses])

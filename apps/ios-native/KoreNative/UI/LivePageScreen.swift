@@ -11,10 +11,12 @@ struct LivePageScreen: View {
     @State private var file: LivePageDocument?
     @State private var confirmDelete = false
 
-    private var name: String {
-        if case .live(let manifest)? = file?.kind { return manifest.name }
-        return store.pages.pinned(path).name
+    private var entry: LivePageEntry {
+        if case .live(let manifest)? = file?.kind { return LivePageEntry(path: path, manifest) }
+        return store.pages.pinned(path)
     }
+
+    private var name: String { entry.name }
 
     var body: some View {
         content
@@ -49,9 +51,10 @@ struct LivePageScreen: View {
     @ViewBuilder private var content: some View {
         if let file {
             switch file.kind {
-            case .live(let manifest): LivePage(file: file, manifest: manifest)
+            case .live(let manifest): LivePage(file: file, manifest: manifest, decline: { dismiss() })
             case .broken(let problem):
-                EmptyState(title: "This page has a problem", icon: "AlertTriangle", message: problem, action: file.wayBack("Use previous version", in: store))
+                EmptyState(title: "This page has a problem", icon: "AlertTriangle", message: problem,
+                           action: ("Ask to fix it", { ChatArrival.page(entry, words: PageTools.fix(problem)).open() }), second: file.wayBack("Use previous version", in: store))
             case .sealed: EmptyState(title: "This page is gone", icon: "Globe", message: "It was moved, deleted, or is no longer a page that reads your notes.")
             }
         } else {
@@ -62,8 +65,9 @@ struct LivePageScreen: View {
     private var menu: some View {
         Menu {
             if case .live(let manifest)? = file?.kind {
-                Section(manifest.about.joined(separator: "\n")) { pin }
+                Section(manifest.about.joined(separator: "\n")) { ask; pin }
             } else {
+                ask
                 pin
             }
             if let back = file?.wayBack("Previous version", in: store) {
@@ -75,6 +79,10 @@ struct LivePageScreen: View {
             KoreIcon(name: "MoreHorizontal").foregroundStyle(Color(token: Tokens.text))
         }
         .accessibilityLabel("Page actions")
+    }
+
+    private var ask: some View {
+        Button { ChatArrival.page(entry).open() } label: { Label("Ask to change it", image: "Sparkles") }
     }
 
     private var pin: some View {
@@ -121,6 +129,7 @@ struct LivePageRows: View {
 private struct LivePage: View {
     let file: LivePageDocument
     let manifest: LivePageManifest
+    let decline: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     @Environment(\.editorTabActive) private var tabActive
@@ -138,7 +147,8 @@ private struct LivePage: View {
             let theme = LivePageFrame.Theme.phone(isDark: scheme == .dark, typeSize: typeSize, top: around.top)
             ZStack(alignment: .top) {
                 if let seat, let pause = seat.pause {
-                    EmptyState(title: pause.title, icon: pause.icon, message: pause.text, action: (pause.action, { seat.resume() }))
+                    EmptyState(title: pause.title, icon: pause.icon, message: pause.text, action: (pause.action, { seat.resume() }),
+                               second: pause.decline.map { ($0, decline) })
                         .padding(around)
                 } else if let seat {
                     let isShown = seat.host?.phase == .shown
@@ -186,7 +196,7 @@ private struct LivePage: View {
     @ViewBuilder private var notice: some View {
         if let failure = seat?.failure {
             GlassToast(text: "This page has a problem: \(failure.message)", icon: "AlertTriangle",
-                       action: file.wayBack("Use previous", in: store))
+                       action: ("Ask to fix it", { ChatArrival.page(LivePageEntry(path: file.path, manifest), words: PageTools.fix(failure.message, line: failure.line)).open() }))
                 .environment(\.tabBarClearance, KoreTabBar.clearance)
                 .accessibilityIdentifier("live-page.problem")
         }

@@ -27,6 +27,13 @@ final class LivePageFlowTests: XCTestCase {
             try write("Calls/Flow call \(back + 1).md", "---\ndate: \(day)\ntags: [type/meeting]\n---\n# Flow call \(back + 1)\n\n\(filler)Nadia Flow asked for plan \(back + 1).\n")
         }
         try write("People/Nadia Flow.md", "---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+        // Projects that meetings stopped naming, for the page the chat makes.
+        for name in ["Harbour", "Orbit"] { try write("Projects/\(name).md", "---\ntags: [type/project]\n---\n# \(name)\n\n- [ ] Call the printer about \(name)\n") }
+        for (weeks, names) in [(24, "Harbour and Orbit"), (21, "Orbit"), (17, "Harbour"), (14, "Orbit"), (12, "Harbour and Orbit"), (9, "Orbit"), (7, "Harbour"), (5, "Harbour")] {
+            let met = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -7 * weeks - 1, to: Date()))
+            let day = met.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            try write("Calls/Weekly sync \(weeks).md", "---\ndate: \(day)\ntags: [type/meeting]\n---\n# Weekly sync \(weeks)\n\nWe talked about \(names).\n")
+        }
         try write("Pages/Failing.html", #"<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>"#)
         let people = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../skills/kore-pages/people.html").standardized
         try files.copyItem(at: people, to: root.appendingPathComponent("Pages/People.html"))
@@ -65,7 +72,7 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10), "a page is found by its name")
         shot("search")
         row.tap()
-        let yes = app.buttons["Let it read"].firstMatch
+        let yes = app.buttons["Allow"].firstMatch
         if yes.waitForExistence(timeout: 8) { shot("consent"); yes.tap() }
     }
 
@@ -129,6 +136,63 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault + "/.trash/People.html"), "and waits in the vault's trash")
     }
 
+    /// Asked for in the chat, corrected in words, undone, and found again from
+    /// the page (`DemoEngine.pagesOn` answers with the guide's own example).
+    func testAPageIsMadeAndCorrectedInTheChat() {
+        launch(["-KoreDemoPages", "YES"])
+        app.buttons["Chat"].firstMatch.tap()
+        ask("Show me the projects that have gone quiet")
+        XCTAssertTrue(app.descendants(matching: .any)["chat-page-coming"].firstMatch.waitForExistence(timeout: 10), "the card is on its way")
+        shot("chat-coming")
+        let card = app.buttons["chat-page"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 40), "the page is made, after its trial")
+        wait("its card says what it shows now") { card.label.contains("projects") && card.label.contains("up to date") }
+        shot("chat-made")
+
+        ask("Put the longest silence first")
+        let undo = app.buttons["chat-page-undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 40), "the correction has its Undo")
+        XCTAssertEqual(app.buttons.matching(identifier: "chat-page").count, 1, "one page, one card")
+        shot("chat-corrected")
+        card.tap()
+        XCTAssertTrue(words("Harbour").waitForExistence(timeout: 20), "the card opens the page, with no question first")
+        func isLongestFirst() -> Bool { words("Orbit").frame.minY < words("Harbour").frame.minY }
+        wait("as it was corrected") { isLongestFirst() }
+        p(0.8)
+        shot("chat-page")
+
+        // From the page: back in the conversation it came from.
+        app.buttons["Page actions"].firstMatch.tap()
+        let change = app.buttons["Ask to change it"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        p(0.6)
+        shot("chat-menu")
+        change.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["chat-page-chip"].firstMatch.waitForExistence(timeout: 10), "what is asked is about the page")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        shot("chat-ask")
+        XCTAssertTrue(undo.waitForExistence(timeout: 10))
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Undone"].firstMatch.waitForExistence(timeout: 10))
+        shot("chat-undone")
+        app.buttons["Close"].firstMatch.tap()
+        wait("Undo puts the page back") { !isLongestFirst() }
+    }
+
+    private func ask(_ text: String) {
+        let field = app.descendants(matching: .any)["chat-composer"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        app.typeText(text)
+        app.buttons["Send"].firstMatch.tap()
+    }
+
+    private func wait(_ what: String, _ isTrue: () -> Bool) {
+        let end = Date(timeIntervalSinceNow: 20)
+        while !isTrue(), Date() < end { p(0.3) }
+        XCTAssertTrue(isTrue(), what)
+    }
+
     func testAPageThatFailsKeepsWhatItDrewAndSaysSo() {
         launch()
         open("Failing page")
@@ -136,6 +200,7 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(problem.waitForExistence(timeout: 20), "its error is on screen")
         let drawn = words("Half a page")
         XCTAssertTrue(drawn.exists, "over what it managed to draw")
+        XCTAssertTrue(app.buttons["Ask to fix it"].firstMatch.exists, "with the way out")
         shot("problem")
         XCTAssertGreaterThan(drawn.frame.minY, app.buttons["Page actions"].firstMatch.frame.maxY, "a page with no style of its own starts under the bar")
         XCTAssertGreaterThan(drawn.frame.height, 24, "in letters the size of the phone's")

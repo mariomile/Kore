@@ -22,7 +22,7 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
         symbol = Self.standard
     }
 
-    private static let standard = "Layers"
+    static let standard = "Layers"
 
     /// Read from the head of the file at `path`; nil when it is no live page.
     init?(path: String, in root: URL) {

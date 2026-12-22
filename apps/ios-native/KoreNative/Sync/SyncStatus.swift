@@ -94,6 +94,15 @@ struct SyncStatusLine: Equatable {
             : "\(count.formatted()) notes were edited on two devices at once. Open them to choose what to keep.")
     }
 
+    /// In sync, but with notes Kore Cloud refused: they wait here, not lost,
+    /// and Kore sends them again. A pause, an error or offline says more.
+    func waiting(_ count: Int) -> SyncStatusLine {
+        guard count > 0, kind == .synced else { return self }
+        return SyncStatusLine(.review, "Not uploaded", count == 1
+            ? "Kore Cloud didn’t take a note. It stays on this device, and Kore sends it again."
+            : "Kore Cloud didn’t take \(count.formatted()) notes. They stay on this device, and Kore sends them again.")
+    }
+
     private init(_ kind: Kind, _ label: String, _ detail: String?) {
         self.kind = kind
         self.label = label
@@ -133,6 +142,25 @@ enum SyncRow {
         case .paused: .paused
         case .failed: .error
         case .idle, .syncing: nil
+        }
+    }
+}
+
+/// Kore Cloud's reason for refusing a write (sync.ts `rejectWrite`,
+/// files.ts `rejectFileWrite`), in the words the Sync page shows.
+enum CloudRefusal {
+    static func words(_ reason: String) -> String {
+        switch reason {
+        case "private notes never enter Kore Cloud": return "Kore Cloud reads it as private, so it stays here."
+        case CloudSyncEngine.notText: return "It isn’t plain text (UTF-8), so Kore Cloud can’t keep it."
+        case "missingBlob": return "Its upload didn’t arrive. It goes again on the next sync."
+        default:
+            if reason.hasPrefix("larger than Kore Cloud stores") {
+                let cap = reason.split(separator: "(").last.map { $0.dropLast() } ?? ""
+                return "Bigger than Kore Cloud keeps (\(cap))."
+            }
+            if reason.hasPrefix("not a vault-relative") { return "Its name or folder is one Kore Cloud doesn’t sync." }
+            return reason.prefix(1).uppercased() + reason.dropFirst()
         }
     }
 }

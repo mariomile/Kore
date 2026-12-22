@@ -30,6 +30,11 @@ final class KoreCloudSync {
     private(set) var access: CloudAccess?
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
+    /// Notes and attachments Kore Cloud refused, by path, with its reason:
+    /// still here, waiting, and sent again by every full sync.
+    var notUploaded: [String: String] { notesRefused.merging(filesRefused) { note, _ in note } }
+    private var notesRefused: [String: String] = [:]
+    private var filesRefused: [String: String] = [:]
     /// What the running cycle is on, while one runs.
     private(set) var step: SyncProgress?
     /// Kore Cloud no longer takes this device's key: it was removed there.
@@ -72,7 +77,8 @@ final class KoreCloudSync {
     @ObservationIgnored private var comparedAt: ContinuousClock.Instant?
     @ObservationIgnored private var attachmentWatch: NSObjectProtocol?
     /// The question the user said yes to, until a sync takes the answer.
-    @ObservationIgnored private var confirmed: ShownPause?
+    /// The user's yes: which engine's pause, and the paths it listed then.
+    @ObservationIgnored private var confirmed: (pause: ShownPause, paths: Set<String>)?
     /// Which engine's held deletion the user was shown: a yes confirms only that one.
     @ObservationIgnored private var shownPause: ShownPause?
     private enum ShownPause { case notes, files }
@@ -129,10 +135,13 @@ final class KoreCloudSync {
 
     private static func pairedAccess(for vaultID: String) -> (access: CloudAccess, adopted: Bool)? {
         guard !vaultID.isEmpty, let saved = CloudAccess.saved else { return nil }
-        let paired = UserDefaults.standard.string(forKey: pairedKey)
+        let paired = pairedVaultID
         if paired == nil { pair(vaultID: vaultID) }
         return paired == nil || paired == vaultID ? (saved, paired == nil) : nil
     }
+
+    /// The vault Kore Cloud syncs on this device.
+    static var pairedVaultID: String? { UserDefaults.standard.string(forKey: pairedKey) }
 
     /// Points Kore Cloud at another vault on this iPhone. That vault's first
     /// sync starts from nothing (its own CloudSyncState), so it only pulls.
@@ -484,7 +493,10 @@ final class KoreCloudSync {
 
     /// The user's yes to a paused mass deletion.
     func confirmDeletions() {
-        confirmed = shownPause
+        guard let shownPause, case .paused(let held) = status else { return }
+        switch held {
+        case .incoming(_, _, let paths), .outgoing(_, _, let paths): confirmed = (shownPause, Set(paths))
+        }
         syncSoon(force: true)
     }
 
@@ -516,9 +528,9 @@ final class KoreCloudSync {
                 if cycle == .full { runs.fulls += 1 } else { runs.pulls += 1 }
                 // Notes edited here go up even when the pull fails.
                 if work.flush { _ = try? await engine.flush() }
-                let yes = confirmed == .notes
-                if yes { confirmed = nil }
-                paused = try await engine.sync(confirmDeletions: yes, scan: cycle == .full) { [weak self] step in
+                let yes = confirmed?.pause == .notes ? confirmed?.paths : nil
+                if yes != nil { confirmed = nil }
+                paused = try await engine.sync(confirmDeletions: yes != nil, shown: yes, scan: cycle == .full) { [weak self] step in
                     let progress = SyncProgress(step: step)
                     Task { @MainActor in
                         guard let self, self.engine === engine else { return }
@@ -565,6 +577,7 @@ final class KoreCloudSync {
         step = nil
         settle(outcome)
         notesInSync = await engine.trackedCount
+        notesRefused = await engine.refused
         AgentInk.shared.record(await engine.takeAgentWrites())
         await show(engine.takeDiskChanges())
     }
@@ -618,9 +631,9 @@ final class KoreCloudSync {
         do {
             let held: CloudSyncEngine.Paused?
             if let cycle = work.cycle {
-                let yes = confirmed == .files
-                if yes { confirmed = nil }
-                held = try await files.sync(confirmDeletions: yes, scan: cycle == .full)
+                let yes = confirmed?.pause == .files ? confirmed?.paths : nil
+                if yes != nil { confirmed = nil }
+                held = try await files.sync(confirmDeletions: yes != nil, shown: yes, scan: cycle == .full)
             } else {
                 held = try await files.flush()
             }
@@ -633,6 +646,7 @@ final class KoreCloudSync {
         }
         settleFiles()
         guard fileEngine === files else { return }
+        filesRefused = await files.refused
         let touched = await files.takeTouched()
         store.vault.index?.wrote(touched)
         Vault.filesChanged(touched)
@@ -735,6 +749,7 @@ final class KoreCloudSync {
         (queued, queuedFiles, filesHeld, filesProblem) = (Work(), Work(), nil, nil)
         (confirmed, shownPause, comparedAt) = (nil, nil, nil)
         (failures, retryAt, refused, step) = (0, nil, false, nil)
+        (notesRefused, filesRefused) = ([:], [:])
         if let attachmentWatch { NotificationCenter.default.removeObserver(attachmentWatch) }
         attachmentWatch = nil
         engine = nil

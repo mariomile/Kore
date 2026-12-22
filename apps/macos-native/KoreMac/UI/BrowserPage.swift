@@ -223,7 +223,7 @@ struct BrowserPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(MacTokens.surface)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, 28)
             .padding(.bottom, MacTokens.space6)

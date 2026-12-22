@@ -69,17 +69,9 @@ private struct PointerSense: NSViewRepresentable {
             }
         }
 
-        override func mouseEntered(with event: NSEvent) { probe("entered", event); follow(event) }
-        override func mouseMoved(with event: NSEvent) { probe("moved", event); follow(event) }
-        override func mouseExited(with event: NSEvent) { probe("exited", event); over = false }
-
-        /// TEMPORARY: what a row hears on the runner.
-        private func probe(_ what: String, _ event: NSEvent) {
-            let content = window?.contentView
-            let point = content?.superview?.convert(event.locationInWindow, from: nil) ?? .zero
-            let hit = content?.hitTest(point)
-            print("[kore-mac] pointer \(what) size \(bounds.size) lands \(lands(event)) at \(event.locationInWindow) hit \(hit.map { String(describing: type(of: $0)).prefix(60) } ?? "nil") parent \(window?.parent != nil)")
-        }
+        override func mouseEntered(with event: NSEvent) { follow(event) }
+        override func mouseMoved(with event: NSEvent) { follow(event) }
+        override func mouseExited(with event: NSEvent) { over = false }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

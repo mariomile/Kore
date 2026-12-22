@@ -399,8 +399,7 @@ struct SidebarRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { print("[kore-mac] pointer swiftui sidebar row \($0)"); hovering = $0 }
-        .onPointer { print("[kore-mac] pointer appkit sidebar row \($0)") }
+        .onHover { hovering = $0 }
     }
 }
 

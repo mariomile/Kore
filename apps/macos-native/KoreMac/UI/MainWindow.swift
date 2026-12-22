@@ -274,7 +274,12 @@ extension MacTab {
 extension MacRoute {
     /// A page whose first build is long enough to hold the frame it is asked
     /// for in: the sidebar and the tabs answer at once, the page comes the turn after.
-    var buildsNextTurn: Bool { false }
+    var buildsNextTurn: Bool {
+        switch self {
+        case .allNotes, .tag, .folder: true
+        default: false
+        }
+    }
 }
 
 /// A page: one route in one pane of one tab.

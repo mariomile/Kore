@@ -56,6 +56,56 @@ enum EditorSyntax {
     }
     private static let namedCardURL = try! NSRegularExpression(pattern: #"^\[(https?://[^\]\s]+)\]\((https?://[^)\s]+)\)$"#, options: .caseInsensitive)
 
+    // MARK: Emphasis
+
+    /// `**words**`, which may hold `*more marks*`. Marks sit against their
+    /// words (`** a **` is not bold) and an escaped `\*` is no mark. The body
+    /// is atomic, so a line of unclosed stars costs one pass.
+    static let bold = try! NSRegularExpression(pattern: #"""
+        (?<!\\)\*\*
+        (?: \*[^\s*][^*\n]*\*(?!\*) | (?=[^\s*]) )     # opens on an italic pair, or on a word
+        (?> (?: [^*\n]
+              | (?<![\w\\*])\*[^\s*][^*\n]*\*(?:(?!\*)|(?=\*\*))     # an italic pair
+              | (?<!\*)\*(?!\*)                                     # a star of its own (`2 * 3`)
+            )* )
+        (?<=[^\s\\])\*\*
+        """#, options: .allowCommentsAndWhitespace)
+
+    /// `*words*` or `_words_`, which may hold `**bold**`. Right after or
+    /// before a `**` too (`**a***b*`, `**a *b***`), never inside a word
+    /// (`2*3*4`, `snake_case`).
+    static let italic = try! NSRegularExpression(pattern: #"""
+        (?: (?<![*\w\\]) | (?<=[^*]\*\*) | (?<=^\*\*) )
+        \*(?!\s|\*(?!\*[^*\s]))
+        (?: [^*\n] | \*\*[^*\n]+\*\* )+
+        (?<![\s\\])\*(?: (?![*\w]) | (?=\*\*(?!\*)) )
+        |
+        (?<![\w\\_])_(?![\s_])
+        (?: [^_\n] | (?<=\w)_(?=\w) )+
+        (?<![\s\\])_(?![\w_])
+        """#, options: .allowCommentsAndWhitespace)
+
+    // MARK: Dividers
+
+    /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
+    /// Called on every line, so a line of words is turned down at its first
+    /// character without copying it.
+    static func isRule(_ raw: String) -> Bool {
+        var mark: UInt8 = 0
+        var count = 0
+        for byte in raw.utf8 {
+            if byte == 0x20 { continue }
+            if mark == 0 {
+                guard byte == UInt8(ascii: "-") || byte == UInt8(ascii: "*") || byte == UInt8(ascii: "_") else { return false }
+                mark = byte
+            } else if byte != mark {
+                return false
+            }
+            count += 1
+        }
+        return count >= 3
+    }
+
     // MARK: Date chips
 
     /// What a `[[YYYY-MM-DD]]` chip in the editor reads, as Tauri's
@@ -250,6 +300,25 @@ enum EditorSyntax {
     /// a task, at any depth, linking the post's status page.
     static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\#(TaskMarks.box) ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
     private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
+
+    /// A byline's parts, read from the line Kore writes (placed-capture.ts):
+    /// `- ![|40](assets/x-avatar-me.jpg) **Name** [@me](…) [8 Dec 2026](…) [[X posts]]`.
+    struct XBylineParts { let avatar: String?; let name: String; let handle: String; let date: String?; let pill: String?
+        /// The post's own page on X (the date's link).
+        var post: String? = nil }
+    private static let xStatus = try! NSRegularExpression(pattern: #"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
+    private static let xBylinePattern = try! NSRegularExpression(pattern:
+        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
+
+    static func xBylineParts(_ line: String) -> XBylineParts? {
+        let ns = line as NSString
+        guard let m = xBylinePattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
+        // A path with spaces is written in angle brackets, as Markdown allows.
+        return XBylineParts(avatar: group(1) ?? group(2), name: group(3) ?? "", handle: group(4) ?? "",
+                            date: group(5), pill: group(7) ?? group(6),
+                            post: xStatus.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) })
+    }
 
     static func isXByline(_ line: String) -> Bool {
         xByline.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil

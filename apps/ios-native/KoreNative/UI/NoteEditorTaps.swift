@@ -264,8 +264,13 @@ extension NoteEditor.Coordinator {
         return nil
     }
 
+    /// The text view's own taps wait for ours. Ours never wait for each other
+    /// here: `shouldRequireFailureOf` already orders them, and a second rule
+    /// the other way round closes a circle, in which UIKit sometimes fails
+    /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
+        if other === linkTap || other === linkDoubleTap { return false }
+        return (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
     }
 
     /// The `[ ]` box of the task line under `point`, if the point is in its gutter.

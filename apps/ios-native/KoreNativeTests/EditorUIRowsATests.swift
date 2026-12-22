@@ -314,6 +314,20 @@ final class EditorUIRowsATests: XCTestCase {
 
     // MARK: SEL
 
+    /// SEL-04: a circle of waits between the link's single and double tap
+    /// lets UIKit fail either one, and the double tap opens the link.
+    func testSEL04_theLinksTwoTapsNeverWaitForEachOther() throws {
+        let h = EditorHarness("See [[Wiki Link]].|")
+        defer { h.tearDown() }
+        let single = try XCTUnwrap(h.coordinator.linkTap)
+        let double = try XCTUnwrap(h.coordinator.linkDoubleTap)
+        XCTAssertFalse(h.coordinator.gestureRecognizer(single, shouldBeRequiredToFailBy: double), "SEL-04: the double tap does not wait for the single")
+        XCTAssertFalse(h.coordinator.gestureRecognizer(double, shouldBeRequiredToFailBy: single), "SEL-04: only a tap on a link waits for the double")
+        let system = UITapGestureRecognizer()
+        h.view.addGestureRecognizer(system)
+        XCTAssertTrue(h.coordinator.gestureRecognizer(single, shouldBeRequiredToFailBy: system), "SEL-04: the text view's own taps still wait")
+    }
+
     func testSEL07_boldOverAWholeHeadingLine() {
         // What a triple tap selects: the heading's text, or the line with its `## `.
         for selection in [NSRange(location: 3, length: 15), NSRange(location: 0, length: 18)] {

@@ -45,7 +45,7 @@ edit("Perf/PerfBench.swift",
             for (name, seconds) in parts { print(String(format: "[kore-native] part_%@ %.3f", name, seconds * 1000)) }"""))
 edit("UI/NoteChrome.swift",
      (r"^        fill\?\.style\(around: selectedRange\)$", after("style_around")),
-     (r"^        if let bar = takeBar\?\(\).*$", after("take_bar")),
+     (r"^        if (?:let bar = takeBar|inputAccessoryView == nil).*$", after("take_bar")),
      (r"^        guard (?:maskSystemCaret\(\)|selectionDisplay\.maskCaret\(true\)).*$", after("mask_caret")),
      (r"^        guard rect\.height > 0, rect\.minX\.isFinite.*$", before("caret_rect")))
 edit("UI/NoteEditorTaps.swift",

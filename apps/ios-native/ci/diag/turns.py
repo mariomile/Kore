@@ -7,7 +7,7 @@ Each round launches every build once a note, opens the note and taps into it
 twice (a launch's first keyboard, then a later one). Prints the median, the
 quartiles and every sample of each `[kore-native] <name> <ms>` line.
 """
-import os, pty, re, select, shutil, statistics, subprocess, sys, tempfile, time
+import os, pty, re, select, shutil, signal, statistics, subprocess, sys, tempfile, time
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import quote
@@ -27,11 +27,11 @@ def simctl(*args, check=True):
 
 
 class Launch:
-    def __init__(self):
+    def __init__(self, *flags):
         simctl("terminate", device, APP, check=False)
         time.sleep(1.5)
         self.log = tempfile.NamedTemporaryFile("w+", suffix=".log")
-        self.process = subprocess.Popen(["xcrun", "simctl", "launch", "--console-pty", device, APP, "-KoreVaultPath", str(vault), "-KorePerfBench", "YES",
+        self.process = subprocess.Popen(["xcrun", "simctl", "launch", *flags, "--console-pty", device, APP, "-KoreVaultPath", str(vault), "-KorePerfBench", "YES",
                                          "-KoreBenchLinks", str(links)],
                                         stdout=self.log, stderr=subprocess.STDOUT)
 
@@ -59,6 +59,17 @@ class Launch:
     def close(self):
         simctl("terminate", device, APP, check=False)
         self.process.wait(timeout=20)
+
+
+def running():
+    """The app's process on this simulator, never the Mac app of the same name."""
+    end = time.time() + 20
+    while time.time() < end:
+        found = subprocess.run(["pgrep", "-n", "-f", f"CoreSimulator/Devices/{device}/.*/Kore Native.app/Kore Native"], capture_output=True, text=True).stdout.strip()
+        if found:
+            return found
+        time.sleep(0.1)
+    return ""
 
 
 def keep(build, step, text):
@@ -163,21 +174,33 @@ def sampled(title, seconds, act, *target):
 # Where the time goes in the newest build: its launch, a note opening, a tap.
 name, app = list(builds.items())[-1]
 install(name, app)
-for attempt in (1, 2):
-    holder = []
-    simctl("terminate", device, APP, check=False)
-    sampled(f"launch {attempt}", 9, lambda: holder.append(Launch()), "Kore Native", "-wait")
-    holder[0].wait("launch_to_list", 60)
-    if attempt == 1:
-        holder[0].close()
+# The launch is held at its first instruction until the sampler is there.
+launch = Launch("--wait-for-debugger")
+held = running()
+if held:
+    sampled("launch", 9, lambda: os.kill(int(held), signal.SIGCONT), held)
+if not held or not launch.wait("launch_to_list", 20):
+    print("  the held launch did not go on: no launch sample")
+    launch.close()
+    launch = Launch()
+    launch.wait("launch_to_list", 60)
 time.sleep(8)
-running = subprocess.run(["pgrep", "-n", "-x", "Kore Native"], capture_output=True, text=True).stdout.strip()
-sampled("open short", 7, lambda: holder[0].link("korenative://open?path=" + quote(notes["short"]), "note_open_frame"), running)
-sampled("first tap", 7, lambda: holder[0].link("korenative://bench?do=focus", "bench_done focus"), running)
-sampled("open 300k", 7, lambda: holder[0].link("korenative://open?path=" + quote(notes["300k"]), "note_open_frame"), running)
-holder[0].close()
+app_id = running()
+sampled("open short", 7, lambda: launch.link("korenative://open?path=" + quote(notes["short"]), "note_open_frame"), app_id)
+sampled("first tap", 7, lambda: launch.link("korenative://bench?do=focus", "bench_done focus"), app_id)
+sampled("open 300k", 7, lambda: launch.link("korenative://open?path=" + quote(notes["300k"]), "note_open_frame"), app_id)
+launch.close()
+
+def quiet():
+    """Waits up to two minutes for the machine to be nearly idle."""
+    end = time.time() + 120
+    while os.getloadavg()[0] > 6 and time.time() < end:
+        time.sleep(5)
+    return os.getloadavg()[0]
+
 
 for turn in range(rounds):
+    load = quiet() if not os.environ.get("CI") else os.getloadavg()[0]
     order = list(builds.items())
     for name, app in order if turn % 2 == 0 else reversed(order):
         install(name, app)
@@ -191,7 +214,13 @@ for turn in range(rounds):
             for tap in ("first", "later"):
                 keep(name, f"tap {kind} {tap}", launch.link("korenative://bench?do=focus", "bench_done focus"))
             launch.close()
-    print(f"round {turn + 1} of {rounds}", flush=True)
+    # The system's own share: the same first tap with none of Kore in it.
+    launch = Launch()
+    launch.wait("launch_to_list", 60)
+    time.sleep(6)
+    keep(name, "control", launch.link("korenative://bench?do=control", "bench_done control"))
+    launch.close()
+    print(f"round {turn + 1} of {rounds}, load {load:.1f} at its start", flush=True)
 
 for name, values in sorted(samples.items()):
     for build in builds:

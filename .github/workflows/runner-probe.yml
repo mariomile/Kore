@@ -1,0 +1,33 @@
+name: Runner probe
+# Temporary: Kore's web cards paint blank on xcode-27, a plain web view does not. Which setting?
+on:
+  push:
+    branches: [claude/project-thread-6s1t0d]
+    paths: [.github/workflows/runner-probe.yml]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swiftc -parse ci-probe/web.swift
+  web:
+    needs: syntax
+    runs-on: xcode-27
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The settings of Kore's web cards, one at a time
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          swiftc ci-probe/web.swift -o "$RUNNER_TEMP/web"
+          for modes in "" clear text "text hosting" zero nonpersistent corner all; do
+            perl -e 'alarm 40; exec @ARGV' "$RUNNER_TEMP/web" $modes || echo "PROBE [$modes] ended with $?"
+          done

@@ -520,10 +520,11 @@ final class MacSession {
     func find(_ step: FindStep) {
         guard !isCovered else { return }
         let window = NSApp.mainWindow
-        let pane = Self.find(PaneArea.self, in: window?.contentView)?.focusedBox
+        // A note's own window has no panes: all of it is the page.
+        let page: NSView? = Self.find(PaneArea.self, in: window?.contentView)?.focusedBox ?? window?.contentView
         let held = (window?.firstResponder as? NSView)?.enclosingScrollView?.documentView as? MacNoteTextView
-        let searched = noteFind?.session?.textView.flatMap { text in pane.map(text.isDescendant(of:)) == true ? text : nil }
-        guard let editor = (held ?? searched ?? Self.find(MacNoteTextView.self, in: pane))?.session else { return NSSound.beep() }
+        let searched = noteFind?.session?.textView.flatMap { text in page.map(text.isDescendant(of:)) == true ? text : nil }
+        guard let editor = (held ?? searched ?? Self.find(MacNoteTextView.self, in: page))?.session else { return NSSound.beep() }
         if noteFind?.session !== editor {
             noteFind?.close(returnKeys: false)
             noteFind = NoteFind(editor)

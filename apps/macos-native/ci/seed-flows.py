@@ -136,7 +136,7 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # Pages inside a note (PageFlowUITests): one page with lines in it, a note to make pages in, a note to move a line to.
 (root / "Page flow.md").write_text("# Page flow\n\nThe plan for the spring.\n\n- Trip plan ^page-tr1p01\n  - Book the flights\n  - [ ] Renew the insurance\n  - [x] Pick the dates\n  - Lisbon first, then Porto by train\n  - Pack light\n  - Call the hotel\n- Shopping list\n  - Sunscreen\n\nEverything else can wait.\n")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
-(root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\nA tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
+(root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.

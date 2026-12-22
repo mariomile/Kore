@@ -49,6 +49,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             let line = ns.paragraphRange(for: NSRange(location: min(text.selectedRange().location, ns.length), length: 0))
             if session.foldBullet(line: line, open: open) { return }
             session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
+            MainActor.assumeIsolated { session.find?.noteChanged() }
             text.placeEmbedsSoon()
             text.layoutColumnSoon()
         }
@@ -543,7 +544,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
             agentMarks.textReplaced()
-            find?.textChanged()
+            find?.noteChanged()
         }
         onText(text)
     }
@@ -555,7 +556,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         agentMarks.typed()
         if let storage = textView?.textStorage { styler.settlePages(in: storage) }
         checkForStrays()
-        MainActor.assumeIsolated { find?.textChanged() }
+        MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -590,6 +591,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.placeEmbedsSoon()
         view.updateFocusVeil()
         view.showBlockSelection(selectedBlocks())
+        // The caret's line shows its Markdown, the one it left hides it.
+        MainActor.assumeIsolated { find?.noteChanged() }
         slash.update()
         links.update()
         selectionBar.update()
@@ -598,6 +601,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidEndEditing(_ notification: Notification) {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
+        MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         slash.hide()

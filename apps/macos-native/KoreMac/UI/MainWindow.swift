@@ -389,6 +389,10 @@ private struct KeptPages: NSViewRepresentable {
             if host.box.keepKeys() { window?.makeFirstResponder(nil) }
             host.box.removeFromSuperview()
             host.visibility.front = false
+            // Find ends with the page it is on; not during this view update.
+            if let find = session.noteFind, find.session?.page === host.visibility {
+                DispatchQueue.main.async { find.close(returnKeys: false) }
+            }
         }
         let split = tree != nil
         var boxes: [MacPane.ID: PaneBox] = [:]

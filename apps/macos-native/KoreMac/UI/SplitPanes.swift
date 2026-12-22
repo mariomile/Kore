@@ -579,10 +579,8 @@ private struct PageCorner: View {
     @Environment(\.pageVisibility) private var visibility
 
     var body: some View {
-        if let find = session.noteFind, find.session?.page === visibility {
-            NoteFindBar(find: find)
-                .frame(height: MacTokens.titleBar)
-                .padding(.horizontal, PaneCorner.inset)
+        if session.noteFind?.session?.page === visibility {
+            NoteFindCorner()
         } else if !visibility.split {
             PaneCorner(pane: page.pane, route: page.route, split: false)
                 .frame(height: MacTokens.titleBar)

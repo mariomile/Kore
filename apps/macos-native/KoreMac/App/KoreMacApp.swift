@@ -178,10 +178,13 @@ enum MacReminders {
 struct NoteWindow: View {
     let path: String
     @Environment(MacSession.self) private var session
+    @State private var visibility = PageVisibility(front: true)
 
     var body: some View {
         if let store = session.store, !path.isEmpty {
             NotePage(path: path)
+                .overlay(alignment: .topTrailing) { NoteFindCorner() }
+                .environment(\.pageVisibility, visibility)
                 .environment(store)
                 .frame(minWidth: 480, minHeight: 360)
                 .background(MacTokens.surface)

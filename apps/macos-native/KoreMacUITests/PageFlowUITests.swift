@@ -118,11 +118,10 @@ final class PageFlowUITests: KoreFlowTestCase {
     }
 
     /// "Page find flow" says tangerine three times: in its first page, in
-    /// plain sight, and in its second page.
+    /// plain sight, and in its second page, the last two past the part of a
+    /// long note that is styled at once.
     func testFindStepsBothWaysIntoThePagesThatHoldTheMatches() {
         let (app, editor) = open("Page find flow")
-        editor.click()
-        editor.typeKey(.upArrow, modifierFlags: .command)
         XCTAssertTrue(card(app, "Found page").waitForExistence(timeout: 10))
         let crumb = element(app, "zoom.crumb")
         find(app, "tangerine")
@@ -155,8 +154,7 @@ final class PageFlowUITests: KoreFlowTestCase {
     }
 
     func testFindInTheDarkTheme() {
-        let (app, editor) = open("Page find flow", ["-kore.mac.theme", "dark"])
-        editor.click()
+        let (app, _) = open("Page find flow", ["-kore.mac.theme", "dark"])
         find(app, "in sight")
         isOn(app, 1, of: 1, "the words in sight")
         XCTAssertGreaterThan(washed(app, Self.foundDark), 20, "the match stands out in the dark")

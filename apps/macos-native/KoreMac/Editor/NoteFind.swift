@@ -18,6 +18,7 @@ final class NoteFind {
     @ObservationIgnored private var selection = NSRange()
     /// The characters whose matches wear their wash now.
     @ObservationIgnored private var painted: NSRange?
+    @ObservationIgnored private var pending: DispatchWorkItem?
     /// How far past the screen the washes reach, in characters.
     private static let overdraw = 4_000
 
@@ -26,17 +27,17 @@ final class NoteFind {
 
     init(_ session: EditorSession) {
         self.session = session
-        session.styler.onTailStyled = { [weak self] in MainActor.assumeIsolated { self?.textChanged() } }
+        session.styler.onTailStyled = { [weak self] in MainActor.assumeIsolated { self?.noteChanged() } }
         search(words)
     }
 
     /// The field's words changed: on the first match in sight from the caret on.
     func search(_ words: String) {
         self.words = words
-        guard let view else { return }
+        guard let view, let text = view.textStorage?.string as NSString? else { return }
         selection = view.selectedRange()
         read()
-        let shown = matches.ranges.indices.filter { !isTuckedAway(matches.ranges[$0]) }
+        let shown = matches.ranges.indices.filter { !isTuckedAway(matches.ranges[$0], in: text) }
         active = shown.first { matches.ranges[$0].location >= selection.location } ?? shown.first
         repaint()
         if let activeRange { scroll(to: activeRange) }
@@ -46,6 +47,7 @@ final class NoteFind {
     func step(forward: Bool) {
         guard let view else { return }
         keepWords()
+        if pending != nil { refresh() }
         var place = view.selectedRange() == selection ? activeRange ?? selection : view.selectedRange()
         // What a page hides of its own (a link's address) is known once it is
         // open: such a match is passed over for the one after it.
@@ -65,6 +67,7 @@ final class NoteFind {
     /// The bar closes; Escape leaves the match selected and the keys in the note.
     func close(returnKeys: Bool) {
         keepWords()
+        if pending != nil { refresh() }
         let last = view?.selectedRange() == selection ? activeRange : nil
         matches = NoteMatches()
         active = nil
@@ -76,11 +79,22 @@ final class NoteFind {
         view.window?.makeFirstResponder(view)
     }
 
-    /// The note's text or what it hides changed under the search.
-    func textChanged() {
+    /// The note's text, or what of it is hidden, changed under the search:
+    /// read again a beat behind, never on the key itself.
+    func noteChanged() {
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refresh() } }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    private func refresh() {
+        pending?.cancel()
+        pending = nil
         let place = activeRange
         read()
-        active = place.flatMap { matches.ranges.firstIndex(of: $0) }
+        // An edit above moved it: the same words, a little further on.
+        active = place.flatMap { place in matches.ranges.firstIndex { $0.location >= place.location } ?? matches.ranges.indices.last }
         repaint()
     }
 
@@ -96,20 +110,22 @@ final class NoteFind {
 
     private func read() {
         guard let session, let storage = view?.textStorage else { return }
-        let properties = session.styler.frontmatter
-        matches = NoteMatches(of: words, in: storage.string as NSString) { hit in
+        let properties = session.styler.frontmatter, text = storage.string as NSString
+        matches = NoteMatches(of: words, in: text) { hit in
             if let properties, NSIntersectionRange(hit, properties).length > 0 { return true }
-            return !self.isTuckedAway(hit) && !Self.shows(hit, in: storage)
+            // A long note's end not styled yet wears what it wore before.
+            if let tail = session.styler.tail, hit.location >= tail { return false }
+            return !self.isTuckedAway(hit, in: text) && !Self.shows(hit, in: storage)
         }
     }
 
     /// Out of sight, but a step can bring it back: in a closed page, under a
     /// folded heading or bullet, or outside the page being read.
-    private func isTuckedAway(_ hit: NSRange) -> Bool {
+    private func isTuckedAway(_ hit: NSRange, in text: NSString) -> Bool {
         guard let styler = session?.styler else { return false }
         if let zoom = styler.zoom, !NSLocationInRange(hit.location, zoom) { return true }
         return styler.pages.contains { NSLocationInRange(hit.location, $0.block) }
-            || styler.foldRanges.contains { NSLocationInRange(hit.location, $0) }
+            || styler.fold(hiding: hit.location, in: text) != nil
     }
 
     /// Whether any letter of it is drawn: Markdown's own signs are not, nor
@@ -130,15 +146,17 @@ final class NoteFind {
         if let zoom = styler.zoom, !NSLocationInRange(hit.location, zoom) { session.zoom(into: nil, focus: false) }
         session.openPage(hiding: hit.location)
         // Folds nest: each one opened may leave another over the match.
-        while let fold = styler.foldRanges.first(where: { NSLocationInRange(hit.location, $0) }) {
+        while let fold = styler.fold(hiding: hit.location, in: storage.string as NSString) {
             let line = BlockModel.line(at: fold.location - 1, in: storage.string as NSString)
             if !session.foldBullet(line: line, open: true) { styler.toggleFold(at: line.location, in: storage, open: true) }
-            guard !styler.foldRanges.contains(fold) else { break }
+            guard styler.fold(hiding: hit.location, in: storage.string as NSString) != fold else { break }
         }
+        styler.styleTail(through: NSMaxRange(hit))
     }
 
     private func scroll(to hit: NSRange) {
         guard let session, let view else { return }
+        session.styler.styleTail(through: NSMaxRange(hit))
         view.scrollRangeToVisible(hit)
         guard !session.embedded, let scroll = view.enclosingScrollView else { return }
         // Clear of the bar over the page's top.

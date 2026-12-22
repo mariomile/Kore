@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// Find's bar in the top right corner of the page it is on, nothing on others.
+struct NoteFindCorner: View {
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+
+    var body: some View {
+        if let find = session.noteFind, find.session?.page === visibility {
+            NoteFindBar(find: find)
+                .frame(height: MacTokens.titleBar)
+                .padding(.horizontal, PaneCorner.inset)
+        }
+    }
+}
+
 /// Find's bar over the open note's top right corner (note-find-bar.tsx):
 /// Return and ⇧Return step through the matches, as its arrows and ⌘G do.
 struct NoteFindBar: View {

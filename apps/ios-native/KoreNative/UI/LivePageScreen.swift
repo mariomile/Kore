@@ -8,12 +8,12 @@ struct LivePageScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     /// The file as it was last read; nil until then.
-    @State private var file: (html: String, kind: LivePageFile)?
+    @State private var file: LivePageDocument?
     @State private var confirmDelete = false
 
     private var name: String {
         if case .live(let manifest)? = file?.kind { return manifest.name }
-        return store.pages.entry(path)?.name ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        return store.pages.pinned(path).name
     }
 
     var body: some View {
@@ -47,13 +47,15 @@ struct LivePageScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch file?.kind {
-        case .live(let manifest)?: LivePage(path: path, html: file?.html ?? "", manifest: manifest)
-        case .broken(let problem)?:
-            EmptyState(title: "This page has a problem", icon: "AlertTriangle", message: problem,
-                       action: Self.wayBack("Use previous version", from: file?.html ?? "", at: path, store: store))
-        case .sealed?: EmptyState(title: "This page is gone", icon: "Globe", message: "It was moved, deleted, or is no longer a page that reads your notes.")
-        case nil: Color.clear
+        if let file {
+            switch file.kind {
+            case .live(let manifest): LivePage(file: file, manifest: manifest)
+            case .broken(let problem):
+                EmptyState(title: "This page has a problem", icon: "AlertTriangle", message: problem, action: file.wayBack("Use previous version", in: store))
+            case .sealed: EmptyState(title: "This page is gone", icon: "Globe", message: "It was moved, deleted, or is no longer a page that reads your notes.")
+            }
+        } else {
+            Color.clear
         }
     }
 
@@ -64,7 +66,7 @@ struct LivePageScreen: View {
             } else {
                 pin
             }
-            if let html = file?.html, let back = Self.wayBack("Previous version", from: html, at: path, store: store) {
+            if let back = file?.wayBack("Previous version", in: store) {
                 Button(action: back.run) { Label(back.label, image: "History") }
             }
             Divider()
@@ -83,11 +85,12 @@ struct LivePageScreen: View {
     }
 
     private func read() async { file = await store.livePage(at: path) }
+}
 
-    /// Puts back the last version that opened well and is not `html`; nil
-    /// when there is none.
-    fileprivate static func wayBack(_ label: String, from html: String, at path: String, store: VaultStore) -> (label: String, run: () -> Void)? {
-        guard let before = store.livePage(at: path, before: html) else { return nil }
+private extension LivePageDocument {
+    /// The button that puts back the version before; nil when there is none.
+    @MainActor func wayBack(_ label: String, in store: VaultStore) -> (label: String, run: () -> Void)? {
+        guard let before else { return nil }
         return (label, {
             do { try store.writeLivePage(before, to: path) } catch { Operations.shared.fail("Bringing back the page", error.localizedDescription) }
         })
@@ -116,8 +119,7 @@ struct LivePageRows: View {
 /// The page itself: its picture, then the live one, and what Kore has to say
 /// of it.
 private struct LivePage: View {
-    let path: String
-    let html: String
+    let file: LivePageDocument
     let manifest: LivePageManifest
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
@@ -166,7 +168,7 @@ private struct LivePage: View {
         .overlay(alignment: .top) { TopEdgeFade(shown: isScrolled) }
         .overlay(alignment: .bottom) { notice }
         .animation(.koreSnappy, value: seat?.failure)
-        .onChange(of: html) { seat?.change(html: html, manifest: manifest) }
+        .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
         .onChange(of: store.revision) { seat?.notesChanged() }
         // Told at once: a page under another is out of the window, where no
         // change of its state reaches it.
@@ -184,15 +186,14 @@ private struct LivePage: View {
     @ViewBuilder private var notice: some View {
         if let failure = seat?.failure {
             GlassToast(text: "This page has a problem: \(failure.message)", icon: "AlertTriangle",
-                       action: LivePageScreen.wayBack("Use previous", from: html, at: path, store: store))
+                       action: file.wayBack("Use previous", in: store))
                 .environment(\.tabBarClearance, KoreTabBar.clearance)
                 .accessibilityIdentifier("live-page.problem")
         }
     }
 
     private func made(_ theme: LivePageFrame.Theme) -> LivePageSeat {
-        let made = LivePageSeat(path: path, html: html, manifest: manifest, root: store.vault.root, index: store.vault.index,
-                                memory: LivePageMemory(page: path, vault: store.vaultID), theme: theme)
+        let made = store.livePageSeat(for: file, manifest, theme: theme)
         made.show = { [weak made, openNote, store] path, offset, follow in
             // A note covers the page here, never beside it: a second tap on
             // the way there opens nothing more.
@@ -251,17 +252,22 @@ extension LivePageFrame.Theme {
     /// covers. Read in a view's body, it follows a change made in Settings.
     @MainActor static func phone(isDark: Bool, typeSize: DynamicTypeSize, top: CGFloat) -> Self {
         _ = AppearanceSignal.shared.revision
-        var values = ["size": "\(Tokens.scaledBody(UIContentSizeCategory(typeSize)))px", "top": "\(top.rounded())px", "font": font]
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
-        let inks: [(String, ColorToken)] = [
-            ("surface", .surfaceApp), ("hover", .surfaceHover), ("active", .surfaceActive),
-            ("text", .text), ("text-secondary", .textSecondary), ("text-muted", .textMuted),
-            ("accent", .accent), ("accent-soft", .accentSoft), ("line", .border), ("line-strong", .borderStrong),
-        ]
-        for (name, token) in inks {
-            let ink = Palette.value(token, traits)
-            values[name] = css(red: ink.red, green: ink.green, blue: ink.blue, alpha: ink.alpha)
+        return Self(isDark: isDark, size: Double(Tokens.scaledBody(UIContentSizeCategory(typeSize))), top: Double(top.rounded())) { ink in
+            let token: ColorToken = switch ink {
+            case .surface: .surfaceApp
+            case .hover: .surfaceHover
+            case .active: .surfaceActive
+            case .text: .text
+            case .textSecondary: .textSecondary
+            case .textMuted: .textMuted
+            case .accent: .accent
+            case .accentSoft: .accentSoft
+            case .line: .border
+            case .lineStrong: .borderStrong
+            }
+            let color = Palette.value(token, traits)
+            return (color.red, color.green, color.blue, color.alpha)
         }
-        return Self(isDark: isDark, values: values)
     }
 }

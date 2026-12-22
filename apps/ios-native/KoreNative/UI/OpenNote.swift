@@ -39,7 +39,7 @@ struct OpenNoteAction: Equatable {
             return
         }
         guard !target.isEmpty else { Haptics.notify(.warning); return }
-        if FileRoute.isWeb(target), let path = store.filePath(target) {
+        if LivePageDocument.isWeb(target), let path = store.filePath(target) {
             if let page = FileRoute.page(at: path, in: store) { route(page) } else { FilePreview.show(store.vault.url(for: path)) }
             return
         }

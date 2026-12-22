@@ -149,9 +149,10 @@ final class NoteSentencesTests: XCTestCase {
 }
 
 final class LivePageFrameTests: XCTestCase {
-    func testAThemeCannotWriteAScriptOfItsOwn() {
-        let theme = LivePageFrame.Theme(isDark: true, values: ["text": "red');alert(1)//</script>\""])
-        XCTAssertEqual(theme.script, #"(()=>{const s=document.documentElement.style;s.colorScheme='dark';s.setProperty('--kore-text',"red');alert(1)\/\/<\/script>\"")})()"#)
+    func testAThemeSetsEveryColourOnThePage() {
+        let theme = LivePageFrame.Theme(isDark: true, size: 15) { $0 == .textMuted ? (1, 0.5, 0, 0.25) : (0, 0, 0, 1) }
+        XCTAssertTrue(theme.script.hasPrefix("(()=>{const s=document.documentElement.style;s.colorScheme='dark';s.setProperty('--kore-accent','rgb(0 0 0 / 1.0)');"), theme.script)
+        XCTAssertTrue(theme.script.contains("s.setProperty('--kore-text-muted','rgb(255 128 0 / 0.25)')"), theme.script)
     }
 
     func testTheBlockListIsJSON() throws {
@@ -252,7 +253,9 @@ final class LivePageDoorTests: XCTestCase {
         XCTAssertEqual(refusal { _ = try door.notes(.init(which: .type("customer"))) }, .missing(.type, "customer"))
         XCTAssertEqual(refusal { _ = try door.notes(.init(which: .folder("Gone"))) }, .missing(.folder, "Gone"))
         XCTAssertEqual(try door.notes(.init(which: .type("client"))).total, 0, "defined, with no notes yet")
-        XCTAssertEqual(try door.notes(.init(which: .type("type/person"))).total, 1)
+        let people = try door.notes(.init(which: .type("type/person")))
+        XCTAssertEqual(people.total, 1, "the rest of what it reads still answers")
+        XCTAssertEqual(people.absent, ["type “customer”", "folder “Gone”"])
     }
 
     func testMentionsByNameByLinkAndByAttendee() throws {
@@ -281,6 +284,15 @@ final class LivePageDoorTests: XCTestCase {
         let found = try mentions(vault)
         XCTAssertEqual(found["Ada Ferri"]?.map(\.place), [.heading])
         XCTAssertEqual(found["Ada Conti"]?.map(\.place), [.heading])
+    }
+
+    func testAFirstNameBeforeAnotherSurnameIsSomeoneElse() throws {
+        let vault = try PageVault([
+            "People/Ada Ferri.md": PageVault.person("Ada Ferri"),
+            "Meetings/One.md": PageVault.meeting("2026-11-20", "Call with Ada Ferri", "Ada Marino will write the plan."),
+            "Meetings/Two.md": PageVault.meeting("2026-11-21", "Call with Ada Ferri", "Ada Marino came too. Then Ada left."),
+        ])
+        XCTAssertEqual(try mentions(vault)["Ada Ferri"]?.map(\.text), ["Call with Ada Ferri", "Then Ada left."])
     }
 
     func testOneMentionADayAndOnlyTheDaysAskedFor() throws {
@@ -327,8 +339,10 @@ final class LivePageDoorTests: XCTestCase {
         let vault = try PageVault(["People/Ada Ferri.md": PageVault.person("Ada Ferri"), "daily/2026-12-01.md": "Ada <b>Ferri</b>: \"Ada Ferri & co\"\n"])
         let door = vault.door()
         func reply(_ json: String) -> [String: Any] {
-            guard case .data(let text) = door.reply(to: json, today: "2026-12-22") else { return [:] }
-            return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+            switch door.reply(to: json, today: "2026-12-22") {
+            case .data(let text), .refused(let text): (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+            case .open, .failed: [:]
+            }
         }
         func code(_ json: String) -> String? { (reply(json)["error"] as? [String: Any])?["code"] as? String }
         XCTAssertEqual(reply(#"{"ask":"notes","type":"person"}"#)["total"] as? Int, 1)
@@ -340,8 +354,8 @@ final class LivePageDoorTests: XCTestCase {
             XCTAssertEqual(code(wrong), "malformed", wrong.prefix(80).description)
         }
         XCTAssertEqual(door.reply(to: #"{"ask":"open","id":"People/Ada Ferri.md","at":7}"#, today: "2026-12-22"), .open(path: "People/Ada Ferri.md", at: 7, follow: false))
-        XCTAssertEqual(door.reply(to: #"{"ask":"failed","message":"x is not defined","code":"script","line":12}"#, today: "2026-12-22"),
-                       .failed(.init(message: "x is not defined", isScript: true, line: 12)))
+        XCTAssertEqual(door.reply(to: #"{"ask":"failed","message":"x is not defined","line":12}"#, today: "2026-12-22"),
+                       .failed(.init(message: "x is not defined", isRefusal: false, line: 12)))
     }
 }
 
@@ -369,6 +383,14 @@ final class LivePageMemoryTests: XCTestCase {
         // Going back is a version too, so it can be undone.
         memory.opened("one")
         XCTAssertEqual(memory.version(before: "one"), "two")
+    }
+
+    func testAPageThatIsGoneIsForgotten() {
+        let here = LivePageMemory(page: "People.html", in: base), gone = LivePageMemory(page: "Old.html", in: base)
+        for memory in [here, gone] { memory.allow(.init(daily: true)) }
+        LivePageMemory.prune(in: base, keeping: ["people.html"])
+        XCTAssertTrue(here.allows(.init(daily: true)))
+        XCTAssertFalse(gone.allows(.init(daily: true)))
     }
 
     func testAPictureShowsOnlyInItsOwnFrame() {

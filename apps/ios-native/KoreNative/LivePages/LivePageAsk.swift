@@ -29,8 +29,7 @@ enum LivePageAsk: Equatable {
                                    limit: try fields.number("limit", or: 200), after: try fields.number("after", or: 0)))
         case "open": self = .open(id: try fields.text("id"), at: try fields.number("at", or: 0), follow: try fields.flag("follow"))
         case "failed":
-            let line = try fields.number("line", or: 0)
-            self = .failed(.init(message: try fields.text("message"), isScript: try fields.text("code") == "script", line: line))
+            self = .failed(.init(message: try fields.text("message"), isRefusal: try fields.flag("refusal"), line: try fields.number("line", or: 0)))
         case let other: throw LivePageDoor.Refusal.malformed("Kore has no “\(other.prefix(40))” question")
         }
         try fields.finish()
@@ -82,10 +81,13 @@ enum LivePageAsk: Equatable {
 }
 
 /// An error the page left for Kore to show: its script's own, or a refusal
-/// it did not expect (a type that was renamed).
+/// it did not expect (a type that was renamed), which passes once Kore
+/// answers again.
 struct LivePageFailure: Equatable {
+    /// In the page's own words: shown, never obeyed.
     let message: String
-    let isScript: Bool
+    let isRefusal: Bool
+    /// Where in its file; 0 when the page cannot tell.
     let line: Int
 }
 
@@ -94,6 +96,8 @@ extension LivePageDoor {
     enum Reply: Equatable {
         /// JSON for the page.
         case data(String)
+        /// The same, saying why there is none.
+        case refused(String)
         /// Show this note; the page only hears that it was done.
         case open(path: String, at: Int, follow: Bool)
         case failed(LivePageFailure)
@@ -112,7 +116,7 @@ extension LivePageDoor {
             case .failed(let failure): return .failed(failure)
             }
         } catch {
-            return .data(Self.json(refusing: error as? Refusal ?? .unavailable))
+            return .refused(Self.json(refusing: error as? Refusal ?? .unavailable))
         }
     }
 
@@ -129,7 +133,7 @@ extension LivePageDoor {
         let words: RefusalAnswer.Words = switch refusal {
         case .malformed(let why): .init(code: "malformed", name: nil, message: "Kore did not understand the question: \(why).")
         case .outside(let what): .init(code: "outside", name: what, message: "This page does not say that it reads \(what).")
-        case .missing(let kind, let name): .init(code: "missing", name: name, message: "The \(kind.rawValue) “\(name)” is no longer in this vault.")
+        case .missing(let kind, let name): .init(code: "missing", name: name, message: "There is no \(kind.words(name)) in this vault.")
         case .unavailable: .init(code: "unavailable", name: nil, message: "Kore can't read your notes right now.")
         }
         return (try? json(RefusalAnswer(error: words))) ?? "{\"error\":{\"code\":\"unavailable\"}}"

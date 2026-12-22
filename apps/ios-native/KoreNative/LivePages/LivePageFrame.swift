@@ -7,7 +7,7 @@ import Foundation
 /// them all: this policy (loads, frames, forms, popups), the block list
 /// (every request), the refusal of any navigation, a data store with nothing
 /// in it, and lockdown mode, the only one that turns WebRTC off.
-/// `ci/live-page-network` proves them together, against a listening server.
+/// `LivePageHostTests` proves them together, against a listener.
 enum LivePageFrame {
     static let scheme = "kore-page"
     /// The page's own address: the only one that ever loads.
@@ -35,22 +35,39 @@ enum LivePageFrame {
     /// The colours and sizes a page draws with, as CSS variables on its root.
     /// Values come from the app's own tokens; a page follows them live.
     struct Theme: Equatable {
-        var isDark: Bool
-        /// By name, without `--kore-`: `surface`, `text`, `accent`…
-        var values: [String: String]
+        /// The colours a page has, by the name of their variable (`--kore-text-muted`).
+        enum Ink: String, CaseIterable {
+            case surface, hover, active, text, textSecondary = "text-secondary", textMuted = "text-muted"
+            case accent, accentSoft = "accent-soft", line, lineStrong = "line-strong"
+        }
 
-        /// The font every page draws with: Kore's own.
-        static let font = "Inter, -apple-system, system-ui, sans-serif"
+        /// sRGB parts between 0 and 1.
+        typealias Parts = (red: Double, green: Double, blue: Double, alpha: Double)
 
-        /// A colour as CSS, from sRGB parts between 0 and 1.
-        static func css(red: Double, green: Double, blue: Double, alpha: Double) -> String {
-            let parts = [red, green, blue].map { String(Int((min(max($0, 0), 1) * 255).rounded())) }
-            return "rgb(\(parts.joined(separator: " ")) / \((alpha * 1000).rounded() / 1000))"
+        let isDark: Bool
+        /// By name, without `--kore-`.
+        let values: [String: String]
+
+        /// `size` is the body text's, and `top` what the app covers of the
+        /// page's top edge, both in points.
+        init(isDark: Bool, size: Double, top: Double = 0, color: (Ink) -> Parts) {
+            self.isDark = isDark
+            var values = ["font": "Inter, -apple-system, system-ui, sans-serif", "size": "\(size)px", "top": "\(top)px"]
+            // Kore's steps of space, the same on both apps.
+            for step in 1...8 { values["space-\(step)"] = "\(4 * step)px" }
+            for ink in Ink.allCases { values[ink.rawValue] = Self.css(color(ink)) }
+            self.values = values
+        }
+
+        static func css(_ color: Parts) -> String {
+            let parts = [color.red, color.green, color.blue].map { String(Int((min(max($0, 0), 1) * 255).rounded())) }
+            return "rgb(\(parts.joined(separator: " ")) / \((color.alpha * 1000).rounded() / 1000))"
         }
 
         /// Sets the theme; run at the start of the page and at every change.
+        /// Its values are numbers and Kore's own font: none holds a quote.
         var script: String {
-            let sets = values.sorted { $0.key < $1.key }.map { "s.setProperty('--kore-\($0.key)',\(LivePageFrame.quoted($0.value)))" }
+            let sets = values.sorted { $0.key < $1.key }.map { "s.setProperty('--kore-\($0.key)','\($0.value)')" }
             return "(()=>{const s=document.documentElement.style;s.colorScheme='\(isDark ? "dark" : "light")';\(sets.joined(separator: ";"))})()"
         }
     }
@@ -66,8 +83,4 @@ enum LivePageFrame {
     static let hand = """
         for (const kind of ['click','pointerup','keydown']) addEventListener(kind, (event) => { if (event.isTrusted) webkit.messageHandlers.hand.postMessage(kind) }, true)
         """
-
-    private static func quoted(_ text: String) -> String {
-        String(decoding: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), as: UTF8.self)
-    }
 }

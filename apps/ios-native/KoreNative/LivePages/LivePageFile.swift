@@ -86,9 +86,12 @@ struct LivePageManifest: Equatable, Sendable {
         self.reads = scope
     }
 
+    /// A type's name without the folder of types it may be written with.
+    static func bare(_ type: String) -> String { type.hasPrefix("type/") ? String(type.dropFirst(5)) : type }
+
     /// What it reads, for the person: `person and meeting notes, daily notes`.
     var readsInWords: String {
-        let types = reads.types.map { $0.hasPrefix("type/") ? String($0.dropFirst(5)) : $0 }
+        let types = reads.types.map(Self.bare)
         var parts = types.isEmpty ? [] : [types.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))) + " notes"]
         parts += reads.folders.map { "everything in \($0)" }
         if reads.daily { parts.append("daily notes") }
@@ -211,4 +214,16 @@ private struct MetaScanner {
         return [("&quot;", "\""), ("&#34;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")]
             .reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
+}
+
+/// A web page file of the vault as it was last read, and what it says of itself.
+struct LivePageDocument: Equatable, Sendable {
+    let path: String
+    /// Empty, and the page sealed, when the file is gone or not text.
+    let html: String
+    let kind: LivePageFile
+    /// The last version this device kept that opened well and is not this one.
+    let before: String?
+
+    static func isWeb(_ path: String) -> Bool { VaultFile.Kind(extension: (path as NSString).pathExtension) == .web }
 }

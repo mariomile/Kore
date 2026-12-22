@@ -12,8 +12,17 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
     init(path: String, _ manifest: LivePageManifest) {
         self.path = path
         name = manifest.name
-        symbol = manifest.icon.map { "Sym-" + $0 } ?? "Layers"
+        symbol = manifest.icon.map { "Sym-" + $0 } ?? Self.standard
     }
+
+    /// By its file alone, until that is read or once it is no page any more.
+    init(unread path: String) {
+        self.path = path
+        name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        symbol = Self.standard
+    }
+
+    private static let standard = "Layers"
 
     /// Read from the head of the file at `path`; nil when it is no live page.
     init?(path: String, in root: URL) {
@@ -27,31 +36,34 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
 @MainActor @Observable final class LivePageShelf {
     private(set) var entries: [String: LivePageEntry] = [:]
     private let root: URL
+    private let vaultID: String
     /// The files read, or being read: a sealed page is not read again.
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private var isListed = false
     @ObservationIgnored private var listening: NSObjectProtocol?
 
-    init(root: URL) {
+    init(root: URL, vault: String) {
         self.root = root
+        vaultID = vault
         listening = NotificationCenter.default.addObserver(forName: .koreFilesChangedOnDisk, object: nil, queue: .main) { [weak self] note in
             let paths = note.object as? [String] ?? []
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.read(paths.filter { Self.isPage($0) && (self.isListed || self.asked.contains($0)) })
+                self.read(paths.filter { LivePageDocument.isWeb($0) && (self.isListed || self.asked.contains($0)) })
             }
         }
     }
 
     deinit { if let listening { NotificationCenter.default.removeObserver(listening) } }
 
-    private static func isPage(_ path: String) -> Bool { VaultFile.Kind(extension: (path as NSString).pathExtension) == .web }
-
     /// The live page at `path`, once its file has been read.
     func entry(_ path: String) -> LivePageEntry? {
-        if Self.isPage(path), !asked.contains(path) { read([path]) }
+        if LivePageDocument.isWeb(path), !asked.contains(path) { read([path]) }
         return entries[path]
     }
+
+    /// The page at `path` for a row that stands there whatever its file says: a pin.
+    func pinned(_ path: String) -> LivePageEntry { entry(path) ?? LivePageEntry(unread: path) }
 
     /// Those whose name holds every word of `query`, by name.
     func named(_ query: String) -> [LivePageEntry] {
@@ -69,13 +81,15 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
         isListed = true
         let vault = Vault(root: root)
         Task {
-            let paths = await Task.detached(priority: .userInitiated) { vault.files().filter { $0.kind == .web }.map(\.path) }.value
+            let paths = await Task.detached(priority: .userInitiated) { [vaultID] in
+                let files = vault.files(), pages = files.filter { $0.kind == .web }.map(\.path)
+                // A vault that answers nothing may only be out of reach.
+                if !files.isEmpty { LivePageMemory.prune(vault: vaultID, keeping: pages) }
+                return pages
+            }.value
             read(paths.filter { !asked.contains($0) })
         }
     }
-
-    /// This app changed the file at `path` itself.
-    func changed(_ path: String) { read([path]) }
 
     private func read(_ paths: [String]) {
         guard !paths.isEmpty else { return }

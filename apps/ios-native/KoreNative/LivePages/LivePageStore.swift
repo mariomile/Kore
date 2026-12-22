@@ -2,19 +2,18 @@ import Foundation
 
 /// A live page's file in its vault.
 extension VaultStore {
-    /// The file at `path` and what it says of itself; nothing, and sealed,
-    /// when it is gone or not text.
-    func livePage(at path: String) async -> (html: String, kind: LivePageFile) {
-        let url = vault.url(for: path)
+    func livePage(at path: String) async -> LivePageDocument {
+        let url = vault.url(for: path), memory = LivePageMemory(page: path, vault: vaultID)
         return await Task.detached(priority: .userInitiated) {
-            guard let html = try? String(contentsOf: url, encoding: .utf8) else { return ("", .sealed) }
-            return (html, LivePageFile(html: html))
+            let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            return LivePageDocument(path: path, html: html, kind: LivePageFile(html: html), before: memory.version(before: html))
         }.value
     }
 
-    /// The last version of the page at `path` that opened well and is not `html`.
-    func livePage(at path: String, before html: String) -> String? {
-        LivePageMemory(page: path, vault: vaultID).version(before: html)
+    /// The place in the app of the page read as `document`.
+    func livePageSeat(for document: LivePageDocument, _ manifest: LivePageManifest, theme: LivePageFrame.Theme) -> LivePageSeat {
+        LivePageSeat(path: document.path, html: document.html, manifest: manifest, root: vault.root, index: vault.index,
+                     memory: LivePageMemory(page: document.path, vault: vaultID), theme: theme)
     }
 
     /// Writes `html` over the page at `path`, and shows it.

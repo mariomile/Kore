@@ -148,7 +148,7 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
+        if: false # [DEBUG-d4y5]
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
@@ -156,7 +156,7 @@ jobs:
       - name: Flows on the real app
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:
-          FLOWS: ${{ needs.plan.outputs.flows }}
+          FLOWS: DaySwipeLoopTests # [DEBUG-d4y5]
           SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }

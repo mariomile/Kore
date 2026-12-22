@@ -437,13 +437,26 @@ below ([Development workflow](#development-workflow)). These additional gates ar
   down: lower one when a change makes Kore faster, never raise one to get green.
 - **PR jobs are path-scoped.** The `detect changes` job in `ci.yml` (`scripts/ci-plan.mjs`) skips the
   three Rust jobs when a PR touches no Rust (or a file Rust reads, such as the
-  parity fixtures), and skips tests and the perf gate on docs-only PRs. When a
+  parity fixtures), and skips tests and the perf gate on PRs that touch only
+  docs or the Native apps. The push to master repeats just those jobs; every
+  night runs them all. When a
   crate starts reading a file outside its folder (`include_str!`, a fixture),
   add that path to its `RUST` pattern or its tests stop running on PRs.
 - **WebKit runs on Linux for PRs** (`test webkit`, inside the Playwright
-  image; bump its tag with the `playwright` dependency). Pushes to master also
-  run it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
+  image; bump its tag with the `playwright` dependency). A nightly run on master
+  repeats it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
   a real failure to fix, not to skip.
+- **iPhone Native tests run on one shared workflow**, `ios-native-proto.yml` on
+  the owner branch. Use it from your branch, never a copy: GitHub runs five Mac
+  jobs at once for the whole repo. Cheap checks run on Linux, then one Mac job
+  builds the app once and tests it. A feature branch starts a run by hand and
+  gets the smoke tests plus the ones its files point to
+  (`scripts/native-ci-plan.mjs`):
+  `gh api -X POST repos/mariomile/Kore/actions/workflows/ios-native-proto.yml/dispatches -f ref=<branch>`,
+  with `-f 'inputs[flows]=<Class>'` to add some and `-f 'inputs[full]=true'`
+  for all.
+- **The long Native runs start at night** (`native-nightly.yml`, on `master`):
+  the Mac bench and the full iPhone pass, on the head of each owner branch.
 - **Tauri retirement map.** The lint job runs
   `python3 scripts/tauri-retirement/inventory.py`: every Tauri command,
   route, setting, menu command, job, sidecar, deep link, CLI/MCP tool, Worker

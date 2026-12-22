@@ -129,6 +129,18 @@ final class NoteSentencesTests: XCTestCase {
     }
 }
 
+final class LivePageFrameTests: XCTestCase {
+    func testAThemeCannotWriteAScriptOfItsOwn() {
+        let theme = LivePageFrame.Theme(isDark: true, values: ["text": "red');alert(1)//</script>\""])
+        XCTAssertEqual(theme.script, #"(()=>{const s=document.documentElement.style;s.colorScheme='dark';s.setProperty('--kore-text',"red');alert(1)\/\/<\/script>\"")})()"#)
+    }
+
+    func testTheBlockListIsJSON() throws {
+        let rules = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(LivePageFrame.blockList.utf8)) as? [[String: Any]])
+        XCTAssertEqual(rules.count, 2)
+    }
+}
+
 final class LivePageDoorTests: XCTestCase {
     private typealias Door = LivePageDoor
 
@@ -295,6 +307,8 @@ final class LivePageDoorTests: XCTestCase {
                       "{\"ask\":\"notes\",\"type\":\"\(String(repeating: "x", count: LivePageAsk.sizeLimit))\"}"] {
             XCTAssertEqual(code(wrong), "malformed", wrong.prefix(80).description)
         }
-        XCTAssertEqual(door.reply(to: #"{"ask":"open","id":"People/Ada Ferri.md","at":7}"#, today: "2026-12-22"), .open(path: "People/Ada Ferri.md", at: 7))
+        XCTAssertEqual(door.reply(to: #"{"ask":"open","id":"People/Ada Ferri.md","at":7}"#, today: "2026-12-22"), .open(path: "People/Ada Ferri.md", at: 7, follow: false))
+        XCTAssertEqual(door.reply(to: #"{"ask":"failed","message":"x is not defined","code":"script","line":12}"#, today: "2026-12-22"),
+                       .failed(.init(message: "x is not defined", isScript: true, line: 12)))
     }
 }

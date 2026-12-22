@@ -5,8 +5,11 @@ import Foundation
 enum LivePageAsk: Equatable {
     case notes(LivePageDoor.NotesQuestion)
     case mentions(LivePageDoor.MentionsQuestion)
-    /// Show a note, at a place in its text.
-    case open(id: String, at: Int)
+    /// Show a note, at a place in its text; `follow` only moves the one this
+    /// page already has open beside it.
+    case open(id: String, at: Int, follow: Bool)
+    /// The page has an error it does not handle.
+    case failed(LivePageFailure)
 
     static let sizeLimit = 16 * 1024
 
@@ -24,7 +27,10 @@ enum LivePageAsk: Equatable {
             self = .mentions(.init(of: of, properties: try fields.texts("properties"), since: try fields.text("since"),
                                    until: try fields.has("until") ? fields.text("until") : today, days: try fields.number("days", or: 1),
                                    limit: try fields.number("limit", or: 200), after: try fields.number("after", or: 0)))
-        case "open": self = .open(id: try fields.text("id"), at: try fields.number("at", or: 0))
+        case "open": self = .open(id: try fields.text("id"), at: try fields.number("at", or: 0), follow: try fields.flag("follow"))
+        case "failed":
+            let line = try fields.number("line", or: 0)
+            self = .failed(.init(message: try fields.text("message"), isScript: try fields.text("code") == "script", line: line))
         case let other: throw LivePageDoor.Refusal.malformed("Kore has no “\(other.prefix(40))” question")
         }
         try fields.finish()
@@ -49,6 +55,12 @@ enum LivePageAsk: Equatable {
             return texts
         }
 
+        mutating func flag(_ key: String) throws -> Bool {
+            guard let value = left.removeValue(forKey: key) else { return false }
+            guard let flag = value as? Bool else { throw LivePageDoor.Refusal.malformed("“\(key)” is not true or false") }
+            return flag
+        }
+
         mutating func number(_ key: String, or standard: Int) throws -> Int {
             guard let value = left.removeValue(forKey: key) else { return standard }
             guard let number = value as? Int, number >= 0 else { throw LivePageDoor.Refusal.malformed("“\(key)” is not a whole number") }
@@ -69,13 +81,25 @@ enum LivePageAsk: Equatable {
     }
 }
 
+/// An error the page left for Kore to show: its script's own, or a refusal
+/// it did not expect (a type that was renamed).
+struct LivePageFailure: Equatable {
+    let message: String
+    let isScript: Bool
+    let line: Int
+}
+
 extension LivePageDoor {
     /// What the app does with a question.
     enum Reply: Equatable {
         /// JSON for the page.
         case data(String)
         /// Show this note; the page only hears that it was done.
-        case open(path: String, at: Int)
+        case open(path: String, at: Int, follow: Bool)
+        case failed(LivePageFailure)
+
+        /// What the page hears once the app has done its part.
+        static func opened(beside: Bool) -> String { "{\"beside\":\(beside)}" }
     }
 
     /// Never throws: a refusal is an answer too, one the page can show.
@@ -84,7 +108,8 @@ extension LivePageDoor {
             switch try LivePageAsk(json: json, today: today) {
             case .notes(let question): return .data(try Self.json(notes(question)))
             case .mentions(let question): return .data(try Self.json(mentions(question)))
-            case .open(let id, let at): return .open(path: try opens(id), at: at)
+            case .open(let id, let at, let follow): return .open(path: try opens(id), at: at, follow: follow)
+            case .failed(let failure): return .failed(failure)
             }
         } catch {
             return .data(Self.json(refusing: error as? Refusal ?? .unavailable))

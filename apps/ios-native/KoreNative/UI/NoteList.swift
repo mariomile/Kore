@@ -280,7 +280,7 @@ struct NoteListScreen: View {
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .hidesTabBarOnScroll()
         .background(Color(token: Tokens.surfaceApp))
-        .pullToSearch()
+        .pullToSearch(fieldLeads: home && folder == nil && typeKey == nil)
         .overlay {
             if let empty = emptyState(notes, files: shownFiles) {
                 empty.padding(.top, 120)

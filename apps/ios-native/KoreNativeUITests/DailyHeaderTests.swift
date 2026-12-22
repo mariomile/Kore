@@ -92,8 +92,18 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertFalse(search.exists, "a short pull lets go of search")
         pull(200)
         XCTAssertTrue(search.waitForExistence(timeout: 3), "a full pull opens search")
+        shot("pull-search-open")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 3), "Cancel closes search")
+        p(0.6)
+        shot("pull-search-cancelled")
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.isHittable, "Cancel gives Daily its top row back")
         let moved = lines().dropFirst(before).filter { $0.contains("scroll_tick") && $0.contains("tracking=1") }
         XCTAssertTrue(moved.isEmpty, "the note moved under the pull:\n" + moved.prefix(10).joined(separator: "\n"))
+        // The probe does see a note move under a finger: scroll this one.
+        let still = lines().count
+        pull(-60)
+        XCTAssertTrue(lines().dropFirst(still).contains { $0.contains("scroll_tick") && $0.contains("tracking=1") }, "the probe sees a scroll")
     }
 
     /// Holding a block and dragging it down moves the block: it never pulls

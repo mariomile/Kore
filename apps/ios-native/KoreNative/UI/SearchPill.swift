@@ -3,6 +3,8 @@ import SwiftUI
 /// Kore's search field (mobile/search-input.tsx): a white pill with the
 /// search glyph and a clear button once there is text.
 struct SearchPill: View {
+    static let height = KoreLayout.target + Tokens.space1
+
     let placeholder: String
     @Binding var text: String
     var focused: FocusState<Bool>.Binding? = nil
@@ -30,7 +32,7 @@ struct SearchPill: View {
         }
         .padding(.leading, Tokens.space4)
         .padding(.trailing, Tokens.space2)
-        .frame(height: KoreLayout.target + Tokens.space1)
+        .frame(height: Self.height)
         .background(Capsule().fill(Color(token: Tokens.surface)))
         .contentShape(Capsule())
         .onTapGesture { if let focused { focused.wrappedValue = true } else { ownFocus = true } }

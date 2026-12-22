@@ -463,7 +463,7 @@ struct KoreLinkRow<Destination: View>: View {
     @ViewBuilder var destination: () -> Destination
 
     var body: some View {
-        NavigationLink(destination: destination) { row.padding(.horizontal, Tokens.rowPadding) }
+        NavigationLink { destination().pageSurface() } label: { row.padding(.horizontal, Tokens.rowPadding) }
             .buttonStyle(KorePressStyle())
     }
 }

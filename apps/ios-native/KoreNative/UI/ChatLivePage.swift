@@ -91,7 +91,7 @@ struct ChatPageCardComing: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            Text("Making the page").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+            Text("Making the live page").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
             VStack(alignment: .leading, spacing: 9) {
                 ForEach([0.46, 0.88, 0.74], id: \.self) { share in
                     Capsule().fill(Color(token: Tokens.surfaceActive)).frame(height: 10)

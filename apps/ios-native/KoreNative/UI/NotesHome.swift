@@ -285,7 +285,7 @@ struct NotesHomeList: View, Equatable {
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         case .page:
-            PlaceRow(icon: store.pages.pinned(pin.target).symbol, title: label(pin), detail: "Page",
+            PlaceRow(icon: store.pages.pinned(pin.target).symbol, title: label(pin), detail: "Live page",
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         case .type:

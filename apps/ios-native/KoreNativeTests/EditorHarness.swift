@@ -222,6 +222,15 @@ final class EditorHarness {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
+    /// The host app's scene, for a window that takes the keyboard. A suite can
+    /// start before the freshly launched app has connected it (the first suite
+    /// after a boot): wait for it.
+    static func scene() throws -> UIWindowScene {
+        let deadline = Date.now + 10
+        while UIApplication.shared.connectedScenes.isEmpty, Date.now < deadline { spin(0.05) }
+        return try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+    }
+
     static func find(in view: UIView) -> NoteTextView? {
         if let v = view as? NoteTextView { return v }
         for sub in view.subviews { if let v = find(in: sub) { return v } }

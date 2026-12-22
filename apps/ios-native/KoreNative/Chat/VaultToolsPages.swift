@@ -96,7 +96,7 @@ struct PageTools: Sendable {
         // The person asked for it here: it may read what it says it reads.
         let path = try vault.writeNewNote(html, named: Vault.titleStem(manifest.name), in: Self.folder, ending: ".html")
         memory(path).allow(manifest.reads)
-        return kept(html, before: nil, at: path, findings, look, ToolActivity(tool: Self.make, summary: "Made a page and tried it on your notes"))
+        return kept(html, before: nil, at: path, findings, look, ToolActivity(tool: Self.make, summary: "Made a live page and tried it on your notes"))
     }
 
     private func change(_ page: Page, edits: Any?, html: Any?) async throws -> VaultTools.Output {

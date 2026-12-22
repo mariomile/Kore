@@ -132,7 +132,7 @@ struct LivePageRows: View {
         VStack(spacing: 0) {
             ForEach(pages) { page in
                 Button { open(page.path) } label: {
-                    KoreRow(glyph: page.symbol, title: page.name, subtitle: "Page").padding(.horizontal, Tokens.cardPadding)
+                    KoreRow(glyph: page.symbol, title: page.name, subtitle: "Live page").padding(.horizontal, Tokens.cardPadding)
                 }
                 .buttonStyle(KorePressStyle())
                 .accessibilityElement(children: .combine)

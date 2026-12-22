@@ -12,9 +12,11 @@ cd "$(dirname "$0")/.."
 
 run() {
   local red=0
+  # These pair with a server on this Mac over plain http, which only a Debug app takes.
+  [ "${CONFIGURATION:-Debug}" = Debug ] || set -- "$@" -skip-testing:KoreNativeTests/PairingFlowTests
   # A test that hangs fails after ten minutes, by name; the log names each
   # suite as it starts, so that a run stopped halfway says where it was.
-  xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+  xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration "${CONFIGURATION:-Debug}" \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
     -destination "id=$DEVICE" -derivedDataPath build "$@" 2>&1 | tee part.log \
     | { grep --line-buffered -E "error:|Test Suite .* started|Test Case .* (failed|skipped)|Executed|\*\* TEST" || true; } || red=1

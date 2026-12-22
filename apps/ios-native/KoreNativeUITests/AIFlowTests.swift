@@ -53,7 +53,7 @@ final class AIFlowTests: XCTestCase {
         shot("page-empty")
 
         // Add a provider with the demo key.
-        app.buttons["ai-add-provider"].tap()
+        reveal(app.buttons["ai-add-provider"]).tap()
         let key = app.secureTextFields["ai-api-key"]
         XCTAssertTrue(key.waitForExistence(timeout: 25))
         key.tap()
@@ -67,10 +67,10 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(submit.isEnabled)
         shot("add-provider")
         submit.tap()
-        XCTAssertTrue(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider row appears")
+        XCTAssertTrue(reveal(app.buttons["ai-provider-openai"]).exists, "the provider row appears")
         shot("page-provider")
 
-        // The provider's own sheet: models, default, remove.
+        // The provider's own sheet: remove.
         openProviderActions()
         XCTAssertTrue(app.buttons["ai-remove-provider"].waitForExistence(timeout: 25))
         shot("provider-actions")
@@ -178,6 +178,7 @@ final class AIFlowTests: XCTestCase {
         let remove = app.buttons["ai-remove-provider"]
         XCTAssertTrue(remove.waitForExistence(timeout: 25))
         remove.tap()
+        reveal(app.buttons["ai-add-provider"])
         XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider is gone")
         shot("page-after-remove")
         // Settings is a pushed page: back until the Daily gear shows.
@@ -190,19 +191,14 @@ final class AIFlowTests: XCTestCase {
     /// Scrolls the page until the element is on screen: rows of a list exist only near it.
     @discardableResult
     private func reveal(_ element: XCUIElement) -> XCUIElement {
-        for _ in 0..<3 where !(element.exists && element.isHittable) { app.swipeDown(); Thread.sleep(forTimeInterval: 0.4) }
-        for _ in 0..<4 where !(element.exists && element.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.4) }
+        for _ in 0..<5 where !(element.exists && element.isHittable) { app.swipeDown(); Thread.sleep(forTimeInterval: 0.4) }
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.4) }
         return element
     }
 
-    /// The provider's sheet, scrolled to its actions (the model list comes first).
     private func openProviderActions() {
-        app.buttons["ai-provider-openai"].tap()
+        reveal(app.buttons["ai-provider-openai"]).tap()
         Thread.sleep(forTimeInterval: 1)
-        for _ in 0..<2 where !app.buttons["ai-remove-provider"].isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
-            Thread.sleep(forTimeInterval: 0.6)
-        }
     }
 
     /// Opens the capture sheet, records for a moment and stops.

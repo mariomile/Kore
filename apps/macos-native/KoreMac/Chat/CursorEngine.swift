@@ -24,6 +24,7 @@ struct CursorEngine: ChatEngine {
         models: [AIModelOption(id: "auto", label: "Auto", contextWindow: 200_000, featured: true)],
         retired: ["default"],
         canEdit: false,
+        installed: { installed },
         make: { system, model, _ in CursorEngine(system: system, model: model) }
     )
 

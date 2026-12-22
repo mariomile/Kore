@@ -20,6 +20,7 @@ struct ClaudeCodeEngine: ChatEngine {
         id: id,
         name: "Claude Code",
         logo: "Logo-claude",
+        maker: "Claude",
         via: "your subscription",
         // The aliases follow Anthropic's newest of each family (Opus 5.6,
         // Sonnet 5.6, Haiku 5.5, Fable 5.2 on 2026-12-22); all take the five
@@ -31,6 +32,7 @@ struct ClaudeCodeEngine: ChatEngine {
             AIModelOption(id: "fable", label: "Fable 5.2", contextWindow: 200_000, tier: .smartest, efforts: ChatEffort.allCases),
         ],
         retired: ["default"],
+        installed: { AgentCLI.binary("claude") != nil },
         make: { system, model, effort in ClaudeCodeEngine(system: system, model: model, effort: effort) }
     )
 

@@ -214,6 +214,7 @@ final class MacSession {
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
         HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host, CursorEngine.host]
+        Task { await AIStore.shared.findHosts() }
         // Deletions go to Kore Cloud as Tauri sends them: only a mass deletion
         // (100 notes, or 20 that are a quarter of the vault) waits for a yes
         // (Mario 2026-12-15, "allineala a Tauri").

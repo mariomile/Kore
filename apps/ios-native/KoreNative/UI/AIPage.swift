@@ -35,6 +35,21 @@ struct AIPage: View {
     }
 }
 
+/// The page over a chat, with its own way out.
+struct AISettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            AIPage().toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Close", image: "Close") }
+                }
+            }
+        }
+    }
+}
+
 /// One of the three AI groups of the page, so Settings search can show it in
 /// place: who answers with the personalities and how it works (`ai`), the
 /// prompts, and the voice memos.
@@ -54,7 +69,8 @@ struct AIGroup: View {
         Group {
             switch part {
             case .answers:
-                models
+                ModelSettings(store: store)
+                connections
                 personalities
                 howItWorks
             case .prompts: prompts
@@ -64,13 +80,13 @@ struct AIGroup: View {
         }
     }
 
-    // MARK: Models
+    // MARK: Connections
 
-    @ViewBuilder private var models: some View {
+    @ViewBuilder private var connections: some View {
         Section {
             ForEach(store.providers) { config in
                 SheetRow {
-                    row(logo: config.info.logo, label: config.label, value: config.credential(isDefault: config.id == store.defaultProvider?.id), chevron: true)
+                    row(logo: config.info.logo, label: config.label, value: config.credential, chevron: true)
                 } sheet: { ProviderActionsSheet(config: config) }
                 .accessibilityIdentifier("ai-provider-\(config.provider.rawValue)")
             }
@@ -464,7 +480,7 @@ private struct AddProviderSheet: View {
 
                     consent
 
-                    Toggle("Use as the default provider", isOn: $isDefault)
+                    Toggle("Use as the default model", isOn: $isDefault)
                         .font(.kore(.control))
                         .frame(minHeight: KoreLayout.rowSingle)
 
@@ -578,18 +594,6 @@ private struct ProviderActionsSheet: View {
     @State private var store = AIStore.shared
     @State private var removing = false
 
-    /// The entry as it is now (the model may have changed since the sheet opened).
-    private var current: AIProviderConfig { store.provider(config.id) ?? config }
-    private var isDefault: Bool { store.defaultProvider?.id == config.id }
-
-    private var models: [AIModelOption] {
-        var list = store.models(for: current)
-        if !list.contains(where: { $0.id == current.model }) {
-            list.insert(AIModelOption(id: current.model, label: AICatalog.modelLabel(current.provider, current.model), contextWindow: 0), at: 0)
-        }
-        return list
-    }
-
     private var title: String {
         AICatalog.requiresKey(config.provider) || !config.keyHint.isEmpty ? "\(config.label) ·····\(config.keyHint)" : "\(config.label) · No API key"
     }
@@ -598,33 +602,6 @@ private struct ProviderActionsSheet: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(models) { option in
-                        Button {
-                            store.setDefaultModel(config.id, option.id)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Text(option.label).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Spacer()
-                                if option.id == current.model { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-                            }
-                            .frame(minHeight: KoreLayout.rowSingle)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                } header: { SectionTitle(text: "Default model") }
-                .listRowSeparator(.hidden)
-                Section {
-                    Button {
-                        store.makeDefault(config.id)
-                        dismiss()
-                    } label: {
-                        Text(isDefault ? "Default provider" : "Use as default")
-                            .font(.kore(.row))
-                            .foregroundStyle(Color(token: isDefault ? Tokens.textMuted : Tokens.text))
-                            .frame(minHeight: KoreLayout.rowSingle)
-                    }
-                    .disabled(isDefault)
                     Button(role: .destructive) {
                         removing = true
                         Task {
@@ -649,7 +626,7 @@ private struct ProviderActionsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])
     }
 }
 

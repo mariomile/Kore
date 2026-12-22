@@ -2,10 +2,10 @@ import Foundation
 
 // What the composer's model menu lists, on the iPhone and the Mac alike:
 // one section per engine (the Mac's Claude Code and Codex, then each
-// provider the user added), its current models in the menu itself and the
-// rest behind "Other models". Every row carries the provider's logo and what
-// the model is for, so the menu reads at a glance instead of as bare names.
-// The on-device model is the host's own row (its name differs per device).
+// provider the user added) with the models it shows. Settings lists the same
+// sections whole, each model with its switch. Every row carries the provider's
+// logo and what the model is for, so the menu reads at a glance instead of as
+// bare names. The on-device model is the host's own row.
 
 /// What a model is for, as the menu shows it beside the name.
 enum ModelTier: String, Codable, Hashable, Sendable {
@@ -18,40 +18,37 @@ enum ModelTier: String, Codable, Hashable, Sendable {
         case .fastest: "Fastest"
         }
     }
-
-    /// The Kore icon drawn before the label.
-    var icon: String {
-        switch self {
-        case .smartest: "Sym-brain"
-        case .balanced: "Sparkles"
-        case .fastest: "Bolt"
-        }
-    }
 }
 
 struct ModelMenuItem: Identifiable, Hashable, Sendable {
     let choice: ChatModelChoice
     let label: String
     let tier: ModelTier?
-    /// Out for less than a month: the row shows NEW.
+    /// Out for less than a month: the row says New.
     let isNew: Bool
     let logo: String?
+    /// In the chat menu; off, only Settings lists it.
+    let listed: Bool
 
     var id: String { choice.id }
 }
 
 struct ModelMenuSection: Identifiable, Hashable, Sendable {
     let id: String
+    /// Whose models: "Claude", "ChatGPT", "Google".
     let title: String
-    /// How it is paid for: "your subscription", "API key ·····9f2a".
+    /// How they are reached: "Claude Code", "API key ·····9f2a".
     let via: String
     let logo: String?
-    let featured: [ModelMenuItem]
-    let others: [ModelMenuItem]
+    /// Every model, in the engine's own order.
+    let models: [ModelMenuItem]
+
+    /// The ones the chat menu shows.
+    var listed: [ModelMenuItem] { models.filter(\.listed) }
 }
 
 enum ModelSections {
-    /// How long a model keeps its NEW mark.
+    /// How long a model keeps its New mark.
     static let newFor: TimeInterval = 30 * 24 * 3600
 
     /// The sections for `providers` after the host's own engines. `models`
@@ -64,7 +61,7 @@ enum ModelSections {
                          standard: ChatModelChoice? = nil, now: Date = .now) -> [ModelMenuSection] {
         var out: [ModelMenuSection] = []
         for host in hosts {
-            out.append(section(id: host.id, title: host.name, via: host.via, logo: host.logo, options: host.models,
+            out.append(section(id: host.id, title: host.maker ?? host.name, via: host.maker == nil ? host.via : host.name, logo: host.logo, options: host.models,
                                usual: nil, listed: listed, always: [current, standard], catalog: nil, now: now))
         }
         for config in providers {
@@ -72,19 +69,16 @@ enum ModelSections {
             if !list.contains(where: { $0.id == config.model }) {
                 list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
             }
-            out.append(section(id: config.id, title: config.label, via: via(config), logo: config.info.logo, options: list,
+            out.append(section(id: config.id, title: config.provider == .anthropic ? "Claude" : config.label, via: via(config), logo: config.info.logo, options: list,
                                usual: config.model, listed: listed, always: [current, standard], catalog: config.provider, now: now))
         }
         return out
     }
 
-    /// How many models wait behind "Other models".
-    static func otherCount(_ sections: [ModelMenuSection]) -> Int { sections.reduce(0) { $0 + $1.others.count } }
-
-    /// "your subscription", "signed in", "API key ·····9f2a", the endpoint's host.
+    /// "Signed in", "API key ·····9f2a", the endpoint's host.
     static func via(_ config: AIProviderConfig) -> String {
         switch config.provider {
-        case .chatgpt: return "signed in"
+        case .chatgpt: return "Signed in"
         case .openAICompatible:
             if let host = config.baseURL.flatMap(URL.init(string:))?.host() { return host }
             return config.keyHint.isEmpty ? "No API key" : "API key \u{00B7}\u{00B7}\u{00B7}\u{00B7}\u{00B7}\(config.keyHint)"
@@ -111,7 +105,7 @@ enum ModelSections {
         }
     }
 
-    /// A model's name in the menu: "Opus 5.5", not "Claude Opus 5.5" (the logo says Claude).
+    /// A model's name in the menu: "Opus 5.6", not "Claude Opus 5.6" (the logo says Claude).
     static func shortLabel(_ label: String) -> String {
         label.hasPrefix("Claude ") ? String(label.dropFirst(7)) : label
     }
@@ -122,17 +116,15 @@ enum ModelSections {
         let known = catalog.map { AICatalog.info($0).models } ?? []
         let resolved = options.map { option in known.first { $0.id == option.id } ?? option }
         let anyFeatured = resolved.contains(where: \.featured)
-        var featured: [ModelMenuItem] = [], others: [ModelMenuItem] = []
-        for (i, option) in resolved.enumerated() {
+        let items = resolved.enumerated().map { i, option in
             let choice = ChatModelChoice(providerID: id, model: option.id)
-            let item = ModelMenuItem(choice: choice, label: shortLabel(option.label),
-                                     tier: option.tier, isNew: isNew(option.released, now: now), logo: logo)
             // A list with no featured models (a custom endpoint's) shows its first three.
             let usually = option.id == usual || (anyFeatured ? option.featured : i < 3)
-            let inMenu = always.contains(choice) || listed[choice.id] ?? usually
-            if inMenu { featured.append(item) } else { others.append(item) }
+            return ModelMenuItem(choice: choice, label: shortLabel(option.label), tier: option.tier,
+                                 isNew: isNew(option.released, now: now), logo: logo,
+                                 listed: always.contains(choice) || listed[choice.id] ?? usually)
         }
-        return ModelMenuSection(id: id, title: title, via: via, logo: logo, featured: featured, others: others)
+        return ModelMenuSection(id: id, title: title, via: via, logo: logo, models: items)
     }
 
     private static let dayFormat: DateFormatter = {

@@ -1,10 +1,10 @@
 import SwiftUI
 
-// The chat's visual pieces on the Mac (Mario 2026-12-20, mock
-// native-mac/chat-redesign-2026-12-20): the model chip and its menu, the
-// split's notes as pills over the field, the empty page, and the reply's
-// step glyphs and touched-note cards. The sections come from the shared
-// Chat/ModelSections.swift, so the iPhone's menu lists the same models.
+// The chat's visual pieces on the Mac (mock
+// native-mac/chat-models-2026-12-22): the model chip and its menu with the
+// effort, the split's notes as pills over the field, the empty page, and the
+// notes a reply changed. Text on the page, no cards. The sections come from
+// the shared Chat/ModelSections.swift, so the iPhone's menu lists the same.
 
 // MARK: Model chip and menu
 
@@ -16,8 +16,8 @@ extension ChatModelChoice {
     }
 }
 
-/// The composer's model chip: the engine's mark, the model's short name,
-/// what it is for, ⌄. Opens the model menu.
+/// The composer's model chip: the engine's mark, the model's short name, the
+/// effort, ⌄. Bare until the pointer is on it; opens the model menu.
 struct ChatModelChip: View {
     @Bindable var chat: ChatController
     @State private var open = false
@@ -35,14 +35,14 @@ struct ChatModelChip: View {
                     .font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(MacTokens.text)
                     .lineLimit(1)
-                if let tier = chat.model.tier {
-                    KoreIcon(name: tier.icon, size: 12).foregroundStyle(MacTokens.textMuted)
+                if let effort = chat.effort {
+                    Text(effort.name).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                 }
                 KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
             }
             .padding(.horizontal, MacTokens.space3)
             .frame(height: 30)
-            .background(Capsule().fill(open ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : MacTokens.surfaceHover.opacity(0.6)))
+            .background(Capsule().fill(open ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
@@ -50,65 +50,58 @@ struct ChatModelChip: View {
         .iconHelp("Model: \(chat.model.name)")
         .accessibilityLabel("Model: \(chat.model.name)")
         .accessibilityIdentifier("chat.model")
-        .popover(isPresented: $open, arrowEdge: .top) {
+        // Up from the page's foot; down from the empty page, which has the room.
+        .popover(isPresented: $open, arrowEdge: chat.isEmpty ? .bottom : .top) {
             ChatModelPopover(chat: chat) { open = false }
         }
     }
 }
 
-/// Each engine's current models with its mark and what they are for, the
-/// on-device model, the rest behind "Other models", and Add a provider.
+/// The models Settings shows here, each engine's under its name, the
+/// on-device model, how hard the picked one thinks, and the way to Settings.
 private struct ChatModelPopover: View {
     @Bindable var chat: ChatController
     let done: () -> Void
     @State private var store = AIStore.shared
-    @State private var showsOthers = false
 
     var body: some View {
-        let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
-                                          models: { store.models(for: $0) }, current: chat.model,
-                                          listed: store.menuChoices, standard: ChatSettings.model)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(sections) { section in
-                    head(section.title, section.via)
-                    ForEach(section.featured) { item in modelRow(item) }
-                    if showsOthers, !section.others.isEmpty {
-                        ForEach(section.others) { item in modelRow(item) }
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(store.modelSections(current: chat.model).filter { !$0.listed.isEmpty }) { section in
+                        head(section.title, section.via)
+                        ForEach(section.listed) { item in modelRow(item) }
                     }
-                }
-                Spacer().frame(height: MacTokens.space2)
-                row(picked: chat.model == .apple, id: "model-apple/apple", action: { pick(.apple) }) {
-                    KoreIcon(name: "Lock", size: 16).foregroundStyle(MacTokens.textSecondary)
-                    Text("Apple Intelligence").font(MacTokens.row).foregroundStyle(MacTokens.text)
-                    Spacer(minLength: MacTokens.space2)
-                    Text("On this Mac").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
-                }
-                let others = ModelSections.otherCount(sections)
-                if others > 0 {
-                    row(picked: false, id: "model-others", action: { withAnimation(MacTokens.snappy) { showsOthers.toggle() } }) {
-                        KoreIcon(name: "Layers", size: 16).foregroundStyle(MacTokens.textSecondary)
-                        Text(showsOthers ? "Fewer models" : "Other models").font(MacTokens.row).foregroundStyle(MacTokens.text)
+                    Spacer().frame(height: MacTokens.space2)
+                    row(picked: chat.model == .apple, id: "model-apple/apple", action: { pick(.apple) }) {
+                        KoreIcon(name: "Lock", size: 16).foregroundStyle(MacTokens.textSecondary)
+                        Text("Apple Intelligence").font(MacTokens.row).foregroundStyle(MacTokens.text)
                         Spacer(minLength: MacTokens.space2)
-                        Text("\(others)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).monospacedDigit()
-                        KoreIcon(name: showsOthers ? "ChevronDown" : "ChevronRight", size: 12).foregroundStyle(MacTokens.textMuted)
+                        Text("Private").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
+                        check(chat.model == .apple)
                     }
-                }
-                row(picked: false, id: "model-add", action: {
-                    done()
-                    MacSession.current?.openSettings(.ai)
-                }) {
-                    KoreIcon(name: "Plus", size: 16).foregroundStyle(MacTokens.textSecondary)
-                    Text("Add a provider…").font(MacTokens.row).foregroundStyle(MacTokens.text)
-                    Spacer(minLength: 0)
                 }
             }
-            .padding(MacTokens.space1)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: 440)
+            .fixedSize(horizontal: false, vertical: true)
+            if let effort = chat.effort {
+                head("Effort")
+                EffortPicker(levels: chat.model.efforts, effort: Binding(get: { effort }, set: { chat.effort = $0 }))
+                    .padding(.horizontal, MacTokens.space1)
+            }
+            Spacer().frame(height: MacTokens.space2)
+            row(picked: false, id: "model-manage", action: {
+                done()
+                MacSession.current?.openSettings(.ai)
+            }) {
+                KoreIcon(name: "Sliders", size: 16).foregroundStyle(MacTokens.textSecondary)
+                Text("Manage models…").font(MacTokens.row).foregroundStyle(MacTokens.text)
+                Spacer(minLength: 0)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(MacTokens.space1)
         .frame(width: 340)
-        .frame(maxHeight: 560)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func pick(_ choice: ChatModelChoice) {
@@ -116,7 +109,11 @@ private struct ChatModelPopover: View {
         done()
     }
 
-    private func head(_ title: String, _ via: String) -> some View {
+    private func check(_ picked: Bool) -> some View {
+        KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.accent).opacity(picked ? 1 : 0)
+    }
+
+    private func head(_ title: String, _ via: String = "") -> some View {
         HStack(spacing: MacTokens.space2) {
             Text(title)
             Spacer(minLength: MacTokens.space2)
@@ -135,17 +132,10 @@ private struct ChatModelPopover: View {
             ProviderMark(logo: item.logo, size: 16, brand: true).foregroundStyle(MacTokens.text)
             Text(item.label).font(picked ? MacTokens.font(MacTokens.textXs, .semibold) : MacTokens.row)
                 .foregroundStyle(MacTokens.text).lineLimit(1)
-            if item.isNew { MacNewBadge() }
+            if item.isNew { Text("New").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted) }
             Spacer(minLength: MacTokens.space2)
-            if let tier = item.tier {
-                HStack(spacing: MacTokens.space1) {
-                    KoreIcon(name: tier.icon, size: 12)
-                    Text(tier.label)
-                }
-                .font(MacTokens.secondary)
-                .foregroundStyle(MacTokens.textMuted)
-            }
-            KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.accent).opacity(picked ? 1 : 0)
+            if let tier = item.tier { Text(tier.label).font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted) }
+            check(picked)
         }
     }
 
@@ -178,16 +168,16 @@ private struct MenuRow<Content: View>: View {
     }
 }
 
-/// "NEW" on a model out for less than a month.
-private struct MacNewBadge: View {
+/// How hard the model thinks, one level per segment: the menu and Settings.
+struct EffortPicker: View {
+    let levels: [ChatEffort]
+    @Binding var effort: ChatEffort
+
     var body: some View {
-        Text("NEW")
-            .font(MacTokens.font(MacTokens.text2xs, .semibold))
-            .foregroundStyle(MacTokens.accentSoftText)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(MacTokens.accentSoft))
-            .accessibilityLabel("New")
+        SegmentedPicker(levels, selected: Binding(get: { effort.rawValue }, set: { raw in
+            if let picked = ChatEffort(rawValue: raw) { effort = picked }
+        }), fills: true) { $0.shortName }
+            .accessibilityIdentifier("chat.effort")
     }
 }
 
@@ -270,67 +260,52 @@ private struct MiniPage: View {
 
 // MARK: Empty page
 
-/// A new chat: the model's mark, the greeting, what it reads, and four ways in.
-struct ChatEmptyState: View {
-    @Bindable var chat: ChatController
-    let ask: (String) -> Void
-
+/// The greeting over a new chat's composer.
+struct ChatGreetingLine: View {
     var body: some View {
-        VStack(spacing: MacTokens.space6) {
-            VStack(spacing: MacTokens.space3) {
-                Group {
-                    if chat.model.onDevice {
-                        KoreIcon(name: "Lock", size: 24).foregroundStyle(MacTokens.textSecondary)
-                    } else {
-                        ProviderMark(logo: chat.model.logo, size: 26, brand: true).foregroundStyle(MacTokens.text)
-                    }
-                }
-                .frame(width: 52, height: 52)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous).fill(MacTokens.surfaceHover))
-                Text(ChatGreeting.line(name: ChatSettings.name))
-                    .font(MacTokens.font(MacTokens.text2xl, .semibold))
-                    .foregroundStyle(MacTokens.text)
-                Text(reads).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: MacTokens.space3)], spacing: MacTokens.space3) {
-                ForEach(starters, id: \.text) { starter in
-                    StarterCard(text: starter.text, detail: starter.detail, icon: starter.icon) { ask(starter.text) }
-                }
-            }
-            .frame(maxWidth: 560)
-        }
-        .padding(.horizontal, MacTokens.space6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityIdentifier("chat.empty")
-    }
-
-    private var model: String { chat.model.macName }
-
-    private var reads: String {
-        let n = chat.context.count
-        if !chat.splitContext.isEmpty { return "\(model) reads the \(n == 1 ? "note" : "\(n) notes") in this split." }
-        if n > 0 { return "\(model) reads \(n == 1 ? chat.context[0].displayTitle : "\(n) notes")." }
-        return "\(model) searches your notes as it answers."
-    }
-
-    private var starters: [(text: String, detail: String, icon: String)] {
-        var out: [(text: String, detail: String, icon: String)] = [
-            ("Summarize my week", "From your daily notes", "CalendarDays"),
-            ("What should I focus on today?", "Tasks and due dates", "Sun"),
-        ]
-        if let note = chat.context.first {
-            out.append(("What does \(note.displayTitle) still need?", chat.splitContext.isEmpty ? "From \(note.displayTitle)" : "From the notes in this split", "Note"))
-        } else {
-            out.append(("What did I decide this month?", "Decisions across your notes", "Sym-lightbulb"))
-        }
-        out.append(("Which follow-ups am I missing?", "People and meetings", "Flag"))
-        return out
+        Text(ChatGreeting.line(name: ChatSettings.name))
+            .font(MacTokens.font(MacTokens.textSubject, .bold))
+            .foregroundStyle(MacTokens.text)
+            .padding(.horizontal, MacTokens.space4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("chat.empty")
     }
 }
 
-private struct StarterCard: View {
+/// Ways into a new chat, as rows of text under its composer; as many as fit.
+struct ChatStarters: View {
+    let chat: ChatController
+    let ask: (String) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            rows(4)
+            rows(2)
+            Color.clear.frame(height: 0)
+        }
+    }
+
+    private func rows(_ count: Int) -> some View {
+        VStack(spacing: 0) {
+            ForEach(starters.prefix(count), id: \.text) { starter in
+                StarterRow(text: starter.text, icon: starter.icon) { ask(starter.text) }
+            }
+        }
+    }
+
+    private var starters: [(text: String, icon: String)] {
+        let third = chat.context.first.map { (text: "What does \($0.displayTitle) still need?", icon: "Note") }
+        return [
+            (text: "Summarize my week", icon: "CalendarDays"),
+            (text: "What should I focus on today?", icon: "Sun"),
+            third ?? (text: "What did I decide this month?", icon: "Sym-lightbulb"),
+            (text: "Which follow-ups am I missing?", icon: "Flag"),
+        ]
+    }
+}
+
+private struct StarterRow: View {
     let text: String
-    let detail: String
     let icon: String
     let action: () -> Void
     @State private var hovering = false
@@ -338,20 +313,14 @@ private struct StarterCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: icon, size: 16)
-                    .foregroundStyle(MacTokens.accent)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(MacTokens.surface))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(text).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(detail).font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).lineLimit(1)
-                }
+                KoreIcon(name: icon, size: 18).foregroundStyle(MacTokens.textMuted)
+                Text(text).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(MacTokens.space3)
-            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            .padding(.horizontal, MacTokens.space4)
+            .frame(height: 40)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                .fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+                .fill(hovering ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
@@ -362,69 +331,58 @@ private struct StarterCard: View {
 
 // MARK: Reply pieces
 
-/// A step's icon on a small round tile.
-struct MacStepGlyph: View {
-    let icon: String
-
-    var body: some View {
-        KoreIcon(name: icon, size: 12)
-            .frame(width: 22, height: 22)
-            .background(Circle().fill(MacTokens.surfaceHover))
-    }
-}
-
-/// The notes a reply read or changed (ActivityRuns.touched), as page cards;
-/// a click opens the note.
-struct MacTouchedNotes: View {
-    let notes: [ActivityRuns.TouchedNote]
-    let open: (String) -> Void
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        HStack(spacing: MacTokens.space2) {
-            ForEach(notes) { note in card(note) }
-        }
-    }
-
-    private func card(_ note: ActivityRuns.TouchedNote) -> some View {
-        TouchedCard(title: note.title(in: store), crumb: note.crumb, edited: note.edited) { open(note.path) }
-    }
-}
-
-private struct TouchedCard: View {
+/// A note the reply changed, as a row under it: the title opens the note,
+/// the count shows what changed, Undo puts all of it back.
+struct ChangedNoteRow<Line: View>: View {
+    let note: ActivityRuns.ChangedNote
     let title: String
-    let crumb: String
-    let edited: Bool
-    let action: () -> Void
+    let open: () -> Void
+    /// nil while the answer is still being written.
+    let undo: (() -> Void)?
+    @ViewBuilder let line: (ToolActivity) -> Line
     @State private var hovering = false
+    @State private var showsLines = false
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: MacTokens.space2) {
-                HStack(spacing: MacTokens.space2) {
-                    KoreIcon(name: "Note", size: 12).foregroundStyle(MacTokens.textSecondary)
-                    Text(title).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if edited { Text("Edited").font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.success) }
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach([0.9, 0.65, 0.8], id: \.self) { share in
-                        Capsule().fill(MacTokens.borderStrong).frame(width: 120 * share, height: 3)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: MacTokens.space3) {
+                Button(action: open) {
+                    HStack(spacing: MacTokens.space2) {
+                        KoreIcon(name: "Note", size: 16).foregroundStyle(MacTokens.textMuted)
+                        Text(title).font(MacTokens.font(MacTokens.textSm, .medium))
+                            .foregroundStyle(hovering ? MacTokens.accent : MacTokens.text)
+                        if !note.crumb.isEmpty {
+                            Text(note.crumb).font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).layoutPriority(-1)
+                        }
                     }
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
                 }
-                if !crumb.isEmpty {
-                    Text(crumb).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                .onHover { hovering = $0 }
+                .iconHelp("Open \(title)")
+                .accessibilityIdentifier("chat.changed")
+                Spacer(minLength: MacTokens.space2)
+                Button { withAnimation(MacTokens.snappy) { showsLines.toggle() } } label: {
+                    Text(note.count).foregroundStyle(MacTokens.textMuted).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("chat.changes")
+                if note.undone {
+                    Text("Undone").foregroundStyle(MacTokens.textMuted)
+                } else if let undo, !note.undoable.isEmpty {
+                    Button(action: undo) { Text("Undo").foregroundStyle(MacTokens.text).contentShape(Rectangle()) }
+                        .accessibilityLabel("Undo changes to \(title)")
+                        .accessibilityIdentifier("chat.undo")
                 }
             }
-            .padding(MacTokens.space3)
-            .frame(width: 168, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                .fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
-            .contentShape(Rectangle())
+            .buttonStyle(.korePlain)
+            .font(MacTokens.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 32)
+            if showsLines {
+                VStack(alignment: .leading, spacing: 0) { ForEach(note.lines) { line($0) } }
+                    .padding(.leading, MacTokens.space6)
+                    .transition(.opacity)
+            }
         }
-        .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
-        .iconHelp(edited ? "Edited · open \(title)" : "Open \(title)")
-        .accessibilityIdentifier("chat.touched")
     }
 }

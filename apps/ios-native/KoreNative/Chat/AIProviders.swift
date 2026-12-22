@@ -160,9 +160,8 @@ struct AIProviderConfig: Codable, Hashable, Identifiable, Sendable {
     var label: String { info.label }
 
     /// The row's trailing value: `·····abcde`, or "No API key" for an entry without one.
-    func credential(isDefault: Bool) -> String {
-        let credential = AICatalog.requiresKey(provider) || !keyHint.isEmpty ? "·····\(keyHint)" : "No API key"
-        return isDefault ? "\(credential) · Default" : credential
+    var credential: String {
+        AICatalog.requiresKey(provider) || !keyHint.isEmpty ? "·····\(keyHint)" : "No API key"
     }
 }
 
@@ -220,6 +219,26 @@ final class AIStore: @unchecked Sendable {
 
     // MARK: The chat's models
 
+    /// The host engines this device lacks, by id: their models stay out of
+    /// the menu and Settings.
+    private(set) var absentHosts: Set<String> = []
+    var hosts: [HostEngine] { HostEngines.all.filter { !absentHosts.contains($0.id) } }
+
+    /// Looks again for the host's engines. The demo engine answers for all of them.
+    @MainActor func findHosts() async {
+        guard !DemoEngine.on else { return }
+        let absent = await Task.detached(priority: .utility) {
+            Set(HostEngines.all.filter { !$0.installed() }.map(\.id))
+        }.value
+        if absent != absentHosts { absentHosts = absent }
+    }
+
+    /// The chat menu's sections; Settings, with no chat open, asks for the default's.
+    func modelSections(current: ChatModelChoice = ChatSettings.model) -> [ModelMenuSection] {
+        ModelSections.sections(hosts: hosts, providers: providers, models: { models(for: $0) },
+                               current: current, listed: menuChoices, standard: ChatSettings.model)
+    }
+
     /// Makes `choice` the one default: new chats, automations and the other
     /// AI actions (through its provider entry). A default is always listed.
     func setChatModel(_ choice: ChatModelChoice) {
@@ -227,8 +246,8 @@ final class AIStore: @unchecked Sendable {
         Self.defaults.set(try? JSONEncoder().encode(choice), forKey: Key.chatModel)
         if menuChoices[choice.id] == false { setListed(true, choice) }
         if let config = choice.config {
+            defaultProviderID = config.id
             setDefaultModel(config.id, choice.model)
-            makeDefault(config.id)
         }
     }
 
@@ -277,8 +296,9 @@ final class AIStore: @unchecked Sendable {
         let entry = AIProviderConfig(id: id, provider: provider, model: model, baseURL: provider == .openAICompatible ? Self.normalizeBaseURL(baseURL ?? "") : nil, keyHint: Self.keyHint(key))
         let wasEmpty = providers.isEmpty
         providers.append(entry)
-        if makeDefault || wasEmpty { defaultProviderID = entry.id }
+        if wasEmpty { defaultProviderID = entry.id }
         save()
+        if makeDefault { setChatModel(ChatModelChoice(providerID: entry.id, model: entry.model)) }
         return entry
     }
 
@@ -291,8 +311,6 @@ final class AIStore: @unchecked Sendable {
         live[id] = nil
         save()
     }
-
-    func makeDefault(_ id: String) { defaultProviderID = id; save() }
 
     /// Entries set up in another Kore app (the Mac's one-time import), ids
     /// kept so their Keychain keys still match. One whose id, or whose

@@ -162,7 +162,7 @@ struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
         return ChatModelChoice(providerID: host.id, model: host.modelID(model))
     }
     /// Its provider is still set up on this device.
-    var available: Bool { onDevice || config != nil || host != nil }
+    var available: Bool { onDevice || config != nil || AIStore.shared.hosts.contains { $0.id == providerID } }
     /// The provider's own mark; nil for on-device and custom endpoints.
     var logo: String? { host?.logo ?? config?.info.logo }
 }
@@ -177,6 +177,8 @@ enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
     var name: String { self == .xhigh ? "Extra high" : rawValue.capitalized }
+    /// The name where five sit in a row.
+    var shortName: String { self == .xhigh ? "Extra" : name }
 
     /// This level where `levels` has it, else the closest one under it, else
     /// the lowest; nil for a model without effort.
@@ -226,7 +228,9 @@ struct HostEngine: Sendable {
     let id: String
     let name: String
     let logo: String?
-    /// How it is paid for, under its name in the model menu ("your subscription").
+    /// Whose models it runs ("Claude" for Claude Code); nil when they are its own.
+    var maker: String? = nil
+    /// How it is paid for ("your subscription").
     var via = ""
     /// Its models; the first is what runs when nobody picked one.
     let models: [AIModelOption]
@@ -235,6 +239,8 @@ struct HostEngine: Sendable {
     /// False for an engine that only reads notes (the Mac's Cursor CLI): its
     /// brief says so and automations never run on it.
     var canEdit = true
+    /// Whether this device has it; may block, so ask off the main thread.
+    var installed: @Sendable () -> Bool = { true }
     let make: @Sendable (_ system: String, _ model: String, _ effort: ChatEffort?) -> ChatEngine
 
     /// The id to run for a saved one; a model outside the list is kept as typed.
@@ -268,7 +274,7 @@ enum ChatSettings {
         get {
             if let saved = AIStore.shared.chatModel, saved.available { return saved.current }
             if let provider = AIStore.shared.defaultProvider { return ChatModelChoice(providerID: provider.id, model: provider.model) }
-            if let host = HostEngines.all.first { return ChatModelChoice(providerID: host.id, model: host.modelID(nil)) }
+            if let host = AIStore.shared.hosts.first { return ChatModelChoice(providerID: host.id, model: host.modelID(nil)) }
             return .apple
         }
         set { AIStore.shared.setChatModel(newValue) }

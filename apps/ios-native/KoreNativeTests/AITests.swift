@@ -247,10 +247,9 @@ final class AIStoreTests: XCTestCase {
 
     func testCredentialValueOnTheRow() {
         let keyed = AIProviderConfig(id: "1", provider: .openai, model: "gpt-6.2-astra", baseURL: nil, keyHint: "abcde")
-        XCTAssertEqual(keyed.credential(isDefault: false), "·····abcde")
-        XCTAssertEqual(keyed.credential(isDefault: true), "·····abcde · Default")
+        XCTAssertEqual(keyed.credential, "·····abcde")
         let keyless = AIProviderConfig(id: "2", provider: .openAICompatible, model: "local", baseURL: "http://localhost:1234/v1", keyHint: "")
-        XCTAssertEqual(keyless.credential(isDefault: false), "No API key")
+        XCTAssertEqual(keyless.credential, "No API key")
     }
 
     func testCatalogMatchesTheMac() {

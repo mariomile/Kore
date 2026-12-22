@@ -1,80 +1,75 @@
 import Foundation
 
-/// How a reply's tool lines are shown, as Kore's chat does since PR 937: the
-/// read-only lines in a row fold into one "Worked · N steps" line once the
-/// answer is done; a line that changed a note stays out on its own (it carries
-/// its Undo) and ends the run, so two runs either side of it fold apart.
+/// How a reply's tool lines are shown: what it read and looked up folds into
+/// one line over the answer ("Read Roadmap and Q4 Plan"), and each note it
+/// changed gets a row under the answer, one Undo away (#860).
 enum ActivityRuns {
-    enum Block: Identifiable, Equatable {
-        case fold([ToolActivity])
-        case change(ToolActivity)
-
-        var id: UUID {
-            switch self {
-            case .fold(let lines): lines[0].id
-            case .change(let line): line.id
-            }
-        }
-    }
-
-    /// The tools that change a note directly (Kore's proposal cards): never folded.
+    /// The tools that change a note directly (Kore's proposal cards).
     static let writes: Set<String> = ["add_to_today", "append_to_note", "edit_note", "create_note", "complete_task", "set_note_property", "set_note_type", "set_tag_icon", "set_tag_schema"]
 
-    static func blocks(_ lines: [ToolActivity]) -> [Block] {
-        var out: [Block] = []
-        for line in lines {
-            if writes.contains(line.tool) {
-                out.append(.change(line))
-            } else if case .fold(let run)? = out.last {
-                out[out.count - 1] = .fold(run + [line])
-            } else {
-                out.append(.fold([line]))
+    /// The line changed a note: a write that worked, unless it found nothing
+    /// to do. A CLI's own edits name the note without what changed in it.
+    static func changes(_ line: ToolActivity) -> Bool {
+        writes.contains(line.tool) && !line.failed && !line.paths.isEmpty && line.changes?.isEmpty != true
+    }
+
+    /// Everything else the reply did, failed calls included.
+    static func steps(_ lines: [ToolActivity]) -> [ToolActivity] { lines.filter { !changes($0) } }
+
+    /// A note a reply changed, with the lines that changed it, oldest first.
+    struct ChangedNote: Hashable, Identifiable {
+        let path: String
+        var lines: [ToolActivity]
+        var id: String { path }
+
+        /// Its folders, "Active / Kore"; empty at the vault's root.
+        var crumb: String { NotePlace.crumbs(path).joined(separator: " / ") }
+
+        /// "2 changes": what still stands, or all of it once undone.
+        var count: String {
+            let standing = lines.filter { $0.undone != true }
+            let total = (standing.isEmpty ? lines : standing).reduce(0) { $0 + ($1.changes?.count ?? 1) }
+            return total == 1 ? "1 change" : "\(total) changes"
+        }
+
+        var undone: Bool { lines.allSatisfy { $0.undone == true } }
+
+        /// The lines Undo puts back, newest first; empty for a CLI's own edits.
+        var undoable: [ToolActivity] { lines.reversed().filter { $0.undone != true && $0.changes?.isEmpty == false } }
+    }
+
+    /// The notes a reply changed, in the order it met them. A line Kore can
+    /// undo counts once, on its first note: one Undo puts back all it changed.
+    static func changed(_ lines: [ToolActivity]) -> [ChangedNote] {
+        var out: [ChangedNote] = []
+        for line in lines where changes(line) {
+            for path in line.changes == nil ? line.paths : Array(line.paths.prefix(1)) {
+                if let i = out.firstIndex(where: { $0.path == path }) {
+                    out[i].lines.append(line)
+                } else {
+                    out.append(ChangedNote(path: path, lines: [line]))
+                }
             }
         }
         return out
     }
 
-    /// A note a reply read or changed, shown as a card under its steps.
-    struct TouchedNote: Hashable, Identifiable {
-        let path: String
-        var edited: Bool
-        var id: String { path }
-
-        /// The note's title, or its file name while the vault doesn't list it.
-        @MainActor func title(in store: VaultStore) -> String {
-            store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        }
-
-        /// Its folders, "Active / Kore"; empty at the vault's root.
-        var crumb: String { NotePlace.crumbs(path).joined(separator: " / ") }
+    /// A note's title, or its file name while the vault doesn't list it.
+    @MainActor static func name(_ path: String, in store: VaultStore) -> String {
+        store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
-    /// The notes a reply read or changed, in the order it met them, a
-    /// note it changed marked so (an undone change no longer counts); at most
-    /// `limit`, the changed ones first in line for a place, so a broad read
-    /// never hides what the reply edited.
-    static func touched(_ lines: [ToolActivity], limit: Int = 4) -> [TouchedNote] {
-        var all: [TouchedNote] = []
-        // Search and list hits are candidates, not notes the reply used.
-        for line in lines where !line.failed && (line.tool == "read_notes" || writes.contains(line.tool)) {
-            let edited = writes.contains(line.tool) && line.undone != true
-            for path in line.paths {
-                if let i = all.firstIndex(where: { $0.path == path }) {
-                    if edited { all[i].edited = true }
-                } else {
-                    all.append(TouchedNote(path: path, edited: edited))
-                }
-            }
+    /// The folded line's title: the notes it read by name ("Read Roadmap, Q4
+    /// Plan and 2 more"), else "Worked · 3 steps".
+    static func title(_ steps: [ToolActivity], name: (String) -> String) -> String {
+        var seen = Set<String>()
+        let read = steps.filter { $0.tool == "read_notes" && !$0.failed }.flatMap(\.paths).filter { seen.insert($0).inserted }
+        switch read.count {
+        case 0: return "Worked \u{00B7} \(steps.count) \(steps.count == 1 ? "step" : "steps")"
+        case 1: return "Read \(name(read[0]))"
+        case 2: return "Read \(name(read[0])) and \(name(read[1]))"
+        default: return "Read \(name(read[0])), \(name(read[1])) and \(read.count - 2) more"
         }
-        guard all.count > limit else { return all }
-        let edited = all.filter(\.edited).prefix(limit)
-        let kept = Set(edited.map(\.path) + all.filter { !$0.edited }.prefix(limit - edited.count).map(\.path))
-        return all.filter { kept.contains($0.path) }
-    }
-
-    /// The folded line's title: "Worked · 3 steps".
-    static func title(_ count: Int) -> String {
-        "Worked \u{00B7} \(count) \(count == 1 ? "step" : "steps")"
     }
 
     /// After the title when some failed: "· 1 didn’t work" (never plural).

@@ -31,7 +31,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "model-apple/apple").exists, "the on-device model")
         shot(app, "chat-model-menu")
         sonnet.click()
-        XCTAssertTrue(chip.label.contains("Sonnet 5.5") || app.descendants(matching: .any)["Model: Sonnet 5.5"].waitForExistence(timeout: 5),
+        XCTAssertTrue(chip.label.contains("Sonnet 5.6") || app.descendants(matching: .any)["Model: Sonnet 5.6"].waitForExistence(timeout: 5),
                       "the chip shows the pick: \(chip.label)")
 
         // A message carries the split's note; the answer comes back.

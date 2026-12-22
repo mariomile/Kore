@@ -22,11 +22,13 @@ struct CodexEngine: ChatEngine {
         id: id,
         name: "Codex",
         logo: "Logo-openai",
+        maker: "ChatGPT",
         via: "your ChatGPT plan",
         // The API catalog without GPT-5.6, which Codex dropped for ChatGPT
         // plans on 2026-12-02.
         models: AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") },
         retired: ["default", "gpt-5.6-sol"],
+        installed: { AgentCLI.binary("codex") != nil },
         make: { system, model, effort in CodexEngine(system: system, model: model, effort: effort) }
     )
 

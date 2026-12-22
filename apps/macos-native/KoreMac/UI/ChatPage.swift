@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Kore's chat on the Mac (routes/chat, components/chat): the chats list
 /// behind the ☰ button, the conversation in a reading column, the composer
-/// pill at the foot with the model under it. The model is shared with the
+/// at its foot (a new chat has it under the greeting). The model is shared with the
 /// iPhone (Chat/ChatController); Claude Code answers on the user's
 /// subscription, as in the Kore Mac app, and any provider added in Settings
 /// joins the picker.
@@ -17,14 +17,26 @@ struct ChatPage: View {
         VStack(spacing: 0) {
             header(chat)
             if chat.isEmpty {
-                ChatEmptyState(chat: chat) { words in OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } } }
+                Spacer(minLength: 0)
+                column { ChatGreetingLine() }.padding(.bottom, MacTokens.space4)
             } else {
                 ChatMessages(chat: chat, inset: NotesTable.inset)
             }
-            ChatComposer(chat: chat)
-                .frame(maxWidth: MacTokens.readingWidth + 32)
-                .padding(.horizontal, MacTokens.space6)
+            // One composer for both, so its draft and focus survive the first send.
+            column { ChatComposer(chat: chat) }
                 .padding(.bottom, MacTokens.space3)
+                .layoutPriority(2)
+            if chat.isEmpty {
+                column {
+                    ChatStarters(chat: chat) { words in
+                        OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
+                    }
+                }
+                .layoutPriority(1)
+                // Twice the room under the block: it sits a third of the way down.
+                Spacer(minLength: 0)
+                Spacer(minLength: 0)
+            }
         }
         // The notes beside the chat in its split ride every message
         // (Mario 2026-12-20); the pills over the field show them.
@@ -32,6 +44,12 @@ struct ChatPage: View {
             chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
         }
         .onDisappear { chat.showSplit([], vault: store.vault) }
+    }
+
+    private func column(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .frame(maxWidth: MacTokens.readingWidth + 32)
+            .padding(.horizontal, MacTokens.space6)
     }
 
     private struct SplitKey: Equatable {
@@ -120,6 +138,10 @@ struct ChatMessages: View {
                                 guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
                                 store.noteChangedOnDisk(path)
                                 session.go(.note(path))
+                            },
+                            undo: { note in
+                                if let problem = chat.undo(note, in: message, vault: store.vault) { session.notify(problem, failed: true) }
+                                for path in Set(note.lines.flatMap { ($0.changes ?? []).map(\.path) }) { store.noteChangedOnDisk(path) }
                             }
                         )
                         .id(message.id)
@@ -147,7 +169,7 @@ struct ChatMessages: View {
 }
 
 /// The composer pill (chat-composer.tsx): "+" adds a note, Return sends,
-/// the round accent button sends or stops; the model sits under it.
+/// the round button sends or stops; the model sits under it.
 struct ChatComposer: View {
     let chat: ChatController
     @Environment(VaultStore.self) private var store
@@ -188,7 +210,6 @@ struct ChatComposer: View {
                     KoreIcon(name: "Plus")
                         .foregroundStyle(MacTokens.textSecondary)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(MacTokens.surfaceHover))
                         .contentShape(Circle())
                 }
                 .menuStyle(.button)
@@ -244,7 +265,7 @@ struct ChatComposer: View {
         switch names.count {
         case 1: return "Ask about \(names[0])…"
         case 2: return "Ask about \(names[0]) and \(names[1])…"
-        case 0: return "Ask Kore anything, @ for context"
+        case 0: return chat.isEmpty ? "Ask your notes anything…" : "Reply…"
         default: return "Ask about these \(names.count) notes…"
         }
     }
@@ -266,18 +287,18 @@ struct ChatComposer: View {
 
     private var sendButton: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.context.isEmpty && !hasAttachments
+        let idle = empty && !chat.streaming
         return Button {
             if chat.streaming { chat.stop() } else { send() }
         } label: {
             KoreIcon(name: chat.streaming ? "Stop" : "ArrowUp")
-                .foregroundStyle(MacTokens.textOnAccent)
+                .foregroundStyle(idle ? MacTokens.textMuted : MacTokens.textOnAccent)
                 .frame(width: 30, height: 30)
-                .background(Circle().fill(MacTokens.accentFill))
-                .opacity(empty && !chat.streaming ? 0.5 : 1)
+                .background(Circle().fill(idle ? MacTokens.surfaceHover : MacTokens.accentFill))
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .disabled(empty && !chat.streaming)
+        .disabled(idle)
         .iconHelp(chat.streaming ? "Stop" : "Send")
     }
 
@@ -293,13 +314,15 @@ struct ChatComposer: View {
 // MARK: Messages
 
 /// One turn: the user's words in a quiet bubble on the right; the answer as
-/// text on the page with its tool lines above it (folded once done).
+/// text on the page, what it read folded over it and the notes it changed under it.
 private struct ChatMessageView: View {
     let message: ChatMessage
     let streaming: Bool
     let retry: () -> Void
     let saveReply: () -> Void
+    let undo: (ActivityRuns.ChangedNote) -> Void
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     @State private var copied = false
 
     var body: some View {
@@ -329,26 +352,22 @@ private struct ChatMessageView: View {
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
-            if !message.activity.isEmpty {
-                let blocks = ActivityRuns.blocks(message.activity)
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(blocks) { block in
-                        switch block {
-                        case .change(let line): row(line)
-                        case .fold(let lines):
-                            MacActivityFold(lines: lines, streaming: streaming, working: streaming && block.id == blocks.last?.id) { row($0) }
-                        }
-                    }
-                }
-            }
-            if !streaming {
-                let touched = ActivityRuns.touched(message.activity)
-                if !touched.isEmpty { MacTouchedNotes(notes: touched) { session.go(.note($0)) } }
-            }
+            let steps = ActivityRuns.steps(message.activity)
+            if !steps.isEmpty { MacActivityFold(lines: steps, working: streaming) { row($0) } }
             if !message.text.isEmpty {
                 MacMarkdownText(markdown: message.text)
             } else if streaming {
                 ThinkingDots()
+            }
+            let changed = ActivityRuns.changed(message.activity)
+            if !changed.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(changed) { note in
+                        ChangedNoteRow(note: note, title: ActivityRuns.name(note.path, in: store),
+                                       open: { session.go(.note(note.path)) },
+                                       undo: streaming ? nil : { undo(note) }) { row($0) }
+                    }
+                }
             }
             if let error = message.error {
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
@@ -405,7 +424,7 @@ private struct ChatMessageView: View {
             if let path = line.paths.first { session.go(.note(path)) }
         } label: {
             HStack(spacing: MacTokens.space2) {
-                MacStepGlyph(icon: line.failed ? "Info" : line.icon)
+                KoreIcon(name: line.failed ? "Info" : line.icon, size: 14).foregroundStyle(MacTokens.textMuted)
                 Text(line.summary).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
                     .strikethrough(line.undone == true)
             }
@@ -428,16 +447,22 @@ private struct ChatMessageView: View {
     }
 }
 
-/// A run of read-only tool lines: open while the answer streams, folded to
-/// "Worked · N steps" once done (Kore's chat since PR 937).
+/// What the reply read and looked up: open while it works, then one line
+/// that names the notes ("Read Roadmap and Q4 Plan").
 private struct MacActivityFold<Row: View>: View {
     let lines: [ToolActivity]
-    let streaming: Bool
     let working: Bool
     @ViewBuilder let row: (ToolActivity) -> Row
+    @Environment(VaultStore.self) private var store
     @State private var toggled: Bool?
 
-    private var open: Bool { toggled ?? streaming }
+    private var open: Bool { toggled ?? working }
+
+    private var title: String {
+        if working { return "Working" }
+        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
+        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -446,7 +471,7 @@ private struct MacActivityFold<Row: View>: View {
             } label: {
                 HStack(spacing: MacTokens.space2) {
                     if working { ProgressView().controlSize(.mini) }
-                    Text(working ? "Working" : ActivityRuns.title(lines.count)).font(MacTokens.font(MacTokens.textXs)).fixedSize()
+                    Text(title).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
                 }
                 .foregroundStyle(MacTokens.textMuted)
@@ -454,9 +479,9 @@ private struct MacActivityFold<Row: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
+            .accessibilityIdentifier("chat.steps")
             if open {
                 VStack(alignment: .leading, spacing: 2) { ForEach(lines) { row($0) } }
-                    .padding(.leading, MacTokens.space1)
                     .transition(.opacity)
             }
         }

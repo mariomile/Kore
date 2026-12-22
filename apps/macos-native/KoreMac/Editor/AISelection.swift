@@ -117,14 +117,14 @@ final class AIResultModel {
 
     init(prompt: AIPrompt) { self.prompt = prompt }
 
-    /// The default provider streams one answer; without one, the chat's agent CLI.
+    /// The default model answers: its provider streams, else the chat's agent CLI.
     func start(_ selection: String, vault: Vault) {
         task?.cancel()
         text = ""
         error = nil
         let rendered = AIBuiltIns.render(prompt.body, selection: selection)
         let stream: AsyncThrowingStream<String, Error>
-        if let config = AIStore.shared.defaultProvider, AIStore.shared.apiKey(for: config) != nil || config.provider == .chatgpt {
+        if let config = ChatSettings.model.config, AIStore.shared.apiKey(for: config) != nil || config.provider == .chatgpt {
             stream = LLM.stream(config, system: LLMWire.transformSystemPrompt, prompt: rendered)
         } else if let engine = MacChatEngine.make(system: LLMWire.transformSystemPrompt + " Do not use any tools.", profile: nil, vault: vault) {
             let replies = engine.reply(to: [ChatMessage(role: .user, text: rendered)], tools: VaultTools(vault: vault, allowPrivate: false))

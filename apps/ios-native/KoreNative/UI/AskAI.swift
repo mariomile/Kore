@@ -104,7 +104,7 @@ struct AskAISheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationCornerRadius(28)
-        .sheet(isPresented: $settings) { NavigationStack { AIPage() } }
+        .sheet(isPresented: $settings) { AISettingsSheet() }
         .onDisappear { run.cancel(); dismissed() }
     }
 

@@ -226,6 +226,15 @@ final class ChatController {
         return nil
     }
 
+    /// Puts back everything a reply changed in one note, newest first. Stops
+    /// at the first change it can't undo and returns why.
+    func undo(_ note: ActivityRuns.ChangedNote, in message: ChatMessage, vault: Vault) -> String? {
+        for line in note.undoable {
+            if let problem = undo(line, in: message, vault: vault) { return problem }
+        }
+        return nil
+    }
+
     /// Saves the conversation as a note in the vault and returns its path.
     func saveAsNote(vault: Vault) -> String? {
         guard !current.messages.isEmpty else { return nil }

@@ -21,15 +21,12 @@ struct ChatScreen: View {
     var draftRequest: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
     @State private var draft = ""
     @State private var showDrawer = false
-    @State private var showModels = false
-    /// The model menu over the composer; "Other models" opens the full picker.
-    @State private var quickModels = false
+    @State private var choosingModel = false
     @State private var pickingNote = false
     /// The + menu: open, mounted (until it has folded away), and how many
     /// of its pieces are out.
@@ -90,7 +87,7 @@ struct ChatScreen: View {
             if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.koreSnappy) { showDrawer = true } }
             if showDrawer, value.translation.width < -60 { withAnimation(.koreSnappy) { showDrawer = false } }
         })
-        .sheet(isPresented: $showModels) { ModelPicker(chat: chat) }
+        .sheet(isPresented: $choosingModel) { ModelQuickMenu(chat: chat) }
         .sheet(isPresented: $showMadeWithAI) {
             MadeWithAIView { path in
                 showMadeWithAI = false
@@ -259,30 +256,15 @@ struct ChatScreen: View {
     // MARK: Empty state
 
     private var greeting: some View {
-        VStack(spacing: Tokens.space4) {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
             Spacer()
-            // The transparent mark, inverted in light (the desktop boot screen's): no tile, no border.
-            Image("MarkKore")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 56, height: 56)
-                .colorInvert(if: colorScheme == .light)
-                .accessibilityHidden(true)
-            VStack(spacing: Tokens.space2) {
-                Text(ChatGreeting.line(name: ChatSettings.name))
-                    .font(.kore(.title))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .multilineTextAlignment(.center)
-                Text(chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            .padding(.horizontal, Tokens.space5)
-            Spacer()
-            Spacer()
+            Text(ChatGreeting.line(name: ChatSettings.name))
+                .font(.kore(.title))
+                .foregroundStyle(Color(token: Tokens.text))
+                .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
             suggestions
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { composing = false }
     }
@@ -296,9 +278,7 @@ struct ChatScreen: View {
         return VStack(alignment: .leading, spacing: Tokens.space1) {
             if AIStore.shared.providers.isEmpty {
                 suggestionRow("Add an AI provider", icon: "Plus") { addingProvider = true }
-                    .padding(.bottom, Tokens.space3)
             }
-            SectionTitle(text: "Suggestions").padding(.horizontal, Tokens.cardPadding)
             ForEach(Self.starters, id: \.text) { starter in
                 suggestionRow(starter.text, icon: starter.icon) {
                     Haptics.impact(.light)
@@ -329,7 +309,7 @@ struct ChatScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Tokens.screenMargin)
         .padding(.bottom, Tokens.space3)
-        .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
+        .sheet(isPresented: $addingProvider) { AISettingsSheet() }
     }
 
     private func suggestionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -350,6 +330,7 @@ struct ChatScreen: View {
     private static let starters: [(text: String, icon: String)] = [
         ("Summarize my week", "CalendarDays"),
         ("What should I focus on today?", "Sun"),
+        ("What did I decide this month?", "Sym-lightbulb"),
         ("Which follow-ups am I missing?", "Flag"),
     ]
 
@@ -362,7 +343,7 @@ struct ChatScreen: View {
                     ForEach(chat.current.messages) { message in
                         MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
                                     openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
-                                    undo: { line in undo(line, in: message) },
+                                    undo: { note in undo(note, in: message) },
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
@@ -399,22 +380,17 @@ struct ChatScreen: View {
                 Button { composing = false; pickingNote = true } label: {
                     HStack(spacing: Tokens.space2) {
                         KoreIcon(name: chat.attached.isEmpty ? "Notebook" : "Note", size: 16)
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .frame(width: 30, height: 30)
-                            .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surface)))
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(scope.title).font(.kore(.secondary, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                            Text(scope.detail).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
-                        }
-                        .lineLimit(1)
-                        KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                        Text(scope.title).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+                        Text(scope.detail).font(.kore(.secondary)).layoutPriority(-1)
+                        KoreIcon(name: "ChevronDown", size: 14)
                     }
-                    .padding(.vertical, Tokens.space1)
-                    .padding(.leading, Tokens.space1)
-                    .padding(.trailing, Tokens.space3)
-                    .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                    .padding(.horizontal, Tokens.space1)
+                    .frame(minHeight: KoreLayout.target)
                     .contentShape(Rectangle())
                 }
+                .padding(.vertical, -Tokens.space2)
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel(scope.spoken)
                 .accessibilityIdentifier("chat-scope")
@@ -458,7 +434,7 @@ struct ChatScreen: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            TextField(dictation.listening ? "Listening…" : "Ask anything", text: $draft, axis: .vertical)
+            TextField(dictation.listening ? "Listening…" : chat.isEmpty ? "Ask your notes anything…" : "Reply…", text: $draft, axis: .vertical)
                 .font(.kore(.body))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1...6)
@@ -469,40 +445,28 @@ struct ChatScreen: View {
                 .padding(.top, Tokens.space1)
             HStack(spacing: Tokens.space2) {
                 plusButton
-                Button { composing = false; quickModels = true } label: {
-                    HStack(spacing: Tokens.space2) {
+                Button { composing = false; choosingModel = true } label: {
+                    HStack(spacing: Tokens.space1) {
                         if chat.model.onDevice {
                             KoreIcon(name: "Lock", size: 16).foregroundStyle(Color(token: Tokens.textSecondary))
                         } else {
                             ProviderMark(logo: chat.model.logo, size: 16, brand: true).foregroundStyle(Color(token: Tokens.text))
                         }
                         Text(chat.model.short).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text))
-                        if let tier = chat.model.tier {
-                            KoreIcon(name: tier.icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                        if let effort = chat.effort {
+                            Text(effort.shortName).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
                         }
                         KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                     }
                     .lineLimit(1)
-                    .padding(.horizontal, Tokens.space3)
-                    .padding(.vertical, Tokens.space2)
-                    .background(Capsule().fill(Color(token: quickModels ? Tokens.surfaceActive : Tokens.surfaceHover)))
+                    .padding(.horizontal, Tokens.space1)
                     .frame(minHeight: KoreLayout.target)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Model: \(chat.model.name)")
+                .accessibilityValue(chat.effort.map { "\($0.name) effort" } ?? "")
                 .accessibilityIdentifier("chat-model")
-                .popover(isPresented: $quickModels, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    ModelQuickMenu(chat: chat, otherModels: {
-                        quickModels = false
-                        // One presentation at a time: the sheet waits for the popover to go.
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(350))
-                            showModels = true
-                        }
-                    })
-                    .presentationCompactAdaptation(.popover)
-                }
                 Spacer(minLength: 0)
                 micButton
                 sendButton
@@ -698,15 +662,14 @@ struct ChatScreen: View {
         store.noteChangedOnDisk(path)
     }
 
-    /// Undo on a change line: the note goes back, or a toast says why not.
-    private func undo(_ line: ToolActivity, in message: ChatMessage) {
-        if let why = chat.undo(line, in: message, vault: store.vault) {
-            flash(why)
-            return
-        }
-        for path in Set((line.changes ?? []).map(\.path)) { store.noteChangedOnDisk(path) }
-        Haptics.impact(.soft)
-        flash("Undone")
+    /// Undo on a changed note: it goes back, or a toast says why not.
+    private func undo(_ note: ActivityRuns.ChangedNote, in message: ChatMessage) {
+        let paths = Set(note.undoable.flatMap { $0.changes ?? [] }.map(\.path))
+        let problem = chat.undo(note, in: message, vault: store.vault)
+        // One that stops half way still put the newer changes back.
+        for path in paths { store.noteChangedOnDisk(path) }
+        if problem == nil { Haptics.impact(.soft) }
+        flash(problem ?? "Undone")
     }
 
     private func flash(_ text: String) {
@@ -731,7 +694,7 @@ private struct MessageView: View {
     let streaming: Bool
     let openNote: (String) -> Void
     let retry: () -> Void
-    let undo: (ToolActivity) -> Void
+    let undo: (ActivityRuns.ChangedNote) -> Void
     let saveReply: () -> Void
 
     var body: some View {
@@ -770,25 +733,8 @@ private struct MessageView: View {
                 if let thinking = message.thinking {
                     ChatThinkingLine(thinking: thinking, live: streaming)
                 }
-                if !message.activity.isEmpty {
-                    let blocks = ActivityRuns.blocks(message.activity)
-                    VStack(alignment: .leading, spacing: Tokens.space1) {
-                        ForEach(blocks) { block in
-                            switch block {
-                            case .change(let line):
-                                if line.failed { FailedToolRow(line: line) } else { activityRow(line) }
-                            case .fold(let lines):
-                                ActivityFold(lines: lines, streaming: streaming, working: streaming && block.id == blocks.last?.id) { line in
-                                    if line.failed { FailedToolRow(line: line) } else { activityRow(line) }
-                                }
-                            }
-                        }
-                    }
-                }
-                if !streaming {
-                    let touched = ActivityRuns.touched(message.activity)
-                    if !touched.isEmpty { TouchedNoteCards(notes: touched, openNote: openNote) }
-                }
+                let steps = ActivityRuns.steps(message.activity)
+                if !steps.isEmpty { ActivityFold(lines: steps, working: streaming, openNote: openNote) }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
                     if !streaming {
@@ -808,6 +754,14 @@ private struct MessageView: View {
                     }
                 } else if streaming, message.thinking == nil {
                     ThinkingDots()
+                }
+                let changed = ActivityRuns.changed(message.activity)
+                if !changed.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(changed) { note in
+                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: streaming ? nil : { undo(note) })
+                        }
+                    }
                 }
                 if let error = message.error {
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
@@ -829,57 +783,6 @@ private struct MessageView: View {
         }
     }
 
-    private func activityRow(_ line: ToolActivity) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            activityHead(line)
-            // The hunk as a line diff, as Kore's edit card shows it.
-            if let changes = line.changes, !streaming {
-                ForEach(changes, id: \.path) { change in
-                    ChatDiffBlock(rows: ChatDiff.rows(before: change.before ?? "", after: change.after), dimmed: line.undone == true)
-                        .padding(.leading, Tokens.space1)
-                }
-            }
-        }
-    }
-
-    private func activityHead(_ line: ToolActivity) -> some View {
-        HStack(spacing: Tokens.space2) {
-            Button {
-                if let path = line.paths.first { openNote(path) }
-            } label: {
-                HStack(spacing: Tokens.space2) {
-                    StepGlyph(icon: line.failed ? "Info" : line.icon)
-                    Text(line.summary).font(.kore(.secondary)).lineLimit(1)
-                        .strikethrough(line.undone == true)
-                }
-                .foregroundStyle(Color(token: line.failed || line.undone == true ? Tokens.textMuted : Tokens.textSecondary))
-                .padding(.vertical, Tokens.space1)
-            }
-            .buttonStyle(.plain)
-            .disabled(line.paths.count != 1)
-            if let changes = line.changes, !changes.isEmpty, !streaming {
-                if line.undone == true {
-                    Text("Undone").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
-                } else {
-                    // Kore's change card: the chat changed the note directly, one Undo away (#860).
-                    Button { undo(line) } label: {
-                        HStack(spacing: Tokens.space1) {
-                            KoreIcon(name: "Undo", size: 14)
-                            Text("Undo").font(.kore(.meta, .medium))
-                        }
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .padding(.horizontal, Tokens.space3)
-                        .padding(.vertical, Tokens.space1)
-                        .background(Capsule().fill(Color(token: Tokens.surface)))
-                        .contentShape(Rectangle().inset(by: -8))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("chat-undo")
-                }
-            }
-        }
-    }
-
     /// The user's words without the attached-notes line the model reads.
     private static func userText(_ text: String) -> String {
         guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
@@ -891,17 +794,22 @@ private struct MessageView: View {
     }
 }
 
-/// A run of read-only tool lines (PR 937): open while the answer streams,
-/// folded to "Worked · N steps" once it is done; a tap opens or folds it.
-struct ActivityFold<Row: View>: View {
+/// What the reply read and looked up: open while it works, then one line
+/// ("Read Roadmap and Q4 Plan"); a tap opens or folds it.
+private struct ActivityFold: View {
     let lines: [ToolActivity]
-    let streaming: Bool
-    /// Still at work on this run: "Working" with a spinner instead of the count.
     let working: Bool
-    @ViewBuilder let row: (ToolActivity) -> Row
+    let openNote: (String) -> Void
+    @Environment(VaultStore.self) private var store
     @State private var toggled: Bool?
 
-    private var open: Bool { toggled ?? streaming }
+    private var open: Bool { toggled ?? working }
+
+    private var title: String {
+        if working { return "Working" }
+        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
+        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space1) {
@@ -910,10 +818,7 @@ struct ActivityFold<Row: View>: View {
             } label: {
                 HStack(spacing: Tokens.space2) {
                     if working { ProgressView().controlSize(.mini) }
-                    Text(working ? "Working" : ActivityRuns.title(lines.count)).font(.kore(.secondary)).fixedSize()
-                    if !working, let note = ActivityRuns.failedNote(lines.filter(\.failed).count) {
-                        Text(note).font(.kore(.secondary)).lineLimit(1)
-                    }
+                    Text(title).font(.kore(.secondary)).lineLimit(1)
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
                 }
                 .foregroundStyle(Color(token: Tokens.textMuted))
@@ -925,13 +830,30 @@ struct ActivityFold<Row: View>: View {
             .accessibilityValue(open ? "Expanded" : "Collapsed")
             if open {
                 VStack(alignment: .leading, spacing: Tokens.space1) {
-                    ForEach(lines) { line in row(line) }
+                    ForEach(lines) { line in
+                        if line.failed { FailedToolRow(line: line) } else { step(line) }
+                    }
                 }
-                .padding(.leading, Tokens.space1)
                 .accessibilityLabel("Tool activity")
                 .transition(.opacity)
             }
         }
+    }
+
+    private func step(_ line: ToolActivity) -> some View {
+        Button {
+            if let path = line.paths.first { openNote(path) }
+        } label: {
+            HStack(spacing: Tokens.space2) {
+                KoreIcon(name: line.icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                Text(line.summary).font(.kore(.secondary)).lineLimit(1)
+            }
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .padding(.vertical, Tokens.space1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(line.paths.count != 1)
     }
 }
 
@@ -1272,7 +1194,7 @@ private struct ChatDrawer: View {
         // and a shadow of its content would blur the whole list on every frame.
         .background(Self.drawerShape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(0.12), radius: 24, x: 8))
         .sheet(isPresented: $showSettings) {
-            NavigationStack { AIPage() }
+            AISettingsSheet()
         }
         .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $newTitle)
@@ -1320,168 +1242,6 @@ private struct ChatDrawer: View {
                 if chat.current.id == conversation.id { chat.newChat() }
                 chat.history.delete(conversation.id)
             } label: { Label("Delete", image: "Trash") }
-        }
-    }
-}
-
-// MARK: - Model picker
-
-private struct ModelPicker: View {
-    @Bindable var chat: ChatController
-    @Environment(\.dismiss) private var dismiss
-    @State private var store = AIStore.shared
-    @State private var addingProvider = false
-
-    private var showsEffort: Bool { chat.effort != nil }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space3) {
-            Text("Model")
-                .font(.kore(.headline))
-                .foregroundStyle(Color(token: Tokens.text))
-                .padding(.top, Tokens.space5)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    row(.apple)
-                    ForEach(store.providers) { config in
-                        HStack(spacing: Tokens.space2) {
-                            ProviderMark(logo: config.info.logo, size: 16)
-                            Text(config.label).font(.kore(.secondary, .semibold)).foregroundStyle(Color(token: Tokens.textMuted))
-                        }
-                        .padding(.top, Tokens.space3)
-                        .padding(.leading, Tokens.space2)
-                        ForEach(models(config)) { option in
-                            row(ChatModelChoice(providerID: config.id, model: option.id))
-                        }
-                    }
-                    if store.providers.isEmpty {
-                        Button { addingProvider = true } label: {
-                            HStack(spacing: Tokens.space3) {
-                                KoreIcon(name: "Plus", size: 22).foregroundStyle(Color(token: Tokens.accent))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Add an AI provider").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
-                                    Text("Use Claude, GPT, Gemini and more with your own key.")
-                                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: KoreLayout.rowDouble)
-                            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-                        }
-                        .buttonStyle(RowPressStyle())
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            if let effort = chat.effort {
-                EffortSlider(effort: Binding(get: { effort }, set: { chat.effort = $0 }), stops: chat.model.efforts)
-            }
-        }
-        .padding(.horizontal, Tokens.space4)
-        .koreFittedDetent(showsEffort ? 620 : 560)
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
-        .animation(.koreSnappy, value: chat.model)
-        .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
-    }
-
-    /// The models of an entry: its own default first, then what its key can call.
-    private func models(_ config: AIProviderConfig) -> [AIModelOption] {
-        var list = store.models(for: config)
-        if !list.contains(where: { $0.id == config.model }) {
-            list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
-        }
-        return list
-    }
-
-    private func row(_ choice: ChatModelChoice) -> some View {
-        Button {
-            chat.model = choice
-        } label: {
-            HStack(spacing: Tokens.space3) {
-                if choice.onDevice {
-                    KoreIcon(name: "Lock", size: 22).foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
-                } else {
-                    ProviderMark(logo: choice.logo, size: 22, brand: true).foregroundStyle(Color(token: Tokens.text))
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(choice.name).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
-                    if choice.onDevice {
-                        Text(choice.detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
-                    }
-                }
-                Spacer(minLength: 0)
-                if let tier = choice.tier {
-                    HStack(spacing: Tokens.space1) {
-                        KoreIcon(name: tier.icon, size: 14)
-                        Text(tier.label).font(.kore(.secondary))
-                    }
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                if chat.model == choice {
-                    KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent))
-                }
-            }
-            .padding(.horizontal, Tokens.space4)
-            .frame(minHeight: choice.onDevice ? 60 : 48)
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous)
-                .fill(Color(token: chat.model == choice ? Tokens.surfaceActive : Tokens.surface)))
-        }
-        .buttonStyle(RowPressStyle())
-        .accessibilityIdentifier("model-\(choice.id)")
-    }
-}
-
-/// Effort as a dark track with a stop per level the model takes.
-private struct EffortSlider: View {
-    @Binding var effort: ChatEffort
-    let stops: [ChatEffort]
-
-    var body: some View {
-        VStack(spacing: Tokens.space2) {
-            Text(effort.name)
-                .font(.kore(.control, .semibold))
-                .foregroundStyle(Color(token: Tokens.text))
-                .contentTransition(.numericText())
-            GeometryReader { geo in
-                let step = geo.size.width / CGFloat(stops.count)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color(token: Tokens.text))
-                    HStack(spacing: 0) {
-                        ForEach(stops) { stop in
-                            Circle()
-                                .fill(Color(token: Tokens.surface).opacity(stop == effort ? 1 : 0.45))
-                                .frame(width: stop == effort ? 12 : 6, height: stop == effort ? 12 : 6)
-                                .frame(width: step, height: 44)
-                                .contentShape(Rectangle())
-                                .onTapGesture { effort = stop }
-                        }
-                    }
-                }
-                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    let i = min(max(Int(value.location.x / step), 0), stops.count - 1)
-                    if stops[i] != effort { effort = stops[i] }
-                })
-            }
-            .frame(minHeight: KoreLayout.target)
-            Text("Higher effort means more thorough answers, but they take longer.")
-                .font(.kore(.secondary))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .multilineTextAlignment(.center)
-        }
-        .koreFeedback(.selection, trigger: effort)
-        .animation(.koreSnappy, value: effort)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Effort")
-        .accessibilityValue(effort.name)
-        .accessibilityAdjustableAction { direction in
-            let all = stops, i = all.firstIndex(of: effort) ?? 0
-            switch direction {
-            case .increment: effort = all[min(i + 1, all.count - 1)]
-            case .decrement: effort = all[max(i - 1, 0)]
-            @unknown default: break
-            }
         }
     }
 }

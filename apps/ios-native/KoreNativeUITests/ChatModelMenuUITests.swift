@@ -1,9 +1,9 @@
 import XCTest
 
 /// The composer's model chip and its menu on the real app: the chip shows the
-/// engine's logo and the model's short name, the menu lists each engine's
-/// current models with what they are for, the on-device model and "Other
-/// models", and a pick changes the chip. One Anthropic entry is saved through
+/// engine's logo and the model's short name, the sheet lists the models
+/// Settings shows, the on-device one and the effort, a pick changes the chip,
+/// and a model switched on in Settings joins the sheet. One Anthropic entry is saved through
 /// the launch arguments (no key: nothing is sent), and the demo engine
 /// answers, so no request leaves the simulator.
 final class ChatModelMenuUITests: XCTestCase {
@@ -15,11 +15,11 @@ final class ChatModelMenuUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        let providers = #"[{"id":"p-anthropic","provider":"anthropic","model":"claude-opus-5-5","keyHint":"abcde"}]"#
+        let providers = #"[{"id":"p-anthropic","provider":"anthropic","model":"claude-opus-5-6","keyHint":"abcde"}]"#
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Mario",
                                "-ai.providers", Self.hex(providers), "-ai.defaultProvider", "p-anthropic",
                                // The light run's pick stays in the defaults: start each run from the default.
-                               "-chat.model", "<>",
+                               "-chat.model", "<>", "-chat.effort", "medium", "-chat.menuModels", "{}",
                                "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25)
@@ -38,27 +38,35 @@ final class ChatModelMenuUITests: XCTestCase {
         let chip = app.buttons["chat-model"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "the model chip under the field")
         if app.keyboards.firstMatch.exists { app.swipeDown() }
-        XCTAssertEqual(chip.label, "Model: Claude Opus 5.5", "the chip names the saved default")
+        XCTAssertEqual(chip.label, "Model: Claude Opus 5.6", "the chip names the saved default")
         shot("chat-composer")
 
         chip.tap()
-        let sonnet = app.buttons["model-p-anthropic/claude-sonnet-5-5"].firstMatch
+        let sonnet = app.buttons["model-p-anthropic/claude-sonnet-5-6"].firstMatch
         XCTAssertTrue(sonnet.waitForExistence(timeout: 6), "the menu lists the engine's current models")
         XCTAssertTrue(app.buttons["model-p-anthropic/claude-haiku-5-5"].exists)
         XCTAssertTrue(app.buttons["model-apple/apple"].exists, "the on-device model")
-        XCTAssertTrue(app.buttons["model-others"].exists, "Other models")
-        XCTAssertFalse(app.buttons["model-p-anthropic/claude-sonnet-5"].exists, "older models wait behind Other models")
+        XCTAssertTrue(app.buttons["High effort"].exists, "the effort of the picked model")
+        XCTAssertFalse(app.buttons["model-p-anthropic/claude-sonnet-5"].exists, "older models wait in Settings")
         shot("chat-model-menu")
 
         sonnet.tap()
-        XCTAssertTrue(app.buttons["Model: Claude Sonnet 5.5"].waitForExistence(timeout: 4), "the pick moves to the chip")
+        XCTAssertTrue(app.buttons["Model: Claude Sonnet 5.6"].waitForExistence(timeout: 4), "the pick moves to the chip")
 
-        // Other models opens the full picker, where the older ones are.
+        // Effort, then an older model shown from Settings.
         chip.tap()
-        let others = app.buttons["model-others"].firstMatch
-        XCTAssertTrue(others.waitForExistence(timeout: 6))
-        others.tap()
-        XCTAssertTrue(app.buttons["model-p-anthropic/claude-sonnet-5"].waitForExistence(timeout: 6), "the full picker")
-        shot("chat-model-all")
+        let high = app.buttons["High effort"]
+        XCTAssertTrue(high.waitForExistence(timeout: 6))
+        high.tap()
+        XCTAssertTrue(high.isSelected, "the level is picked")
+        app.buttons["model-manage"].tap()
+        let older = app.switches["model-shown-p-anthropic/claude-sonnet-5"]
+        XCTAssertTrue(app.buttons["model-default"].waitForExistence(timeout: 6), "Settings, AI opens on the models")
+        for _ in 0..<4 where !(older.exists && older.isHittable) { app.swipeUp() }
+        shot("chat-model-settings")
+        older.tap()
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["model-p-anthropic/claude-sonnet-5"].waitForExistence(timeout: 6), "the sheet lists it now")
+        shot("chat-model-shown")
     }
 }

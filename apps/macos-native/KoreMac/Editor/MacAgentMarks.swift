@@ -113,22 +113,32 @@ final class MacAgentMarks {
     /// Lays everything where the text is now: after an edit, a scroll or a
     /// new width, once the text is laid out.
     func place() {
-        guard show != nil || !written.isEmpty || !hosts.isEmpty || !strokes.isEmpty,
-              let view, let visible = view.embedRange else { return }
+        guard show != nil || !written.isEmpty || !hosts.isEmpty || !strokes.isEmpty, let view else { return }
+        // Before the page is measured: right after the note got shorter (an
+        // Undo) there is no page to measure, and nothing asks again.
+        clearGone()
+        guard let visible = view.embedRange else { return }
         placePen(in: view, visible)
         playInk(in: view, visible)
         placeMarks(in: view, visible)
         view.agentViews = strokes + Array(hosts.values)
     }
 
+    /// Takes away the avatars and the pen of what is no longer there.
+    private func clearGone() {
+        var kept = Set(written.map { Mark.ID.wrote($0.agent.agent) })
+        if show != nil, !passages.isEmpty { kept.insert(.shows) } else { clearPen() }
+        for (id, host) in hosts where !kept.contains(id) {
+            host.removeFromSuperview()
+            hosts[id] = nil
+        }
+        view?.agentViews = strokes + Array(hosts.values)
+    }
+
     private func placeMarks(in view: MacNoteTextView, _ visible: NSRange) {
         var marks = written.map { Mark(id: .wrote($0.agent.agent), agent: $0.agent.agent, kind: $0.kind, after: $0.last, writes: $0.writes) }
         if let show, let last = passages.last {
             marks.append(Mark(id: .shows, agent: show.agent, kind: .showing, after: last, writes: []))
-        }
-        for (id, host) in hosts where !marks.contains(where: { $0.id == id }) {
-            host.removeFromSuperview()
-            hosts[id] = nil
         }
         for mark in marks {
             guard visible.touches(mark.after), let box = view.wordBoxes(for: mark.after).last else {

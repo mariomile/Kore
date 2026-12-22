@@ -102,7 +102,7 @@ struct ChatContextNoteRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityLabel("Open note \(title)")
         .accessibilityIdentifier("chat.source")
     }

@@ -46,7 +46,7 @@ struct ChatModelChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .iconHelp("Model: \(chat.model.name)")
         .accessibilityLabel("Model: \(chat.model.name)")
         .accessibilityIdentifier("chat.model")
@@ -171,7 +171,7 @@ private struct MenuRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -331,7 +331,7 @@ private struct StarterRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityIdentifier("chat.starter")
     }
 }

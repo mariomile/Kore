@@ -8,7 +8,7 @@ struct KorePage<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space6) {
                 if let intro {
                     Text(intro)

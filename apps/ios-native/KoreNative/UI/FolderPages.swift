@@ -106,7 +106,7 @@ private struct FolderPageBody<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space4, content: content)
                 .padding(.horizontal, KoreLayout.margin)
                 .padding(.top, Tokens.space2)

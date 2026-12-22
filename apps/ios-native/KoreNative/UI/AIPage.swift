@@ -396,7 +396,7 @@ private struct AddProviderSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text(chatgpt
                          ? "Your ChatGPT sign-in is stored in this device’s keychain, never in your vault, and never leaves this iPhone."
@@ -665,7 +665,7 @@ private struct SystemPromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text("Additional instructions sent with every AI chat (up to \(Self.maxLength.formatted()) characters). Kore’s note-search, citation, and privacy rules still apply.")
                         .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
@@ -732,7 +732,7 @@ private struct PromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text("The prompt runs on the text you select in a note. Use {{selectedText}} where the selection should appear.")
                         .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))

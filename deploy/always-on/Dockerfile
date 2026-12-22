@@ -15,14 +15,15 @@ WORKDIR /src
 RUN corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile --filter @kore/core... \
- && pnpm --filter @kore/core build:indexer
+ && pnpm --filter @kore/core build:indexer \
+ && pnpm --filter @kore/core build:sources
 
 FROM node:22-bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates tini \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=cli /src/target/release/kore /usr/local/bin/kore
-COPY --from=indexer /src/packages/core/dist/kore-indexer.mjs /usr/local/bin/kore-indexer.mjs
+COPY --from=indexer /src/packages/core/dist/kore-indexer.mjs /src/packages/core/dist/kore-sources.mjs /usr/local/bin/
 COPY deploy/always-on/entrypoint.sh /usr/local/bin/kore-host
 ENV KORE_VAULT=/vault \
     KORE_LISTEN=0.0.0.0:8765 \

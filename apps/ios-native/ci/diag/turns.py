@@ -12,53 +12,12 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.parse import quote
 
+from bench_app import APP, Launch, simctl
+
 device, vault, rounds = sys.argv[1], Path(sys.argv[2]), int(sys.argv[3])
 builds = dict(arg.split("=", 1) for arg in sys.argv[4:])
-APP = "app.kore.native.proto"
 notes = {"short": "Projects/" + sorted(os.listdir(vault / "Projects"))[0], "300k": "Long/Long note 300 KB.md"}
-# `simctl openurl` first asks "Open in Kore Native?" on a fresh simulator: the
-# app reads its links from this file instead (PerfBench.watchLinks).
-links = Path(tempfile.mkdtemp()) / "links.txt"
 samples = defaultdict(lambda: defaultdict(list))
-
-
-def simctl(*args, check=True):
-    return subprocess.run(["xcrun", "simctl", *args], check=check, capture_output=True, text=True).stdout
-
-
-class Launch:
-    def __init__(self, *flags):
-        simctl("terminate", device, APP, check=False)
-        time.sleep(1.5)
-        self.log = tempfile.NamedTemporaryFile("w+", suffix=".log")
-        self.process = subprocess.Popen(["xcrun", "simctl", "launch", *flags, "--console-pty", device, APP, "-KoreVaultPath", str(vault), "-KorePerfBench", "YES",
-                                         "-KoreBenchLinks", str(links)],
-                                        stdout=self.log, stderr=subprocess.STDOUT)
-
-    def text(self, start=0):
-        return Path(self.log.name).read_text(errors="replace")[start:]
-
-    def wait(self, words, seconds, start=0):
-        end = time.time() + seconds
-        while time.time() < end:
-            if words in self.text(start):
-                return True
-            time.sleep(0.2)
-        print(f"  no {words} in {seconds} s", flush=True)
-        return False
-
-    def link(self, link, words, seconds=20):
-        start = len(self.text())
-        whole = links.with_suffix(".new")
-        whole.write_text(link)
-        whole.rename(links)
-        self.wait(words, seconds, start)
-        time.sleep(1.2)
-        return self.text(start)
-
-    def close(self):
-        simctl("terminate", device, APP, check=False)
-        self.process.wait(timeout=20)
 
 
 def running():
@@ -101,7 +60,7 @@ def support():
 # A build's first launch reads the vault into its index.
 for name, app in builds.items():
     install(name, app)
-    launch = Launch()
+    launch = Launch(device, vault)
     launch.wait("launch_to_list", 120)
     launch.wait("semantic_index", 600)
     launch.close()
@@ -175,14 +134,14 @@ def sampled(title, seconds, act, *target):
 name, app = list(builds.items())[-1]
 install(name, app)
 # The launch is held at its first instruction until the sampler is there.
-launch = Launch("--wait-for-debugger")
+launch = Launch(device, vault, "--wait-for-debugger")
 held = running()
 if held:
     sampled("launch", 9, lambda: os.kill(int(held), signal.SIGCONT), held)
 if not held or not launch.wait("launch_to_list", 20):
     print("  the held launch did not go on: no launch sample")
     launch.close()
-    launch = Launch()
+    launch = Launch(device, vault)
     launch.wait("launch_to_list", 60)
 time.sleep(8)
 app_id = running()
@@ -205,7 +164,7 @@ for turn in range(rounds):
     for name, app in order if turn % 2 == 0 else reversed(order):
         install(name, app)
         for kind, path in notes.items():
-            launch = Launch()
+            launch = Launch(device, vault)
             launch.wait("launch_to_list", 60)
             time.sleep(6)
             if kind == "short":
@@ -215,7 +174,7 @@ for turn in range(rounds):
                 keep(name, f"tap {kind} {tap}", launch.link("korenative://bench?do=focus", "bench_done focus"))
             launch.close()
     # The system's own share: the same first tap with none of Kore in it.
-    launch = Launch()
+    launch = Launch(device, vault)
     launch.wait("launch_to_list", 60)
     time.sleep(6)
     keep(name, "control", launch.link("korenative://bench?do=control", "bench_done control"))

@@ -167,6 +167,13 @@ struct NoteListScreen: View {
         var tags: [String] = []
         var query = ""
         var focusSearch = false
+
+        /// The timer its opening runs under (SpeedAction).
+        var timer: String {
+            if !tags.isEmpty { return "action.open.tag" }
+            if typeKey != nil { return "action.open.type" }
+            return folder != nil ? "action.open.folder" : "action.open.allNotes"
+        }
     }
 
     /// The sort sheet's field and direction, stored as Kore stores them.
@@ -320,7 +327,7 @@ struct NoteListScreen: View {
             guard isRoot, let words = IntentInbox.shared.search else { return }
             IntentInbox.shared.search = nil
             path = NavigationPath()
-            path.append(Place(query: words))
+            go(Place(query: words))
         }
         // The Notes tab tapped while on its root: back to the home.
         .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
@@ -456,8 +463,18 @@ struct NoteListScreen: View {
     // MARK: Places
 
     /// Opens a page of the tab as a pushed card, with Back and swipe back.
+    private func go(_ place: Place) {
+        PerfBench.untilNextFrame(place.timer)
+        path.append(place)
+    }
+
     private func go(segment toSegment: Segment = .notes, folder toFolder: String? = nil, type toType: String? = nil) {
-        path.append(Place(segment: toSegment, folder: toFolder, typeKey: toType))
+        go(Place(segment: toSegment, folder: toFolder, typeKey: toType))
+    }
+
+    private func go(_ route: FileRoute) {
+        PerfBench.untilNextFrame("action.open.file")
+        path.append(route)
     }
 
     private func back() {
@@ -478,7 +495,7 @@ struct NoteListScreen: View {
 
     private func openTag(_ tag: String) {
         path = NavigationPath()
-        path.append(Place(tags: [tag]))
+        go(Place(tags: [tag]))
     }
 
     // MARK: Home
@@ -487,7 +504,7 @@ struct NoteListScreen: View {
         // As Tauri's: the search field leads, no large title above it. The
         // home has no results of its own: the field hands off to All notes,
         // which arrives with its search focused. One search, one list.
-        Button { path.append(Place(focusSearch: true)) } label: {
+        Button { go(Place(focusSearch: true)) } label: {
             SearchPill(placeholder: "Search anything…", text: .constant(""), focused: $searchFocused)
                 .allowsHitTesting(false)
                 .contentShape(Capsule())
@@ -498,7 +515,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { path.append(FileRoute.canvases) }, recentlyDeleted: { path.append(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
             .equatable()
     }
 
@@ -506,6 +523,7 @@ struct NoteListScreen: View {
         switch pin.kind {
         case .folder: go(folder: pin.target)
         case .type: go(type: pin.target)
+        case .page: go(FileRoute.page(pin.target))
         }
     }
 
@@ -560,6 +578,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
+            LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
             if !(show ?? defaultShow).onlyFiles {
                 noteList(notes)
                 if !relatedShown.isEmpty { relatedList }
@@ -568,7 +587,7 @@ struct NoteListScreen: View {
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
         case .types:
-            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { path.append(Place(tags: [$0])) }
+            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { go(Place(tags: [$0])) }
         }
     }
 
@@ -738,7 +757,10 @@ struct NoteListScreen: View {
                 editingType = type
             } label: { Label("Edit \(type.name) type", image: "Sliders") }
             Button {
-                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { path.append(definition) }
+                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) {
+                    Perf.shared.begin("note_open")
+                    path.append(definition)
+                }
             } label: { Label("Open its note", image: "Note") }
             if let home = type.homeFolder {
                 Button { go(folder: home) } label: { Label("Open \((home as NSString).lastPathComponent)", image: "Folder") }
@@ -961,6 +983,11 @@ struct NoteListScreen: View {
         }
     }
 
+    /// The live pages named by the words searched in the whole vault.
+    private var foundPages: [LivePageEntry] {
+        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
+    }
+
     /// Close in meaning and not already among the matches, whichever of the
     /// two searches answered first.
     private var relatedShown: [NoteSummary] {
@@ -1034,7 +1061,13 @@ struct NoteListScreen: View {
             LazyVStack(spacing: 0) {
                 ForEach(shown) { file in
                     Button {
-                        if file.kind == .canvas || file.kind == .base { path.append(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
+                        if file.kind == .canvas || file.kind == .base {
+                            go(FileRoute.of(file.path))
+                        } else if let page = FileRoute.page(at: file.path, in: store) {
+                            go(page)
+                        } else {
+                            preview = store.vault.url(for: file.path)
+                        }
                     } label: {
                         HStack(spacing: KoreLayout.glyphGap) {
                             KoreGlyph(name: file.kind.icon)
@@ -1223,7 +1256,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty || (show ?? defaultShow).onlyFiles, files.isEmpty else { return nil }
         if !typed.isEmpty {
             // No word matches, but notes close in meaning: those show instead.
-            guard store.searchResults != nil, relatedShown.isEmpty else { return nil }
+            guard store.searchResults != nil, relatedShown.isEmpty, foundPages.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))

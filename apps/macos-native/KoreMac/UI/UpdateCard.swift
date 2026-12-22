@@ -61,7 +61,7 @@ struct UpdateCard: View {
                 if hovering {
                     Button { withAnimation(MacTokens.snappy) { Self.dismiss(story.version) } } label: {
                         KoreIcon(name: "Close", size: 12)
-                            .foregroundStyle(MacTokens.onScrim)
+                            .foregroundStyle(.white)
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(.black.opacity(0.35)))
                             .contentShape(Circle())

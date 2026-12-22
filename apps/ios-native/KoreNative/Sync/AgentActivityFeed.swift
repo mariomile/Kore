@@ -17,8 +17,6 @@ final class AgentActivityFeed {
     var visiblePath: String?
     /// When the user last typed in a note.
     var lastTypedMs: Int64 = 0
-    /// Every event, as it is read (who is in the vault now).
-    var onEvent: (AgentActivityEvent) -> Void = { _ in }
     /// The app opens the note and lights the passages.
     var onShow: (AgentShowRequest) -> Void = { _ in }
     var now: () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -32,8 +30,8 @@ final class AgentActivityFeed {
 
     func start(root: URL) {
         stop()
-        // The same vault picks up where it left off; another one's request is not for it.
-        if root != self.root { offset = 0; pending = nil; reading = false }
+        // The same vault picks up where it left off.
+        if root != self.root { offset = 0 }
         self.root = root
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -51,20 +49,17 @@ final class AgentActivityFeed {
         guard let root, !reading else { return }
         reading = true
         let from = offset
-        let since = now() - Self.recentMs
         Task.detached(priority: .utility) { [weak self] in
             let chunk = AgentActivity.read(root: root, since: from)
-            let events = AgentActivity.parse(chunk.text, since: since)
-            await self?.took(events, chunk.offset, from: root)
+            await self?.took(chunk.text, chunk.offset, from: root)
         }
     }
 
-    private func took(_ events: [AgentActivityEvent], _ next: UInt64, from source: URL) {
-        guard source == root else { return }
+    private func took(_ text: String, _ next: UInt64, from source: URL) {
         reading = false
+        guard source == root else { return }
         offset = next
-        for event in events {
-            onEvent(event)
+        for event in AgentActivity.parse(text, since: now() - Self.recentMs) {
             switch event.kind {
             case .write:
                 NotificationCenter.default.post(name: .koreAgentWrote, object: event.path, userInfo: ["event": event])

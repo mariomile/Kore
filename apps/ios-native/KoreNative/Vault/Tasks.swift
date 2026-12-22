@@ -140,11 +140,12 @@ extension Vault {
     /// only while that line is still a task with the same `raw`; otherwise the
     /// unique task with those words is used, and anything else refuses (stale)
     /// rather than ticking the wrong line. Returns the new file text.
-    /// `onlyComplete`: tick it, never untick. A Complete Task from a widget
-    /// drawn before the task was done elsewhere must not reopen it; the
-    /// file comes back unchanged instead. Completing a recurring task also
-    /// appends its next occurrence to the note, and undoing that takes it back.
-    func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
+    /// `done`: leave it done, or open, whatever it is now. A Complete Task
+    /// from a widget drawn before the task was done elsewhere must not
+    /// reopen it; the file comes back unchanged instead. Completing a
+    /// recurring task also appends its next occurrence to the note, and
+    /// undoing that takes it back.
+    func toggleTask(_ task: TaskItem, to done: Bool? = nil) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         // The words after the marker: the same task whether it is ticked or
@@ -161,11 +162,11 @@ extension Vault {
         let ns = source as NSString
         let marker = NSRange(location: offset, length: 3)
         let open = !TaskMarks.closed(in: ns.substring(with: marker))
-        if onlyComplete, !open { return source }
+        if done == !open { return source }
         // The row's own box when it is on the other side: undoing a tick, or
         // a reopened cancelled task, gives the state it had.
         let had = String(task.raw.prefix(3))
-        let restores = !onlyComplete && TaskMarks.closed(in: had) == open
+        let restores = done != true && TaskMarks.closed(in: had) == open
         let next = restores ? had : open ? "[x]" : "[ ]"
         var text = ns.replacingCharacters(in: marker, with: next)
         if !restores, TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {

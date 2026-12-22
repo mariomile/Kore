@@ -35,6 +35,13 @@ final class LivePageFlowTests: XCTestCase {
             try write("Calls/Weekly sync \(weeks).md", "---\ndate: \(day)\ntags: [type/meeting]\n---\n# Weekly sync \(weeks)\n\nWe talked about \(names).\n")
         }
         try write("Pages/Failing.html", #"<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>"#)
+        // A page that ticks a task and changes a status. Its own file in each
+        // colour scheme: it asks once per page on a device.
+        for (name, status) in [("Booking flow", "Active"), ("New website", "Paused"), ("Roadmap review", "Done")] {
+            try write("Projects/\(name).md", "---\ntags: [type/project]\nstatus: \(status)\n---\n# \(name)\n\n- [ ] Tell Leo about \(name)\n")
+        }
+        let acting = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../ci/live-page-acting.html").standardized
+        try files.copyItem(at: acting, to: root.appendingPathComponent("Pages/Desk \(env["KORE_SCHEME"] ?? "light").html"))
         let people = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../skills/kore-pages/people.html").standardized
         try files.copyItem(at: people, to: root.appendingPathComponent("Pages/People.html"))
     }
@@ -135,6 +142,81 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertFalse(pin.exists, "a deleted page leaves the home")
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault + "/.trash/People.html"), "and waits in the vault's trash")
     }
+
+    /// A tap on a page ticks a task and gives a status another value, in the
+    /// note itself, also when that was just written in; each has its Undo.
+    func testAPageChangesANoteFromATap() {
+        let note = "Projects/Booking flow.md", task = "Tell Leo about Booking flow"
+        launch()
+        open("Project desk")
+        XCTAssertTrue(words("Booking flow").waitForExistence(timeout: 20))
+        let no = app.buttons["Keep it read-only"].firstMatch
+        XCTAssertTrue(no.waitForExistence(timeout: 10), "it asks before it changes anything")
+        p(1)
+        shot("question")
+        no.tap()
+        XCTAssertTrue(app.staticTexts["It still only reads"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(words("It only reads your notes").exists, "a page told no goes on reading")
+        p(0.6)
+        shot("read-only")
+        app.buttons["Page actions"].firstMatch.tap()
+        let yes = app.buttons["Let it change notes"].firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 5), "and its menu holds the way back")
+        p(0.6)
+        yes.tap()
+
+        // The tick, not the words beside it.
+        func tick() -> XCUIElement? {
+            app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", task)).allElementsBoundByIndex.first { $0.elementType != .staticText && $0.frame.width < 60 }
+        }
+        wait("let in, it draws what can be tapped") { tick() != nil }
+        tick()?.tap()
+        wait("the task is done in its note") { read(note).contains("- [x] \(task)") }
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        p(0.6)
+        shot("ticked")
+        undo.tap()
+        wait("Undo opens it again") { read(note).contains("- [ ] \(task)") }
+
+        let status = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Status of Booking flow'")).firstMatch
+        status.tap()
+        let paused = app.buttons["Paused"].firstMatch
+        XCTAssertTrue(paused.waitForExistence(timeout: 5), "Kore's own menu opens with the values")
+        p(0.8)
+        shot("values")
+        paused.tap()
+        wait("the value picked is in the note") { read(note).contains("status: Paused") }
+        XCTAssertTrue(words("Status of Booking flow: Paused").waitForExistence(timeout: 10), "its row stays, with the new value")
+        p(0.6)
+        shot("status")
+        // Put away with nothing picked, it changes nothing and opens again.
+        status.tap()
+        XCTAssertTrue(app.buttons["Active"].firstMatch.waitForExistence(timeout: 5))
+        p(0.8)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)).tap()
+        p(1)
+        XCTAssertTrue(read(note).contains("status: Paused"))
+        status.tap()
+        XCTAssertTrue(app.buttons["Active"].firstMatch.waitForExistence(timeout: 5))
+        p(0.8)
+        app.buttons["Active"].firstMatch.tap()
+        wait("the menu answers a second time") { read(note).contains("status: Active") }
+
+        // Written in, then acted on from the page at once.
+        app.webViews.buttons["Booking flow"].firstMatch.tap()
+        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", task)).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "its title opens the note")
+        p(1)
+        editor.tap()
+        app.typeText("Quietly")
+        app.buttons["back-history"].firstMatch.tap()
+        wait("back on the page") { tick()?.isHittable == true }
+        tick()?.tap()
+        wait("neither the words nor the tick are lost") { read(note).contains("- [x] ") && read(note).contains("Quietly") }
+    }
+
+    private func read(_ path: String) -> String { (try? String(contentsOfFile: vault + "/" + path, encoding: .utf8)) ?? "" }
 
     /// Asked for in the chat, corrected in words, undone, and found again from
     /// the page (`DemoEngine.pagesOn` answers with the guide's own example).

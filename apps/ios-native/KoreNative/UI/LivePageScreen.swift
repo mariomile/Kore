@@ -10,6 +10,8 @@ struct LivePageScreen: View {
     /// The file as it was last read; nil until then.
     @State private var file: LivePageDocument?
     @State private var confirmDelete = false
+    /// The person lets it change notes.
+    @State private var acts = false
 
     private var entry: LivePageEntry {
         if case .live(let manifest)? = file?.kind { return LivePageEntry(path: path, manifest) }
@@ -46,6 +48,9 @@ struct LivePageScreen: View {
             .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { note in
                 if (note.object as? [String])?.contains(path) == true { Task { await read() } }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .koreLivePageAnswered)) { note in
+                if note.object as? String == path { readAnswer() }
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -65,13 +70,18 @@ struct LivePageScreen: View {
     private var menu: some View {
         Menu {
             if case .live(let manifest)? = file?.kind {
-                Section(manifest.about.joined(separator: "\n")) { ask; pin }
+                Section(manifest.about(acts: acts).joined(separator: "\n")) { ask; pin }
             } else {
                 ask
                 pin
             }
             if let back = file?.wayBack("Previous version", in: store) {
                 Button(action: back.run) { Label(back.label, image: "History") }
+            }
+            if case .live(let manifest)? = file?.kind, !manifest.changes.isEmpty {
+                Button { store.letLivePage(path, manifest, act: !acts) } label: {
+                    Label(acts ? "Keep it read-only" : "Let it change notes", image: acts ? "Lock" : "CheckCircle")
+                }
             }
             Divider()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
@@ -92,7 +102,15 @@ struct LivePageScreen: View {
         }
     }
 
-    private func read() async { file = await store.livePage(at: path) }
+    private func read() async {
+        file = await store.livePage(at: path)
+        readAnswer()
+    }
+
+    private func readAnswer() {
+        guard case .live(let manifest)? = file?.kind else { return }
+        acts = store.letsLivePage(path, manifest) == true
+    }
 }
 
 private extension LivePageDocument {
@@ -139,6 +157,7 @@ private struct LivePage: View {
     /// On top of its stack: not under a note it opened.
     @State private var isOnTop = false
     @State private var isScrolled = false
+    @State private var news: LivePageNews?
 
     var body: some View {
         GeometryReader { space in
@@ -178,6 +197,13 @@ private struct LivePage: View {
         .overlay(alignment: .top) { TopEdgeFade(shown: isScrolled) }
         .overlay(alignment: .bottom) { notice }
         .animation(.koreSnappy, value: seat?.failure)
+        .animation(.koreSnappy, value: news?.id)
+        .sheet(isPresented: asks) {
+            if let question = seat?.question { LivePageQuestionCard(question: question, answer: answer) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .koreLivePageAnswered)) { note in
+            if note.object as? String == file.path { seat?.answered() }
+        }
         .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
         .onChange(of: store.revision) { seat?.notesChanged() }
         // Told at once: a page under another is out of the window, where no
@@ -193,8 +219,26 @@ private struct LivePage: View {
         }
     }
 
+    /// It asks only where it is seen: never over another screen.
+    private var asks: Binding<Bool> {
+        Binding { isOnTop && tabActive && seat?.question != nil } set: { _ in }
+    }
+
+    private func answer(_ isAllowed: Bool) {
+        store.letLivePage(file.path, manifest, act: isAllowed)
+        if !isAllowed { news = LivePageNews(words: "It still only reads") }
+    }
+
     @ViewBuilder private var notice: some View {
-        if let failure = seat?.failure {
+        if let news {
+            GlassToast(text: news.words, action: news.undo.map { undo in ("Undo", { self.news = nil; undo() }) })
+                .environment(\.tabBarClearance, KoreTabBar.clearance)
+                .id(news.id)
+                .task(id: news.id) {
+                    try? await Task.sleep(for: LivePageNews.stay)
+                    if !Task.isCancelled { self.news = nil }
+                }
+        } else if let failure = seat?.failure {
             GlassToast(text: "This page has a problem: \(failure.message)", icon: "AlertTriangle",
                        action: ("Ask to fix it", { ChatArrival.page(LivePageEntry(path: file.path, manifest), words: PageTools.fix(failure.message, line: failure.line)).open() }))
                 .environment(\.tabBarClearance, KoreTabBar.clearance)
@@ -212,6 +256,17 @@ private struct LivePage: View {
                 openNote(path: path, at: offset, in: store)
             }
             return false
+        }
+        made.acts.tell = { [news = $news] words, undo in
+            Haptics.notify(undo == nil ? .warning : .success)
+            news.wrappedValue = LivePageNews(words: words, undo: undo)
+        }
+        made.acts.remember = { [weak made] undo in
+            made?.host?.view.window?.undoManager?.remember("Change from \(manifest.name)", undo) ?? {}
+        }
+        made.acts.pick = { [weak made] choice in
+            guard let host = made?.host else { return nil }
+            return await LivePageValueMenu.pick(choice, on: host.view, at: host.touchedBox)
         }
         return made
     }

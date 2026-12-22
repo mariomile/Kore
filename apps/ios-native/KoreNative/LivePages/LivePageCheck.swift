@@ -11,7 +11,7 @@ enum LivePageCheck {
     static func problems(in html: String, _ manifest: LivePageManifest, index: VaultIndex) throws -> [String] {
         guard html.utf8.count <= sizeLimit else { return ["The file is over 512 KB. A page holds instructions, never data: ask `kore` for what it shows."] }
         let file = Parts(html)
-        return shape(file) + (try notes(in: file, manifest, index: index))
+        return shape(file) + acts(file, manifest.changes) + (try notes(in: file, manifest, index: index))
     }
 
     // MARK: How it is made
@@ -38,6 +38,21 @@ enum LivePageCheck {
         }
         if !file.words.contains(where: { $0.contains("Kore") }) {
             found.append("The body needs a line, replaced once the page runs, that says to open the file in Kore: elsewhere it stays empty.")
+        }
+        return found
+    }
+
+    // MARK: What it changes
+
+    /// The person says yes to the mark: it names what the page does, and no more.
+    private static func acts(_ file: Parts, _ changes: LivePageManifest.Changes) -> [String] {
+        func calls(_ name: String) -> Bool { file.first(#"\bkore\s*\.\s*"# + name + #"\b"#, in: file.script) != nil }
+        var found: [String] = []
+        for (name, isSaid, words) in [("tick", changes.tasks, #""tasks":true"#), ("choose", !changes.properties.isEmpty, #""properties":[…]"#)] where calls(name) != isSaid {
+            found.append(isSaid ? "The mark's “changes” has \(words), but the page never calls `kore.\(name)`: leave it out." : "The page calls `kore.\(name)`: say so in its mark, “changes” with \(words).")
+        }
+        if !changes.isEmpty, !calls("acts") {
+            found.append("Draw what changes a note as a button only while `kore.acts` is true, and as plain text otherwise: the person may keep the page read-only.")
         }
         return found
     }

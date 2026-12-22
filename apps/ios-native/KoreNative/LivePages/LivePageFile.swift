@@ -47,6 +47,17 @@ struct LivePageManifest: Equatable, Sendable {
         var isEmpty: Bool { types.isEmpty && folders.isEmpty && !daily }
     }
 
+    /// What it may change in the notes it reads, one tap at a time and once
+    /// the person let it (LivePageActs). There is nothing else it could.
+    struct Changes: Codable, Equatable, Sendable {
+        /// Tick a task, or open it again.
+        var tasks = false
+        /// Give one of these frontmatter keys another of its values.
+        var properties: [String] = []
+
+        var isEmpty: Bool { !tasks && properties.isEmpty }
+    }
+
     struct Problem: Error, Equatable { let words: String }
 
     let name: String
@@ -54,6 +65,7 @@ struct LivePageManifest: Equatable, Sendable {
     /// Who made it, as it says: shown, never trusted.
     let author: String?
     let reads: Scope
+    let changes: Changes
 
     static let nameLimit = 80
     /// Far more than any page needs: a mark longer than this is a mistake.
@@ -77,13 +89,17 @@ struct LivePageManifest: Equatable, Sendable {
             }
             return safe
         }
-        switch reads["daily"] {
-        case nil: break
-        case let daily as Bool: scope.daily = daily
-        default: throw Problem(words: "“daily” in the page's mark is not true or false.")
-        }
+        scope.daily = try Self.flag(reads["daily"], "daily")
         guard !scope.isEmpty else { throw Problem(words: "The page's mark does not say what it reads.") }
         self.reads = scope
+
+        guard let changes = object["changes", default: [String: Any]()] as? [String: Any] else {
+            throw Problem(words: "“changes” in the page's mark does not say what it changes.")
+        }
+        self.changes = Changes(tasks: try Self.flag(changes["tasks"], "tasks"), properties: try Self.list(changes["properties"], "properties"))
+        if let key = self.changes.properties.first(where: { NoteField.reserved.contains($0) }) {
+            throw Problem(words: "“\(key)” is Kore's own: a page can't change it.")
+        }
     }
 
     /// A type's name without the folder of types it may be written with.
@@ -98,9 +114,17 @@ struct LivePageManifest: Equatable, Sendable {
         return parts.joined(separator: ", ")
     }
 
-    /// What the foot of its menu says of it.
-    var about: [String] {
-        (author.map { ["Made by \($0)"] } ?? []) + ["Reads \(readsInWords). It can’t change them or send them anywhere."]
+    /// What it does to them: `tick tasks and change status`.
+    var changesInWords: String {
+        let properties = changes.properties.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return [changes.tasks ? "tick tasks" : nil, properties.isEmpty ? nil : "change \(properties)"].compactMap { $0 }.joined(separator: " and ")
+    }
+
+    /// What the foot of its menu says of it, by whether the person lets it
+    /// change notes.
+    func about(acts: Bool) -> [String] {
+        let limits = acts ? "When you \(LivePageActs.press), it can \(changesInWords). It can’t send them anywhere." : "It can’t change them or send them anywhere."
+        return (author.map { ["Made by \($0)"] } ?? []) + ["Reads \(readsInWords). \(limits)"]
     }
 
     private static func text(_ value: Any?) -> String? {
@@ -108,6 +132,12 @@ struct LivePageManifest: Equatable, Sendable {
         // One line, whatever it holds: it is drawn in menus and lists.
         let line = TextRules.string(TextRules.collapse(Array(text.utf16)))
         return line.isEmpty ? nil : line
+    }
+
+    private static func flag(_ value: Any?, _ key: String) throws -> Bool {
+        guard let value else { return false }
+        guard let flag = value as? Bool else { throw Problem(words: "“\(key)” in the page's mark is not true or false.") }
+        return flag
     }
 
     private static func list(_ value: Any?, _ key: String) throws -> [String] {

@@ -80,10 +80,28 @@ enum LivePageFrame {
     /// Tells the page that the note it opened beside itself was closed.
     static let closed = "dispatchEvent(new Event('kore-close'))"
 
-    /// Tells Kore of a real tap or key, a VoiceOver press included. It runs
-    /// where the page's script cannot reach it, before any of the page's own
-    /// listeners, and an event the page made up is not trusted.
+    /// Tells the page, in its own world, whether the person lets it act.
+    static func acts(_ isActing: Bool) -> String { "window.kore&&(kore.acts=\(isActing))" }
+
+    /// Tells Kore of a real tap or key, a VoiceOver press included: whether
+    /// it ends or begins one, and what it is on. It runs where the page's
+    /// script cannot reach it, before any of the page's own listeners, and an
+    /// event the page made up is not trusted.
     static let hand = """
-        for (const kind of ['click','pointerup','keydown']) addEventListener(kind, (event) => { if (event.isTrusted) webkit.messageHandlers.hand.postMessage(kind) }, true)
+        (() => {
+          let isDown = false
+          const hand = (event) => {
+            if (!event.isTrusted) return
+            const { type, key, repeat } = event
+            // A click ends the press that began it; VoiceOver's has none.
+            const isPress = type === 'pointerdown' || (type === 'keydown' && !repeat && (key === 'Enter' || key === ' '))
+            const begins = isPress || (type === 'click' && !isDown)
+            isDown = isPress || (isDown && type !== 'click')
+            const on = event.composedPath()[0].closest?.('button,a,label,select,[role],[tabindex]')?.getBoundingClientRect() ?? { x: event.clientX ?? 0, y: event.clientY ?? 0, width: 0, height: 0 }
+            const { offsetLeft, offsetTop, scale } = visualViewport
+            webkit.messageHandlers.hand.postMessage({ begins, isTouch: type !== 'pointerdown', box: [(on.x - offsetLeft) * scale, (on.y - offsetTop) * scale, on.width * scale, on.height * scale] })
+          }
+          for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, hand, true)
+        })()
         """
 }

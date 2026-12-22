@@ -15,11 +15,15 @@ import Observation
     private(set) var picture: CGImage?
     /// The person let it read what its mark names, on this device.
     private(set) var isAllowed: Bool
+    /// The person lets it change what its mark names; nil: they have to be asked.
+    private(set) var mayAct: Bool?
     /// It hung or used too much memory: Kore let it go, until `resume`.
     private(set) var isStopped = false
     var failure: LivePageFailure? { host?.failure }
 
     @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
+    /// The changes made from this page.
+    @ObservationIgnored let acts: LivePageActs
     @ObservationIgnored private let memory: LivePageMemory
     @ObservationIgnored private let root: URL
     @ObservationIgnored private let index: () -> VaultIndex?
@@ -33,14 +37,17 @@ import Observation
     private static let kept = Duration.seconds(30)
 
     init(path: String, html: String, manifest: LivePageManifest, root: URL, index: @autoclosure @escaping () -> VaultIndex?,
-         memory: LivePageMemory, theme: LivePageFrame.Theme) {
+         memory: LivePageMemory, acts: LivePageActs, theme: LivePageFrame.Theme) {
         self.path = path
         self.html = html
         self.manifest = manifest
         (self.root, self.index) = (root, index)
         self.memory = memory
+        self.acts = acts
         self.theme = theme
         isAllowed = memory.allows(manifest.reads)
+        mayAct = memory.lets(manifest.changes)
+        acts.changed = { [weak self] in self?.host?.door.acted($0) }
     }
 
     deinit { beat?.cancel() }
@@ -72,13 +79,15 @@ import Observation
 
     private func open() {
         guard isAllowed, !isStopped, host == nil, let index = index() else { return }
-        let host = LivePageHost(html: html, reads: manifest.reads, root: root, index: index, memory: memory, theme: theme)
+        let host = LivePageHost(html: html, manifest: manifest, root: root, index: index, memory: memory, theme: theme)
         host.show = { [weak self] in self?.show($0, $1, $2) ?? false }
         host.stopped = { [weak self] in
             self?.isStopped = true
             self?.host = nil
         }
         self.host = host
+        acts.pageOpened()
+        letAct()
         // Never the one shown last time: a note in it may be private by now.
         picture = nil
         let width = width
@@ -98,11 +107,20 @@ import Observation
         open()
     }
 
+    /// The person answered whether it may change notes, here or in its menu.
+    func answered() {
+        mayAct = memory.lets(manifest.changes)
+        letAct()
+    }
+
+    private func letAct() { host?.act = mayAct == true ? acts.run : nil }
+
     /// Its file changed: the new page opens in place of the old.
     func change(html: String, manifest: LivePageManifest) {
         guard html != self.html else { return }
         (self.html, self.manifest) = (html, manifest)
         isAllowed = memory.allows(manifest.reads)
+        mayAct = memory.lets(manifest.changes)
         (host, isStopped) = (nil, false)
         if isSeen { open() }
     }
@@ -125,6 +143,14 @@ struct LivePagePause: Equatable {
     var decline: String? = nil
 }
 
+/// What Kore asks over a page that wants to change notes.
+struct LivePageQuestion: Equatable {
+    let title: String
+    let text: String
+    let yes = "Allow"
+    let no = "Keep it read-only"
+}
+
 extension LivePageSeat {
     #if os(macOS)
     private static let device = "Mac"
@@ -132,11 +158,19 @@ extension LivePageSeat {
     private static let device = "iPhone"
     #endif
 
+    /// The question over a page that stands and wants to change notes; nil
+    /// when it has none. Its buttons say yes and no.
+    var question: LivePageQuestion? {
+        guard mayAct == nil, host?.phase == .shown else { return nil }
+        return LivePageQuestion(title: "Let “\(manifest.name)” change your notes?",
+                                text: "When you \(LivePageActs.press), it can \(manifest.changesInWords) in the notes it reads. It can’t do anything without your \(LivePageActs.press).")
+    }
+
     /// Nil while the page runs. Its button calls `resume`.
     var pause: LivePagePause? {
         if !isAllowed {
             return LivePagePause(icon: "Lock", title: "Let “\(manifest.name)” read your notes?",
-                                 text: "It wants to read \(manifest.readsInWords). It can’t change them, and nothing it reads can leave this \(Self.device).", action: "Allow", decline: "Not now")
+                                 text: "It wants to read \(manifest.readsInWords). \(manifest.changes.isEmpty ? "It can’t change them" : "It asks before it changes any"), and nothing it reads can leave this \(Self.device).", action: "Allow", decline: "Not now")
         }
         guard isStopped else { return nil }
         return LivePagePause(icon: "AlertTriangle", title: "Kore stopped “\(manifest.name)”",

@@ -31,6 +31,7 @@ In the head, on one line, single quotes outside and JSON inside:
 - `icon`: one of Kore's symbols, such as `pulse`, `users-two`, `clock`,
   `calendar`, `target`, `chart`, `wallet`, `book`, `checklist`.
 - `author`: who made it: your name.
+- `changes`: only for a page the user acts from: see Acting.
 - `reads`: every note it asks about, and no more: `types`, `folders`, and
   `daily` for the daily notes. The user reads this list. A question about
   anything else is refused.
@@ -78,6 +79,42 @@ And the rest:
 
 An error you do not catch is shown by Kore with the way to fix it. Do not
 catch one to hide it.
+
+## Acting
+
+Only when the user asks to do something from the page. It can do two things
+to the notes it reads: tick a task, and give a property another of its
+values. The mark says which:
+
+```json
+"changes":{"tasks":true,"properties":["status"]}
+```
+
+The user is asked once whether it may. Until they say yes, `kore.acts` is
+false: draw the same things as plain text. When it turns, Kore calls
+`kore.onchange`.
+
+```js
+tick.hidden = !kore.acts
+tick.setAttribute('aria-checked', task.done)
+tick.onclick = async () => { if (await kore.tick(task.id, !task.done)) draw() }
+status.onclick = async () => { if (await kore.choose(note.id, 'status')) draw() }
+```
+
+- `kore.tick(task.id)` ticks a task, `kore.tick(task.id, false)` opens it
+  again. `kore.choose(note.id, property)` shows Kore's own menu of the
+  values there, under what was tapped: never build one.
+- Both answer `true` when the note changed. One change for each tap, click
+  or key, first thing in its handler.
+- Kore says what was done and offers Undo: add no message, no "are you
+  sure" and no undo of your own.
+- What was changed here comes back with `acted: true` until the page is
+  opened again, a ticked task among the open ones too. Keep its row in its
+  place whatever its new value is, drawn as settled: the task struck, the
+  row fainter.
+- A tick is a round button, a value a pill with a small chevron; both at
+  least 44px to the finger. The last line of the page says "It changes a note
+  only when you tap."
 
 ## Drawing
 

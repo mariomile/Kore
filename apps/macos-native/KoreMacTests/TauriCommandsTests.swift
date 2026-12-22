@@ -24,7 +24,7 @@ final class TauriCommandsTests: XCTestCase {
         XCTAssertEqual(tab.focus, left)
         XCTAssertNil(tab.focusNeighbour(toward: .left), "nothing further left: the key steps the day there")
         XCTAssertEqual(tab.focus, left)
-        XCTAssertNotNil(tab.focusNeighbour(toward: .right))
+        XCTAssertEqual(tab.focusNeighbour(toward: .right), right, "of two that share as much, the upper one, as Tauri's")
         tab.focus(right)
         XCTAssertEqual(tab.focusNeighbour(toward: .bottom), under)
     }

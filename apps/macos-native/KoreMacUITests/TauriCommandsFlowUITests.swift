@@ -62,13 +62,13 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
     /// file's name shows as the title above it: the text moves down for it.
     func testTheTextMakesRoomForTheTitleThatComesBack() throws {
         let app = launch(["-kore.mac.theme", "light"])
-        quickOpen(app, "Title flow")
-        let text = editor(app, holding: "Title body.")
+        quickOpen(app, "Heading flow")
+        let text = editor(app, holding: "Heading body.")
         XCTAssertTrue(text.waitForExistence(timeout: 15), "the note opens")
         text.click()
         app.typeKey(.upArrow, modifierFlags: [.command])
         app.typeText("titlekeys ")
-        let title = text.descendants(matching: .staticText).matching(NSPredicate(format: "value == 'Title flow' OR label == 'Title flow'")).firstMatch
+        let title = text.descendants(matching: .staticText).matching(NSPredicate(format: "value == 'Heading flow' OR label == 'Heading flow'")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10), "the file's name is the title now")
         sleep(1)
         shot(app, "title-over-text")

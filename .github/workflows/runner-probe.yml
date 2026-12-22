@@ -1,0 +1,53 @@
+name: Runner probe
+# Temporary: does the Apple Rust check pass on macos-15? Removed after one run.
+on:
+  push:
+    branches: [claude/project-thread-6s1t0d]
+    paths: [.github/workflows/runner-probe.yml]
+permissions:
+  contents: read
+jobs:
+  apple-rust:
+    name: check Apple Rust bindings
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          # Pinned: cargo 1.100's build-dir layout breaks tauri-build 2.6.3
+          # (sidecar copy hits IsADirectory). Unpin with the tauri 2.12 upgrade.
+          toolchain: 1.99.1
+          targets: aarch64-apple-ios
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          cache-on-failure: true
+
+      - name: Stage desktop sidecars
+        run: node apps/desktop/scripts/build-sidecar.mjs
+
+      - name: Check desktop library
+        run: cargo check -p kore-open --lib
+
+      # The TestFlight workflow is the only full iOS build and it never runs on
+      # pull requests, so type-check the iOS target here with the same feature
+      # set `tauri ios` builds with.
+      - name: Check iOS library
+        run: cargo check -p kore-open --lib --target aarch64-apple-ios --no-default-features
+
+      # CaptureInbox/ShareState (the share extension's capture-envelope
+      # encoder + extraction logic) are hand-written Swift with no Tauri
+      # dependency, unlike the two Tauri plugins under plugins/*/ios — those
+      # need the iOS build's generated .tauri/tauri-api and can't build
+      # standalone. ShareExtensionTests symlinks the real ShareExtension
+      # sources in (SwiftPM won't let a target's path escape the package
+      # root) so this pins the capture envelope's wire shape against
+      # packages/core/src/actions/capture-envelope.ts without copying them.
+      - name: Test ShareExtension capture ingress (Swift)
+        run: swift test --package-path apps/desktop/src-tauri/gen/apple/ShareExtensionTests
+

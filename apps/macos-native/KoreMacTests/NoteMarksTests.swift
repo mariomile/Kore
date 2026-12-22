@@ -88,14 +88,14 @@ import XCTest
     }
 
     func testBoldInsideItalicAndItalicInsideBold() {
-        let (_, storage) = styled("# B\n\n*\"one **two** three\"* and **four *five* six** and ***seven***\n\nEnd.\n")
+        let (_, storage) = styled("# B\n\n*\"one **two** three\"* and **four *five* six** and ***seven*** _nine *ten*_\n\nhttps://example.com/_my_dir_/x\n\nEnd.\n")
         let text = storage.string as NSString
         for index in 0..<text.length where text.character(at: index) == 42 {
             XCTAssertEqual(storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor, .clear, "the star at \(index) hides")
         }
         let size = MacMarkdownStyler.bodySize
         let faces: [(words: [String], font: NSFont)] = [
-            (["one", "three"], MacAppearance.noteItalic(size)),
+            (["one", "three", "nine", "ten"], MacAppearance.noteItalic(size)),
             (["four", "six"], MacAppearance.noteFont(size, .semibold)),
             (["two", "five", "seven"], MacAppearance.noteItalic(size, heavy: true)),
         ]
@@ -103,6 +103,8 @@ import XCTest
         for (words, font) in faces {
             for word in words { XCTAssertEqual(storage.attribute(.font, at: at(storage, word), effectiveRange: nil) as? NSFont, font, word) }
         }
+        XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, "_my_dir_"), effectiveRange: nil) as? NSColor, .clear, "an address keeps its underscores")
+        XCTAssertNil(ListItem.parse("* * *"), "a divider is no list item")
     }
 
     func testCodeInsideAStrikeKeepsItsFace() throws {

@@ -64,12 +64,21 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
 extension NSTextLayoutFragment {
     /// The space before a note's first paragraph, which TextKit drops. What
     /// draws in that room (a picture, a card's edge, a table's header) hands
-    /// it back as its `topMargin`; nil on any other line.
-    var openingRoom: CGFloat? {
+    /// it back as its `topMargin`; 0 on any other line. TextKit leaves a
+    /// margin above the fragment's frame, where the space before any other
+    /// paragraph is inside it.
+    var openingRoom: CGFloat {
         guard let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
               let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
-              let style = string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return nil }
-        return style.paragraphSpacingBefore
+              let style = string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage]
+        return drawn.contains { string.attribute($0, at: 0, effectiveRange: nil) != nil } ? style.paragraphSpacingBefore : 0
+    }
+
+    /// The fragment's frame with the room it draws in above it.
+    var drawnFrame: CGRect {
+        let frame = layoutFragmentFrame, room = openingRoom
+        return CGRect(x: frame.minX, y: frame.minY - room, width: frame.width, height: frame.height + room)
     }
 }
 
@@ -82,17 +91,13 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     static let box: CGFloat = 16
 
     /// A callout, saved post, code block or table that opens the note.
-    override var topMargin: CGFloat {
-        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
-              string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
-        else { return super.topMargin }
-        return openingRoom ?? super.topMargin
-    }
+    override var topMargin: CGFloat { max(super.topMargin, openingRoom) }
 
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds
+        let drawn = drawnFrame
+        return super.renderingSurfaceBounds
             .union(CGRect(x: -40, y: -4, width: 80, height: layoutFragmentFrame.height + 8))
-            .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+            .union(CGRect(x: -drawn.minX, y: layoutFragmentFrame.height - drawn.height, width: columnWidth, height: drawn.height))
     }
 
     /// A byline's face arrived: draw again.
@@ -202,7 +207,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             tone = MacTokens.ns(.surfaceHover).cgColor
         }
         let frame = layoutFragmentFrame
-        let top = point.y + MacTokens.space2
+        let top = point.y - openingRoom + MacTokens.space2
         let bottom = point.y + frame.height - (row.last ? MacTokens.space2 : 0)
         guard bottom - top > 1 else { return }
         let band = CGRect(x: point.x - frame.minX + padding, y: top, width: columnWidth - 2 * padding, height: bottom - top)
@@ -228,7 +233,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         let left = point.x - layoutFragmentFrame.minX
         if let byline = block.byline {
             let top = block.first ? MacBlock.outer + MacBlock.postPad : 0
-            byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y + top,
+            byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y - openingRoom + top,
                                    width: columnWidth - block.inset - 2 * MacBlock.padding, height: MacXByline.height),
                         context: context, appearance: appearance, waiting: self)
             return
@@ -317,7 +322,7 @@ final class MacNoteTextView: NSTextView {
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         layout.ensureLayout(for: NSTextRange(location: start))
         guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
-        return fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        return fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
 
     var onLink: ((String) -> Void)?
@@ -988,7 +993,7 @@ final class MacNoteTextView: NSTextView {
               let string = (fragment.textElement as? NSTextParagraph)?.attributedString, string.length > 0,
               let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock,
               let byline = block.byline else { return nil }
-        let frame = fragment.layoutFragmentFrame
+        let frame = fragment.drawnFrame
         let top = frame.minY + (block.first ? MacBlock.outer + MacBlock.postPad : 0)
         return local.y >= top && local.y <= top + MacXByline.height ? byline.post : nil
     }

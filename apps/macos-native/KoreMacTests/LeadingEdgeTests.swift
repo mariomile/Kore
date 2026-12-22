@@ -8,12 +8,12 @@ final class LeadingEdgeTests: XCTestCase {
     func testContentTooWideStartsAtTheLeadingEdge() {
         XCTAssertEqual(start(of: row(300).panelWidth(200)), 0, accuracy: 0.5)
         XCTAssertEqual(start(of: row(300).panelWidth(upTo: 200)), 0, accuracy: 0.5)
-        XCTAssertEqual(start(of: PageScroll { VStack { row(300) } }), 0, accuracy: 0.5)
+        XCTAssertEqual(start(of: PageScroll { VStack { self.row(300) } }), 0, accuracy: 0.5)
     }
 
     func testContentThatFitsStaysCentred() {
         XCTAssertEqual(start(of: row(100).panelWidth(200)), 50, accuracy: 0.5)
-        XCTAssertEqual(start(of: PageScroll { VStack { row(100) } }), 50, accuracy: 0.5)
+        XCTAssertEqual(start(of: PageScroll { VStack { self.row(100) } }), 50, accuracy: 0.5)
     }
 
     private func row(_ width: CGFloat) -> some View {

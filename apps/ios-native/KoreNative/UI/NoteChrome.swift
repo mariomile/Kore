@@ -731,6 +731,9 @@ final class NoteTextView: UITextView {
     /// The gliding caret (Settings, Writing): set when the note opens with
     /// Smooth caret animation on. The system caret is then masked out.
     private(set) var smoothCaret: SmoothCaretView?
+    /// While the note takes the keyboard its caret waits: the line it goes to
+    /// opens its Markdown on the way, and its place counts once that is done.
+    private var takingFocus = false
 
     func useSmoothCaret(_ on: Bool) {
         guard on != (smoothCaret != nil) else { return }
@@ -749,7 +752,7 @@ final class NoteTextView: UITextView {
     /// Puts the gliding caret on the selection's caret, or hides it when
     /// there is a range or no focus.
     func updateCaret() {
-        guard let caret = smoothCaret else { return }
+        guard !takingFocus, let caret = smoothCaret else { return }
         guard isFirstResponder, selectedRange.length == 0, let position = selectedTextRange?.start else {
             caret.hide()
             return
@@ -886,6 +889,7 @@ final class NoteTextView: UITextView {
         fill?.style(around: selectedRange)
         if let bar = takeBar?(), bar !== inputAccessoryView { inputAccessoryView = bar }
         PerfBench.leave()
+        takingFocus = true
         let became = super.becomeFirstResponder()
         PerfBench.enter()
         defer { PerfBench.leave() }
@@ -900,6 +904,7 @@ final class NoteTextView: UITextView {
             delegate?.textViewDidChangeSelection?(self)
             caretHeld = held
         }
+        takingFocus = false
         updateCaret()
         return became
     }

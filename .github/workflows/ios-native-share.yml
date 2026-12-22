@@ -14,10 +14,10 @@ on:
   workflow_dispatch:
     inputs:
       before:
-        description: A commit to time first, which must have ShareTiming.swift
+        description: A commit whose sheet is timed against this one's
         default: ''
       parts:
-        description: What to run, of unit, opening (the sheet timed with no UI test around it), sheets and safari
+        description: What to run, of unit, smoke, opening (the sheet timed with no UI test around it), sheets and safari
         default: unit opening sheets safari
       runner:
         description: Runner label, to try another Mac than GitHub's
@@ -42,7 +42,7 @@ env:
 jobs:
   share:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: apps/ios-native
@@ -56,7 +56,11 @@ jobs:
         if: inputs.before
         env:
           BEFORE: ${{ inputs.before }}
-        run: git worktree add "$RUNNER_TEMP/before" "$BEFORE"
+        run: |
+          git worktree add "$RUNNER_TEMP/before" "$BEFORE"
+          cd "$RUNNER_TEMP/before"
+          # The marks alone, for a commit from before the sheet had them.
+          [ -f apps/ios-native/KoreShare/ShareTiming.swift ] || git -c user.name=ci -c user.email=ci@localhost cherry-pick -n 8da833a3090c508257559127c98edace6834688c
       - name: Generate the projects
         run: |
           # This commit's last: its pick of Xcode and simulator is the one that stays.
@@ -81,7 +85,7 @@ jobs:
           # What is timed is the app as it ships.
           ${{ (contains(inputs.parts, 'opening') || contains(inputs.parts, 'sheets')) && 'build . KoreNative Release' || '' }}
           # Only a debug build pairs with a test Kore Cloud.
-          ${{ contains(inputs.parts, 'safari') && 'build . KoreNative Debug' || '' }}
+          ${{ (contains(inputs.parts, 'safari') || contains(inputs.parts, 'smoke')) && 'build . KoreNative Debug' || '' }}
           old="$RUNNER_TEMP/before/apps/ios-native"
           if [ -d "$old" ]; then
             # Timed with this commit's own marks.
@@ -98,7 +102,9 @@ jobs:
         run: ci/boot-simulator.sh
       - name: Share unit suites
         if: ${{ !cancelled() && contains(inputs.parts, 'unit') }}
-        run: ci/unit-tests.sh ShareInboxTests ShareWakeTests XPostNoteTests SharedItemsTests SourceNoteTests LinkContentTests FolderTreeTests BackgroundSyncTests
+        run: |
+          ci/unit-tests.sh ShareInboxTests ShareWakeTests XPostNoteTests SharedItemsTests SourceNoteTests LinkContentTests FolderTreeTests BackgroundSyncTests \
+            ${{ contains(inputs.parts, 'smoke') && 'SyncSafetyTests DeletionHoldTests CloudFileSyncTests PairingFlowTests NoteSaveTests SaveShapeTests VaultIndexTests EditorKeysTests EditorContentTests EditorParityTests ParityTests BlockModelTests BlockSelectionTests' || '' }}
       - name: A vault of 5,000 notes
         if: ${{ !cancelled() }}
         run: |
@@ -113,15 +119,17 @@ jobs:
           mkdir -p shots before-shots
           cat > "$RUNNER_TEMP/timed.sh" <<'SH'
           #!/bin/bash
-          # timed.sh <name> <command...>: runs it while the sheet's signposts are read.
+          # timed.sh <name> <command...>: runs it while the sheet's signposts are
+          # read, into <name>.ndjson, after those of an earlier call.
           set -uo pipefail
           name="$1"; shift
           xcrun simctl spawn "$DEVICE" log stream --signpost --level debug --style ndjson \
-            --predicate 'subsystem == "app.kore.native.share"' > "$GITHUB_WORKSPACE/$name.ndjson" &
+            --predicate 'subsystem == "app.kore.native.share"' >> "$GITHUB_WORKSPACE/$name.ndjson" &
           stream=$!
           sleep 2
           "$@"; status=$?
           sleep 1; kill $stream
+          [ -z "${QUIET:-}" ] || exit $status
           echo "=== $name"
           python3 "$GITHUB_WORKSPACE/apps/ios-native/ci/share-timing.py" "$GITHUB_WORKSPACE/$name.ndjson"
           exit $status
@@ -139,16 +147,14 @@ jobs:
           SH
           cat > "$RUNNER_TEMP/opening.sh" <<'SH'
           #!/bin/bash
-          # opening.sh <rounds>: opens the sheet of the Kore installed on a link,
-          # then on a photo, each time in a new process and once more in the same.
+          # opening.sh <rounds> <link|photo>: opens the sheet of the Kore
+          # installed, each time in a new process and once more in the same.
           set -uo pipefail
           xcrun simctl install "$DEVICE" "$GITHUB_WORKSPACE/apps/ios-native/bench/patches/share-compare/build/Build/Products/Debug-iphonesimulator/TauriShare.app"
           for _ in $(seq "$1"); do
-            for kind in link photo; do
-              pkill -x KoreShare
-              SIMCTL_CHILD_OPEN=app.kore.native.proto.share SIMCTL_CHILD_KIND=$kind \
-                xcrun simctl launch --console --terminate-running-process "$DEVICE" app.kore.sharecompare
-            done
+            pkill -x KoreShare
+            SIMCTL_CHILD_OPEN=app.kore.native.proto.share SIMCTL_CHILD_KIND=$2 \
+              xcrun simctl launch --console --terminate-running-process "$DEVICE" app.kore.sharecompare
           done
           SH
           cat > "$RUNNER_TEMP/sheets.sh" <<'SH'
@@ -183,15 +189,30 @@ jobs:
       - name: How fast the sheet opens
         if: ${{ !cancelled() && contains(inputs.parts, 'opening') }}
         run: |
-          old="$RUNNER_TEMP/before/apps/ios-native"
-          if [ -d "$old" ]; then "$RUNNER_TEMP/open.sh" "$old"; "$RUNNER_TEMP/timed.sh" before-opening "$RUNNER_TEMP/opening.sh" 4 || true; fi
           "$RUNNER_TEMP/open.sh" "$PWD"
-          "$RUNNER_TEMP/timed.sh" opening "$RUNNER_TEMP/opening.sh" 4
+          # Old and new by turns, on one simulator, so the machine's mood is shared.
+          for round in 1 2 3 4 5; do
+            turns="old new"; [ $((round % 2)) = 1 ] || turns="new old"
+            for turn in $turns; do
+              app="$PWD"; [ "$turn" = new ] || app="$RUNNER_TEMP/before/apps/ios-native"
+              [ -d "$app" ] || continue
+              xcrun simctl install "$DEVICE" "$app/build/Build/Products/Release-iphonesimulator/Kore Native.app"
+              # The first opening of an app just installed is like no other.
+              "$RUNNER_TEMP/opening.sh" 1 photo || true
+              for kind in link photo; do QUIET=1 "$RUNNER_TEMP/timed.sh" "$turn-$kind" "$RUNNER_TEMP/opening.sh" 2 "$kind"; done
+            done
+          done
+          for name in old-link new-link old-photo new-photo; do
+            [ -f "$GITHUB_WORKSPACE/$name.ndjson" ] || continue
+            echo "=== $name"; python3 ci/share-timing.py "$GITHUB_WORKSPACE/$name.ndjson" || true
+          done
+          xcrun simctl install "$DEVICE" "build/Build/Products/Release-iphonesimulator/Kore Native.app"
+          "$RUNNER_TEMP/opening.sh" 1 photo || true
           # Where a cold sheet's main thread is, from its process's first moments.
           pkill -x KoreShare || true
           (until pid=$(pgrep -x KoreShare); do sleep 0.02; done
            sudo sample "$pid" 3 1 -mayDie -file "$GITHUB_WORKSPACE/opening.txt" 2>&1 | tail -5) &
-          "$RUNNER_TEMP/opening.sh" 1 || true
+          "$RUNNER_TEMP/opening.sh" 1 photo || true
           sed -n '/Call graph/,/Total number/p' "$GITHUB_WORKSPACE/opening.txt" | cut -c1-220 | head -2500
       - name: 'Before: every kind of share, then Safari'
         if: ${{ !cancelled() && inputs.before && contains(inputs.parts, 'sheets') }}
@@ -246,10 +267,15 @@ jobs:
             -d '{"name":"CI iPhone","kind":"iphone"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["key"])')
           export TEST_RUNNER_KORE_CLOUD=http://127.0.0.1:8799 TEST_RUNNER_KORE_CLOUD_KEY="$key"
           "$RUNNER_TEMP/timed.sh" safari "$RUNNER_TEMP/safari.sh" "$PWD" Debug
+      - name: The app's smoke tests
+        if: ${{ !cancelled() && contains(inputs.parts, 'smoke') }}
+        run: |
+          ci/flows.sh light DailyScreenTests EndToEndTests/test01TodayTakesWhatIsTyped EndToEndTests/test03SearchFindsANoteByItsWords \
+            EndToEndTests/test04ALongNoteScrollsToItsEnd EndToEndTests/test24ANoteMovedRightAfterTypingTakesItsWords
       - name: What woke Kore
         if: always()
         run: |
-          xcrun simctl spawn "$DEVICE" log show --last 25m --style compact \
+          xcrun simctl spawn "$DEVICE" log show --last 40m --style compact \
             --predicate 'eventMessage CONTAINS "app.kore.native.share." OR (subsystem == "app.kore.native.share" AND category == "read") OR (process == "dasd" AND eventMessage CONTAINS "app.kore.native")' 2>/dev/null | cut -c1-260 | tail -160 || true
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()

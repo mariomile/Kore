@@ -175,7 +175,7 @@ struct CollectionPage: View {
                     EmptyState(icon: "TimelineView", title: "No dates to draw", detail: "Add a date field to the type first.")
                 }
             default:
-                CollectionTable(rows: rows, properties: properties,
+                CollectionTable(rows: rows, properties: properties, loading: loading,
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
                                 write: write, create: { create(state, values: [:], titled: $0) },
                                 columns: ColumnActions(state: state, tag: type.tag),
@@ -649,6 +649,8 @@ struct OptionBadge: View {
 private struct CollectionTable: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
+    /// The rows' values are still being read.
+    let loading: Bool
     let group: SchemaProperty?
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     /// Makes a row titled so, from the table's last line.
@@ -671,6 +673,7 @@ private struct CollectionTable: View {
     @State private var selection = RowSelection()
     /// The notes the Set property dialog writes to, snapshotted when it opens.
     @State private var settingProperty: BulkTarget?
+    @State private var fill = RowFill()
 
     static let titleWidth: CGFloat = 272
 
@@ -773,6 +776,9 @@ private struct CollectionTable: View {
         }
         }
         }
+        .onChange(of: loading, initial: true) { _, loading in
+            if !loading { fill.start() }
+        }
         .koreDialog(item: $settingProperty) { target in
             BulkPropertySheet(count: target.notes.count, properties: CollectionBulkBar.settable(properties)) { property, value in
                 settingProperty = nil
@@ -863,7 +869,7 @@ private struct CollectionTable: View {
 
     private func row(_ row: TypeRow) -> some View {
         CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX,
-                      selected: selection.contains(row.note.path)) {
+                      selected: selection.contains(row.note.path), fill: fill, whole: fill.done) {
             if !selection.click(row.note.path, order: order, flags: NSEvent.modifierFlags) {
                 session.open(.note(row.note.path))
             }
@@ -943,6 +949,47 @@ extension View {
     }
 }
 
+/// A table opens with its titles, then its rows get their cells a few at a
+/// time, one batch per frame: a screenful of cells at once held the main
+/// thread for more than 100 ms. Once the first screenful is in, a row that
+/// scrolls in comes whole.
+@MainActor
+private final class RowFill {
+    private(set) var done = false
+    private var waiting: [() -> Void] = []
+    private var started = false
+    private var running = false
+    private static let batch = 6
+
+    /// The values are read: cells filled before would be drawn twice.
+    func start() {
+        guard !started else { return }
+        started = true
+        next()
+    }
+
+    func add(_ row: @escaping () -> Void) {
+        waiting.append(row)
+        next()
+    }
+
+    private func next() {
+        guard started, !running else { return }
+        running = true
+        ActionSignpost.afterCommit { [weak self] in
+            DispatchQueue.main.async { [weak self] in self?.step() }
+        }
+    }
+
+    private func step() {
+        running = false
+        let rows = waiting.prefix(Self.batch)
+        waiting.removeFirst(rows.count)
+        rows.forEach { $0() }
+        if waiting.isEmpty { done = true } else { next() }
+    }
+}
+
 private struct CollectionRow: View {
     let row: TypeRow
     let properties: [SchemaProperty]
@@ -951,6 +998,9 @@ private struct CollectionRow: View {
     var pinned = 0
     var scrollX: CGFloat = 0
     var selected = false
+    let fill: RowFill
+    /// Its cells are in, not only its title.
+    @State var whole: Bool
     var tap: () -> Void = {}
     @State private var hovering = false
 
@@ -965,12 +1015,18 @@ private struct CollectionRow: View {
                 .frame(width: layout.title, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .frozenColumn(pinned > 0, at: scrollX, hovering: hovering)
-            ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
-                cell(property)
-                    .padding(.horizontal, 10)
-                    .frame(width: layout.width(property), alignment: .leading)
-                    .frame(maxHeight: .infinity)
-                    .frozenColumn(index + 1 < pinned, at: scrollX, hovering: hovering)
+            if whole {
+                ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
+                    cell(property)
+                        .padding(.horizontal, 10)
+                        .frame(width: layout.width(property), alignment: .leading)
+                        .frame(maxHeight: .infinity)
+                        .frozenColumn(index + 1 < pinned, at: scrollX, hovering: hovering)
+                }
+            } else {
+                Color.clear
+                    .frame(width: properties.reduce(0) { $0 + layout.width($1) })
+                    .onAppear { fill.add { whole = true } }
             }
         }
         // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.

@@ -72,6 +72,8 @@ runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i 
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
 (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
 (root / "Dragflow Source.md").write_text("# Dragflow Source\n\n- Dragflow block ^dragf1\n\nSee [[#^dragf1]] and [[#^stays1]].\n\nStays here ^stays1\n")
+# Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
+(root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
 # they name, and two notes to swipe between.
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")

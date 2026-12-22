@@ -18,7 +18,6 @@ struct LivePageChoice: Equatable, Sendable {
     /// The property's, as its type calls it.
     let name: String
     let options: [String]
-    let colors: [String: String]
     let current: String?
 }
 

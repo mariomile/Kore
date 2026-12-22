@@ -12,7 +12,7 @@ p{margin:0;color:var(--kore-text-secondary);font-size:.88em}
 .by{margin-top:2em;color:var(--kore-text-muted);font-size:.77em}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.6em;margin-bottom:.6em}
 .row.off>*{opacity:.5}
-strong{font-weight:600;overflow-wrap:anywhere}
+.name{min-height:44px;text-align:left;font-weight:600;overflow-wrap:anywhere}
 .value{display:flex;align-items:center;min-height:44px;color:var(--kore-text-secondary);font-size:.82em}
 button.value span{display:flex;align-items:center;gap:.4em;padding:.3em .7em;border-radius:1em;background:var(--kore-hover)}
 button.value span::after{content:"";width:.4em;height:.4em;margin-top:-.2em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
@@ -44,7 +44,9 @@ async function draw() {
     value.append(make('span', '', status))
     value.setAttribute('aria-label', `Status of ${project.title}: ${status}`)
     if (kore.acts) value.onclick = async () => { if (await kore.choose(project.id, 'status')) draw() }
-    row.append(make('strong', '', project.title), value)
+    const name = make('button', 'name', project.title)
+    name.onclick = () => kore.open(project.id)
+    row.append(name, value)
     for (const task of tasks.items.filter((task) => task.note === project.id && (task.acted || !task.done)).slice(0, 2)) {
       const line = make('div', 'task')
       if (kore.acts) {

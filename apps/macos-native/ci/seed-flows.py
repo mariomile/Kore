@@ -175,3 +175,6 @@ for weeks, names in ((24, "Garden and Orbit"), (21, "Orbit"), (17, "Garden"), (1
 (root / "Pages").mkdir(exist_ok=True)
 shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
 (root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")
+# A page that ticks a task and changes a status, and the project it does it to.
+shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
+(root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")

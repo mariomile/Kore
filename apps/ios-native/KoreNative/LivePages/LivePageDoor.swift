@@ -284,7 +284,7 @@ final class LivePageDoor: @unchecked Sendable {
                 throw Refusal.malformed("“\(key)” has no list of values to choose from")
             }
             if let value = held?.value, !value.isEmpty, !options.contains(value) { options.append(value) }
-            return .choose(LivePageChoice(path: path, title: title, key: key, name: declared?.name ?? key.capitalized, options: options, colors: declared?.colors ?? [:], current: held?.value))
+            return .choose(LivePageChoice(path: path, title: title, key: key, name: declared?.name ?? key.capitalized, options: options, current: held?.value))
         }
     }
 

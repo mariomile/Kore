@@ -18,8 +18,8 @@ const items = {
 
 await check('only reads until the person lets it act', async () => {
   const { page, close } = await browser.open(html, { items })
-  assert.equal(await page.locator('button').count(), 0)
-  assert.deepEqual(await page.locator('strong').allTextContents(), ['Booking flow', 'Onboarding'])
+  assert.equal(await page.locator('.tick, button.value').count(), 0)
+  assert.deepEqual(await page.locator('.name').allTextContents(), ['Booking flow', 'Onboarding'])
   await page.evaluate(() => { kore.acts = true; dispatchEvent(new Event('kore-change')) })
   await page.locator('.tick').first().waitFor()
   await close()

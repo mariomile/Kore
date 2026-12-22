@@ -7,6 +7,11 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.47 (2026-12-22)
+
+### Fixed
+- An X post or link pasted while the network is down becomes its card as soon as the connection returns.
+
 ## 0.3.46 (2026-12-22)
 
 ### New

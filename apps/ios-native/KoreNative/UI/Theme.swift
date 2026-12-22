@@ -15,9 +15,6 @@ enum Tokens {
     static let surfaceApp = themed(.surfaceApp)
     static let surfaceHover = themed(.surfaceHover)
     static let surfaceActive = themed(.surfaceActive)
-    /// The dark chip on a light page and the light one on a dark page (a tab's name pill).
-    static let surfaceInverse = themed(.surfaceInverse)
-    static let textOnInverse = themed(.textOnInverse)
 
     static let text = themed(.text)
     static let textSecondary = themed(.textSecondary)
@@ -95,8 +92,9 @@ enum Tokens {
         return UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight.system)
     }
 
-    static func interItalic(_ size: CGFloat) -> UIFont {
-        UIFont(name: "InterVariableItalic-TextItalic", size: size) ?? .italicSystemFont(ofSize: size)
+    /// Regular, or semibold for italic words inside bold ones.
+    static func interItalic(_ size: CGFloat, heavy: Bool = false) -> UIFont {
+        UIFont(name: heavy ? "InterVariableItalic-TextSemiBoldItalic" : "InterVariableItalic-TextItalic", size: size) ?? .italicSystemFont(ofSize: size)
     }
 
     static func mono(_ size: CGFloat) -> UIFont {

@@ -83,8 +83,13 @@ final class EditorHarness {
             Self.spin(0.01)
             coordinator.flush()
         }
-        // The page hears how the write went (a clash's prompt) a turn after
-        // the file has it: on a busy Mac a test could look in between.
+        landed(by: deadline)
+    }
+
+    /// Waits for the write under way, if any, and for the page to hear how it
+    /// went (a clash's prompt), a turn after the file has it: a busy Mac takes
+    /// longer than any fixed pause.
+    func landed(by deadline: Date = Date().addingTimeInterval(10)) {
         var heard = false
         let file = coordinator.vault.url(for: path)
         Task { @MainActor in _ = await NoteWrites.shared.settled(file); heard = true }

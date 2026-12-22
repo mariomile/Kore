@@ -3,10 +3,11 @@ import UIKit
 
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
 /// app): the page switches to the tab under the finger as it goes (Mario
-/// 2026-12-21, Tasks too), its recents menu comes up over it, a pill over the
-/// bar names it, and letting go on a row opens it. Let go on the bar and the
-/// menu stays for a tap; a tap anywhere else closes it. On the iPad's rail
-/// the menu stands beside the bar, and its heading names the tab.
+/// 2026-12-21, Tasks too), its recents menu comes up over it, and letting go
+/// on a row opens it. Letting go after a slide closes the menu, on the page
+/// under the finger. Only a tab held still keeps its menu, for a tap; a tap
+/// anywhere else closes it, and one on a tab opens that tab too (Mario
+/// 2026-12-22). On the iPad's rail the menu stands beside the bar.
 @MainActor @Observable
 final class TabHold {
     static let shared = TabHold()
@@ -15,13 +16,6 @@ final class TabHold {
     enum Slot: Hashable {
         case tab(AppTab)
         case chat
-
-        var title: String {
-            switch self {
-            case .tab(let tab): tab.title
-            case .chat: "Chat"
-            }
-        }
 
         var heading: String {
             switch self {
@@ -34,7 +28,7 @@ final class TabHold {
     /// The tab whose menu shows, nil when none does.
     private(set) var slot: Slot?
     private(set) var items: [QuickItem] = []
-    /// The finger is still down (the pill shows, rows highlight under it).
+    /// The finger is still down (rows highlight under it).
     private(set) var pressing = false
     /// The row under the finger.
     private(set) var hovered: String?
@@ -49,8 +43,12 @@ final class TabHold {
     var rail: Bool { bar.height > bar.width }
     /// Where the finger was when it last landed on a tab.
     @ObservationIgnored private var landed: CGPoint = .zero
+    /// The finger went on from the tab it first held.
+    @ObservationIgnored private var slid = false
     /// Switches the page to a tab the finger slid onto (the bar sets it).
     @ObservationIgnored var onTab: ((AppTab) -> Void)?
+    /// Opens Chat, which a slide only names until the finger lets go there.
+    @ObservationIgnored var onChat: (() -> Void)?
     /// A hold just happened: the tab's own tap that may follow is not a tap.
     @ObservationIgnored private(set) var swallowTap = false
 
@@ -61,6 +59,7 @@ final class TabHold {
         guard let slot = slot(at: point, in: Self.reach) else { return }
         swallowTap = true
         pressing = true
+        slid = false
         landed = point
         show(slot)
         Haptics.impact(.medium)
@@ -70,6 +69,7 @@ final class TabHold {
         guard pressing else { return }
         if let slot = slot(at: point, in: Self.lane), slot != self.slot, slides(to: point) {
             landed = point
+            slid = true
             show(slot)
             // A tab's own switch ticks (the bar's feedback); Chat only opens its menu.
             if slot == .chat { Haptics.selection() }
@@ -86,23 +86,34 @@ final class TabHold {
             DispatchQueue.main.async { self.swallowTap = false }
         }
         guard pressing else { return }
-        withAnimation(.koreSnappy) { pressing = false }
+        pressing = false
         let picked = row(at: point)
         hovered = nil
         if let picked {
             close()
             picked.action()
-        } else if let slot, !onBar(point) || !hasMenu(slot) {
-            // Off the bar and off the menu, or a tab with nothing to offer:
-            // the page it slid to is the pick.
+        } else if let slot, slid || !onBar(point) || !hasMenu(slot) {
+            // After a slide, off the bar and off the menu, or on a tab with
+            // nothing to offer: the page under the finger is the pick.
             close()
+            if slid, slot == .chat, onBar(point) { onChat?() }
         }
-        // On the bar: the menu stays, for a tap.
+        // Held still: the menu stays, for a tap.
+    }
+
+    /// A tap off the open menu: it closes, and what it hit on the bar opens.
+    func tappedAway(at point: CGPoint) {
+        close()
+        switch slot(at: point, in: { $0 }) {
+        case .tab(let tab): onTab?(tab)
+        case .chat: onChat?()
+        case nil: break
+        }
     }
 
     func cancelled() {
         DispatchQueue.main.async { self.swallowTap = false }
-        withAnimation(.koreSnappy) { pressing = false }
+        pressing = false
         hovered = nil
         close()
     }
@@ -222,14 +233,12 @@ extension View {
     }
 }
 
-/// The held tab's menu and the pill naming the tab, drawn over the whole
-/// screen (the app's root) so a tap off the menu closes it.
+/// The held tab's menu, drawn over the whole screen (the app's root) so a tap
+/// off the menu closes it.
 struct TabHoldOverlay: View {
     @State private var hold = TabHold.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let width: CGFloat = 248
-    /// While the finger is down the menu sits this much higher, over the pill.
-    static let pillGap: CGFloat = 40
 
     var body: some View {
         GeometryReader { proxy in
@@ -237,44 +246,31 @@ struct TabHoldOverlay: View {
             if let slot = hold.slot, let tab = hold.frames[slot] {
                 let rail = hold.rail
                 let place = Self.place(tab: tab.offsetBy(dx: -origin.x, dy: -origin.y), rail: rail, in: proxy.size)
-                let menuShows = hold.hasMenu(slot)
                 ZStack {
                     if !hold.pressing {
                         // Off the menu, a tap closes it (no dim: the page stays as it is).
                         Color.clear
                             .contentShape(Rectangle())
-                            .onTapGesture { hold.close() }
+                            .onTapGesture(coordinateSpace: .global) { hold.tappedAway(at: $0) }
                             .accessibilityLabel("Close menu")
                             .accessibilityAddTraits(.isButton)
                     }
-                    // Tasks has no recents: the pill alone names it.
-                    if menuShows {
+                    // Tasks has no recents: the page alone answers the hold.
+                    if hold.hasMenu(slot) {
                         menu(slot)
-                            .padding(place.menu)
-                            .padding(.bottom, hold.pressing && !rail ? Self.pillGap : 0)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.menuAlignment)
+                            .padding(place.insets)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.alignment)
                             .id(slot)
                             .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: rail ? .leading : .bottom)))
-                    }
-                    if hold.pressing, !(rail && menuShows) {
-                        // Centred on its point by a frame of no width (over
-                        // the bar) or no height (beside the rail).
-                        pill(slot)
-                            .fixedSize()
-                            .frame(width: rail ? nil : 0, height: rail ? 0 : nil)
-                            .padding(place.pill)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.pillAlignment)
-                            .transition(.opacity)
                     }
                 }
             }
         }
         .ignoresSafeArea()
         .animation(.koreSnappy.reduced(reduceMotion), value: hold.slot)
-        .animation(.koreSnappy.reduced(reduceMotion), value: hold.pressing)
     }
 
-    /// Where the held tab's menu and pill sit, as padding in a layer that
+    /// Where the held tab's menu sits, as padding in a layer that
     /// fills the screen (so the dismiss layer always covers it all): over the
     /// tab on the bar; beside it on the iPad's rail, growing down from a tab
     /// in the upper half and up from one in the lower half.
@@ -282,23 +278,18 @@ struct TabHoldOverlay: View {
         if rail {
             let beside = tab.maxX + Tokens.space3
             let down = tab.midY < size.height / 2
-            return Place(menu: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
-                         menuAlignment: down ? .topLeading : .bottomLeading,
-                         pill: EdgeInsets(top: tab.midY, leading: beside, bottom: 0, trailing: 0),
-                         pillAlignment: .topLeading)
+            return Place(insets: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
+                         alignment: down ? .topLeading : .bottomLeading)
         }
         let above = size.height - tab.minY + Tokens.space2
         let x = min(max(tab.midX - width / 2, Tokens.screenMargin), size.width - Tokens.screenMargin - width)
-        return Place(menu: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), menuAlignment: .bottomLeading,
-                     pill: EdgeInsets(top: 0, leading: tab.midX, bottom: above, trailing: 0), pillAlignment: .bottomLeading)
+        return Place(insets: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), alignment: .bottomLeading)
     }
 
-    /// The menu's and the pill's padding, and the corner each hangs from.
+    /// The menu's padding, and the corner it hangs from.
     struct Place {
-        let menu: EdgeInsets
-        let menuAlignment: Alignment
-        let pill: EdgeInsets
-        let pillAlignment: Alignment
+        let insets: EdgeInsets
+        let alignment: Alignment
     }
 
     private func menu(_ slot: TabHold.Slot) -> some View {
@@ -330,16 +321,5 @@ struct TabHoldOverlay: View {
         }
         .floatingMenuCard(width: Self.width)
         .accessibilityIdentifier("tab-hold-menu")
-    }
-
-    private func pill(_ slot: TabHold.Slot) -> some View {
-        Text(slot.title)
-            .font(.kore(.meta, .semibold))
-            .foregroundStyle(Color(token: Tokens.textOnInverse))
-            .padding(.horizontal, Tokens.space3)
-            .padding(.vertical, Tokens.space1)
-            .background(Capsule().fill(Color(token: Tokens.surfaceInverse)))
-            .contentTransition(.interpolate)
-            .accessibilityHidden(true)
     }
 }

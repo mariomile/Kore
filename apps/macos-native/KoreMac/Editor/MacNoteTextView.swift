@@ -390,8 +390,7 @@ final class MacNoteTextView: NSTextView {
 
     /// How the page stood when a section on it began to fold, until it lands.
     var foldStart: PageFoldStart?
-    /// Counts the folds set moving: the last one takes the section's mask off.
-    var foldTurn = 0
+    let foldMotion = FoldMotion()
     /// What the header and the properties take over the text.
     var roomOverText: CGFloat { headerHeight + titleGapAsked }
     /// Room kept under the footer after a section folds while the page shows

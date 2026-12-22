@@ -7,10 +7,7 @@ import SwiftUI
 /// The page lands in its new layout once, in the turn of the click: the
 /// section's new height, the text below it, the cards on that text and the
 /// foot of the page are all in place before the next frame is drawn. What
-/// moves afterwards is Core Animation alone, on layers, as the page card does
-/// beside the sidebar (`PageCard`): what sits below starts where it was and
-/// settles on one spring, and the section shows only down to where that text
-/// is. The springs add up, so a second click mid-flight turns them around.
+/// moves afterwards is layers alone (`FoldMotion`, shared with the iPhone).
 @MainActor enum PageFold {
     private static let pages = NSHashTable<MacNoteTextView>.weakObjects()
 
@@ -125,75 +122,13 @@ extension MacNoteTextView {
         viewport?.layoutViewport()
     }
 
-    // MARK: Motion
-
     /// Moves everything below the section from where it was, `moved` points
     /// away, and shows the section down to that travelling edge.
     private func travel(_ moved: CGFloat) {
-        guard let layer, let pane = foldPane, let host = pane.layer else { return }
-        let mask = host.mask ?? CALayer()
-        // Tall enough to cover the section's top wherever the edge is, wide
-        // enough for the hover tones at its sides.
-        let reach = pane.bounds.height + 4 * abs(moved) + MacTokens.space8
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        mask.backgroundColor = NSColor.black.cgColor
-        mask.frame = pane.convertToLayer(NSRect(x: -MacTokens.space8, y: pane.bounds.height + MacTokens.space2 - reach,
-                                                width: pane.bounds.width + 2 * MacTokens.space8, height: reach))
-        host.mask = mask
-        CATransaction.commit()
+        guard let pane = foldPane else { return }
+        // Its mask does the clipping while it moves, rows on their way out included.
         pane.clipsToBounds = false
-        // Under Reduce Motion the text is in its place at once, and the rows
-        // that go fade behind the mask, never over the words.
-        var settled = KoreTokensGen.Motion.fade
-        if !MacTokens.reduceMotion {
-            let spring = KoreTokensGen.Motion.smooth
-            for below in layers(below: foldEdge, in: layer) { below.settle("position.y", from: -moved, in: self, spring) }
-            settled = mask.settle("position.y", from: -moved, in: self, spring)
-        }
-        foldTurn += 1
-        let turn = foldTurn
-        DispatchQueue.main.asyncAfter(deadline: .now() + settled) { [weak self, weak pane] in
-            guard let self, turn == self.foldTurn else { return }
-            pane?.layer?.mask = nil
-            self.titleAccessory?.clipsToBounds = true
-        }
-    }
-
-    /// The layers that start below `edge`: the lines, the cards, the footer.
-    /// One that holds both sides of the edge gives its own pieces.
-    private func layers(below edge: CGFloat, in parent: CALayer) -> [CALayer] {
-        guard let root = layer else { return [] }
-        let over = [header, titleAccessory, zoomBar].compactMap { $0?.layer }
-        return (parent.sublayers ?? []).flatMap { piece -> [CALayer] in
-            guard !over.contains(where: { $0 === piece }) else { return [] }
-            let frame = convertFromLayer(piece.convert(piece.bounds, to: root))
-            if frame.minY >= edge - 0.5 { return [piece] }
-            return frame.maxY > edge ? layers(below: edge, in: piece) : []
-        }
-    }
-}
-
-extension CALayer {
-    /// Adds a spring that starts `from` away from the layer's own value and
-    /// settles on it. Springs add up: a second one mid-flight turns the layer
-    /// around from where it is. Returns how long it takes.
-    @discardableResult func settle(_ key: String, from: CGFloat, _ spring: KoreTokensGen.Motion.Spring) -> TimeInterval {
-        guard from != 0 else { return 0 }
-        let move = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
-        move.keyPath = key
-        move.isAdditive = true
-        move.fromValue = from
-        move.toValue = 0
-        move.duration = move.settlingDuration
-        add(move, forKey: "kore.settle." + UUID().uuidString)
-        return move.duration
-    }
-
-    /// The same, with `from` measured down `view`, whichever way this
-    /// layer's parent counts.
-    @discardableResult fileprivate func settle(_ key: String, from: CGFloat, in view: NSView, _ spring: KoreTokensGen.Motion.Spring) -> TimeInterval {
-        let way = view.convertToLayer(NSPoint(x: 0, y: 1)).y - view.convertToLayer(.zero).y
-        return settle(key, from: way < 0 ? -from : from, spring)
+        foldMotion.run(moved, on: self, below: foldEdge, section: pane, fixed: [header, titleAccessory, zoomBar],
+                       still: MacTokens.reduceMotion) { [weak self] in self?.titleAccessory?.clipsToBounds = true }
     }
 }

@@ -119,6 +119,7 @@ Where the caret sits and how it draws. Starting text uses `|` for the caret. "Fu
 | CAR-27 | Caret after a ZWJ sequence `👨‍👩‍👧\|` | One grapheme: Left moves over all 8 UTF-16 units at once; Backspace deletes the whole family | unit | `EditorKeysTests.testCaret` | covered |
 | CAR-28 | Caret smooth glide (smooth caret on) crossing from a heading to a body line | The gliding caret ends at the target frame within one animation, never stuck at an old line (SmoothCaret.swift) | ui | `EditorUIRowsATests.testCAR28_smoothCaretEndsAtTheTargetFrame` | covered |
 | CAR-29 | Caret after the keyboard hides and returns | Caret restored at the previous offset; the page does not scroll to the top | ui | `EditorUIRowsATests.testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning` | covered |
+| CAR-32 | Caret on an empty bullet, then on the empty line below it, while lines above grow; smooth caret on and off | Exactly one caret shows, on the line where typing goes; UIKit's own never draws beside the gliding one | ui | `EditorUIRowsATests.testCAR32_oneCaretShowsWhereTheWordsAre` | covered |
 
 ## SEL: Selection, gestures and hardware navigation
 

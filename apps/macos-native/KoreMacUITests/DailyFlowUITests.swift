@@ -37,6 +37,28 @@ class KoreFlowTestCase: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
     }
 
+    /// Opens `button`'s menu and picks `title` from it. A menu that never
+    /// shows leaves the whole screen in the shots and what it saw in the log.
+    func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
+        let item = app.menuItems[title].firstMatch
+        button.click()
+        let shown = item.waitForExistence(timeout: 5)
+        if !shown {
+            let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screen.name = "menu-missing-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
+            screen.lifetime = .keepAlways
+            add(screen)
+            print("[e2e] no \(title) from \(button.debugDescription.replacingOccurrences(of: "\n", with: " | "))")
+            print("[e2e] menus \(app.menus.count): \(app.menuItems.allElementsBoundByIndex.suffix(12).map { "\($0.title)/\($0.label)" })")
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            print("[e2e] after a click at its centre: \(item.waitForExistence(timeout: 3))")
+            button.click(forDuration: 0.3, thenDragTo: button)
+            print("[e2e] after a held click: \(item.waitForExistence(timeout: 3))")
+        }
+        XCTAssertTrue(shown, "the menu offers \(title)")
+        item.click()
+    }
+
     /// Presses at `start`, carries slowly to `end` and rests there before it
     /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
     func drag(from start: XCUICoordinate, to end: XCUICoordinate) {

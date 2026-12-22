@@ -136,6 +136,8 @@ jobs:
           key: native-mac-cli
       - name: The kore CLI and capture host from master (what the agents run)
         run: ci/bundle-cli.sh
+      - name: A runner's day that does not end mid-run
+        run: ../../scripts/native-ci-morning.sh
       - name: Generate the project
         run: ci/generate.sh
       # One build for everything below. Ad hoc signed: XCUITest needs a

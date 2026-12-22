@@ -36,20 +36,14 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "the empty field folds")
         let owner = named(app, "owner")
         XCTAssertTrue(owner.waitForExistence(timeout: 10), "the owner field shows")
-        owner.click()
-        let hide = app.menuItems["Hide in notes"].firstMatch
-        XCTAssertTrue(hide.waitForExistence(timeout: 5), "the name menu offers Hide in notes")
-        hide.click()
+        pick(app, "Hide in notes", from: owner)
         let more = app.buttons["2 more"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "the hidden field folds with the empty one")
         shot(app, "fields-hidden")
         more.click()
         let shown = named(app, "owner")
         XCTAssertTrue(shown.waitForExistence(timeout: 5), "unfolded, the hidden field shows")
-        shown.click()
-        let back = app.menuItems["Show in notes"].firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "a hidden field offers Show in notes")
-        back.click()
+        pick(app, "Show in notes", from: shown)
         app.buttons["Show less"].firstMatch.click()
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "shown again, only the empty field folds")
     }

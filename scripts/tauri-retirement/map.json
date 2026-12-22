@@ -144,8 +144,13 @@
       "area": "Agents",
       "mac": {
         "status": "progress",
-        "why": "G2: Native never writes the index kore mcp reads, so agents see a stale vault once Tauri is closed",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7"
+        "why": "0.2.44 runs the bundled kore index after each change; waits for the clean-Mac probes to pass on it",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "code": ["apps/macos-native/KoreMac/App/AgentIndex.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testTheBundledKoreIndexesAVault"
+        ],
+        "gaps": ["Without Node on the Mac nothing indexes: Tauri needed none"]
       },
       "ios": {
         "status": "na",
@@ -519,8 +524,16 @@
       "area": "Capture",
       "mac": {
         "status": "progress",
-        "why": "G4: inbox never drained, host pointer and manifests never written without Tauri",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT816jJ2grRVU91WPEj5xaZBb"
+        "why": "0.2.44 ships the capture host, registers it with the browsers and drains the inbox; waits for the clean-Mac probes to pass on it",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT816jJ2grRVU91WPEj5xaZBb",
+        "code": [
+          "apps/macos-native/KoreMac/App/CaptureHost.swift",
+          "apps/macos-native/KoreMac/App/CaptureInbox.swift"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacTests/CaptureInboxTests.swift#testTheHostIsRegisteredOnlyWithInstalledBrowsers",
+          "apps/macos-native/KoreMacUITests/CaptureFlowUITests.swift#testAPageSavedFromChromeLandsInTodaysLinks"
+        ]
       },
       "ios": {
         "status": "na",
@@ -725,9 +738,16 @@
       "area": "Agents",
       "mac": {
         "status": "progress",
-        "why": "G1: kore and kore mcp ship only inside Tauri Kore.app (frozen at 0.237); G3: kore mcp follows Tauri's recent-graphs.json, Native keeps recents in UserDefaults",
+        "why": "0.2.44 ships kore and kore mcp built from master and keeps the recent vaults where kore mcp reads them; waits for the clean-Mac probes to pass on it",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
-        "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#/Applications/Kore.app"]
+        "code": [
+          "apps/macos-native/KoreMac/Settings/MCPClients.swift#static var cliPath",
+          "apps/macos-native/KoreMac/UI/VaultMenu.swift#kore/recent-graphs.json"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testRecordsTheVaultInTheListTheKoreAppAndKoreMcpRead",
+          "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
+        ]
       },
       "ios": {
         "status": "na",
@@ -1244,7 +1264,7 @@
         "tests": [
           "apps/ios-native/KoreNativeUITests/EditorParityTests.swift#testSlashHeadingThenTyping",
           "apps/ios-native/KoreNativeUITests/EditorParityTests.swift#testUndoAfterListReturn",
-          "apps/ios-native/KoreNativeUITests/BlockTests.swift#testZoomFromTheBarAndSwipeBackOneLevel"
+          "apps/ios-native/KoreNativeUITests/BlockTests.swift#testZoomFromMoreAndSwipeBackOneLevel"
         ]
       },
       "items": [
@@ -1294,8 +1314,13 @@
       "area": "Writing",
       "mac": {
         "status": "progress",
-        "why": "V2: the slash inserts the fence, nothing draws it, nor a pasted iframe",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
+        "why": "0.2.44 draws the fences; a pasted iframe still stays text",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J",
+        "code": ["apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#MacEmbedBlock"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/WebEmbedFlowUITests.swift#testAnHTMLEmbedLoadsOnlyAfterShow",
+          "apps/macos-native/KoreMacUITests/WebEmbedFlowUITests.swift#testAPrivateNoteLocksItsEmbeds"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -2087,7 +2112,7 @@
       "editor-feature:date-chip": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#A linked day reads as Tauri's date chip",
       "editor-feature:focus-mode": "apps/macos-native/KoreMac/Editor/MacEditor.swift#.koreFocusMode",
       "editor-feature:heading-fold": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#foldedHeadings",
-      "editor-feature:iframe-card": "gap: V2: pasted iframes stay text",
+      "editor-feature:iframe-card": "gap: a pasted iframe stays text",
       "editor-feature:inline-title": "apps/macos-native/KoreMac/UI/NotePage.swift#its file name",
       "editor-feature:line-authors": "apps/macos-native/KoreMac/Editor/LineAuthors.swift#enum LineAuthors",
       "editor-feature:link-card": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#LinkLooks.preview",

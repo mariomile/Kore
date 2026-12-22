@@ -149,8 +149,9 @@ extension NoteEditor.Coordinator {
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
-    /// `[[#Heading]]`: scrolls to that section of this note.
-    func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
+    /// `[[#Heading]]`: scrolls to that section of this note, which may just
+    /// be opening on it (`arriving`).
+    func jumpToHeading(_ target: String, in view: NoteTextView, arriving: Bool = false) -> Bool {
         guard target.hasPrefix("#") else { return false }
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
@@ -161,7 +162,7 @@ extension NoteEditor.Coordinator {
             return true
         }
         Haptics.selection()
-        view.reveal(found)
+        view.reveal(found, arriving: arriving)
         return true
     }
 
@@ -201,6 +202,8 @@ extension NoteEditor.Coordinator {
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
         styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        // A page or a formula shows its source under the caret, its card without it.
+        web?.textChanged()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text

@@ -41,23 +41,11 @@ enum FileActions {
 
     static func rename(_ note: NoteSummary, store: VaultStore, session: MacSession) {
         guard let title = ask("Rename note", initial: note.title, ok: "Rename"), title != note.title else { return }
-        rename(note, to: title, store: store, session: session)
-    }
-
-    /// Renames the file (links follow) and keeps the page on it. `unmoved`
-    /// runs when the file stays where it was: refused, or the same name once
-    /// the characters a file can't hold are cleaned.
-    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession, unmoved: @escaping () -> Void = {}) {
         Task {
             do {
                 let renamed = try await store.rename(note, to: title)
-                guard renamed.path != note.path else { return unmoved() }
-                PropertyPanelPrefs.shared.moved(from: note.path, to: renamed.path)
                 if session.route == .note(note.path) { session.go(.note(renamed.path)) }
-            } catch {
-                unmoved()
-                fail(error, doing: "rename the note")
-            }
+            } catch { fail(error, doing: "rename the note") }
         }
     }
 
@@ -66,7 +54,6 @@ enum FileActions {
         Task {
             do {
                 let moved = try await store.move(note, toFolder: folder)
-                PropertyPanelPrefs.shared.moved(from: note.path, to: moved.path)
                 if session.route == .note(note.path) { session.go(.note(moved.path)) }
             } catch { fail(error, doing: "move the note") }
         }
@@ -93,7 +80,6 @@ enum FileActions {
         Task {
             do {
                 try await store.moveFolder(folder, to: destination)
-                PropertyPanelPrefs.shared.moved(from: folder, to: destination)
                 if session.route == .folder(folder) { session.go(.folder(destination)) }
             } catch { fail(error, doing: "move the folder") }
         }
@@ -138,13 +124,11 @@ struct MenuAction {
     var title = ""
     var destructive = false
     var enabled = true
-    /// The one in force: a check beside it.
-    var isOn = false
     let kind: Kind
 
     static let divider = MenuAction(kind: .divider)
-    static func button(_ title: String, enabled: Bool = true, destructive: Bool = false, isOn: Bool = false, _ action: @escaping () -> Void) -> MenuAction {
-        MenuAction(title: title, destructive: destructive, enabled: enabled, isOn: isOn, kind: .button(action))
+    static func button(_ title: String, enabled: Bool = true, destructive: Bool = false, _ action: @escaping () -> Void) -> MenuAction {
+        MenuAction(title: title, destructive: destructive, enabled: enabled, kind: .button(action))
     }
 
     /// Move To: the vault root, then every folder (none inside `excluding`).
@@ -160,6 +144,21 @@ struct MenuAction {
         }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return MenuAction(title: "Move To", kind: .submenu([.button("Vault root", enabled: !current.isEmpty) { pick("") }, .divider]
             + folders.map { folder in .button(folder, enabled: folder != current) { pick(folder) } }))
+    }
+}
+
+extension MenuAction {
+    /// Add tag: the vault's types the note doesn't carry, then a new tag by name.
+    static func addTag(carried: [String], store: VaultStore, add: @escaping (String) -> Void) -> [MenuAction] {
+        let have = Set(carried.map { $0.lowercased() })
+        return store.types.filter { !have.contains($0.key) }.map { type in .button(type.tag) { add(type.tag) } } + [
+            .divider,
+            .button("New tag…") {
+                guard let name = FileActions.ask("Add tag", message: "A tag for this note.", ok: "Add") else { return }
+                let tag = name.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+                if !tag.isEmpty { add(tag) }
+            },
+        ]
     }
 }
 
@@ -189,7 +188,6 @@ extension NSMenu {
             case let .button(action):
                 let entry = MenuActionItem(title: item.title, action: action)
                 entry.isEnabled = item.enabled
-                entry.state = item.isOn ? .on : .off
                 addItem(entry)
             case let .submenu(children):
                 let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
@@ -217,12 +215,10 @@ private final class MenuActionItem: NSMenuItem {
 extension FileActions {
     /// Changes a note's text: through its open editor when it is the one in
     /// front (the caret and the save loop stay one), else on disk.
-    /// False when nothing was written: no change, or the write failed.
-    @discardableResult
-    static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) -> Bool {
+    static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) {
         if session.livePath == path, let handle = session.liveHandle {
             handle.rewrite(change)
-            return true
+            return
         }
         let vault = store.vault
         do {
@@ -230,31 +226,10 @@ extension FileActions {
             let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
             let text = missing ? "" : try vault.read(path)
             let next = change(text)
-            guard next != text else { return false }
+            guard next != text else { return }
             _ = try vault.save(next, to: path, base: text)
             store.noteChangedOnDisk(path)
-            return true
-        } catch {
-            fail(error, doing: "change the note")
-            return false
-        }
-    }
-
-    /// A pinned note dropped on another's place: every pinned note takes its
-    /// place as its `pinned:` number (reorderPinnedNotes).
-    static func movePinned(_ path: String, onto target: String, store: VaultStore, session: MacSession) {
-        var order = store.notes.pinnedInOrder.map(\.path)
-        guard path != target, let from = order.firstIndex(of: path), let to = order.firstIndex(of: target) else { return }
-        order.insert(order.remove(at: from), at: to)
-        store.showPinOrder(order)
-        for (place, path) in order.enumerated() {
-            edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: String(place)) }
-        }
-    }
-
-    /// Takes a note off the Pinned shelf, whatever its row said (unpinNote).
-    static func unpin(_ path: String, store: VaultStore, session: MacSession) {
-        edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: nil) }
+        } catch { fail(error, doing: "change the note") }
     }
 
     static func isPrivate(_ note: NoteSummary, store: VaultStore) -> Bool {

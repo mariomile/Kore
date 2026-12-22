@@ -22,9 +22,6 @@ on:
       ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', '.github/workflows/ios-native-proto.yml']
   workflow_dispatch:
     inputs:
-      runner:
-        description: Runner label, to try another Mac than GitHub's
-        default: xcode-27
       flows:
         description: Flow classes (KoreNativeUITests) to add to the smoke and changed ones
         default: ''
@@ -119,7 +116,7 @@ jobs:
   iphone:
     name: iphone (${{ matrix.part }})
     needs: plan
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    runs-on: xcode-27
     timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
     strategy:
       fail-fast: false

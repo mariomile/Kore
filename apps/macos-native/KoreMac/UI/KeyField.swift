@@ -18,29 +18,16 @@ struct KeyField: NSViewRepresentable {
     var submit: () -> Void = {}
     var cancel: () -> Void = {}
     var leave: () -> Void = {}
-    /// Names the field to the page's key watch and the flows.
-    var id: String? = nil
-    /// Long text runs over as many lines as its frame holds.
-    var wraps = false
-    /// Opens with its text selected, else with the caret at its end.
-    var selectsAll = true
-    /// ↑ and ↓, for a picker's lit row.
-    var keys: ((Arrow) -> Void)? = nil
-
-    enum Arrow { case up, down }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        field.selectsAll = selectsAll
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingTail
-        field.cell?.usesSingleLineMode = !wraps
-        field.cell?.wraps = wraps
-        field.identifier = id.map(NSUserInterfaceItemIdentifier.init)
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.usesSingleLineMode = true
         field.delegate = context.coordinator
         field.setAccessibilityLabel(accessibilityLabel)
         style(field)
@@ -66,7 +53,6 @@ struct KeyField: NSViewRepresentable {
     /// before, there is no window to ask).
     final class Field: NSTextField {
         private var asked = false
-        var selectsAll = true
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -75,7 +61,6 @@ struct KeyField: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window === window else { return }
                 window.makeFirstResponder(self)
-                if !self.selectsAll { self.currentEditor()?.selectedRange = NSRange(location: (self.stringValue as NSString).length, length: 0) }
             }
         }
     }
@@ -94,8 +79,6 @@ struct KeyField: NSViewRepresentable {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
             case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
-            case #selector(NSResponder.moveDown(_:)) where parent.keys != nil: parent.keys?(.down); return true
-            case #selector(NSResponder.moveUp(_:)) where parent.keys != nil: parent.keys?(.up); return true
             default: return false
             }
         }

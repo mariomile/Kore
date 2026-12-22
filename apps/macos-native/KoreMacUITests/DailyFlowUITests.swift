@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 
 /// End-to-end flows on the real app (Mario 2026-12-18: no release without
@@ -9,31 +8,14 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
-    func launch(_ extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
+    func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = environment
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app
-    }
-
-    /// The test vault, as the app writes it.
-    var testVault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
-
-    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
-    func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
-        let end = Date().addingTimeInterval(timeout)
-        var text = ""
-        repeat {
-            text = (try? String(contentsOf: testVault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
-            if check(text) { return text }
-            usleep(300_000)
-        } while Date() < end
-        return text
     }
 
     func shot(_ app: XCUIApplication, _ name: String) {
@@ -43,72 +25,8 @@ class KoreFlowTestCase: XCTestCase {
         add(attachment)
     }
 
-    /// How many sampled pixels of `element` stand out from its corner on screen: a
-    /// web view can hold its words for accessibility and still paint nothing.
-    func inks(in element: XCUIElement) -> Int {
-        guard let tiff = element.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff),
-              let ground = map.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return 0 }
-        var found = 0
-        for x in stride(from: 0, to: map.pixelsWide, by: 3) {
-            for y in stride(from: 0, to: map.pixelsHigh, by: 3) {
-                guard let ink = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                let away = abs(ink.redComponent - ground.redComponent) + abs(ink.greenComponent - ground.greenComponent) + abs(ink.blueComponent - ground.blueComponent)
-                if away > 0.5 { found += 1 }
-            }
-        }
-        return found
-    }
-
     func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
-    }
-
-    /// The first element that goes by `name`: macOS 27 gives a menu button its
-    /// words as the title, macOS 26 as the label.
-    func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
-    }
-
-    /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
-    /// menu shows on screen but not among the app's elements: there its first
-    /// word is typed, which selects it as it does for a person, then Return.
-    /// The caller checks what the pick did. A right-click menu needs none of this.
-    func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
-        button.click()
-        let item = app.menuItems[title].firstMatch
-        if item.waitForExistence(timeout: 3) { return item.click() }
-        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
-        screen.lifetime = .keepAlways
-        add(screen)
-        // The first word only: a space picks the selected item at once.
-        app.typeText(String(title.lowercased().prefix { $0 != " " }))
-        app.typeKey(.return, modifierFlags: [])
-    }
-
-    /// Presses at `start`, carries slowly to `end` and rests there before it
-    /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
-    func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
-        start.click(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
-    }
-
-    /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
-    /// reliably reach the menus on the runner, clicks do.
-    func menu(_ app: XCUIApplication, _ title: String) {
-        let item = app.menuBars.menuItems[title].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu has \(title)")
-        item.click()
-    }
-
-    /// Go > Quick Open…, then types `query` into the palette's field and picks the first hit.
-    func quickOpen(_ app: XCUIApplication, _ query: String) {
-        menu(app, "Quick Open…")
-        let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search notes'")).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Quick Open shows")
-        field.click()
-        field.typeText(query)
-        sleep(1)
-        field.typeText("\r")
     }
 }
 
@@ -121,43 +39,14 @@ final class DailyFlowUITests: KoreFlowTestCase {
         let app = launch()
         let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
-        // Closed, the header line is all there is (Mario 2026-12-20).
-        XCTAssertFalse(app.descendants(matching: .any)["onThisDay.content"].exists, "closed On this day hides its rows")
         toggle.click()
         assertCardEndReachable(app, "open")
-        // A day's words read as text: a Markdown link by its label, no URL.
-        let words = app.descendants(matching: .any).matching(identifier: "onThisDay.words").allElementsBoundByIndex.map { "\($0.label) \(($0.value as? String) ?? "")" }
-        print("[e2e] on this day words: \(words)")
-        XCTAssertTrue(words.contains { $0.contains("wrote the plan") }, "the seeded day's words show")
-        XCTAssertFalse(words.contains { $0.contains("](") || $0.contains("https://") }, "no raw Markdown in On this day")
 
         app.typeKey(.rightArrow, modifierFlags: [.command, .option])
         sleep(2)
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
         XCTAssertTrue(toggle.waitForExistence(timeout: 15), "On this day comes back with the day")
         assertCardEndReachable(app, "after-day-step")
-    }
-
-    /// A day or a note in On this day opens in a new tab (Mario 2026-12-20:
-    /// "se clicco qui mi cambia il tab in cui sono, ma io vorrei aprire un
-    /// nuovo tab"); today's tab stays.
-    func testOnThisDayOpensItsDayInANewTab() {
-        let app = launch(["-kore.mac.sidebarTabs", "NO"])
-        let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
-        toggle.click()
-        let content = app.descendants(matching: .any)["onThisDay.content"]
-        XCTAssertTrue(content.waitForExistence(timeout: 15), "the card's list shows")
-        let tabs = app.descendants(matching: .any).matching(identifier: "tab.item")
-        let before = tabs.count
-        let day = content.buttons.firstMatch
-        XCTAssertTrue(day.waitForExistence(timeout: 10), "the card links its earlier day")
-        day.click()
-        let end = Date().addingTimeInterval(10)
-        while tabs.count == before, Date() < end { usleep(300_000) }
-        print("[e2e] tabs before \(before) after \(tabs.count): \(tabs.allElementsBoundByIndex.map(\.label))")
-        XCTAssertEqual(tabs.count, before + 1, "the day opened in a tab of its own")
-        shot(app, "on-this-day-new-tab")
     }
 
     /// Scrolls the page to its end and checks the card's last line is inside
@@ -179,36 +68,5 @@ final class DailyFlowUITests: KoreFlowTestCase {
         print("[e2e] on this day \(step): card \(content.frame) window \(window.frame)")
         XCTAssertGreaterThan(content.frame.height, 40, "the opened card has its list (\(step))")
         XCTAssertLessThanOrEqual(content.frame.maxY, window.frame.maxY + 1, "the card's end can be scrolled to (\(step))")
-    }
-}
-
-/// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
-/// pill opens Add event, and Add to daily note writes it under Meetings.
-final class EventFlowUITests: KoreFlowTestCase {
-    func testAnEventPillAddsTheMeetingToTheDaily() {
-        let app = launch(["-KoreDemoEvents"])
-        app.descendants(matching: .any)["sidebar.nav.Pencil"].firstMatch.click()
-        let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
-        XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
-        pill.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
-        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
-        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
-        shot(app, "add-event")
-        app.buttons["Add to daily note"].firstMatch.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
-        // On disk first (the vault the app writes), then in the open editor.
-        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
-        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
-        let file = (try? String(contentsOf: vault.appendingPathComponent("daily/\(day).md"), encoding: .utf8)) ?? ""
-        print("[e2e] daily \(day) on disk: \(file)")
-        XCTAssertTrue(file.contains("## Meetings") && file.contains("1:1"), "the meeting is written under Meetings")
-        XCTAssertFalse(file.contains("[[1:1]]"), "no backlinked note when the switch is off")
-        let editor = app.textViews.firstMatch
-        let deadline = Date().addingTimeInterval(10)
-        while !((editor.value as? String) ?? "").contains("1:1"), Date() < deadline { usleep(250_000) }
-        shot(app, "add-event-written")
-        if !((editor.value as? String) ?? "").contains("1:1") { print("[e2e] editor: \(String(describing: editor.value))") }
-        XCTAssertTrue(((editor.value as? String) ?? "").contains("1:1"), "the open daily shows the meeting")
     }
 }

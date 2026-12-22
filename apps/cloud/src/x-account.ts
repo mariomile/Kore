@@ -1,21 +1,4 @@
-import { propertyText } from '@kore/core/connectors/note-shape'
-import { collisionStem, noteFileStemForTitle } from '@kore/core/graph/paths'
-import { xPostDay } from '@kore/core/x/post-card'
-import {
-  X_DAILY_SECTION,
-  X_NOTE_SHAPE,
-  X_POSTS_FOLDER,
-  X_TYPE_TAG,
-  xTypePageSource,
-} from '@kore/core/x/post-note'
-import type { DailyLine } from './daily-lines'
-import { applyStatus } from './connector-apply'
-import {
-  connectorOffers,
-  ensureConnectorType,
-  readConnectorSettings,
-  type CloudConnectorSpec,
-} from './connector-settings'
+import { X_TYPE_PATH, xTypePageSource } from '@kore/core/x/post-note'
 import { deleteSetting, readSetting, saveSetting } from './settings-row'
 import type { NoteStore } from './store'
 import type { XUser } from './x-tweet'
@@ -32,34 +15,6 @@ const SCOPES = 'tweet.read users.read bookmark.read offline.access'
 
 /** Who the vault's history names for every write the sync makes. */
 export const X_AUTHOR = 'X bookmarks'
-
-/**
- * The X block of connector settings. A post's file name may use `{title}`
- * (who wrote it and its first words), `{author}`, `{handle}` and `{date}`
- * (the day it was posted). The defaults are the notes written before.
- */
-export const X_SPEC: CloudConnectorSpec = {
-  id: 'x',
-  connector: { label: 'X', patternFields: ['title', 'author', 'handle', 'date'] },
-  defaults: {
-    folder: X_POSTS_FOLDER,
-    pattern: '{title}',
-    type: X_TYPE_TAG,
-    tags: [],
-    daily: X_DAILY_SECTION,
-  },
-  shape: X_NOTE_SHAPE,
-  typePage: xTypePageSource,
-  author: X_AUTHOR,
-  table: 'x_posts',
-  lease: 'x:run',
-  fileName: (stem, ordinal) => collisionStem(noteFileStemForTitle(stem), ordinal),
-  fieldsOf: (values) => ({
-    author: propertyText(values.author),
-    handle: propertyText(values.handle).replace(/^@/, ''),
-    date: xPostDay(propertyText(values.published)) ?? '',
-  }),
-}
 
 /** A sign-in started on a device must finish within this. */
 const STATE_TTL_SECONDS = 600
@@ -90,7 +45,7 @@ export interface XAccount {
   lastRunAt: string | null
   lastError: string | null
   /** Daily lines waiting for that day's daily note to exist. */
-  pendingDaily: DailyLine[]
+  pendingDaily: { date: string; line: string }[]
   /** Pagination tokens of older bookmarks a stopped top read left unread, newest last. */
   gaps: string[]
   /** When this sign-in was made: a run saves its copy only while it is still this one. */
@@ -268,7 +223,12 @@ export async function finishConnect(
     connectedAt: Date.now(),
   }
   await saveAccount(env.DB, account)
-  await ensureConnectorType(store, X_SPEC, await readConnectorSettings(env.DB, X_SPEC))
+  await store.write({
+    path: X_TYPE_PATH,
+    source: xTypePageSource(),
+    baseVersion: 0,
+    author: X_AUTHOR,
+  })
   return account
 }
 
@@ -284,9 +244,6 @@ export async function xStatus(db: D1Database): Promise<Record<string, unknown>> 
   }
   return {
     connected: true,
-    settings: await readConnectorSettings(db, X_SPEC),
-    offers: connectorOffers(X_SPEC),
-    ...(await applyStatus(db, X_SPEC)),
     username: account.username,
     backfilled: account.backfilled,
     imported: account.imported,
@@ -316,4 +273,13 @@ export async function xGet<T>(
 
 export function monthOf(date: Date): string {
   return date.toISOString().slice(0, 7)
+}
+
+/** `YYYY-MM-DD` of `date` where the owner lives. */
+export function localDay(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone }).format(date)
+  } catch {
+    return date.toISOString().slice(0, 10)
+  }
 }

@@ -284,6 +284,8 @@ struct KorePillLabel: View {
     var count: Int? = nil
     var kind: KorePill.Kind = .standard
     var menu = false
+    /// As wide as it is let: the one answer of a card.
+    var isWide = false
 
     var body: some View {
         HStack(spacing: Tokens.space1 + 2) {
@@ -297,7 +299,7 @@ struct KorePillLabel: View {
         .font(.kore(.control, .medium))
         .foregroundStyle(Color(token: ink))
         .padding(.horizontal, Tokens.space4)
-        .frame(minHeight: KoreLayout.target)
+        .frame(maxWidth: isWide ? .infinity : nil, minHeight: KoreLayout.target)
         .background(Capsule().fill(Color(token: fill)))
         .contentShape(Capsule())
     }

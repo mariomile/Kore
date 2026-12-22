@@ -58,8 +58,11 @@ final class AnimationTests: XCTestCase {
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8), "the new note's row")
         rest(1.5) // the list's scroll settles, or it takes the swipe
         let row = try XCTUnwrap(rows.allElementsBoundByIndex.first { $0.isHittable }, "the new note's row is on screen")
-        let right = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
-        let left = row.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+        // Points of the window: the open row hides its label, so a point of
+        // the row can't be found again to slide it back.
+        let frame = row.frame, corner = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        let right = corner.withOffset(CGVector(dx: frame.minX + 0.85 * frame.width, dy: frame.midY))
+        let left = corner.withOffset(CGVector(dx: frame.minX + 0.15 * frame.width, dy: frame.midY))
         func slide(_ from: XCUICoordinate, _ to: XCUICoordinate) {
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.1)
         }

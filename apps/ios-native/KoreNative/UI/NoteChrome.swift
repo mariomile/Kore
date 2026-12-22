@@ -872,8 +872,9 @@ final class NoteTextView: UITextView {
             let start = content.documentRange.location
             let fragment = layout.textLayoutFragment(for: inText)
             let seen = layout.textViewportLayoutController.viewportRange.map { "\(content.offset(from: start, to: $0.location))..\(content.offset(from: start, to: $0.endLocation))" } ?? "none"
-            place = "fragment=" + (fragment.map { "\(content.offset(from: start, to: $0.rangeInElement.location)) \($0.layoutFragmentFrame) state=\($0.state.rawValue)" } ?? "none")
-                + " viewport=\(seen) \(layout.textViewportLayoutController.viewportBounds) used=\(layout.usageBoundsForTextContainer)"
+            var hit = "none"
+            if let fragment { hit = "\(content.offset(from: start, to: fragment.rangeInElement.location)) \(fragment.layoutFragmentFrame) state=\(fragment.state.rawValue)" }
+            place = "fragment=\(hit) viewport=\(seen) \(layout.textViewportLayoutController.viewportBounds) used=\(layout.usageBoundsForTextContainer)"
         }
         return "at \(point) offset=\(contentOffset) inset=\(inset.top) bounds=\(bounds.size) \(place)"
     }

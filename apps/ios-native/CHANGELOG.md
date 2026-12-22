@@ -31,9 +31,12 @@ words for the person using the app: what they can now do, what works better.
 - Cards, link peeks and answers show every task state and footnote, and leave comments out.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.
+- The tab bar no longer stays halfway up the screen after the keyboard goes away.
 - X posts saved one after the other no longer touch, and a tall photo fills its post.
 - A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
 - VoiceOver can open the cards in a note, and press Show on an embed.
+- A note in its own folder inside its type's folder is no longer offered a move, and tapping Move to twice moves the note once.
+- The same error shows once, not stacked.
 
 ## 0.3.45 (2026-12-22)
 

@@ -1,0 +1,273 @@
+import SwiftUI
+import WebKit
+
+/// A live page of the vault pushed on a tab's stack, edge to edge under the
+/// glass bar.
+struct LivePageScreen: View {
+    let path: String
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    /// The file as it was last read; nil until then.
+    @State private var file: LivePageDocument?
+    @State private var confirmDelete = false
+
+    private var name: String {
+        if case .live(let manifest)? = file?.kind { return manifest.name }
+        return store.pages.pinned(path).name
+    }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(token: Tokens.surfaceApp))
+            // Named in the back button's history, not in the bar: the page
+            // opens with its own title.
+            .navigationTitle(name)
+            .navigationBarBackButtonHidden(true)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                ToolbarItem(placement: .topBarTrailing) { menu }
+            }
+            .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    do {
+                        try store.trashLivePage(path)
+                        dismiss()
+                    } catch { Operations.shared.fail("Trashing page", error.localizedDescription) }
+                }
+            } message: {
+                Text("It moves to the vault's trash, where you can still find it.")
+            }
+            .task { await read() }
+            .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { note in
+                if (note.object as? [String])?.contains(path) == true { Task { await read() } }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let file {
+            switch file.kind {
+            case .live(let manifest): LivePage(file: file, manifest: manifest)
+            case .broken(let problem):
+                EmptyState(title: "This page has a problem", icon: "AlertTriangle", message: problem, action: file.wayBack("Use previous version", in: store))
+            case .sealed: EmptyState(title: "This page is gone", icon: "Globe", message: "It was moved, deleted, or is no longer a page that reads your notes.")
+            }
+        } else {
+            Color.clear
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            if case .live(let manifest)? = file?.kind {
+                Section(manifest.about.joined(separator: "\n")) { pin }
+            } else {
+                pin
+            }
+            if let back = file?.wayBack("Previous version", in: store) {
+                Button(action: back.run) { Label(back.label, image: "History") }
+            }
+            Divider()
+            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
+        } label: {
+            KoreIcon(name: "MoreHorizontal").foregroundStyle(Color(token: Tokens.text))
+        }
+        .accessibilityLabel("Page actions")
+    }
+
+    private var pin: some View {
+        let isPinned = store.isPinned(page: path)
+        return Button { store.togglePin(VaultPin(kind: .page, target: path)) } label: {
+            Label(isPinned ? "Unpin" : "Pin", image: isPinned ? "PinOff" : "Pin")
+        }
+    }
+
+    private func read() async { file = await store.livePage(at: path) }
+}
+
+private extension LivePageDocument {
+    /// The button that puts back the version before; nil when there is none.
+    @MainActor func wayBack(_ label: String, in store: VaultStore) -> (label: String, run: () -> Void)? {
+        guard let before else { return nil }
+        return (label, {
+            do { try store.writeLivePage(before, to: path) } catch { Operations.shared.fail("Bringing back the page", error.localizedDescription) }
+        })
+    }
+}
+
+/// The live pages a search found, over its notes.
+struct LivePageRows: View {
+    let pages: [LivePageEntry]
+    let open: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(pages) { page in
+                Button { open(page.path) } label: {
+                    KoreRow(glyph: page.symbol, title: page.name, subtitle: "Page").padding(.horizontal, Tokens.cardPadding)
+                }
+                .buttonStyle(KorePressStyle())
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, Tokens.screenMargin)
+    }
+}
+
+/// The page itself: its picture, then the live one, and what Kore has to say
+/// of it.
+private struct LivePage: View {
+    let file: LivePageDocument
+    let manifest: LivePageManifest
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
+    @Environment(\.editorTabActive) private var tabActive
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var seat: LivePageSeat?
+    /// On top of its stack: not under a note it opened.
+    @State private var isOnTop = false
+    @State private var isScrolled = false
+
+    var body: some View {
+        GeometryReader { space in
+            let around = space.safeAreaInsets
+            let width = space.size.width + around.leading + around.trailing
+            let theme = LivePageFrame.Theme.phone(isDark: scheme == .dark, typeSize: typeSize, top: around.top)
+            ZStack(alignment: .top) {
+                if let seat, let pause = seat.pause {
+                    EmptyState(title: pause.title, icon: pause.icon, message: pause.text, action: (pause.action, { seat.resume() }))
+                        .padding(around)
+                } else if let seat {
+                    let isShown = seat.host?.phase == .shown
+                    if !isShown, let picture = seat.picture {
+                        // At its own size, from the top: where the page opens.
+                        Image(decorative: picture, scale: CGFloat(picture.width) / max(1, width))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .clipped()
+                    }
+                    if let host = seat.host {
+                        WebHost(view: host.view, bottom: around.bottom + KoreTabBar.clearance, isScrolled: $isScrolled)
+                            .opacity(isShown ? 1 : 0)
+                            .accessibilityIdentifier("live-page")
+                    }
+                }
+            }
+            .frame(width: width, height: space.size.height + around.top + around.bottom)
+            .offset(x: -around.leading, y: -around.top)
+            .onChange(of: theme) { seat?.follow(theme) }
+            .onChange(of: isOnTop && tabActive, initial: true) { _, isSeen in
+                if seat == nil { seat = made(theme) }
+                seat?.seen(isSeen, width: Int(width))
+            }
+            .onChange(of: width) { seat?.seen(isOnTop && tabActive, width: Int(width)) }
+        }
+        .ignoresSafeArea(.keyboard)
+        .overlay(alignment: .top) { TopEdgeFade(shown: isScrolled) }
+        .overlay(alignment: .bottom) { notice }
+        .animation(.koreSnappy, value: seat?.failure)
+        .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
+        .onChange(of: store.revision) { seat?.notesChanged() }
+        // Told at once: a page under another is out of the window, where no
+        // change of its state reaches it.
+        .onAppear {
+            isOnTop = true
+            seat?.seen(tabActive, width: 0)
+            BarVisibility.shared.show()
+        }
+        .onDisappear {
+            isOnTop = false
+            seat?.seen(false, width: 0)
+        }
+    }
+
+    @ViewBuilder private var notice: some View {
+        if let failure = seat?.failure {
+            GlassToast(text: "This page has a problem: \(failure.message)", icon: "AlertTriangle",
+                       action: file.wayBack("Use previous", in: store))
+                .environment(\.tabBarClearance, KoreTabBar.clearance)
+                .accessibilityIdentifier("live-page.problem")
+        }
+    }
+
+    private func made(_ theme: LivePageFrame.Theme) -> LivePageSeat {
+        let made = store.livePageSeat(for: file, manifest, theme: theme)
+        made.show = { [weak made, openNote, store] path, offset, follow in
+            // A note covers the page here, never beside it: a second tap on
+            // the way there opens nothing more.
+            if !follow, let made, made.isSeen {
+                made.seen(false, width: 0)
+                openNote(path: path, at: offset, in: store)
+            }
+            return false
+        }
+        return made
+    }
+}
+
+/// Holds the page's web view, and swaps it when the page is made again.
+private struct WebHost: UIViewRepresentable {
+    let view: WKWebView
+    /// What the tab bar covers: the page's end scrolls above it.
+    let bottom: CGFloat
+    @Binding var isScrolled: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView { UIView() }
+
+    func updateUIView(_ box: UIView, context: Context) {
+        context.coordinator.scrolled = { isScrolled = $0 }
+        let scroll = view.scrollView
+        if scroll.contentInset.bottom != bottom { scroll.contentInset.bottom = bottom }
+        guard view.superview !== box else { return }
+        box.subviews.forEach { $0.removeFromSuperview() }
+        // The page draws under the bar itself, from `--kore-top`.
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.delegate = context.coordinator
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.underPageBackgroundColor = Tokens.surfaceApp
+        view.frame = box.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.addSubview(view)
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        var scrolled: (Bool) -> Void = { _ in }
+        private var isScrolled = false
+
+        func scrollViewDidScroll(_ scroll: UIScrollView) {
+            scroll.reportToTabBar()
+            let now = scroll.contentOffset.y > Tokens.space2
+            if now != isScrolled { isScrolled = now; scrolled(now) }
+        }
+    }
+}
+
+extension LivePageFrame.Theme {
+    /// Kore's tokens as this screen draws them now, `top` being what the bar
+    /// covers. Read in a view's body, it follows a change made in Settings.
+    @MainActor static func phone(isDark: Bool, typeSize: DynamicTypeSize, top: CGFloat) -> Self {
+        _ = AppearanceSignal.shared.revision
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        return Self(isDark: isDark, size: Double(Tokens.scaledBody(UIContentSizeCategory(typeSize))), top: Double(top.rounded())) { ink in
+            let token: ColorToken = switch ink {
+            case .surface: .surfaceApp
+            case .hover: .surfaceHover
+            case .active: .surfaceActive
+            case .text: .text
+            case .textSecondary: .textSecondary
+            case .textMuted: .textMuted
+            case .accent: .accent
+            case .accentSoft: .accentSoft
+            case .line: .border
+            case .lineStrong: .borderStrong
+            }
+            let color = Palette.value(token, traits)
+            return (color.red, color.green, color.blue, color.alpha)
+        }
+    }
+}

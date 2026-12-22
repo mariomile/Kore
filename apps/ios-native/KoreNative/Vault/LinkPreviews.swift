@@ -67,7 +67,7 @@ final class LinkPreviews {
 
     // MARK: Fetch
 
-    static func fetch(_ url: URL) async -> LinkPreview? {
+    private static func fetch(_ url: URL) async -> LinkPreview? {
         // A `lnkd.in` short link that leaves LinkedIn is a card for the page
         // it points to: a video, a post or a page like any pasted link.
         if url.host?.lowercased() == "lnkd.in", let target = await shortLinkTarget(url) {

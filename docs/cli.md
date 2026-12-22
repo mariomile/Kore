@@ -515,17 +515,19 @@ database and the keys live in that account.
 Builds or refreshes `.kore/index.sqlite` with no app running, so every
 index-backed command (and `kore mcp`) works on a plain clone of a vault, for
 example on an always-on server that pulls the vault from GitHub. It is the
-app's projection, not a copy: `kore` spawns Node on `kore-indexer.mjs`, the
-`@kore/core` indexer bundled into one script, and serves its file reads
+app's projection, not a copy: `kore` runs `kore-indexer.mjs`, the
+`@kore/core` indexer bundled into one script, on a small JavaScript engine
+of its own (QuickJS, `apps/cli/src/engine.rs`), and serves its file reads
 and index writes with the same Rust code the app uses
-(`crates/index-store`).
+(`crates/index-store`). Nothing has to be installed. The engine has no JIT,
+so a full index is several times slower than in the app (4 MB of Markdown
+in about 40 s on a small Linux server); later runs take under a second.
 
 - The first run on a folder indexes every note; an explicit `--graph` or
   `$KORE_GRAPH` folder may lack `.kore/` (it is created). Later runs
   reconcile and read only files whose mtime moved, so
   `git pull && kore index` is cheap. `--rebuild` rewrites every row.
-- Needs Node 22 or later (`KORE_NODE` names another binary) and
-  `kore-indexer.mjs` next to the `kore` binary (in a Mac app bundle, also
+- Needs `kore-indexer.mjs` next to the `kore` binary (in a Mac app bundle, also
   `Contents/Resources` beside `Contents/MacOS/kore`), or its path in
   `KORE_INDEXER`. Build it with `pnpm --filter @kore/core build:indexer`
   (it lands in `packages/core/dist/`).
@@ -566,10 +568,12 @@ is switched on.
 
 Pulls Readwise highlights and Granola meetings into the graph with no app
 running, through the same connector engine the app runs every fifteen
-minutes, hosted under Node like `kore index` (same `KORE_NODE` and
-`KORE_INDEXER`). It indexes first, so it recognizes notes already there,
+minutes. It indexes first, so it recognizes notes already there,
 and again afterwards, so what it wrote is searchable at once.
 
+- Needs Node 22 or later (`KORE_NODE` names another binary) and
+  `kore-sources.mjs` next to the `kore` binary, or its path in
+  `KORE_SOURCES`. Build it with `pnpm --filter @kore/core build:sources`.
 - Tokens come only from the environment: `KORE_READWISE_TOKEN`
   (readwise.io/access_token) and `KORE_GRANOLA_TOKEN` (Granola's personal API
   key). A source without one is skipped; neither set is a usage error.

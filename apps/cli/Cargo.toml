@@ -34,3 +34,6 @@ globset = "0.4.19"
 # same crate the app embeds with. `kore model --download` fetches the model.
 kore-embed = { workspace = true, features = ["download"] }
 tokio = { version = "1.52.3", features = ["rt", "net", "time"] }
+# `kore index` runs the core's indexer inside `kore` (`engine.rs`).
+rquickjs = { version = "0.15.0", default-features = false, features = ["std"] }
+url = "2.5.8"

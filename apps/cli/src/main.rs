@@ -258,7 +258,7 @@ enum Command {
         #[arg(long, conflicts_with = "text")]
         stdin: bool,
     },
-    /// Build or refresh the search index without the app (needs Node 22+)
+    /// Build or refresh the search index without the app
     Index {
         /// Rebuild every row instead of reconciling what changed
         #[arg(long)]

@@ -61,6 +61,15 @@ extension NSScrollView {
         }
         reflectScrolledClipView(clip)
     }
+
+    /// Ends a `glide` under way where the page is now.
+    func stopGlide() {
+        let clip = contentView, now = clip.bounds.origin
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            clip.animator().setBoundsOrigin(now)
+        }
+    }
 }
 
 /// A press: the control sinks a little while held and settles back on release.

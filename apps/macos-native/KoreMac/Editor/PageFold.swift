@@ -26,8 +26,7 @@ import SwiftUI
 /// How a page stood when a section on it began to fold.
 struct PageFoldStart {
     let id = UUID()
-    /// The header's, the properties' and the footer's heights.
-    let heights: [CGFloat]
+    let heights: Heights
     /// The room over the text that the header and the properties take.
     let room: CGFloat
     /// Where the properties end, under the title.
@@ -36,11 +35,21 @@ struct PageFoldStart {
     /// The page is being laid out for the fold right now.
     var isLanding = false
 
+    /// The pieces of a page whose height a fold changes.
+    struct Heights {
+        let header, properties, footer: CGFloat
+        func differs(from other: Heights) -> Bool {
+            abs(header - other.header) > 0.5 || abs(properties - other.properties) > 0.5 || abs(footer - other.footer) > 0.5
+        }
+    }
+
     var isInSight: Bool { edge > scroll }
 }
 
 extension MacNoteTextView {
-    private var folding: [NSView?] { [header, titleAccessory, footer] }
+    private func heights(_ of: (NSView) -> CGFloat) -> PageFoldStart.Heights {
+        .init(header: header.map(of) ?? 0, properties: titleAccessory.map(of) ?? 0, footer: footer.map(of) ?? 0)
+    }
 
     /// The piece that holds the properties: under a `# ` heading in the text
     /// they have their own, else they are the header's last lines.
@@ -59,8 +68,11 @@ extension MacNoteTextView {
 
     /// Remembers how the page stands before a section changes height.
     func beginFold() {
-        guard let clip = enclosingScrollView?.contentView else { return }
-        let start = PageFoldStart(heights: folding.map { $0?.frame.height ?? 0 }, room: roomOverText,
+        guard let scroll = enclosingScrollView else { return }
+        let clip = scroll.contentView
+        // Pressed again while the last fold still brings its rows up.
+        scroll.stopGlide()
+        let start = PageFoldStart(heights: heights { $0.frame.height }, room: roomOverText,
                                   edge: foldEdge, scroll: clip.bounds.minY)
         foldStart = start
         // A change that left every height alone leaves nothing to follow.
@@ -76,20 +88,26 @@ extension MacNoteTextView {
         guard let start = foldStart, !start.isLanding, let scroll = enclosingScrollView else { return false }
         foldStart?.isLanding = true
         defer { foldStart?.isLanding = false }
-        let heights = folding.map { $0?.fittingSize.height ?? 0 }
-        guard zip(heights, start.heights).contains(where: { abs($0 - $1) > 0.5 }) else { return false }
+        let landed = heights { $0.fittingSize.height }
+        guard landed.differs(from: start.heights) else { return false }
 
         let clip = scroll.contentView
         placeEmbedsNow()
         // The lines about to travel past the window's foot stay laid out.
-        let opened = heights[0] + heights[1] - start.heights[0] - start.heights[1]
+        let opened = landed.header + landed.properties - start.heights.header - start.heights.properties
         if opened > 0 {
             var ahead = visibleRect
             ahead.size.height += opened
             prepareContent(in: ahead)
         }
         settleHeight()
-        let moved = roomOverText - start.room, top = scrollAfter(start)
+        var moved = roomOverText - start.room, top = scrollAfter(start)
+        if moved < -0.5, start.isInSight, let pane = foldPane, pane.frame.maxY < top + MacTokens.titleBar {
+            // Closed from the foot of a panel scrolled past its top: the page
+            // comes back to the line that opens it again.
+            top = max(0, pane.frame.minY - MacTokens.titleBar)
+            moved += start.scroll - top
+        }
         if abs(clip.bounds.minY - top) > 0.5 {
             clip.setBoundsOrigin(clip.constrainBoundsRect(NSRect(origin: NSPoint(x: clip.bounds.minX, y: top), size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
@@ -100,10 +118,12 @@ extension MacNoteTextView {
 
         if abs(moved) > 0.5 {
             if start.isInSight { travel(moved) }
-        } else if let footer, heights[2] > start.heights[2] {
+        } else if let footer, landed.footer > start.heights.footer {
             // Opened at the page's end: enough of it comes up into view, and
-            // the line that was clicked stays on screen.
-            let shown = min(footer.frame.maxY + MacTokens.space6 - clip.bounds.height, footer.frame.minY - MacTokens.titleBar)
+            // the line that was clicked stays on screen. With the footer's top
+            // out of sight, that is its last section's, where the footer ended.
+            let first = footer.frame.minY > clip.bounds.minY ? 0 : start.heights.footer - MacTokens.space8
+            let shown = min(footer.frame.maxY + MacTokens.space6 - clip.bounds.height, footer.frame.minY + first - MacTokens.titleBar)
             if shown > clip.bounds.minY + 0.5 { scroll.glide(to: shown) }
         }
         return true

@@ -81,8 +81,7 @@ import XCTest
 
     private func moving(_ layer: CALayer?) -> Int {
         guard let layer else { return 0 }
-        let own = (layer.animationKeys() ?? []).contains { $0.hasPrefix("kore.settle") } ? 1 : 0
-        return own + (layer.sublayers ?? []).reduce(0) { $0 + moving($1) }
+        return (layer.isSettling ? 1 : 0) + (layer.sublayers ?? []).reduce(0) { $0 + moving($1) }
     }
 
     func testTheTextMakesRoomInTheTurnOfTheClick() throws {
@@ -110,6 +109,37 @@ import XCTest
         XCTAssertNil(accessory.layer?.mask, "at rest nothing is masked")
         XCTAssertEqual(moving(text.layer), 0, "at rest nothing moves")
         XCTAssertEqual(text.frame.height, height, accuracy: 2, "the page is as long as it was")
+    }
+
+    /// Hidden from the foot of a long panel scrolled past its top, the line
+    /// that opens it again is still on screen.
+    func testClosingAPanelScrolledPastItsTopKeepsItsLineInSight() throws {
+        let page = page(lines: 60), text = page.text, clip = page.scroll.contentView
+        defer { page.window.close() }
+        let accessory = try XCTUnwrap(text.titleAccessory)
+        PageFold.perform { page.properties.rows = 16 }
+        wait(1)
+        clip.setBoundsOrigin(NSPoint(x: 0, y: accessory.frame.maxY - 60))
+        page.scroll.reflectScrolledClipView(clip)
+        wait()
+        PageFold.perform { page.properties.rows = 1 }
+        XCTAssertTrue(clip.bounds.contains(accessory.frame.insetBy(dx: 0, dy: 1)), "\(accessory.frame) in \(clip.bounds)")
+    }
+
+    /// Closed while its rows are still coming up, the page stops there.
+    func testClosingAtThePagesEndMidwayStopsThePage() throws {
+        let page = page(lines: 40), text = page.text, clip = page.scroll.contentView
+        defer { page.window.close() }
+        let footer = try XCTUnwrap(text.footer)
+        clip.setBoundsOrigin(NSPoint(x: 0, y: text.frame.height - clip.bounds.height))
+        page.scroll.reflectScrolledClipView(clip)
+        wait()
+        PageFold.perform { page.foot.rows = 12 }
+        wait(0.1)
+        PageFold.perform { page.foot.rows = 1 }
+        let place = footer.frame.minY - clip.bounds.minY
+        wait(0.6)
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
     }
 
     /// Content taller than its host hangs from the host's top.

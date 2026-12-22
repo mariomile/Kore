@@ -99,7 +99,11 @@ extension CALayer {
         move.fromValue = from
         move.toValue = 0
         move.duration = move.settlingDuration
-        add(move, forKey: "kore.settle." + UUID().uuidString)
+        add(move, forKey: Self.settleKey + UUID().uuidString)
         return move.duration
     }
+
+    private static let settleKey = "kore.settle."
+    /// A spring of `settle` still moves this layer.
+    var isSettling: Bool { animationKeys()?.contains { $0.hasPrefix(Self.settleKey) } == true }
 }

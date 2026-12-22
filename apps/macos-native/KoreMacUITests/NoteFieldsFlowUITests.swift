@@ -28,9 +28,10 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.buttons["Add a property"].exists, "open, the rows are back")
     }
 
-    /// The properties under a `# ` title fold and open with the body right
-    /// below them, never over it, and the full motion ends where it should.
-    func testTheTextFollowsThePanelUnderATitle() {
+    /// The properties under a `# ` title fold and open with the full motion.
+    /// Where the body stands is `PageFoldTests`' to measure; the pictures
+    /// here are looked at.
+    func testThePanelUnderATitleFoldsWithTheFullMotion() {
         let app = launch(["-KoreFullMotion", "YES"])
         quickOpen(app, "Episode flow")
         let hide = app.buttons["Hide properties"].firstMatch

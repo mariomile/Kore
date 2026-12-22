@@ -86,7 +86,7 @@ struct NoteProperties: View {
         // The panel's height is the page's to move (`PageFold`): in here the
         // rows and the folded line only fade into each other, and nothing
         // around the panel animates it.
-        .animation(MacTokens.fade, value: prefs.isFolded(path))
+        .animation(MacTokens.smooth, value: prefs.isFolded(path))
         .transaction { $0.animation = nil }
         // Tauri or another device may have hidden a field meanwhile.
         .onChange(of: store.revision) { prefs.reload(root) }
@@ -94,7 +94,7 @@ struct NoteProperties: View {
         .onChange(of: session.addingPropertyOn, initial: true) { _, on in
             guard on == path else { return }
             session.addingPropertyOn = nil
-            if prefs.isFolded(path) { prefs.toggleFold(path) }
+            if prefs.isFolded(path) { PageFold.perform { prefs.toggleFold(path) } }
             adding = true
         }
     }

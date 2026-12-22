@@ -469,8 +469,7 @@ struct Bench {
         let deadline = CACurrentMediaTime() + 0.7
         var settled: Double?
         if panel, let layer = MacSession.find(PaneArea.self, in: window.contentView)?.layer {
-            while layer.animationKeys()?.contains(where: { $0.hasPrefix("kore.column.") }) == true,
-                  CACurrentMediaTime() < deadline {
+            while layer.isSettling, CACurrentMediaTime() < deadline {
                 try? await Task.sleep(for: .milliseconds(8))
             }
             settled = (CACurrentMediaTime() - t0) * 1000
@@ -540,7 +539,7 @@ struct Bench {
             await settle()
             let t0 = CACurrentMediaTime()
             let bodies = IncomingBacklinks.bodies
-            session.backlinksOpen = true
+            PageFold.perform { session.backlinksOpen = true }
             await Task.yield()
             let t1 = CACurrentMediaTime()
             window.contentView?.layoutSubtreeIfNeeded()

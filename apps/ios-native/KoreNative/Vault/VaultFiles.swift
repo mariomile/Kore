@@ -60,7 +60,7 @@ extension Vault {
         let rootPath = root.standardizedFileURL.path
         var found: [VaultFile] = []
         for case let url as URL in walker {
-            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let path = VaultPath.of(url, under: rootPath)
             guard VaultPath.classify(path) == .attachment,
                   let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             found.append(VaultFile(path: path, modified: values.contentModificationDate ?? .distantPast, bytes: values.fileSize ?? 0))

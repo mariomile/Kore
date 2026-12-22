@@ -202,6 +202,8 @@ extension NoteEditor.Coordinator {
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
         styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        // A page or a formula shows its source under the caret, its card without it.
+        web?.textChanged()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text

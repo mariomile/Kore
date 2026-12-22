@@ -96,7 +96,7 @@ enum SlashCommand: Equatable {
         case .code: "```"
         case .link: "[["
         case .date, .image, .now: ""
-        case .page: ""
+        case .page: "[["
         case .table: "|"
         case .divider: "---"
         case .embedLink, .embedHTML: "```"
@@ -124,7 +124,7 @@ enum SlashCommand: Equatable {
         case .link: ["wiki", "note"]
         case .date: ["today", "daily"]
         case .image: ["photo", "picture"]
-        case .page: ["sub", "subpage", "card", "nest", "fold", "new"]
+        case .page: ["new", "subpage", "note"]
         case .now: ["time", "clock", "now"]
         case .table: ["grid", "columns"]
         case .divider: ["rule", "separator", "line", "hr"]

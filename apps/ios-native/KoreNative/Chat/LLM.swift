@@ -7,11 +7,7 @@ import Foundation
 enum LLM {
     struct Failure: LocalizedError {
         let message: String
-        /// The provider's HTTP status, nil when it never answered.
-        var status: Int? = nil
         var errorDescription: String? { message }
-        /// The provider refused this very request: asking again cannot help.
-        var isRefusal: Bool { status.map { (400..<500).contains($0) && ![401, 403, 408, 429].contains($0) } ?? false }
     }
 
     /// The App Review demo key: nothing leaves the device (`app-review-demo.ts`).
@@ -45,10 +41,10 @@ enum LLM {
     static func httpFailure(_ status: Int, _ raw: Data, provider: AIProviderID) -> Failure {
         let said = LLMWire.errorMessage(raw)
         switch status {
-        case 401, 403: return Failure(message: "\(AICatalog.info(provider).label) refused the credentials. Check them in Settings, AI.", status: status)
-        case 429: return Failure(message: "Too many requests right now. Try again in a moment.", status: status)
-        case 500...599: return Failure(message: said ?? "\(AICatalog.info(provider).label) is busy right now. Try again in a moment.", status: status)
-        default: return Failure(message: said ?? "The request failed (\(status)).", status: status)
+        case 401, 403: return Failure(message: "\(AICatalog.info(provider).label) refused the credentials. Check them in Settings, AI.")
+        case 429: return Failure(message: "Too many requests right now. Try again in a moment.")
+        case 500...599: return Failure(message: said ?? "\(AICatalog.info(provider).label) is busy right now. Try again in a moment.")
+        default: return Failure(message: said ?? "The request failed (\(status)).")
         }
     }
 

@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.42'
-    CURRENT_PROJECT_VERSION: '202612211213'
+    MARKETING_VERSION: '0.3.43'
+    CURRENT_PROJECT_VERSION: '202612220720'
 targets:
   KoreNative:
     type: application
@@ -60,6 +60,7 @@ targets:
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
           - Inter-Italic.ttf
+          - Inter-SemiBoldItalic.ttf
         NSMicrophoneUsageDescription: Kore listens when you tap the mic, to turn your voice into text.
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
         NSContactsUsageDescription: Kore suggests people from your contacts when you link a note, and makes their note with their email and phone.
@@ -128,6 +129,7 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
+            NetworkReturn.swift,
             LinkContent.swift,
             XPostShare.swift,
             ArticleText.swift,
@@ -145,7 +147,6 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
-            TaskMove.swift,
           ]
       - path: KoreNative/Intents
       - KoreNative/Search/SearchQuery.swift
@@ -214,6 +215,7 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
+            NetworkReturn.swift,
             LinkContent.swift,
             XPostShare.swift,
             PostSnapshot.swift,
@@ -224,7 +226,6 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
-            TaskMove.swift,
             # The sheet's own ShareLook, in ShareChoices.swift.
             ShareLook.swift,
             ShareTargetList.swift,
@@ -273,6 +274,8 @@ targets:
     platform: iOS
     sources:
       - path: KoreNativeUITests
+      # What the app writes while something moves, read by MotionCheck.
+      - path: KoreNative/Perf/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

@@ -7,6 +7,18 @@ import Foundation
 /// it as one typed change, so it is one undo step. What a block is lives in
 /// `BlockModel`.
 enum BlockOps {
+    /// A span of the note and what replaces it.
+    typealias Edit = (range: NSRange, replacement: String)
+
+    /// The lines of `range`, and whether the last one ends with a newline.
+    static func lines(of range: NSRange, in text: NSString) -> (lines: [String], newline: Bool) {
+        // (To a String, `\r\n` holds no `\n`.)
+        var lines = text.substring(with: range).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let newline = lines.count > 1 && lines.last == ""
+        if newline { lines.removeLast() }
+        return (lines, newline)
+    }
+
     struct Move: Equatable {
         /// The span the edit replaces, and what replaces it.
         let range: NSRange
@@ -104,14 +116,14 @@ enum BlockOps {
     // MARK: Duplicate, delete, copy
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
-    /// A table's copy keeps a blank line between: right under the first, a
-    /// second table would read as more of its rows. Ids are not copied
-    /// (`PageBlocks.copied`).
+    /// A table's or a callout's copy keeps a blank line between: right under
+    /// the first, the second would read as more of it.
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
-        var copy = PageBlocks.copied(text.substring(with: block), in: text)
-        let isTable = EditorSyntax.table(text, text.lineRange(for: NSRange(location: block.location, length: 0))) != nil
+        var copy = text.substring(with: block)
+        let first = text.lineRange(for: NSRange(location: block.location, length: 0))
+        let runsOn = EditorSyntax.table(text, first) != nil || EditorSyntax.callout(text, first) != nil
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
-        if isTable { copy = "\n" + copy }
+        if runsOn { copy = "\n" + copy }
         return (NSMaxRange(block), copy)
     }
 
@@ -130,25 +142,12 @@ enum BlockOps {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// `block` as it lands at the end of another note (Tauri's appendBlock):
-    /// at the margin, whatever it was nested under, and a blank line after
-    /// what is there, so it joins no paragraph, list or page.
-    static func landing(_ block: String, after target: String) -> String {
-        let root = block.prefix { $0 == " " || $0 == "\t" }
-        let lines = block.trimmingCharacters(in: .newlines).components(separatedBy: "\n").map { line in
-            line.hasPrefix(root) ? String(line.dropFirst(root.count)) : line
-        }
-        let isBlank = target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let gap = isBlank || target.range(of: #"\n[ \t]*\n[ \t]*$"#, options: .regularExpression) != nil ? "" : "\n"
-        return gap + lines.joined(separator: "\n") + "\n"
-    }
-
     // MARK: Date
 
     /// Date (block-action "Date"): the line becomes a to-do due `day`
     /// (`YYYY-MM-DD`): its marker turns into `- [ ] `, a date it has is
     /// replaced, else `[[day]]` goes at its end, before a trailing `^id`.
-    static func dated(_ line: NSRange, day: String, in text: NSString) -> (range: NSRange, replacement: String) {
+    static func dated(_ line: NSRange, day: String, in text: NSString) -> Edit {
         var content = text.substring(with: line)
         if content.hasSuffix("\n") { content.removeLast() }
         let range = NSRange(location: line.location, length: (content as NSString).length)
@@ -173,11 +172,18 @@ enum BlockOps {
     // MARK: Copy link
 
     /// "Copy link to line" (copy-block-link.ts): the `^id` to append to the
-    /// block's first line when it has none (nil when it has one: only that
-    /// line changes, one undo step) and the `[[note#^id]]` to copy. nil for a
-    /// code fence or a table, which have no line of their own to name.
+    /// block's first line, a callout's last, when it has none (nil when it has
+    /// one: only that line changes, one undo step) and the `[[note#^id]]` to
+    /// copy. nil for a code fence or a table, which have no line of their own to name.
     static func linkToLine(_ line: NSRange, note stem: String, in text: NSString, fences: [NSRange]? = nil) -> (append: (at: Int, text: String)?, link: String)? {
-        let head = BlockModel.head(of: line, in: text, fences: fences)
+        var head = BlockModel.head(of: line, in: text, fences: fences)
+        // An id after `> [!NOTE]` would be the callout's title: its last line
+        // takes it, unless that is the title, a code fence or a table row.
+        if let callout = EditorSyntax.callout(text, head) {
+            head = text.lineRange(for: NSRange(location: NSMaxRange(callout.block) - 1, length: 0))
+            guard head.location > callout.block.location,
+                  text.substring(with: head).range(of: #"^[ \t>]*(```|\|)"#, options: .regularExpression) == nil else { return nil }
+        }
         let fences = fences ?? BlockModel.fences(in: text)
         guard head.length > 0, !fences.contains(where: { NSLocationInRange(head.location, $0) }),
               EditorSyntax.table(text, head) == nil else { return nil }
@@ -195,9 +201,9 @@ enum BlockOps {
 
     /// The edit that gives `line` the marker `prefix` in place of the one it
     /// had, keeping its text; a list keeps its depth, a heading, quote or
-    /// paragraph (`keepIndent` false) moves to the margin. Turn into, and
-    /// the slash menu's block kinds.
-    static func retyped(_ line: NSRange, prefix: String, keepIndent: Bool = true, in text: NSString) -> (range: NSRange, replacement: String) {
+    /// paragraph (`keepIndent` false) moves to the margin. The slash menu's
+    /// block kinds, and Turn into on any block but a callout (`turned`).
+    static func retyped(_ line: NSRange, prefix: String, keepIndent: Bool = true, in text: NSString) -> Edit {
         var lineText = line.length > 0 ? text.substring(with: line) : ""
         if lineText.hasSuffix("\n") { lineText.removeLast() }
         let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
@@ -209,15 +215,44 @@ enum BlockOps {
 
     /// The edit that turns `block` into a code block: its lines, markers
     /// and depth gone, inside a ``` fence.
-    static func fenced(_ block: NSRange, in text: NSString) -> (range: NSRange, replacement: String) {
-        var body = text.substring(with: block)
-        let newline = body.hasSuffix("\n")
-        if newline { body.removeLast() }
-        let lines = body.components(separatedBy: "\n").map { line -> String in
+    static func fenced(_ block: NSRange, in text: NSString) -> Edit {
+        // A callout's code is what it holds, without its `[!NOTE]`.
+        let (body, newline) = opened(block, in: text).map { ($0.lines, $0.newline) } ?? lines(of: block, in: text)
+        let lines = body.map { line -> String in
             let rest = line.drop { $0 == " " || $0 == "\t" }
-            return rest.range(of: markerPattern, options: .regularExpression).map { String(rest[$0.upperBound...]) } ?? String(rest)
+            let words = rest.range(of: markerPattern, options: .regularExpression).map { rest[$0.upperBound...] } ?? rest
+            // Words opening with ``` would end the fence: their marker stays before them.
+            return String(words.hasPrefix("```") ? rest : words)
         }
         return (block, "```\n" + lines.joined(separator: "\n") + "\n```" + (newline ? "\n" : ""))
+    }
+
+    /// The edits, in text order, that turn `blocks` (in text order) into code:
+    /// neighbours (`runs`) share one fence, a callout gets its own. What holds
+    /// a table, a card or code already stays: it would lose what it is.
+    static func fenced(from blocks: [NSRange], in text: NSString) -> [Edit] {
+        let plain = blocks.filter { block in
+            let inside = (opened(block, in: text)?.lines ?? lines(of: block, in: text).lines).joined(separator: "\n") as NSString
+            guard BlockModel.fences(in: inside).isEmpty else { return false }
+            var line = NSRange(location: 0, length: 0)
+            while NSMaxRange(line) < inside.length {
+                line = inside.lineRange(for: NSRange(location: NSMaxRange(line), length: 0))
+                if BlockModel.atom(at: line, in: inside, fences: []) != nil { return false }
+            }
+            return true
+        }
+        let callouts = plain.filter { opened($0, in: text) != nil }
+        let others = runs(of: plain, in: text).map { $0.reduce($0[0], NSUnionRange) }
+        return (callouts + others).sorted { $0.location < $1.location }.map { fenced($0, in: text) }
+    }
+
+    /// The edit that opens the code block `fence` back into its lines, as they are.
+    static func unfenced(_ fence: NSRange, in text: NSString) -> Edit {
+        var (lines, newline) = self.lines(of: fence, in: text)
+        lines.removeFirst()
+        // (One still open runs to the note's end, with no fence to drop.)
+        if lines.last?.trimmingCharacters(in: .whitespaces).hasPrefix("```") == true { lines.removeLast() }
+        return (fence, lines.joined(separator: "\n") + (newline ? "\n" : ""))
     }
 
     // MARK: Table rows
@@ -272,8 +307,13 @@ enum BlockOps {
         let top = lines.map { BlockModel.width(of: text.substring(with: $0)) }.min() ?? 0
         var counters: [Int: Int] = [:]
         var edits: [(range: NSRange, number: String)] = []
+        var isCode = false
         for l in lines {
             let t = text.substring(with: l)
+            // Numbers in an item's code are its own.
+            let isFence = t.drop { $0 == " " || $0 == "\t" }.hasPrefix("```")
+            if isFence { isCode.toggle() }
+            if isFence || isCode { continue }
             let width = BlockModel.width(of: t)
             counters = counters.filter { $0.key <= width }
             guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
@@ -290,5 +330,37 @@ enum BlockOps {
             }
         }
         return edits
+    }
+
+    /// The edits that turn `blocks` (in text order) into items counting from
+    /// 1, neighbours (`runs`) in one count, on from the list they join. A
+    /// callout opens back into its lines (`turned`); atoms and items with a
+    /// number stay.
+    static func numbered(_ blocks: [NSRange], in text: NSString) -> [Edit] {
+        var places: [Int: Int] = [:]
+        for run in runs(of: blocks, in: text) {
+            for (index, block) in run.enumerated() { places[block.location] = index + 1 }
+        }
+        let fences = BlockModel.fences(in: text)
+        return blocks.compactMap { block in
+            let line = text.lineRange(for: NSRange(location: block.location, length: 0))
+            guard text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
+                  BlockModel.atom(at: line, in: text, fences: fences) == nil else { return nil }
+            return turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
+        }
+    }
+
+    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
+    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
+        let fences = BlockModel.fences(in: text)
+        var edits: [Int: (range: NSRange, number: String)] = [:]
+        // Where the item before ends: one right under it is in its list, counted already.
+        var end: Int?
+        for start in starts {
+            let line = text.lineRange(for: NSRange(location: start, length: 0))
+            if start != end { for edit in renumbered(around: start, in: text) { edits[edit.range.location] = edit } }
+            end = BlockModel.isItem(text.substring(with: line)) ? NSMaxRange(BlockModel.block(at: line, in: text, fences: fences)) : nil
+        }
+        return edits.values.sorted { $0.range.location < $1.range.location }
     }
 }

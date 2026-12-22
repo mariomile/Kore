@@ -75,6 +75,7 @@
 		<string>Inter-SemiBold.ttf</string>
 		<string>Inter-Bold.ttf</string>
 		<string>Inter-Italic.ttf</string>
+		<string>Inter-SemiBoldItalic.ttf</string>
 	</array>
 	<key>UIApplicationShortcutItems</key>
 	<array>

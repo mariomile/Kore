@@ -2,7 +2,7 @@ import XCTest
 
 /// Obsidian's marks on the real app (NoteMarks): a task's state by its
 /// box, a hold on the box for its states, `%%comments%%` out of sight and a
-/// `[^1]` footnote. The rows sit at `KORE_ROW_<n>` points from the top and
+/// `[^1]` footnote; and marks inside marks, a callout's title and a divider. The rows sit at `KORE_ROW_<n>` points from the top and
 /// the boxes at `KORE_BOX_X` (defaults fit an iPhone 17 Pro, as BlockTests).
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
@@ -14,15 +14,21 @@ final class NoteMarksFlowTests: XCTestCase {
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
     private let note = "# Marks flow\n\n- [/] Write the landing\n- [-] Launch on Product Hunt\n- [>] Video demo\n- [ ] Ship it %%ask about the budget%%\n\nKore ships in January.[^1]\n\n[^1]: After the beta.\n"
 
+    private let trip = "# Trip flow\n\n> [!tip] Booked [[2031-03-04]] with [[Ada Moss|Ada]]\n> Trains on [[2031-03-05]], see [the guide](https://example.com/guide).\n\n*\"Pack **light** and leave early\"*\n\nSome **bold with *both* inside** it.\n\n---\n\nAfter the line.\n"
+
     override func setUp() {
         continueAfterFailure = false
         try? note.write(toFile: vault + "/Marks flow.md", atomically: true, encoding: .utf8)
+        try? trip.write(toFile: vault + "/Trip flow.md", atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         p(1.2)
+    }
+
+    private func open(_ path: String) {
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
-        app.open(URL(string: "korenative://open?path=Marks%20flow.md")!)
+        app.open(URL(string: "korenative://open?path=\(path)")!)
         if allow.waitForExistence(timeout: 2) { allow.tap() }
         p(1.8)
     }
@@ -53,6 +59,7 @@ final class NoteMarksFlowTests: XCTestCase {
     }
 
     func testHoldABoxPicksItsStateAndATapReopensADroppedOne() {
+        open("Marks%20flow.md")
         shot("marks")
         // A hold on the in-progress box: its states, then Deferred.
         pt(boxX, row(1)).press(forDuration: 0.7)
@@ -74,5 +81,14 @@ final class NoteMarksFlowTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["block-hold-menu"].firstMatch.waitForExistence(timeout: 3), "a hold on the words brings the block's menu")
         XCTAssertFalse(app.menuItems["Deferred"].exists, "and not the states")
         shot("marks-block-menu")
+    }
+
+    /// The look is in the shots; what each mark hides is in EditorUIRowsBTests.
+    func testACalloutTitleNestedMarksAndADividerRead() {
+        open("Trip%20flow.md")
+        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'leave early'")).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5), "the note opens")
+        shot("trip")
+        XCTAssertEqual(try? String(contentsOfFile: vault + "/Trip flow.md", encoding: .utf8), trip, "opening it changes nothing on disk")
     }
 }

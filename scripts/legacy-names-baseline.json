@@ -59,13 +59,9 @@
   "apps/ios-native/KoreNativeTests/LongNoteTests.swift": 2,
   "apps/macos-native/KoreMac/App/AssetOCR.swift": 1,
   "apps/macos-native/KoreMac/App/Bench.swift": 3,
-  "apps/macos-native/KoreMac/App/CaptureHost.swift": 1,
-  "apps/macos-native/KoreMac/App/CaptureNote.swift": 2,
   "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1,
+  "apps/macos-native/KoreMac/Editor/MacEditor.swift": 1,
   "apps/macos-native/KoreMac/Settings/AgentSkills.swift": 1,
-  "apps/macos-native/KoreMac/UI/Motion.swift": 1,
-  "apps/macos-native/KoreMac/UI/Reorder.swift": 1,
-  "apps/macos-native/KoreMacTests/CaptureInboxTests.swift": 2,
   "crates/embed/src/lib.rs": 1,
   "crates/graph-paths/src/lib.rs": 1,
   "crates/graph-paths/src/walk.rs": 3,
@@ -208,6 +204,5 @@
   "plugins/tauri-plugin-recording/ios/Sources/RecordingPlugin.swift": 2,
   "plugins/tauri-plugin-recording/README.md": 1,
   "README.md": 13,
-  "scripts/check-legacy-names.mjs": 11,
-  "scripts/tauri-retirement/map.json": 2
+  "scripts/check-legacy-names.mjs": 11
 }

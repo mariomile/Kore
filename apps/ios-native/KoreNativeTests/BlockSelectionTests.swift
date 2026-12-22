@@ -52,6 +52,38 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.05)
     }
 
+    /// Turn into on every selected block: the note, and what the sheet lights after it.
+    func testTurnIntoTheKindsOfTheMac() {
+        func turned(_ content: String, _ needles: [String], _ kinds: BlockKind..., lit: BlockKind? = nil) -> String {
+            let h = opened(content)
+            defer { h.tearDown() }
+            for needle in needles { h.coordinator.blockSelector?.select(at(h, needle)) }
+            for kind in kinds {
+                h.coordinator.blockSelector?.setKind(kind)
+                XCTAssertEqual(BlockSelectionModel.shared.state.kind, lit ?? kind, "\(kind) in \(h.text)")
+            }
+            EditorHarness.spin(0)
+            return h.text
+        }
+        let list = "First\nSecond\n\nlast"
+        XCTAssertEqual(turned(list, ["First", "Second"], .numbered), "1. First\n2. Second\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .numbered, .bullet), "- First\n- Second\n\nlast")
+        XCTAssertEqual(turned(list, ["First"], .heading(1), .heading(3)), "### First\nSecond\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .code), "```\nFirst\nSecond\n```\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .code, .text), list)
+        // Opened, the last code is a block like any other: its fence is gone from the page too,
+        // and the sheet lights what its lines are.
+        let codes = "```\nA\n```\n```\n1. b\n1. c\n```\n\nlast"
+        XCTAssertEqual(turned(codes, ["1. b"], .text, lit: .numbered), "```\nA\n```\n1. b\n1. c\n\nlast", "its lines as they are")
+        let diagram = "```Mermaid\ngraph TD\n```\n\nlast"
+        let h = opened(diagram)
+        defer { h.tearDown() }
+        h.coordinator.blockSelector?.select(at(h, "graph"))
+        XCTAssertNil(BlockSelectionModel.shared.state.kind, "a diagram is a card, not code")
+        h.coordinator.blockSelector?.setKind(.text)
+        XCTAssertEqual(h.text, diagram)
+    }
+
     /// A hold on `from`, a slide to below `to`, a let go (BlockDrag's own steps).
     private func drag(_ h: EditorHarness, from: String, to: String) -> Bool {
         guard let blocks = h.coordinator.blockDrag else { return false }

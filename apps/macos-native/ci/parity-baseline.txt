@@ -274,7 +274,6 @@ Use a different token | settings/connect-github-finish-step.tsx
 Use a personal access token instead | settings/connect-github-finish-step.tsx
 Waiting for access… | settings/connect-github-finish-step.tsx
 Waiting for the repository… | settings/connect-github-finish-step.tsx
-A / makes a subfolder | settings/connector-section.tsx
 Added to every new note, comma-separated. | settings/connector-section.tsx
 Created at the end of the note if missing. | settings/connector-section.tsx
 Daily note heading | settings/connector-section.tsx
@@ -402,7 +401,6 @@ Some of this vault looks different in Kore | vault-compat/vault-compat-notice.ts
 Match case | vault-replace/vault-replace-dialog.tsx
 Replace with | vault-replace/vault-replace-dialog.tsx
 Undo last replace | vault-replace/vault-replace-dialog.tsx
-Whole word | vault-replace/vault-replace-dialog.tsx
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx
 Workspace rail | workspace-content.tsx

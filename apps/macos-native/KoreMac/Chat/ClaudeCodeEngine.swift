@@ -159,8 +159,9 @@ private final class LineParser: AgentLineReader {
     let root: String
     /// The vault opted in to the user's own MCP servers (OwnMcp).
     let allowOwnTools: Bool
-    /// Write and Edit calls waiting on their result: id → vault path.
-    private var writes: [String: String] = [:]
+    /// Write and Edit calls waiting on their result, by id: the chat shows
+    /// an edit once it is known to have worked.
+    private var writes: [String: ToolActivity] = [:]
 
     init(root: String, allowOwnTools: Bool) {
         self.root = root.hasSuffix("/") ? root : root + "/"
@@ -189,13 +190,17 @@ private final class LineParser: AgentLineReader {
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
                       let name = block["name"] as? String else { return nil }
                 let input = block["input"] as? [String: Any] ?? [:]
-                return .chat(.activity(activity(id: id, tool: name, input: input)))
+                let line = activity(tool: name, input: input)
+                guard line.tool == "edit_note" else { return .chat(.activity(line)) }
+                writes[id] = line
+                return nil
             }
         case "user":
-            return blocks(json).compactMap { block in
+            return blocks(json).flatMap { block -> [AgentLine] in
                 guard block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String,
-                      block["is_error"] as? Bool != true, let path = writes.removeValue(forKey: id) else { return nil }
-                return .chat(.wrote(path))
+                      var line = writes.removeValue(forKey: id) else { return [] }
+                line.failed = block["is_error"] as? Bool == true
+                return [.chat(.activity(line))] + (line.failed ? [] : line.paths.map { .chat(.wrote($0)) })
             }
         default:
             return []
@@ -225,7 +230,7 @@ private final class LineParser: AgentLineReader {
         (json["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
     }
 
-    private func activity(id: String, tool: String, input: [String: Any]) -> ToolActivity {
+    private func activity(tool: String, input: [String: Any]) -> ToolActivity {
         let path = (input["file_path"] as? String).map(relative)
         let title = path.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? "a note"
         switch tool {
@@ -234,7 +239,6 @@ private final class LineParser: AgentLineReader {
         case "Glob":
             return ToolActivity(tool: "search_notes", summary: "Looked for \(input["pattern"] as? String ?? "notes")")
         case "Write", "Edit":
-            if let path { writes[id] = path }
             return ToolActivity(tool: "edit_note", summary: (tool == "Write" ? "Wrote " : "Edited ") + title, paths: path.map { [$0] } ?? [])
         case "Task", "Agent":
             return ToolActivity(tool: "task", summary: input["description"] as? String ?? "Asked a helper")

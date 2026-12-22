@@ -36,7 +36,7 @@ struct ChatModelChip: View {
                     .foregroundStyle(MacTokens.text)
                     .lineLimit(1)
                 if let effort = chat.effort {
-                    Text(effort.name).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                    Text(effort.shortName).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                 }
                 KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
             }
@@ -69,7 +69,7 @@ private struct ChatModelPopover: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(store.modelSections(current: chat.model).filter { !$0.listed.isEmpty }) { section in
-                        head(section.title, section.via)
+                        ModelSectionHead(title: section.title, via: section.via)
                         ForEach(section.listed) { item in modelRow(item) }
                     }
                     Spacer().frame(height: MacTokens.space2)
@@ -86,7 +86,7 @@ private struct ChatModelPopover: View {
             .frame(maxHeight: 440)
             .fixedSize(horizontal: false, vertical: true)
             if let effort = chat.effort {
-                head("Effort")
+                ModelSectionHead(title: "Effort")
                 EffortPicker(levels: chat.model.efforts, effort: Binding(get: { effort }, set: { chat.effort = $0 }))
                     .padding(.horizontal, MacTokens.space1)
             }
@@ -113,19 +113,6 @@ private struct ChatModelPopover: View {
         KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.accent).opacity(picked ? 1 : 0)
     }
 
-    private func head(_ title: String, _ via: String = "") -> some View {
-        HStack(spacing: MacTokens.space2) {
-            Text(title)
-            Spacer(minLength: MacTokens.space2)
-            Text(via).lineLimit(1)
-        }
-        .font(MacTokens.meta)
-        .foregroundStyle(MacTokens.textMuted)
-        .padding(.horizontal, MacTokens.space2)
-        .padding(.top, MacTokens.space3)
-        .padding(.bottom, MacTokens.space1)
-    }
-
     private func modelRow(_ item: ModelMenuItem) -> some View {
         let picked = chat.model == item.choice
         return row(picked: picked, id: "model-\(item.choice.id)", action: { pick(item.choice) }) {
@@ -144,6 +131,26 @@ private struct ChatModelPopover: View {
         MenuRow(picked: picked, action: action, content: content())
             .accessibilityIdentifier(id)
             .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+}
+
+/// The maker over its models, and how they are reached: the menu and Settings.
+struct ModelSectionHead: View {
+    let title: String
+    var via = ""
+    var inset = MacTokens.space2
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            Text(title)
+            Spacer(minLength: MacTokens.space2)
+            Text(via).lineLimit(1)
+        }
+        .font(MacTokens.meta)
+        .foregroundStyle(MacTokens.textMuted)
+        .padding(.horizontal, inset)
+        .padding(.top, MacTokens.space3)
+        .padding(.bottom, MacTokens.space1)
     }
 }
 

@@ -59,18 +59,23 @@ enum ModelSections {
                          models: (AIProviderConfig) -> [AIModelOption],
                          current: ChatModelChoice, listed: [String: Bool] = [:],
                          standard: ChatModelChoice? = nil, now: Date = .now) -> [ModelMenuSection] {
+        let always = [current, standard].compactMap(\.self)
+        /// The list with the ids it must have (one in use, one typed by hand) first.
+        func complete(_ list: [AIModelOption], id: String, _ ids: [String] = [], label: (String) -> String) -> [AIModelOption] {
+            var seen = Set(list.map(\.id))
+            let missing = (ids + always.filter { $0.providerID == id }.map(\.model)).filter { seen.insert($0).inserted }
+            return missing.map { AIModelOption(id: $0, label: label($0), contextWindow: 0) } + list
+        }
         var out: [ModelMenuSection] = []
         for host in hosts {
-            out.append(section(id: host.id, title: host.maker ?? host.name, via: host.maker == nil ? host.via : host.name, logo: host.logo, options: host.models,
-                               usual: nil, listed: listed, always: [current, standard], catalog: nil, now: now))
+            out.append(section(id: host.id, title: host.maker ?? host.name, via: host.maker == nil ? host.via : host.name, logo: host.logo,
+                               options: complete(host.models, id: host.id) { $0 },
+                               usual: nil, listed: listed, always: always, catalog: nil, now: now))
         }
         for config in providers {
-            var list = models(config)
-            if !list.contains(where: { $0.id == config.model }) {
-                list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
-            }
+            let list = complete(models(config), id: config.id, [config.model]) { AICatalog.modelLabel(config.provider, $0) }
             out.append(section(id: config.id, title: config.provider == .anthropic ? "Claude" : config.label, via: via(config), logo: config.info.logo, options: list,
-                               usual: config.model, listed: listed, always: [current, standard], catalog: config.provider, now: now))
+                               usual: config.model, listed: listed, always: always, catalog: config.provider, now: now))
         }
         return out
     }
@@ -111,7 +116,7 @@ enum ModelSections {
     }
 
     private static func section(id: String, title: String, via: String, logo: String?, options: [AIModelOption],
-                                usual: String?, listed: [String: Bool], always: [ChatModelChoice?], catalog: AIProviderID?, now: Date) -> ModelMenuSection {
+                                usual: String?, listed: [String: Bool], always: [ChatModelChoice], catalog: AIProviderID?, now: Date) -> ModelMenuSection {
         // A live list carries no tiers: the catalog's entry for the same id does.
         let known = catalog.map { AICatalog.info($0).models } ?? []
         let resolved = options.map { option in known.first { $0.id == option.id } ?? option }

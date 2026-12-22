@@ -124,7 +124,12 @@ struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
 
     var id: String { (providerID ?? "apple") + "/" + model }
     var onDevice: Bool { providerID == nil }
-    var config: AIProviderConfig? { providerID.flatMap { AIStore.shared.provider($0) } }
+    /// Its provider's entry, set to this model.
+    var config: AIProviderConfig? {
+        guard var entry = providerID.flatMap({ AIStore.shared.provider($0) }) else { return nil }
+        entry.model = model
+        return entry
+    }
     /// The host's own engine this choice names (the Mac's Claude Code CLI).
     var host: HostEngine? { HostEngines.find(providerID) }
 
@@ -220,6 +225,22 @@ protocol ChatEngine: Sendable {
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error>
 }
 
+extension ChatEngine {
+    /// The words alone of a one-off prompt's answer: a selection action.
+    func text(for prompt: String, tools: VaultTools) -> AsyncThrowingStream<String, Error> {
+        let events = reply(to: [ChatMessage(role: .user, text: prompt)], tools: tools)
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await event in events { if case .text(let chunk) = event { continuation.yield(chunk) } }
+                    continuation.finish()
+                } catch { continuation.finish(throwing: error) }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
 /// An engine the host app brings beside the providers: the Mac's Claude Code
 /// CLI, which answers on the user's subscription as the Kore Mac app does.
 /// The iPhone registers none. `make` gets Kore's chat brief, the model id and
@@ -255,7 +276,7 @@ struct HostEngine: Sendable {
         return make(system, id, effort.fitted(to: models.first { $0.id == id }?.efforts ?? []))
     }
 
-    func label(_ model: String) -> String { models.first { $0.id == model }?.label ?? name }
+    func label(_ model: String) -> String { models.first { $0.id == model }?.label ?? model }
 }
 
 enum HostEngines {

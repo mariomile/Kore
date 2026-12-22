@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// Kore's chat, full screen: a quiet greeting on an empty page, the
-/// "Ask anything" composer at the foot, a + menu on Liquid Glass, a model
+/// composer at the foot, a + menu on Liquid Glass, a model
 /// picker, and the chat history in a drawer from the left. The reference is
 /// the new Claude iPhone app's calm, done in Kore's tokens and icons.
 struct ChatScreen: View {

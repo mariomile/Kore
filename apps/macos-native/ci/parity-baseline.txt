@@ -187,6 +187,7 @@ Allow this script | settings/agents-memory-kit-field.tsx
 Allowed to run | settings/agents-memory-kit-field.tsx
 Inserted below the selection | settings/ai-prompt-dialog.tsx
 Translate to French | settings/ai-prompt-dialog.tsx
+Make default | settings/ai-provider-row.tsx = one Default model menu picks it (ModelSettings.swift)
 Model picked in chat | settings/ai-provider-row.tsx
 Adjusts the translucency of menus and popovers above the system material. | settings/appearance-section.tsx
 Changes Kore’s surfaces, materials, and geometry as one coherent style. | settings/appearance-section.tsx

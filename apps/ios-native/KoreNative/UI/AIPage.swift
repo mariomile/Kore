@@ -432,7 +432,7 @@ private struct AddProviderSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: Tokens.space1) {
-                        FieldLabel(text: "Default model")
+                        FieldLabel(text: "Model")
                         if compatible {
                             TextField("", text: $model)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -440,7 +440,7 @@ private struct AddProviderSheet: View {
                                 .onChange(of: model) { unverified = false }
                         } else {
                             Menu {
-                                Picker("Default model", selection: $model) {
+                                Picker("Model", selection: $model) {
                                     ForEach(info.models) { Text($0.label).tag($0.id) }
                                 }
                             } label: {

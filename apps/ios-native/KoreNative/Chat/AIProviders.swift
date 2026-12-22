@@ -22,8 +22,8 @@ struct AIModelOption: Hashable, Sendable {
     var tier: ModelTier? = nil
     /// Release day (yyyy-MM-dd): the menu marks a model NEW for a month after it.
     var released: String? = nil
-    /// One of the provider's current models, listed in the menu itself; the
-    /// rest wait behind "Other models".
+    /// One of the provider's current models: in the chat menu until the user
+    /// hides it. The rest are shown from Settings.
     var featured = false
     /// The effort levels it takes, lowest first; empty when it has no such choice.
     var efforts: [ChatEffort] = []
@@ -265,9 +265,14 @@ final class AIStore: @unchecked Sendable {
 
     // MARK: Providers
 
-    /// `defaultAiProvider`: the entry the default id points at, else the first.
+    /// The provider for what needs one (voice memos, captures): the default
+    /// model's, else the entry the default id points at, else the first.
     var defaultProvider: AIProviderConfig? {
-        providers.first { $0.id == defaultProviderID } ?? providers.first
+        if let chatModel, var entry = providers.first(where: { $0.id == chatModel.providerID }) {
+            entry.model = chatModel.model
+            return entry
+        }
+        return providers.first { $0.id == defaultProviderID } ?? providers.first
     }
 
     func provider(_ id: String) -> AIProviderConfig? { providers.first { $0.id == id } }

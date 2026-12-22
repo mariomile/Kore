@@ -10,7 +10,9 @@ struct ModelSettings: View {
         let standard = ChatSettings.model
         let sections = store.modelSections()
         SettingsSection("New chats and automations") {
-            LabeledRow("Default model", "A model you pick in a chat stays in that chat.") {
+            LabeledRow("Default model", standard.host?.canEdit == false
+                ? "\(standard.name) only reads notes: automations run on another model."
+                : "A model you pick in a chat stays in that chat.") {
                 DefaultModelMenu(sections: sections, standard: standard) { ChatSettings.model = $0 }
             }
             if let effort = ChatSettings.effort.fitted(to: standard.efforts) {
@@ -22,7 +24,7 @@ struct ModelSettings: View {
         }
         SettingsSection("Shown in the chat menu") {
             ForEach(sections) { section in
-                head(section.title, section.via)
+                ModelSectionHead(title: section.title, via: section.via, inset: MacTokens.space4)
                 ForEach(section.models) { item in
                     row(item.label, detail: item.tier?.label, isDefault: item.choice == standard, id: item.choice.id,
                         isOn: Binding(get: { item.listed }, set: { store.setListed($0, item.choice) })) {
@@ -30,24 +32,11 @@ struct ModelSettings: View {
                     }
                 }
             }
-            head("On this Mac", "")
+            ModelSectionHead(title: "On this Mac", inset: MacTokens.space4)
             row("Apple Intelligence", detail: "Private", isDefault: standard == .apple, id: ChatModelChoice.apple.id, isOn: nil) {
                 KoreIcon(name: "Lock", size: 16).foregroundStyle(MacTokens.textSecondary)
             }
         }
-    }
-
-    private func head(_ title: String, _ via: String) -> some View {
-        HStack(spacing: MacTokens.space2) {
-            Text(title)
-            Spacer(minLength: MacTokens.space2)
-            Text(via).lineLimit(1)
-        }
-        .font(MacTokens.meta)
-        .foregroundStyle(MacTokens.textMuted)
-        .padding(.horizontal, MacTokens.space4)
-        .padding(.top, MacTokens.space3)
-        .padding(.bottom, MacTokens.space1)
     }
 
     /// A model and its switch. The default and the on-device model are always

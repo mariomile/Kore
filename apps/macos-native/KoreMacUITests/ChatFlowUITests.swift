@@ -49,4 +49,31 @@ final class ChatFlowUITests: KoreFlowTestCase {
             XCTAssertFalse(element(app, "chat.context.note").waitForExistence(timeout: 2), "the pill went")
         }
     }
+
+    /// Settings > AI in Kore picks the model new chats start on, and takes a
+    /// model out of the chat's menu.
+    func testSettingsPickTheDefaultAndTheShownModels() {
+        let app = launch(["-KoreDemoChat", "YES"])
+        menu(app, "Settings…")
+        let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", "AI in Kore", "AI in Kore")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings opens")
+        page.click()
+        let standard = element(app, "model-default")
+        XCTAssertTrue(standard.waitForExistence(timeout: 10), "the default model's menu")
+        shot(app, "settings-models")
+        standard.click()
+        app.menuItems["Sonnet 5.6"].firstMatch.click()
+        XCTAssertTrue(element(app, "chat.effort").waitForExistence(timeout: 5), "Sonnet takes an effort")
+        element(app, "model-shown-claude-cli/haiku").click()
+        app.typeKey(.escape, modifierFlags: [])
+
+        menu(app, "Chat")
+        let chip = element(app, "chat.model")
+        XCTAssertTrue(chip.waitForExistence(timeout: 15), "the model chip")
+        XCTAssertTrue(chip.label.contains("Sonnet 5.6"), "a new chat starts on the default: \(chip.label)")
+        chip.click()
+        XCTAssertTrue(element(app, "model-claude-cli/sonnet").waitForExistence(timeout: 10), "the menu opens")
+        XCTAssertFalse(element(app, "model-claude-cli/haiku").exists, "the hidden model left the menu")
+        shot(app, "chat-menu-after-settings")
+    }
 }

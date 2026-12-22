@@ -72,6 +72,11 @@ enum CanvasLibrary {
     static let maxNodes = 300
     private static let labelMax = 48
 
+    /// The thumbnail of the canvas in a file, or nil when it has no cards.
+    static func thumbnail(at url: URL) -> Thumbnail? {
+        (try? String(contentsOf: url, encoding: .utf8)).flatMap { try? CanvasDocument.parse($0) }.flatMap { thumbnail($0) }
+    }
+
     /// The thumbnail of `canvas`, or nil when it has no cards.
     static func thumbnail(_ canvas: CanvasDocument) -> Thumbnail? {
         guard let bounds = canvas.bounds else { return nil }

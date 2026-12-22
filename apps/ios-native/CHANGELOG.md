@@ -10,6 +10,7 @@ words for the person using the app: what they can now do, what works better.
 ## 0.3.50 (2026-12-23)
 
 ### New
+- Notes in cards show what is inside, in All notes and in folders: PDF pages, pictures, boards, tables, web pages and videos, in one stream with your notes.
 - A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
 - The AI chat is quieter: answers, sources and changed notes read as part of the page, with fewer cards.
 - Pick how much effort a model puts in, right from the chat's model menu.

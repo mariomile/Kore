@@ -147,11 +147,7 @@ final class CloudSafetyFlowTests: XCTestCase {
     private func deleteInCloud(_ paths: [String]) throws {
         let held = try notes()
         let writes: [[String: Any]] = paths.map { ["path": $0, "source": NSNull(), "baseVersion": held[$0] ?? 0] }
-        // Kore Cloud takes at most 20 writes per push (MAX_PUSH_WRITES).
-        for start in stride(from: 0, to: writes.count, by: 20) {
-            let batch = Array(writes[start..<min(start + 20, writes.count)])
-            _ = try call("/sync/push", body: JSONSerialization.data(withJSONObject: ["writes": batch, "confirmDeletions": true]))
-        }
+        _ = try call("/sync/push", body: JSONSerialization.data(withJSONObject: ["writes": writes, "confirmDeletions": true]))
     }
 
     private func call(_ path: String, body: Data? = nil) throws -> Data {

@@ -111,7 +111,7 @@ final class BlockGapTests: XCTestCase {
         line.withOffset(CGVector(dx: 300, dy: firstRow))
             .press(forDuration: 0.02, thenDragTo: line.withOffset(CGVector(dx: 150, dy: firstRow)), withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the line")
-        for words in ["A line above", "Ada", "Grace"] {
+        for words in ["Ada", "Grace", "A line above"] {
             let mark = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'block-mark' AND label CONTAINS %@", words)).firstMatch
             XCTAssertTrue(mark.waitForExistence(timeout: 3), "\(words) is a block")
             mark.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()

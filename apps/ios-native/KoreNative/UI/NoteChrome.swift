@@ -763,6 +763,34 @@ final class NoteTextView: UITextView {
         caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
+    /// A touch in the room between two blocks belongs to the nearer line.
+    /// UIKit answers some of it (the last points under an X post's card)
+    /// with the note's end, and the caret jumped there.
+    override func closestPosition(to point: CGPoint) -> UITextPosition? {
+        guard let position = super.closestPosition(to: point) else { return nil }
+        guard compare(position, to: endOfDocument) == .orderedSame, let row = nearestRow(to: point.y) else { return position }
+        return super.closestPosition(to: CGPoint(x: point.x, y: row))
+    }
+
+    /// The middle of the line on screen nearest to `y`, when `y` is on none
+    /// of them and the nearest is not in the note's last paragraph.
+    private func nearestRow(to y: CGFloat) -> CGFloat? {
+        guard let layout = textLayoutManager, let start = layout.textViewportLayoutController.viewportRange?.location else { return nil }
+        var nearest: (row: CGFloat, distance: CGFloat, last: Bool)?
+        layout.enumerateTextLayoutFragments(from: start, options: []) { fragment in
+            let top = fragment.layoutFragmentFrame.minY + textContainerInset.top
+            let last = fragment.rangeInElement.endLocation.compare(layout.documentRange.endLocation) == .orderedSame
+            for line in fragment.textLineFragments {
+                let bounds = line.typographicBounds.offsetBy(dx: 0, dy: top)
+                let distance = max(bounds.minY - y, y - bounds.maxY, 0)
+                if distance < nearest?.distance ?? .infinity { nearest = (bounds.midY, distance, last) }
+            }
+            return top < y
+        }
+        guard let nearest, nearest.distance > 0, !nearest.last else { return nil }
+        return nearest.row
+    }
+
     /// The caret is the text's height, as WebKit draws it on Tauri: a line
     /// taller than its font (the 1.5 prose line) keeps its extra room above
     /// the glyphs, out of the caret.

@@ -17,7 +17,7 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - A double tap on a word selects that word, never the last one of the note.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
-- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts picks the nearer one.
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
 - Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
 
 ## 0.3.46 (2026-12-22)

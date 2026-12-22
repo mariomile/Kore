@@ -11,6 +11,7 @@ swiftc -O "$here/drive.swift" -o tools/drive
 defaults write -g AppleShowScrollBars -string WhenScrolling
 tools/display > display.log 2>&1 & screen=$!
 sleep 6; cat display.log
+tools/drive $$ trusted || { echo "::error::This Mac lets no script press keys"; exit 1; }
 
 # start <mode>: the app on a fresh copy of the vault, in front, in place.
 start() {

@@ -1,8 +1,16 @@
 # The app pictures of getkore.xyz: the released Mac app and the iPhone app on
-# a made-up vault (scripts/site-shots). Runs on this branch only; the commit
-# message says which: [mac], [iphone], or both.
+# a made-up vault (scripts/site-shots). Runs on this branch only. `parts`, or
+# the commit message on a push, says which: [mac], [iphone], or both.
 name: Site screenshots
 on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The Mac to run on
+        default: xcode-27
+      parts:
+        description: '[mac], [iphone], or both'
+        default: '[mac] [iphone]'
   push:
     branches: [claude/project-thread-wvt2ee]
     paths: ['scripts/site-shots/**', '.github/workflows/site-shots.yml']
@@ -13,9 +21,10 @@ permissions:
   contents: read
 env:
   IPHONE_REF: claude/project-thread-8mb9ds
+  PARTS: ${{ inputs.parts || github.event.head_commit.message }}
 jobs:
   shots:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,7 +39,7 @@ jobs:
           python3 -m venv venv && venv/bin/pip -q install pillow numpy
           TZ=$zone date; TZ=$zone venv/bin/python scripts/site-shots/make-vault.py "$HOME/Studio Notes"
       - name: Mac pictures (the newest release)
-        if: contains(github.event.head_commit.message, '[mac]')
+        if: contains(env.PARTS, '[mac]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -41,17 +50,17 @@ jobs:
           cp -R "/tmp/kore/Kore Native.app" .
           scripts/site-shots/mac.sh "$PWD/Kore Native.app" "$HOME/Studio Notes"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: contains(github.event.head_commit.message, '[iphone]')
+        if: "!cancelled() && contains(env.PARTS, '[iphone]')"
         with:
           ref: ${{ env.IPHONE_REF }}
           path: iphone
           persist-credentials: false
       # Three steps: each script hands RUNTIME, then DEVICE, to the next one.
       - name: The iPhone project
-        if: contains(github.event.head_commit.message, '[iphone]')
+        if: "!cancelled() && contains(env.PARTS, '[iphone]')"
         run: iphone/apps/ios-native/ci/generate.sh
       - name: Build the iPhone app, boot a phone
-        if: contains(github.event.head_commit.message, '[iphone]')
+        if: "!cancelled() && contains(env.PARTS, '[iphone]')"
         run: |
           set -o pipefail
           cd iphone/apps/ios-native
@@ -60,7 +69,7 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
           ci/boot-simulator.sh
       - name: iPhone pictures
-        if: contains(github.event.head_commit.message, '[iphone]')
+        if: "!cancelled() && contains(env.PARTS, '[iphone]')"
         run: |
           scripts/site-shots/iphone.sh "$(find iphone/apps/ios-native/build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" "$HOME/Studio Notes"
       - name: Pictures into the log (full size, base64)

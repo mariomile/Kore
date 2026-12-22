@@ -1,5 +1,6 @@
 // The hands of mac.sh: keys, clicks and the window number of one app.
 //
+//   drive <pid> trusted           fails unless it may press keys
 //   drive <pid> window            the main window's number
 //   drive <pid> place             the window at 1280 x 820 in the screen's middle
 //   drive <pid> key <char> [cmd]  one key
@@ -54,6 +55,8 @@ func press(_ code: CGKeyCode, text: String? = nil, command: Bool = false) {
 
 let window = (value(app, "AXWindows") as? [AXUIElement])?.first
 switch args[2] {
+case "trusted":
+    exit(AXIsProcessTrusted() ? 0 : 1)
 case "window":
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
     let mine = list.filter { $0["kCGWindowOwnerPID"] as? pid_t == pid && $0["kCGWindowLayer"] as? Int == 0 }

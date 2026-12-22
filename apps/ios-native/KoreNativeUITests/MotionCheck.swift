@@ -72,3 +72,48 @@ extension XCTestCase {
         }
     }
 }
+
+// MARK: Motions a press starts
+
+extension XCTestCase {
+    /// Where an element is, found before the motion: a query while it plays
+    /// would make the app work. A point of the window, as the element may be
+    /// another one once the motion ends.
+    func spot(_ element: XCUIElement, _ name: String, file: StaticString = #filePath, line: UInt = #line) -> XCUICoordinate? {
+        guard element.waitForExistence(timeout: 10) else {
+            XCTFail("\(name): what starts it is not on screen", file: file, line: line)
+            return nil
+        }
+        let window = XCUIApplication().windows.firstMatch, frame = element.frame, corner = window.frame.origin
+        return window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
+    }
+
+    /// A switch that stays in its place and goes back with the same press.
+    func assertToggles(_ name: String, _ element: XCUIElement, startsOpen: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        guard let spot = spot(element, name, file: file, line: line) else { return }
+        let verbs = startsOpen ? ["closes", "opens"] : ["opens", "closes"]
+        assertSmooth("\(name) \(verbs[0])", back: spot.press, file: file, line: line, spot.press)
+        assertSmooth("\(name) \(verbs[1])", file: file, line: line, spot.press)
+    }
+
+    /// A choice of two, each on its own button. It ends on `from`.
+    func assertSwitches(_ name: String, _ from: XCUIElement, _ to: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard let from = spot(from, name, file: file, line: line), let to = spot(to, name, file: file, line: line) else { return }
+        from.press()
+        Thread.sleep(forTimeInterval: 1)
+        assertSmooth(name, back: from.press, file: file, line: line, to.press)
+        from.press()
+        Thread.sleep(forTimeInterval: 1)
+    }
+}
+
+extension XCUICoordinate {
+    /// A finger's tap, or the mouse's click.
+    func press() {
+        #if os(macOS)
+        click()
+        #else
+        tap()
+        #endif
+    }
+}

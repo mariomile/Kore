@@ -55,15 +55,17 @@ enum ModelSections {
     static let newFor: TimeInterval = 30 * 24 * 3600
 
     /// The sections for `providers` after the host's own engines. `models`
-    /// gives an entry's list (its key's live list, else the catalog).
+    /// gives an entry's list (its key's live list, else the catalog);
+    /// `listed` is the user's own say on a model (`AIStore.menuChoices`), which
+    /// neither the `current` model nor the `standard` one (the default) follows.
     static func sections(hosts: [HostEngine], providers: [AIProviderConfig],
                          models: (AIProviderConfig) -> [AIModelOption],
-                         current: ChatModelChoice, now: Date = .now) -> [ModelMenuSection] {
+                         current: ChatModelChoice, listed: [String: Bool] = [:],
+                         standard: ChatModelChoice? = nil, now: Date = .now) -> [ModelMenuSection] {
         var out: [ModelMenuSection] = []
         for host in hosts {
             out.append(section(id: host.id, title: host.name, via: host.via, logo: host.logo, options: host.models,
-                               keep: [current.providerID == host.id ? current.model : nil],
-                               catalog: nil, now: now))
+                               usual: nil, listed: listed, always: [current, standard], catalog: nil, now: now))
         }
         for config in providers {
             var list = models(config)
@@ -71,8 +73,7 @@ enum ModelSections {
                 list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
             }
             out.append(section(id: config.id, title: config.label, via: via(config), logo: config.info.logo, options: list,
-                               keep: [config.model, current.providerID == config.id ? current.model : nil],
-                               catalog: config.provider, now: now))
+                               usual: config.model, listed: listed, always: [current, standard], catalog: config.provider, now: now))
         }
         return out
     }
@@ -116,18 +117,19 @@ enum ModelSections {
     }
 
     private static func section(id: String, title: String, via: String, logo: String?, options: [AIModelOption],
-                                keep: [String?], catalog: AIProviderID?, now: Date) -> ModelMenuSection {
+                                usual: String?, listed: [String: Bool], always: [ChatModelChoice?], catalog: AIProviderID?, now: Date) -> ModelMenuSection {
         // A live list carries no tiers: the catalog's entry for the same id does.
         let known = catalog.map { AICatalog.info($0).models } ?? []
         let resolved = options.map { option in known.first { $0.id == option.id } ?? option }
         let anyFeatured = resolved.contains(where: \.featured)
-        let kept = Set(keep.compactMap { $0 })
         var featured: [ModelMenuItem] = [], others: [ModelMenuItem] = []
         for (i, option) in resolved.enumerated() {
-            let item = ModelMenuItem(choice: ChatModelChoice(providerID: id, model: option.id), label: shortLabel(option.label),
+            let choice = ChatModelChoice(providerID: id, model: option.id)
+            let item = ModelMenuItem(choice: choice, label: shortLabel(option.label),
                                      tier: option.tier, isNew: isNew(option.released, now: now), logo: logo)
             // A list with no featured models (a custom endpoint's) shows its first three.
-            let inMenu = anyFeatured ? option.featured || kept.contains(option.id) : i < 3 || kept.contains(option.id)
+            let usually = option.id == usual || (anyFeatured ? option.featured : i < 3)
+            let inMenu = always.contains(choice) || listed[choice.id] ?? usually
             if inMenu { featured.append(item) } else { others.append(item) }
         }
         return ModelMenuSection(id: id, title: title, via: via, logo: logo, featured: featured, others: others)

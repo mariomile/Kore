@@ -11,6 +11,7 @@ import Foundation
 struct CodexEngine: ChatEngine {
     let system: String
     let model: String
+    let effort: ChatEffort?
 
     static let id = "codex-cli"
     static let profile = "kore_chat"
@@ -21,11 +22,11 @@ struct CodexEngine: ChatEngine {
         name: "Codex",
         logo: "Logo-openai",
         via: "your ChatGPT plan",
-        // "default" stays first (routines run on it); the API catalog's tiers
-        // and NEW mark come along by id.
-        models: [AIModelOption(id: "default", label: "Account default", contextWindow: 200_000, featured: true)]
-            + AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") || $0.id == "gpt-5.6-sol" },
-        make: { system, model in CodexEngine(system: system, model: model) }
+        // The API catalog without GPT-5.6, which Codex dropped for ChatGPT
+        // plans on 2026-12-02.
+        models: AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") },
+        retired: ["default", "gpt-5.6-sol"],
+        make: { system, model, effort in CodexEngine(system: system, model: model, effort: effort) }
     )
 
     static let missing = "Codex isn't installed on this Mac. Install it with `npm i -g @openai/codex`, then sign in once in Terminal with `codex login`."
@@ -42,10 +43,10 @@ struct CodexEngine: ChatEngine {
             arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
             root: root,
             environment: mcp.env.merging(Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
-            input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
+            input: Self.handshake(root: root, model: model) + "\n",
             keepStdinOpen: true,
             friendly: Self.friendly,
-            reader: AppServerReader(root: root, prompt: prompt)
+            reader: AppServerReader(root: root, prompt: prompt, effort: effort)
         )
     }
 
@@ -107,15 +108,21 @@ struct CodexEngine: ChatEngine {
     }
 
     /// `initialize`, `initialized` and `thread/start`; `turn/start` waits for the thread id.
-    static func handshake(root: String, model: String?) -> String {
-        var thread: [String: Any] = ["cwd": root, "approvalPolicy": "never", "ephemeral": true]
-        if let model { thread["model"] = model }
+    static func handshake(root: String, model: String) -> String {
+        let thread: [String: Any] = ["cwd": root, "approvalPolicy": "never", "ephemeral": true, "model": model]
         return [
             ["method": "initialize", "id": 1,
              "params": ["clientInfo": ["name": "kore", "title": "Kore", "version": "1.0.0"]]],
             ["method": "initialized", "params": [String: Any]()],
             ["method": "thread/start", "id": 2, "params": thread],
         ].map(json).joined(separator: "\n")
+    }
+
+    /// `turn/start`: the prompt, and the effort for this turn.
+    static func turn(thread: String, prompt: String, effort: ChatEffort?) -> String {
+        var params: [String: Any] = ["threadId": thread, "input": [["type": "text", "text": prompt]]]
+        params["effort"] = effort?.rawValue
+        return json(["method": "turn/start", "id": 3, "params": params])
     }
 
     static func json(_ object: [String: Any]) -> String {
@@ -157,12 +164,14 @@ struct CodexEngine: ChatEngine {
 private final class AppServerReader: AgentLineReader {
     let root: String
     let prompt: String
+    let effort: ChatEffort?
     private var startedTurn = false
     private var sawDelta = false
 
-    init(root: String, prompt: String) {
+    init(root: String, prompt: String, effort: ChatEffort?) {
         self.root = root.hasSuffix("/") ? root : root + "/"
         self.prompt = prompt
+        self.effort = effort
     }
 
     func read(_ line: String, send: (String) -> Void) -> [AgentLine] {
@@ -182,8 +191,7 @@ private final class AppServerReader: AgentLineReader {
         }
         if !startedTurn, let thread = threadID(json) {
             startedTurn = true
-            send(CodexEngine.json(["method": "turn/start", "id": 3,
-                                   "params": ["threadId": thread, "input": [["type": "text", "text": prompt]]]]))
+            send(CodexEngine.turn(thread: thread, prompt: prompt, effort: effort))
             return []
         }
         switch method {

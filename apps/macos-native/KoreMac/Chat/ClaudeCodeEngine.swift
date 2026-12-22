@@ -9,6 +9,7 @@ import Foundation
 struct ClaudeCodeEngine: ChatEngine {
     let system: String
     let model: String
+    let effort: ChatEffort?
 
     static let id = "claude-cli"
     static let tools = ["Read", "Glob", "Task", "Write", "Edit"]
@@ -20,16 +21,17 @@ struct ClaudeCodeEngine: ChatEngine {
         name: "Claude Code",
         logo: "Logo-claude",
         via: "your subscription",
-        // "default" stays first: routines and a chat with no pick run on the
-        // account's own default. The aliases follow Anthropic's newest of
-        // each family (Opus 5.5, Sonnet 5.5, Haiku 5.5 on 2026-12-20).
+        // The aliases follow Anthropic's newest of each family (Opus 5.6,
+        // Sonnet 5.6, Haiku 5.5, Fable 5.2 on 2026-12-22); all take the five
+        // effort levels.
         models: [
-            AIModelOption(id: "default", label: "Account default", contextWindow: 200_000, featured: true),
-            AIModelOption(id: "opus", label: "Opus 5.5", contextWindow: 200_000, tier: .smartest, featured: true),
-            AIModelOption(id: "sonnet", label: "Sonnet 5.5", contextWindow: 200_000, tier: .balanced, featured: true),
-            AIModelOption(id: "haiku", label: "Haiku 5.5", contextWindow: 200_000, tier: .fastest, featured: true),
+            AIModelOption(id: "opus", label: "Opus 5.6", contextWindow: 200_000, tier: .smartest, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
+            AIModelOption(id: "sonnet", label: "Sonnet 5.6", contextWindow: 200_000, tier: .balanced, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
+            AIModelOption(id: "haiku", label: "Haiku 5.5", contextWindow: 200_000, tier: .fastest, featured: true, efforts: ChatEffort.allCases),
+            AIModelOption(id: "fable", label: "Fable 5.2", contextWindow: 200_000, tier: .smartest, efforts: ChatEffort.allCases),
         ],
-        make: { system, model in ClaudeCodeEngine(system: system, model: model) }
+        retired: ["default"],
+        make: { system, model, effort in ClaudeCodeEngine(system: system, model: model, effort: effort) }
     )
 
     static let missing = "Claude Code isn't installed on this Mac. Install it from claude.com/claude-code, then sign in once in Terminal with `claude`."
@@ -63,8 +65,11 @@ struct ClaudeCodeEngine: ChatEngine {
             "--strict-mcp-config",
         ]
         if let config = McpServers.claudeConfig(mcp) { args += ["--mcp-config", config] }
-        if model != "default" { args += ["--model", model] }
-        return args
+        return args + Self.modelArguments(model, effort)
+    }
+
+    static func modelArguments(_ model: String, _ effort: ChatEffort?) -> [String] {
+        ["--model", model] + (effort.map { ["--effort", $0.rawValue] } ?? [])
     }
 
     /// What this CLI run adds to Kore's brief: its own tools and the vault's conventions.
@@ -96,6 +101,9 @@ struct ClaudeCodeEngine: ChatEngine {
         let lower = message.lowercased()
         if lower.contains("log in") || lower.contains("login") || lower.contains("authenticat") || lower.contains("api key") {
             return "Claude Code isn't signed in. Open Terminal, run `claude`, and sign in once."
+        }
+        if lower.contains("unknown option") {
+            return "This version of Claude Code is too old for Kore. Open Terminal, run `claude update`, and try again."
         }
         return message
     }

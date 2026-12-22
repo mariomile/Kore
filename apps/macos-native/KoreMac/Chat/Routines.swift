@@ -424,17 +424,18 @@ enum MacChatEngine {
     @MainActor
     static func make(system: String, profile: AgentProfile?, vault: Vault, preferAPI: Bool = false) -> ChatEngine? {
         if let pinned = HostEngines.find(profile?.provider) {
-            return pinned.make(system, profile?.model ?? pinned.models.first?.id ?? "default")
+            return pinned.engine(system: system, model: profile?.model, effort: ChatSettings.effort)
         }
         let choice = ChatSettings.model
         func provider() -> ChatEngine? {
             guard var config = choice.config ?? AIStore.shared.providers.first, let key = AIStore.shared.apiKey(for: config) else { return nil }
             if choice.config != nil { config.model = choice.model }
-            return ProviderEngine.make(config, key: key, system: system, effort: ChatSettings.effort)
+            let efforts = AICatalog.option(config.provider, config.model)?.efforts ?? []
+            return ProviderEngine.make(config, key: key, system: system, effort: ChatSettings.effort.fitted(to: efforts))
         }
         if preferAPI, let api = provider() { return api }
-        if let host = HostEngines.find(choice.providerID) { return host.make(system, choice.model) }
+        if let host = HostEngines.find(choice.providerID) { return host.engine(system: system, model: choice.model, effort: ChatSettings.effort) }
         if let api = provider() { return api }
-        return HostEngines.all.first.map { $0.make(system, $0.models.first?.id ?? "default") }
+        return HostEngines.all.first.map { $0.engine(system: system, model: nil, effort: ChatSettings.effort) }
     }
 }

@@ -9,11 +9,9 @@ import SwiftUI
 // MARK: Model chip and menu
 
 extension ChatModelChoice {
-    /// What the chip and the empty page call the model: an engine's own
-    /// default goes by the engine's name ("Claude Code"), on-device by its own.
+    /// What the chip and the empty page call the model.
     var macName: String {
         if onDevice { return "Apple Intelligence" }
-        if let host, model == "default" { return host.name }
         return short
     }
 }
@@ -68,7 +66,8 @@ private struct ChatModelPopover: View {
 
     var body: some View {
         let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
-                                          models: { store.models(for: $0) }, current: chat.model)
+                                          models: { store.models(for: $0) }, current: chat.model,
+                                          listed: store.menuChoices, standard: ChatSettings.model)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(sections) { section in

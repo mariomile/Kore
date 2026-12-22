@@ -15,18 +15,33 @@ final class ChatSplitContextTests: XCTestCase {
         XCTAssertEqual(tab.besideChat, [.note("Active/Roadmap.md"), .note("Active/Goals/Q4 Plan.md")])
     }
 
-    func testHostModelsKeepTheAccountDefaultFirst() {
-        // Routines and a chat with no pick run on the first model.
-        XCTAssertEqual(ClaudeCodeEngine.host.models.first?.id, "default")
-        XCTAssertEqual(CodexEngine.host.models.first?.id, "default")
+    func testHostModelsAreRealModels() {
+        // Routines and a chat with no pick run on the first model; what was
+        // saved as "Account default" runs there too.
+        XCTAssertEqual(ClaudeCodeEngine.host.modelID("default"), "opus")
+        XCTAssertEqual(CodexEngine.host.modelID("default"), "gpt-6.3-astra")
+        XCTAssertEqual(CodexEngine.host.modelID("gpt-5.6-sol"), "gpt-6.3-astra")
         let claude = ModelSections.sections(hosts: [ClaudeCodeEngine.host], providers: [], models: { $0.info.models },
                                         current: ChatModelChoice(providerID: ClaudeCodeEngine.id, model: "opus"))[0]
         XCTAssertEqual(claude.via, "your subscription")
-        XCTAssertEqual(claude.featured.map(\.label), ["Account default", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"])
+        XCTAssertEqual(claude.featured.map(\.label), ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"])
         let codex = ModelSections.sections(hosts: [CodexEngine.host], providers: [], models: { $0.info.models }, current: .apple,
                                        now: ISO8601DateFormatter().date(from: "2026-12-20T12:00:00Z")!)[0]
-        XCTAssertEqual(codex.featured.map(\.choice.model), ["default", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"])
+        XCTAssertEqual(codex.featured.map(\.choice.model), ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"])
         XCTAssertEqual(codex.featured.first { $0.choice.model == "gpt-6.3-astra" }?.isNew, true)
+    }
+
+    func testTheCLIsGetTheModelAndTheEffort() throws {
+        XCTAssertEqual(ClaudeCodeEngine.modelArguments("opus", .xhigh), ["--model", "opus", "--effort", "xhigh"])
+        XCTAssertEqual(ClaudeCodeEngine.modelArguments("claude-haiku-4-5", nil), ["--model", "claude-haiku-4-5"])
+        XCTAssertTrue(CodexEngine.handshake(root: "/v", model: "gpt-6.2-sol").contains(#""model":"gpt-6.2-sol""#))
+        func params(_ effort: ChatEffort?) throws -> [String: Any] {
+            let line = Data(CodexEngine.turn(thread: "t1", prompt: "Hi", effort: effort).utf8)
+            let turn = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
+            return try XCTUnwrap(turn["params"] as? [String: Any])
+        }
+        XCTAssertEqual(try params(.high)["effort"] as? String, "high")
+        XCTAssertNil(try params(nil)["effort"])
     }
 
     func testTheGreetingFollowsTheHour() {

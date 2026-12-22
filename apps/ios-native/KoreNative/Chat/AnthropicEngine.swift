@@ -6,7 +6,7 @@ import Foundation
 /// tools in a loop until Claude stops asking for them.
 struct AnthropicEngine: ChatEngine {
     let model: String
-    let effort: ChatEffort
+    let effort: ChatEffort?
     let system: String
     let key: String
 
@@ -120,16 +120,17 @@ struct AnthropicEngine: ChatEngine {
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
-            "max_tokens": 32_000,
+            // Thinking counts too: the top levels need the room.
+            "max_tokens": effort == .xhigh || effort == .max ? 64_000 : 32_000,
             "stream": true,
             "system": system,
             "thinking": ["type": "adaptive", "display": "summarized"],
-            "output_config": ["effort": effort.rawValue],
             "tools": tools.definitions,
             "messages": messages,
         ]
+        body.merge(EffortWire.anthropic(effort)) { $1 }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)

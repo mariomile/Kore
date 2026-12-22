@@ -13,7 +13,8 @@ struct ModelQuickMenu: View {
 
     var body: some View {
         let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
-                                          models: { store.models(for: $0) }, current: chat.model)
+                                          models: { store.models(for: $0) }, current: chat.model,
+                                          listed: store.menuChoices, standard: ChatSettings.model)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(sections) { section in

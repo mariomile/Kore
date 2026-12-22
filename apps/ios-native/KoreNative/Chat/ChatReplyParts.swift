@@ -163,6 +163,6 @@ enum ChatDiff {
 enum ReasoningModels {
     static func openAI(_ model: String) -> Bool {
         if model.hasPrefix("gpt-5-chat") { return false }
-        return ["o1", "o3", "o4", "gpt-5"].contains { model.hasPrefix($0) }
+        return ["o1", "o3", "o4", "gpt-5", "gpt-6"].contains { model.hasPrefix($0) }
     }
 }

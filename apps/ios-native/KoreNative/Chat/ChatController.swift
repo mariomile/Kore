@@ -9,8 +9,24 @@ final class ChatController {
     let history = ChatHistory()
     private(set) var current = Conversation(title: "New chat")
     private(set) var streaming = false
-    var model = ChatSettings.model { didSet { ChatSettings.model = model } }
-    var effort = ChatSettings.effort { didSet { ChatSettings.effort = effort } }
+    /// The model that answers this chat: the one picked in it, else the
+    /// default from Settings. A pick stays in its chat.
+    var model: ChatModelChoice {
+        get { current.model.flatMap { $0.available ? $0.current : nil } ?? ChatSettings.model }
+        set { current.model = newValue; savePick() }
+    }
+    /// The effort this chat runs at, fitted to what its model takes; nil for
+    /// a model without effort. Going back to a model with more levels brings
+    /// back the level that was picked.
+    var effort: ChatEffort? {
+        get { (current.effort ?? ChatSettings.effort).fitted(to: model.efforts) }
+        set { current.effort = newValue; savePick() }
+    }
+    /// Keeps a pick made in a chat that is already in the history; a running
+    /// reply saves it when it ends.
+    private func savePick() {
+        if !current.messages.isEmpty, !streaming { history.save(current) }
+    }
     /// Notes the user attached to the next message.
     var attached: [NoteSummary] = []
     /// Photos the user added to the next message.
@@ -136,7 +152,7 @@ final class ChatController {
         } else if model.onDevice {
             engine = AppleEngine(system: system)
         } else if let host = model.host {
-            engine = host.make(system, model.model)
+            engine = host.engine(system: system, model: model.model, effort: effort ?? ChatSettings.effort)
         } else if var config = model.config, let key = AIStore.shared.apiKey(for: config) ?? (config.provider == .chatgpt ? "" : nil) {
             config.model = model.model
             engine = ProviderEngine.make(config, key: key, system: system, effort: effort)
@@ -144,6 +160,9 @@ final class ChatController {
             current.messages.append(ChatMessage(role: .assistant, text: "", error: ChatError.noKey.localizedDescription))
             return
         }
+        // A chat keeps what it started with when the default changes later.
+        current.model = model
+        current.effort = current.effort ?? ChatSettings.effort
         let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
         // Private notes never reach a cloud model, also as quoted in earlier
         // on-device answers of this conversation.

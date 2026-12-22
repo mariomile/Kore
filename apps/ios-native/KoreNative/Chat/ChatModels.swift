@@ -78,6 +78,10 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var updated = Date()
     var pinned = false
     var messages: [ChatMessage] = []
+    /// The model and effort picked in this chat; nil follows the default.
+    /// Optional so conversations saved before them still open.
+    var model: ChatModelChoice? = nil
+    var effort: ChatEffort? = nil
 
     /// The transcript as a note body, as Kore's chatToMarkdown (core
     /// ai/chat/export.ts): each question and the prose of its answer, turns
@@ -144,19 +148,43 @@ struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
 
     var icon: String { onDevice ? "Lock" : "Cloud" }
     /// What the model is for (the menu's Smartest, Balanced, Fastest).
-    var tier: ModelTier? {
-        if let host { return host.models.first { $0.id == model }?.tier }
-        return config.flatMap { config in AICatalog.info(config.provider).models.first { $0.id == model }?.tier }
+    var tier: ModelTier? { option?.tier }
+    /// The effort levels the model takes, lowest first; empty for none.
+    var efforts: [ChatEffort] { option?.efforts ?? [] }
+    /// The model's entry in its engine's list, when it has one.
+    private var option: AIModelOption? {
+        if let host { return host.models.first { $0.id == model } }
+        return config.flatMap { AICatalog.option($0.provider, model) }
     }
+    /// The same choice on a model its engine still offers.
+    var current: ChatModelChoice {
+        guard let host else { return self }
+        return ChatModelChoice(providerID: host.id, model: host.modelID(model))
+    }
+    /// Its provider is still set up on this device.
+    var available: Bool { onDevice || config != nil || host != nil }
     /// The provider's own mark; nil for on-device and custom endpoints.
     var logo: String? { host?.logo ?? config?.info.logo }
 }
 
-/// How hard a cloud model thinks before it answers (`output_config.effort`).
+/// How hard a cloud model thinks before it answers. The raw values are the
+/// words every provider's API and CLI take.
 enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
-    case low, medium, high, max
+    case low, medium, high, xhigh, max
+
+    /// What Gemini and the older GPT models take.
+    static let upToHigh: [ChatEffort] = [.low, .medium, .high]
+
     var id: String { rawValue }
-    var name: String { rawValue.capitalized }
+    var name: String { self == .xhigh ? "Extra high" : rawValue.capitalized }
+
+    /// This level where `levels` has it, else the closest one under it, else
+    /// the lowest; nil for a model without effort.
+    func fitted(to levels: [ChatEffort]) -> ChatEffort? {
+        let order = Self.allCases
+        let under = order.prefix(through: order.firstIndex(of: self)!)
+        return under.last { levels.contains($0) } ?? levels.first
+    }
 }
 
 /// What a model streams back while it answers.
@@ -192,15 +220,31 @@ protocol ChatEngine: Sendable {
 
 /// An engine the host app brings beside the providers: the Mac's Claude Code
 /// CLI, which answers on the user's subscription as the Kore Mac app does.
-/// The iPhone registers none. `make` gets Kore's chat brief and the model id.
+/// The iPhone registers none. `make` gets Kore's chat brief, the model id and
+/// the effort (nil for a model without one).
 struct HostEngine: Sendable {
     let id: String
     let name: String
     let logo: String?
     /// How it is paid for, under its name in the model menu ("your subscription").
     var via = ""
+    /// Its models; the first is what runs when nobody picked one.
     let models: [AIModelOption]
-    let make: @Sendable (_ system: String, _ model: String) -> ChatEngine
+    /// Ids Kore once listed and the engine no longer offers: they run the first model.
+    var retired: Set<String> = []
+    let make: @Sendable (_ system: String, _ model: String, _ effort: ChatEffort?) -> ChatEngine
+
+    /// The id to run for a saved one; a model outside the list is kept as typed.
+    func modelID(_ saved: String?) -> String {
+        guard let saved, !saved.isEmpty, !retired.contains(saved) else { return models[0].id }
+        return saved
+    }
+
+    /// The engine for a saved model id, the effort fitted to what the model takes.
+    func engine(system: String, model saved: String?, effort: ChatEffort) -> ChatEngine {
+        let id = modelID(saved)
+        return make(system, id, effort.fitted(to: models.first { $0.id == id }?.efforts ?? []))
+    }
 
     func label(_ model: String) -> String { models.first { $0.id == model }?.label ?? name }
 }
@@ -215,22 +259,22 @@ enum HostEngines {
 enum ChatSettings {
     private static let defaults = UserDefaults.standard
 
-    /// The model the chat opens with: the saved one while its provider still
-    /// exists, else the default provider's model, else Apple's.
+    /// The default model, for new chats and automations: the saved one while
+    /// its provider still exists, else the default provider's, else Apple's.
     static var model: ChatModelChoice {
         get {
-            if let saved = defaults.data(forKey: "chat.model").flatMap({ try? JSONDecoder().decode(ChatModelChoice.self, from: $0) }),
-               saved.onDevice || saved.config != nil || saved.host != nil { return saved }
+            if let saved = AIStore.shared.chatModel, saved.available { return saved.current }
             if let provider = AIStore.shared.defaultProvider { return ChatModelChoice(providerID: provider.id, model: provider.model) }
-            if let host = HostEngines.all.first { return ChatModelChoice(providerID: host.id, model: host.models.first?.id ?? "default") }
+            if let host = HostEngines.all.first { return ChatModelChoice(providerID: host.id, model: host.modelID(nil)) }
             return .apple
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "chat.model") }
+        set { AIStore.shared.setChatModel(newValue) }
     }
 
+    /// The default effort; a model that lacks it takes the closest one under it.
     static var effort: ChatEffort {
-        get { defaults.string(forKey: "chat.effort").flatMap(ChatEffort.init) ?? .medium }
-        set { defaults.set(newValue.rawValue, forKey: "chat.effort") }
+        get { AIStore.shared.chatEffort }
+        set { AIStore.shared.setChatEffort(newValue) }
     }
 
     /// What the greeting calls the user ("Good evening, Mario"); empty for none.

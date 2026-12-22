@@ -1332,7 +1332,7 @@ private struct ModelPicker: View {
     @State private var store = AIStore.shared
     @State private var addingProvider = false
 
-    private var showsEffort: Bool { chat.model.config?.provider == .anthropic }
+    private var showsEffort: Bool { chat.effort != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
@@ -1374,7 +1374,9 @@ private struct ModelPicker: View {
                 }
             }
             .scrollIndicators(.hidden)
-            if showsEffort { EffortSlider(effort: $chat.effort) }
+            if let effort = chat.effort {
+                EffortSlider(effort: Binding(get: { effort }, set: { chat.effort = $0 }), stops: chat.model.efforts)
+            }
         }
         .padding(.horizontal, Tokens.space4)
         .koreFittedDetent(showsEffort ? 620 : 560)
@@ -1431,9 +1433,10 @@ private struct ModelPicker: View {
     }
 }
 
-/// Effort as a dark track with four stops, the reference's control.
+/// Effort as a dark track with a stop per level the model takes.
 private struct EffortSlider: View {
     @Binding var effort: ChatEffort
+    let stops: [ChatEffort]
 
     var body: some View {
         VStack(spacing: Tokens.space2) {
@@ -1442,7 +1445,6 @@ private struct EffortSlider: View {
                 .foregroundStyle(Color(token: Tokens.text))
                 .contentTransition(.numericText())
             GeometryReader { geo in
-                let stops = ChatEffort.allCases
                 let step = geo.size.width / CGFloat(stops.count)
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color(token: Tokens.text))
@@ -1474,7 +1476,7 @@ private struct EffortSlider: View {
         .accessibilityLabel("Effort")
         .accessibilityValue(effort.name)
         .accessibilityAdjustableAction { direction in
-            let all = ChatEffort.allCases, i = all.firstIndex(of: effort) ?? 1
+            let all = stops, i = all.firstIndex(of: effort) ?? 0
             switch direction {
             case .increment: effort = all[min(i + 1, all.count - 1)]
             case .decrement: effort = all[max(i - 1, 0)]

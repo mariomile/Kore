@@ -8,13 +8,37 @@ import Foundation
 
 /// Picks the engine for a provider entry.
 enum ProviderEngine {
-    static func make(_ config: AIProviderConfig, key: String, system: String, effort: ChatEffort) -> ChatEngine {
+    static func make(_ config: AIProviderConfig, key: String, system: String, effort: ChatEffort?) -> ChatEngine {
         switch config.provider {
         case .anthropic: AnthropicEngine(model: config.model, effort: effort, system: system, key: key)
-        case .openai, .chatgpt: ResponsesEngine(config: config, system: system)
-        case .openrouter, .openAICompatible: ChatCompletionsEngine(config: config, key: key, system: system)
-        case .google: GeminiEngine(config: config, key: key, system: system)
+        case .openai, .chatgpt: ResponsesEngine(config: config, system: system, effort: effort)
+        case .openrouter, .openAICompatible: ChatCompletionsEngine(config: config, key: key, system: system, effort: effort)
+        case .google: GeminiEngine(config: config, key: key, system: system, effort: effort)
         }
+    }
+}
+
+/// The effort as each wire spells it; nothing for a model without one.
+enum EffortWire {
+    static func anthropic(_ effort: ChatEffort?) -> [String: Any] {
+        effort.map { ["output_config": ["effort": $0.rawValue]] } ?? [:]
+    }
+
+    /// With the readable summary of the thinking, which only models that
+    /// reason take (`reasons`).
+    static func responses(_ effort: ChatEffort?, reasons: Bool) -> [String: Any] {
+        guard reasons || effort != nil else { return [:] }
+        var reasoning = ["summary": "auto"]
+        reasoning["effort"] = effort?.rawValue
+        return ["reasoning": reasoning]
+    }
+
+    static func chatCompletions(_ effort: ChatEffort?) -> [String: Any] {
+        effort.map { ["reasoning": ["effort": $0.rawValue]] } ?? [:]
+    }
+
+    static func gemini(_ effort: ChatEffort?) -> [String: Any] {
+        effort.map { ["generationConfig": ["thinkingConfig": ["thinkingLevel": $0.rawValue]]] } ?? [:]
     }
 }
 
@@ -144,6 +168,7 @@ struct ChatCompletionsEngine: ChatEngine {
     let config: AIProviderConfig
     let key: String
     let system: String
+    let effort: ChatEffort?
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         Loop.stream { out in
@@ -163,7 +188,9 @@ struct ChatCompletionsEngine: ChatEngine {
             for _ in 0..<Loop.maxRounds {
                 try Task.checkCancellation()
                 var wire = LLMWire.textRequest(config, key: key, system: system, prompt: "")
-                wire.body = try Loop.jsonData(["model": config.model, "stream": true, "messages": messages, "tools": definitions])
+                var body: [String: Any] = ["model": config.model, "stream": true, "messages": messages, "tools": definitions]
+                body.merge(EffortWire.chatCompletions(effort)) { $1 }
+                wire.body = try Loop.jsonData(body)
                 let bytes = try await Loop.open(wire.urlRequest, provider: config.provider)
                 var text = ""
                 var calls: [Int: (id: String, name: String, arguments: String)] = [:]
@@ -204,6 +231,7 @@ struct ChatCompletionsEngine: ChatEngine {
 struct ResponsesEngine: ChatEngine {
     let config: AIProviderConfig
     let system: String
+    let effort: ChatEffort?
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         Loop.stream { out in
@@ -233,9 +261,7 @@ struct ResponsesEngine: ChatEngine {
                 var wire = LLMWire.textRequest(config, key: key, system: system, prompt: "")
                 var body: [String: Any] = ["model": config.model, "stream": true, "store": false, "input": input, "tools": definitions,
                                            "include": ["reasoning.encrypted_content"]]
-                // The readable summary of the thinking, as Kore asks for it
-                // (reasoningSummary 'auto'); only reasoning models take it.
-                if config.provider == .chatgpt || ReasoningModels.openAI(config.model) { body["reasoning"] = ["summary": "auto"] }
+                body.merge(EffortWire.responses(effort, reasons: config.provider == .chatgpt || ReasoningModels.openAI(config.model))) { $1 }
                 wire.body = try Loop.jsonData(body)
                 let bytes = try await Loop.open(wire.urlRequest, provider: config.provider)
                 var items: [[String: Any]] = []
@@ -284,6 +310,7 @@ struct GeminiEngine: ChatEngine {
     let config: AIProviderConfig
     let key: String
     let system: String
+    let effort: ChatEffort?
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         Loop.stream { out in
@@ -297,7 +324,9 @@ struct GeminiEngine: ChatEngine {
             for _ in 0..<Loop.maxRounds {
                 try Task.checkCancellation()
                 var wire = LLMWire.textRequest(config, key: key, system: system, prompt: "")
-                wire.body = try Loop.jsonData(["systemInstruction": ["parts": [["text": system]]], "contents": contents, "tools": [["functionDeclarations": declarations]]])
+                var body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": contents, "tools": [["functionDeclarations": declarations]]]
+                body.merge(EffortWire.gemini(effort)) { $1 }
+                wire.body = try Loop.jsonData(body)
                 let bytes = try await Loop.open(wire.urlRequest, provider: .google)
                 var parts: [[String: Any]] = []
                 var finish: String?

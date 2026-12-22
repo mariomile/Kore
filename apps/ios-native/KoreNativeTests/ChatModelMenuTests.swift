@@ -28,17 +28,17 @@ final class ChatModelMenuTests: XCTestCase {
     func testFeaturedFirstTheRestBehindOtherModels() {
         let anthropic = config(.anthropic, model: "claude-fable-5-2")
         let sections = ModelSections.sections(hosts: [], providers: [anthropic], models: { $0.info.models },
-                                          current: ChatModelChoice(providerID: "p1", model: "claude-sonnet-5-5"), now: day("2026-12-20"))
+                                          current: ChatModelChoice(providerID: "p1", model: "claude-sonnet-5-6"), now: day("2026-12-22"))
         XCTAssertEqual(sections.count, 1)
         let s = sections[0]
         XCTAssertEqual(s.title, "Anthropic")
         XCTAssertEqual(s.logo, "Logo-claude")
         XCTAssertEqual(s.via, "API key \u{00B7}\u{00B7}\u{00B7}\u{00B7}\u{00B7}9f2a")
         // The entry's own default model stays in the menu even when not featured.
-        XCTAssertEqual(s.featured.map(\.label), ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Fable 5.2"])
+        XCTAssertEqual(s.featured.map(\.label), ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5.2"])
         XCTAssertEqual(s.featured.map(\.tier), [.smartest, .balanced, .fastest, .smartest])
-        XCTAssertEqual(s.others.map(\.choice.model), ["claude-fable-5", "claude-opus-5", "claude-sonnet-5"])
-        XCTAssertEqual(ModelSections.otherCount(sections), 3)
+        XCTAssertEqual(s.others.map(\.choice.model), ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-opus-5", "claude-sonnet-5"])
+        XCTAssertEqual(ModelSections.otherCount(sections), 5)
     }
 
     func testNewForAMonth() {
@@ -74,14 +74,113 @@ final class ChatModelMenuTests: XCTestCase {
 
     func testHostSectionKeepsThePickedModel() {
         let host = HostEngine(id: "claude-cli", name: "Claude Code", logo: "Logo-claude", via: "your subscription", models: [
-            AIModelOption(id: "opus", label: "Opus 5.5", contextWindow: 0, tier: .smartest, featured: true),
-            AIModelOption(id: "default", label: "Account default", contextWindow: 0),
-        ], make: { _, _ in DemoEngine() })
+            AIModelOption(id: "opus", label: "Opus 5.6", contextWindow: 0, tier: .smartest, featured: true),
+            AIModelOption(id: "fable", label: "Fable 5.2", contextWindow: 0),
+        ], make: { _, _, _ in DemoEngine() })
         let s = ModelSections.sections(hosts: [host], providers: [], models: { $0.info.models },
-                                   current: ChatModelChoice(providerID: "claude-cli", model: "default"))[0]
+                                   current: ChatModelChoice(providerID: "claude-cli", model: "fable"))[0]
         XCTAssertEqual(s.via, "your subscription")
-        XCTAssertEqual(s.featured.map(\.choice.model), ["opus", "default"])
+        XCTAssertEqual(s.featured.map(\.choice.model), ["opus", "fable"])
         XCTAssertTrue(s.others.isEmpty)
+    }
+
+    func testTheUserDecidesWhatTheMenuLists() {
+        let anthropic = config(.anthropic, model: "claude-opus-5-6")
+        let opus = ChatModelChoice(providerID: "p1", model: "claude-opus-5-6")
+        let haiku = ChatModelChoice(providerID: "p1", model: "claude-haiku-5-5")
+        let fable = ChatModelChoice(providerID: "p1", model: "claude-fable-5-2")
+        func menu(_ listed: [String: Bool], current: ChatModelChoice = .apple) -> [String] {
+            ModelSections.sections(hosts: [], providers: [anthropic], models: { $0.info.models },
+                                   current: current, listed: listed, standard: opus)[0].featured.map(\.label)
+        }
+        XCTAssertEqual(menu([haiku.id: false, fable.id: true]), ["Opus 5.6", "Sonnet 5.6", "Fable 5.2"])
+        XCTAssertEqual(menu([opus.id: false]), ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"], "the default never leaves the menu")
+        XCTAssertEqual(menu([haiku.id: false], current: haiku), ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"], "nor does the open chat's model")
+    }
+
+    func testEffortFallsToTheLevelUnder() {
+        XCTAssertEqual(ChatEffort.xhigh.fitted(to: ChatEffort.allCases), .xhigh)
+        XCTAssertEqual(ChatEffort.max.fitted(to: ChatEffort.upToHigh), .high)
+        XCTAssertEqual(ChatEffort.low.fitted(to: [.medium, .high]), .medium)
+        XCTAssertNil(ChatEffort.high.fitted(to: []))
+    }
+
+    func testEffortOnTheWire() {
+        func json(_ body: [String: Any]) -> String {
+            String(decoding: try! JSONSerialization.data(withJSONObject: body, options: .sortedKeys), as: UTF8.self)
+        }
+        XCTAssertEqual(json(EffortWire.anthropic(.xhigh)), #"{"output_config":{"effort":"xhigh"}}"#)
+        XCTAssertEqual(json(EffortWire.responses(.max, reasons: true)), #"{"reasoning":{"effort":"max","summary":"auto"}}"#)
+        XCTAssertEqual(json(EffortWire.responses(nil, reasons: true)), #"{"reasoning":{"summary":"auto"}}"#)
+        XCTAssertEqual(json(EffortWire.chatCompletions(.low)), #"{"reasoning":{"effort":"low"}}"#)
+        XCTAssertEqual(json(EffortWire.gemini(.high)), #"{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}"#)
+        // A model without effort gets nothing it could refuse.
+        for body in [EffortWire.anthropic(nil), EffortWire.responses(nil, reasons: false), EffortWire.chatCompletions(nil), EffortWire.gemini(nil)] {
+            XCTAssertTrue(body.isEmpty)
+        }
+    }
+
+    func testRetiredHostModelsRunTheFirstOne() {
+        let host = HostEngine(id: "claude-cli", name: "Claude Code", logo: "Logo-claude", via: "your subscription", models: [
+            AIModelOption(id: "opus", label: "Opus 5.6", contextWindow: 0),
+        ], retired: ["default"], make: { _, _, _ in DemoEngine() })
+        XCTAssertEqual(host.modelID("default"), "opus")
+        XCTAssertEqual(host.modelID(nil), "opus")
+        XCTAssertEqual(host.modelID("claude-opus-5"), "claude-opus-5", "a typed model stays as typed")
+    }
+
+    @MainActor
+    func testAPickStaysInItsChat() throws {
+        let store = AIStore.shared, saved = (store.chatModel, store.chatEffort)
+        defer {
+            store.setChatModel(saved.0 ?? .apple)
+            store.setChatEffort(saved.1)
+        }
+        let entry = store.add(provider: .anthropic, model: "claude-opus-5-6", baseURL: nil, apiKey: "", makeDefault: false)
+        defer { store.remove(entry.id) }
+        let opus = ChatModelChoice(providerID: entry.id, model: "claude-opus-5-6")
+        let sonnet = ChatModelChoice(providerID: entry.id, model: "claude-sonnet-5-6")
+        store.setChatModel(opus)
+        store.setChatEffort(.high)
+
+        let chat = ChatController()
+        chat.model = sonnet
+        chat.effort = .max
+        XCTAssertEqual(ChatSettings.model, opus, "the default did not move")
+        XCTAssertEqual(ChatSettings.effort, .high)
+        chat.model = .apple
+        XCTAssertNil(chat.effort, "no effort on the device")
+        chat.model = sonnet
+        XCTAssertEqual(chat.effort, .max, "the picked level comes back")
+        chat.newChat()
+        XCTAssertEqual(chat.model, opus)
+        XCTAssertEqual(chat.effort, .high)
+    }
+
+    @MainActor
+    func testTheDefaultIsAlwaysListed() {
+        let store = AIStore.shared, saved = store.chatModel
+        defer { store.setChatModel(saved ?? .apple) }
+        let entry = store.add(provider: .anthropic, model: "claude-opus-5-6", baseURL: nil, apiKey: "", makeDefault: false)
+        defer { store.remove(entry.id) }
+        let opus = ChatModelChoice(providerID: entry.id, model: "claude-opus-5-6")
+        let haiku = ChatModelChoice(providerID: entry.id, model: "claude-haiku-5-5")
+        store.setChatModel(opus)
+        store.setListed(false, opus)
+        XCTAssertNil(store.menuChoices[opus.id], "the default can't be hidden")
+        store.setListed(false, haiku)
+        XCTAssertEqual(store.menuChoices[haiku.id], false)
+        store.setChatModel(haiku)
+        XCTAssertEqual(store.menuChoices[haiku.id], true, "a hidden model picked as default shows again")
+        XCTAssertEqual(store.provider(entry.id)?.model, "claude-haiku-5-5", "the other AI actions follow")
+        XCTAssertEqual(store.defaultProvider?.id, entry.id)
+    }
+
+    func testAChatSavedBeforePicksStillOpens() throws {
+        let old = try JSONSerialization.data(withJSONObject: ["id": UUID().uuidString, "title": "Old", "created": 0, "updated": 0, "pinned": false, "messages": []] as [String: Any])
+        let chat = try JSONDecoder().decode(Conversation.self, from: old)
+        XCTAssertNil(chat.model)
+        XCTAssertNil(chat.effort)
     }
 
     func testTouchedNotesAreReadOrChangedOnly() {

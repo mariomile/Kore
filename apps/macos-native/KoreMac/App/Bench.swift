@@ -697,7 +697,9 @@ struct Bench {
     private static func printMain(_ text: String, label: String, minimum: Int = 20) {
         print("[kore-sample] ==== \(label)")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { print("[kore-sample] no main thread in \(text.utf8.count) bytes"); return }
+        // A main thread seen on more than one queue is headed
+        // "Main Thread   DispatchQueue_<multiple>", without the queue's name.
+        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") || $0.contains(": Main Thread") }) else { print("[kore-sample] no main thread in \(text.utf8.count) bytes"); return }
         let noise = ["LayoutEngineBox", "UnaryLayout", "LayoutProxy", "_PaddingLayout", "_FlexFrameLayout", "_FrameLayout", "StackLayout",
                      "ViewLayoutEngine", "deduplicated", "protocol witness", "load address", "LayoutEngine.", "closure #1 in closure #1"]
         var shown = 0

@@ -71,16 +71,16 @@ jobs:
           run() {
             ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus YES \
                 -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > /dev/null & echo $! > app.pid )
-            for i in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+            for _ in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true
           }
-          for i in $(seq 1 "$RUNS"); do
+          for round in $(seq 1 "$RUNS"); do
             # The order swaps every round: whoever runs second finds a warmer machine.
-            if [ $((i % 2)) = 1 ]; then order="head base"; else order="base head"; fi
+            if [ $((round % 2)) = 1 ]; then order="head base"; else order="base head"; fi
             for side in $order; do
               if [ "$side" = head ]; then app=$head_app; else app=$base_app; fi
-              run "$app" "$PWD/ab/$side/run-$i.json"
-              [ -s "ab/$side/run-$i.json" ] || { echo "::error::$side run $i wrote no numbers"; exit 1; }
+              run "$app" "$PWD/ab/$side/run-$round.json"
+              [ -s "ab/$side/run-$round.json" ] || { echo "::error::$side run $round wrote no numbers"; exit 1; }
             done
           done
           node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
@@ -93,7 +93,7 @@ jobs:
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES \
               -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )
-          for i in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           grep kore-sample ab/profile.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

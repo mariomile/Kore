@@ -117,7 +117,9 @@ the same build. The Mac was still loaded during run 1's cold launches.
 | **Kore's part of a later tap, short note** |  | 0.68 ms | 0.69 ms | 0.6 |
 | **Kore's part of the first tap, 300 KB** |  | 18.0 ms | 18.8 ms | 14.5 |
 
-The rows in bold are over budget. The later taps in a short note fall in two
+The rows in bold are over budget. The speed log is not why: on a CI machine the
+build without it (6a3035311) and with it took turns, twice each, and came out
+alike on all five (search 75 to 78 ms without, 74 to 82 with). The later taps in a short note fall in two
 groups, about 40 and about 110 ms, so their median says little: that budget
 stays at 107, by hand, where `--lower` proposed 47.9.
 

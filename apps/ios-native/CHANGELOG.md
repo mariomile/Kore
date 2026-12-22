@@ -9,7 +9,11 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.47 (2026-12-22)
 
+### New
+- Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
+
 ### Fixed
+- A double tap on a word selects that word, never the last one of the note.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 
 ## 0.3.46 (2026-12-22)

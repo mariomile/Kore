@@ -37,12 +37,16 @@ final class Operations {
     }
 
     private func add(_ label: String, _ message: String?, failed: Bool) {
-        let id = nextID
+        let item = Item(id: nextID, label: label, message: message, failed: failed)
         nextID += 1
-        withAnimation(.koreSnappy) { items.append(Item(id: id, label: label, message: message, failed: failed)) }
+        withAnimation(.koreSnappy) {
+            // The same line again takes the place of the one still up.
+            items.removeAll { $0.text == item.text && $0.failed == failed }
+            items.append(item)
+        }
         Task { [weak self] in
             try? await Task.sleep(for: Self.linger)
-            self?.dismiss(id)
+            self?.dismiss(item.id)
         }
     }
 }
@@ -63,7 +67,7 @@ struct OperationsPills: View {
                         Text(item.text)
                             .font(.inter(13, .medium))
                             .foregroundStyle(Color(token: Tokens.text))
-                            .lineLimit(2)
+                            .lineLimit(3)
                             .multilineTextAlignment(.leading)
                     }
                     .padding(.horizontal, Tokens.space3)

@@ -505,8 +505,8 @@ final class EndToEndTests: XCTestCase {
         more("Copy link")
         wait("the block has an id") { read("Notes/Nested list.md").range(of: #"- Parent point \^[a-z0-9]{6}\n"#, options: .regularExpression) != nil }
         p(1)
-        if !app.buttons["Zoom"].firstMatch.exists { selectFirstBlock() }
-        app.buttons["Zoom"].firstMatch.tap()
+        if !app.buttons["Done, 1 block selected"].firstMatch.exists { selectFirstBlock() }
+        more("Zoom")
         p(1.5)
         shot("block-zoomed")
         let words = { self.shown(self.app.textViews)?.value as? String ?? "" }
@@ -731,9 +731,8 @@ final class EndToEndTests: XCTestCase {
         try open(note: "Zoom levels")
         let third = Self.firstRow + 74
         pt(300, third).press(forDuration: 0.02, thenDragTo: pt(150, third), withVelocity: .slow, thenHoldForDuration: 0.1)
-        let zoom = app.buttons["Zoom"].firstMatch
-        XCTAssertTrue(zoom.waitForExistence(timeout: 5), "the swipe selects the block")
-        zoom.tap()
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 5), "the swipe selects the block")
+        more("Zoom")
         let middle = app.buttons["Back to Middle"].firstMatch, outer = app.buttons["Back to Outer"].firstMatch, note = app.buttons["Back to Zoom levels"].firstMatch
         XCTAssertTrue(middle.waitForExistence(timeout: 5), "zoomed on the inner leaf")
         shot("zoom-inner")
@@ -768,5 +767,33 @@ final class EndToEndTests: XCTestCase {
         app.typeText("\nSecond")
         wait("the new bullet goes under the folded one's lines") { read(folded).contains("+ First\n  - Its child\n- Second\n- Last") }
         shot("return-after-folded")
+    }
+
+    /// A type that keeps its notes in Trips: a note elsewhere is offered the
+    /// move, one tap or two move it once, and a note in its own folder there stays.
+    func test29MoveToATypesFolderMovesOnceAndIsOfferedOnlyOutsideIt() throws {
+        try write("---\nkore: tag\nfolder: Trips\n---\n# Expedition\n", to: "tags/expedition.md")
+        try write("---\ntags: [expedition]\n---\n# North ridge\n\nRopes and tents.\n", to: "Notes/North ridge.md")
+        try write("---\ntags: [expedition]\n---\n# South face\n\nAt home already.\n", to: "Trips/South face/South face.md")
+        try write("# Ridge log\n\nSee [[Notes/North ridge]].\n", to: "Notes/Ridge log.md")
+        let move = app.buttons["Move to Trips"].firstMatch
+        try open(note: "North ridge")
+        XCTAssertTrue(move.waitForExistence(timeout: 6), "a note outside its type's folder is offered the move")
+        shot("type-move-offered")
+        move.doubleTap()
+        wait("the note is in the type's folder, its link too") {
+            read("Trips/North ridge.md").contains("Ropes and tents.") && read("Notes/Ridge log.md").contains("[[Trips/North ridge]]")
+        }
+        XCTAssertFalse(app.buttons["operation-pill"].firstMatch.waitForExistence(timeout: 2), "the second tap fails nothing")
+        XCTAssertTrue(app.buttons["Open folder Trips"].firstMatch.waitForExistence(timeout: 6), "the page is back, in its new folder")
+        XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "with its type")
+        XCTAssertFalse(move.exists, "nothing left to offer")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/North ridge.md").path), "nothing is left at the old place")
+        shot("type-move-done")
+        app.terminate()
+        try open(note: "South face")
+        XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "the note, with its type")
+        XCTAssertFalse(move.exists, "a note in a folder of its own under the type's is at home")
+        shot("type-move-at-home")
     }
 }

@@ -263,7 +263,11 @@ struct NoteEditorScreen: View {
 
     /// Renames or moves the file, then shows the note again at its new path.
     private func fileAction(_ label: String, _ run: @escaping () async throws -> NoteSummary) {
+        // A move rewrites links across the vault before the page closes: a
+        // second tap meanwhile would act on a note that has already gone.
+        guard !leaving else { return }
         leaving = true
+        chrome.relocating = true
         Task {
             do {
                 let moved = try await run()
@@ -273,6 +277,7 @@ struct NoteEditorScreen: View {
                 openNote(moved)
             } catch {
                 leaving = false
+                chrome.relocating = false
                 Operations.shared.fail(label, error.localizedDescription)
             }
         }

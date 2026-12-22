@@ -177,6 +177,9 @@ jobs:
       - name: End-to-end flows (real app)
         run: |
           set -o pipefail
+          # The Chrome host of CaptureFlowUITests saves a page once the test types its word.
+          python3 ci/flow-capture.py run "$PWD/ci-vault" &
+          capture=$!; trap 'kill $capture 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \

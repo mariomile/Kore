@@ -74,7 +74,7 @@ final class TauriMoveTests: XCTestCase {
         // Its vault, open, with the files no other place held.
         let root = try root(named: fixture.vaultName)
         XCTAssertEqual(session.entry?.name, fixture.vaultName)
-        XCTAssertEqual(try String(contentsOf: root.appending(path: "notes/Diary.md"), encoding: .utf8), "---\nprivate: true\n---\n# Diary\n")
+        XCTAssertEqual(try String(contentsOf: root.appending(path: "notes/Diary.md"), encoding: .utf8), "---\nprivate: true\n---\n# Diary\n\nOnly on this iPhone.\n")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "audio-memos/memo.m4a").path))
         // Kore Cloud, on that vault.
         XCTAssertEqual(CloudAccess.saved?.key, "dev_1")

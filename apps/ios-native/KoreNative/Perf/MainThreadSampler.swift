@@ -77,32 +77,31 @@ final class MainThreadSampler: @unchecked Sendable {
         #endif
     }
 
-    /// The commonest ways into the work, most looks first: "31x inner < … <
-    /// outer", Kore's own functions and the innermost few of the system's.
-    static func summary(_ stacks: [[UInt]], top: Int = 5) -> [String] {
-        var counts: [String: Int] = [:]
+    /// Whose work it was: the functions that were running in the most looks,
+    /// with what they called, Kore's first and then the system's.
+    static func summary(_ stacks: [[UInt]], top: Int = 6) -> [String] {
+        guard !stacks.isEmpty else { return [] }
         // Looking a name up walks the whole symbol table: once per address.
-        var names: [UInt: String] = [:]
+        let names = Dictionary(uniqueKeysWithValues: Set(stacks.joined()).map { ($0, name($0)) })
+        var looks: [String: Int] = [:]
         for stack in stacks {
-            let named = stack.map { address in
-                if let known = names[address] { return known }
-                let found = name(address)
-                names[address] = found
-                return found
-            }
-            let ours = named.filter { $0.hasPrefix("*") }.prefix(5)
-            let path = Array(named.prefix(7)) + ["…"] + ours
-            counts[path.joined(separator: " < "), default: 0] += 1
+            for function in Set(stack.compactMap { names[$0] }) { looks[function, default: 0] += 1 }
         }
-        return counts.sorted { $0.value > $1.value }.prefix(top).map { "\($0.value)x \($0.key)" }
+        // What is in every look is the way in (main, the run loop), not the work.
+        let work = looks.filter { stacks.count < 4 || $0.value < stacks.count }.sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+        func told(_ ours: Bool) -> [String] {
+            work.filter { $0.key.hasPrefix("Kore Native") == ours }.prefix(top)
+                .map { "\($0.value)/\(stacks.count) \($0.key)" }
+        }
+        return told(true) + told(false)
     }
 
-    /// The function an address is in, Kore's own with a star in front.
+    /// The image and the function an address is in.
     private static func name(_ address: UInt) -> String {
         var info = Dl_info()
         guard dladdr(UnsafeRawPointer(bitPattern: address), &info) != 0, let file = info.dli_fname else { return "?" }
         let image = (String(cString: file) as NSString).lastPathComponent
         let symbol = info.dli_sname.map { String(cString: $0) } ?? "?"
-        return image.hasPrefix("Kore Native") ? "*\(symbol)" : "\(image):\(symbol)"
+        return "\(image): \(symbol)"
     }
 }

@@ -41,6 +41,10 @@ on:
         description: Also take the main screens, light and dark
         type: boolean
         default: false
+      release:
+        description: Test a Release build, which AnimationTests needs
+        type: boolean
+        default: false
       full:
         description: Every unit suite, every flow in light and dark, and the screens
         type: boolean
@@ -136,6 +140,7 @@ jobs:
         working-directory: apps/ios-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
+      CONFIGURATION: ${{ inputs.release && 'Release' || 'Debug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,7 +152,7 @@ jobs:
         run: |
           set -o pipefail
           for scheme in KoreNativeUnit KoreNative; do
-            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
               | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true

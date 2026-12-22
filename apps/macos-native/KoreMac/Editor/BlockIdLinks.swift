@@ -36,7 +36,7 @@ extension EditorSession {
     /// A caret landing inside a hidden `^id` stops at the line's visible end;
     /// a step right from there goes on to the next line.
     func stepAroundId(from old: NSRange, to new: NSRange) -> NSRange {
-        guard !caretRulesOff, new.length == 0, let view = textView,
+        guard !idStepOff, new.length == 0, let view = textView,
               let tail = styler.hiddenIdTail(at: new.location, in: view.string as NSString),
               new.location > tail.location, new.location <= NSMaxRange(tail) else { return new }
         let text = view.string as NSString
@@ -56,10 +56,10 @@ extension EditorSession {
         if let append = link.append {
             let end = NSRange(location: append.at, length: 0)
             guard view.shouldChangeText(in: end, replacementString: append.text) else { return }
-            withoutCaretRules {
-                storage.replaceCharacters(in: end, with: append.text)
-                view.didChangeText()
-            }
+            idStepOff = true
+            storage.replaceCharacters(in: end, with: append.text)
+            view.didChangeText()
+            idStepOff = false
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(link.link, forType: .string)

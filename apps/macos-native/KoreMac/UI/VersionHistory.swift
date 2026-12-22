@@ -178,18 +178,13 @@ struct VersionHistoryView: View {
                        detail: "Versions show up here once Kore Cloud or the vault’s backup keeps your edits.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let diff {
-            // The whole column: the text view keeps its own reading width
-            // and margins, so a table gets the room it has in the note.
-            VersionText(diff: diff, isPrivate: isPrivate)
+            VersionText(diff: diff)
+                .frame(maxWidth: MacTokens.readingWidth + 2 * MacTokens.pageGutter)
+                .padding(.horizontal, MacTokens.pageGutter)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else {
             Color.clear
         }
-    }
-
-    /// Private now, or in a version read here.
-    private var isPrivate: Bool {
-        texts.values.contains(where: NoteText.isPrivate) || (try? store.vault.read(path)).map(NoteText.isPrivate) ?? false
     }
 
     /// The picked version against the one before it, frontmatter left out.

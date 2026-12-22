@@ -20,24 +20,6 @@ enum BlockModel {
     }
 
     static func width(of line: String) -> Int { width(line.prefix { $0 == " " || $0 == "\t" }) }
-
-    /// The indent's width of the line at `line`, nil when it is blank: what a
-    /// walk over many lines asks, without copying each.
-    static func width(ofLine line: NSRange, in text: NSString) -> Int? {
-        var width = 0
-        for at in line.location..<NSMaxRange(line) {
-            switch text.character(at: at) {
-            case 32: width += 1
-            case 9: width += 4
-            case 10, 13: return nil
-            case 33...126: return width
-            // Rare first characters (a no-break space, a letter with an accent).
-            default: return isBlank(text.substring(with: line)) ? nil : width
-            }
-        }
-        return nil
-    }
-
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6} "#, options: .regularExpression) != nil }
@@ -126,8 +108,9 @@ enum BlockModel {
         var cursor = end
         while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
-            guard let indent = self.width(ofLine: next, in: text) else { cursor = NSMaxRange(next); continue }
-            guard indent > width else { break }
+            let t = text.substring(with: next)
+            if isBlank(t) { cursor = NSMaxRange(next); continue }
+            guard self.width(of: t) > width else { break }
             // A fence nested under the item comes whole, whatever its lines' indent.
             // (Never less than the line: a stale fence must not stall the walk.)
             let whole = fences.first { $0.location == next.location }.map { NSUnionRange($0, next) } ?? next
@@ -135,21 +118,6 @@ enum BlockModel {
             cursor = end
         }
         return NSRange(location: line.location, length: end - line.location)
-    }
-
-    /// The blocks `range` covers, top to bottom, each as `block` reads the
-    /// line it starts on. A line that is nobody's (`block` gives nil: a blank
-    /// line, the title) is passed over, never the end of the walk.
-    static func blocks(in range: NSRange, of text: NSString, block: (_ line: NSRange) -> NSRange?) -> [NSRange] {
-        var blocks: [NSRange] = []
-        var at = range.location
-        while at < min(NSMaxRange(range), text.length) {
-            let line = text.lineRange(for: NSRange(location: at, length: 0))
-            let found = block(line).flatMap { NSMaxRange($0) > at ? $0 : nil }
-            if let found { blocks.append(found) }
-            at = NSMaxRange(found ?? line)
-        }
-        return blocks
     }
 
     /// The block's first line: where an atom starts, else the line itself.

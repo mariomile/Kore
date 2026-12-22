@@ -138,7 +138,7 @@ struct SettingsSheet: View {
         }
         .background { MacTokens.surfaceApp.id(look) }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
         // The shadow comes from a plain shape behind the card, never from the
         // card itself: a shadow of the card is redrawn from its content, so
         // every scrolled frame of the page blurred a 28 pt shadow anew.
@@ -410,8 +410,7 @@ struct SettingsButton: View {
             .frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1)
-                .allowsHitTesting(false))
+                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

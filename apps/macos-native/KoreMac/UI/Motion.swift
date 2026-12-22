@@ -31,35 +31,12 @@ extension MacTokens {
     static var glide: Animation { Animation(glideSpring).reduced(reduceMotion) }
     /// Colour and opacity alone: hover tones, labels coming and going.
     static var fade: Animation { .koreFade }
-    /// Tauri's `--ease-swift`, for the layers and scrolls Core Animation moves.
-    static let easeSwift = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
 
     /// The Mac's Reduce Motion setting. `-KoreFullMotion YES` plays the full
     /// motion regardless: CI runners have the setting on, and the motion
     /// video and the frame bench have to see what a Mac shows.
     static var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !UserDefaults.standard.bool(forKey: "KoreFullMotion")
-    }
-}
-
-extension NSScrollView {
-    /// Scrolls until `y` is at the top, on Tauri's curve; a far jump, or any
-    /// under Reduce Motion, lands at once.
-    func glide(to y: CGFloat) {
-        let clip = contentView
-        var target = clip.bounds
-        target.origin.y = y
-        let origin = clip.constrainBoundsRect(target).origin
-        if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
-            clip.setBoundsOrigin(origin)
-        } else {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.3
-                context.timingFunction = MacTokens.easeSwift
-                clip.animator().setBoundsOrigin(origin)
-            }
-        }
-        reflectScrolledClipView(clip)
     }
 }
 

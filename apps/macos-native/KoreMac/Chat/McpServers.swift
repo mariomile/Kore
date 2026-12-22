@@ -49,17 +49,6 @@ final class McpServers {
         save()
     }
 
-    /// Servers set up in the Kore app (the one-time import), ids kept so
-    /// their Keychain env values still match; a known id or name is left out.
-    @discardableResult
-    func adopt(_ servers: [McpServer]) -> Int {
-        let new = servers.filter { server in !all.contains { $0.id == server.id || $0.name == server.name } }
-        guard !new.isEmpty else { return 0 }
-        all += new
-        save()
-        return new.count
-    }
-
     func setEnabled(_ id: String, _ on: Bool) {
         guard let index = all.firstIndex(where: { $0.id == id }) else { return }
         all[index].enabled = on

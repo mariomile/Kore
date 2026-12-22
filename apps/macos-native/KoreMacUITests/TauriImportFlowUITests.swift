@@ -4,7 +4,7 @@ import XCTest
 /// an automation that fires when a note of a type is created keeps its type
 /// and its gate script in Settings > AI in Kore > Automations.
 final class TauriImportFlowUITests: KoreFlowTestCase {
-    private let name = "File new projects"
+    private let automation = "File new projects"
 
     func testKoreAppAutomationsComeOverWithTheirEventAndGateScript() {
         for dark in [false, true] { check(dark: dark) }
@@ -23,7 +23,7 @@ final class TauriImportFlowUITests: KoreFlowTestCase {
         let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'AI in Kore' OR value == 'AI in Kore'")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings opens")
         page.click()
-        let edit = element(app, "automation.edit.\(name)")
+        let edit = element(app, "automation.edit.\(automation)")
         XCTAssertTrue(edit.waitForExistence(timeout: 10), "the Kore app's automation is listed")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'When a #project row is created'")).firstMatch.exists,
                       "it keeps its type event")
@@ -36,8 +36,8 @@ final class TauriImportFlowUITests: KoreFlowTestCase {
         shot(app, "automation-editor-event" + suffix)
         app.buttons["Cancel"].firstMatch.click()
         // Leaves the runner's settings as they were for the other flows.
-        element(app, "automation.delete.\(name)").click()
-        XCTAssertFalse(element(app, "automation.edit.\(name)").waitForExistence(timeout: 2))
+        element(app, "automation.delete.\(automation)").click()
+        XCTAssertFalse(element(app, "automation.edit.\(automation)").waitForExistence(timeout: 2))
         app.terminate()
     }
 }

@@ -34,9 +34,11 @@ struct TasksScreen: View, Equatable {
     @AppStorage("kore.tasks.view") private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
     @State private var counts: [TaskView: Int] = [:]
+    /// Today, for the groups: a save on a new day regroups them.
+    @State private var day = Calendar.current.startOfDay(for: .now)
     /// What the groups on screen are worked out from.
     private struct ShownKey: Equatable {
-        let tasks, notes, revision: Int, typed: String, view: TaskView, filters: TaskFilters
+        let tasks, layout: Int, pinned: Set<String>, typed: String, view: TaskView, filters: TaskFilters
         let ticked: [String: TaskItem], above: [String: String?], hidden: Set<String>, order: [String: Int]
         let projects: TaskProjects, day: Date
     }
@@ -55,8 +57,8 @@ struct TasksScreen: View, Equatable {
     var body: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
         let key = ShownKey(
-            tasks: store.tasksVersion, notes: store.notesVersion, revision: store.revision, typed: typed, view: view, filters: filters,
-            ticked: ticked, above: above, hidden: hidden, order: order, projects: projects, day: Calendar.current.startOfDay(for: .now))
+            tasks: store.tasksVersion, layout: store.layoutVersion, pinned: shownPins, typed: typed, view: view, filters: filters,
+            ticked: ticked, above: above, hidden: hidden, order: order, projects: projects, day: day)
         let shown = shownOnce(key) {
             groups(of: rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) })
         }
@@ -236,11 +238,7 @@ struct TasksScreen: View, Equatable {
         .koreFeedback(.success, trigger: done)
         .koreFeedback(.warning, trigger: stale)
         .koreFeedback(.impact, trigger: acted)
-        // A save anywhere (an edit, a tick) can add or remove tasks.
-        .task(id: store.revision) { await store.loadTasks() }
-        .task(id: TaskReload(revision: store.revision, view: view, archived: filters.archived)) {
-            if view == .done || filters.archived { await store.loadCompletedTasks() }
-        }
+        .modifier(TasksUpkeep(completed: view == .done || filters.archived, projects: $projects, counts: $counts, day: $day))
         .onChange(of: IntentInbox.shared.editTask, initial: true) { _, task in
             guard let task else { return }
             IntentInbox.shared.editTask = nil
@@ -257,15 +255,12 @@ struct TasksScreen: View, Equatable {
             // Done has no tab any more: its tasks are the Completed filter.
             if view == .done { view = .inbox; filters.archived = true }
             Perf.shared.end("tasks_open")
-            rebuildProjects()
-            order = Self.rank(store.tasks, pinned: pinnedPaths, projects: projects, layout: store.daily)
-            recount()
+            rerank()
         }
-        .onChange(of: store.notes.count) { rebuildProjects() }
+        // The first counts come with the first projects, which the order needs.
+        .onChange(of: counts.isEmpty) { rerank() }
         .onChange(of: store.tasks) { _, tasks in
-            rebuildProjects()
-            if order.isEmpty { order = Self.rank(tasks, pinned: pinnedPaths, projects: projects, layout: store.daily) }
-            recount()
+            if order.isEmpty { rerank() }
             hidden = hidden.filter { key in !key.hasSuffix("|open") || tasks?.contains { Self.key($0) == key } == true }
         }
         .onChange(of: store.completedTasks) { _, tasks in
@@ -340,23 +335,20 @@ struct TasksScreen: View, Equatable {
 
     /// The groups the view shows. Those already on screen keep their place.
     private func groups(of tasks: [TaskItem]) -> [TaskGroup] {
-        let shown = view.groups(tasks, layout: store.daily, filters: filters, pinned: view == .all || view == .projects ? pinnedPaths : [], projects: projects)
+        let shown = view.groups(tasks, layout: store.daily, filters: filters, pinned: shownPins, projects: projects)
         return view == .all || view == .projects || view == .inbox ? Self.stable(shown, order: order) : shown
     }
 
     private var pinnedPaths: Set<String> { Set(store.notes.lazy.filter(\.pinned).map(\.path)) }
 
-    private func rebuildProjects() {
-        projects = TaskProjects.build(tasks: store.tasks ?? [], paths: store.notes.map(\.path)) { store.resolve($0)?.path }
+    private func rerank() {
+        guard !counts.isEmpty else { return }
+        order = Self.rank(store.tasks, pinned: pinnedPaths, projects: projects, layout: store.daily)
     }
 
-    /// How many open tasks each view holds, for the chips.
-    private func recount() {
-        guard let open = store.tasks else { return }
-        counts = Dictionary(uniqueKeysWithValues: TaskView.allCases.filter { $0 != .done }.map { item in
-            (item, item == .all ? open.count : item.groups(open, layout: store.daily, projects: projects).reduce(0) { $0 + $1.tasks.count })
-        })
-    }
+    /// The pins the view on screen groups by: only All and Projects read the
+    /// notes for it, so a save redraws no other view.
+    private var shownPins: Set<String> { view == .all || view == .projects ? pinnedPaths : [] }
 
     private var todayTarget: TaskTarget {
         TaskTarget(path: store.daily.path(for: .now), title: "Today")
@@ -775,12 +767,50 @@ struct TaskEditSheet: View {
     }
 }
 
-/// Reloads the Done list after a save, and when the view switches to it or
-/// the archive is shown.
-private struct TaskReload: Equatable {
-    let revision: Int
-    let view: TaskView
-    let archived: Bool
+/// Keeps the Tasks screen's lists current after a save anywhere (an edit, a
+/// tick). Apart from the screen, which a save that changes no task must not
+/// redraw, and off the main thread: Tasks stays built behind the other tabs,
+/// so this runs while someone is writing.
+private struct TasksUpkeep: ViewModifier {
+    /// Whether the ticked tasks are listed too.
+    let completed: Bool
+    @Binding var projects: TaskProjects
+    @Binding var counts: [TaskView: Int]
+    @Binding var day: Date
+    @Environment(VaultStore.self) private var store
+
+    private struct Reload: Equatable {
+        let revision: Int, completed: Bool
+    }
+
+    /// What the projects and the counts are worked out from.
+    private struct Source: Equatable {
+        let tasks, notes, layout: Int, day: Date
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: store.revision) { await store.loadTasks() }
+            .task(id: Reload(revision: store.revision, completed: completed)) {
+                if completed { await store.loadCompletedTasks() }
+            }
+            .task(id: Source(tasks: store.tasksVersion, notes: store.notes.count, layout: store.layoutVersion,
+                             day: Calendar.current.startOfDay(for: .now))) {
+                let today = Calendar.current.startOfDay(for: .now)
+                if day != today { day = today }
+                guard let open = store.tasks else { return }
+                let vault = store.vault, notes = store.notes, layout = store.daily
+                let found = await Task.detached(priority: .userInitiated) {
+                    let projects = TaskProjects.build(tasks: open, paths: notes.map(\.path)) { link in
+                        vault.resolve(link: link).flatMap { FileManager.default.fileExists(atPath: vault.url(for: $0).path) ? $0 : nil }
+                    }
+                    return (projects: projects, counts: TaskView.counts(open, layout: layout, projects: projects))
+                }.value
+                guard !Task.isCancelled else { return }
+                if projects != found.projects { projects = found.projects }
+                if counts != found.counts { counts = found.counts }
+            }
+    }
 }
 
 /// Where a new task goes: a note, or a day's daily.

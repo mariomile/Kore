@@ -55,8 +55,14 @@ final class VaultStore {
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
     @ObservationIgnored let vaultID: String
     /// Where the daily notes and templates are and what names a note.
-    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root)
-    var daily: DailyLayout { layout.daily }
+    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root) { didSet { layoutVersion &+= 1 } }
+    /// Bumped when the daily folder or format is read again, for the same caches.
+    private(set) var layoutVersion = 0
+    var daily: DailyLayout {
+        // The layout itself is not observed: this has a view that asks redraw.
+        _ = layoutVersion
+        return layout.daily
+    }
 
     /// Reads the daily folder and format again, after Settings changed them.
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }

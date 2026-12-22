@@ -41,8 +41,11 @@ struct TodayScreen: View {
             header
                 .padding(.leading, KoreLayout.margin - 4)
                 .padding(.trailing, KoreLayout.margin)
-            WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { store.exists(store.daily.path(for: $0)) }
-                .id(store.revision)
+            WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { day in
+                // The disk is not observed: a save has the dots ask it again.
+                _ = store.revision
+                return store.exists(store.daily.path(for: day))
+            }
                 .padding(.horizontal, Tokens.space2)
                 // Room under the dots: the page scrolls under the strip.
                 .padding(.vertical, Tokens.space2)
@@ -462,6 +465,23 @@ struct MonthPicker: View {
 /// Seven days around the selected one; swipe for the previous or next week.
 /// Selected is a solid accent circle that slides between days, today the accent ink,
 /// a dot marks a day with a note.
+/// The mark under a day: a daily note takes it; otherwise today keeps its
+/// accent dot while another day is selected (Tauri's week row). A view of its
+/// own, so a save redraws the dots and not the strip around them.
+private struct DayDot: View {
+    let day: Date
+    let isTodayAway: Bool
+    let hasNote: (Date) -> Bool
+
+    var body: some View {
+        let written = hasNote(day)
+        Circle()
+            .fill(Color(token: written ? Tokens.textMuted : isTodayAway ? Tokens.accent : .clear))
+            .opacity(written ? 0.5 : 1)
+            .frame(width: 4, height: 4)
+    }
+}
+
 struct WeekStrip: View {
     @Binding var selected: Date
     /// Weeks swiped away from the selected day's week; the selection stays.
@@ -484,7 +504,6 @@ struct WeekStrip: View {
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
                 let isToday = calendar.isDateInToday(day)
                 let isHovered = drop.active && drop.hover == day
-                let written = hasNote(day)
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
@@ -515,12 +534,7 @@ struct WeekStrip: View {
                                         .matchedGeometryEffect(id: "selection", in: selection)
                                 }
                             }
-                        // A daily note takes the marker; otherwise today keeps
-                        // its accent dot while another day is selected (Tauri's week row).
-                        Circle()
-                            .fill(Color(token: written ? Tokens.textMuted : (isToday && !isSelected) ? Tokens.accent : .clear))
-                            .opacity(written ? 0.5 : 1)
-                            .frame(width: 4, height: 4)
+                        DayDot(day: day, isTodayAway: isToday && !isSelected, hasNote: hasNote)
                     }
                     .scaleEffect(isHovered && !reduceMotion ? 1.1 : 1)
                     .frame(maxWidth: .infinity, minHeight: 44)

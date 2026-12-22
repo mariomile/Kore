@@ -214,6 +214,58 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.backlinks(to: "a.md"), [])
     }
 
+    /// A listing of the vault held open once it started: what a sync that
+    /// brings many notes is to a search. `letGo` lets it end.
+    private func heldListing() async -> (letGo: () -> Void, listing: Task<Int, Never>) {
+        let started = expectation(description: "the listing runs")
+        started.assertForOverFulfill = false
+        let hold = DispatchSemaphore(value: 0)
+        let listing = Task.detached { [vault] in
+            vault.listNotes { _ in
+                started.fulfill()
+                hold.wait()
+                hold.signal()
+            }.count
+        }
+        await fulfillment(of: [started], timeout: 10)
+        return ({ hold.signal() }, listing)
+    }
+
+    /// A search on screen does not wait for notes being read; what an agent
+    /// or a Shortcut asks does.
+    func testASearchCanAnswerBeforeWhatIsBeingRead() async throws {
+        try put("a.md", "# Alpha\n\nZebra.\n")
+        _ = vault.listNotes()
+        try put("b.md", "# Beta\n\nZebra.\n")
+        let (letGo, listing) = await heldListing()
+        let index = try XCTUnwrap(vault.index)
+        XCTAssertTrue(index.isBehind)
+        XCTAssertEqual(vault.search(.parse("zebra"), waits: false)?.map(\.path), ["a.md"])
+        letGo()
+        XCTAssertEqual(Set(vault.search("zebra").map(\.path)), ["a.md", "b.md"])
+        await index.settled()
+        XCTAssertFalse(index.isBehind)
+        _ = await listing.value
+    }
+
+    /// The page shows the first answer at once and the full one after it.
+    @MainActor func testAPageSearchShowsTheRestOnceRead() async throws {
+        try put("a.md", "# Alpha\n\nZebra.\n")
+        _ = vault.listNotes()
+        try put("b.md", "# Beta\n\nZebra.\n")
+        let store = VaultStore(vault: vault, id: UUID().uuidString)
+        let (letGo, listing) = await heldListing()
+        var shown: [Set<String>] = []
+        await store.lookup("zebra") { found in
+            shown.append(Set(found.map(\.path)))
+            letGo()
+        }
+        XCTAssertEqual(shown, [["a.md"], ["a.md", "b.md"]])
+        await store.lookup("zebra") { shown.append(Set($0.map(\.path))) }
+        XCTAssertEqual(shown.count, 3, "asked once when nothing is on its way")
+        _ = await listing.value
+    }
+
     /// A search that hits only the note's H1 shows its first sentence, not
     /// the property line under the heading; a body hit shows its words.
     func testASearchRowSaysTheNotesWordsNeverItsPropertyLine() throws {
@@ -570,6 +622,12 @@ private struct SeededRandom: RandomNumberGenerator {
 
 final class UnitPatternTests: XCTestCase {
     /// Only a match right at the index counts, and none reads as nil.
+    func testHalfOfASurrogatePairReadsAsSwiftReadsIt() {
+        for units in [[65, 0xD83D, 0xDE42, 0x20AC, 0xE9], [0xD83D], [0xD83D, 65], [0xDE42, 0xD83D, 0xD83D, 0xDE42]] as [[UInt16]] {
+            XCTAssertEqual(TextRules.string(units), String(decoding: units, as: UTF16.self))
+        }
+    }
+
     func testALengthIsOfAMatchAtTheIndex() {
         let tag = UnitPattern("<[a-z]+>")
         XCTAssertEqual(tag.length(in: "<b> <i>", at: 0), 3)

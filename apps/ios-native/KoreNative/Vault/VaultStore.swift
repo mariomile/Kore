@@ -177,20 +177,36 @@ final class VaultStore {
         guard !q.isEmpty else { searchResults = nil; return }
         searchTask = Task {
             Perf.shared.begin("search")
-            let found = await lookup(q, chips: chips)
-            guard !Task.isCancelled else { return }
-            searchResults = found
-            Perf.shared.end("search")
+            await lookup(q, chips: chips) { found in
+                searchResults = found
+                Perf.shared.end("search")
+            }
         }
+    }
+
+    /// One search for a page that shows it: `show` gets what the index holds
+    /// now, without waiting for notes still being read (a sync that brings
+    /// many, a long note just saved), and the full answer after them when
+    /// that differs. Never called once the task is cancelled.
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters(), show: ([NoteSummary]) -> Void) async {
+        let isBehind = vault.index?.isBehind ?? false
+        let found = await lookup(query, chips: chips, waits: !isBehind)
+        guard !Task.isCancelled else { return }
+        show(found)
+        guard isBehind else { return }
+        await vault.index?.settled()
+        let settled = await lookup(query, chips: chips)
+        guard !Task.isCancelled, settled != found else { return }
+        show(settled)
     }
 
     /// One search, without touching `searchResults`: the All notes list and
     /// the global search sheet each run their own.
-    func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> [NoteSummary] {
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters(), waits: Bool = true) async -> [NoteSummary] {
         let vault = self.vault, parsed = ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips)
         while !Task.isCancelled {
             // Nil when another page's keystroke stopped it: this one still wants its answer.
-            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed) }).value { return found }
+            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed, waits: waits) }).value { return found }
         }
         return []
     }

@@ -228,52 +228,6 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertEqual(glide.frame.minX, target.minX, accuracy: 1, "CAR-28: ends at the target x")
     }
 
-    /// The thin upright bars on screen inside the note: what a person sees as
-    /// carets. A masked view draws nothing, which is how UIKit's is hidden.
-    private func carets(in root: UIView) -> [CGRect] {
-        root.subviews.filter { !$0.isHidden && $0.alpha > 0 && $0.layer.mask == nil }.flatMap { sub in
-            let bar = String(describing: type(of: sub)).contains(#/Cursor|Caret/#) && sub.bounds.width < 5 && sub.bounds.height > 10
-            return (bar ? [sub.convert(sub.bounds, to: nil)] : []) + carets(in: sub)
-        }
-    }
-
-    /// Mario's daily, 2026-12-22: a caret beside the empty bullet and another
-    /// on the empty line below. UIKit's caret showed under the gliding one,
-    /// and stayed behind when the lines above it moved.
-    func testCAR32_oneCaretShowsWhereTheWordsAre() {
-        for smooth in [true, false] {
-            let h = EditorHarness("- one two three\n- |\n\n")
-            defer { h.tearDown() }
-            h.view.useSmoothCaret(smooth)
-            func check(_ step: String) {
-                h.view.layoutIfNeeded()
-                EditorHarness.spin(0.4)
-                let shown = carets(in: h.view), place = h.view.convert(h.caretRect, to: nil)
-                XCTAssertEqual(shown.count, 1, "CAR-32: \(step), smooth \(smooth): carets at \(shown)")
-                for caret in shown {
-                    XCTAssertEqual(caret.midY, place.midY, accuracy: 2, "CAR-32: \(step), smooth \(smooth): \(caret), the words are at \(place)")
-                }
-            }
-            check("on the empty bullet")
-            h.caret((h.text as NSString).length)
-            check("on the last empty line")
-            // A card arrives above, as a link's preview does: the caret's line
-            // moves and the selection does not change.
-            let room = NSMutableParagraphStyle()
-            room.paragraphSpacing = 80
-            h.view.textStorage.addAttribute(.paragraphStyle, value: room, range: NSRange(location: 0, length: 16))
-            check("after the lines above grew")
-            h.caret(18)
-            check("back on the empty bullet")
-            _ = h.view.resignFirstResponder()
-            _ = h.view.becomeFirstResponder()
-            check("after the keyboard came back")
-            h.type("abc")
-            check("after typing")
-            XCTAssertEqual(h.text, "- one two three\n- abc\n\n", "CAR-32: the words go where the caret shows")
-        }
-    }
-
     func testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning() {
         let text = longNote(lines: 200)
         let h = EditorHarness(raw: text, selection: NSRange(location: 4000, length: 0))

@@ -606,16 +606,14 @@ final class NoteTextView: UITextView {
         placeOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
-            // In the room kept for it under the header, then at the top of the screen as the page scrolls.
-            let y = max(baseInsets.top + headerHeight, contentOffset.y + adjustedContentInset.top) + Tokens.space2
-            zoomBar.frame = CGRect(x: Tokens.space4, y: y, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
+            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
             bringSubviewToFront(zoomBar)
         }
         updateCaret()
         selectionDisplay.follow()
     }
 
-    /// Keeps UIKit's drawn selection and caret on their words as the page restyles
+    /// Keeps UIKit's drawn range selection on its words as the page restyles
     /// and lays out around it.
     private(set) lazy var selectionDisplay = SelectionDisplay(view: self)
 
@@ -730,7 +728,7 @@ final class NoteTextView: UITextView {
     // MARK: Smooth caret
 
     /// The gliding caret (Settings, Writing): set when the note opens with
-    /// Smooth caret animation on. The system caret is then masked out.
+    /// Smooth caret animation on. The system caret is then drawn zero wide.
     private(set) var smoothCaret: SmoothCaretView?
 
     func useSmoothCaret(_ on: Bool) {
@@ -742,9 +740,30 @@ final class NoteTextView: UITextView {
         } else {
             smoothCaret?.removeFromSuperview()
             smoothCaret = nil
-            selectionDisplay.maskCaret(false)
         }
         updateCaret()
+    }
+
+    /// UIKit's own caret view, masked out while the gliding one draws.
+    private weak var systemCaret: UIView?
+
+    /// Finds UIKit's caret in this view's tree (its class names it a cursor)
+    /// and masks it. Nil when this iOS draws it some other way: the editor
+    /// then keeps the system caret rather than showing two.
+    private func maskSystemCaret() -> Bool {
+        if let systemCaret, systemCaret.window != nil, systemCaret !== smoothCaret { return true }
+        func find(_ view: UIView) -> UIView? {
+            for sub in view.subviews where sub !== smoothCaret {
+                if String(describing: type(of: sub)).contains("Cursor") { return sub }
+                if let found = find(sub) { return found }
+            }
+            return nil
+        }
+        guard let found = find(self) else { return false }
+        let empty = CALayer()
+        found.layer.mask = empty
+        systemCaret = found
+        return true
     }
 
     /// Puts the gliding caret on the selection's caret, or hides it when
@@ -755,8 +774,7 @@ final class NoteTextView: UITextView {
             caret.hide()
             return
         }
-        // UIKit's caret stays when it can't be masked, rather than two show.
-        guard selectionDisplay.maskCaret(true) else { caret.hide(); return }
+        guard maskSystemCaret() else { caret.hide(); return }
         let rect = caretRect(for: position)
         guard rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else { caret.hide(); return }
         bringSubviewToFront(caret)
@@ -1025,15 +1043,14 @@ final class NoteTextView: UITextView {
     /// Makes the way to `offset` safe to scroll. A screen or two away, the
     /// text in between is laid out, so it holds still under a smooth scroll.
     /// Further, the page goes straight there, its paragraph `y` from the top:
-    /// true then, with nothing left to animate. `straight` goes there from
-    /// any distance.
-    private func goNear(_ offset: Int, y: CGFloat? = nil, straight: Bool = false) -> Bool {
+    /// true then, with nothing left to animate.
+    private func goNear(_ offset: Int, y: CGFloat? = nil) -> Bool {
         fill?.style(around: NSRange(location: offset, length: 0))
         layoutIfNeeded()
         guard let shown = textOnScreen(around: 0), let top = paragraphTop(offset) else { return false }
         let visible = bounds.height - adjustedContentInset.top
         let distance = top - contentOffset.y - adjustedContentInset.top
-        guard straight || distance < -visible || distance > 2 * visible else {
+        guard distance < -visible || distance > 2 * visible else {
             let way = NSUnionRange(shown, NSRange(location: min(offset, textStorage.length), length: 0))
             if let layout = textLayoutManager, let content = layout.textContentManager,
                let start = content.location(content.documentRange.location, offsetBy: way.location),
@@ -1133,12 +1150,10 @@ final class NoteTextView: UITextView {
         return outline.entries.lastIndex { $0.location <= offset }
     }
 
-    /// Scrolls so the line at `location` sits near the top of the page. A note
-    /// that opens on it (`arriving`) is there from the start: what loads under
-    /// the text just then cut a smooth scroll short, the line still below.
-    func reveal(_ location: Int, arriving: Bool = false) {
+    /// Scrolls so the heading at `location` sits near the top of the page.
+    func reveal(_ location: Int) {
         picked = location
-        let there = goNear(location, y: Tokens.space4, straight: arriving)
+        let there = goNear(location, y: Tokens.space4)
         // Past the marker: hidden, it stands at the foot of its line.
         let text = textStorage.mutableString
         guard location <= text.length else { return }

@@ -1,0 +1,187 @@
+import XCTest
+
+/// The sidebar in the person's own order (Tauri's sidebar-nav.tsx and
+/// sidebar-sortable-section.tsx): pages and shelves move by drag and by
+/// menu, hide, come back from the hidden line, and stay so after a relaunch.
+final class SidebarArrangeFlowUITests: KoreFlowTestCase {
+    private let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
+    private let shelves = ["Pinned", "Folders", "Types", "Tags", "Library"]
+
+    /// The other flows find the sidebar as it was.
+    override func tearDown() {
+        launch(["-KoreFreshSidebar"]).terminate()
+        super.tearDown()
+    }
+
+    func testAPageHidesComesBackAndStaysHiddenAfterARelaunch() {
+        var app = launchFresh()
+        let graph = element(app, "sidebar.nav.Graph")
+        graph.rightClick()
+        let hide = app.menuItems["Hide Graph"].firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 5), "a page's right click offers Hide")
+        shot(app, "sidebar-arrange-page-menu")
+        hide.click()
+        XCTAssertTrue(graph.waitForNonExistence(timeout: 5), "Graph leaves the top row")
+
+        app = relaunch(app)
+        XCTAssertFalse(element(app, "sidebar.nav.Graph").exists, "Graph is still hidden after a relaunch")
+        show(app, "Graph")
+        XCTAssertTrue(element(app, "sidebar.nav.Graph").waitForExistence(timeout: 5), "Graph is back")
+        XCTAssertEqual(pageOrder(app), pages, "Graph came back to its place")
+    }
+
+    func testPagesMoveByMenuAndByDragAndStayMoved() {
+        var app = launchFresh()
+        XCTAssertEqual(pageOrder(app), pages, "a fresh sidebar has the default order")
+        element(app, "sidebar.nav.Checklist").rightClick()
+        choose(app, "Move Left")
+        XCTAssertEqual(pageOrder(app), ["Pencil", "Checklist", "Note", "Chat", "Graph", "Layers"], "Move Left passes one page")
+
+        drag(element(app, "sidebar.nav.Graph"), onto: element(app, "sidebar.nav.Pencil"))
+        let moved = ["Graph", "Pencil", "Checklist", "Note", "Chat", "Layers"]
+        XCTAssertEqual(pageOrder(app), moved, "a drag puts Graph first")
+        shot(app, "sidebar-arrange-pages")
+
+        app = relaunch(app)
+        XCTAssertEqual(pageOrder(app), moved, "the order is still there after a relaunch")
+        element(app, "sidebar.nav.Layers").click()
+        XCTAssertTrue(element(app, "canvas.new").waitForExistence(timeout: 15), "a click still opens the page")
+    }
+
+    func testShelvesMoveByMenuAndByDragHideAndStaySo() {
+        var app = launchFresh()
+        let start = shelfOrder(app)
+        XCTAssertTrue(start.starts(with: ["Folders", "Types", "Tags"]) || start == ["Pinned", "Folders", "Types", "Tags"],
+                      "the default order, with the Library hidden: \(start)")
+        XCTAssertTrue(element(app, "sidebar.hidden").exists, "the hidden Library has its way back")
+        options(app, "Types")
+        shot(app, "sidebar-arrange-shelf-menu")
+        choose(app, "Move up")
+        XCTAssertLessThan(place(app, "Types"), place(app, "Folders"), "Move up passes one shelf")
+
+        drag(element(app, "shelf.Tags"), onto: element(app, "shelf.Types"))
+        XCTAssertLessThan(place(app, "Tags"), place(app, "Types"), "a drag puts Tags above Types")
+
+        options(app, "Folders")
+        choose(app, "Hide section")
+        XCTAssertTrue(element(app, "shelf.Folders").waitForNonExistence(timeout: 5), "Folders is hidden")
+        let arranged = shelfOrder(app)
+        fold(app, ["Types", "Tags"])
+        shot(app, "sidebar-arrange-shelves")
+
+        app = relaunch(app)
+        XCTAssertEqual(shelfOrder(app), arranged, "the shelves are as they were left after a relaunch")
+        show(app, "Folders")
+        XCTAssertTrue(element(app, "shelf.Folders").waitForExistence(timeout: 5), "Folders is back")
+        XCTAssertGreaterThan(place(app, "Folders"), place(app, "Types"), "Folders came back to its place")
+    }
+
+    /// Pinned notes follow their `pinned:` number, the bare ones after; a
+    /// drag writes the new places into the notes.
+    func testPinnedNotesKeepTheirOrderAndMoveByDrag() throws {
+        var app = launchFresh()
+        fold(app, ["Pinned"])
+        XCTAssertTrue(element(app, "sidebar.pinned.Recipes").waitForExistence(timeout: 10), "the pinned notes show")
+        XCTAssertEqual(pinnedOrder(app), ["Pin flow beta", "Pin flow alpha", "Recipes"], "numbered pins first, by number")
+        drag(element(app, "sidebar.pinned.Recipes"), onto: element(app, "sidebar.pinned.Pin flow beta"))
+        let moved = ["Recipes", "Pin flow beta", "Pin flow alpha"]
+        XCTAssertEqual(pinnedOrder(app), moved, "the drag puts Recipes first")
+        shot(app, "sidebar-arrange-pinned")
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("Inbox/Recipes.md"), encoding: .utf8).contains("pinned: 0\n"), "the note holds its place")
+
+        app = relaunch(app)
+        XCTAssertEqual(pinnedOrder(app), moved, "the order is the vault's: it is there after a relaunch")
+    }
+
+    func testTheArrangedSidebarInDark() {
+        let app = launchFresh(["-kore.mac.theme", "dark"], shot: "sidebar-arrange-default-dark")
+        element(app, "sidebar.nav.Graph").rightClick()
+        choose(app, "Hide Graph")
+        drag(element(app, "sidebar.nav.Chat"), onto: element(app, "sidebar.nav.Pencil"))
+        options(app, "Folders")
+        choose(app, "Hide section")
+        fold(app, ["Types", "Tags"])
+        XCTAssertEqual(pageOrder(app).first, "Chat", "the drag works in dark too")
+        shot(app, "sidebar-arrange-dark")
+    }
+
+    // MARK: Steps
+
+    /// A fresh sidebar with its shelves folded to one line each, so all of
+    /// it is on screen and a drag covers a known distance.
+    private func launchFresh(_ extra: [String] = [], shot name: String = "sidebar-arrange-default") -> XCUIApplication {
+        let app = ready(launch(["-KoreFreshSidebar", "-kore.mac.sidebarTabs", "NO"] + extra))
+        shot(app, name)
+        fold(app, ["Pinned", "Folders", "Types", "Tags"])
+        return app
+    }
+
+    /// Clicks each shelf's title: folds it, or opens a folded one.
+    private func fold(_ app: XCUIApplication, _ shelves: [String]) {
+        for shelf in shelves where element(app, "shelf.\(shelf)").exists { element(app, "shelf.\(shelf)").click(); sleep(1) }
+    }
+
+    /// The app again, without the reset: what was arranged must be on disk.
+    private func relaunch(_ app: XCUIApplication) -> XCUIApplication {
+        app.terminate()
+        return ready(launch(["-kore.mac.sidebarTabs", "NO"]))
+    }
+
+    private func ready(_ app: XCUIApplication) -> XCUIApplication {
+        XCTAssertTrue(element(app, "sidebar.nav.Pencil").waitForExistence(timeout: 30), "the top row shows")
+        XCTAssertTrue(element(app, "shelf.Tags").waitForExistence(timeout: 30), "the shelves show")
+        return app
+    }
+
+    private func choose(_ app: XCUIApplication, _ title: String) {
+        let item = app.menuItems[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu has \(title)")
+        item.click()
+        sleep(1)
+    }
+
+    /// Opens a shelf's ••• , which shows on hover.
+    private func options(_ app: XCUIApplication, _ shelf: String) {
+        element(app, "shelf.\(shelf)").hover()
+        element(app, "shelf.options.\(shelf)").click()
+    }
+
+    private func show(_ app: XCUIApplication, _ title: String) {
+        let hidden = element(app, "sidebar.hidden")
+        XCTAssertTrue(hidden.waitForExistence(timeout: 5), "the sidebar says something is hidden")
+        hidden.click()
+        choose(app, "Show \(title)")
+    }
+
+    private func drag(_ item: XCUIElement, onto target: XCUIElement) {
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        item.coordinate(withNormalizedOffset: middle).press(forDuration: 0.2, thenDragTo: target.coordinate(withNormalizedOffset: middle))
+        sleep(1)
+    }
+
+    private func pageOrder(_ app: XCUIApplication) -> [String] {
+        let order = onScreen(app, pages, "sidebar.nav.") { $0.minX }
+        print("[e2e] sidebar pages: \(order)")
+        return order
+    }
+
+    private func shelfOrder(_ app: XCUIApplication) -> [String] {
+        let order = onScreen(app, shelves, "shelf.") { $0.minY }
+        print("[e2e] sidebar shelves: \(order)")
+        return order
+    }
+
+    private func pinnedOrder(_ app: XCUIApplication) -> [String] {
+        let order = onScreen(app, ["Recipes", "Pin flow alpha", "Pin flow beta"], "sidebar.pinned.") { $0.minY }
+        print("[e2e] pinned notes: \(order)")
+        return order
+    }
+
+    private func place(_ app: XCUIApplication, _ shelf: String) -> CGFloat { element(app, "shelf.\(shelf)").frame.minY }
+
+    private func onScreen(_ app: XCUIApplication, _ names: [String], _ prefix: String, by edge: (CGRect) -> CGFloat) -> [String] {
+        names.map { ($0, element(app, prefix + $0)) }.filter(\.1.exists)
+            .sorted { edge($0.1.frame) < edge($1.1.frame) }.map(\.0)
+    }
+}

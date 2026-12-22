@@ -1,5 +1,4 @@
 import SwiftUI
-import WebKit
 
 /// The app's tabs, the same three the Kore iPhone app has.
 enum AppTab: Hashable, CaseIterable {
@@ -481,10 +480,6 @@ struct SwipeBack: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil else { return false }
             guard let pan = gesture as? UIPanGestureRecognizer, gesture !== nav.interactivePopGestureRecognizer else { return true }
-            // A live page keeps its sideways drags; the edge still goes back.
-            var touched = nav.view.hitTest(pan.location(in: nav.view), with: nil)
-            while let view = touched, !(view is WKWebView) { touched = view.superview }
-            if (touched as? WKWebView)?.navigationDelegate is LivePageHost { return false }
             // The full-page swipe: only a rightward, mostly horizontal drag.
             let v = pan.velocity(in: pan.view)
             return v.x > 0 && abs(v.x) > abs(v.y) * 1.5

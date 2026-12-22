@@ -113,6 +113,9 @@ private struct BlockSheetHeader: View {
     }
 }
 
+/// A sheet of three rows: as tall as they are, clear of the home indicator.
+private let blockSheetHeight: CGFloat = 252
+
 /// Turn into: the style row, the list kinds, then callout and page.
 private struct TurnIntoSheet: View {
     let model: BlockSelectionModel
@@ -136,7 +139,7 @@ private struct TurnIntoSheet: View {
             // What holds other blocks: a callout around them, a page of this
             // note (one block at a time; a page's lines are the page).
             HStack(spacing: Tokens.space2) {
-                BlockSheetWide(title: "Callout", icon: "Info", pressed: state.kind == .callout, disabled: state.hasPage) { set(.callout) }
+                BlockSheetWide(title: "Callout", icon: SlashCommand.callout("note").icon, pressed: state.kind == .callout, disabled: state.hasPage) { set(.callout) }
                 BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1 || state.kind == .callout) {
                     Haptics.selection()
                     model.owner?.makePage()
@@ -146,7 +149,7 @@ private struct TurnIntoSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(blockSheetHeight)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }
@@ -202,7 +205,7 @@ private struct BlockMoreSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(blockSheetHeight)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }

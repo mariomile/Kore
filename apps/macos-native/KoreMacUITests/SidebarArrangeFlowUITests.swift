@@ -111,7 +111,9 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     /// A fresh sidebar with its shelves folded to one line each, so all of
     /// it is on screen and a drag covers a known distance.
     private func launchFresh(_ extra: [String] = [], shot name: String = "sidebar-arrange-default") -> XCUIApplication {
-        let app = ready(launch(["-KoreFreshSidebar", "-kore.mac.sidebarTabs", "NO"] + extra))
+        // The bare flag goes last: before a pair, it takes the pair's key as its
+        // value, and the "NO" left over is a file to open, so no window opens.
+        let app = ready(launch(["-kore.mac.sidebarTabs", "NO"] + extra + ["-KoreFreshSidebar"]))
         shot(app, name)
         fold(app, ["Pinned", "Folders", "Types", "Tags"])
         return app
@@ -143,7 +145,7 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
 
     /// Opens a shelf's ••• , which shows on hover.
     private func options(_ app: XCUIApplication, _ shelf: String) {
-        element(app, "shelf.\(shelf)").hover()
+        rest(on: element(app, "shelf.\(shelf)"))
         element(app, "shelf.options.\(shelf)").click()
     }
 
@@ -156,7 +158,7 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
 
     private func drag(_ item: XCUIElement, onto target: XCUIElement) {
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        item.coordinate(withNormalizedOffset: middle).press(forDuration: 0.2, thenDragTo: target.coordinate(withNormalizedOffset: middle))
+        drag(from: item.coordinate(withNormalizedOffset: middle), to: target.coordinate(withNormalizedOffset: middle))
         sleep(1)
     }
 

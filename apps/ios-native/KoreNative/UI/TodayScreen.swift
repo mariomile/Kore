@@ -353,8 +353,8 @@ private struct DayPage: View {
                 }
             }
             backlinks = nil
-            let found = await store.backlinks(to: NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent))
-            withAnimation(.koreSnappy) { backlinks = found }
+            let note = NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent)
+            await store.backlinks(to: note) { found in withAnimation(.koreSnappy) { backlinks = found } }
         }
     }
 }

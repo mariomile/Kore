@@ -79,7 +79,7 @@ final class TauriCommandsTests: XCTestCase {
     }
 
     func testADamagedSavedSearchIsDroppedAndTheOthersLoad() {
-        defaults.set(Data(#"[{"id":"s1","query":"#book"},{"id":7},"x",{"id":"s2","query":"is:daily"}]"#.utf8), forKey: SavedSearches.key)
+        defaults.set(Data(##"[{"id":"s1","query":"#book"},{"id":7},"x",{"id":"s2","query":"is:daily"}]"##.utf8), forKey: SavedSearches.key)
         XCTAssertEqual(SavedSearches.load(defaults).map(\.query), ["#book", "is:daily"])
         SavedSearches.store([SavedSearch(id: "s3", query: "path:Active")], in: defaults)
         XCTAssertEqual(SavedSearches.load(defaults), [SavedSearch(id: "s3", query: "path:Active")])

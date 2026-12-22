@@ -1,7 +1,7 @@
 import { OWNER, cleanWhy, type Caller } from './caller'
 import { CYBER_BRAIN_TRANSIT_KINDS } from '@kore/core/cyber-brain/format'
 import { TASK_TOOLS } from '@kore/core/tasks/task-tools'
-import { TaskToolError, openTasksOf } from '@kore/core/tasks/task-vault'
+import { openTasksOf } from '@kore/core/tasks/task-vault'
 import { cyberBrainBrief, cyberBrainFacts } from './cyber-brain-brief'
 import { writeCyberBrainEpisode } from './cyber-brain-episode'
 import { cyberBrainSystemPath, queueCyberBrainMemory } from './cyber-brain-tools'
@@ -18,7 +18,7 @@ import {
   rewrite,
 } from './note-writes'
 import type { NoteStore, StoredNote } from './store'
-import { taskVault } from './task-vault'
+import { refuseApproval, taskVault } from './task-vault'
 
 export { cyberBrainSystemPath }
 
@@ -59,7 +59,7 @@ it comes up; end every working session with log_episode. Writes are structural: 
 replace one passage whose exact current text you pass (edit_note), so nothing overwrites a \
 change you have not read; the user's Kore app picks every write up on its next sync. Call \
 vault_guide first: it returns the vault's own agent contract (its rules, including where memory \
-and new notes go) and a map of its folders. The user and their agents share one task list: \
+and new notes go) and a map of its folders. The user and their agents share one task list, unless the contract names another place for tasks: \
 look at list_tasks (assignee "me") when you start, claim_task before you work on one, \
 update_task when you stop halfway or hand it over, complete_task with what came out of it, and \
 create_task for anything left to do.`
@@ -280,6 +280,7 @@ export const TOOLS: readonly Tool[] = [
                 : 'oldText occurs more than once. Include more surrounding words so it is unique.',
             )
           }
+          refuseApproval(source, edited.source)
           return edited.source
         },
         caller,
@@ -437,7 +438,7 @@ function budget(args: Args): number | undefined {
 }
 
 /** The shared task tools, over this Worker's notes. */
-const TASKS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
+const SHARED_TASK_TOOLS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
   name: tool.name,
   description: tool.description,
   inputSchema: tool.inputSchema,
@@ -613,12 +614,12 @@ const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   },
 ]
 
-const ALL_TOOLS: readonly Tool[] = [...TOOLS, ...TASKS, ...CYBER_BRAIN_TOOLS]
+const ALL_TOOLS: readonly Tool[] = [...TOOLS, ...SHARED_TASK_TOOLS, ...CYBER_BRAIN_TOOLS]
 
 /** Run one tool; refusals come back as error results, not exceptions. */
 /** The tools this caller may see: read-only agents get no write tools. */
 export function toolsFor(caller: Caller, cyberBrain = false): readonly Tool[] {
-  const catalog = cyberBrain ? ALL_TOOLS : [...TOOLS, ...TASKS]
+  const catalog = cyberBrain ? ALL_TOOLS : [...TOOLS, ...SHARED_TASK_TOOLS]
   return caller.canWrite ? catalog : catalog.filter((tool) => tool.annotations.readOnlyHint)
 }
 
@@ -661,7 +662,7 @@ export async function callTool(
     const value = await tool.run(store, args, writer)
     return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
   } catch (error) {
-    if (error instanceof ToolError || error instanceof TaskToolError) {
+    if (error instanceof ToolError) {
       return { content: [{ type: 'text', text: error.message }], isError: true }
     }
     throw error

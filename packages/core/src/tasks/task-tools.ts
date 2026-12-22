@@ -3,14 +3,16 @@ import { newBlockId } from '../markdown/block-ids'
 import { parseNote } from '../markdown/extract'
 import { pasteTaskBlock } from '../markdown/task-move'
 import {
+  MAX_COMMENT_NAME,
   isListedTask,
   isOpenTask,
-  newSharedTask,
   readSharedTasks,
   type SharedTask,
   type TaskComment,
 } from './shared-task'
+import { newSharedTask } from './shared-task-edit'
 import {
+  ME,
   TaskToolError,
   USER,
   assigneeSlug,
@@ -30,6 +32,7 @@ import {
  * the `kore` CLI both serve this catalog over their own {@link TaskVault}.
  */
 
+/** One tool of the catalog, for a host to serve over MCP. */
 export interface TaskTool {
   readonly name: string
   readonly description: string
@@ -41,7 +44,6 @@ export interface TaskTool {
 
 const DEFAULT_LIMIT = 50
 const MAX_LIMIT = 200
-const ME = 'me'
 /** Headings a note already keeps its tasks under. */
 const TASKS_HEADING_RE = /^(?:tasks?|to-?dos?|to do)$/i
 
@@ -91,11 +93,12 @@ function defineTool<Schema extends z.ZodType>(tool: {
 }
 
 /** The calling agent: its `@assignee`, and the name its comments carry. */
-function self(args: { agent?: string | undefined }, caller: TaskCaller) {
+function callerIdentity(args: { agent?: string | undefined }, caller: TaskCaller) {
   const name = (args.agent ?? caller.agent ?? '')
     .replaceAll(/[\s:]+/g, ' ')
     .trim()
-    .slice(0, 60)
+    .slice(0, MAX_COMMENT_NAME)
+    .trim()
   if (name === '') {
     throw new TaskToolError('Pass `agent`: your own name, so the task shows who has it.')
   }
@@ -112,7 +115,7 @@ function assigneeArgument(
   if (name === USER) {
     return null
   }
-  return name === ME ? self(args, caller).slug : assigneeSlug(value)
+  return name === ME ? callerIdentity(args, caller).slug : assigneeSlug(value)
 }
 
 function comment(text: string, by: string, now: Date): TaskComment {
@@ -135,6 +138,7 @@ function refuseOthers(task: SharedTask, slug: string): void {
   }
 }
 
+/** The catalog, reads and writes; a host offers the writes only to callers that may write. */
 export const TASK_TOOLS: readonly TaskTool[] = [
   defineTool({
     name: 'list_tasks',
@@ -249,40 +253,44 @@ export const TASK_TOOLS: readonly TaskTool[] = [
       )
       const note =
         args.note === undefined ? await vault.tasksNote() : await vault.findNote(args.note)
-      let created: SharedTask | undefined
-      await vault.edit(note.path, (source) => {
+      const created = await vault.edit(note.path, (source) => {
         const next = pasteTaskBlock(source, { lines }, tasksHeading(source))
-        created = readSharedTasks(next).find((task) => task.id === id)
-        return { source: next, before: '', after: lines.join('\n') }
+        const result = readSharedTasks(next).find((task) => task.id === id)
+        if (result === undefined) {
+          throw new TaskToolError(
+            `${note.path} ends inside a code block, so the task would read as code. Name another note.`,
+          )
+        }
+        return { source: next, before: '', after: lines.join('\n'), result }
       })
-      if (created === undefined) {
-        throw new TaskToolError(`The task is in ${note.path} but reads as plain text there.`)
-      }
       return describeTask({ note, task: created })
     },
   }),
   defineTool({
     name: 'claim_task',
     description:
-      'Say you are working on a task, before you start: it becomes yours, in progress. Refused when another agent has it, so two never do the same work. Take one of the user’s own tasks only when they asked you to.',
+      'Say you are working on a task, before you start: it becomes yours, in progress. Refused when another agent has it, so two never do the same work; `already_yours` means a session under your name started it, so read it first. Take one of the user’s own tasks only when they asked you to.',
     input: z.object({ task: taskField, agent: agentField, why: whyField }),
     writes: true,
     run: async (vault, args, caller) => {
-      const { slug } = self(args, caller)
-      return await changeTask(vault, args.task, caller, (task) => {
+      const { slug } = callerIdentity(args, caller)
+      let alreadyYours = false
+      const claimed = await changeTask(vault, args.task, caller, (task) => {
         refuseClosed(task)
         refuseOthers(task, slug)
         if (task.state === 'to_approve') {
           throw new TaskToolError(`"${task.text}" is done and waits for the user’s ok.`)
         }
+        alreadyYours = task.state === 'doing' && holds(task, slug)
         return { state: 'doing', assignee: slug }
       })
+      return alreadyYours ? { ...claimed, already_yours: true } : claimed
     },
   }),
   defineTool({
     name: 'update_task',
     description:
-      'Change an open task or write on it. Leave a comment when you make progress, get stuck or stop halfway, so whoever reads it next knows where it stands. Give it to someone else with `assignee` and a comment that says what is left.',
+      'Change your open task, or write on anyone’s. Leave a comment when you make progress, get stuck or stop halfway, so whoever reads it next knows where it stands. Give it to someone else with `assignee` and a comment that says what is left.',
     input: z.object({
       task: taskField,
       comment: lineField.optional().describe('What happened, in one or two sentences'),
@@ -303,7 +311,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
     }),
     writes: true,
     run: async (vault, args, caller) => {
-      const { name, slug } = self(args, caller)
+      const { name, slug } = callerIdentity(args, caller)
       const { comment: text, assignee: to, state, due, time, priority } = args
       const assignee = to === undefined ? undefined : assigneeArgument(to, args, caller)
       if (assignee !== undefined && assignee !== slug && text === undefined) {
@@ -311,10 +319,20 @@ export const TASK_TOOLS: readonly TaskTool[] = [
       }
       return await changeTask(vault, args.task, caller, (task) => {
         refuseClosed(task)
-        if (state !== undefined || assignee === slug) {
+        // Anyone may comment or reschedule; the rest is for whoever has the task.
+        if (state !== undefined || assignee !== undefined || args.text !== undefined) {
           refuseOthers(task, slug)
         }
-        const moves = assignee !== undefined && !holds(task, assignee)
+        if (args.text !== undefined && task.state === 'to_approve' && state === undefined) {
+          throw new TaskToolError(
+            `"${task.text}" waits for the user’s ok as it reads now. Take it back with state "doing" to change it.`,
+          )
+        }
+        // Giving the user a task that waits for their ok leaves it waiting.
+        const moves =
+          assignee !== undefined &&
+          !holds(task, assignee) &&
+          !(assignee === null && task.state === 'to_approve')
         if (typeof time === 'string' && (due === undefined ? task.dueDate : due) === null) {
           throw new TaskToolError('`time` needs a due date.')
         }
@@ -333,7 +351,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
   defineTool({
     name: 'complete_task',
     description:
-      'Close your task and write what came out of it. A task marked `approve` does not close: it goes to the user for their ok (state to_approve), and after that comes back to you if a last step is left.',
+      'Close your task and write what came out of it. Close one of the user’s own only when they asked you to do it. A task marked `approve` does not close: it goes to the user for their ok (state to_approve), and after that comes back to you if a last step is left.',
     input: z.object({
       task: taskField,
       outcome: lineField.describe(
@@ -344,7 +362,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
     }),
     writes: true,
     run: async (vault, args, caller) => {
-      const { name, slug } = self(args, caller)
+      const { name, slug } = callerIdentity(args, caller)
       return await changeTask(vault, args.task, caller, (task) => {
         refuseClosed(task)
         refuseOthers(task, slug)

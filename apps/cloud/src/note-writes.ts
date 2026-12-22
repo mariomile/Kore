@@ -1,4 +1,5 @@
 import { collisionStem, noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
+import { TaskToolError as ToolError } from '@kore/core/tasks/task-vault'
 import type { Caller } from './caller'
 import { logNoteWrite, type NoteWrite } from './cyber-brain-runs'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
@@ -7,7 +8,7 @@ import type { NoteStore, StoredNote } from './store'
 /** How an agent's tool call finds a note and writes to it, shared by every tool. */
 
 /** Raised for anything the agent should read as a refusal, not a crash. */
-export class ToolError extends Error {}
+export { ToolError }
 
 /** How many times a structural write rereads and reapplies after losing a race. */
 const WRITE_ATTEMPTS = 3
@@ -39,6 +40,7 @@ export async function resolveNote(store: NoteStore, reference: string): Promise<
   throw new ToolError(`No note matches "${ref}". Search for it first.`)
 }
 
+/** Refuse text Kore Cloud must not hold: a private note, or one past its size limit. */
 export function guardSource(source: string): void {
   if (isPrivateSource(source)) {
     throw new ToolError(
@@ -89,6 +91,7 @@ export async function logWrite(store: NoteStore, write: NoteWrite, caller: Calle
   await logNoteWrite(store, write, caller, guardSource, refuse)
 }
 
+/** {@link ToolError} as a function, for helpers that take how to refuse. */
 export function refuse(message: string): never {
   throw new ToolError(message)
 }

@@ -1,14 +1,17 @@
-import { clearTaskDueDate, setTaskDueDate, setTaskDueTime } from '../markdown/edit'
 import {
   stripTaskContentPriority,
   taskContentPriority,
-  withTaskContentPriority,
   type TaskPriority,
 } from '../indexing/task-priority'
-import { nextOccurrenceContent, taskContentRepeat } from '../indexing/task-repeat'
-import { indentOf, lineBlockId, scanLines } from '../markdown/block-ids'
+import { hiddenBlockIdTail, indentOf, lineBlockId, scanLines } from '../markdown/block-ids'
+import { clearTaskDueDate } from '../markdown/edit'
 import { splitFrontmatter } from '../markdown/frontmatter'
-import { dueDateLinkInContent, matchDueTimePrefix } from '../markdown/task-due'
+import {
+  ASSIGNEE_NAME,
+  TASK_STAMP,
+  dueDateLinkInContent,
+  matchDueTimePrefix,
+} from '../markdown/task-due'
 
 /**
  * The tasks the user and their agents share. A task is one checkbox line;
@@ -27,6 +30,7 @@ import { dueDateLinkInContent, matchDueTimePrefix } from '../markdown/task-due'
  * Worker reads every open task on each call.
  */
 
+/** Where a task stands; written as the checkbox's mark. */
 export type TaskState = 'todo' | 'doing' | 'to_approve' | 'deferred' | 'done' | 'cancelled'
 
 const STATE_OF_MARK: Readonly<Record<string, TaskState>> = {
@@ -37,15 +41,6 @@ const STATE_OF_MARK: Readonly<Record<string, TaskState>> = {
   x: 'done',
   X: 'done',
   '-': 'cancelled',
-}
-
-const MARK_OF_STATE: Readonly<Record<TaskState, string>> = {
-  todo: ' ',
-  doing: '/',
-  to_approve: '?',
-  deferred: '>',
-  done: 'x',
-  cancelled: '-',
 }
 
 /** One dated line under a task: who wrote it, when, and what. */
@@ -61,6 +56,8 @@ export interface SharedTask {
   readonly line: number
   /** Index of the first line after everything nested under it. */
   readonly end: number
+  /** Index of the line a comment goes on: after what is under the task, before its subtasks. */
+  readonly commentLine: number
   /** The whole task line, as it stands in the note. */
   readonly raw: string
   readonly state: TaskState
@@ -79,51 +76,48 @@ export interface SharedTask {
   readonly comments: readonly TaskComment[]
 }
 
-/** What to change on a task; an absent field stays as it is. */
-export interface TaskPatch {
-  readonly state?: TaskState
-  readonly text?: string
-  /** Null gives it back to the user. */
-  readonly assignee?: string | null
-  readonly dueDate?: string | null
-  readonly dueTime?: string | null
-  readonly priority?: TaskPriority | null
-  readonly needsApproval?: boolean
-  readonly comment?: TaskComment
-}
-
 const TASK_LINE_RE = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[([ x/?>-])\](?:[ \t]+(.*))?$/i
-const NAME = String.raw`\p{L}[\p{L}\p{N}_-]*`
-/** The stamps that may follow an `@assignee` to the end of the line. */
-const STAMPS = String.raw`(?:[ \t]+(?:\[\[[^\]\n]+\]\]|@\d{1,2}:\d{2}|@repeat\([^)\n]*\)|#[^\s#]+|!{1,2}))*[ \t]*$`
 /** Only a name among the closing stamps is an assignee: "ask @ada about it" mentions her. */
-const ASSIGNEE_RE = new RegExp(String.raw`(?:^|[ \t])@(${NAME})(?=${STAMPS})`, 'u')
-const APPROVE_RE = /(?:^|[ \t])#approve(?![^\s#])/i
-const COMMENT_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}Z), ([^:]{1,60}): (.*)$/
+export const ASSIGNEE_RE = new RegExp(
+  String.raw`(?:^|[ \t])@(${ASSIGNEE_NAME})(?=(?:[ \t]+(?:${TASK_STAMP}|@\d{1,2}:\d{2}|!{1,2}))*[ \t]*$)`,
+  'u',
+)
+export const APPROVE_RE = /(?:^|[ \t])#approve(?![\p{L}\p{N}_/-])/iu
+/** The longest name a comment is signed with. */
+export const MAX_COMMENT_NAME = 60
+const COMMENT_RE = new RegExp(
+  String.raw`^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}Z), ([^:]{1,${MAX_COMMENT_NAME}}): (.*)$`,
+)
+/** A line that starts a block of its own; any other continues the paragraph above it. */
+const BLOCK_START_RE =
+  /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]|#{1,6}[ \t]|>|```|~~~|\||(?:[-*_][ \t]*){3,}$)/
 const BULLET_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/
 
 /** True for a name that can be written as an `@assignee`. */
 export function isAssigneeName(name: string): boolean {
-  return new RegExp(`^${NAME}$`, 'u').test(name) && name.toLowerCase() !== 'repeat'
+  return new RegExp(`^${ASSIGNEE_NAME}$`, 'u').test(name) && name.toLowerCase() !== 'repeat'
 }
 
-function withoutMatch(content: string, pattern: RegExp): string {
+/** `content` without what `pattern` finds, trimmed. */
+export function withoutMatch(content: string, pattern: RegExp): string {
   return content.replace(pattern, '').trim()
 }
 
 /** A task line taken apart; null when the line is not a task. */
-function readLine(line: string) {
+export function readTaskLine(line: string) {
   const match = TASK_LINE_RE.exec(line)
   if (match === null) {
     return null
   }
   const full = (match[3] ?? '').trimEnd()
-  const id = lineBlockId(full)
-  const content = id === null ? full : full.slice(0, full.lastIndexOf('^')).trimEnd()
+  const tail = hiddenBlockIdTail(full)
+  const id = tail === null ? null : lineBlockId(full)
+  const content = tail === null ? full : full.slice(0, tail.start).trimEnd()
   return { lead: match[1] ?? '', mark: match[2] ?? ' ', content, id }
 }
 
-function assigneeOf(content: string): string | null {
+/** The name in assignee position, or null. */
+export function assigneeOf(content: string): string | null {
   const name = ASSIGNEE_RE.exec(content)?.[1]
   return name === undefined || !isAssigneeName(name) ? null : name
 }
@@ -134,6 +128,50 @@ function wordsOf(content: string): string {
   return stripTaskContentPriority(clearTaskDueDate(withoutMatch(unassigned, APPROVE_RE)))
 }
 
+type NoteLine = ReturnType<typeof scanLines> extends Iterable<infer Line> ? Line : never
+
+function isTaskLine({ line, fenced }: NoteLine): boolean {
+  return !fenced && TASK_LINE_RE.test(line)
+}
+
+/** The first line after the item that starts at `at`: its wrapped words and all nested under it. */
+function blockEnd(lines: readonly NoteLine[], at: number): number {
+  const indent = indentOf(lines[at]?.line ?? '')
+  let end = at + 1
+  for (const [offset, { line }] of lines.slice(at + 1).entries()) {
+    const next = at + 1 + offset
+    if (line.trim() === '') {
+      continue
+    }
+    const wraps = next === end && !BLOCK_START_RE.test(line)
+    if (indentOf(line) <= indent && !wraps) {
+      break
+    }
+    end = next + 1
+  }
+  return end
+}
+
+/** The words of each line under a task, without the tasks nested there and what is under them. */
+function ownLines(lines: readonly NoteLine[], at: number, end: number): string[] {
+  const own: string[] = []
+  for (let next = at + 1; next < end; next += 1) {
+    const line = lines[next]
+    if (line === undefined) {
+      break
+    }
+    if (isTaskLine(line)) {
+      next = blockEnd(lines, next) - 1
+      continue
+    }
+    const text = line.line.replace(BULLET_RE, '').trim()
+    if (text !== '') {
+      own.push(text)
+    }
+  }
+  return own
+}
+
 /** Every checkbox line of a note outside frontmatter and fenced code, in order. */
 export function readSharedTasks(source: string): SharedTask[] {
   const { body, bodyOffset } = splitFrontmatter(source)
@@ -141,30 +179,20 @@ export function readSharedTasks(source: string): SharedTask[] {
   const lines = [...scanLines(body.split('\n').map((line) => line.replace(/\r$/, '')))]
   const tasks: SharedTask[] = []
   for (const [at, { line, fenced }] of lines.entries()) {
-    const parts = fenced ? null : readLine(line)
+    const parts = fenced ? null : readTaskLine(line)
     if (parts === null) {
       continue
     }
-    const indent = indentOf(line)
-    let end = at + 1
-    for (let next = end; next < lines.length; next += 1) {
-      const below = lines[next]?.line ?? ''
-      if (below.trim() === '') {
-        continue
-      }
-      if (indentOf(below) <= indent) {
-        break
-      }
-      end = next + 1
-    }
+    const end = blockEnd(lines, at)
+    const nested = lines.slice(at + 1, end).findIndex(isTaskLine)
+    const commentAt = nested === -1 ? end : at + 1 + nested
     const details: string[] = []
     const comments: TaskComment[] = []
-    for (const { line: below } of lines.slice(at + 1, end)) {
-      const text = below.replace(BULLET_RE, '').trim()
+    for (const text of ownLines(lines, at, end)) {
       const comment = COMMENT_RE.exec(text)
       if (comment !== null) {
         comments.push({ at: comment[1] ?? '', by: comment[2] ?? '', text: comment[3] ?? '' })
-      } else if (text !== '') {
+      } else {
         details.push(text)
       }
     }
@@ -172,6 +200,7 @@ export function readSharedTasks(source: string): SharedTask[] {
     tasks.push({
       line: first + at,
       end: first + end,
+      commentLine: first + commentAt,
       raw: line,
       state: STATE_OF_MARK[parts.mark] ?? 'todo',
       text: wordsOf(parts.content),
@@ -189,6 +218,7 @@ export function readSharedTasks(source: string): SharedTask[] {
   return tasks
 }
 
+/** Whether anything is left to do on it, the user's ok included. */
 export function isOpenTask(task: SharedTask): boolean {
   return task.state !== 'done' && task.state !== 'cancelled'
 }
@@ -207,123 +237,4 @@ export function isListedTask(task: SharedTask, inDaily: boolean): boolean {
     task.dueDate !== null ||
     task.priority !== null
   )
-}
-
-/** Name the assignee before the due date, so every Kore version still reads the date. */
-function withAssignee(content: string, name: string | null): string {
-  const bare = assigneeOf(content) === null ? content : withoutMatch(content, ASSIGNEE_RE)
-  if (name === null) {
-    return bare
-  }
-  const due = dueDateLinkInContent(bare)
-  const before = due === undefined ? bare : bare.slice(0, due.from).trimEnd()
-  const after = due === undefined ? '' : bare.slice(due.from)
-  const named = `${before} @${name} ${after}`.trim()
-  // A date that opens the line has the words after it: the name goes last.
-  return assigneeOf(named) === null || before === '' ? `${bare} @${name}` : named
-}
-
-function patchContent(content: string, patch: TaskPatch): string {
-  let next = content
-  if (patch.text !== undefined) {
-    const stamps: TaskPatch = describeStamps(content)
-    const repeat = /@repeat\([^)\n]*\)/.exec(content)?.[0]
-    const words = patch.text.replaceAll(/\s+/g, ' ').trim()
-    next = patchContent(repeat === undefined ? words : `${words} ${repeat}`, stamps)
-  }
-  if (patch.assignee !== undefined) {
-    next = withAssignee(next, patch.assignee)
-  }
-  if (patch.dueDate !== undefined) {
-    next = patch.dueDate === null ? clearTaskDueDate(next) : setTaskDueDate(next, patch.dueDate)
-  }
-  if (patch.dueTime !== undefined) {
-    next = setTaskDueTime(next, patch.dueTime)
-  }
-  if (patch.priority !== undefined) {
-    next = withTaskContentPriority(next, patch.priority)
-  }
-  if (patch.needsApproval !== undefined) {
-    next = withoutMatch(next, APPROVE_RE)
-    if (patch.needsApproval) {
-      next = `${next} #approve`
-    }
-  }
-  return next
-}
-
-/** The stamps on `content`, as the patch that writes them on other words. */
-function describeStamps(content: string): TaskPatch {
-  const due = dueDateLinkInContent(content)
-  return {
-    assignee: assigneeOf(content),
-    ...(due === undefined
-      ? {}
-      : {
-          dueDate: due.date,
-          dueTime: matchDueTimePrefix(content.slice(due.to))?.time ?? null,
-        }),
-    priority: taskContentPriority(content),
-    needsApproval: APPROVE_RE.test(content),
-  }
-}
-
-function formatComment(comment: TaskComment): string {
-  return `${comment.at}, ${comment.by}: ${comment.text}`
-}
-
-/**
- * `source` with `patch` applied to `task` (as {@link readSharedTasks} just
- * read it from the same text), carrying `id` on its line. Completing a
- * repeating task adds its next occurrence below, counted from `today`.
- */
-export function patchSharedTask(
-  source: string,
-  task: SharedTask,
-  patch: TaskPatch,
-  id: string,
-  today: string,
-): string {
-  const lines = source.split('\n')
-  const eol = lines[task.line]?.endsWith('\r') === true ? '\r' : ''
-  const parts = readLine(task.raw)
-  if (parts === null) {
-    throw new Error('not a task line')
-  }
-  const content = patchContent(parts.content, patch)
-  const mark = patch.state === undefined ? parts.mark : MARK_OF_STATE[patch.state]
-  const block = [`${parts.lead}[${mark}] ${content} ^${id}${eol}`]
-  block.push(...lines.slice(task.line + 1, task.end))
-  if (patch.comment !== undefined) {
-    // Under the task's words, where every Markdown reader nests a list.
-    const outer = /^[ \t]*/.exec(parts.lead)?.[0] ?? ''
-    const indent = outer + ' '.repeat(parts.lead.length - outer.length)
-    // A last line without a newline gets one, in the note's own ending.
-    const last = block.length - 1
-    if (eol !== '' && block[last]?.endsWith('\r') !== true) {
-      block[last] += eol
-    }
-    block.push(`${indent}- ${formatComment(patch.comment)}${eol}`)
-  }
-  const repeat = patch.state === 'done' ? taskContentRepeat(content) : null
-  if (repeat !== null) {
-    block.push(`${parts.lead}[ ] ${nextOccurrenceContent(content, repeat, today)}${eol}`)
-  }
-  lines.splice(task.line, task.end - task.line, ...block)
-  return lines.join('\n')
-}
-
-/** A new task's lines: the checkbox, then its details. */
-export function newSharedTask(
-  patch: TaskPatch & { readonly text: string },
-  details: readonly string[],
-  id: string,
-): string[] {
-  const { text, ...stamps } = patch
-  const content = patchContent(text.replaceAll(/\s+/g, ' ').trim(), stamps)
-  return [
-    `- [${MARK_OF_STATE[patch.state ?? 'todo']}] ${content} ^${id}`,
-    ...details.map((detail) => `  - ${detail.replaceAll(/\s+/g, ' ').trim()}`),
-    ...(patch.comment === undefined ? [] : [`  - ${formatComment(patch.comment)}`]),
-  ]
 }

@@ -150,12 +150,6 @@ KORE_MCP_TOKEN=… kore --graph ~/vault mcp --http 127.0.0.1:8765 --sync
 
 - Semantic (embedding) search stays an app pass; the host's search is the
   full-text and operator search.
-- `list_tasks`, `read_task`, `create_task`, `claim_task`, `update_task` and
-  `complete_task` are one task list for the user and their agents. A task is a
-  checkbox line in its project's note, with `@assignee`, `[[date]]` and a
-  hidden `^id`; details and dated comments nest under it. A claim is checked
-  against the note's current text, so two agents never hold the same task, and
-  a task marked `#approve` stops at `[?]` until the user closes it in Kore.
 - `edit_note` (`kore edit`) replaces a passage only if it still reads what
   the agent saw. It is journaled like the other writes; on replay, if the
   Mac changed that passage meanwhile, the guard refuses it and the edit is

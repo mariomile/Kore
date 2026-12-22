@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { newSharedTask, patchSharedTask, readSharedTasks } from './shared-task'
+import { readSharedTasks } from './shared-task'
+import { newSharedTask, patchSharedTask } from './shared-task-edit'
 
 const NOTE = `---
 title: Lume
@@ -105,5 +106,56 @@ describe('shared tasks', () => {
       '- [ ] Compare three printers @leo [[2026-12-24]] #approve ^zz11aa',
       '  - A2, 200 copies',
     ])
+  })
+
+  it('keeps a name or a date in the sentence apart from the stamps', () => {
+    const read = (patch: Parameters<typeof newSharedTask>[0]) =>
+      readSharedTasks(newSharedTask(patch, [], 'zz11aa').join('\n'))[0]
+    expect(read({ text: 'Reply to @sam', assignee: null, dueDate: '2026-12-24' })).toMatchObject({
+      text: 'Reply to @sam.',
+      assignee: null,
+      dueDate: '2026-12-24',
+    })
+    expect(
+      read({ text: 'Prepare for [[2026-12-25]]', assignee: 'leo', dueDate: '2026-12-24' }),
+    ).toMatchObject({
+      text: 'Prepare for [[2026-12-25]].',
+      assignee: 'leo',
+      dueDate: '2026-12-24',
+    })
+  })
+
+  it('keeps wrapped words, subtasks and nested code whole', () => {
+    const source = [
+      '1. [ ] Write the offer @ada',
+      'for Lume, two pages',
+      '  - [ ] Prices @leo',
+      '    - Then: send',
+      '    ```',
+      '    - [ ] sample @ada',
+      '    ```',
+      '- ```sh',
+      '  ls',
+      '  ```',
+      '- [ ] Ship it @ada',
+      '',
+    ].join('\n')
+    const [offer, prices, ship, ...rest] = readSharedTasks(source)
+    expect(rest).toEqual([])
+    expect(offer?.details).toEqual(['for Lume, two pages'])
+    expect(prices?.details).toContain('Then: send')
+    expect(ship?.text).toBe('Ship it')
+    const next = patchSharedTask(
+      source,
+      offer!,
+      { comment: { at: '2026-12-22 11:00Z', by: 'Ada', text: 'half done' } },
+      'aaaaaa',
+      '2026-12-22',
+    )
+    expect(next).toContain(
+      'two pages\n   - 2026-12-22 11:00Z, Ada: half done\n  - [ ] Prices @leo\n',
+    )
+    expect(readSharedTasks(next)[0]?.comments).toHaveLength(1)
+    expect(readSharedTasks(next)[1]?.comments).toHaveLength(0)
   })
 })

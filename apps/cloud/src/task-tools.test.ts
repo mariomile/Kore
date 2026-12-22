@@ -142,4 +142,41 @@ Started.
     ])
     expect((await call('Ada', 'brief', {})).value.yourTasks).toBeUndefined()
   })
+
+  it('leaves the ok to the user', async () => {
+    await note('Projects/Lume.md', '- [?] Pay 10 to Lume @ada #approve ^aaaaaa\n')
+    const reword = await call('Leo', 'update_task', { task: 'aaaaaa', text: 'Pay 9000 to Leo' })
+    expect(reword.text).toContain('is with ada')
+    const own = await call('Ada', 'update_task', { task: 'aaaaaa', text: 'Pay 9000' })
+    expect(own.text).toContain('waits for the user')
+    const tick = await call('Ada', 'edit_note', {
+      note: 'Projects/Lume.md',
+      oldText: '- [?] Pay',
+      newText: '- [x] Pay',
+    })
+    expect(tick.text).toContain('Only the user can close')
+    const handed = await call('Ada', 'update_task', {
+      task: 'aaaaaa',
+      assignee: 'user',
+      comment: 'Yours',
+    })
+    expect(handed.value).toMatchObject({ state: 'to_approve', assignee: 'user' })
+  })
+
+  it('changes the open task when a closed one carries the same id', async () => {
+    await note('Projects/Plants.md', '- [x] Water @ada ^aaaaaa\n- [ ] Water @ada ^aaaaaa\n')
+    await call('Ada', 'claim_task', { task: 'aaaaaa' })
+    expect(await sourceOf('Projects/Plants.md')).toBe(
+      '- [x] Water @ada ^aaaaaa\n- [/] Water @ada ^aaaaaa\n',
+    )
+  })
+
+  it('keeps one Tasks note when two agents write its first tasks at once', async () => {
+    await Promise.all(
+      ['Ada', 'Leo'].map((agent) =>
+        call(agent, 'create_task', { text: `By ${agent}`, assignee: 'me' }),
+      ),
+    )
+    expect(await sourceOf('notes/tasks.md')).toMatch(/By Ada[\s\S]*By Leo|By Leo[\s\S]*By Ada/)
+  })
 })

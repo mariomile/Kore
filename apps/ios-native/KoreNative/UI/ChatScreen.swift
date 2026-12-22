@@ -82,7 +82,7 @@ struct ChatScreen: View {
                     .transition(.opacity)
                 ChatDrawer(chat: chat, close: { withAnimation(.koreSnappy) { showDrawer = false } }, newChat: newChat,
                            madeWithAI: { showMadeWithAI = true })
-                    .transition(.move(edge: .leading))
+                    .transition(ReduceMotion.isOn ? .opacity : .move(edge: .leading))
             }
         }
         .gesture(DragGesture(minimumDistance: 24).onEnded { value in

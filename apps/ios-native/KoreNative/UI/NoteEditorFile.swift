@@ -536,7 +536,7 @@ extension NoteEditor.Coordinator {
                     onSaved(text, .saved)
                     guard let self else { return }
                     self.clash = (base: self.clash?.base ?? base, theirs: theirs)
-                    if !self.chrome.clash { withAnimation(.snappy) { self.chrome.clash = true } }
+                    if !self.chrome.clash { withAnimation(.snappy.reduced(ReduceMotion.isOn)) { self.chrome.clash = true } }
                     Haptics.notify(.warning)
                 }
             }

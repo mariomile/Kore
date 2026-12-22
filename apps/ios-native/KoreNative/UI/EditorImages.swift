@@ -405,7 +405,7 @@ final class ImageLightbox: UIViewController, UIScrollViewDelegate {
             if t.y > 120 || g.velocity(in: view).y > 900 {
                 dismiss(animated: true)
             } else {
-                UIView.animate(springDuration: 0.35, bounce: 0.2) {
+                UIView.koreAnimate(springDuration: 0.35, bounce: 0.2) {
                     self.imageView.transform = .identity
                     self.view.backgroundColor = Tokens.scrim.withAlphaComponent(0.92)
                     self.close.alpha = 1

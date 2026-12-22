@@ -219,7 +219,7 @@ final class OutlinePanel: UIControl {
         glass.alpha = 0
         glass.transform = folded(to: dashes)
         let spring = KoreTokensGen.Motion.arrive
-        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+        UIView.koreAnimate(springDuration: spring.duration, bounce: 1 - spring.damping) {
             self.glass.alpha = 1
             self.glass.transform = .identity
             rail.alpha = 0
@@ -229,7 +229,7 @@ final class OutlinePanel: UIControl {
 
     /// The card as small as the dashes it comes from.
     private func folded(to dashes: CGRect) -> CGAffineTransform {
-        guard !UIAccessibility.isReduceMotionEnabled, glass.bounds.width > 0, glass.bounds.height > 0 else { return .identity }
+        guard !ReduceMotion.isOn, glass.bounds.width > 0, glass.bounds.height > 0 else { return .identity }
         return CGAffineTransform(scaleX: dashes.width / glass.bounds.width, y: min(1, dashes.height / glass.bounds.height))
     }
 
@@ -237,7 +237,7 @@ final class OutlinePanel: UIControl {
         isUserInteractionEnabled = false
         let to = rail.map { folded(to: $0.bounds) } ?? .identity
         let spring = KoreTokensGen.Motion.leave
-        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+        UIView.koreAnimate(springDuration: spring.duration, bounce: 1 - spring.damping) {
             self.glass.alpha = 0
             self.glass.transform = to
             self.rail?.alpha = 1

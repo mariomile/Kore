@@ -4,7 +4,7 @@ import SQLite3
 /// One connection to the index. Its statements are prepared once and its
 /// callers take turns, so any thread may ask.
 final class SQLite: @unchecked Sendable {
-    enum Value { case text(String), int(Int64), real(Double), null
+    enum Value { case text(String), int(Int64), null
 
         /// A vault path: composed, as the index keeps them, since the disk may
         /// hand back `é` as two characters and SQLite compares bytes.
@@ -31,7 +31,6 @@ final class SQLite: @unchecked Sendable {
 
         func optional(_ column: Int32) -> String? { sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : text(column) }
         func int(_ column: Int32) -> Int64 { sqlite3_column_int64(statement, column) }
-        func real(_ column: Int32) -> Double? { sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : sqlite3_column_double(statement, column) }
         func bool(_ column: Int32) -> Bool { int(column) != 0 }
     }
 
@@ -86,7 +85,6 @@ final class SQLite: @unchecked Sendable {
             switch value {
             case .text(let text): try check(sqlite3_bind_text(statement, at, text, Int32(text.utf8.count), Self.transient))
             case .int(let number): try check(sqlite3_bind_int64(statement, at, number))
-            case .real(let number): try check(sqlite3_bind_double(statement, at, number))
             case .null: try check(sqlite3_bind_null(statement, at))
             }
         }

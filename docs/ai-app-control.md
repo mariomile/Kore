@@ -54,7 +54,7 @@ discovery (`info`, `tags`, `list`, `properties`, `links`, `search`, `show`,
 `collection`, `backlinks`, `tasks`, `recent`, `today`, `path`, `open`) and
 structured writes (`set`, `tag`, `untag`, `done`, `append`, `new`, `capture`).
 Four bundled skills teach the formats
-(`skills/`: `graph`, `kore-markdown`, `kore-collections`,
+(`apps/desktop/src-tauri/skills/`: `graph`, `kore-markdown`, `kore-collections`,
 `kore-agent-memory`).
 
 That surface is the *vault*, not the app. No CLI command reaches a setting, a

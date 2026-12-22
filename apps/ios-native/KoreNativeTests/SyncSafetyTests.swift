@@ -558,10 +558,6 @@ final class SyncSafetyTests: XCTestCase {
     }
 
     func testKoreCloudHearsWhichAppSyncs() {
-        #if os(macOS)
-        XCTAssertEqual(CloudClient.clientName, "kore-native-mac")
-        #else
         XCTAssertEqual(CloudClient.clientName, "kore-native")
-        #endif
     }
 }

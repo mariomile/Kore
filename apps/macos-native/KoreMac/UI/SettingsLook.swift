@@ -61,11 +61,11 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
 
 /// A small window painted in a colour scheme's own inks: the sunken ground
 /// with its sidebar lines, the page card with a title, two lines and an
-/// accent button, built as `look` builds the window.
+/// accent button. `glass` draws the Liquid Glass style instead.
 struct SchemePreview: View {
     let theme: KoreTheme
     let dark: Bool
-    var look = MacLook.standard
+    var glass = false
 
     private func ink(_ ink: MacTokens.Ink) -> Color { MacTokens.ink(ink, theme: theme, dark: dark) }
 
@@ -89,27 +89,24 @@ struct SchemePreview: View {
                 Spacer(minLength: 0)
                 Capsule().fill(ink(.accentFill)).frame(width: 20, height: 7)
             }
-            .padding(look == .flat ? 13 : 7)
+            .padding(7)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 let card = RoundedRectangle(cornerRadius: 6, style: .continuous)
-                switch look {
-                case .flat:
-                    ink(.surface).overlay(alignment: .leading) { ink(.text).opacity(0.14).frame(width: 1).allowsHitTesting(false) }
-                case .liquidGlass:
+                if glass {
                     card.fill(LinearGradient(colors: [ink(.surface).opacity(0.85), ink(.surface).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5).allowsHitTesting(false))
+                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5))
                         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-                case .standard:
+                } else {
                     card.fill(ink(.surface))
                         .shadow(color: .black.opacity(dark ? 0.3 : 0.06), radius: 1.5, y: 0.5)
                 }
             }
-            .padding(.vertical, look == .flat ? 0 : 6)
-            .padding(.trailing, look == .flat ? 0 : 6)
+            .padding(.vertical, 6)
+            .padding(.trailing, 6)
         }
         .background {
-            if look.isGlass {
+            if glass {
                 LinearGradient(colors: [ink(.accentSoft), ink(.surfaceApp)], startPoint: .topLeading, endPoint: .bottomTrailing)
             } else {
                 ink(.surfaceApp)
@@ -143,7 +140,7 @@ struct PreviewCard<Preview: View>: View {
                     .frame(height: 60)
                     .frame(maxWidth: .infinity)
                     .clipShape(frame)
-                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
+                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1))
                     .padding(3)
                     .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .strokeBorder(lit ? MacTokens.accent : hovering ? MacTokens.textMuted.opacity(0.35) : .clear, lineWidth: lit ? 2 : 1))

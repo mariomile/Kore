@@ -117,6 +117,19 @@ final class EmbedBlock: NSObject {
         }
     }
 
+    /// What VoiceOver says of a card a tap acts on, nil for the rest.
+    var spoken: (label: String, value: String)? {
+        guard let tap else { return nil }
+        return switch kind {
+        case .note(let content, _, _): (content.title, content.message ?? "Embedded note")
+        case .file(let name): (name, "File")
+        case .pdf(let title, _, _): (title, "PDF")
+        case .page(let title, let preview): (title.isEmpty ? "Untitled page" : title, preview)
+        case .placeholder(_, let title, let caption, _): (tap.isShow ? "Show \(title)" : title, caption)
+        case .web: nil
+        }
+    }
+
     // MARK: Text
 
     private static func measure(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {

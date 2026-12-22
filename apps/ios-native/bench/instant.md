@@ -86,7 +86,46 @@ Run it once per Native build:
 scripts/heavy apps/ios-native/bench/perf-compare-tauri.sh [Kore Native.app] [runs]
 ```
 
-## Today's numbers (2026-12-14)
+## Today's numbers (2026-12-22)
+
+82d6eac5d (0.3.44 and the speed log), two runs of `perf-gate.sh --lower` on
+the same build. The Mac was still loaded during run 1's cold launches.
+
+| Metric | Target | Run 1 | Run 2 | Budget |
+|---|---|---|---|---|
+| Cold launch, process start to first frame | 500 ms | 1,850 ms | 1,767 ms | 2032.0 |
+| Cold launch, `main()` to first frame | 500 ms | 437 ms | 422 ms | 500 |
+| Cold launch, process start to the note list |  | 1,716 ms | 1,615 ms | 1856.7 |
+| First open of the 5,000 note vault |  | 2,814 ms | 2,362 ms | 2715.8 |
+| Note open, small note | 50 ms | 104 ms | 95 ms | 109.8 |
+| Note open, 20 KB | 50 ms | 99 ms | 101 ms | 113.8 |
+| Note open, 300 KB | 50 ms | 106 ms | 110 ms | 122.5 |
+| **Search, words to results on screen** | 30 ms | 42 ms | 43 ms | 30 |
+| Scroll 300 KB, longest main-thread stretch | 50 ms | 12 ms | 7 ms | 50 |
+| Typing 300 KB, 95th percentile frame | 8.4 ms | 16.7 ms | 16.7 ms | 19.2 |
+| Typing 300 KB, longest main-thread stretch | 50 ms | 74 ms | 35 ms | 50 |
+| Typing 300 KB, main-thread work per key, p95 | 8.4 ms | 1.9 ms | 1.9 ms | 8.4 |
+| Daily: swipes, scroll and typing, frames missed | 0 | 0 | 0 | 0 |
+| Memory, idle after launch |  | 56 MB | 58 MB | 64.4 |
+| Memory, peak in the session |  | 91 MB | 90 MB | 103.5 |
+| CPU seconds, typing 120 keys and deleting them |  | 1.7 s | 1.7 s | 2.0 |
+| Tap to caret, short note, first keyboard |  | 125 ms | 125 ms | 143.3 |
+| Tap to caret, short note, later keyboards |  | 103 ms | 42 ms | 107 |
+| Tap to caret, 300 KB, first keyboard |  | 148 ms | 161 ms | 169.8 |
+| **Tap to caret, 300 KB, later keyboards** |  | 41 ms | 39 ms | 30 |
+| **Kore's part of the first tap, short note** |  | 23.9 ms | 24.7 ms | 12.5 |
+| **Kore's part of a later tap, short note** |  | 0.68 ms | 0.69 ms | 0.6 |
+| **Kore's part of the first tap, 300 KB** |  | 18.0 ms | 18.8 ms | 14.5 |
+
+The rows in bold are over budget. The speed log is not why: on a CI machine the
+build without it (6a3035311) and with it took turns, twice each, and came out
+alike on all five (search 75 to 78 ms without, 74 to 82 with). A bench run
+records but writes no file, so the log's write, off the main thread and at most
+every 30 s, is not in that comparison. The later taps in a short note fall in two
+groups, about 40 and about 110 ms, so their median says little: that budget
+stays at 107, by hand, where `--lower` proposed 47.9.
+
+## The first pass (2026-12-14)
 
 "Before" is HEAD 610e32545 with only the probes added; "after" is the same
 plus the fixes below. Both from clean `git archive HEAD` copies (no other
@@ -94,7 +133,7 @@ session's edits), measured through `perf-gate.sh` on the same simulator
 with fresh settings. Medians of 5 launches, 5 opens of each note, 8
 searches; "after" is the example pass run below.
 
-| Metric | Target | Before | After | Budget |
+| Metric | Target | Before | After | Budget then |
 |---|---|---|---|---|
 | Cold launch, process start to first frame | 500 ms | 1,949 ms | 1,890 ms | 2143.1 |
 | Cold launch, `main()` to first frame | 500 ms | 527 ms | 479 ms | 500 |
@@ -149,7 +188,7 @@ Release build.
    formatter per pattern now, made once, behind a lock, on the current time
    zone as it changes. (`Vault/DatePrefs.swift`)
 
-## Still over target, and why
+## Still over target on 2026-12-14, and why
 
 - **Note open (126 ms small, 126 ms 20 KB, 521 ms 300 KB; target 50 ms).**
   Laps for a small note: about 45 ms from the request to the editor view

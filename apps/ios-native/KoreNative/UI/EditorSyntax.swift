@@ -175,6 +175,12 @@ enum EditorSyntax {
     /// `> [!kind]- Title`: the kind, the fold sign, the title.
     static let calloutHead = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]?\[!([A-Za-z-]+)\]([+-]?)[ \t]*(.*)$"#)
 
+    /// Whether `text`'s first line opens a callout.
+    static func isCalloutHead(_ text: String) -> Bool {
+        let line = String(text.prefix { !$0.isNewline })
+        return calloutHead.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
+    }
+
     /// A written kind as Obsidian reads it: aliases fold in, an unknown kind is a note.
     static func calloutKind(_ raw: String) -> String {
         let kind = raw.lowercased()
@@ -184,12 +190,19 @@ enum EditorSyntax {
     /// The callout holding `line`: its run of `>` lines whose first one
     /// names a kind, and where `line` sits in it.
     static func callout(_ text: NSString, _ line: NSRange) -> (block: NSRange, kind: String, first: Bool, last: Bool)? {
-        guard let run = run(text, line, where: { $0.drop { $0 == " " || $0 == "\t" }.first == ">" }) else { return nil }
+        guard let run = run(text, line, where: isQuoted) else { return nil }
         let head = text.substring(with: run.first)
         guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
         let kind = calloutKind((head as NSString).substring(with: m.range(at: 1)))
         return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), kind, line.location == run.first.location, line.location >= run.last.location)
     }
+
+    /// The run of `>` lines holding `line`, a callout or not.
+    static func quote(_ text: NSString, _ line: NSRange) -> NSRange? {
+        run(text, line, where: isQuoted).map { NSUnionRange($0.first, $0.last) }
+    }
+
+    private static func isQuoted(_ line: String) -> Bool { line.drop { $0 == " " || $0 == "\t" }.first == ">" }
 
     // MARK: Tables
 
@@ -307,25 +320,6 @@ enum EditorSyntax {
     /// a task, at any depth, linking the post's status page.
     static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\#(TaskMarks.box) ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
     private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
-
-    /// A byline's parts, read from the line Kore writes (placed-capture.ts):
-    /// `- ![|40](assets/x-avatar-me.jpg) **Name** [@me](…) [8 Dec 2026](…) [[X posts]]`.
-    struct XBylineParts { let avatar: String?; let name: String; let handle: String; let date: String?; let pill: String?
-        /// The post's own page on X (the date's link).
-        var post: String? = nil }
-    private static let xStatus = try! NSRegularExpression(pattern: #"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
-    private static let xBylinePattern = try! NSRegularExpression(pattern:
-        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
-
-    static func xBylineParts(_ line: String) -> XBylineParts? {
-        let ns = line as NSString
-        guard let m = xBylinePattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
-        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
-        // A path with spaces is written in angle brackets, as Markdown allows.
-        return XBylineParts(avatar: group(1) ?? group(2), name: group(3) ?? "", handle: group(4) ?? "",
-                            date: group(5), pill: group(7) ?? group(6),
-                            post: xStatus.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) })
-    }
 
     static func isXByline(_ line: String) -> Bool {
         xByline.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil

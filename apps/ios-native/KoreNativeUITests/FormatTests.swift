@@ -12,7 +12,6 @@ final class FormatTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         // Each test starts from the same note (a replace in one must not leak into the next).
-        try? FileManager.default.createDirectory(atPath: (note as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try? "# Launch notes\n\nShip the beta to early readers this week.\n\nPricing stays simple and fair for everyone.\n\n- Write the announcement\n- Record the demo\n- Tell the waitlist\n\nThe launch date moves if the beta finds a blocker.\n"
             .write(toFile: note, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
@@ -103,31 +102,6 @@ final class FormatTests: XCTestCase {
         shot("mention")
         grace.tap()
         waitForText("Ask [[Grace Hopper]]", "a pick writes the wikilink in place of @gr")
-    }
-
-    /// The chips for `[[`, `@` and `#` float clear of the keyboard, and the
-    /// tools sit back on it once the chips are gone.
-    func testSuggestionsFloatAboveTheKeyboard() {
-        pt(390, 360).tap()
-        p(0.8)
-        app.typeText("\nAsk ")
-        let hide = app.buttons["format-dismiss"].firstMatch
-        XCTAssertTrue(hide.waitForExistence(timeout: 3), "the tools are over the keyboard")
-        // The tools rest on the keyboard: their bottom edge is its top.
-        let keyboard = hide.frame.maxY
-        for (typed, tag) in [("[[a", "link"), ("@gr", "at"), ("#", "tag")] {
-            app.typeText(typed)
-            let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'suggestion-'")).firstMatch
-            XCTAssertTrue(chip.waitForExistence(timeout: 3), "\(typed) offers suggestions")
-            p(0.5)
-            shot("chips-\(tag)")
-            XCTAssertEqual(chip.frame.maxY, keyboard - 8, accuracy: 1, "\(typed): the chips keep 8 pt from the keyboard")
-            XCTAssertEqual(chip.frame.minX, 8, accuracy: 1, "\(typed): the first chip starts at the margin")
-            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count))
-            XCTAssertTrue(chip.waitForNonExistence(timeout: 3), "the chips go with the query")
-            p(0.5)
-            XCTAssertEqual(hide.frame.maxY, keyboard, accuracy: 1, "the tools are back on the keyboard")
-        }
     }
 
     /// Selected words, then Link: the sheet opens on the words; a note turns

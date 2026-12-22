@@ -7,24 +7,6 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.46 (2026-12-22)
-
-### New
-- Hold anywhere on a block for its menu. On a word, its first row links that word to a note.
-- While you select blocks, each one has a ring that fills when it is selected.
-- The bar under selected blocks has Turn into, Move, Date, Ask AI and More, with Delete apart. Holding a block lists the same actions.
-- A file in a note shows the name you gave it, and moments in lists, quotes and tasks can be tapped.
-
-### Fixed
-- A note shows one cursor, where you type, never a second one left behind.
-- A double tap on a link selects its word; at times it opened the link.
-- Cards, link peeks and answers show every task state and footnote, and leave comments out.
-- The highlight behind selected blocks stays inside its own block, callouts and tables too.
-- Suggestions for links, people and tags no longer touch the keyboard.
-- X posts saved one after the other no longer touch, and a tall photo fills its post.
-- A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
-- VoiceOver can open the cards in a note, and press Show on an embed.
-
 ## 0.3.45 (2026-12-22)
 
 ### New
@@ -44,7 +26,6 @@ words for the person using the app: what they can now do, what works better.
 - Notes with the same name show as many folders as it takes to tell them apart.
 
 ### Fixed
-- A note or file with an accent in its name is always one, never two, in Kore Cloud. An accented note you deleted or renamed with the app closed, just before this update, may come back once.
 - A file changed on two devices keeps both versions, the second one as "name (conflict)".
 - A new note is no longer removed because another device deleted one with the same name.
 - When sync asks about many deletions, your yes removes only the notes it showed you.
@@ -62,7 +43,6 @@ words for the person using the app: what they can now do, what works better.
 - Footnotes are numbered, and a tap on a number shows its words.
 
 ### Fixed
-- With many changes going up to Kore Cloud at once, each answer lands on its own note, and deletions are counted right.
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
 - The handles of a selection no longer cut into its first and last letters.
 - Return on a finished link moves on to a new line, without changing or splitting the link.

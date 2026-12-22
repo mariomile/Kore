@@ -8,6 +8,7 @@ enum NoteText {
         let preview: String
         var pinned = false
         var aliases: [String] = []
+        var pinOrder: Double? = nil
         /// The note's first `# ` heading, named or not.
         var heading: String? = nil
     }
@@ -16,7 +17,7 @@ enum NoteText {
     /// heading stands, and the first words under it.
     static func summarize(_ text: String, path: String, naming: NoteNaming = .standard) -> Summary {
         let note = IndexedNote(path: path, source: text, layout: NoteLayout(daily: naming.daily, templates: "templates", byFileName: naming.byFileName))
-        return Summary(title: note.title, preview: note.preview, pinned: note.frontmatter.pin.isPinned, aliases: note.aliases, heading: note.heading)
+        return Summary(title: note.title, preview: note.preview, pinned: note.frontmatter.pin.isPinned, aliases: note.aliases, pinOrder: note.frontmatter.pin.order, heading: note.heading)
     }
 
     /// A row from the first 4 KB when they name the note, else from all of it.

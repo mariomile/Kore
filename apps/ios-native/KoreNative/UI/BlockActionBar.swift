@@ -8,6 +8,7 @@ import UIKit
 /// A swipe down on it ends the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
+    @State private var sheet: Sheet?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Sheet: Identifiable {
@@ -45,16 +46,18 @@ struct BlockActionBar: View {
                 }
                 HStack(spacing: Tokens.space1) {
                     HStack(spacing: 0) {
-                        // BlockVerb.bar, then More with the rest of them (Mario 2026-12-21).
-                        ForEach(BlockVerb.bar, id: \.self) { verb in
-                            button(verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state), id: verb.testID) { perform(verb) }
-                        }
-                        button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
+                        // The Mac's block menu order; More holds the rest of
+                        // it, Zoom included (Mario 2026-12-21).
+                        button("Turn into", icon: "Replace") { sheet = .turn }
+                        button("Move", icon: "FolderMove") { sheet = .move }
+                        button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
+                        button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
+                        button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
                     }
                     .padding(Tokens.space1)
                     .glassEffect(.regular.interactive(), in: .capsule)
                     // Delete on its own, one tap away, as Craft's.
-                    button(BlockVerb.delete.title(state), icon: BlockVerb.delete.icon(state), danger: true, id: BlockVerb.delete.testID) { perform(.delete) }
+                    button("Delete", icon: "Trash", danger: true, id: "block-delete") { model.owner?.remove() }
                         .frame(width: 64)
                         .padding(Tokens.space1)
                         .glassEffect(.regular.interactive(), in: .capsule)
@@ -67,13 +70,23 @@ struct BlockActionBar: View {
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
+        .onAppear { takeSheetRequest() }
+        .onChange(of: model.sheetRequest) { _, _ in takeSheetRequest() }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .turn: TurnIntoSheet(model: model)
+            case .date: BlockDateSheet(model: model)
+            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
+            case .more: BlockMoreSheet(model: model)
+            }
+        }
     }
 
-    private func perform(_ verb: BlockVerb) {
-        switch verb.effect {
-        case .sheet(let asked): model.sheet = asked
-        case .act(_, _, let action): if let owner = model.owner { action(owner) }
-        }
+    /// Opens a sheet the block's hold menu asked for, once the bar stands.
+    private func takeSheetRequest() {
+        guard let asked = model.sheetRequest else { return }
+        model.sheetRequest = nil
+        sheet = asked
     }
 
     private func button(_ title: String, icon: String, disabled: Bool = false, danger: Bool = false, id: String? = nil, action: @escaping () -> Void) -> some View {
@@ -113,7 +126,7 @@ private struct BlockSheetHeader: View {
     }
 }
 
-/// Turn into: the style row, the list kinds, then callout and page.
+/// Turn into: the style row and the list kinds.
 private struct TurnIntoSheet: View {
     let model: BlockSelectionModel
     @Environment(\.dismiss) private var dismiss
@@ -126,6 +139,7 @@ private struct TurnIntoSheet: View {
                 segment("Heading", .heading, font: .inter(15, .bold))
                 segment("Text", .text, font: .inter(15))
                 segment("Quote", .quote, font: .system(size: 15, design: .serif).italic())
+                pageSegment
             }
             .padding(Tokens.space1)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
@@ -133,20 +147,10 @@ private struct TurnIntoSheet: View {
                 BlockSheetWide(title: "To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
                 BlockSheetWide(title: "Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
             }
-            // What holds other blocks: a callout around them, a page of this
-            // note (one block at a time; a page's lines are the page).
-            HStack(spacing: Tokens.space2) {
-                BlockSheetWide(title: "Callout", icon: "Info", pressed: state.kind == .callout, disabled: state.hasPage) { set(.callout) }
-                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1) {
-                    Haptics.selection()
-                    model.owner?.makePage()
-                    dismiss()
-                }
-            }
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(244)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }
@@ -156,6 +160,30 @@ private struct TurnIntoSheet: View {
         Haptics.selection()
         model.owner?.setKind(kind)
         dismiss()
+    }
+
+    /// Page: the block becomes a page of this note (one block at a time).
+    private var pageSegment: some View {
+        let pressed = model.state.isPage
+        let single = model.state.count == 1
+        return Button {
+            Haptics.selection()
+            model.owner?.makePage()
+            dismiss()
+        } label: {
+            HStack(spacing: Tokens.space1) {
+                KoreIcon(name: "Note", size: 16)
+                Text("Page").font(.inter(15))
+            }
+            .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(!single)
+        .opacity(single ? 1 : 0.3)
+        .accessibilityAddTraits(pressed ? .isSelected : [])
     }
 
     private func segment(_ title: String, _ kind: BlockKind, font: Font) -> some View {
@@ -173,8 +201,8 @@ private struct TurnIntoSheet: View {
     }
 }
 
-/// More: the position steps, then the verbs past the bar's own
-/// (`BlockVerb.more`). Delete stays on the bar.
+/// More: the rest of the block menu, in the Mac's order: position steps,
+/// Duplicate, Copy, Copy link, Delete.
 private struct BlockMoreSheet: View {
     let model: BlockSelectionModel
     @Environment(\.dismiss) private var dismiss
@@ -190,14 +218,18 @@ private struct BlockMoreSheet: View {
                 BlockSheetTile(title: "Outdent", icon: "IndentDecrease", disabled: !state.canOutdent) { model.owner?.indent(-1) }
                 BlockSheetTile(title: "Indent", icon: "IndentIncrease", disabled: !state.canIndent) { model.owner?.indent(1) }
             }
-            // BlockVerb.more, two to a row, in the hold menu's order.
-            ForEach(Array(stride(from: 0, to: BlockVerb.more.count, by: 2)), id: \.self) { row in
-                HStack(spacing: Tokens.space2) {
-                    ForEach(BlockVerb.more[row..<min(row + 2, BlockVerb.more.count)], id: \.self) { verb in
-                        BlockSheetWide(title: verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state)) { perform(verb) }
-                            .accessibilityIdentifier(verb.testID ?? "")
-                    }
+            HStack(spacing: Tokens.space2) {
+                BlockSheetWide(title: "Duplicate", icon: "Layers") { model.owner?.duplicate(); dismiss() }
+                BlockSheetWide(title: "Copy", icon: "Copy") { model.owner?.copy(); dismiss() }
+            }
+            HStack(spacing: Tokens.space2) {
+                // Zoom opens one block as its page: with more selected it says so.
+                BlockSheetWide(title: state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", disabled: state.count != 1) {
+                    dismiss()
+                    model.owner?.zoom()
                 }
+                .accessibilityIdentifier("block-zoom")
+                BlockSheetWide(title: "Copy link", icon: "Link", disabled: state.count != 1) { model.owner?.copyLink(); dismiss() }
             }
         }
         .padding(.horizontal, Tokens.space4)
@@ -206,13 +238,6 @@ private struct BlockMoreSheet: View {
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }
-    }
-
-    private func perform(_ verb: BlockVerb) {
-        guard case .act(let closesFirst, _, let action) = verb.effect, let owner = model.owner else { return }
-        if closesFirst { dismiss() }
-        action(owner)
-        if !closesFirst { dismiss() }
     }
 }
 
@@ -393,23 +418,5 @@ struct MoveBlockSheet: View {
             }
         }
         .presentationDetents([.large])
-    }
-}
-
-/// The selection's sheets, at the app's root so they open on every layout
-/// (the bar stands only on iPhone; the hold menu asks for them too). They
-/// close with the selection, as they did when the bar held them.
-struct BlockActionSheets: ViewModifier {
-    @State private var model = BlockSelectionModel.shared
-
-    func body(content: Content) -> some View {
-        content.sheet(item: $model.sheet) { sheet in
-            switch sheet {
-            case .turn: TurnIntoSheet(model: model)
-            case .date: BlockDateSheet(model: model)
-            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
-            case .more: BlockMoreSheet(model: model)
-            }
-        }
     }
 }

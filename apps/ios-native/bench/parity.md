@@ -1025,7 +1025,7 @@ Method notes:
 | Connectors | Connected apps list (Granola, Readwise) with status text | `D/mobile/connectors-group.tsx:9` | present | `N/UI/Connectors.swift` | medium |
 | Connectors | Connector sheet: key, sync every, destination path pattern with preview, content options, daily-note link, disconnect | `D/mobile/connector-drawer.tsx:32` | present | `N/UI/Connectors.swift`, `N/Connectors/ConnectorSettings.swift` | medium |
 | Connectors | Granola meetings imported as notes, never rewritten | `C/connectors/granola.ts` | present | `N/Connectors/Granola.swift` | medium |
-| Connectors | Readwise highlights appended per source document | `C/connectors/readwise.ts` | present | `N/Sync/ReadwiseCloud.swift` (runs on Kore Cloud, `apps/cloud/src/readwise-sync.ts`) | medium |
+| Connectors | Readwise highlights appended per source document | `C/connectors/readwise.ts` | present | `N/Connectors/Readwise.swift` | medium |
 | Connectors | Calendar toggle: show today's meetings on the daily note | `D/mobile/mobile-calendar-settings.tsx` | present | `N/UI/Connectors.swift`, `N/UI/DayEvents.swift` | medium |
 
 #### Top 25 missing or different rows by user impact

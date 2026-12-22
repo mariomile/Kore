@@ -138,7 +138,7 @@ struct SettingsSheet: View {
         }
         .background { MacTokens.surfaceApp.id(look) }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
         // The shadow comes from a plain shape behind the card, never from the
         // card itself: a shadow of the card is redrawn from its content, so
         // every scrolled frame of the page blurred a 28 pt shadow anew.
@@ -356,23 +356,10 @@ struct SettingsSwitch: View {
     }
 
     var body: some View {
-        LabeledRow(title, detail) { SettingsKnob(title, isOn: $isOn) }
-    }
-}
-
-/// The settings switch on its own, for a row that lays out its own label.
-struct SettingsKnob: View {
-    let label: String
-    @Binding var isOn: Bool
-
-    init(_ label: String, isOn: Binding<Bool>) {
-        self.label = label
-        self._isOn = isOn
-    }
-
-    var body: some View {
-        Toggle(label, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
-            .onChange(of: isOn) { MacAppearance.knock() }
+        LabeledRow(title, detail) {
+            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                .onChange(of: isOn) { MacAppearance.knock() }
+        }
     }
 }
 
@@ -410,7 +397,8 @@ struct SettingsButton: View {
             .frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1))
+                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1)
+                .allowsHitTesting(false))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

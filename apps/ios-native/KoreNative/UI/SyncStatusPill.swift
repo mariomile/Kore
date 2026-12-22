@@ -26,7 +26,7 @@ struct SyncStatusPill: View {
     private var syncing: Bool { currentLine?.kind == .syncing }
 
     private var currentLine: SyncStatusLine? {
-        let cloudLine = SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected)?.waiting(cloud.notUploaded.count)
+        let cloudLine = SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected)
         let githubLine = SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)
         // Harness only, `-KoreDemoSyncStatus error|review|offline`: shows that state.
         if let demo = UserDefaults.standard.string(forKey: "KoreDemoSyncStatus"), let kind = SyncStatusLine.Kind(demo) {

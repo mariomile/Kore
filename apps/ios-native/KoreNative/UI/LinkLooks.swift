@@ -187,15 +187,6 @@ enum LinkLooks {
         (URL(string: url)?.host ?? url).replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression)
     }
 
-    /// `github.com/mariomile/Kore` for `https://www.github.com/mariomile/Kore/`
-    /// (embedded-link-card.tsx `readableUrl`): host, path and query, no scheme.
-    static func readable(_ url: String) -> String {
-        guard let parts = URLComponents(string: url), let host = parts.host else { return url }
-        let query = parts.percentEncodedQuery.map { "?" + $0 } ?? ""
-        let path = (parts.percentEncodedPath + query).replacingOccurrences(of: #"/$"#, with: "", options: .regularExpression)
-        return host.replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) + path
-    }
-
     /// The look a pasted address takes on a line of its own, by site
     /// (Settings, Links): YouTube and X read as the real thing by default.
     static func defaultLook(for url: String, defaults: UserDefaults = .standard) -> LinkLook {

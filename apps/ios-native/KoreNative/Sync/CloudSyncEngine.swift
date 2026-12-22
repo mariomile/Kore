@@ -32,19 +32,14 @@ extension CloudClient: CloudNotesAPI {}
 
 actor CloudSyncEngine {
     enum Paused: Equatable, Sendable, Codable {
-        /// Changes from Kore Cloud would delete `deleted` of `tracked` notes
-        /// here: `paths`, every one of them, read to the end of the feed.
-        case incoming(deleted: Int, tracked: Int, paths: [String])
+        /// Changes from Kore Cloud would delete `deleted` of `tracked` notes here.
+        case incoming(deleted: Int, tracked: Int)
         /// This iPhone would delete them in Kore Cloud; `paths` are the ones held here.
         case outgoing(deleted: Int, tracked: Int, paths: [String])
     }
 
-    /// Largest note Kore Cloud stores (D1 caps a row at 2 MB), and the
-    /// Worker's own words for one past it (apps/cloud/src/sync.ts).
+    /// Largest note Kore Cloud stores (D1 caps a row at 2 MB).
     static let maxSourceBytes = 1_000_000
-    static let tooLarge = "larger than Kore Cloud stores (1 MB)"
-    /// This app's own words: Kore Cloud only ever sees text.
-    static let notText = "not UTF-8 text"
     private static let maxPushRounds = 3
     private static let page = 200
 
@@ -60,9 +55,9 @@ actor CloudSyncEngine {
     /// Why this app wrote a note (a restore), by path: sent with the note's
     /// next push, so Kore Cloud keeps the text it replaces, then forgotten.
     private var reasons: [String: String] = [:]
-    /// The user's yes, scoped to the pause they saw: the incoming deletions
-    /// of exactly the paths listed, or the outgoing ones of exactly those.
-    private var confirmedIncoming = Set<String>()
+    /// The user's yes, scoped to the pause they saw: the incoming wipe, or
+    /// the outgoing deletions of exactly the paths listed.
+    private var confirmIncoming = false
     private var confirmedPaths = Set<String>()
     private var paused: Paused?
     /// A run iOS gave the app in the background: nothing is deleted on
@@ -103,23 +98,20 @@ actor CloudSyncEngine {
     /// deletion stays held. Cancelling stops between pages and batches.
     /// `scan: false`: pull, then push what `localChanged` named, without
     /// looking at every file.
-    /// `shown`: the paths on screen when the user said yes; a pause that grew
-    /// since (a poll, a flush) is only confirmed for those, and the rest stay
-    /// held until they are shown and answered too.
-    func sync(confirmDeletions: Bool = false, shown: Set<String>? = nil, background: Bool = false, scan scanning: Bool = true, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
+    func sync(confirmDeletions: Bool = false, background: Bool = false, scan scanning: Bool = true, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
         self.background = background
         if confirmDeletions, !background {
             switch state.lastPause {
-            case .incoming(_, _, let paths): confirmedIncoming = Set(paths).intersection(shown ?? Set(paths))
+            case .incoming: confirmIncoming = true
             case .outgoing(_, _, let paths):
-                confirmedPaths = Set(paths).intersection(shown ?? Set(paths))
-                state.holdingDeletions = !confirmedPaths.isSuperset(of: paths)
+                confirmedPaths = Set(paths)
+                state.holdingDeletions = false
             case nil: break
             }
         }
         paused = nil
         defer {
-            confirmedIncoming = []
+            confirmIncoming = false
             confirmedPaths = []
             state.save()
         }
@@ -169,10 +161,6 @@ actor CloudSyncEngine {
     }
 
     var trackedCount: Int { state.count }
-
-    /// Notes Kore Cloud refused, with its reason: kept here, shown, and sent
-    /// again by every full sync until Kore Cloud takes them.
-    var refused: [String: String] { state.refused }
 
     /// The last text of a note this device and Kore Cloud share, with its version.
     func agreed(on path: String) -> (version: Int, source: String)? {
@@ -231,8 +219,8 @@ actor CloudSyncEngine {
 
     // MARK: Push
 
-    /// What this iPhone would send for `path` now.
-    private func outgoing(_ path: String, _ entry: Pending) -> CloudOutgoing<CloudWrite> {
+    /// What this iPhone would send for `path` now, or nil for nothing.
+    private func outgoing(_ path: String, _ entry: Pending) -> CloudWrite? {
         let base = state.synced(path)
         let local: Local
         switch entry {
@@ -240,28 +228,24 @@ actor CloudSyncEngine {
         case .local: local = read(path)
         }
         switch local {
-        case .evicted:
-            return .undecided // not downloaded: leave it, on both sides
-        case .unreadable:
-            // Its bytes are here but they are no text: it stays, listed.
-            return (try? Data(contentsOf: vault.url(for: path))) == nil ? .undecided : .kept(Self.notText)
+        case .unreadable, .evicted:
+            return nil // not UTF-8, or not downloaded: leave it, on both sides
         case .missing:
-            return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version)) } ?? .nothing
+            return base.map { CloudWrite(path: path, source: nil, baseVersion: $0.version) }
         case .text(let source, let modifiedMs):
+            if source.utf8.count > Self.maxSourceBytes { return nil }
             if !Self.isNotePath(path) || NoteText.isPrivate(source) {
-                // Became private: delete it there, its kept versions too,
-                // whatever its size now.
-                return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true)) } ?? .nothing
+                // Became private: delete it there, its kept versions too.
+                return base.map { CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true) }
             }
-            if source.utf8.count > Self.maxSourceBytes { return .kept(Self.tooLarge) }
             if let base, NoteMerge.same(base.source, source) {
                 // Nothing to send, so no reason to carry to a later write.
                 reasons[path] = nil
                 // An echo of a write that already agrees: learn its mtime.
                 if let modifiedMs, modifiedMs != base.modifiedMs { state.remember(path, modifiedMs: modifiedMs) }
-                return .nothing
+                return nil
             }
-            return .send(CloudWrite(path: path, source: source, baseVersion: base?.version ?? 0))
+            return CloudWrite(path: path, source: source, baseVersion: base?.version ?? 0)
         }
     }
 
@@ -278,27 +262,13 @@ actor CloudSyncEngine {
                 state.forget(write.path)
                 deletedHere[write.path] = version
             }
-            state.clearRefusal(write.path)
             return nil
         case .rejected(let reason):
-            if reason == CloudClient.massDeletion {
-                pending[write.path] = .local
-            } else {
-                // Never dropped: the note stays as it is here, listed with
-                // Kore Cloud's reason, and the next full sync sends it again.
-                print("[kore-native] Kore Cloud refused \(write.path): \(reason)")
-                state.refuse(write.path, reason)
-            }
+            if reason == CloudClient.massDeletion { pending[write.path] = .local }
+            else { print("[kore-native] Kore Cloud refused \(write.path): \(reason)") }
             return nil
         case .conflict(let version, let theirs):
             // Lost a race: someone wrote after the version this iPhone last saw.
-            switch read(write.path) {
-            case .unreadable, .evicted:
-                // Never written over blind: decided once the file can be read.
-                pending[write.path] = .local
-                return nil
-            case .missing, .text: break
-            }
             guard var mine = write.source else {
                 guard let theirs else { return nil }
                 if write.purge {
@@ -368,15 +338,7 @@ actor CloudSyncEngine {
     }
 
     private func push(_ entries: [String: Pending]) async throws {
-        var writes: [CloudWrite] = []
-        for (path, entry) in entries {
-            switch outgoing(path, entry) {
-            case .send(let write): writes.append(write)
-            case .nothing: state.clearRefusal(path) // nothing left to send: no longer waiting
-            case .kept(let reason): state.refuse(path, reason)
-            case .undecided: break
-            }
-        }
+        var writes = entries.compactMap { outgoing($0.key, $0.value) }
         // A move deletes a path and creates one of the same name elsewhere:
         // nothing is lost, so the guard leaves it out of its count.
         moves = CloudMoves.pair(
@@ -440,7 +402,7 @@ actor CloudSyncEngine {
                         let paths = zip(batch, response.results).compactMap { write, result -> String? in
                             if case .rejected(CloudClient.massDeletion) = result { return write.path } else { return nil }
                         }
-                        paused = .outgoing(adding: paths, deleted: held.deleted, tracked: held.tracked, to: paused)
+                        paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
                     }
                     for (write, result) in zip(batch, response.results) {
                         if case .conflict = result {} else { reasons[write.path] = nil }
@@ -547,13 +509,12 @@ actor CloudSyncEngine {
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
-            // Deleted in Kore Cloud. A note born here since this device
-            // joined was never the one deleted there: it stays.
-            if localSource == nil || untouched || (base == nil && state.joining) {
+            // Deleted in Kore Cloud.
+            if localSource == nil || untouched || base == nil {
                 if localSource != nil { try writeLocal(change.path, nil) }
                 state.forget(change.path)
             } else {
-                // Edited here since, or new here: it stays, and the push recreates it there.
+                // Edited here since: it stays, and the push recreates it there.
                 try state.remember(change.path, version: change.version, source: base?.source ?? "", modifiedMs: base?.modifiedMs ?? 0)
                 pending[change.path] = .local
             }
@@ -604,16 +565,12 @@ actor CloudSyncEngine {
         // here that the pull would trash. None of it lands before the last
         // page shows the pull is no wipe, and the saved cursor stays before
         // the first one, so a pause repeats until the yes.
-        if state.cursor == 0 { state.joining = true }
         var removals: [CloudChange] = []
         var losing = Set<String>()
         var tracked = state.count
-        // Once the pull is a mass deletion the user hasn't said yes to,
-        // nothing more lands: the rest of the feed is only read, so the
-        // question lists every note it would take.
-        var holding = false
-        /// Applies what takes nothing off this iPhone and keeps the rest for last.
-        func take(_ changes: [CloudChange]) throws {
+        /// Applies what takes nothing off this iPhone and keeps the rest for
+        /// last. False when the whole pull so far is a mass deletion.
+        func take(_ changes: [CloudChange]) throws -> Bool {
             var updates: [CloudChange] = []
             for change in changes {
                 guard wouldTrash(change) else { updates.append(change); continue }
@@ -622,11 +579,14 @@ actor CloudSyncEngine {
                 if change.movedTo != nil || !losing.insert(change.path).inserted { continue }
                 if state.entry(change.path) == nil { tracked += 1 }
             }
-            if !holding, !background, Self.needsYes(losing, confirmed: confirmedIncoming) { holding = true }
-            if holding { return }
+            if !background, !confirmIncoming, Self.isMassDeletion(losing.count) {
+                paused = .incoming(deleted: losing.count, tracked: tracked)
+                return false
+            }
             for change in updates { try land(change) }
+            return true
         }
-        try take(state.deferred)
+        guard try take(state.deferred) else { return }
         var cursor = state.cursor
         var limit = Self.page
         while true {
@@ -647,21 +607,16 @@ actor CloudSyncEngine {
                 continue
             }
             limit = min(Self.page, limit * 2)
-            try take(page.changes)
+            guard try take(page.changes) else { return }
             cursor = page.cursor
-            if !holding, removals.isEmpty {
+            if removals.isEmpty {
                 state.setCursor(cursor)
                 state.save() // a first sync of thousands of notes keeps its place if the app is closed
             }
             if !page.more { break }
         }
-        if holding {
-            paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
-            return
-        }
         for change in removals { try land(change) }
         state.setCursor(cursor)
-        state.joining = false
         state.save()
     }
 
@@ -670,15 +625,15 @@ actor CloudSyncEngine {
     }
 
     /// Whether applying `change` would take a note off this iPhone: a
-    /// deletion of a note this vault synced, or, while joining, one of a note
-    /// here with no agreed text (a fresh record after a reconnect), or the
-    /// swap of a copy here for Kore Cloud's. Private notes are never touched.
+    /// deletion of a note this vault synced, or one with no agreed text that
+    /// is here (a fresh record after a reconnect), or joining's swap of a
+    /// copy here for Kore Cloud's. Private notes are never touched.
     private func wouldTrash(_ change: CloudChange) -> Bool {
         if isOwnDeletion(change) { return false }
         if change.source == nil, state.entry(change.path) != nil { return true }
         guard state.entry(change.path) == nil, FileManager.default.fileExists(atPath: vault.url(for: change.path).path),
               case .text(let mine, _) = read(change.path), !NoteText.isPrivate(mine) else { return false }
-        guard let theirs = change.source else { return state.joining }
+        guard let theirs = change.source else { return true }
         return state.cursor == 0 && !NoteMerge.same(mine, theirs)
     }
 
@@ -700,8 +655,6 @@ actor CloudSyncEngine {
             }
             pending[path] = .local
         }
-        // What Kore Cloud refused goes again, whether or not it changed since.
-        for path in state.refused.keys where pending[path] == nil { pending[path] = .local }
     }
 
     // MARK: Rules shared with the Mac
@@ -717,32 +670,4 @@ actor CloudSyncEngine {
     static let massDeletionFiles = 20
 
     static func isMassDeletion(_ deleted: Int) -> Bool { deleted >= massDeletionFiles }
-
-    /// Whether what a pull would take off this device waits for the user: a
-    /// mass deletion, unless their yes covered every one of these paths.
-    static func needsYes(_ losing: Set<String>, confirmed: Set<String>) -> Bool {
-        isMassDeletion(losing.count) && !losing.isSubset(of: confirmed)
-    }
-}
-
-/// What one path asks of a push. Every path ends listed or not: a note
-/// this device keeps from Kore Cloud is never skipped in silence.
-enum CloudOutgoing<Write> {
-    case send(Write)
-    /// In step with Kore Cloud, or never meant for it (private, not a note).
-    case nothing
-    /// Not downloaded or not readable: a later sync decides.
-    case undecided
-    /// Kept on this device, with the reason the Worker itself would give.
-    case kept(String)
-}
-
-extension CloudSyncEngine.Paused {
-    /// An outgoing pause listing every path held so far in this sync: Kore
-    /// Cloud holds one push at a time, and the yes covers the whole list.
-    static func outgoing(adding paths: [String], deleted: Int, tracked: Int, to earlier: Self?) -> Self {
-        guard case .outgoing(let before, _, let heldBefore) = earlier else { return .outgoing(deleted: deleted, tracked: tracked, paths: paths.sorted()) }
-        let all = Set(heldBefore).union(paths)
-        return .outgoing(deleted: max(before, deleted, all.count), tracked: tracked, paths: all.sorted())
-    }
 }

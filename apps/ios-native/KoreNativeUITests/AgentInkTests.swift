@@ -82,21 +82,4 @@ final class AgentInkTests: XCTestCase {
         XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "no mark left on today")
         shot("agent-ink-undone")
     }
-
-    /// The agent's line reworded and one added under it since: Undo takes
-    /// neither, puts the rest back, and says how many lines stayed.
-    func testUndoKeepsWhatTheOwnerWroteSinceAndSaysSo() throws {
-        continueAfterFailure = false
-        launch()
-        XCTAssertTrue(app.buttons["ink-undo"].firstMatch.waitForExistence(timeout: 10))
-        let before = read(todayPath)
-        try before.replacingOccurrences(of: "- [ ] Book the dentist", with: "- [ ] Book the dentist for Ada\n- [ ] Ask about Friday")
-            .write(toFile: "\(vault)/\(todayPath)", atomically: true, encoding: .utf8)
-        app.buttons["ink-undo"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Undone. 2 lines you changed stayed."].firstMatch.waitForExistence(timeout: 3), "the toast counts them")
-        shot("agent-ink-undo-kept")
-        p(1)
-        XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist for Ada\n- [ ] Ask about Friday"), read(todayPath))
-        XCTAssertTrue(read(todayPath).contains("- [ ] Send the Atlas brief to the team"), "the other lines stay")
-    }
 }

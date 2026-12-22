@@ -174,6 +174,37 @@ final class AgentsTests: XCTestCase {
         p(1)
         XCTAssertTrue(app.staticTexts["Every 15 minutes"].waitForExistence(timeout: 3), "the row shows the frequency")
         shot("connected-after")
+
+        // Readwise.
+        app.buttons["connector-readwise"].tap()
+        XCTAssertTrue(app.secureTextFields["connector-token"].waitForExistence(timeout: 4))
+        shot("readwise-connect")
+        app.secureTextFields["connector-token"].tap()
+        app.secureTextFields["connector-token"].typeText("good-token")
+        app.buttons["connector-connect"].tap()
+        XCTAssertTrue(app.switches["connector-sync"].waitForExistence(timeout: 8))
+        expectation(for: NSPredicate(format: "label CONTAINS 'new note'"), evaluatedWith: app.staticTexts["connector-status"])
+        waitForExpectations(timeout: 15)
+        p(0.6)
+        shot("readwise-connected")
+        XCTAssertTrue(exists("Readwise/Atomic Habits.md") && exists("Readwise/The Bitter Lesson.md"), "highlights notes in the vault")
+
+        // Sync again: nothing new.
+        app.buttons["connector-sync-now"].tap()
+        expectation(for: NSPredicate(format: "label == 'Up to date'"), evaluatedWith: app.staticTexts["connector-status"])
+        waitForExpectations(timeout: 15)
+        shot("readwise-uptodate")
+
+        // Disconnect.
+        app.swipeUp()
+        p(0.4)
+        app.buttons["connector-disconnect"].tap()
+        p(0.6)
+        shot("readwise-disconnect")
+        app.buttons.matching(identifier: "Disconnect").lastMatch.tap()
+        XCTAssertTrue(app.secureTextFields["connector-token"].waitForExistence(timeout: 4), "back to the connect form")
+        XCTAssertTrue(exists("Readwise/Atomic Habits.md"), "notes stay after disconnect")
+        shot("readwise-disconnected")
     }
 }
 

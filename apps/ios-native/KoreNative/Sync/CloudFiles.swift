@@ -69,8 +69,6 @@ struct CloudFilePushResult: Decodable, Sendable {
 enum CloudFileRules {
     /// Largest attachment Kore Cloud stores; a larger file stays on the device.
     static let maxBytes = 95_000_000
-    /// The Worker's own words for a file past it (apps/cloud/src/files.ts).
-    static let tooLarge = "larger than Kore Cloud stores (95 MB)"
 
     /// Kore's attachment extensions (`ATTACHMENT_EXTENSIONS`, identical on every platform).
     static let extensions: Set<String> = [

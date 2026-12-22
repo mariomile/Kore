@@ -75,7 +75,7 @@ final class EditorHarness {
         return all.filter { $0 != path && $0.hasSuffix(".md") }
     }
 
-    /// Saves now and waits for the write, and for the page to hear of it.
+    /// Saves now and waits for the write.
     func save() {
         coordinator.flush()
         let deadline = Date().addingTimeInterval(2)
@@ -83,12 +83,6 @@ final class EditorHarness {
             Self.spin(0.01)
             coordinator.flush()
         }
-        // The page hears how the write went (a clash's prompt) a turn after
-        // the file has it: on a busy Mac a test could look in between.
-        var heard = false
-        let file = coordinator.vault.url(for: path)
-        Task { @MainActor in _ = await NoteWrites.shared.settled(file); heard = true }
-        while !heard, Date() < deadline { Self.spin(0.01) }
     }
 
     // MARK: Acting as the keyboard does

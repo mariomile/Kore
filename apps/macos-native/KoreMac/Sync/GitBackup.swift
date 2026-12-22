@@ -66,7 +66,8 @@ final class GitBackup {
         guard Self.enabled, remote != nil, let root, !busy, !holds() else { return }
         busy = true
         state = .saving
-        let token = Self.token()
+        // GitHubAuth renews an expiring app token and keeps the new one.
+        let token = try? await GitHubAuth.shared.token()
         let outcome = await Task.detached { Self.run(root: root, token: token, allowDeletions: allowDeletions) }.value
         busy = false
         switch outcome {
@@ -81,6 +82,9 @@ final class GitBackup {
 
     nonisolated private static func run(root: URL, token: String?, allowDeletions: Bool) -> Outcome {
         guard let status = git(["status", "--porcelain", "-z"], in: root) else { return .failed("Git could not read this vault.") }
+        // A Mac with no Git identity yet still commits and merges, as Kore.
+        let named = !(git(["config", "user.email"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let identity = named ? [] : ["-c", "user.name=Kore", "-c", "user.email=kore@users.noreply.github.com"]
         let changes = status.out.split(separator: "\0").map(String.init).filter { $0.count > 3 }
         if !changes.isEmpty {
             let deleted = changes.filter { $0.hasPrefix(" D") || $0.hasPrefix("D ") }.count
@@ -90,19 +94,29 @@ final class GitBackup {
             }
             guard git(["add", "-A"], in: root) != nil else { return .failed("Git could not stage the changes.") }
             let message = Self.message(changes)
-            guard let commit = git(["commit", "-q", "-m", message], in: root), commit.code == 0 else { return .failed("Git could not commit.") }
+            guard let commit = git(identity + ["commit", "-q", "-m", message], in: root), commit.code == 0 else { return .failed("Git could not commit.") }
         }
         let auth = token.map { ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
                                 "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic " + Data("x-access-token:\($0)".utf8).base64EncodedString()] } ?? [:]
-        guard let fetch = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60), fetch.code == 0 else {
+        let fetched = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60)
+        // A lapsed sign-in is not a network problem: it never mends itself.
+        if let fetched, fetched.code != 0, refused(fetched.err) { return .failed(signInAgain) }
+        guard fetched?.code == 0 else {
             return .offline("GitHub is out of reach. Changes are saved here and go up on the next try.")
         }
-        let upstream = git(["rev-parse", "--abbrev-ref", "@{u}"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        var upstream = git(["rev-parse", "--abbrev-ref", "@{u}"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A vault just connected to a repository that already has history:
+        // follow its branch, so the merge below brings that history in.
+        if upstream?.isEmpty != false, let branch = git(["rev-parse", "--abbrev-ref", "HEAD"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines),
+           !branch.isEmpty, git(["rev-parse", "--verify", "-q", "refs/remotes/origin/\(branch)"], in: root)?.code == 0,
+           git(["branch", "-q", "--set-upstream-to=origin/\(branch)"], in: root)?.code == 0 {
+            upstream = "origin/\(branch)"
+        }
         if let upstream, !upstream.isEmpty,
            let counts = git(["rev-list", "--left-right", "--count", "HEAD...@{u}"], in: root)?.out.split(whereSeparator: \.isWhitespace),
            counts.count == 2, let behind = Int(counts[1]), behind > 0 {
             let before = git(["rev-parse", "HEAD"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard let merge = git(["merge", "-q", "--no-edit", "-X", "ours", "@{u}"], in: root), merge.code == 0 else {
+            guard let merge = git(identity + ["merge", "-q", "--no-edit", "--allow-unrelated-histories", "-X", "ours", "@{u}"], in: root), merge.code == 0 else {
                 _ = git(["merge", "--abort"], in: root)
                 return .failed("Changes from GitHub could not be merged. Nothing was changed here.")
             }
@@ -117,13 +131,18 @@ final class GitBackup {
         let pushArgs = upstream?.isEmpty == false ? ["push", "-q"] : ["push", "-q", "-u", "origin", "HEAD"]
         guard let push = git(pushArgs, in: root, env: auth, timeout: 120) else { return .offline("GitHub is out of reach.") }
         if push.code != 0 {
-            let error = push.err.lowercased()
-            if error.contains("authentication") || error.contains("403") || error.contains("could not read username") {
-                return .failed("GitHub refused the sign-in. Sign in again in the Kore app's Settings > Sync.")
-            }
+            if refused(push.err) { return .failed(signInAgain) }
             return .failed(push.err.split(separator: "\n").first.map(String.init) ?? "GitHub refused the push.")
         }
         return .ok
+    }
+
+    nonisolated private static let signInAgain = "GitHub refused the sign-in. Connect GitHub again in Settings > Sync."
+
+    /// Git's words for a sign-in GitHub did not take.
+    nonisolated static func refused(_ error: String) -> Bool {
+        let error = error.lowercased()
+        return ["authentication", "403", "could not read username"].contains { error.contains($0) }
     }
 
     nonisolated private static func message(_ changes: [String]) -> String {
@@ -135,15 +154,24 @@ final class GitBackup {
         return notes.isEmpty ? "Update \(changes.count) files" : "Update \(notes.count) notes"
     }
 
-    /// The Kore app's GitHub sign-in: a token, or an app token still valid
-    /// (the Kore app refreshes the expiring kind when it next runs).
-    nonisolated static func token() -> String? {
-        guard let raw = Keychain.string("github-auth"), let data = raw.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if json["kind"] as? String == "pat" { return json["token"] as? String }
-        if let access = json["accessToken"] as? String, let expires = json["expiresAt"] as? Double,
-           expires > Date().timeIntervalSince1970 * 1000 + 60_000 { return access }
-        return nil
+    /// Points the vault at `repo` (a Git repository made first if it is not
+    /// one yet, on the repository's default branch) and backs up at once.
+    func connect(_ repo: GitHubRepoRef, branch: String) async throws {
+        guard let root else { throw GitHubError.other("Open a vault first.") }
+        let url = "https://github.com/\(repo.owner)/\(repo.name).git"
+        let failure: String? = await Task.detached {
+            if !FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) {
+                guard Self.git(["init", "-q", "-b", branch], in: root)?.code == 0 else { return "Git could not start a repository in this vault." }
+            }
+            let has = Self.git(["remote", "get-url", "origin"], in: root)?.code == 0
+            let set = Self.git(has ? ["remote", "set-url", "origin", url] : ["remote", "add", "origin", url], in: root)
+            return set?.code == 0 ? nil : "Git could not set the repository."
+        }.value
+        if let failure { throw GitHubError.other(failure) }
+        remote = url
+        Self.enabled = true
+        state = .idle
+        await cycle()
     }
 
     struct Result: Sendable { let code: Int32; let out: String; let err: String }

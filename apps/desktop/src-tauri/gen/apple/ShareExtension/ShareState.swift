@@ -94,31 +94,6 @@ final class ShareState: ObservableObject {
         kind != nil || !files.isEmpty
     }
 
-    /// Whether an X post can be a note of the X type here, the place it
-    /// starts on: only where the app writes that note (Kore Native).
-    var offersXType: Bool {
-        kind == .post && CaptureInbox.writesXType
-    }
-
-    /// Whether it goes to the X type now.
-    var isXType: Bool {
-        if case .x = destination { return true }
-        return false
-    }
-
-    /// The bookmark folders offered as Raccolta, the one typed now included.
-    var collections: [String] {
-        let known = targets.xCollections ?? []
-        guard case let .x(collection) = destination, !collection.isEmpty, !known.contains(collection) else { return known }
-        return [collection] + known
-    }
-
-    /// File the post in `collection`, or in none when it is the one chosen.
-    func toggle(collection: String) {
-        guard case let .x(current) = destination else { return }
-        destination = .x(collection: current == collection ? "" : collection)
-    }
-
     /// Whether today's daily files it under its Links section: every link
     /// does, posts included; a photo or a PDF goes in the day's own notes
     /// (`DailySpot` in core's `placed-capture.ts`).
@@ -146,8 +121,7 @@ final class ShareState: ObservableObject {
     /// The looks offered now. A page or a video saved as a note of its own
     /// always keeps its whole text there, so the Text look is not offered.
     var looks: [ShareLook] {
-        // The X type's note always holds the post's card.
-        guard let kind, !isXType else {
+        guard let kind else {
             return []
         }
         if case .new = destination, kind != .post {
@@ -159,9 +133,7 @@ final class ShareState: ObservableObject {
     /// The look shown chosen and saved: a remembered Text look reads as the
     /// card in a note of its own, where the text comes anyway.
     var shownLook: ShareLook {
-        // The X type's note holds the post's card: the preview shows that card.
-        if isXType { return .text }
-        return looks.contains(look) ? look : .card
+        looks.contains(look) ? look : .card
     }
 
     /// What a note of its own keeps beyond the link, for the Where row.
@@ -234,9 +206,7 @@ final class ShareState: ObservableObject {
                 if let kind = self.kind {
                     self.look = self.preferences.look(for: kind)
                 }
-                if self.offersXType {
-                    self.destination = .x(collection: "")
-                } else if self.hasDestination {
+                if self.hasDestination {
                     self.destination = self.preferences.destination(
                         pageTitle: self.pageTitle, targets: self.targets)
                 }

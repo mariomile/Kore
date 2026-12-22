@@ -820,17 +820,12 @@ final class NoteTextView: UITextView {
 
     /// The tint and handles of a selection start and end where the caret
     /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
-    /// starts at its words (`fromFirstLetters`). The selection itself moves off
-    /// the letters' ink for its handles (`handleEdges`); a found word's wash or
-    /// a held link's glow has none.
+    /// starts at its words (`fromFirstLetters`).
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
         let rects = super.selectionRects(for: range)
         guard !range.isEmpty else { return rects }
-        var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
-        if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
-            (start, end) = handleEdges(for: range, start: start, end: end)
-        }
-        return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start)
+        let start = caretRect(for: range.start)
+        return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: caretRect(for: range.end)), start: start)
     }
 
     /// Where a finger last came down on the text itself, and when.

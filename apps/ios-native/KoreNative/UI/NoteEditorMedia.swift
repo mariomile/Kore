@@ -277,7 +277,7 @@ extension NoteEditor.Coordinator {
             let line = caretLine(text, selection.location)
             if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
-                let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: pageTitle(address))
+                let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
                 view.edit(selection, markdown)
                 view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
                 textViewDidChange(view)
@@ -349,17 +349,11 @@ extension NoteEditor.Coordinator {
         return (paste.replacesItem ? NSRange(location: line.location, length: (lineText as NSString).length) : selection, paste.text)
     }
 
-    /// The title of a link's page; a private note never asks the web for it.
-    func pageTitle(_ url: String) -> String? {
-        styler.previewsAllowed ? LinkPreviews.shared.preview(url)?.title : nil
-    }
-
     /// An X post's first line just written (`XPostCard.head`): once the
     /// post is read, its whole card takes that line's place, as the
-    /// share sheet's card does. Offline, and in a private note, the line
-    /// stays, the post's link.
+    /// share sheet's card does. Offline the line stays, the post's link.
     func readPostCard(_ url: String, head: String, indent: String = "", near: Int, in view: UITextView) {
-        guard styler.previewsAllowed, XPostCard.head(url) == head else { return }
+        guard XPostCard.head(url) == head else { return }
         let vault = vault
         Task { @MainActor [weak self, weak view] in
             guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
@@ -387,6 +381,28 @@ extension NoteEditor.Coordinator {
 
     /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
     /// and puts `![](path)` on a line of its own at the caret.
+    /// An X post's first line just written (`XPostCard.head`): once the
+    /// post is read, its whole card takes that line's place, as the
+    /// share sheet's card does. Offline the line stays, the post's link.
+    func readPostCard(_ url: String, head: String, near: Int, in view: UITextView) {
+        guard XPostCard.head(url) == head else { return }
+        let vault = vault
+        Task { @MainActor [weak self, weak view] in
+            guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
+                  let at = XPostCard.place(of: head, in: view.textStorage.string as NSString, near: near) else { return }
+            let selection = view.selectedRange
+            view.edit(at, card)
+            let grown = (card as NSString).length - at.length
+            if selection.location >= NSMaxRange(at) {
+                view.selectedRange = NSRange(location: selection.location + grown, length: selection.length)
+            } else if selection.location > at.location {
+                view.selectedRange = NSRange(location: at.location + (card as NSString).length, length: 0)
+            }
+            self.styler.needsFullRestyle = true
+            self.textViewDidChange(view)
+        }
+    }
+
     func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
         guard let path = try? vault.saveAsset(data, extension: ext) else {
             Haptics.notify(.error)

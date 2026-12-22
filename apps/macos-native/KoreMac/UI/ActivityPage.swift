@@ -170,31 +170,168 @@ enum ActivityLog {
 
     // MARK: Undo
 
-    /// What one note goes back to: the file it lives in now, the one it had
-    /// before the sitting, and the text it had then (nil: it did not exist).
+    /// What one note goes back to: the file it lives in now and the text it
+    /// has there (nil: the sitting deleted it), and what undoing does.
     struct Step: Sendable {
         let path: String
-        let restorePath: String
-        let before: String?
+        let after: String?
+        let action: Action
+
+        enum Action: Sendable, Equatable {
+            /// The sitting made the note: it goes to the trash.
+            case remove
+            /// Its text goes back, at the same path.
+            case rewrite(String)
+            /// It was renamed only in letter case: on APFS both names are one
+            /// file, so it is renamed back with its text, never trashed.
+            case renameBack(to: String, String)
+            /// It was renamed or moved: the text goes back at the old path,
+            /// never over a file there, and only then the new one is trashed.
+            case moveBack(to: String, String)
+        }
+
+        init(path: String, restorePath: String, before: String?, after: String?) {
+            self.path = path
+            self.after = after
+            action = switch before {
+            case nil: .remove
+            case let before? where restorePath == path: .rewrite(before)
+            case let before? where restorePath.compare(path, options: .caseInsensitive) == .orderedSame: .renameBack(to: restorePath, before)
+            case let before?: .moveBack(to: restorePath, before)
+            }
+        }
+    }
+
+    /// What is on disk at `path`: missing, its text, or a file that could
+    /// not be read (never taken for missing, so nothing is overwritten).
+    enum Disk: Equatable {
+        case missing
+        case text(String)
+        case unreadable
+
+        static func read(_ path: String, root: URL) -> Disk {
+            let url = root.appending(path: path)
+            guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return .unreadable }
+            return .text(text)
+        }
+
+        /// Whether `text` can go here: nothing there, or that text already.
+        func isFree(for text: String) -> Bool { self == .missing || holds(text) }
+
+        func holds(_ text: String?) -> Bool {
+            switch self {
+            case .missing: text == nil
+            case .text(let now): now == text
+            case .unreadable: false
+            }
+        }
     }
 
     /// The plan to put the sitting's notes back as they were before it,
-    /// all or nothing: a note edited again since, or not a note, blocks it.
+    /// all or nothing: a note edited again since, not a note, unreadable, or
+    /// a new note where a renamed one would go back blocks it.
     static func plan(_ sitting: ActivitySitting, root: URL) -> Result<[Step], UndoFailure> {
         guard let oldest = sitting.commits.last else { return .success([]) }
         var steps: [Step] = [], conflicts: [(String, String)] = []
         for note in sitting.notes {
             guard VaultPath.isNote(note.path) else { conflicts.append((note.path, "not a note")); continue }
-            let now = try? String(contentsOf: root.appending(path: note.path), encoding: .utf8)
+            let now = Disk.read(note.path, root: root)
+            if now == .unreadable { conflicts.append((note.path, "couldn’t be read")); continue }
             let after = note.kind == .deleted ? nil : NoteGit.git(["show", "\(note.commit):\(note.path)"], in: root)
-            guard now == after else { conflicts.append((note.path, "edited again since")); continue }
+            guard now.holds(after) else { conflicts.append((note.path, "edited again since")); continue }
             let restorePath = note.kind == .renamed ? (note.oldPath ?? note.path) : note.path
             let before = note.kind == .added ? nil : NoteGit.git(["show", "\(oldest)^:\(restorePath)"], in: root)
             if before == nil, note.kind != .added { conflicts.append((note.path, "no earlier version")); continue }
-            steps.append(Step(path: note.path, restorePath: restorePath, before: before))
+            let step = Step(path: note.path, restorePath: restorePath, before: before, after: after)
+            // A note made again at the old name since the rename: putting the
+            // renamed one back would overwrite it.
+            if case .moveBack(let target, let text) = step.action, !Disk.read(target, root: root).isFree(for: text) {
+                conflicts.append((target, "a note is there again")); continue
+            }
+            steps.append(step)
         }
         if !conflicts.isEmpty { return .failure(UndoFailure(conflicts: conflicts)) }
         return .success(steps)
+    }
+
+    /// What running a plan did: the notes written back, the files moved to
+    /// the trash, the old spellings of notes renamed back, and where it
+    /// stopped, if it did.
+    struct UndoOutcome: Sendable {
+        var restored: [String] = []
+        var removed: [String] = []
+        var renamedAway: [String] = []
+        var stopped: (path: String, reason: String)?
+    }
+
+    /// Runs a plan step by step, checking each note again just before it is
+    /// touched. A file is trashed only once the note it gives way to is back;
+    /// the first failure stops the run, and the outcome says what already
+    /// happened so nothing is reported as undone that was not.
+    static func apply(_ steps: [Step], in vault: Vault) -> UndoOutcome {
+        var outcome = UndoOutcome()
+        func restored(_ path: String) {
+            Vault.wrote(vault.url(for: path))
+            outcome.restored.append(path)
+        }
+        for step in steps {
+            guard Disk.read(step.path, root: vault.root).holds(step.after) else {
+                outcome.stopped = (step.path, "changed while undoing"); return outcome
+            }
+            do {
+                switch step.action {
+                case .remove:
+                    break
+                case .rewrite(let text):
+                    try text.write(to: vault.url(for: step.path), atomically: true, encoding: .utf8)
+                    restored(step.path)
+                case .renameBack(let target, let text):
+                    try renameBack(step.path, to: target, text, in: vault)
+                    restored(target)
+                    outcome.renamedAway.append(step.path)
+                case .moveBack(let target, let text):
+                    let there = Disk.read(target, root: vault.root)
+                    guard there.isFree(for: text) else { outcome.stopped = (target, "a note is there again"); return outcome }
+                    if there == .missing {
+                        try FileManager.default.createDirectory(at: vault.url(for: target).deletingLastPathComponent(), withIntermediateDirectories: true)
+                        // Never over a file made at that name meanwhile.
+                        try Data(text.utf8).write(to: vault.url(for: target), options: .withoutOverwriting)
+                    }
+                    restored(target)
+                }
+            } catch {
+                let at = switch step.action {
+                case .renameBack(let target, _), .moveBack(let target, _): target
+                case .remove, .rewrite: step.path
+                }
+                outcome.stopped = (at, "couldn’t be written"); return outcome
+            }
+            switch step.action {
+            case .remove where step.after != nil, .moveBack:
+                guard (try? vault.trash(step.path)) != nil else {
+                    outcome.stopped = (step.path, "couldn’t be moved to the trash"); return outcome
+                }
+                outcome.removed.append(step.path)
+            default:
+                break
+            }
+        }
+        return outcome
+    }
+
+    /// Writes the old text, then renames the file through a spare name: on
+    /// APFS both spellings are one file, which a direct move refuses as
+    /// already there.
+    private static func renameBack(_ path: String, to target: String, _ text: String, in vault: Vault) throws {
+        let files = FileManager.default, current = vault.url(for: path)
+        let spare = current.deletingLastPathComponent().appending(path: ".kore-undo-\(UUID().uuidString).md")
+        try text.write(to: current, atomically: true, encoding: .utf8)
+        try files.moveItem(at: current, to: spare)
+        do { try files.moveItem(at: spare, to: vault.url(for: target)) } catch {
+            try? files.moveItem(at: spare, to: current)
+            throw error
+        }
     }
 
     struct UndoFailure: Error, Sendable {
@@ -388,12 +525,25 @@ private struct UndoSittingDialog: View {
     @Environment(\.koreDismiss) private var dismiss
     @State private var busy = false
     @State private var conflicts: [(String, String)]?
+    /// Where a run stopped, why, and how many changes it had already made.
+    @State private var stopped: (path: String, reason: String, done: Int)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             Text("Undo \(sitting.author.label)’s changes?").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-            if let conflicts {
+            if let stopped {
+                Text(stopped.done == 0 ? "Nothing was undone." : "The undo stopped partway: \(stopped.done == 1 ? "1 note was" : "\(stopped.done) notes were") already undone, the rest are as they were.")
+                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("activity.undo.stopped")
+                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                    Text(((stopped.path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                        .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                    Text(stopped.reason).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+                }
+            } else if let conflicts {
                 Text("Nothing was undone. These notes changed again after \(sitting.author.label)’s edits, so undoing would lose newer work:")
+                    .accessibilityIdentifier("activity.undo.conflicts")
                     .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(conflicts, id: \.0) { path, reason in
@@ -410,9 +560,9 @@ private struct UndoSittingDialog: View {
             }
             HStack(spacing: MacTokens.space2) {
                 Spacer()
-                SettingsButton(title: conflicts == nil ? "Cancel" : "Close") { dismiss() }
+                SettingsButton(title: conflicts == nil && stopped == nil ? "Cancel" : "Close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                if conflicts == nil {
+                if conflicts == nil, stopped == nil {
                     SettingsButton(title: busy ? "Undoing…" : "Undo changes", kind: .primary, disabled: busy) { Task { await run() } }
                         .keyboardShortcut(.defaultAction)
                 }
@@ -425,27 +575,23 @@ private struct UndoSittingDialog: View {
 
     private func run() async {
         busy = true
-        let root = store.vault.root, sitting = sitting
-        let plan = await Task.detached(priority: .userInitiated) { ActivityLog.plan(sitting, root: root) }.value
+        let vault = store.vault, sitting = sitting
+        let plan = await Task.detached(priority: .userInitiated) { ActivityLog.plan(sitting, root: vault.root) }.value
         switch plan {
         case .failure(let failure):
             conflicts = failure.conflicts
         case .success(let steps):
-            for step in steps {
-                if let before = step.before {
-                    let target = store.vault.url(for: step.restorePath)
-                    try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    if (try? before.write(to: target, atomically: true, encoding: .utf8)) != nil {
-                        Vault.wrote(target)
-                        store.noteChangedOnDisk(step.restorePath)
-                    }
-                }
-                if step.before == nil || step.restorePath != step.path, store.exists(step.path) {
-                    if (try? store.vault.trash(step.path)) != nil { store.noteRemovedOnDisk(step.path) }
-                }
-            }
+            // On the main actor: a handful of files, and the vault's write
+            // notices go out where their observers expect them.
+            let outcome = ActivityLog.apply(steps, in: vault)
+            for path in outcome.restored { store.noteChangedOnDisk(path) }
+            for path in outcome.removed + outcome.renamedAway { store.noteRemovedOnDisk(path) }
             await done()
-            dismiss()
+            if let stopped = outcome.stopped {
+                self.stopped = (stopped.path, stopped.reason, Set(outcome.restored + outcome.removed).count)
+            } else {
+                dismiss()
+            }
         }
         busy = false
     }

@@ -323,6 +323,8 @@ describe('Kore Cloud Worker', () => {
       expect(await consent.status()).toBe('denied')
       expect((await allow(consent, KEY)).status).toBe(410)
       expect((await consent.submit({ decision: 'kore' })).status).toBe(410)
+      const withKey = { key: KEY, agent: 'Claude', access: 'read', decision: 'approve' }
+      expect((await consent.submit(withKey)).status).toBe(410)
     })
 
     it('tells the agent no when the person turns it down', async () => {

@@ -5,8 +5,8 @@ import { hashSecret, randomSecret } from './secrets'
  * Approving an agent inside Kore. The page an agent opens (`consent-page.ts`)
  * shows a number and a link into the app; the app, holding the owner's or a
  * paired device's key, asks here who wants in and offers three numbers.
- * Picking the one on the page is the approval: a link someone else sent shows
- * no number to pick, and a wrong pick ends the request. The browser that
+ * Picking the one on the page is the approval: whoever has only the link, as
+ * when someone else sent it, can't tell which, and a wrong pick ends it. The browser that
  * opened the page then finishes the sign-in (`consent.ts`), so the app never
  * sees the agent's OAuth code.
  *
@@ -19,7 +19,8 @@ export const APPROVAL_MINUTES = 10
 
 const CHOICES = 3
 
-const agentAccess = z.enum(['read', 'write'])
+/** What a connected agent may do with the vault. */
+export const agentAccess = z.enum(['read', 'write'])
 export type AgentAccess = z.infer<typeof agentAccess>
 
 /** The app's answer to a request. */
@@ -147,16 +148,18 @@ export class ApprovalRegistry {
 
   /**
    * Closes the request behind a page's `handle`: whatever the page ends in,
-   * the app can no longer answer it. Returns what Kore allowed, or null when
-   * Kore had not said yes.
+   * the app can no longer answer it. Returns the agent as the page and the app
+   * named it, with the access Kore allowed (null when it had not said yes);
+   * null when there was no request.
    */
-  async take(handle: string): Promise<AgentAccess | null> {
+  async close(handle: string): Promise<{ agent: string; access: AgentAccess | null } | null> {
     const row = await this.#db
-      .prepare('DELETE FROM approvals WHERE handle_hash = ?1 RETURNING status, access, expires_at')
+      .prepare('DELETE FROM approvals WHERE handle_hash = ?1 RETURNING name, status, access')
       .bind(await hashSecret(handle))
-      .first<{ status: ApprovalStatus; access: AgentAccess | null; expires_at: string }>()
-    const allowed = row?.status === 'approved' && row.expires_at > this.#now().toISOString()
-    return allowed ? row.access : null
+      .first<{ name: string; status: ApprovalStatus; access: AgentAccess | null }>()
+    return row === null
+      ? null
+      : { agent: row.name, access: row.status === 'approved' ? row.access : null }
   }
 }
 

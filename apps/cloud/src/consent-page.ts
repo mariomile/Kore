@@ -33,11 +33,12 @@ main{text-align:center}[hidden]{display:none!important}
 .number{font-size:3.5rem;line-height:1;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:28px 0}
 .note{margin-top:16px}
 details{margin-top:12px}
-summary{list-style:none;display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--text-2);font-size:.9375rem;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;border-radius:6px}
+summary{list-style:none;display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--text-2);font-size:.875rem;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;border-radius:6px}
 summary::-webkit-details-marker{display:none}
 details form{text-align:left;display:grid;gap:14px;margin-top:8px;padding:16px;border-radius:16px;background:var(--sunken)}
 .field{display:grid;gap:6px;font-size:.875rem;color:var(--text-2)}
-.field input{font:inherit;font-size:1rem;color:var(--text);width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.field input{font:inherit;font-size:1rem;color:var(--text);width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);outline:0}
+.field input:focus{border-color:var(--line-focus)}
 .choices{display:grid;gap:2px;border:0;margin:0;padding:0}
 .choices label{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}.choices input{accent-color:var(--fill);width:18px;height:18px;margin:0}
 </style>`
@@ -56,8 +57,13 @@ const SCRIPT = `<script>
   const finish = document.getElementById('finish')
   const missing = document.getElementById('missing')
   const key = document.getElementById('key')
+  const unmiss = () => {
+    missing.hidden = true
+    key.hidden = false
+  }
   let timer = 0
   let asking = false
+  let submitting = false
   const ask = async () => {
     clearTimeout(timer)
     if (asking || document.hidden || waiting.hidden) return
@@ -74,15 +80,24 @@ const SCRIPT = `<script>
     if (status === 'approved') {
       show('connected')
       finish.submit()
-    } else if (status === 'denied' || (status === 'expired' && !key.open)) {
+    } else if (!submitting && (status === 'denied' || status === 'expired')) {
+      // An expired page can no longer send its answer back to the agent.
+      document.getElementById('back').hidden = status === 'expired'
       show('ended')
     } else {
       timer = setTimeout(ask, 2000)
     }
   }
-  document.addEventListener('visibilitychange', ask)
+  key.querySelector('form').addEventListener('submit', () => { submitting = true })
+  document.addEventListener('visibilitychange', () => {
+    // Kore opened after all.
+    if (document.hidden) unmiss()
+    ask()
+  })
+  addEventListener('pageshow', () => { submitting = false })
   addEventListener('focus', ask)
   document.getElementById('open').addEventListener('click', () => {
+    unmiss()
     let left = false
     const leave = () => { left = true }
     addEventListener('blur', leave, { once: true })
@@ -96,8 +111,7 @@ const SCRIPT = `<script>
     }, 2500)
   })
   document.getElementById('use-key').addEventListener('click', () => {
-    missing.hidden = true
-    key.hidden = false
+    unmiss()
     key.open = true
     document.getElementById('key-field').focus()
   })
@@ -114,6 +128,7 @@ function marks(host: string): string {
   return `<div class="marks"><img src="/icon.png" alt="">${agent}</div>`
 }
 
+/** The page behind `/authorize`. */
 export function agentConsentPage(props: ConsentPageProps): Response {
   const { approval } = props
   const name = escapeHtml(props.name)
@@ -151,7 +166,7 @@ export function agentConsentPage(props: ConsentPageProps): Response {
 <section data-view="ended" hidden>
 <h1>This request has ended</h1>
 <p class="muted">Nothing was connected. Start again from ${name}.</p>
-<form class="note" method="post" action="/authorize">${handle}<button class="button quiet" name="decision" value="deny">Back to ${name}</button></form>
+<form id="back" class="note" method="post" action="/authorize">${handle}<button class="button quiet" name="decision" value="deny">Back to ${name}</button></form>
 </section>
 </main>${SCRIPT}`)
 }

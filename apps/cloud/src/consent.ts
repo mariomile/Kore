@@ -1,4 +1,5 @@
-import { ApprovalRegistry } from './approvals'
+import { z } from 'zod'
+import { ApprovalRegistry, agentAccess } from './approvals'
 import { cleanAgentName } from './caller'
 import { agentConsentPage, endedPage } from './consent-page'
 import { DeviceRegistry } from './devices'
@@ -48,6 +49,19 @@ async function mayApprove(key: string, env: Env): Promise<boolean> {
   )
 }
 
+/** The page's form: `kore` finishes what the app allowed, `approve` brings a key instead. */
+const consentAnswer = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('kore'), handle: z.string() }),
+  z.object({
+    decision: z.literal('approve'),
+    handle: z.string(),
+    key: z.string(),
+    agent: z.string(),
+    access: agentAccess,
+  }),
+  z.object({ decision: z.literal('deny'), handle: z.string() }),
+])
+
 /** `/authorize`: `GET` shows the page (`consent-page.ts`), `POST` is its form. */
 export async function handleAuthorize(request: Request, env: Env): Promise<Response> {
   if (request.method === 'GET') {
@@ -64,7 +78,8 @@ export async function handleAuthorizeStatus(request: Request, env: Env): Promise
   if (request.method !== 'POST') {
     return new Response(null, { status: 405, headers: { allow: 'POST' } })
   }
-  const handle = (await request.formData()).get('handle') ?? ''
+  const form = await request.formData().catch(() => new FormData())
+  const handle = form.get('handle') ?? ''
   const status = await new ApprovalRegistry(env.DB).status(handle)
   return Response.json({ status }, { headers: { 'cache-control': 'no-store' } })
 }
@@ -104,22 +119,24 @@ async function openConsent(request: Request, env: Env): Promise<Response> {
 async function answerConsent(request: Request, env: Env): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER
   const approvals = new ApprovalRegistry(env.DB)
-  const form = await request.formData()
-  const handle = form.get('handle') ?? ''
-  const decision = form.get('decision')
-  if (decision !== 'approve' && decision !== 'kore') {
-    await approvals.take(handle)
+  const { data: form } = consentAnswer.safeParse(Object.fromEntries(await request.formData()))
+  if (form === undefined) {
+    return endedPage()
+  }
+  const { handle } = form
+  if (form.decision === 'deny') {
+    await approvals.close(handle)
     const denied = await oauth.denyConsent(request, handle).catch(() => null)
     return denied === null
       ? endedPage()
       : new Response(null, { status: 302, headers: denied.headers })
   }
-  const inKore = decision === 'kore'
-  // Both checks come before the handle is spent, so the page can try again.
-  if (inKore && (await approvals.status(handle)) !== 'approved') {
+  // Checked before the handle is spent, so the page can try again.
+  const status = await approvals.status(handle)
+  if (status !== 'approved' && !(form.decision === 'approve' && status === 'pending')) {
     return endedPage()
   }
-  if (!inKore && !(await mayApprove(form.get('key') ?? '', env))) {
+  if (form.decision === 'approve' && !(await mayApprove(form.key, env))) {
     return htmlPage(
       '<h1>That key is not right</h1><p class="muted">Go back and paste the key from Kore\'s Settings, Connect Agents.</p>',
       401,
@@ -129,25 +146,23 @@ async function answerConsent(request: Request, env: Env): Promise<Response> {
   const approved = await oauth
     .approveConsent(request, handle, { scope: ['mcp', 'offline_access'] })
     .catch(() => null)
-  if (approved === null) {
+  const closed = approved === null ? null : await approvals.close(handle)
+  const grant =
+    form.decision === 'approve' && closed !== null
+      ? { agent: cleanAgentName(form.agent, closed.agent), access: form.access }
+      : closed
+  if (approved === null || grant === null || grant.access === null) {
     return endedPage()
   }
-  const { clientName, redirectHost } = await oauth.describeConsent(approved.request)
-  const allowed = await approvals.take(handle)
-  const access = inKore ? allowed : form.get('access') === 'read' ? 'read' : 'write'
-  if (access === null) {
-    return endedPage()
-  }
-  const name = cleanAgentName(clientName, 'Agent')
-  const agent = inKore ? name : cleanAgentName(form.get('agent') ?? '', name)
+  const props = { agent: grant.agent, access: grant.access }
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved.request,
     userId: 'owner',
     // Where the agent signs in from (claude.ai, chatgpt.com, grok.com): the app
     // shows its logo by this, since the name is the user's to change.
-    metadata: { agent, access, host: redirectHost },
+    metadata: { ...props, host: new URL(approved.request.redirectUri).hostname },
     scope: approved.request.scope,
-    props: { agent, access },
+    props,
   })
   approved.headers.set('location', redirectTo)
   return new Response(null, { status: 302, headers: approved.headers })

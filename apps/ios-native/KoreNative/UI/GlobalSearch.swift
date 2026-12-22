@@ -45,7 +45,7 @@ private struct GlobalSearchRows: View, Equatable {
                 }, swipe: true) { NoteRow(note: note, highlight: words, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
                 .opacity(arrived ? 1 : 0)
                 .offset(y: arrived || reduceMotion ? 0 : Tokens.space3)
-                .animation(arrived && !reduceMotion ? .koreSmooth.delay(0.06 + turn * 0.016) : .koreFade, value: arrived)
+                .animation(arrived && !reduceMotion ? .koreSmooth.delay(turn * 0.016) : .koreFade, value: arrived)
             }
         }
         .padding(.horizontal, Tokens.screenMargin)
@@ -70,6 +70,9 @@ struct GlobalSearchSheet: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrived = false
+    /// The field: there from the first frame when a pull drew it out.
+    @State private var fieldShown = PullSearch.shared.handsOver
+    @State private var closing = false
     @State private var query = ""
     @State private var results: Found?
     /// The progress line shows under a miss only while the keyboard hides the pill.
@@ -95,17 +98,18 @@ struct GlobalSearchSheet: View {
         let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
-                SearchPill(placeholder: "Search anything…", text: $query, focused: $focused)
+                SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
                 Button("Cancel") { cancel() }
                     .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.accent))
                     .frame(minHeight: 44)
                     .offset(x: arrived || reduceMotion ? 0 : Tokens.space4)
+                    .opacity(arrived ? 1 : 0)
             }
             // The pulled field spans the row: its end draws in behind the
             // pill as Cancel takes its place.
             .background(PillPath(share: arrived || reduceMotion ? 0.7 : 1, anchor: 0).fill(Color(token: Tokens.surface)))
-            .opacity(arrived ? 1 : 0)
+            .opacity(fieldShown ? 1 : 0)
             .padding(.horizontal, Tokens.space4)
             .padding(.bottom, Tokens.space3)
 
@@ -119,15 +123,17 @@ struct GlobalSearchSheet: View {
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)
         .onAppear {
-            withAnimation(.koreSmooth.reduced(reduceMotion)) { arrived = true }
+            arrive()
             if !seed.isEmpty { query = seed; seed = "" }
-            focused = true
             let index = store.vault.index
             Task.detached(priority: .userInitiated) { index?.warm() }
         }
         // Another `korenative://search?q=` while the sheet is open.
         .onChange(of: seed) { _, next in
-            if !next.isEmpty { query = next; seed = "" }
+            guard !next.isEmpty else { return }
+            query = next
+            seed = ""
+            if closing { arrive() }
         }
         // Asked again once the first read ends: until then it finds what is read.
         .task(id: Asked(words: typed, isReading: !store.loaded)) {
@@ -158,25 +164,35 @@ struct GlobalSearchSheet: View {
         }
     }
 
-    /// The way in, back: the page returns under the field, then the field
-    /// gives its row back.
-    private func cancel() {
-        PullSearch.shared.pullOut(nil)
-        fadeOut { PullSearch.shared.putBack(.koreSnappy.reduced(reduceMotion)) }
+    private func arrive() {
+        closing = false
+        focused = true
+        withAnimation(.koreFade) { fieldShown = true }
+        withAnimation(.koreSmooth.reduced(reduceMotion)) { arrived = true }
     }
+
+    /// The way in, back: the page returns under the field, which goes back to
+    /// its row once the cover is down.
+    private func cancel() { close(keepingField: PullSearch.shared.distance > 0) }
 
     /// The note opens underneath while search fades off it.
     private func leave(for note: NoteSummary) {
+        guard !closing else { return }
         PullSearch.shared.putBack(nil)
         open(note)
-        fadeOut {}
+        close(keepingField: false)
     }
 
-    private func fadeOut(then done: @escaping () -> Void) {
+    private func close(keepingField: Bool) {
+        guard !closing else { return }
+        closing = true
         focused = false
-        withAnimation(.koreFade) { arrived = false } completion: {
-            closed()
-            done()
+        withAnimation(.koreFade) {
+            arrived = false
+            fieldShown = keepingField
+        } completion: {
+            // A search link may have come in on the way out.
+            if closing { closed() }
         }
     }
 

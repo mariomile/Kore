@@ -199,7 +199,10 @@ struct KoreNativeApp: App {
                     }
                     .animation(.koreSnappy, value: inbox.notice)
                     .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
-                    .fullScreenCover(isPresented: $showSearch) {
+                    .fullScreenCover(isPresented: $showSearch, onDismiss: {
+                        // Cancelled, or taken down by another sheet: the field goes back.
+                        PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))
+                    }) {
                         GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
                     }

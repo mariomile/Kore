@@ -8,43 +8,62 @@ import SwiftUI
     /// How far (pt) a pull must travel before letting go opens search.
     static let threshold: CGFloat = 72
 
-    /// How far the field has been pulled out, in points of the finger.
+    /// How far the field has been pulled out, in points of the finger. It
+    /// stays at the threshold while the search it opened is up.
     private(set) var distance: CGFloat = 0
     /// The screen already leads with its search field: the pull wakes that one.
     private(set) var fieldLeads = false
     /// Counts the times a finger reached the point where letting go opens.
     private(set) var snaps = 0
-    /// When the field last started back: a pull that catches it goes on from where it is.
-    @ObservationIgnored private var released = Date.distantPast
+    /// The field stood at its full width when search opened: the two are one
+    /// field, and nothing fades between them.
+    private(set) var handsOver = false
+
+    /// Where a pull took hold: 0, or the field still on its way back.
+    @ObservationIgnored private var start: CGFloat?
+    @ObservationIgnored private var letGo: (at: Date, from: CGFloat) = (.distantPast, 0)
+    private static let back = Spring(duration: KoreTokensGen.Motion.snappy.duration, bounce: 1 - KoreTokensGen.Motion.snappy.damping)
 
     var armed: Bool { distance >= Self.threshold }
 
-    func pull(to distance: CGFloat, fieldLeads: Bool) {
+    func pull(by translation: CGFloat, fieldLeads: Bool) {
+        let start = start ?? onScreen
+        self.start = start
         self.fieldLeads = fieldLeads
-        if !armed, distance >= Self.threshold { snaps += 1 }
-        if Date.now.timeIntervalSince(released) < KoreTokensGen.Motion.snappy.duration {
-            withAnimation(.koreSnappy) { self.distance = max(0, distance) }
-        } else {
-            self.distance = max(0, distance)
-        }
+        let next = max(0, start + translation)
+        if !armed, next >= Self.threshold { snaps += 1 }
+        distance = next
     }
 
-    /// Whether letting go now opens search: far enough, or thrown that far.
-    func opens(velocity: CGFloat) -> Bool {
+    /// The finger lifted at `velocity` (pt/s), or lost the pull (nil). True
+    /// opens search: pulled far enough, or thrown that far.
+    func release(velocity: CGFloat?, animation: Animation) -> Bool {
         // Where the finger would have come to rest (UIScrollView's fast deceleration).
         let rate = UIScrollView.DecelerationRate.fast.rawValue
-        return armed || distance > 20 && distance + velocity / 1000 * rate / (1 - rate) >= Self.threshold
-    }
-
-    /// The field out in full, where search takes it over.
-    func pullOut(_ animation: Animation?) {
+        guard let velocity, armed || distance > 20 && distance + velocity / 1000 * rate / (1 - rate) >= Self.threshold else {
+            putBack(animation)
+            return false
+        }
+        start = nil
+        handsOver = armed
         withAnimation(animation) { distance = Self.threshold }
+        return true
     }
 
     /// The field gives its row back to the screen.
     func putBack(_ animation: Animation?) {
-        released = .now
+        start = nil
+        handsOver = false
+        guard distance > 0 else { return }
+        letGo = (.now, distance)
         withAnimation(animation) { distance = 0 }
+    }
+
+    /// Where the field is drawn now: a spring's target is not where it is.
+    private var onScreen: CGFloat {
+        let since = Date.now.timeIntervalSince(letGo.at)
+        guard distance == 0, since < 2 * Self.back.duration else { return distance }
+        return max(0, letGo.from + Self.back.value(target: -letGo.from, time: since))
     }
 }
 
@@ -64,14 +83,10 @@ private struct PullToSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         content.gesture(PullPan(isEnabled: openSearch != nil, changed: { distance in
-            PullSearch.shared.pull(to: distance, fieldLeads: fieldLeads)
+            PullSearch.shared.pull(by: distance, fieldLeads: fieldLeads)
         }, ended: { velocity in
-            let pull = PullSearch.shared, motion = Animation.koreSnappy.reduced(reduceMotion)
-            guard let velocity, let openSearch, !PinchIn.recent, pull.opens(velocity: velocity) else {
-                return pull.putBack(motion)
-            }
-            pull.pullOut(motion)
-            openSearch()
+            let kept = openSearch == nil || PinchIn.recent ? nil : velocity
+            if PullSearch.shared.release(velocity: kept, animation: .koreSnappy.reduced(reduceMotion)) { openSearch?() }
         }))
     }
 }
@@ -87,7 +102,7 @@ struct PulledSearchField: View {
         PulledField(distance: pull.distance, fieldLeads: pull.fieldLeads, still: reduceMotion)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .koreFeedback(.impact(weight: .medium), trigger: pull.snaps)
+            .koreFeedback(.selection, trigger: pull.snaps)
     }
 }
 
@@ -119,7 +134,7 @@ private struct PulledField: View, Animatable {
             }
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Search", size: 18).foregroundStyle(ink)
-                Text("Search anything…")
+                Text(SearchPill.anything)
                     .font(.kore(.row))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .lineLimit(1)

@@ -1,0 +1,56 @@
+# Diagnosis on this branch only, never merged: search in three commits of the
+# iPhone app, measured in turns on one simulator.
+name: iPhone search diagnosis
+
+on:
+  push:
+    branches: [claude/project-thread-zvm9q8]
+    paths: ['apps/ios-native/ci/diag/**', '.github/workflows/ios-native-search-diag.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-native-search-diag
+  cancel-in-progress: true
+
+jobs:
+  search:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      OLD: 2a09fd6d5b68720598ae7a6caf156e3c6ef85180 # the last build with search under its limit
+      BASE: a072570192c05ee7edea003d2f3ecccf1b0b8dc9 # the owner branch this one starts from
+    defaults:
+      run:
+        working-directory: apps/ios-native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every tree, with the same timers
+        run: |
+          for tree in old:$OLD base:$BASE; do
+            git fetch --quiet --depth 1 origin "${tree#*:}"
+            git worktree add --detach "$RUNNER_TEMP/${tree%%:*}" "${tree#*:}"
+            python3 ci/diag/links.py "$RUNNER_TEMP/${tree%%:*}/apps/ios-native"
+          done
+          python3 ci/diag/links.py .
+      - name: The bench vault, with the index the old build reads
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bench"
+          "$RUNNER_TEMP/bench/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/bench/bin/python" bench/make-bench-vault.py "$RUNNER_TEMP/vault" > /dev/null
+          python3 "$RUNNER_TEMP/old/apps/ios-native/bench/make-search-index.py" "$RUNNER_TEMP/vault" > /dev/null
+      - run: ci/generate.sh
+      - run: ci/boot-simulator.sh
+      - name: Build all
+        run: |
+          for tree in new:$PWD base:$RUNNER_TEMP/base/apps/ios-native old:$RUNNER_TEMP/old/apps/ios-native; do
+            (cd "${tree#*:}" && xcodegen generate --quiet && xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+              -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/build-${tree%%:*}" CODE_SIGNING_ALLOWED=NO -quiet build)
+          done
+      - name: Turns
+        run: |
+          app() { echo "$1=$RUNNER_TEMP/build-$1/Build/Products/Release-iphonesimulator/Kore Native.app"; }
+          python3 ci/diag/turns.py "$DEVICE" "$RUNNER_TEMP/vault" 4 "$(app old)" "$(app base)" "$(app new)"

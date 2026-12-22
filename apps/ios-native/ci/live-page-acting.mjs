@@ -31,7 +31,7 @@ await check('says which task and which property was pressed, and draws again', a
   await page.getByRole('checkbox', { name: 'Tell Leo' }).click()
   await page.getByRole('button', { name: 'Status of Onboarding: Paused' }).click()
   assert.deepEqual([await asked('tick'), await asked('choose')], [[{ ask: 'tick', task: 'Booking flow Tell Leo the yearly price', done: false }], [{ ask: 'choose', note: 'Projects/Onboarding.md', property: 'status' }]])
-  await page.waitForFunction((before) => window.fake.asked.filter((q) => q.ask === 'notes').length === before + 2, before)
+  await page.waitForFunction((before) => window.fake.asked.filter((question) => question.ask === 'notes').length === before + 2, before)
   assert.deepEqual(errors, [])
   await close()
 })

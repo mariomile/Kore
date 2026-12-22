@@ -43,7 +43,8 @@ import WebKit
         host.view.stopLoading()
         run.failure = host.failure.map { $0.line > 0 ? "\($0.message) (line \($0.line))" : $0.message }
         run.summary = host.summary
-        (run.items, run.refused, run.missing, run.absent) = (rehearsal.items, rehearsal.refused, rehearsal.missing, rehearsal.absent)
+        let heard = rehearsal.heard
+        (run.items, run.refused, run.missing, run.absent) = (heard.items, heard.refused, heard.missing, heard.absent)
         return run
     }
 }

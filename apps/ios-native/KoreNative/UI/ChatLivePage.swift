@@ -32,8 +32,8 @@ struct ChatPageCard: View {
                 }
             }
             .padding(.horizontal, Tokens.cardPadding)
-            .padding(.vertical, 14)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+            .padding(.vertical, Tokens.space3)
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
@@ -94,16 +94,16 @@ struct ChatPageCardComing: View {
             Text("Making the page").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
             VStack(alignment: .leading, spacing: 9) {
                 ForEach([0.46, 0.88, 0.74], id: \.self) { share in
-                    RoundedRectangle(cornerRadius: 5).fill(Color(token: Tokens.surfaceActive)).frame(height: 10)
+                    Capsule().fill(Color(token: Tokens.surfaceActive)).frame(height: 10)
                         .scaleEffect(x: share, anchor: .leading)
                 }
             }
             .phaseAnimator(reduceMotion ? [1] : [1, 0.45]) { $0.opacity($1) } animation: { _ in .easeInOut(duration: 0.8) }
         }
         .padding(.horizontal, Tokens.cardPadding)
-        .padding(.vertical, 14)
+        .padding(.vertical, Tokens.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("chat-page-coming")
     }

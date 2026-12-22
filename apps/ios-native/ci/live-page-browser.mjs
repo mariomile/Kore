@@ -8,7 +8,7 @@ import { join } from 'node:path'
 const playwright = createRequire(import.meta.url)('playwright')
 export const read = (path) => readFileSync(join(import.meta.dirname, path), 'utf8')
 const prelude = read('../KoreNative/Web/live-page.js')
-const policy = [...read('../KoreNative/LivePages/LivePageFrame.swift').match(/static let policy = \[([\s\S]*?)\]\.joined/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).join('; ')
+const policy = [...read('../KoreNative/LivePages/LivePageFrame.swift').match(/static let policy = \[([\s\S]*?)\]\.joined/)[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]).join('; ')
 
 const light = { surface: '#fff', text: '#17181c', 'text-secondary': '#6b6f76', 'text-muted': '#6f737b', active: 'rgba(18,19,23,.06)', 'line-strong': 'rgba(18,19,23,.13)', accent: '#4f46e5', 'accent-soft': '#e0e7ff' }
 export const dark = { surface: '#17171b', text: '#ededf0', 'text-secondary': '#9fa1a7', 'text-muted': '#8d8f97', active: 'rgba(255,255,255,.07)', 'line-strong': 'rgba(255,255,255,.14)', accent: '#7b7ef4', 'accent-soft': 'rgba(123,126,244,.16)' }
@@ -45,7 +45,7 @@ export async function open(file, { width = 390, height = 844, theme = light, siz
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, colorScheme: theme === dark ? 'dark' : 'light' })
   const page = await context.newPage()
   const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('pageerror', (error) => errors.push(error.message))
   await page.clock.install({ time: new Date(TODAY) })
   const fake = ({ items, beside, reading, error, absent }) => {
     window.fake = { items, beside, reading, error, absent, asked: [], limit: 500, change: () => true }
@@ -64,6 +64,6 @@ export async function open(file, { width = 390, height = 844, theme = light, siz
   const vars = { ...theme, size: size + 'px', font: 'Inter, -apple-system, system-ui, sans-serif', top: top + 'px' }
   scripts = inline(`(${fake})(${JSON.stringify({ items, beside, reading, error, absent })})`) + inline(prelude) + inline(`kore.acts = ${acts}`) + inline(`(${paint})(${JSON.stringify({ vars, scheme: theme === dark ? 'dark' : 'light' })})`)
   await page.goto(url)
-  await page.waitForFunction(() => document.querySelector('#by').hidden === false || window.fake.asked.some((q) => q.ask === 'failed'))
-  return { page, errors, asked: (kind) => page.evaluate((kind) => window.fake.asked.filter((q) => q.ask === kind), kind), close: () => context.close() }
+  await page.waitForFunction(() => document.querySelector('#by').hidden === false || window.fake.asked.some((question) => question.ask === 'failed'))
+  return { page, errors, asked: (kind) => page.evaluate((kind) => window.fake.asked.filter((question) => question.ask === kind), kind), close: () => context.close() }
 }

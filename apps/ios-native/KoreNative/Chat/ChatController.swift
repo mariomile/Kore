@@ -47,8 +47,6 @@ final class ChatController {
     private(set) var isMakingPage = false
     /// The page a reply just made or changed: the Mac shows it beside the chat.
     private(set) var freshPage: String?
-    /// The page "Ask to change it" came from, over the field.
-    private(set) var askedPage: LivePageEntry?
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -56,7 +54,6 @@ final class ChatController {
     func newChat() {
         stop()
         current = Conversation(title: "New chat")
-        askedPage = nil
         instructions = ""
         attached = []
         attachedImages = []
@@ -67,16 +64,14 @@ final class ChatController {
     /// "Ask to change it" on a page: back in the conversation it came from
     /// while that is kept, else in a new one about it.
     func ask(about page: LivePageEntry) {
-        if current.page != page.path {
-            if let made = history.conversations.first(where: { $0.page == page.path }) {
-                open(made.id)
-            } else {
-                newChat()
-                current.page = page.path
-                current.title = page.name
-            }
+        guard current.page != page.path else { return }
+        if let made = history.conversations.first(where: { $0.page == page.path }) {
+            open(made.id)
+        } else {
+            newChat()
+            current.page = page.path
+            current.title = page.name
         }
-        askedPage = page
     }
 
     /// Renames the open conversation (the chat menu's Rename).
@@ -98,7 +93,6 @@ final class ChatController {
         guard let conversation = history.conversation(id) else { return }
         stop()
         current = conversation
-        askedPage = nil
         instructions = ""
         attached = []
         attachedImages = []
@@ -190,9 +184,13 @@ final class ChatController {
                     }
                     current.messages[index].thinking?.settle(at: Date())
                     switch event {
-                    case .text(let delta): current.messages[index].text += delta
+                    case .text(let delta):
+                        // It answers in words: no page is on its way.
+                        isMakingPage = false
+                        current.messages[index].text += delta
                     case .activity(let line):
                         current.messages[index].activity.append(line)
+                        if line.tool == PageTools.make { isMakingPage = false }
                         if let page = line.page { made(page, line) }
                     case .reasoning: break
                     case .began(let tool): if tool == PageTools.make { isMakingPage = true }
@@ -222,7 +220,6 @@ final class ChatController {
     /// `line` made `page` or changed it: from here on the conversation is
     /// about it, by its name unless the person gave one.
     private func made(_ page: String, _ line: ToolActivity) {
-        isMakingPage = false
         freshPage = page
         guard page != current.page else { return }
         current.page = page
@@ -244,8 +241,6 @@ final class ChatController {
             return error.localizedDescription
         }
         current.messages[m].activity[a].undone = true
-        // The page it made is gone: there is none to change any more.
-        if changes.contains(where: { $0.path == current.page && $0.before == nil }) { current.page = nil }
         history.save(current)
         for path in Set(changes.map(\.path)) {
             if LivePageDocument.isWeb(path) { Vault.filesChanged([path]) } else { noteChanged(path) }

@@ -46,9 +46,6 @@ struct LivePageNews: Identifiable {
     let id = UUID()
     let words: String
     var undo: (@MainActor () -> Void)?
-
-    /// How long the line stays.
-    static let stay = Duration.seconds(7)
 }
 
 /// The values of a property as Kore's own menu, opened where the finger was:

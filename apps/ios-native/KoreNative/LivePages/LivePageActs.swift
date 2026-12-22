@@ -33,11 +33,13 @@ struct LivePageDeed: Identifiable, Equatable, Sendable {
 }
 
 extension Vault {
+    /// The index may be a moment behind the file: a note gone or made private
+    /// since is not touched.
     enum LivePageProblem: Error { case gone }
 
     /// Leaves the task done, or open; nil when it already was.
     func tick(_ task: TaskItem, done: Bool) throws -> LivePageDeed? {
-        try open(task.notePath)
+        guard let text = try? read(task.notePath), !NoteText.isPrivate(text) else { throw LivePageProblem.gone }
         let batch = change([task]) { _ = try toggleTask($0, to: done) }
         guard batch.failed == 0 else { throw LivePageProblem.gone }
         return batch.rewrites.first.map {
@@ -48,7 +50,6 @@ extension Vault {
 
     /// Gives the property its new value; nil when it already had it.
     func set(_ choice: LivePageChoice, to value: String) throws -> LivePageDeed? {
-        try open(choice.path)
         var edit = NoteUndo.Edit(before: nil, after: nil)
         try change(choice.path) { onDisk in
             guard let onDisk, !NoteText.isPrivate(onDisk) else { throw LivePageProblem.gone }
@@ -61,11 +62,6 @@ extension Vault {
         return LivePageDeed(path: choice.path, task: nil, edit: edit, words: words)
     }
 
-    /// The index may be a moment behind the file: a note gone or made private
-    /// since is not touched.
-    private func open(_ path: String) throws {
-        guard let text = try? read(path), !NoteText.isPrivate(text) else { throw LivePageProblem.gone }
-    }
 }
 
 /// The changes made from one page while it is in the app: one after the
@@ -97,8 +93,8 @@ extension Vault {
     /// Two changes to one note would race.
     private var last: Task<Void, Never>?
 
-    /// A change this old is not offered again when the one after it is undone.
-    private static let recent: TimeInterval = 7
+    /// How long an Undo is offered, and the one before it after that.
+    nonisolated static let offered: TimeInterval = 7
 
     init(vault: Vault, wrote: @escaping (String) -> Void) { (self.vault, self.wrote) = (vault, wrote) }
 
@@ -142,7 +138,7 @@ extension Vault {
                 tellPage()
                 if let left = plan == nil ? .failed : plan?.left {
                     tell("This can’t be undone: \(left.words).", nil)
-                } else if let before = deeds.last, before.at.timeIntervalSinceNow > -Self.recent {
+                } else if let before = deeds.last, before.at.timeIntervalSinceNow > -Self.offered {
                     offer(before.deed)
                 }
             }

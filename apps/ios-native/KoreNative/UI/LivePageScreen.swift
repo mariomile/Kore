@@ -235,7 +235,7 @@ private struct LivePage: View {
                 .environment(\.tabBarClearance, KoreTabBar.clearance)
                 .id(news.id)
                 .task(id: news.id) {
-                    try? await Task.sleep(for: LivePageNews.stay)
+                    try? await Task.sleep(for: .seconds(LivePageActs.offered))
                     if !Task.isCancelled { self.news = nil }
                 }
         } else if let failure = seat?.failure {

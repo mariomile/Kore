@@ -45,6 +45,10 @@ struct LivePageManifest: Equatable, Sendable {
         var daily = false
 
         var isEmpty: Bool { types.isEmpty && folders.isEmpty && !daily }
+
+        func covers(_ other: Scope) -> Bool {
+            Set(other.types).isSubset(of: types) && Set(other.folders).isSubset(of: folders) && (daily || !other.daily)
+        }
     }
 
     /// What it may change in the notes it reads, one tap at a time and once
@@ -56,6 +60,12 @@ struct LivePageManifest: Equatable, Sendable {
         var properties: [String] = []
 
         var isEmpty: Bool { !tasks && properties.isEmpty }
+
+        func covers(_ other: Changes) -> Bool { (tasks || !other.tasks) && Set(other.properties).isSubset(of: properties) }
+
+        /// Kore's own keys, in any case: it reads `Private` and
+        /// `sensitivity: private` as `private` (NoteFrontmatter).
+        fileprivate static let reserved = Set(NoteField.reserved.map { $0.lowercased() } + ["sensitivity"])
     }
 
     struct Problem: Error, Equatable { let words: String }
@@ -97,7 +107,7 @@ struct LivePageManifest: Equatable, Sendable {
             throw Problem(words: "“changes” in the page's mark does not say what it changes.")
         }
         self.changes = Changes(tasks: try Self.flag(changes["tasks"], "tasks"), properties: try Self.list(changes["properties"], "properties"))
-        if let key = self.changes.properties.first(where: { NoteField.reserved.contains($0) }) {
+        if let key = self.changes.properties.first(where: { Changes.reserved.contains($0.lowercased()) }) {
             throw Problem(words: "“\(key)” is Kore's own: a page can't change it.")
         }
     }

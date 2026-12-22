@@ -255,6 +255,9 @@ struct ChatScreen: View {
 
     // MARK: Empty state
 
+    /// The page this conversation is about.
+    private var page: LivePageEntry? { chat.current.page.map(store.pages.pinned) }
+
     private var greeting: some View {
         VStack(spacing: Tokens.space4) {
             Spacer()
@@ -266,11 +269,11 @@ struct ChatScreen: View {
                 .colorInvert(if: colorScheme == .light)
                 .accessibilityHidden(true)
             VStack(spacing: Tokens.space2) {
-                Text(chat.askedPage.map { "What should change in \($0.name)?" } ?? ChatGreeting.line(name: ChatSettings.name))
+                Text(page.map { "What should change in \($0.name)?" } ?? ChatGreeting.line(name: ChatSettings.name))
                     .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
                     .multilineTextAlignment(.center)
-                Text(chat.askedPage != nil ? "Kore tries every change on your notes before it keeps it." : chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
+                Text(page != nil ? "Kore tries every change on your notes before it keeps it." : chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
                     .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .multilineTextAlignment(.center)
@@ -278,7 +281,7 @@ struct ChatScreen: View {
             .padding(.horizontal, Tokens.space5)
             Spacer()
             Spacer()
-            if chat.askedPage == nil { suggestions }
+            if page == nil { suggestions }
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
@@ -393,10 +396,10 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if let page = chat.askedPage {
+            if let page {
                 ChatPageChip(page: page)
             }
-            if (chat.askedPage == nil && chat.isEmpty || !chat.attached.isEmpty) && !steering {
+            if (page == nil && chat.isEmpty || !chat.attached.isEmpty) && !steering {
                 // What the question runs over: all notes, or the picked ones.
                 let scope = ChatScope(titles: chat.attached.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
                 Button { composing = false; pickingNote = true } label: {

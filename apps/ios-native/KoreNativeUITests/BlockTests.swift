@@ -124,6 +124,43 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("- First idea\nSecond idea\n- child of second\n- [ ] Call Anna") }, "Text opens it back: \(file)")
     }
 
+    /// Turn into: the kinds the Mac has (Mario 2026-12-22): a numbered list
+    /// from two blocks, a heading level, and code with its way back.
+    func testTurnIntoNumberedHeadingAndCode() {
+        swipe(row: 4, left: true)
+        let turn = app.buttons["Turn into"].firstMatch
+        XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar is there")
+        func pick(_ name: String, shot tag: String? = nil) {
+            turn.tap()
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 4), "the sheet offers \(name)")
+            p(0.8)
+            if let tag { shot(tag) }
+            button.tap()
+            p(0.8)
+        }
+        pick("Heading 1")
+        XCTAssertTrue(waitForFile { $0.contains("# Call Anna\nPlain paragraph here") }, "a level 1 heading: \(file)")
+        pick("Text", shot: "kinds-sheet-heading")
+        XCTAssertTrue(waitForFile { $0.contains("\nCall Anna\nPlain paragraph here") }, "text again: \(file)")
+        pt(200, row(5)).tap()
+        p(0.6)
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].firstMatch.exists, "two blocks")
+        pick("Numbered list")
+        XCTAssertTrue(waitForFile { $0.contains("1. Call Anna\n2. Plain paragraph here") }, "they count: \(file)")
+        shot("kinds-numbered")
+        pick("Code block", shot: "kinds-sheet-numbered")
+        XCTAssertTrue(waitForFile { $0.contains("```\nCall Anna\nPlain paragraph here\n```") }, "one code block: \(file)")
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.exists, "the code is one selected block")
+        shot("kinds-code")
+        turn.tap()
+        p(1)
+        shot("kinds-sheet-code")
+        XCTAssertFalse(app.buttons["Quote"].firstMatch.isEnabled, "code opens back only as text")
+        app.buttons["Text"].firstMatch.tap()
+        XCTAssertTrue(waitForFile { $0.contains("\nCall Anna\nPlain paragraph here") && !$0.contains("```") }, "Text opens it back: \(file)")
+    }
+
     /// A tap on a selected block deselects it; a second swipe does too.
     func testTapAndSwipeDeselect() {
         swipe(row: 2, left: true)

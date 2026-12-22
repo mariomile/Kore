@@ -406,7 +406,7 @@ struct CollectionEmbedView: View {
         } else if ["select", "status", "multiselect"].contains(property.type), !items.isEmpty {
             HStack(spacing: Tokens.space1) {
                 ForEach(Array(items.prefix(2).enumerated()), id: \.offset) { _, item in
-                    OptionBadge(option: item, colors: property.colors).fixedSize()
+                    OptionBadge(option: item, colors: property.shownColors).fixedSize()
                 }
             }
         } else {

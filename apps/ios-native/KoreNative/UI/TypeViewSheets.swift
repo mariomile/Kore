@@ -556,7 +556,7 @@ private struct TypeFieldFilterPage: View {
                         Button { toggle(filter) } label: {
                             HStack(spacing: Tokens.space2) {
                                 if colored {
-                                    Circle().fill(Color(token: Tokens.optionDot(OptionColor.of(value, colors: property.colors)))).frame(width: 8, height: 8)
+                                    Circle().fill(Color(token: Tokens.optionDot(OptionColor.of(value, colors: property.shownColors)))).frame(width: 8, height: 8)
                                 }
                                 Text(value).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                                 Spacer(minLength: Tokens.space2)

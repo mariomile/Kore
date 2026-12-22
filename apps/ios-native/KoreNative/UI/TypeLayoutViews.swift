@@ -116,7 +116,7 @@ struct CardChips: View {
                 text = Self.shortDay.string(from: day)
             }
             let colored = property.type == "select" || property.type == "status"
-            chips.append(Chip(id: property.key, text: text, checked: false, color: colored ? OptionColor.of(cell.text, colors: property.colors) : nil))
+            chips.append(Chip(id: property.key, text: text, checked: false, color: colored ? OptionColor.of(cell.text, colors: property.shownColors) : nil))
         }
         return chips
     }

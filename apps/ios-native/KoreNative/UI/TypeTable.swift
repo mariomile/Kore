@@ -678,11 +678,11 @@ struct TypeTable: View {
                 }
             }
         } else if kind == "select" || kind == "status", let first = items.first {
-            OptionBadge(option: first, colors: property.colors)
+            OptionBadge(option: first, colors: property.shownColors)
         } else if kind == "multiselect", !items.isEmpty {
             HStack(spacing: Tokens.space1) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    OptionBadge(option: item, colors: property.colors).fixedSize()
+                    OptionBadge(option: item, colors: property.shownColors).fixedSize()
                 }
             }
         } else {

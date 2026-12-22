@@ -275,7 +275,7 @@ targets:
     sources:
       - path: KoreNativeUITests
       # What the app writes while something moves, read by MotionCheck.
-      - path: KoreNative/Perf/MotionLog.swift
+      - path: KoreNative/Speed/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

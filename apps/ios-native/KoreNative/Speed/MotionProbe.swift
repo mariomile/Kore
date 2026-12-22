@@ -1,8 +1,14 @@
+import QuartzCore
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
-/// Writes a MotionLog for everything a touch sets moving, for the flow tests
-/// that fail on a lost frame. On only with `-KoreMotionProbe <file>`; without
-/// it nothing is installed.
+/// Writes a MotionLog for everything a touch (on the Mac, a click, a key, the
+/// pointer or the wheel) sets moving, for the flow tests that fail on a lost
+/// frame. On only with `-KoreMotionProbe <file>`; without it nothing is
+/// installed.
 ///
 /// `-KoreMotionProbeStall <ms>` keeps the main thread busy that long shortly
 /// after each touch: the test of the check itself (MotionCheckTests).
@@ -33,14 +39,21 @@ enum MotionProbe {
         }
         Self.sampler = sampler
         wokeCPU = cpu()
-        // Every window's touches pass here, sheets and the keyboard included.
-        guard let original = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.sendEvent(_:))),
-              let watched = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.kore_sendWatchedEvent(_:))) else { return }
-        method_exchangeImplementations(original, watched)
+        listen()
     }
 
-    fileprivate static func saw(_ event: UIEvent) {
-        guard event.type == .touches, let touches = event.allTouches, let touch = touches.first else { return }
+    /// What a person did, on either device.
+    private enum Input {
+        case down(CGPoint)
+        case moved(CGPoint)
+        case up
+        /// A key or a menu's row: it asks and is answered in one turn.
+        case press
+        /// Neither a tap nor the start of one: two fingers, a wheel, a pointer passing by.
+        case other
+    }
+
+    private static func saw(_ input: Input) {
         let now = DispatchTime.now().uptimeNanoseconds
         if log == nil {
             log = MotionLog(began: now)
@@ -49,20 +62,20 @@ enum MotionProbe {
             wokeCPU = cpu()
         }
         lastInput = now
-        // Two fingers are a gesture, never a tap.
-        guard touches.count == 1 else { return down = nil }
-        let point = touch.location(in: nil)
-        switch touch.phase {
-        case .began:
+        switch input {
+        case .down(let point):
             down = point
-        case .moved:
+        case .moved(let point):
             // UIKit's own slop: closer than this, a tap is still a tap.
             if let from = down, hypot(point.x - from.x, point.y - from.y) > 10 { down = nil }
-        case .ended:
+        case .up:
             if down != nil { log?.taps.append(now) }
             stallIfAsked()
-        default:
-            break
+        case .press:
+            log?.taps.append(now)
+            stallIfAsked()
+        case .other:
+            down = nil
         }
     }
 
@@ -110,6 +123,27 @@ enum MotionProbe {
     }
 }
 
+#if canImport(UIKit)
+extension MotionProbe {
+    /// Every window's touches pass here, sheets and the keyboard included.
+    private static func listen() {
+        guard let original = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.sendEvent(_:))),
+              let watched = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.kore_sendWatchedEvent(_:))) else { return }
+        method_exchangeImplementations(original, watched)
+    }
+
+    fileprivate static func saw(_ event: UIEvent) {
+        guard event.type == .touches, let touches = event.allTouches, let touch = touches.first else { return }
+        guard touches.count == 1 else { return saw(.other) }
+        switch touch.phase {
+        case .began: saw(.down(touch.location(in: nil)))
+        case .moved, .stationary: saw(.moved(touch.location(in: nil)))
+        case .ended: saw(.up)
+        default: saw(.other)
+        }
+    }
+}
+
 private extension UIApplication {
     /// Exchanged with sendEvent, so the call inside is UIKit's own.
     @objc func kore_sendWatchedEvent(_ event: UIEvent) {
@@ -117,3 +151,29 @@ private extension UIApplication {
         kore_sendWatchedEvent(event)
     }
 }
+#else
+extension MotionProbe {
+    /// Every window's events pass here before they are sent. What a menu does
+    /// has no event of its own, so its rows are heard where they act.
+    private static func listen() {
+        let watched: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved, .scrollWheel, .keyDown]
+        _ = NSEvent.addLocalMonitorForEvents(matching: watched) { event in
+            MainActor.assumeIsolated { saw(event) }
+            return event
+        }
+        _ = NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { saw(.press) }
+        }
+    }
+
+    private static func saw(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown: saw(.down(NSEvent.mouseLocation))
+        case .leftMouseDragged: saw(.moved(NSEvent.mouseLocation))
+        case .leftMouseUp: saw(.up)
+        case .keyDown: saw(.press)
+        default: saw(.other)
+        }
+    }
+}
+#endif

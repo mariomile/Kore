@@ -58,6 +58,18 @@ final class NoteMarksFlowUITests: KoreFlowTestCase {
         shot(app, "marks-footnote")
     }
 
+    /// The look is in the shots; what each mark hides is in NoteMarksTests and CalloutTests.
+    func testACalloutTitleNestedMarksAndADividerRead() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme])
+            XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+            quickOpen(app, "Trip flow")
+            wait(for: [expectation(for: NSPredicate(format: "value CONTAINS 'leave early'"), evaluatedWith: app.textViews.firstMatch)], timeout: 10)
+            sleep(1)
+            shot(app, "trip-\(theme)")
+        }
+    }
+
     func testMarksInTheDarkTheme() {
         let app = launch(["-kore.mac.theme", "dark"])
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")

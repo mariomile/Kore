@@ -44,6 +44,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// lines show, its first reading as the page's title. A view state: the
     /// Markdown never changes. Moves with edits.
     private(set) var zoom: NSRange?
+    /// The post whose words are open for editing (`MacPostWords`), and the
+    /// room each run of them keeps for its field. Moves with edits.
+    var openWords: OpenWords?
+    struct OpenWords {
+        /// The start of the post's byline.
+        var post: Int
+        var fields: [(range: NSRange, height: CGFloat)]
+    }
     /// The pages inside the note drawn as one card each (page-block-plugin):
     /// every one but the page the zoom is in. Kept in step with edits.
     private(set) var pages: [PageBlocks.Page] = []
@@ -308,6 +316,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         CGFloat(raw.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2)
     }
 
+    /// Styles every line of `range` again, nothing else.
+    func restyle(_ range: NSRange, in storage: NSTextStorage) {
+        storage.beginEditing()
+        style(storage, in: range)
+        storage.endEditing()
+    }
+
     func restyleAll(_ storage: NSTextStorage) {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
@@ -392,6 +407,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         foldRanges = foldRanges.map(shift)
         pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
         movedPages = movedPages.map(shift)
+        if let open = openWords {
+            openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
+                                  fields: open.fields.map { (shift($0.range), $0.height) })
+        }
         // Typing at the zoom's very end (its last line may have no newline) grows it.
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
@@ -775,7 +794,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
             styleLine(s, text, line, table: &table)
             hideLead(s, text, line)
-            if zoom?.location == line.location { styleZoomTitle(s, text, line) }
+            // A post is its card there too: its byline is no title to edit.
+            if zoom?.location == line.location, EditorSyntax.xCard(text, line, walks: xWalks) == nil { styleZoomTitle(s, text, line) }
             hideBlockId(s, text, line)
             i = NSMaxRange(line)
             if line.length == 0 { break }
@@ -1561,12 +1581,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// byline drawn as X does away from the caret, the post's words plain
     /// (not a quote) and its pictures drawn, all inside the card's padding.
     private func styleXCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
-                                raw: String, card: (item: NSRange, first: Bool, last: Bool), active: Bool) {
+                                raw: String, card: EditorSyntax.XCard, active: Bool) {
+        // The post itself is closed: only the person's own words under it open.
+        let active = active && line.location > NSMaxRange(card.post)
+        let open = openWords.flatMap { $0.post == card.post.location ? $0 : nil }
         // Under a parent item the card starts where that item's words do.
         let head = text.substring(with: text.lineRange(for: NSRange(location: card.item.location, length: 0)))
         let inset = Self.leadingIndent(head) * listStep
         let pad = MacBlock.padding
         let block = MacBlock(kind: MacBlock.post, first: card.first, last: card.last, inset: inset)
+        block.isEditing = open != nil
         let before = card.first ? MacBlock.outer + MacBlock.postPad : 0
         let after = card.last ? MacBlock.outer + MacBlock.postPad : 4
         func style(height: CGFloat? = nil) -> NSParagraphStyle {
@@ -1574,6 +1598,18 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             p.tailIndent = -pad
             if let height { p.minimumLineHeight = height; p.maximumLineHeight = height; p.lineSpacing = 0 }
             return p
+        }
+        if let field = open?.fields.first(where: { NSIntersectionRange($0.range, line).length > 0 }) {
+            // Its field lies over the run's first line, as tall as the field;
+            // the lines after it fold away.
+            let isFirst = line.location == field.range.location
+            let fold = style(height: isFirst ? field.height : 0.01).mutableCopy() as! NSMutableParagraphStyle
+            if !card.last { fold.paragraphSpacing = 0 }
+            var hide = Self.hidden
+            hide[.paragraphStyle] = fold
+            hide[.macBlock] = block
+            s.addAttributes(hide, range: line)
+            return
         }
         let quote = Self.quoteMark.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length))
         let words = quote.map { (raw as NSString).substring(from: $0.range.length) } ?? raw
@@ -1585,9 +1621,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes(hide, range: line)
             return
         }
-        // Away from the caret the byline is X's: the face, the name over the
-        // handle, the day and the X posts pill on the right.
-        if card.first, !active, let parts = EditorSyntax.xBylineParts(raw) {
+        // The byline is X's: the face, the name over the handle, the day and
+        // the X posts pill on the right.
+        if card.first, let parts = EditorSyntax.xBylineParts(raw) {
             block.byline = MacXByline(parts, avatar: parts.avatar.flatMap { imageURL?($0) })
             var hide = Self.hidden
             hide[.paragraphStyle] = style(height: MacXByline.height)
@@ -1891,6 +1927,9 @@ final class MacBlock: NSObject {
     let inset: CGFloat
     /// An X post's first line, drawn instead of its text.
     var byline: MacXByline?
+    /// The post's words are open for editing: its pictures step back and
+    /// Done stands where its day was.
+    var isEditing = false
     init(kind: String, first: Bool, last: Bool, inset: CGFloat = 0) { self.kind = kind; self.first = first; self.last = last; self.inset = inset }
 
     var icon: String { Self.icon(for: kind) }

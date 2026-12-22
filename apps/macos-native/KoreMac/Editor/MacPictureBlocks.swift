@@ -18,7 +18,7 @@ extension MacNoteTextView {
     }
 
     /// Lays out and draws again the line holding `range`.
-    private func redrawLine(of range: NSRange) {
+    func redrawLine(of range: NSRange) {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location),
               let end = content.location(start, offsetBy: range.length),

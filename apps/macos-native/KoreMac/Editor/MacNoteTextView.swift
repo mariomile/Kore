@@ -67,6 +67,12 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
 }
 
 extension NSTextLayoutFragment {
+    /// The paragraph's offset in the note.
+    var paragraphStart: Int? {
+        guard let content = textLayoutManager?.textContentManager else { return nil }
+        return content.offset(from: content.documentRange.location, to: rangeInElement.location)
+    }
+
     /// The room above a note's first line that TextKit drops, for what draws
     /// in it (a picture, a card's edge, a table's header); 0 on any other
     /// line. The text starts that much lower on the page (`layoutColumn`).
@@ -244,7 +250,8 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             let top = block.first ? MacBlock.outer + MacBlock.postPad : 0
             byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y - openingRoom + top,
                                    width: columnWidth - block.inset - 2 * MacBlock.padding, height: MacXByline.height),
-                        context: context, appearance: appearance, waiting: self)
+                        context: context, appearance: appearance, waiting: self,
+                        hovered: paragraphStart.map { $0 == (host as? MacNoteTextView)?.hoveredPost } ?? false, isEditing: block.isEditing)
             return
         }
         guard block.kind != MacBlock.post else { return }
@@ -456,6 +463,7 @@ final class MacNoteTextView: NSTextView {
             element.setAccessibilityLabel("X post by \(byline.name) \(byline.handle)")
             element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
             element.setAccessibilityParent(self)
+            element.setAccessibilityValue(selectedRange().length > 0 && selectedPost?.range.location == range.location ? "selected" : "")
             element.setAccessibilityIdentifier("editor.xpost")
             found.append(element)
         }
@@ -463,7 +471,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     private var overlays: [NSView] {
-        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + embedViews.values.sorted { $0.frame.minY < $1.frame.minY } + agentViews
+        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + (postWords?.views ?? []) + embedViews.values.sorted { $0.frame.minY < $1.frame.minY } + agentViews
     }
     /// What agents wrote or show here, laid over the text (MacAgentMarks).
     var agentViews: [NSView] = []
@@ -501,9 +509,9 @@ final class MacNoteTextView: NSTextView {
         defer { pointerOwned = owned }
         if owned {
             let point = convert(event.locationInWindow, from: nil)
-            // A drawn byline opens its post: the pointing hand, as on a link.
+            // A saved post opens on a click: the pointing hand, as on a link.
             // So do a page's card, a drawn checkbox and a bullet that folds: they act on a click.
-            let acts = postByline(at: point) != nil || pageCard(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
+            let acts = post(at: point) != nil || pageCard(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
             (acts ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
@@ -635,6 +643,8 @@ final class MacNoteTextView: NSTextView {
             placeTitleAccessory(width: width, padding: padding)
         }
         if !cardedBlocks.isEmpty { placeBlockCards() }
+        placePostRing()
+        postWords?.place()
         guard embedRange != nil else { return }
         let places = embedPlaces()
         for (place, start) in places {
@@ -889,11 +899,13 @@ final class MacNoteTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         guard updatePointer(event) else {
             hideGrip()
+            hoverPost(at: nil)
             endHover()
             return
         }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
+        hoverPost(at: point)
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
         guard target != hovered else { return }
@@ -914,6 +926,7 @@ final class MacNoteTextView: NSTextView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         hideGrip()
+        hoverPost(at: nil)
         endHover()
     }
 
@@ -948,10 +961,15 @@ final class MacNoteTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         endHover()
+        forceTaken = false
+        pressedPost = nil
+        // A click outside the words being edited closes them, and goes on.
+        postWords?.finish()
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         // A click on a bullet with lines under it folds them away or back (Tauri).
         if let start = bulletDot(at: point), !event.modifierFlags.contains(.command), onToggleBullet?(start) == true { return }
+        if pressPost(event) { return }
         // A click selects a picture whole; a double click opens it large.
         if let hit = picture(at: point) {
             window?.makeFirstResponder(self)
@@ -965,18 +983,22 @@ final class MacNoteTextView: NSTextView {
             return
         }
         // A link opens when the press ends as a click: held harder, it peeks instead (`force`).
-        forceTaken = false
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) {
             pressedLink = target
             return
         }
-        if let u = postByline(at: point) ?? embeddedLink(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
-            let flip = event.modifierFlags.contains(.option)
-            if !flip, playMoment(u) { return }
-            if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
+        if let u = embeddedLink(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
+            openAddress(u, flip: event.modifierFlags.contains(.option))
             return
         }
         super.mouseDown(with: event)
+    }
+
+    /// Opens a web address (`flip`: the other way than Settings says); one of
+    /// a video the note shows plays it from its moment.
+    func openAddress(_ url: URL, flip: Bool) {
+        if !flip, playMoment(url) { return }
+        if let session = MacSession.current { session.openWeb(url, flip: flip) } else { NSWorkspace.shared.open(url) }
     }
 
     // MARK: Force click (MacNoteTextView+Force.swift)
@@ -1012,18 +1034,15 @@ final class MacNoteTextView: NSTextView {
     /// The words under a zoomed item with nothing in it.
     var leafHint: LeafHint?
 
-    /// The X post whose drawn byline is under `point` (its text is hidden,
-    /// so no glyph is there to click): the byline opens the post on X.
-    private func postByline(at point: NSPoint) -> URL? {
-        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let fragment = self.fragment(at: local),
-              let string = (fragment.textElement as? NSTextParagraph)?.attributedString, string.length > 0,
-              let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock,
-              let byline = block.byline else { return nil }
-        let frame = fragment.drawnFrame
-        let top = frame.minY + (block.first ? MacBlock.outer + MacBlock.postPad : 0)
-        return local.y >= top && local.y <= top + MacXByline.height ? byline.post : nil
-    }
+    // MARK: Saved X posts (MacPostBlocks.swift, MacPostWords.swift)
+
+    /// The press on a post, open until the button comes up.
+    var pressedPost: PostPress?
+    /// The post under the pointer, by its start.
+    var hoveredPost: Int?
+    /// The words of a post, open for editing on its card.
+    var postWords: MacPostWords?
+    private(set) lazy var postRing = PostRing(frame: .zero)
 
     /// The attribute under a point, only when the point is on its glyphs.
     func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
@@ -1137,7 +1156,7 @@ final class MacNoteTextView: NSTextView {
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection))
-        type("", in: selection, caret: selection.location)
+        if !changeAtPost(selection, "") { type("", in: selection, caret: selection.location) }
     }
 
     /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
@@ -1149,6 +1168,8 @@ final class MacNoteTextView: NSTextView {
     func pasteAsKore(_ board: NSPasteboard) -> Bool {
         guard let storage = textStorage, isEditable else { return false }
         undoableTyping = nil
+        // Over a selected post a paste goes on a line under it.
+        if closesPosts, let post = selectedPost { writeUnder(post) }
         let selection = selectedRange()
         let text = storage.string as NSString
         let files = Self.files(on: board)
@@ -1230,6 +1251,7 @@ final class MacNoteTextView: NSTextView {
     /// Pasted lines at `selection`, the caret after them; a hidden `^id`
     /// stays on the line it names (`ZoomedItem.pasted`).
     private func typePasted(_ pasted: String, in selection: NSRange) {
+        let selection = PostBlock.sparing(selection, writing: pasted, in: string as NSString)
         if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
             type(edit.replacement, in: edit.range, caret: edit.caret)
         } else {
@@ -1276,8 +1298,9 @@ final class MacNoteTextView: NSTextView {
         let board = sender.draggingPasteboard
         guard sender.draggingSource as? NSTextView !== self, isEditable,
               board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else {
-            // Words dropped on a page's card would land in the lines it hides.
-            if pageCard(at: convert(sender.draggingLocation, from: nil)) != nil { NSSound.beep(); return false }
+            // Words dropped on a page's card would land in the lines it hides, on a saved post in its Markdown.
+            let spot = convert(sender.draggingLocation, from: nil)
+            if pageCard(at: spot) != nil || post(at: spot) != nil { NSSound.beep(); return false }
             return super.performDragOperation(sender)
         }
         let spot = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
@@ -1291,6 +1314,7 @@ final class MacNoteTextView: NSTextView {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         undoableTyping = nil
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string
+        if let typed, changeAtPost(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, typed) { flushComposition(); return }
         if let typed, typeBesidePictures(typed, replacementRange: replacementRange) { flushComposition(); return }
         super.insertText(string, replacementRange: replacementRange)
         flushComposition()
@@ -1304,6 +1328,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        if closesPosts, isEditable, let post = selectedPost { writeUnder(post) }
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         flushComposition()
     }
@@ -1331,9 +1356,13 @@ final class MacNoteTextView: NSTextView {
             let snapped = ImageAtoms.snap(proposed, previous: selectedRange(), in: storage.string as NSString)
             if snapped != proposed { ranges = [NSValue(range: snapped)] }
         }
+        if ranges.count == 1, closesPosts {
+            ranges = [NSValue(range: PostBlock.snap(ranges[0].rangeValue, previous: selectedRange(), in: string as NSString))]
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
         updateSelectedPicture()
+        placePostRing()
     }
 
     // MARK: Pictures
@@ -1362,7 +1391,7 @@ final class MacNoteTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         guard let storage = textStorage else { return super.insertNewline(sender) }
-        if openSelectedPicture() || openSelectedPage() { return }
+        if changeAtPost(selectedRange(), "\n") || openSelectedPicture() || openSelectedPage() { return }
         // In code, Return is a new line and nothing else.
         if inFence?(selectedRange().location) == true { return plainNewline(sender, nest: shownLine(at: selectedRange().location).nest) }
         undoableTyping = nil
@@ -1485,6 +1514,7 @@ final class MacNoteTextView: NSTextView {
     /// Shift-Return: a new line in the same block, never U+2028 in the file.
     /// In a list item the line lines up under the item's text.
     override func insertLineBreak(_ sender: Any?) {
+        if changeAtPost(selectedRange(), "\n") { return }
         if splitZoomedTitle() { return }
         let sel = selectedRange()
         let (_, _, raw, nest) = shownLine(at: sel.location)
@@ -1501,7 +1531,10 @@ final class MacNoteTextView: NSTextView {
     /// takes the marker off whole and keeps the text; a nested item first
     /// steps out a level (Meowdown's list keymap).
     override func deleteBackward(_ sender: Any?) {
-        guard let storage = textStorage, selectedRange().length == 0 else { return super.deleteBackward(sender) }
+        guard let storage = textStorage, selectedRange().length == 0 else {
+            if !changeAtPost(selectedRange(), "") { super.deleteBackward(sender) }
+            return
+        }
         let text = storage.string as NSString
         let caret = selectedRange().location
         // Backspace after a picture selects it first; a second one deletes it.
@@ -1509,7 +1542,7 @@ final class MacNoteTextView: NSTextView {
             setSelectedRange(atom)
             return
         }
-        if undoableTyping == nil, selectPageBeside(forward: false) { return }
+        if undoableTyping == nil, selectPageBeside(forward: false) || selectPostBeside(forward: false) { return }
         if let undo = undoableTyping {
             undoableTyping = nil
             if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {
@@ -1547,9 +1580,12 @@ final class MacNoteTextView: NSTextView {
     /// Delete before a page's card selects it, as Backspace after one; at a
     /// line's visible end it brings the next line up, past what is hidden.
     override func deleteForward(_ sender: Any?) {
-        guard selectedRange().length == 0 else { return super.deleteForward(sender) }
+        guard selectedRange().length == 0 else {
+            if !changeAtPost(selectedRange(), "") { super.deleteForward(sender) }
+            return
+        }
         undoableTyping = nil
-        if selectPageBeside(forward: true) { return }
+        if selectPageBeside(forward: true) || selectPostBeside(forward: true) { return }
         guard let styler else { return super.deleteForward(sender) }
         let text = string as NSString
         let caret = selectedRange().location
@@ -1567,11 +1603,11 @@ final class MacNoteTextView: NSTextView {
 
     /// Tab and Shift-Tab nest a list item.
     override func insertTab(_ sender: Any?) {
-        if !indentListLine(by: 1) { super.insertTab(sender) }
+        if !nestPost(by: 1), !indentListLine(by: 1) { super.insertTab(sender) }
     }
 
     override func insertBacktab(_ sender: Any?) {
-        if !indentListLine(by: -1) { super.insertBacktab(sender) }
+        if !nestPost(by: -1), !indentListLine(by: -1) { super.insertBacktab(sender) }
     }
 
     private func indentListLine(by step: Int) -> Bool {
@@ -1624,6 +1660,7 @@ final class MacNoteTextView: NSTextView {
         defer { session?.keepInPage() }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if runOnPost(event) { return true }
         if let block = BlockKey(event), onBlockKey?(block) == true { return true }
         if flags == .command {
             switch key {
@@ -1734,7 +1771,15 @@ final class MacNoteTextView: NSTextView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         // A right-click on a task's box picks its state.
-        if let start = taskBox(at: convert(event.locationInWindow, from: nil)), let states = taskMenu(lineStart: start) { return states }
+        let point = convert(event.locationInWindow, from: nil)
+        if let start = taskBox(at: point), let states = taskMenu(lineStart: start) { return states }
+        // One on a saved post has the post's verbs, the post selected.
+        postWords?.finish()
+        if isEditable, let post = post(at: point), let verbs = session?.blockMenu(at: post.range.location)?.menu {
+            placeGrip(at: point)
+            selectPost(at: post.range.location)
+            return verbs
+        }
         let menu = super.menu(for: event) ?? NSMenu()
         menu.insertItem(.separator(), at: 0)
         if let peek = peekItem(for: event) {

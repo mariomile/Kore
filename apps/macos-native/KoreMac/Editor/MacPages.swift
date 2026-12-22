@@ -224,7 +224,11 @@ extension MacNoteTextView {
     /// Delete, which know how lines, cards and pages join. False in a note
     /// that hides nothing, where the system's own delete is right.
     private func deleteShown(forward: Bool, _ select: () -> Void) -> Bool {
-        guard let styler, !styler.pages.isEmpty || styler.zoom != nil, selectedRange().length == 0 else { return false }
+        if selectedPost != nil {
+            deleteBackward(nil)
+            return true
+        }
+        guard let styler, !styler.pages.isEmpty || styler.zoom != nil || isBesidePost, selectedRange().length == 0 else { return false }
         let caret = selectedRange(), text = string as NSString
         let line = BlockModel.line(at: caret.location, in: text)
         var words = ImageAtoms.content(of: line, in: text)

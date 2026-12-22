@@ -66,6 +66,8 @@ extension EditorSession {
         let sel = view.selectedRange()
         let text = view.string as NSString
         switch command {
+        case #selector(NSResponder.cancelOperation(_:)) where view.deselectPost():
+            return true
         case #selector(NSResponder.cancelOperation(_:)):
             if blockMode {
                 blockMode = false
@@ -183,11 +185,12 @@ enum BlockReach {
 
 extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
-    /// of the text highlight; none puts the highlight back.
+    /// of the text highlight; none puts the highlight back. A selected post
+    /// has its ring.
     func showBlockSelection(_ blocks: [NSRange]) {
         cardedBlocks = blocks
         placeBlockCards()
-        let highlight = blockWashes.isEmpty ? MacTokens.ns(.accentSoft) : NSColor.clear
+        let highlight = blockWashes.isEmpty && selectedPost == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
         selectedTextAttributes = [.backgroundColor: highlight]
     }
 

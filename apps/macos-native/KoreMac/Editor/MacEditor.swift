@@ -292,6 +292,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
+        coordinator.textView?.postWords?.finish()
         coordinator.flush()
         coordinator.stopWatching()
         coordinator.slash.hide()
@@ -391,6 +392,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 }
                 guard self.retiredBy == nil else { return }
                 if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
+                self.textView?.postWords?.finish()
                 self.flush()
                 self.retiredBy = taken
             }
@@ -684,7 +686,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
             }
         }
-        view.setSelectedRange(NSRange(location: min(at, storage.length), length: 0))
+        rest(at: min(at, storage.length))
         view.scrollRangeToVisible(view.selectedRange())
         return true
     }
@@ -994,7 +996,10 @@ final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
     /// Writes the last keystrokes now (a vault-wide read is about to start).
-    func flush() { session?.flush() }
+    func flush() {
+        session?.textView?.postWords?.finish()
+        session?.flush()
+    }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
 }
 

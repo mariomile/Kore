@@ -146,10 +146,14 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 15))
         sleep(1)
+        // In its first sentence: words in the title would move the page's rows.
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: [])
         app.typeText("Quietly ")
         tick.click()
-        let both = waitForFile(note) { $0.contains("- [x] \(task)") && $0.contains("Quietly ") }
-        XCTAssertTrue(both.contains("- [x] \(task)") && both.contains("Quietly "), "neither the words nor the tick are lost: \(both)")
+        let both = waitForFile(note) { $0.contains("- [x] \(task)") && $0.contains("Quietly ") }.replacingOccurrences(of: "\n", with: "⏎")
+        XCTAssertTrue(both.contains("Quietly "), "the words are not lost: \(both); in the editor: \(((editor.value as? String) ?? "").replacingOccurrences(of: "\n", with: "⏎"))")
+        XCTAssertTrue(both.contains("- [x] \(task)"), "nor the tick: \(both); on the page: \(tick.debugDescription)")
         wait("the editor shows the tick") { ((editor.value as? String) ?? "").contains("Quietly") }
         sleep(1)
         shot(app, "live-page-beside-acted")

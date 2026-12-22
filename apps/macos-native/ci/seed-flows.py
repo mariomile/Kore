@@ -172,8 +172,9 @@ for back in range(4):
     (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
         f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
 (root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
-# Projects that meetings stopped naming, for the page the chat makes.
-for weeks, names in ((24, "Garden and Orbit"), (21, "Orbit"), (17, "Garden"), (14, "Orbit"), (12, "Garden and Orbit"), (9, "Orbit"), (7, "Garden"), (5, "Garden")):
+# Projects that meetings stopped naming, for the page the chat makes. By link:
+# a name of one word is a word like any other (NameFinder).
+for weeks, names in ((24, "[[Garden]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Garden]]"), (14, "[[Orbit]]"), (12, "[[Garden]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Garden]]"), (5, "[[Garden]]")):
     met = datetime.date.today() - datetime.timedelta(days=7 * weeks + 1)
     (root / "Knowledge" / f"Weekly sync {weeks}.md").write_text(f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Weekly sync {weeks}\n\nWe talked about {names}.\n")
 (root / "Pages").mkdir(exist_ok=True)

@@ -9,6 +9,18 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// What was on screen when a flow failed, under the flow's name.
+    override func tearDown() {
+        if testRun?.hasSucceeded == false {
+            let app = XCUIApplication()
+            if app.state == .runningForeground {
+                let name = self.name.split(separator: " ").last.map { $0.trimmingCharacters(in: ["]"]) } ?? "flow"
+                shot(app, "failed-\(name)")
+            }
+        }
+        super.tearDown()
+    }
+
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
     /// `vault`: the variable that names the vault (ci/seed-flows.py sets them).
     func launch(_ extra: [String] = [], vault name: String = "KORE_UITEST_VAULT", environment: [String: String] = [:]) -> XCUIApplication {

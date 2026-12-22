@@ -5,7 +5,8 @@ import {
   WORKER_VERSION,
 } from './limits'
 import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
-import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
+import { handleApprovals } from './approvals'
+import { accessKeyMatches, bearer, handleAuthorize, handleAuthorizeStatus } from './consent'
 import { handleLayout, installStoredLayout } from './layout'
 import { callerFromProps } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
@@ -14,6 +15,7 @@ import { handleStoragePlan } from './storage'
 import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
+import { htmlPage } from './page'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
@@ -32,7 +34,8 @@ import { handleGranola, syncGranola } from './granola-sync'
  *   the owner key itself as `Authorization: Bearer <key>`.
  * - `/sync/*` is the Kore app's two-way sync: the owner key, or the key of a
  *   device that joined with a pairing code (`devices.ts`). `/devices` pairs,
- *   lists and revokes devices; `/agents` lists and revokes connected agents.
+ *   lists and revokes devices; `/agents` lists and revokes connected agents;
+ *   `/approvals` lets the app answer one that asks to connect (`approvals.ts`).
  *   The owner key stays in the app.
  * - `/info` is public: the Worker's version, so the app can tell when the
  *   deployed Worker is older than itself.
@@ -176,7 +179,12 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
       defaultHandler: {
         fetch: async (request, env) => {
           const url = new URL(request.url)
+          if (url.pathname === '/authorize/status') {
+            await storeFor(env)
+            return await handleAuthorizeStatus(request, env)
+          }
           if (url.pathname === '/authorize') {
+            await storeFor(env)
             return await handleAuthorize(request, env)
           }
           if (url.pathname === '/agents' || url.pathname.startsWith('/agents/')) {
@@ -186,7 +194,7 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
             return iconResponse()
           }
           if (url.pathname === '/') {
-            return consentPage(
+            return htmlPage(
               '<h1>Kore Cloud is running.</h1><p class="muted">Connect an agent to <code>/mcp</code>.</p>',
             )
           }
@@ -245,16 +253,13 @@ async function maySync(key: string | null, request: Request, env: Env): Promise<
 }
 
 /**
- * `GET /agents` lists connected agents, for the owner and paired devices (a
- * phone shows which agents have Kore); `DELETE /agents/<grant>` disconnects
- * one, for the owner only.
+ * `GET /agents` lists connected agents and `DELETE /agents/<grant>`
+ * disconnects one, for the owner and paired devices: a phone that can let an
+ * agent in can also show it out.
  */
 async function handleAgents(request: Request, env: Env): Promise<Response> {
-  const key = bearer(request)
-  const allowed =
-    (await isOwner(key, env)) ||
-    (request.method === 'GET' && (await new DeviceRegistry(env.DB).authenticate(key)) !== null)
-  if (!allowed) {
+  await storeFor(env)
+  if (!(await maySync(bearer(request), request, env))) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
   const url = new URL(request.url)
@@ -407,6 +412,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       await isOwner(key, env),
       env.FILES !== undefined,
     )
+  }
+  if (url.pathname.startsWith('/approvals/')) {
+    await storeFor(env)
+    return (await maySync(bearer(request), request, env))
+      ? await handleApprovals(request, env.DB)
+      : Response.json({ error: 'unauthorized' }, { status: 401 })
   }
   if (url.pathname.startsWith('/x/')) {
     const store = await storeFor(env, notifyLive(env, ctx))

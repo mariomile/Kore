@@ -9,10 +9,9 @@
  * secret that would open the vault.
  */
 
-import { digest } from './consent'
-import { hex } from './hex'
 import { FileStore, filesUsage } from './files'
 import { PushRegistry, cleanPushToken, cleanPushTopic, isPushEnv } from './push'
+import { hashSecret, randomSecret } from './secrets'
 import { readStorage } from './storage'
 
 /** How long a pairing code works after the Mac shows it. */
@@ -33,14 +32,6 @@ export interface Device {
 }
 
 const MAX_DEVICE_NAME = 60
-
-function randomSecret(bytes: number): string {
-  return hex(crypto.getRandomValues(new Uint8Array(bytes)))
-}
-
-async function hash(secret: string): Promise<string> {
-  return hex(await digest(secret))
-}
 
 interface DeviceRow {
   id: string
@@ -78,7 +69,7 @@ export class DeviceRegistry {
       this.#db.prepare('DELETE FROM pairing_codes WHERE expires_at <= ?1').bind(now.toISOString()),
       this.#db
         .prepare('INSERT INTO pairing_codes(code_hash, expires_at) VALUES (?1, ?2)')
-        .bind(await hash(code), expiresAt),
+        .bind(await hashSecret(code), expiresAt),
     ])
     return { code, expiresAt }
   }
@@ -94,7 +85,7 @@ export class DeviceRegistry {
   ): Promise<{ device: Device; key: string } | null> {
     const spent = await this.#db
       .prepare('DELETE FROM pairing_codes WHERE code_hash = ?1 RETURNING expires_at')
-      .bind(await hash(code))
+      .bind(await hashSecret(code))
       .first<{ expires_at: string }>()
     const now = this.#now().toISOString()
     if (spent === null || spent.expires_at <= now) {
@@ -119,7 +110,7 @@ export class DeviceRegistry {
         `INSERT INTO devices(id, name, kind, key_hash, created_at, last_seen_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
       )
-      .bind(row.id, row.name, row.kind, await hash(key), row.created_at, row.last_seen_at)
+      .bind(row.id, row.name, row.kind, await hashSecret(key), row.created_at, row.last_seen_at)
       .run()
     return { device: toDevice(row), key }
   }
@@ -131,7 +122,7 @@ export class DeviceRegistry {
     }
     const row = await this.#db
       .prepare('SELECT id, name, kind, created_at, last_seen_at FROM devices WHERE key_hash = ?1')
-      .bind(await hash(key))
+      .bind(await hashSecret(key))
       .first<DeviceRow>()
     if (row === null) {
       return null

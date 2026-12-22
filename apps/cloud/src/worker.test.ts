@@ -48,8 +48,21 @@ async function connectAgent(choice: AgentChoice): Promise<string> {
   return (await signInAgent(choice)).accessToken
 }
 
-/** The whole OAuth sign-in an agent like Claude does, approved with `key`. */
-async function signInAgent(choice: AgentChoice): Promise<SignedIn> {
+/** An agent's browser at `/authorize`: what the page holds, and its next requests. */
+interface Consent {
+  clientId: string
+  html: string
+  handle: string
+  /** The page's own form, sent from the browser that opened it. */
+  submit: (fields: Record<string, string>, cookie?: string) => Promise<Response>
+  /** What the page asks while Kore decides. */
+  status: () => Promise<string>
+  /** The agent's token from the redirect the approval ended in. */
+  redeem: (approved: Response) => Promise<SignedIn>
+}
+
+/** An agent like Claude registers and sends the browser to the consent page. */
+async function openConsent(): Promise<Consent> {
   const registration = (await (
     await fetchWorker('/oauth/register', {
       method: 'POST',
@@ -77,48 +90,81 @@ async function signInAgent(choice: AgentChoice): Promise<SignedIn> {
   })
   const page = await fetchWorker(`/authorize?${query}`)
   const html = await page.text()
-  expect(html).toContain('Connect Claude to Kore')
-  expect(html).toContain('name="agent" value="Claude"')
-  const cookie = page.headers.get('set-cookie')?.split(';')[0] ?? ''
+  const ownCookie = page.headers.get('set-cookie')?.split(';')[0] ?? ''
   const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1] ?? ''
-  const submit = async (key: string) =>
-    await fetchWorker('/authorize', {
+  const post = async (path: string, fields: Record<string, string>, cookie = ownCookie) =>
+    await fetchWorker(path, {
       method: 'POST',
       redirect: 'manual',
       headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
-      body: new URLSearchParams({
-        handle,
-        key,
-        agent: choice.name,
-        access: choice.access,
-        decision: 'approve',
-      }),
+      body: new URLSearchParams({ handle, ...fields }),
     })
-  expect((await submit('wrong')).status).toBe(401)
-  const approved = await submit(choice.key ?? KEY)
-  expect(approved.status).toBe(302)
-  const location = new URL(approved.headers.get('location') ?? '')
-  expect(`${location.origin}${location.pathname}`).toBe(REDIRECT)
-  const token = (await (
-    await fetchWorker('/oauth/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code: location.searchParams.get('code') ?? '',
-        redirect_uri: REDIRECT,
-        client_id: registration.client_id,
-        code_verifier: verifier,
-        resource: `${ORIGIN}/mcp`,
-      }),
-    })
-  ).json()) as { access_token: string; refresh_token?: string }
-  expect(token.refresh_token).toBeTruthy()
   return {
     clientId: registration.client_id,
-    accessToken: token.access_token,
-    refreshToken: token.refresh_token ?? '',
+    html,
+    handle,
+    submit: async (fields, cookie) => await post('/authorize', fields, cookie),
+    status: async () =>
+      ((await (await post('/authorize/status', {})).json()) as { status: string }).status,
+    redeem: async (approved) => {
+      expect(approved.status).toBe(302)
+      const location = new URL(approved.headers.get('location') ?? '')
+      expect(`${location.origin}${location.pathname}`).toBe(REDIRECT)
+      const token = (await (
+        await fetchWorker('/oauth/token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'authorization_code',
+            code: location.searchParams.get('code') ?? '',
+            redirect_uri: REDIRECT,
+            client_id: registration.client_id,
+            code_verifier: verifier,
+            resource: `${ORIGIN}/mcp`,
+          }),
+        })
+      ).json()) as { access_token: string; refresh_token?: string }
+      expect(token.refresh_token).toBeTruthy()
+      return {
+        clientId: registration.client_id,
+        accessToken: token.access_token,
+        refreshToken: token.refresh_token ?? '',
+      }
+    },
   }
+}
+
+/** The whole OAuth sign-in an agent like Claude does, approved with `key`. */
+async function signInAgent(choice: AgentChoice): Promise<SignedIn> {
+  const consent = await openConsent()
+  expect(consent.html).toContain('name="agent" value="Claude"')
+  const submit = async (key: string) =>
+    await consent.submit({
+      key,
+      agent: choice.name,
+      access: choice.access,
+      decision: 'approve',
+    })
+  expect((await submit('wrong')).status).toBe(401)
+  return await consent.redeem(await submit(choice.key ?? KEY))
+}
+
+/** A paired iPhone's key. */
+async function pairPhone(): Promise<string> {
+  const { code } = (await (
+    await fetchWorker('/devices/pair', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}` },
+    })
+  ).json()) as { code: string }
+  const { key } = (await (
+    await fetchWorker('/devices/claim', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, name: 'iPhone', kind: 'iphone' }),
+    })
+  ).json()) as { key: string }
+  return key
 }
 
 function refresh(agent: SignedIn): Promise<Response> {
@@ -215,19 +261,125 @@ describe('Kore Cloud Worker', () => {
   })
 
   it('lets a paired phone approve an agent with its own key', async () => {
-    const owner = { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }
-    const { code } = (await (
-      await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
-    ).json()) as { code: string }
-    const { key } = (await (
-      await fetchWorker('/devices/claim', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code, name: 'iPhone', kind: 'iphone' }),
-      })
-    ).json()) as { key: string }
+    const key = await pairPhone()
     const token = await connectAgent({ name: 'From the phone', access: 'write', key })
     expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, token)).status).toBe(200)
+  })
+
+  describe('approving an agent inside Kore', () => {
+    /** The request the page's Open Kore link hands to the app. */
+    const requestOf = (consent: Consent) => {
+      const link = /href="(korenative:\/\/approve[^"]+)"/.exec(consent.html)?.[1] ?? ''
+      const url = new URL(link.replaceAll('&amp;', '&'))
+      expect(url.searchParams.get('url')).toBe(ORIGIN)
+      return url.searchParams.get('id') ?? ''
+    }
+    const shown = (consent: Consent) => Number(/data-number="(\d+)"/.exec(consent.html)?.[1])
+    const look = async (id: string, key: string) =>
+      await fetchWorker(`/approvals/${id}`, { headers: { authorization: `Bearer ${key}` } })
+    const decide = async (id: string, key: string, body: unknown) =>
+      await fetchWorker(`/approvals/${id}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    it('connects it once the iPhone picks the number the browser shows', async () => {
+      const key = await pairPhone()
+      const consent = await openConsent()
+      const id = requestOf(consent)
+      const seen = (await (await look(id, key)).json()) as { numbers: number[] }
+      expect(seen).toMatchObject({ name: 'Claude', host: 'claude.ai' })
+      expect(new Set(seen.numbers).size).toBe(3)
+      expect(seen.numbers).toContain(shown(consent))
+      expect(await consent.status()).toBe('pending')
+      const allowed = await decide(id, key, {
+        decision: 'allow',
+        number: shown(consent),
+        access: 'read',
+      })
+      expect(allowed.status).toBe(204)
+      expect(await consent.status()).toBe('approved')
+      const agent = await consent.redeem(await consent.submit({ decision: 'kore' }))
+      const listed = (await (
+        await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, agent.accessToken)
+      ).json()) as { result: { tools: { name: string }[] } }
+      expect(listed.result.tools.map((tool) => tool.name)).toContain('search')
+      expect(listed.result.tools.map((tool) => tool.name)).not.toContain('append_to_note')
+      expect((await consent.submit({ decision: 'kore' })).status).toBe(410)
+    })
+
+    const allow = async (consent: Consent, key: string) =>
+      await decide(requestOf(consent), key, {
+        decision: 'allow',
+        number: shown(consent),
+        access: 'write',
+      })
+
+    it('ends the request on a wrong number', async () => {
+      const consent = await openConsent()
+      const wrong = { decision: 'allow', number: shown(consent) - 1, access: 'write' }
+      expect((await decide(requestOf(consent), KEY, wrong)).status).toBe(409)
+      expect(await consent.status()).toBe('denied')
+      expect((await allow(consent, KEY)).status).toBe(410)
+      expect((await consent.submit({ decision: 'kore' })).status).toBe(410)
+    })
+
+    it('tells the agent no when the person turns it down', async () => {
+      const consent = await openConsent()
+      const id = requestOf(consent)
+      expect((await decide(id, KEY, { decision: 'deny' })).status).toBe(204)
+      expect((await look(id, KEY)).status).toBe(410)
+      expect(await consent.status()).toBe('denied')
+      const back = await consent.submit({ decision: 'deny' })
+      expect(back.headers.get('location')).toContain('error=access_denied')
+    })
+
+    it('connects nothing before Kore says yes, and the page can still wait', async () => {
+      const consent = await openConsent()
+      expect((await consent.submit({ decision: 'kore' })).status).toBe(410)
+      expect((await allow(consent, KEY)).status).toBe(204)
+      await consent.redeem(await consent.submit({ decision: 'kore' }))
+    })
+
+    it('finishes only in the browser that opened the page', async () => {
+      const consent = await openConsent()
+      await allow(consent, KEY)
+      expect((await consent.submit({ decision: 'kore' }, '')).status).toBe(410)
+      await consent.redeem(await consent.submit({ decision: 'kore' }))
+    })
+
+    it('answers only with a key, and never says which number is right', async () => {
+      const consent = await openConsent()
+      const id = requestOf(consent)
+      expect((await look(id, 'wrong')).status).toBe(401)
+      expect((await allow(consent, 'wrong')).status).toBe(401)
+      expect(Object.keys((await (await look(id, KEY)).json()) as object).toSorted()).toEqual([
+        'expiresAt',
+        'host',
+        'id',
+        'name',
+        'numbers',
+      ])
+    })
+
+    it('expires after ten minutes', async () => {
+      const consent = await openConsent()
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10 * 60_000 })
+      try {
+        expect(await consent.status()).toBe('expired')
+        expect((await allow(consent, KEY)).status).toBe(410)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('can no longer be answered in Kore once the key let the agent in', async () => {
+      const consent = await openConsent()
+      const fields = { key: KEY, agent: 'Claude', access: 'read', decision: 'approve' }
+      await consent.redeem(await consent.submit(fields))
+      expect((await allow(consent, KEY)).status).toBe(410)
+    })
   })
 
   it('keeps a read-only agent away from write tools', async () => {
@@ -286,7 +438,7 @@ describe('Kore Cloud Worker', () => {
     })
   })
 
-  it('lists connected agents for the owner and disconnects one', async () => {
+  it('lists connected agents, and a paired phone disconnects one', async () => {
     const token = await connectAgent({ name: 'ChatGPT', access: 'write' })
     expect((await fetchWorker('/agents')).status).toBe(401)
     const owner = { authorization: `Bearer ${KEY}` }
@@ -298,7 +450,7 @@ describe('Kore Cloud Worker', () => {
     expect(chatgpt).toMatchObject({ access: 'write', host: 'claude.ai' })
     const revoked = await fetchWorker(`/agents/${encodeURIComponent(chatgpt?.id ?? '')}`, {
       method: 'DELETE',
-      headers: owner,
+      headers: { authorization: `Bearer ${await pairPhone()}` },
     })
     expect(revoked.status).toBe(204)
     expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'ping' }, token)).status).toBe(401)
@@ -404,7 +556,6 @@ describe('devices', () => {
       401,
     )
     expect((await fetchWorker('/agents', { headers: phone })).status).toBe(200)
-    expect((await fetchWorker('/agents/a1', { method: 'DELETE', headers: phone })).status).toBe(401)
     const listed = (await (await fetchWorker('/devices', { headers: phone })).json()) as {
       devices: { id: string }[]
     }

@@ -58,6 +58,18 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
   `CREATE INDEX IF NOT EXISTS notes_title ON notes(title COLLATE NOCASE)`,
   `CREATE INDEX IF NOT EXISTS notes_daily ON notes(daily)`,
+  // Agents waiting for a yes inside Kore (`approvals.ts`).
+  `CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    handle_hash TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    host TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    numbers TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    access TEXT,
+    expires_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
   `INSERT OR IGNORE INTO counters(name, value) VALUES ('seq', 0)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(

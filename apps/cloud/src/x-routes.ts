@@ -1,6 +1,6 @@
 import { handleApplyPost } from './connector-apply'
 import { handleSettingsPut } from './connector-settings'
-import { consentPage, escapeHtml } from './consent'
+import { escapeHtml, htmlPage } from './page'
 import type { NoteStore } from './store'
 import {
   XError,
@@ -29,19 +29,17 @@ export async function handleX(
     const code = url.searchParams.get('code')
     const state = url.searchParams.get('state')
     if (code === null || state === null) {
-      return consentPage(
-        '<h1>X sign-in cancelled.</h1><p class="muted">Start it again from Kore.</p>',
-      )
+      return htmlPage('<h1>X sign-in cancelled.</h1><p class="muted">Start it again from Kore.</p>')
     }
     try {
       const account = await finishConnect(env, store, url.origin, code, state)
       ctx.waitUntil(sync().catch((cause: unknown) => console.warn('X bookmarks:', cause)))
-      return consentPage(
+      return htmlPage(
         `<h1>X connected.</h1><p class="muted">@${account.username.replaceAll(/\W/g, '')}'s bookmarks are on their way to Input/X. You can go back to Kore.</p>`,
       )
     } catch (cause) {
       const message = cause instanceof XError ? cause.message : 'X sign-in failed.'
-      return consentPage(`<h1>X sign-in failed.</h1><p class="muted">${escapeHtml(message)}</p>`)
+      return htmlPage(`<h1>X sign-in failed.</h1><p class="muted">${escapeHtml(message)}</p>`)
     }
   }
   if (url.pathname === '/x/connect' && request.method === 'POST') {

@@ -61,13 +61,14 @@ final class AgentApprovalFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Connect Agents"].waitForExistence(timeout: 5))
     }
 
+    /// A tap on the dimmed page above it, below the status bar, which takes its own taps.
     private func closeSheet() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         p(1)
     }
 
     /// Whether an app's row says `words`, within a few seconds: the page asks
-    /// Kore Cloud again every three.
+    /// Kore Cloud again for a minute.
     private func row(_ name: String, says words: String) -> Bool {
         let row = app.buttons["agent-\(name)"].firstMatch
         return row.waitForExistence(timeout: 5)
@@ -124,7 +125,9 @@ final class AgentApprovalFlowTests: XCTestCase {
             shot("connect-\(name)")
             closeSheet()
         }
-        app.buttons["agent-Any other app"].tap()
+        let other = app.buttons["agent-Any other app"].firstMatch
+        for _ in 0..<5 where !(other.exists && other.isHittable) { app.swipeUp(); p(0.3) }
+        other.tap()
         XCTAssertTrue(app.buttons["copy-kore-link"].waitForExistence(timeout: 4), "the link")
         XCTAssertTrue(app.buttons["copy-kore-key"].waitForExistence(timeout: 4), "the key")
         shot("connect-other")

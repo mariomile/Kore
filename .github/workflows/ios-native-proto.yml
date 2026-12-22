@@ -117,7 +117,7 @@ jobs:
     name: iphone (${{ matrix.part }})
     needs: plan
     runs-on: xcode-27
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 110 }} # [DEBUG-d4y5]
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -137,7 +137,7 @@ jobs:
       - name: Build the app and its tests
         run: |
           set -o pipefail
-          for scheme in KoreNative; do # [DEBUG-d4y5]
+          for scheme in KoreNativeUnit KoreNative; do
             xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -150,18 +150,15 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: false # [DEBUG-d4y5]
+        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
-      - name: The link double tap, before and after
-        if: ${{ !cancelled() }} # [DEBUG-d4y5]
-        run: ci/tap-loop.sh
       - name: Flows on the real app
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:
-          FLOWS: DaySwipeLoopTests # [DEBUG-d4y5]
+          FLOWS: ${{ needs.plan.outputs.flows }}
           SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }

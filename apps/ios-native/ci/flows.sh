@@ -45,7 +45,7 @@ for scheme in $schemes; do
   TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
     xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative \
     -destination "id=$DEVICE" -derivedDataPath build "${only[@]}" 2>&1 \
-    | tee "flows-$scheme.log" | grep -E "DAY(LOOP|TRACE)|error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+    | tee "flows-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
   grep -q "TEST EXECUTE SUCCEEDED" "flows-$scheme.log" && grep -qE "Executed [1-9]" "flows-$scheme.log" || { echo "::error::flows red in $scheme"; red=1; }
 done
 exit $red

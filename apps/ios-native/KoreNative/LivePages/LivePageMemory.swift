@@ -80,6 +80,34 @@ struct LivePageMemory: Sendable {
         ["last.html", "before.html"].lazy.compactMap(read).first { $0 != Data(html.utf8) }.map { String(decoding: $0, as: UTF8.self) }
     }
 
+    // MARK: Summary
+
+    /// The notes as they stood when something was drawn of them.
+    struct Look: Codable, Equatable, Sendable {
+        let stamp: String
+        let day: String
+        /// `LivePageDoor.privacy`: a note made private since is in no answer.
+        let privacy: String
+    }
+
+    private struct Told: Codable { let summary: LivePageSummary, look: Look }
+
+    func keep(_ summary: LivePageSummary, _ look: Look) {
+        if let data = try? JSONEncoder().encode(Told(summary: summary, look: look)) { write(data, "summary.json") }
+        NotificationCenter.default.post(name: Self.told, object: folder)
+    }
+
+    /// A page drew itself again and has something new to say of itself; the
+    /// object is the `folder` of its memory. Posted off the main thread.
+    static let told = Notification.Name("koreLivePageTold")
+
+    /// The page in a few words, and whether it still says so of the notes as
+    /// they are `now`; nil when it may tell of one that is private by now.
+    func summary(_ now: Look) -> (summary: LivePageSummary, isCurrent: Bool)? {
+        guard let told = read("summary.json").flatMap({ try? JSONDecoder().decode(Told.self, from: $0) }), told.look.privacy == now.privacy else { return nil }
+        return (told.summary, told.look == now)
+    }
+
     // MARK: Picture
 
     /// What the picture was taken of: shown again only to the same eyes. A

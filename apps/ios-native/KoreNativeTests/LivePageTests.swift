@@ -32,6 +32,16 @@ final class PageVault {
     }
 }
 
+/// The skill agents write pages by, as it is in the repo.
+enum LivePageGuide {
+    static func read(_ file: String) throws -> String {
+        try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../skills/kore-pages/\(file)"), encoding: .utf8)
+    }
+
+    /// The whole page the guide ends with.
+    static func example() throws -> String { try XCTUnwrap(PageTools.example(in: read("SKILL.md"))) }
+}
+
 final class LivePageFileTests: XCTestCase {
     private func read(_ html: String) -> LivePageFile { LivePageFile(html: html) }
 
@@ -341,7 +351,7 @@ final class LivePageDoorTests: XCTestCase {
         func reply(_ json: String) -> [String: Any] {
             switch door.reply(to: json, today: "2026-12-22") {
             case .data(let text), .refused(let text): (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
-            case .open, .failed: [:]
+            case .open, .failed, .summary: [:]
             }
         }
         func code(_ json: String) -> String? { (reply(json)["error"] as? [String: Any])?["code"] as? String }

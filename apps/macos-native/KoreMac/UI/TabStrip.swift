@@ -36,8 +36,11 @@ struct TabStrip: View {
                     .animation(MacTokens.snappy, value: session.tabs.map(\.id))
                 }
                 .scrollIndicators(.never)
+                // Agents' capsules take their room first, down to one tab's.
+                .frame(minWidth: 132)
             }
             Spacer(minLength: 0)
+            if !session.tabsInSidebar { AgentCapsules().layoutPriority(1) }
         }
     }
 }
@@ -133,6 +136,13 @@ private struct TabPill: View {
     let front: Namespace.ID
     @Environment(MacSession.self) private var session
     @State private var hovering = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
+
+    /// A pill on Flat, Kore's rounded tab otherwise.
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: look == .flat ? Self.height / 2 : MacTokens.radiusLg, style: .continuous)
+    }
+    private static let height: CGFloat = 28
 
     private var title: String {
         tab.tree.leaves.compactMap { tab.pane($0) }.map { session.title(of: $0.route) }.joined(separator: " · ")
@@ -162,16 +172,22 @@ private struct TabPill: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)
-        .frame(width: tab.isSplit ? 200 : 128, height: 28)
+        .frame(width: tab.isSplit ? 200 : 128, height: Self.height)
         .background {
-            let shape = RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-            if MacGlass.on {
+            if look.isGlass {
                 Color.clear
             } else if active {
-                shape.fill(MacTokens.surface).matchedGeometryEffect(id: "front", in: front)
+                shape.fill(MacTokens.surface)
+                    .shadow(color: .black.opacity(look == .flat ? 0.05 : 0), radius: 1, y: 1)
+                    .matchedGeometryEffect(id: "front", in: front)
             } else {
                 shape.fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering)
             }
+        }
+        // On Flat the strip lies on the page's own surface: a hairline is
+        // what makes a tab of it, the front one's the stronger (tab-pill.ts).
+        .overlay {
+            if look == .flat { shape.strokeBorder(MacTokens.border.opacity(active ? 1 : 0.6)).allowsHitTesting(false) }
         }
         .modifier(TabGlass(active: active, front: front))
         // One element per tab named by its pages, its close button inside
@@ -180,7 +196,7 @@ private struct TabPill: View {
         .accessibilityLabel(title)
         .accessibilityIdentifier("tab.item")
         .accessibilityAddTraits(active ? .isSelected : [])
-        .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+        .contentShape(shape)
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
         // Dragged along the strip it takes another tab's place; onto a pane,
@@ -190,8 +206,8 @@ private struct TabPill: View {
                 .font(MacTokens.font(MacTokens.textXs, .medium))
                 .lineLimit(1)
                 .padding(.horizontal, MacTokens.space3)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
+                .frame(height: Self.height)
+                .background(shape.fill(MacTokens.surface))
         }
         .dropDestination(for: TabDrag.self) { drags, _ in
             guard let id = drags.first?.tab else { return false }
@@ -215,10 +231,10 @@ private struct TabPill: View {
 private struct TabGlass: ViewModifier {
     let active: Bool
     let front: Namespace.ID
-    @AppStorage(MacGlass.key) private var on = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        if on && active {
+        if look.isGlass && active {
             content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
                 .glassEffectID("front", in: front)
         } else {

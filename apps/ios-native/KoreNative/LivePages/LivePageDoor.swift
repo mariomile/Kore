@@ -16,11 +16,15 @@ final class LivePageDoor: @unchecked Sendable {
     /// One question at a time: a page that asks a hundred gets them in turn.
     private let turn = NSLock()
     private let reader: MentionReader
+    /// Set while a page an agent wrote is tried: hears what it asked, and may
+    /// answer as an empty vault would.
+    let rehearsal: LivePageRehearsal?
 
-    init(root: URL, index: VaultIndex, reads scope: LivePageManifest.Scope) {
+    init(root: URL, index: VaultIndex, reads scope: LivePageManifest.Scope, rehearsal: LivePageRehearsal? = nil) {
         self.root = root
         self.index = index
         self.scope = scope
+        self.rehearsal = rehearsal
         reader = MentionReader(root: root, index: index)
     }
 
@@ -37,6 +41,15 @@ final class LivePageDoor: @unchecked Sendable {
         enum Kind: String {
             case type, folder
             func words(_ name: String) -> String { "\(rawValue) “\(name)”" }
+        }
+
+        var words: String {
+            switch self {
+            case .malformed(let why): "Kore did not understand the question: \(why)."
+            case .outside(let what): "This page does not say that it reads \(what)."
+            case .missing(let kind, let name): "There is no \(kind.words(name)) in this vault."
+            case .unavailable: "Kore can't read your notes right now."
+            }
         }
     }
 
@@ -62,6 +75,14 @@ final class LivePageDoor: @unchecked Sendable {
         var until: String
         /// Only those mentioned on at least this many days.
         var days = 1
+        var limit = 200
+        var after = 0
+    }
+
+    struct TasksQuestion: Equatable {
+        var which: Which
+        /// Those already done too.
+        var done = false
         var limit = 200
         var after = 0
     }
@@ -110,6 +131,19 @@ final class LivePageDoor: @unchecked Sendable {
         let mentions: [Mention]
     }
 
+    /// One checkbox of a note, in the order it stands there.
+    struct TaskAnswer: Encodable, Equatable {
+        /// The note's, for `open`.
+        let note: String
+        let title: String
+        let text: String
+        let done: Bool
+        /// `YYYY-MM-DD`, when it has a day.
+        let due: String?
+        /// Where in the note `open` lands.
+        let at: Int
+    }
+
     struct Page<Item: Encodable>: Encodable {
         let items: [Item]
         /// How many there are in all: a page that shows fewer says so.
@@ -131,10 +165,8 @@ final class LivePageDoor: @unchecked Sendable {
     func notes(_ question: NotesQuestion) throws -> Page<NoteAnswer> {
         try answering {
             let (all, _) = try notes(which: question.which)
-            let part = Self.part(all, question.limit, question.after)
-            let (values, missing) = try properties(question.properties, of: question.which, for: part.items.map(\.path))
-            return Page(items: part.items.map { NoteAnswer(id: $0.path, title: $0.title, properties: values[$0.path] ?? [:]) },
-                        total: all.count, next: part.next, missing: missing, absent: try absent(), reading: index.isReadingNotes)
+            let (values, missing) = try properties(question.properties, of: question.which, for: all.map(\.path))
+            return try page(of: all, question.limit, question.after, missing) { NoteAnswer(id: $0.path, title: $0.title, properties: values[$0.path] ?? [:]) }
         }
     }
 
@@ -144,12 +176,28 @@ final class LivePageDoor: @unchecked Sendable {
             let (wanted, hidden) = try notes(which: question.of)
             let found = try reader.mentions(of: wanted, hidden: hidden, in: try scopeSQL(), since: question.since, until: question.until)
             let kept = wanted.indices.filter { (found[$0]?.count ?? 0) >= max(1, question.days) }
-            let part = Self.part(kept, question.limit, question.after)
-            let (values, missing) = try properties(question.properties, of: question.of, for: part.items.map { wanted[$0].path })
-            return Page(items: part.items.map { place in
+            let (values, missing) = try properties(question.properties, of: question.of, for: kept.map { wanted[$0].path })
+            return try page(of: kept, question.limit, question.after, missing) { place in
                 let note = wanted[place]
                 return MentionedNote(note: NoteAnswer(id: note.path, title: note.title, properties: values[note.path] ?? [:]), mentions: found[place] ?? [])
-            }, total: kept.count, next: part.next, missing: missing, absent: try absent(), reading: index.isReadingNotes)
+            }
+        }
+    }
+
+    /// The tasks in the notes `which` names, note by note.
+    func tasks(_ question: TasksQuestion) throws -> Page<TaskAnswer> {
+        try answering {
+            let (sql, values) = try sql(which: question.which)
+            let unsettled = index.unsettled
+            let found = try index.standing("""
+                SELECT n.path, n.title, t.raw, t.checked, t.marker_offset FROM tasks t JOIN notes n ON n.path = t.note_path
+                WHERE \(Self.visible) AND \(sql)\(question.done ? "" : " AND t.checked = 0") ORDER BY n.title_key, n.path, t.marker_offset
+                """, values) { (note: $0.text(0), title: $0.text(1), raw: $0.text(2), done: $0.bool(3), at: Int($0.int(4))) }
+            return try page(of: found.filter { !unsettled.contains($0.note) }, question.limit, question.after) { task in
+                let words = String(task.raw.dropFirst(3)), due = TaskDates.dueStamp(words)
+                let text = due.map { (words as NSString).replacingCharacters(in: $0.full, with: "") } ?? words
+                return TaskAnswer(note: task.note, title: task.title, text: TaskText.plain(text), done: task.done, due: due?.date, at: task.at)
+            }
         }
     }
 
@@ -173,6 +221,9 @@ final class LivePageDoor: @unchecked Sendable {
         }
     }
 
+    /// The notes as they stand, for something drawn of them to be kept with.
+    func look(day: String) throws -> LivePageMemory.Look { .init(stamp: try stamp(), day: day, privacy: try privacy()) }
+
     /// Changes when a note is made private or no longer is.
     func privacy() throws -> String {
         try answering {
@@ -189,9 +240,13 @@ final class LivePageDoor: @unchecked Sendable {
         }
     }
 
-    private static func part<T>(_ all: [T], _ limit: Int, _ after: Int) -> (items: [T], next: Int?) {
+    /// One answer of at most `limit` out of `all`, and where the rest starts.
+    private func page<T, Item>(of all: [T], _ limit: Int, _ after: Int, _ missing: [String] = [], _ item: (T) -> Item) throws -> Page<Item> {
+        let all = rehearsal?.isEmpty == true ? [] : all
         let start = min(max(0, after), all.count), end = min(all.count, start + min(max(1, limit), Self.limit))
-        return (Array(all[start..<end]), end < all.count ? end : nil)
+        let absent = try absent()
+        rehearsal?.heard(items: end - start, missing: missing, absent: absent)
+        return Page(items: all[start..<end].map(item), total: all.count, next: end < all.count ? end : nil, missing: missing, absent: absent, reading: index.isReadingNotes)
     }
 
     static func isDay(_ text: String) -> Bool { DailyLayout.isCalendarDay(text) }

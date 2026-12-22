@@ -10,6 +10,7 @@ extension MacRoute {
         case .allNotes, .note: "Note"
         case .tasks: "Checklist"
         case .graph, .localGraph: "Graph"
+        case .similar: "Notes"
         case .chat: "Chat"
         case .folder: "Folder"
         case .type: "Layers"
@@ -149,12 +150,12 @@ struct CollapsedRail: View {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
                 .frame(width: 32, height: 32)
-            VStack(spacing: MacTokens.space1) {
-                RailButton(icon: "Pencil", help: "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
-                RailButton(icon: "Note", help: "All notes  ⌘⇧A", active: session.route == .allNotes) { session.go(.allNotes) }
-                RailButton(icon: "Checklist", help: "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
-                RailButton(icon: "Chat", help: "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
-                RailButton(icon: "Graph", help: "Graph", active: session.route == .graph) { session.go(.graph) }
+            SidebarPages { pages in
+                VStack(spacing: MacTokens.space1) {
+                    ForEach(pages, id: \.self) { page in
+                        RailButton(icon: page.icon, help: page.help, active: page.holds(session.route)) { session.go(page.route) }
+                    }
+                }
             }
             .padding(.top, MacTokens.space3)
             Spacer(minLength: 0)

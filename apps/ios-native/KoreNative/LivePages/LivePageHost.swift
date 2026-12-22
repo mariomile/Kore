@@ -20,6 +20,8 @@ import WebKit
     private(set) var phase = Phase.opening
     /// The page's own error, shown over what it managed to draw.
     private(set) var failure: LivePageFailure?
+    /// What it last said of itself.
+    @ObservationIgnored private(set) var summary: LivePageSummary?
     let html: String
     @ObservationIgnored let url = LivePageFrame.address()
     @ObservationIgnored let view: WKWebView
@@ -67,13 +69,16 @@ import WebKit
     private static let world = WKContentWorld.defaultClient
     private static let prelude = Bundle.main.url(forResource: "live-page", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
-    init(html: String, reads: LivePageManifest.Scope, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme) {
+    /// With a `rehearsal` it is only tried: nobody sees it, and nothing of it is kept.
+    init(html: String, reads: LivePageManifest.Scope, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme, rehearsal: LivePageRehearsal? = nil) {
         self.html = html
         self.memory = memory
         self.theme = theme
-        door = LivePageDoor(root: root, index: index, reads: reads)
-        let page = LivePageScheme(url: url, html: html)
-        view = WKWebView(frame: .zero, configuration: Self.configuration(page))
+        door = LivePageDoor(root: root, index: index, reads: reads, rehearsal: rehearsal)
+        let settings = Self.configuration(LivePageScheme(url: url, html: html))
+        // Out of a window a page sleeps, unless told not to.
+        if rehearsal != nil { settings.preferences.inactiveSchedulingPolicy = .none }
+        view = WKWebView(frame: .zero, configuration: settings)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -144,6 +149,14 @@ import WebKit
     private func run(_ script: String) { view.evaluateJavaScript(script, in: nil, in: Self.world) { _ in } }
 
     // MARK: While it is seen
+
+    /// It has all the answers it asked for.
+    var isAtRest: Bool { phase == .shown && asking == 0 }
+
+    /// Runs Kore's own script on the page, out of its reach.
+    func measure(_ script: String, _ done: @escaping @MainActor (Any?) -> Void) {
+        view.evaluateJavaScript(script, in: nil, in: Self.world) { done(try? $0.get()) }
+    }
 
     /// Notes changed somewhere: the page hears of it when one it reads did,
     /// at most once a second.
@@ -296,6 +309,12 @@ import WebKit
             if failure?.isRefusal == true { failure = nil }
             return json
         case .refused(let json): return json
+        case .summary(let summary):
+            self.summary = summary
+            if door.rehearsal == nil {
+                asks.async { [memory, door] in if let look = try? door.look(day: NoteTemplates.isoDay(Date())) { memory.keep(summary, look) } }
+            }
+            return "{}"
         case .open(let path, let at, let follow):
             guard isByHand else { return LivePageDoor.json(refusing: .malformed("a note opens only from a tap or a key")) }
             return LivePageDoor.Reply.opened(beside: show(path, at, follow))

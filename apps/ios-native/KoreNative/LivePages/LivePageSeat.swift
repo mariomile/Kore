@@ -115,12 +115,14 @@ import Observation
     func notesChanged() { if isSeen { host?.notesChanged() } }
 }
 
-/// What stands in a page's place while it does not run, and its one button.
+/// What stands in a page's place while it does not run, and its buttons.
 struct LivePagePause: Equatable {
     let icon: String
     let title: String
     let text: String
     let action: String
+    /// To see it as any other web file, which knows nothing of the vault.
+    var decline: String? = nil
 }
 
 extension LivePageSeat {
@@ -134,7 +136,7 @@ extension LivePageSeat {
     var pause: LivePagePause? {
         if !isAllowed {
             return LivePagePause(icon: "Lock", title: "Let “\(manifest.name)” read your notes?",
-                                 text: "It wants to read \(manifest.readsInWords). It can’t change them, and nothing it reads can leave this \(Self.device).", action: "Let it read")
+                                 text: "It wants to read \(manifest.readsInWords). It can’t change them, and nothing it reads can leave this \(Self.device).", action: "Allow", decline: "Not now")
         }
         guard isStopped else { return nil }
         return LivePagePause(icon: "AlertTriangle", title: "Kore stopped “\(manifest.name)”",

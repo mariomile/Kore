@@ -18,6 +18,10 @@ struct ShareInbox: Sendable {
             case today
             case note(String)
             case new(title: String, folder: String)
+            /// A note of the X type in `Input/X`, in the bookmark folder
+            /// named (empty for none). The app writes it, once it has read
+            /// the post: its title is who wrote it and their first words.
+            case x(collection: String)
         }
 
         var id = UUID().uuidString
@@ -26,6 +30,12 @@ struct ShareInbox: Sendable {
         var thought = ""
         /// When it was shared: decides which daily note is "today".
         var shared = Date()
+
+        /// A post for the X type, which waits for the app (`XPostShare`).
+        var isXPost: Bool {
+            if case .x = place { return true }
+            return false
+        }
     }
 
     let folder: URL
@@ -57,8 +67,25 @@ struct ShareInbox: Sendable {
     }
 
     /// Writes every waiting share into `vault`, oldest first, and returns the
-    /// notes it changed. One that fails stays for the next time.
+    /// notes it changed. One that fails stays for the next time; a post for
+    /// the X type stays for the app, which reads it first.
     func drain(into vault: Vault, pending: PendingSourceNotes? = .shared, now: Date = .now) -> [String] {
+        var changed: [String] = []
+        for (taken, item) in claim(now: now, where: { !$0.isXPost }) {
+            do {
+                changed += try vault.place(item, files: taken, pending: pending)
+                finish(taken)
+            } catch {
+                release(taken)
+            }
+        }
+        return changed
+    }
+
+    /// The waiting shares `wanted` picks, oldest first, each taken for this
+    /// process alone: the sheet and the app may both be here, and a rename
+    /// has one winner. Hand each back with `finish` or `release`.
+    func claim(now: Date = .now, where wanted: (Item) -> Bool) -> [(taken: URL, item: Item)] {
         let fm = FileManager.default
         func names() -> [URL] { (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] }
         for left in names() where left.pathExtension == Self.taken {
@@ -66,24 +93,22 @@ struct ShareInbox: Sendable {
             if now.timeIntervalSince(since) > Self.patience { try? fm.moveItem(at: left, to: left.deletingPathExtension()) }
         }
         let waiting = names().filter(\.pathExtension.isEmpty).compactMap { url -> (url: URL, item: Item)? in
-            guard let item = try? JSONDecoder().decode(Item.self, from: Data(contentsOf: url.appendingPathComponent(Self.record))) else { return nil }
+            guard let item = try? JSONDecoder().decode(Item.self, from: Data(contentsOf: url.appendingPathComponent(Self.record))), wanted(item) else { return nil }
             return (url, item)
         }
-        var changed: [String] = []
-        for (url, item) in waiting.sorted(by: { $0.item.shared < $1.item.shared }) {
-            // The sheet and the app may both be here: a rename has one winner.
+        return waiting.sorted { $0.item.shared < $1.item.shared }.compactMap { url, item in
             let mine = url.appendingPathExtension(Self.taken)
-            guard (try? fm.moveItem(at: url, to: mine)) != nil else { continue }
+            guard (try? fm.moveItem(at: url, to: mine)) != nil else { return nil }
             try? fm.setAttributes([.modificationDate: now], ofItemAtPath: mine.path)
-            do {
-                changed += try vault.place(item, files: mine, pending: pending)
-                try? fm.removeItem(at: mine)
-            } catch {
-                try? fm.moveItem(at: mine, to: url)
-            }
+            return (mine, item)
         }
-        return changed
     }
+
+    /// The share is in the vault: it leaves the inbox.
+    func finish(_ taken: URL) { try? FileManager.default.removeItem(at: taken) }
+
+    /// The share could not be written now: it waits for the next time.
+    func release(_ taken: URL) { try? FileManager.default.moveItem(at: taken, to: taken.deletingPathExtension()) }
 }
 
 /// Writes a share where the sheet said, in the Markdown Tauri writes
@@ -141,11 +166,11 @@ extension Vault {
 
     /// The note's text, empty when there is none yet. One that is there and
     /// cannot be read throws: it would be written over.
-    private func current(_ path: String) throws -> String {
+    func current(_ path: String) throws -> String {
         Vault.present(url(for: path)) ? try String(contentsOf: url(for: path), encoding: .utf8) : ""
     }
 
-    private func edit(_ path: String, _ change: (String) -> String) throws {
+    func edit(_ path: String, _ change: (String) -> String) throws {
         let base = try current(path)
         _ = try save(change(base), to: path, base: base)
     }

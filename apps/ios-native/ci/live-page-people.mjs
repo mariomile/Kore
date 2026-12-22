@@ -4,23 +4,14 @@
 //
 //   node live-page-people.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-const playwright = createRequire(import.meta.url)('playwright')
-const read = (path) => readFileSync(join(import.meta.dirname, path), 'utf8')
+import * as browser from './live-page-browser.mjs'
+
+const { check, dark, day, read } = browser
 const shots = process.argv[2]
 const html = read('../../../skills/kore-pages/people.html')
-const prelude = read('../KoreNative/Web/live-page.js')
-const policy = [...read('../KoreNative/LivePages/LivePageFrame.swift').match(/static let policy = \[([\s\S]*?)\]\.joined/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).join('; ')
 
-const light = { surface: '#fff', text: '#17181c', 'text-secondary': '#6b6f76', 'text-muted': '#6f737b', active: 'rgba(18,19,23,.06)', 'line-strong': 'rgba(18,19,23,.13)', accent: '#4f46e5', 'accent-soft': '#e0e7ff' }
-const dark = { surface: '#17171b', text: '#ededf0', 'text-secondary': '#9fa1a7', 'text-muted': '#8d8f97', active: 'rgba(255,255,255,.07)', 'line-strong': 'rgba(255,255,255,.14)', accent: '#7b7ef4', 'accent-soft': 'rgba(123,126,244,.16)' }
-
-const TODAY = Date.parse('2026-12-22T12:00:00Z')
-const day = (ago) => new Date(TODAY - ago * 864e5).toISOString().slice(0, 10)
 /** [days ago, title or '' for a daily note, sentence, place] */
 const person = (name, role, company, days) => ({
   note: { id: `People/${name}.md`, title: name, properties: { ...(role && { role }), ...(company && { company }) } },
@@ -39,48 +30,7 @@ const people = [
 ]
 const hostile = person('<img src=x onerror=window.hacked=1>', ['<b>Role</b>'], null, [[150, '<i>Call</i>', '<script>window.hacked=1</script> & co'], [140, '', 'x'], [130, '', 'x']])
 
-let failures = 0
-async function check(name, run) {
-  try { await run(); console.log('ok   ' + name) } catch (error) { failures++; console.log(`FAIL ${name}\n     ${String(error.message).replaceAll('\n', '\n     ')}`) }
-}
-
-// The app runs its scripts once <html> exists; Playwright's own come before
-// that, so here they are put at the top of the head. `?plain` is another app.
-let scripts = ''
-const server = createServer((request, response) => {
-  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': policy })
-  response.end(request.url === '/?plain' ? html : html.replace('<head>', () => '<head>' + scripts))
-})
-const inline = (code) => `<script>${code.replaceAll('</script', '<\\/script')}</script>`
-await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
-const url = `http://127.0.0.1:${server.address().port}/`
-const browser = await playwright[process.env.PROBE_ENGINE ?? 'chromium'].launch()
-
-async function open({ width = 390, height = 844, theme = light, size = 17, top = 0, items = people, beside = false, reading = false, error = null, absent = [], touch = false } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, colorScheme: theme === dark ? 'dark' : 'light' })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.clock.install({ time: new Date(TODAY) })
-  const fake = ({ items, beside, reading, error, absent }) => {
-    window.fake = { items, beside, reading, error, absent, asked: [], limit: 500 }
-    window.webkit = { messageHandlers: { kore: { postMessage: async (json) => {
-      const question = JSON.parse(json), fake = window.fake
-      fake.asked.push(question)
-      if (question.ask === 'open') return JSON.stringify({ beside: fake.beside })
-      if (question.ask === 'failed') return '{}'
-      if (fake.error) return JSON.stringify({ error: fake.error })
-      const limit = Math.min(question.limit, fake.limit), end = question.after + limit
-      return JSON.stringify({ items: fake.items.slice(question.after, end), total: fake.items.length, missing: [], absent: fake.absent, reading: fake.reading, ...(end < fake.items.length && { next: end }) })
-    } } } }
-  }
-  const paint = ({ vars, scheme }) => { const style = document.documentElement.style; style.colorScheme = scheme; for (const [name, value] of Object.entries(vars)) style.setProperty('--kore-' + name, value) }
-  const vars = { ...theme, size: size + 'px', font: 'Inter, -apple-system, system-ui, sans-serif', top: top + 'px' }
-  scripts = inline(`(${fake})(${JSON.stringify({ items, beside, reading, error, absent })})`) + inline(prelude) + inline(`(${paint})(${JSON.stringify({ vars, scheme: theme === dark ? 'dark' : 'light' })})`)
-  await page.goto(url)
-  await page.waitForFunction(() => document.querySelector('#by').hidden === false || window.fake.asked.some((q) => q.ask === 'failed'))
-  return { page, errors, asked: (kind) => page.evaluate((kind) => window.fake.asked.filter((q) => q.ask === kind), kind), close: () => context.close() }
-}
+const open = (options = {}) => browser.open(html, { items: people, ...options })
 const names = (page) => page.locator('.name strong').allTextContents()
 const text = async (page) => (await page.locator('main').innerText()).replace(/\n+/g, '\n')
 const said = (page, n = 0) => page.locator('.said span').nth(n).textContent()
@@ -133,10 +83,10 @@ await check('a type of its mark that is gone is named, and the rest still shows'
 })
 
 await check('without Kore it says where to open it', async () => {
-  const context = await browser.newContext(), page = await context.newPage()
-  await page.goto(url + '?plain')
+  const { page, close } = await open()
+  await page.goto(page.url() + '?plain')
   assert.equal(await text(page), 'People to get back to\nThis page reads your notes. Open it in Kore to see it.')
-  await context.close()
+  await close()
 })
 
 await check('words from notes stay text', async () => {
@@ -242,6 +192,4 @@ if (shots) {
     await close()
   }
 }
-await browser.close()
-server.close()
-if (failures) process.exit(1)
+await browser.finish()

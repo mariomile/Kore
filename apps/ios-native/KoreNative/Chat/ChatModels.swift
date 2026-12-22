@@ -20,6 +20,12 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// Set once the user pressed Undo on this line.
     var undone: Bool? = nil
 
+    /// The page this line made or changed.
+    var page: String? { PageTools.writes.contains(tool) && !failed ? paths.first : nil }
+
+    /// The page's name in "Changed Quiet projects", which the line shows bold.
+    var changedPage: String? { tool == PageTools.change && page != nil ? String(summary.trimmingPrefix("Changed ")) : nil }
+
     /// The Kore icon for this tool's row.
     var icon: String {
         switch tool {
@@ -35,6 +41,9 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "read_assets": "Image"
         case "open_web_page", "read_web_page": "Globe"
         case "remember", "record_decision", "log_episode": "Notebook"
+        case PageTools.make: "CheckCircle"
+        case PageTools.change: "Pencil"
+        case "page_guide", "read_page": LivePageEntry.standard
         case "forget": "Archive"
         case "open_loop", "update_loop", "close_loop": "Flag"
         default: "Sparkles"
@@ -78,6 +87,25 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var updated = Date()
     var pinned = false
     var messages: [ChatMessage] = []
+    /// The page this conversation made or was opened to change. Optional so
+    /// conversations saved before it still open.
+    var page: String? = nil
+
+    /// The lines that carry a page's card, each with its page: the first one
+    /// that tells of it. A correction updates the card that is there.
+    var pageCards: [UUID: String] {
+        var seen: Set<String> = [], cards: [UUID: String] = [:]
+        for line in messages.flatMap(\.activity) {
+            guard let page = line.page, line.undone != true || line.tool == PageTools.change, seen.insert(page).inserted else { continue }
+            cards[line.id] = page
+        }
+        return cards
+    }
+
+    /// The correction that Undo takes back: the last one still standing.
+    var pageUndo: ToolActivity? {
+        messages.lazy.flatMap(\.activity).last { $0.tool == PageTools.change && $0.page != nil && $0.undone != true }
+    }
 
     /// The transcript as a note body, as Kore's chatToMarkdown (core
     /// ai/chat/export.ts): each question and the prose of its answer, turns
@@ -165,6 +193,9 @@ enum ChatEvent: Sendable {
     case activity(ToolActivity)
     /// More of the model's reasoning summary.
     case reasoning(String)
+    /// The model is calling a tool: what it passes may take a while to write,
+    /// and the tool to run. May come twice for one call.
+    case began(tool: String)
     /// A tool changed a note: the screens showing it reload.
     case wrote(String)
 }
@@ -263,7 +294,9 @@ enum ChatSettings {
         if memory {
             prompt += "\nThis vault keeps a memory (cyber-brain). Keep what will matter later with remember, open_loop and record_decision as it comes up, and end a session that read or changed the vault with one log_episode."
         }
-        if !onDevice {
+        if onDevice {
+            prompt += "\nYou can't make or change pages (live views of the notes, dashboards, trackers): when asked for one, say that it takes one of the cloud models."
+        } else {
             prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
         }
         let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -278,15 +311,15 @@ enum ChatSettings {
 @Observable
 final class ChatHistory {
     private(set) var conversations: [Conversation] = []
-    private let folder: URL = {
+    nonisolated private static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Chats", isDirectory: true)
     }()
 
     init() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let decoder = JSONDecoder()
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
         conversations = files
             .filter { $0.pathExtension == "json" }
             .compactMap { try? decoder.decode(Conversation.self, from: Data(contentsOf: $0)) }
@@ -303,9 +336,29 @@ final class ChatHistory {
         conversations.removeAll { $0.id == conversation.id }
         conversations.insert(conversation, at: 0)
         conversations.sort { $0.updated > $1.updated }
-        let url = file(conversation.id)
+        let url = Self.file(conversation.id)
         let data = try? JSONEncoder().encode(conversation)
         Task.detached(priority: .utility) { try? data?.write(to: url, options: .atomic) }
+    }
+
+    /// Puts a conversation on disk before it returns, for a move that must
+    /// know it is there; a history opened after that has it.
+    nonisolated static func store(_ conversation: Conversation) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(conversation).write(to: file(conversation.id), options: .atomic)
+    }
+
+    /// The conversations on disk.
+    nonisolated static func storedIDs() -> Set<UUID> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(names.compactMap { UUID(uuidString: ($0 as NSString).deletingPathExtension) })
+    }
+
+    /// Adds conversations from elsewhere (the Kore app's saved chats, a
+    /// restored backup), keeping the one already here when an id repeats.
+    func adopt(_ found: [Conversation]) {
+        let known = Set(conversations.map(\.id))
+        for conversation in found where !known.contains(conversation.id) { save(conversation) }
     }
 
     func setPinned(_ pinned: Bool, _ id: UUID) {
@@ -327,8 +380,8 @@ final class ChatHistory {
             ChatFiles.remove(gone.messages.flatMap { $0.files ?? [] })
         }
         conversations.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: file(id))
+        try? FileManager.default.removeItem(at: Self.file(id))
     }
 
-    private func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }
+    nonisolated private static func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }
 }

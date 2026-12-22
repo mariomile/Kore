@@ -78,6 +78,9 @@ private struct PageMenu: View {
                 MenuRow(icon: "History", title: "Version history", hint: "⌥⌘H") {
                     run { session.focusPane(pane); session.historyPath = path }
                 }
+                MenuRow(icon: "Notes", title: "Similar notes", hint: "⌥⌘S") {
+                    run { session.focusPane(pane); session.openToTheRight(.similar(path)) }
+                }
                 if isNote {
                     MenuRow(icon: "Graph", title: "Local graph", hint: "opens right") {
                         run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }
@@ -115,7 +118,7 @@ private struct PageMenu: View {
         .frame(width: 296)
         .task(id: path) {
             guard let path else { return }
-            text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
+            text = session.currentText(of: path) ?? ""
             // Resolve availability once per menu, off the main thread.
             // Keep the credential itself out of view state.
             async let metadata: Void = readFoot(path)
@@ -131,7 +134,7 @@ private struct PageMenu: View {
 
     @ViewBuilder private func actions(_ path: String) -> some View {
         let note = store.note(at: path)
-        let pinned = NoteText.frontmatterValues(text).first { $0.key == "pinned" }?.value.text == "true"
+        let pinned = NoteFrontmatter(text).pin.isPinned
         let locked = NoteText.isPrivate(text)
         let gist = NoteGist.record(in: text)
         if let note {
@@ -294,7 +297,7 @@ private struct LivePageMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
-                run { AskSubject.page(path, store: store).ask(in: session, beside: pane) }
+                run { session.ask(about: path, beside: pane) }
             }
             let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
             MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }

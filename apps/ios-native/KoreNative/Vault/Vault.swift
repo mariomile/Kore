@@ -12,6 +12,8 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     var pinned = false
     /// Frontmatter `aliases:`: other names `[[links]]` reach it by.
     var aliases: [String] = []
+    /// `pinned: <number>`: its place among the pinned notes.
+    var pinOrder: Double? = nil
 
     var id: String { path }
 
@@ -111,7 +113,7 @@ struct Vault: Sendable {
                 let head = Self.readHead(target)
                 guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == .note else { return }
                 let parsed = NoteText.summarize(head: head, path: path, naming: layout.naming) { (try? read(path)) ?? head }
-                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
+                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
             }
         }
         return notes.compactMap { $0 }.sorted { $0.modified > $1.modified }
@@ -135,7 +137,7 @@ struct Vault: Sendable {
         let target = url(for: path)
         guard let modified = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
         let parsed = NoteText.summarize((try? read(path)) ?? "", path: path, naming: naming)
-        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
+        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
     }
 
     /// The note a `[[link]]` names, as Kore resolves it: the exact file, else
@@ -283,24 +285,6 @@ struct Vault: Sendable {
         throw CocoaError(.fileWriteFileExists)
     }
 
-    /// Takes `edits` back out of the note at `path`, decided on the text the
-    /// file holds as it is written. A note that only the edits made goes to
-    /// the trash. Throws when the file can't be read or written.
-    func undo(_ edits: [NoteUndo.Edit], at path: String) throws -> NoteUndo.Plan {
-        struct NothingToWrite: Error {}
-        var plan = NoteUndo.Plan(change: .none, stayed: 0, left: nil)
-        do {
-            try change(path) { onDisk in
-                plan = NoteUndo.plan(edits, now: onDisk)
-                guard case .write(let text) = plan.change else { throw NothingToWrite() }
-                return text
-            }
-        } catch is NothingToWrite {
-            if plan.change == .remove { _ = try trash(path) }
-        }
-        return plan
-    }
-
     /// Takes moved lines back out of `path` (an undone move), only where
     /// they are sure to be the ones that landed: at their place while the
     /// note still starts as the move left it, else the one copy of them in
@@ -362,14 +346,15 @@ struct Vault: Sendable {
         return text
     }
 
-    /// Writes a whole new note once, under the first free name for `title`
-    /// in `folder`, never over a file there. Nothing is written when it fails.
-    func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
+    /// Writes a whole new note (or another text file, by its `ending`) once,
+    /// under the first free name for `title` in `folder`, never over a file
+    /// there. Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let base = stem.isEmpty ? "Untitled" : stem
         let dir = folder.isEmpty ? "" : folder + "/"
-        var path = dir + base + ".md"
+        var path = dir + base + ending
         var n = 2
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         while true {
@@ -380,7 +365,7 @@ struct Vault: Sendable {
                 Vault.wrote(url(for: path))
                 return path
             } catch CocoaError.fileWriteFileExists {
-                path = "\(dir)\(base) \(n).md"
+                path = "\(dir)\(base) \(n)\(ending)"
                 n += 1
             }
         }

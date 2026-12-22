@@ -275,6 +275,10 @@ private struct MiniPage: View {
 struct ChatEmptyState: View {
     @Bindable var chat: ChatController
     let ask: (String) -> Void
+    @Environment(VaultStore.self) private var store
+
+    /// The page it was opened to change.
+    private var page: LivePageEntry? { chat.current.page.map(store.pages.pinned) }
 
     var body: some View {
         VStack(spacing: MacTokens.space6) {
@@ -288,17 +292,19 @@ struct ChatEmptyState: View {
                 }
                 .frame(width: 52, height: 52)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous).fill(MacTokens.surfaceHover))
-                Text(ChatGreeting.line(name: ChatSettings.name))
+                Text(page.map { "What should change in \($0.name)?" } ?? ChatGreeting.line(name: ChatSettings.name))
                     .font(MacTokens.font(MacTokens.text2xl, .semibold))
                     .foregroundStyle(MacTokens.text)
                 Text(reads).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: MacTokens.space3)], spacing: MacTokens.space3) {
-                ForEach(starters, id: \.text) { starter in
-                    StarterCard(text: starter.text, detail: starter.detail, icon: starter.icon) { ask(starter.text) }
+            if page == nil {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: MacTokens.space3)], spacing: MacTokens.space3) {
+                    ForEach(starters, id: \.text) { starter in
+                        StarterCard(text: starter.text, detail: starter.detail, icon: starter.icon) { ask(starter.text) }
+                    }
                 }
+                .frame(maxWidth: 560)
             }
-            .frame(maxWidth: 560)
         }
         .padding(.horizontal, MacTokens.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -308,6 +314,7 @@ struct ChatEmptyState: View {
     private var model: String { chat.model.macName }
 
     private var reads: String {
+        if page != nil { return "Kore tries every change on your notes before it keeps it." }
         let n = chat.context.count
         if !chat.splitContext.isEmpty { return "\(model) reads the \(n == 1 ? "note" : "\(n) notes") in this split." }
         if n > 0 { return "\(model) reads \(n == 1 ? chat.context[0].displayTitle : "\(n) notes")." }

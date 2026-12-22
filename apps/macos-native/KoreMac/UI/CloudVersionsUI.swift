@@ -37,6 +37,8 @@ struct VersionText: NSViewRepresentable {
         text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
         context.coordinator.styler.titleFromFirstHeading = false
         context.coordinator.styler.drawsCards = false
+        // What changed inside a page shows here, not its card.
+        context.coordinator.styler.cardsPages = false
         text.textStorage?.delegate = context.coordinator.styler
         text.textLayoutManager?.delegate = context.coordinator.layout
         context.coordinator.layout.host = text

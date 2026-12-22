@@ -5,6 +5,9 @@ import Foundation
 enum LivePageAsk: Equatable {
     case notes(LivePageDoor.NotesQuestion)
     case mentions(LivePageDoor.MentionsQuestion)
+    case tasks(LivePageDoor.TasksQuestion)
+    /// What the page comes down to, for where only a card of it shows.
+    case summary(LivePageSummary)
     /// Show a note, at a place in its text; `follow` only moves the one this
     /// page already has open beside it.
     case open(id: String, at: Int, follow: Bool)
@@ -27,6 +30,9 @@ enum LivePageAsk: Equatable {
             self = .mentions(.init(of: of, properties: try fields.texts("properties"), since: try fields.text("since"),
                                    until: try fields.has("until") ? fields.text("until") : today, days: try fields.number("days", or: 1),
                                    limit: try fields.number("limit", or: 200), after: try fields.number("after", or: 0)))
+        case "tasks":
+            self = .tasks(.init(which: try fields.which(), done: try fields.flag("done"), limit: try fields.number("limit", or: 200), after: try fields.number("after", or: 0)))
+        case "summary": self = .summary(try LivePageSummary(text: fields.text("text"), rows: fields.list("rows")))
         case "open": self = .open(id: try fields.text("id"), at: try fields.number("at", or: 0), follow: try fields.flag("follow"))
         case "failed":
             self = .failed(.init(message: try fields.text("message"), isRefusal: try fields.flag("refusal"), line: try fields.number("line", or: 0)))
@@ -52,6 +58,12 @@ enum LivePageAsk: Equatable {
             guard let value = left.removeValue(forKey: key) else { return [] }
             guard let texts = value as? [String] else { throw LivePageDoor.Refusal.malformed("“\(key)” is not a list of names") }
             return texts
+        }
+
+        mutating func list(_ key: String) throws -> [Any] {
+            guard let value = left.removeValue(forKey: key) else { return [] }
+            guard let list = value as? [Any] else { throw LivePageDoor.Refusal.malformed("“\(key)” is not a list") }
+            return list
         }
 
         mutating func flag(_ key: String) throws -> Bool {
@@ -80,6 +92,39 @@ enum LivePageAsk: Equatable {
     }
 }
 
+/// A page in a few words and up to three rows: what its card in the chat
+/// shows. The page says it each time it draws; it holds what notes say, so
+/// it is kept like the page's picture (LivePageMemory).
+struct LivePageSummary: Codable, Equatable, Sendable {
+    struct Row: Codable, Equatable, Sendable {
+        let title: String
+        /// A few words at the row's end.
+        var detail: String?
+        /// How much there was in each span of time, oldest first: small bars,
+        /// and a line over the zeros it ends with.
+        var bars: [Double]?
+    }
+
+    let text: String
+    let rows: [Row]
+
+    static let rowsLimit = 3, barsLimit = 60, wordsLimit = 80
+
+    init(text: String, rows: [Any]) throws {
+        self.text = Self.line(text)
+        self.rows = try rows.prefix(Self.rowsLimit).map { row in
+            guard let row = row as? [String: Any], let title = row["title"] as? String, !title.isEmpty else {
+                throw LivePageDoor.Refusal.malformed("a row of the summary has a title")
+            }
+            let bars = row["bars"] as? [Double]
+            return Row(title: Self.line(title), detail: (row["detail"] as? String).map(Self.line),
+                       bars: bars.map { $0.suffix(Self.barsLimit).map { $0.isFinite ? max(0, $0) : 0 } })
+        }
+    }
+
+    private static func line(_ text: String) -> String { String(TextRules.string(TextRules.collapse(Array(text.utf16))).prefix(wordsLimit)) }
+}
+
 /// An error the page left for Kore to show: its script's own, or a refusal
 /// it did not expect (a type that was renamed), which passes once Kore
 /// answers again.
@@ -98,6 +143,7 @@ extension LivePageDoor {
         case data(String)
         /// The same, saying why there is none.
         case refused(String)
+        case summary(LivePageSummary)
         /// Show this note; the page only hears that it was done.
         case open(path: String, at: Int, follow: Bool)
         case failed(LivePageFailure)
@@ -112,11 +158,15 @@ extension LivePageDoor {
             switch try LivePageAsk(json: json, today: today) {
             case .notes(let question): return .data(try Self.json(notes(question)))
             case .mentions(let question): return .data(try Self.json(mentions(question)))
+            case .tasks(let question): return .data(try Self.json(tasks(question)))
+            case .summary(let summary): return .summary(summary)
             case .open(let id, let at, let follow): return .open(path: try opens(id), at: at, follow: follow)
             case .failed(let failure): return .failed(failure)
             }
         } catch {
-            return .refused(Self.json(refusing: error as? Refusal ?? .unavailable))
+            let refusal = error as? Refusal ?? .unavailable
+            rehearsal?.heard(refusal)
+            return .refused(Self.json(refusing: refusal))
         }
     }
 
@@ -130,12 +180,13 @@ extension LivePageDoor {
     }
 
     static func json(refusing refusal: Refusal) -> String {
-        let words: RefusalAnswer.Words = switch refusal {
-        case .malformed(let why): .init(code: "malformed", name: nil, message: "Kore did not understand the question: \(why).")
-        case .outside(let what): .init(code: "outside", name: what, message: "This page does not say that it reads \(what).")
-        case .missing(let kind, let name): .init(code: "missing", name: name, message: "There is no \(kind.words(name)) in this vault.")
-        case .unavailable: .init(code: "unavailable", name: nil, message: "Kore can't read your notes right now.")
+        let (code, name): (String, String?) = switch refusal {
+        case .malformed: ("malformed", nil)
+        case .outside(let what): ("outside", what)
+        case .missing(_, let name): ("missing", name)
+        case .unavailable: ("unavailable", nil)
         }
+        let words = RefusalAnswer.Words(code: code, name: name, message: refusal.words)
         return (try? json(RefusalAnswer(error: words))) ?? "{\"error\":{\"code\":\"unavailable\"}}"
     }
 }

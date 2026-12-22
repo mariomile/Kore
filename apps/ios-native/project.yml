@@ -28,6 +28,11 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
+      # How the chat makes a page (skills/kore-pages).
+      - path: ../../skills
+        group: Shared
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare
@@ -129,8 +134,10 @@ targets:
             Perf.swift,
             LinkPreviews.swift,
             LinkContent.swift,
+            XPostShare.swift,
             ArticleText.swift,
             SourceNote.swift,
+            XPostNote.swift,
             SharedItems.swift,
             ShareInbox.swift,
             ShareTargetList.swift,
@@ -143,6 +150,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
           ]
       - path: KoreNative/Intents
       - KoreNative/Search/SearchQuery.swift
@@ -212,6 +220,7 @@ targets:
             Perf.swift,
             LinkPreviews.swift,
             LinkContent.swift,
+            XPostShare.swift,
             PostSnapshot.swift,
             NoteFieldModel.swift,
             NoteChanged.swift,
@@ -220,6 +229,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
             # The sheet's own ShareLook, in ShareChoices.swift.
             ShareLook.swift,
             ShareTargetList.swift,

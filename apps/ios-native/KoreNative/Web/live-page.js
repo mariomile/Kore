@@ -24,6 +24,10 @@
   const kore = {
     notes: (question) => ask({ ...question, ask: 'notes' }),
     mentions: (question) => ask({ ...question, ask: 'mentions' }),
+    tasks: (question) => ask({ ...question, ask: 'tasks' }),
+    // The page in a few words and its first rows, each time it draws: what
+    // its card in the chat shows.
+    summary: (text, rows = []) => ask({ ask: 'summary', text, rows }),
     // `{ beside: true }` when the note shows next to the page. `follow` moves
     // that note to another place, and does nothing once it is closed.
     open: (id, at = 0, { follow = false } = {}) => ask({ ask: 'open', id, at, follow }),

@@ -125,38 +125,36 @@ final class DailyHeaderTests: XCTestCase {
         at(330, y).press(forDuration: 0.02, thenDragTo: at(170, y), withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 3), "the swipe selected the block")
         p(0.6)
-        guard let first = tintBand(x: 360) else { return XCTFail("no selection card on screen") }
+        guard let first = selectionCard(x: 360, y: y) else { return XCTFail("no selection card on screen") }
         p(1.5)
-        guard let settled = tintBand(x: 360) else { return XCTFail("the selection card went away") }
+        guard let settled = selectionCard(x: 360, y: y) else { return XCTFail("the selection card went away") }
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard went down")
-        XCTAssertTrue(settled.minY <= y && y <= settled.maxY, "the selected block moved away from the finger: \(settled)")
         XCTAssertEqual(settled.minY, first.minY, accuracy: 2, "the page moved while the keyboard went down")
         shot("v34-select-keyboard-still")
     }
 
-    /// The selection card's vertical extent in points: the accent-tinted
-    /// run of pixels down the column at `x` (the card's empty right side).
-    private func tintBand(x: CGFloat) -> CGRect? {
+    /// The selection card's vertical extent in points around `y`: the run of
+    /// one flat colour down the column at `x` (the card's empty right side).
+    /// The bare page runs on for much more than a line, so a tall run is not
+    /// the card.
+    private func selectionCard(x: CGFloat, y: CGFloat) -> CGRect? {
         guard let image = XCUIScreen.main.screenshot().image.cgImage,
               let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return nil }
         let scale = CGFloat(image.width) / app.frame.width
-        let px = Int(x * scale), stride = image.bytesPerRow, step = image.bitsPerPixel / 8
-        var top: Int?, bottom = 0
-        for row in Int(120 * scale)..<image.height {
-            let i = row * stride + px * step
-            // BGRA or RGBA: the accent soft tint is clearly bluer than it is red.
-            let (r, b) = image.bitmapInfo.contains(.byteOrder32Little) ? (Int(bytes[i + 2]), Int(bytes[i])) : (Int(bytes[i]), Int(bytes[i + 2]))
-            if b - r > 12 && b > 200 {
-                if top == nil { top = row }
-                bottom = row
-            } else if let start = top {
-                // A run as tall as a line is the card; anything thinner is not.
-                if CGFloat(bottom - start) / scale >= 20 { break }
-                top = nil
+        let column = Int(x * scale) * image.bitsPerPixel / 8
+        let isCard = { (row: Int) in
+            (0..<3).allSatisfy { channel in
+                let here = Int(bytes[row * image.bytesPerRow + column + channel])
+                let finger = Int(bytes[Int(y * scale) * image.bytesPerRow + column + channel])
+                return abs(here - finger) <= 2
             }
         }
-        guard let top, CGFloat(bottom - top) / scale >= 20 else { return nil }
-        return CGRect(x: x, y: CGFloat(top) / scale, width: 1, height: CGFloat(bottom - top + 1) / scale)
+        var top = Int(y * scale), bottom = top
+        while top > 0, isCard(top - 1) { top -= 1 }
+        while bottom < image.height - 1, isCard(bottom + 1) { bottom += 1 }
+        let height = CGFloat(bottom - top + 1) / scale
+        guard (20...70).contains(height) else { return nil }
+        return CGRect(x: x, y: CGFloat(top) / scale, width: 1, height: height)
     }
 
     func testHeaderAndXCard() {

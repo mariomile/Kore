@@ -39,6 +39,40 @@ final class TabHoldTests: XCTestCase {
         XCTAssertEqual(hold.slot, .tab(.all), "and Notes' menu stays")
     }
 
+    func testLettingGoAfterASlideClosesTheMenu() {
+        let (hold, opened) = bar()
+        hold.began(at: CGPoint(x: 180, y: 808))
+        hold.moved(to: CGPoint(x: 116, y: 808))
+        XCTAssertEqual(hold.slot, .tab(.all), "Notes' menu shows under the finger")
+        hold.ended(at: CGPoint(x: 116, y: 808))
+        XCTAssertFalse(hold.open, "letting go closes it")
+        XCTAssertEqual(opened(), [.tasks, .all], "on the page it slid to")
+    }
+
+    func testLettingGoOnChatOpensIt() {
+        let (hold, _) = bar()
+        var chats = 0
+        hold.frames[.chat] = CGRect(x: 282, y: 784, width: 48, height: 48)
+        hold.onChat = { chats += 1 }
+        hold.began(at: CGPoint(x: 180, y: 808))
+        hold.moved(to: CGPoint(x: 306, y: 808))
+        XCTAssertEqual(chats, 0, "passing over it only shows its menu")
+        hold.ended(at: CGPoint(x: 306, y: 808))
+        XCTAssertEqual(chats, 1, "letting go there opens Chat")
+        XCTAssertFalse(hold.open, "and no menu stays")
+    }
+
+    func testAHoldKeepsItsMenuAndATapOnATabOpensIt() {
+        let (hold, opened) = bar()
+        let notes = CGPoint(x: 116, y: 808)
+        hold.began(at: notes)
+        hold.ended(at: notes)
+        XCTAssertTrue(hold.open, "held still, the menu waits for a tap")
+        hold.tappedAway(at: CGPoint(x: 180, y: 808))
+        XCTAssertFalse(hold.open, "a tap on a tab closes it")
+        XCTAssertEqual(opened(), [.all, .tasks], "and opens that tab at once")
+    }
+
     func testVoiceOverOpensNoEmptyMenu() {
         let (hold, _) = bar()
         hold.present(.tab(.tasks))
@@ -49,19 +83,18 @@ final class TabHoldTests: XCTestCase {
 
     func testTheMenuStandsOverTheBarInsideTheScreen() {
         let place = TabHoldOverlay.place(tab: CGRect(x: 20, y: 784, width: 64, height: 48), rail: false, in: Self.screen)
-        XCTAssertEqual(place.menu.leading, Tokens.screenMargin, "never off the left edge")
-        XCTAssertEqual(place.menu.bottom, 90 + Tokens.space2, "just over the tab")
-        XCTAssertEqual(place.pill.leading, 52, "the pill is centred on the tab")
+        XCTAssertEqual(place.insets.leading, Tokens.screenMargin, "never off the left edge")
+        XCTAssertEqual(place.insets.bottom, 90 + Tokens.space2, "just over the tab")
     }
 
     func testTheMenuStandsBesideTheRailOnIPad() {
         let size = CGSize(width: 820, height: 1180)
         let high = TabHoldOverlay.place(tab: CGRect(x: 16, y: 100, width: 48, height: 64), rail: true, in: size)
-        XCTAssertEqual(high.menu.leading, 64 + Tokens.space3, "beside the rail, never over it")
-        XCTAssertEqual(high.menu.top, 100, "a high tab's menu grows down from it")
-        XCTAssertEqual(high.menuAlignment, .topLeading)
+        XCTAssertEqual(high.insets.leading, 64 + Tokens.space3, "beside the rail, never over it")
+        XCTAssertEqual(high.insets.top, 100, "a high tab's menu grows down from it")
+        XCTAssertEqual(high.alignment, .topLeading)
         let low = TabHoldOverlay.place(tab: CGRect(x: 16, y: 1000, width: 48, height: 48), rail: true, in: size)
-        XCTAssertEqual(low.menu.bottom, 132, "a low one's grows up")
-        XCTAssertEqual(low.menuAlignment, .bottomLeading)
+        XCTAssertEqual(low.insets.bottom, 132, "a low one's grows up")
+        XCTAssertEqual(low.alignment, .bottomLeading)
     }
 }

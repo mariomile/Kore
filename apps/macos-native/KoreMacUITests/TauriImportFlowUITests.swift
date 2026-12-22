@@ -34,10 +34,27 @@ final class TauriImportFlowUITests: KoreFlowTestCase {
                       "the editor shows the type event")
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value == 'git log -1 --oneline'")).firstMatch.exists, "and its gate script")
         shot(app, "automation-editor-event" + suffix)
-        app.buttons["Cancel"].firstMatch.click()
+        // On a short screen Cancel is under the card's foot, where a click closes Settings.
+        let cancel = app.buttons["Cancel"].firstMatch
+        bringUp(app, cancel)
+        cancel.click()
         // Leaves the runner's settings as they were for the other flows.
-        element(app, "automation.delete.\(automation)").click()
+        let delete = element(app, "automation.delete.\(automation)")
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Cancel goes back to the list")
+        bringUp(app, delete)
+        delete.click()
         XCTAssertFalse(element(app, "automation.edit.\(automation)").waitForExistence(timeout: 2))
         app.terminate()
+    }
+
+    /// Scrolls the Settings page, beside its text fields, until `element` is
+    /// above the card's foot.
+    private func bringUp(_ app: XCUIApplication, _ element: XCUIElement) {
+        let window = app.windows.firstMatch
+        let margin = window.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5))
+        for _ in 0..<15 where element.frame.maxY > window.frame.maxY - 100 {
+            margin.scroll(byDeltaX: 0, deltaY: -120)
+            usleep(300_000)
+        }
     }
 }

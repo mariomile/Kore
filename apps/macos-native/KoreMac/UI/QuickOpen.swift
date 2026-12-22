@@ -338,7 +338,7 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

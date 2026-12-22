@@ -17,10 +17,10 @@ extension NSView {
 }
 
 extension View {
-    /// `.onHover` for what stands on a page. Every page is a hosting view of
-    /// its own inside the window's, and on macOS 27.3 SwiftUI's own hover
-    /// never fired there: the outline rail, a mention's Link and an agent's
-    /// mark stayed shut under the pointer. AppKit's tracking areas do fire.
+    /// `.onHover` for the whole app. On macOS 27.3 SwiftUI's own hover never
+    /// fired: the outline rail, a mention's Link, an agent's mark and the ×
+    /// of a saved search stayed shut under the pointer. AppKit's tracking
+    /// areas do fire.
     func onPointer(_ change: @escaping (Bool) -> Void) -> some View {
         background(PointerSense(change: change, move: nil))
     }
@@ -31,19 +31,37 @@ extension View {
     }
 }
 
+/// What the window stacks, lowest first: only the one on top hears hover.
+enum PointerLayer {
+    case window, palette, settings, dialog
+
+    /// The highest layer open now.
+    @MainActor static var top: PointerLayer {
+        guard let session = MacSession.current else { return .window }
+        return session.dialog != nil ? .dialog : session.showsSettings ? .settings : session.showsQuickOpen ? .palette : .window
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var pointerLayer = PointerLayer.window
+}
+
 private struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?
+    @Environment(\.pointerLayer) private var layer
 
     func makeNSView(context: Context) -> Sensor { Sensor() }
     func updateNSView(_ view: Sensor, context: Context) {
         view.change = change
         view.move = move
+        view.layerHere = layer
     }
 
     final class Sensor: NSView {
         var change: ((Bool) -> Void)?
         var move: ((CGPoint?) -> Void)?
+        var layerHere = PointerLayer.window
         private var over = false {
             didSet {
                 guard over != oldValue else { return }
@@ -83,8 +101,10 @@ private struct PointerSense: NSViewRepresentable {
             if over { move?(convert(event.locationInWindow, from: nil)) }
         }
 
-        /// The pointer is on this page, not on a card laid over the window.
+        /// The pointer is on this layer, not on a card laid over it. A
+        /// popover or a panel is a window of its own, over all of them.
         private func lands(_ event: NSEvent) -> Bool {
+            if let window, window.parent == nil, !(window is NSPanel), layerHere != PointerLayer.top { return false }
             var page: NSView = self
             while !(page is PaneBox), let above = page.superview { page = above }
             return page.pointerLandsHere(event)

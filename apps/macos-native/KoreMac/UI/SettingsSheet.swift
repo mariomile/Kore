@@ -227,7 +227,7 @@ struct SettingsSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }
@@ -417,7 +417,7 @@ struct SettingsButton: View {
         .buttonStyle(.korePlain)
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 
     private var foreground: Color {
@@ -514,7 +514,7 @@ struct OptionCards<Option: Identifiable & RawRepresentable>: View where Option.R
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
             .animation(MacTokens.snappy, value: lit)
         }

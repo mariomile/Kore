@@ -694,37 +694,53 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         return true
     }
 
+    /// Turn into: `kind` for every selected block. What a block becomes stays
+    /// selected: the callout around neighbours, the blocks a callout opens into.
     func setKind(_ kind: BlockKind) {
-        guard let view else { return }
-        guard let prefix = kind.prefix else { return makeCallouts() }
-        eachBlock { start in
-            let text = view.textStorage.string as NSString
-            let line = text.lineRange(for: NSRange(location: start, length: 0))
-            // A callout opens back into its lines; a table or code block can't.
-            if BlockKind.of(text.substring(with: line)) != .callout, staysAsIs(start) { return }
-            // A heading or a quote stands at the left margin; a list keeps its depth.
-            let edit = BlockOps.turned(line, into: prefix, keepIndent: kind != .heading && kind != .quote, in: text)
-            view.edit(edit.range, edit.replacement)
-        }
-    }
-
-    /// The selected blocks inside callouts, neighbours in one, selected after.
-    private func makeCallouts() {
         guard let view, let editor else { return }
-        let edits = BlockOps.callouts(from: starts.map { editor.blockRange(at: $0) }, in: view.textStorage.string as NSString)
-        guard !edits.isEmpty else {
-            if state(in: view).kind != .callout { IntentInbox.shared.notice = "Tables, code blocks and pages can't go in a callout." }
-            return
+        let text = view.textStorage.string as NSString
+        var edits: [BlockOps.Edit]
+        if let prefix = kind.prefix {
+            // A heading or a quote stands at the left margin; a list keeps its depth.
+            let keepIndent = kind != .heading && kind != .quote
+            edits = starts.compactMap { start in
+                // A callout opens back into its lines; a table or code block can't.
+                if BlockKind.of(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))) != .callout, staysAsIs(start) { return nil }
+                return BlockOps.turned(NSRange(location: start, length: 0), into: prefix, keepIndent: keepIndent, in: text)
+            }
+        } else {
+            edits = BlockOps.callouts(from: starts.map { editor.blockRange(at: $0) }, in: text)
+            if edits.isEmpty, state(in: view).kind != .callout {
+                IntentInbox.shared.notice = "Tables, code blocks and pages can't go in a callout."
+            }
         }
         for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
-        var gained = 0
-        starts = edits.map { edit in
-            defer { gained += (edit.replacement as NSString).length - edit.range.length }
-            // Past the blank line that may keep it apart from a quote above.
-            return edit.range.location + gained + (edit.replacement.hasPrefix("\n") ? 1 : 0)
-        }
+        starts = Self.starts(starts, after: edits, in: view.textStorage.string as NSString)
         editor.blocksEdited()
         refresh()
+    }
+
+    /// The selected blocks once `edits` are in `text`: one outside them moves
+    /// by what the edits above it added or took, one inside gives way to the
+    /// blocks written in its place.
+    private static func starts(_ starts: [Int], after edits: [BlockOps.Edit], in text: NSString) -> [Int] {
+        // A marker's edit may replace nothing, right where its block starts.
+        let isIn = { (start: Int, edit: BlockOps.Edit) in start >= edit.range.location && start < max(edit.range.location + 1, NSMaxRange(edit.range)) }
+        let gain = { (edit: BlockOps.Edit) in (edit.replacement as NSString).length - edit.range.length }
+        let moved = starts.filter { start in !edits.contains { isIn(start, $0) } }.map { start in
+            start + edits.filter { $0.range.location < start }.map(gain).reduce(0, +)
+        }
+        var gained = 0
+        let fences = BlockModel.fences(in: text)
+        let written = edits.flatMap { edit -> [Int] in
+            let range = NSRange(location: edit.range.location + gained, length: max(1, (edit.replacement as NSString).length))
+            gained += gain(edit)
+            let blocks = BlockModel.blocks(in: range, of: text) { line in
+                BlockModel.isBlank(text.substring(with: line)) ? nil : BlockModel.block(at: line, in: text, fences: fences)
+            }
+            return blocks.isEmpty ? [min(range.location, text.length)] : blocks.map(\.location)
+        }
+        return (moved + written).sorted()
     }
 
     /// The blocks become to-dos due on `day`, listed in Tasks.

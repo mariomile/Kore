@@ -14,7 +14,15 @@ words for the person using the app.
 ### New
 - **[Note] Pages inside a note:** `/page` or ⌥⌘P turns a line and what is under it into a page. It stays in the note as a card; click it to open it in place, and what you write there stays in it.
 - **[FolderMove] Move to a note:** ⇧⌘M sends the line, section or list item you are on to another note.
-- **[Search] Semantic search for agents:** Settings, Vault downloads the search model your agents use, without the old app.
+- **[Bot] Agents, live in your note:** a capsule says which agent is writing and undoes it; its lines arrive marked, and it can open a note for you.
+- **[PanelLeft] Your sidebar, your order:** drag pages, shelves and pinned notes where you want them, or hide them.
+- Semantic search for your agents without the old app: Settings, Vault downloads its model.
+- Video, audio and YouTube play inside the note.
+- Similar notes open in a split of their own (•••, or ⌥⌘S), and unlinked mentions have a Link button.
+- Tasks from the keyboard: arrows and ⇧ select, M moves to a project and section, ⌘↩ completes, several at once with one Undo. Click a task to edit its words in place.
+- Restore a backup of the old Kore app, with its chats and automations; your settings come over once.
+- Chat replies show the notes they read, and the chat lists them all.
+- Choose which calendars the daily page shows, and add an Apple contact's email and phone to their note.
 
 ### Fixed
 - `/page` no longer makes a separate note.

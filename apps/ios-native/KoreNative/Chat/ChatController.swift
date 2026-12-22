@@ -45,6 +45,10 @@ final class ChatController {
     var instructions = ""
     /// The model is writing a page: its card is on the way.
     private(set) var isMakingPage = false
+    /// The page a reply just made or changed: the Mac shows it beside the chat.
+    private(set) var freshPage: String?
+    /// The page "Ask to change it" came from, over the field.
+    private(set) var askedPage: LivePageEntry?
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -52,6 +56,7 @@ final class ChatController {
     func newChat() {
         stop()
         current = Conversation(title: "New chat")
+        askedPage = nil
         instructions = ""
         attached = []
         attachedImages = []
@@ -62,11 +67,16 @@ final class ChatController {
     /// "Ask to change it" on a page: back in the conversation it came from
     /// while that is kept, else in a new one about it.
     func ask(about page: LivePageEntry) {
-        guard current.page != page.path else { return }
-        if let made = history.conversations.first(where: { $0.page == page.path }) { open(made.id); return }
-        newChat()
-        current.page = page.path
-        current.title = page.name
+        if current.page != page.path {
+            if let made = history.conversations.first(where: { $0.page == page.path }) {
+                open(made.id)
+            } else {
+                newChat()
+                current.page = page.path
+                current.title = page.name
+            }
+        }
+        askedPage = page
     }
 
     /// Renames the open conversation (the chat menu's Rename).
@@ -88,6 +98,7 @@ final class ChatController {
         guard let conversation = history.conversation(id) else { return }
         stop()
         current = conversation
+        askedPage = nil
         instructions = ""
         attached = []
         attachedImages = []
@@ -167,6 +178,7 @@ final class ChatController {
         let index = current.messages.count - 1
         let id = current.id
         streaming = true
+        freshPage = nil
         replyTask = Task {
             do {
                 for try await event in engine.reply(to: asked, tools: tools) {
@@ -181,9 +193,9 @@ final class ChatController {
                     case .text(let delta): current.messages[index].text += delta
                     case .activity(let line):
                         current.messages[index].activity.append(line)
-                        if PageTools.writes.contains(line.tool) { made(line) }
+                        if let page = line.page { made(page, line) }
                     case .reasoning: break
-                    case .began(let tool): if PageTools.writes.contains(tool) { isMakingPage = true }
+                    case .began(let tool): if tool == PageTools.make { isMakingPage = true }
                     case .wrote(let path) where LivePageDocument.isWeb(path): Vault.filesChanged([path])
                     case .wrote(let path):
                         AIWrites.record(path)
@@ -207,12 +219,13 @@ final class ChatController {
         }
     }
 
-    /// `line` made a page or changed one: from here on the conversation is
+    /// `line` made `page` or changed it: from here on the conversation is
     /// about it, by its name unless the person gave one.
-    private func made(_ line: ToolActivity) {
+    private func made(_ page: String, _ line: ToolActivity) {
         isMakingPage = false
-        guard !line.failed, let path = line.paths.first, path != current.page else { return }
-        current.page = path
+        freshPage = page
+        guard page != current.page else { return }
+        current.page = page
         let asked = current.messages.first { $0.role == .user }?.text ?? ""
         if current.title == Self.title(from: asked), let html = line.changes?.first?.after, case .live(let manifest) = LivePageFile(html: html) {
             current.title = manifest.name

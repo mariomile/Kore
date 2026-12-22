@@ -9,13 +9,15 @@ struct VaultFilePage: View {
     @Environment(VaultStore.self) private var store
     /// The file as it was last read; nil until then.
     @State private var file: LivePageDocument?
+    /// "Not now": the page as any other web file, until it is opened again.
+    @State private var isDeclined = false
 
     private var isWeb: Bool { LivePageDocument.isWeb(path) }
 
     var body: some View {
         Group {
-            if let file, case .live(let manifest) = file.kind {
-                LivePage(file: file, manifest: manifest)
+            if let file, case .live(let manifest) = file.kind, !isDeclined {
+                LivePage(file: file, manifest: manifest) { isDeclined = true }
             } else if isWeb, file == nil {
                 Color.clear
             } else {
@@ -38,6 +40,7 @@ struct VaultFilePage: View {
 private struct LivePage: View {
     let file: LivePageDocument
     let manifest: LivePageManifest
+    let decline: () -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
@@ -53,7 +56,7 @@ private struct LivePage: View {
     var body: some View {
         ZStack(alignment: .top) {
             if let seat, let pause = seat.pause {
-                LivePagePauseCard(pause: pause) { seat.resume() }
+                LivePagePauseCard(pause: pause, resume: seat.resume, decline: decline)
             } else if let seat {
                 let isShown = seat.host?.phase == .shown
                 if !isShown, let picture = seat.picture {
@@ -123,6 +126,7 @@ private struct WebHost: NSViewRepresentable {
 private struct LivePagePauseCard: View {
     let pause: LivePagePause
     let resume: () -> Void
+    let decline: () -> Void
 
     var body: some View {
         VStack(spacing: MacTokens.space3) {
@@ -130,7 +134,11 @@ private struct LivePagePauseCard: View {
             Text(pause.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
             Text(pause.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            SettingsButton(title: pause.action, kind: .primary, action: resume).padding(.top, MacTokens.space1)
+            HStack(spacing: MacTokens.space2) {
+                if let title = pause.decline { SettingsButton(title: title, action: decline) }
+                SettingsButton(title: pause.action, kind: .primary, action: resume)
+            }
+            .padding(.top, MacTokens.space1)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 360)
@@ -155,10 +163,9 @@ private struct LivePageNotice: View {
                 NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: file.path, store: store) }
             }
             NoticeButton(title: "Ask to fix it") {
-                AskSubject.page(file.path, store: store).ask(in: session, beside: pane)
                 // Left for the person to send: the words of the error are the page's own.
                 let place = line > 0 ? " (line \(line))" : ""
-                session.chatDraft = "This page stops with an error\(place). Find the cause and fix it. The page's own words: “\(problem)”"
+                session.ask(about: file.path, beside: pane, words: "This page stops with an error\(place). Find the cause and fix it. The page's own words: “\(problem)”")
             }
         }
         .accessibilityIdentifier("live-page.problem")

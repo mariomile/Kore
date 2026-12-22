@@ -166,6 +166,26 @@ final class PageToolsTests: XCTestCase {
 
     // MARK: Undo
 
+    func testAPageHasOneCardAndItsLastCorrectionIsTheOneToUndo() {
+        func line(_ tool: String, _ path: String = "Pages/Quiet.html", failed: Bool = false, undone: Bool? = nil) -> ToolActivity {
+            ToolActivity(tool: tool, summary: "", paths: [path], failed: failed, undone: undone)
+        }
+        let made = line("make_page"), first = line("change_page"), second = line("change_page"), other = line("change_page", "Pages/People.html")
+        var chat = Conversation(title: "", messages: [
+            ChatMessage(role: .assistant, text: "", activity: [line("read_page"), line("make_page", failed: true), made]),
+            ChatMessage(role: .assistant, text: "", activity: [first, second]),
+        ])
+        XCTAssertEqual(chat.pageCards, [made.id: "Pages/Quiet.html"])
+        XCTAssertEqual(chat.pageUndo?.id, second.id)
+        chat.messages[1].activity[1].undone = true
+        XCTAssertEqual(chat.pageUndo?.id, first.id)
+        // Asked about a page from elsewhere: its first correction shows it.
+        chat.messages.append(ChatMessage(role: .assistant, text: "", activity: [other]))
+        XCTAssertEqual(chat.pageCards[other.id], "Pages/People.html")
+        chat.messages[0].activity[2].undone = true
+        XCTAssertNil(chat.pageCards[made.id], "a page unmade has no card")
+    }
+
     func testUndoPutsAPageBackExactlyOrLeavesItAlone() async throws {
         let desk = try desk(), path = "Pages/Quiet projects.html"
         let made = try await desk.tools.run("make_page", input: ["html": html])

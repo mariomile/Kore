@@ -297,7 +297,7 @@ private struct LivePageMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
-                run { AskSubject.page(path, store: store).ask(in: session, beside: pane) }
+                run { session.ask(about: path, beside: pane) }
             }
             let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
             MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }

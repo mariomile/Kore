@@ -94,7 +94,12 @@ struct LivePageMemory: Sendable {
 
     func keep(_ summary: LivePageSummary, _ look: Look) {
         if let data = try? JSONEncoder().encode(Told(summary: summary, look: look)) { write(data, "summary.json") }
+        NotificationCenter.default.post(name: Self.told, object: folder)
     }
+
+    /// A page drew itself again and has something new to say of itself; the
+    /// object is the `folder` of its memory. Posted off the main thread.
+    static let told = Notification.Name("koreLivePageTold")
 
     /// The page in a few words, and whether it still says so of the notes as
     /// they are `now`; nil when it may tell of one that is private by now.

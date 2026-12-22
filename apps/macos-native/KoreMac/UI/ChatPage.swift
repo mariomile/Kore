@@ -11,13 +11,14 @@ struct ChatPage: View {
     @Environment(VaultStore.self) private var store
     @State private var showsChats = false
     @State private var showsNotes = false
+    @Environment(\.paneID) private var pane
 
     var body: some View {
         let chat = session.chat
         VStack(spacing: 0) {
             header(chat)
             if chat.isEmpty {
-                ChatEmptyState(chat: chat) { words in chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
+                ChatEmptyState(chat: chat) { words in chat.send(words, in: store) }
             } else {
                 ChatMessages(chat: chat, inset: NotesTable.inset)
             }
@@ -32,6 +33,10 @@ struct ChatPage: View {
             chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
         }
         .onDisappear { chat.showSplit([], vault: store.vault) }
+        // A page just made stands beside the chat that made it.
+        .onChange(of: chat.freshPage) { _, page in
+            if let page, let pane { session.showFreshPage(page, besideChat: pane) }
+        }
     }
 
     private struct SplitKey: Equatable {
@@ -108,6 +113,7 @@ struct ChatMessages: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
+        let cards = chat.current.pageCards, undo = chat.current.pageUndo?.id
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: MacTokens.space6) {
@@ -115,7 +121,13 @@ struct ChatMessages: View {
                         ChatMessageView(
                             message: message,
                             streaming: chat.streaming && message.id == chat.current.messages.last?.id,
-                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } },
+                            isMakingPage: chat.isMakingPage && message.id == chat.current.messages.last?.id,
+                            pageCards: cards,
+                            pageUndo: chat.streaming ? nil : undo,
+                            undo: { line in
+                                if let why = chat.undo(line, in: message, vault: store.vault) { session.notify(why, failed: true) }
+                            },
+                            retry: { chat.retry(vault: store.vault, pages: store.pageTools) { store.noteChangedOnDisk($0) } },
                             saveReply: {
                                 guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
                                 store.noteChangedOnDisk(path)
@@ -158,6 +170,9 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
+            if let page = chat.current.page, session.shows(page: page) {
+                MacPageChip(page: store.pages.pinned(page))
+            }
             if !chat.context.isEmpty {
                 ChatContextPills(chat: chat)
             }
@@ -247,7 +262,14 @@ struct ChatComposer: View {
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !chat.context.isEmpty else { return }
         draft = ""
-        chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) }
+        chat.send(words, in: store)
+    }
+}
+
+extension ChatController {
+    /// Sends `words` with all the open vault can do for the answer.
+    func send(_ words: String, in store: VaultStore) {
+        send(words, vault: store.vault, pages: store.pageTools) { store.noteChangedOnDisk($0) }
     }
 }
 
@@ -258,6 +280,11 @@ struct ChatComposer: View {
 private struct ChatMessageView: View {
     let message: ChatMessage
     let streaming: Bool
+    let isMakingPage: Bool
+    /// The lines that carry a page's card, and the one with its Undo.
+    let pageCards: [UUID: String]
+    let pageUndo: UUID?
+    let undo: (ToolActivity) -> Void
     let retry: () -> Void
     let saveReply: () -> Void
     @Environment(MacSession.self) private var session
@@ -283,6 +310,9 @@ private struct ChatMessageView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(blocks) { block in
                             switch block {
+                            case .change(let line) where line.page != nil:
+                                MacPageStep(line: line, undo: line.id == pageUndo ? { undo(line) } : nil)
+                                if let page = pageCards[line.id] { MacPageCard(path: page).padding(.vertical, MacTokens.space2) }
                             case .change(let line): row(line)
                             case .fold(let lines):
                                 MacActivityFold(lines: lines, streaming: streaming, working: streaming && block.id == blocks.last?.id) { row($0) }
@@ -290,13 +320,14 @@ private struct ChatMessageView: View {
                         }
                     }
                 }
+                if isMakingPage { MacPageCardComing() }
                 if !streaming {
                     let touched = ActivityRuns.touched(message.activity)
                     if !touched.isEmpty { MacTouchedNotes(notes: touched) { session.go(.note($0)) } }
                 }
                 if !message.text.isEmpty {
                     MacMarkdownText(markdown: message.text)
-                } else if streaming {
+                } else if streaming, !isMakingPage {
                     ThinkingDots()
                 }
                 if let error = message.error {

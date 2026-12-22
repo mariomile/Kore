@@ -20,6 +20,12 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// Set once the user pressed Undo on this line.
     var undone: Bool? = nil
 
+    /// The page this line made or changed.
+    var page: String? { PageTools.writes.contains(tool) && !failed ? paths.first : nil }
+
+    /// The page's name in "Changed Quiet projects", which the line shows bold.
+    var changedPage: String? { tool == PageTools.change && page != nil ? String(summary.trimmingPrefix("Changed ")) : nil }
+
     /// The Kore icon for this tool's row.
     var icon: String {
         switch tool {
@@ -84,6 +90,22 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     /// The page this conversation made or was opened to change. Optional so
     /// conversations saved before it still open.
     var page: String? = nil
+
+    /// The lines that carry a page's card, each with its page: the first one
+    /// that tells of it. A correction updates the card that is there.
+    var pageCards: [UUID: String] {
+        var seen: Set<String> = [], cards: [UUID: String] = [:]
+        for line in messages.flatMap(\.activity) {
+            guard let page = line.page, line.undone != true || line.tool == PageTools.change, seen.insert(page).inserted else { continue }
+            cards[line.id] = page
+        }
+        return cards
+    }
+
+    /// The correction that Undo takes back: the last one still standing.
+    var pageUndo: ToolActivity? {
+        messages.lazy.flatMap(\.activity).last { $0.tool == PageTools.change && $0.page != nil && $0.undone != true }
+    }
 
     /// The transcript as a note body, as Kore's chatToMarkdown (core
     /// ai/chat/export.ts): each question and the prose of its answer, turns

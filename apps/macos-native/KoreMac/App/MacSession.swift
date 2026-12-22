@@ -520,14 +520,19 @@ final class MacSession {
     /// on the launcher unless a page is given.
     func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
         let target = pane ?? tabs[active].focus
-        if let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView),
-           !PaneArea.fits(tabs[active].tree, splitting: target, side: side, in: area.bounds) {
+        guard fits(side, beside: target) else {
             if route == .launcher { NSSound.beep() } else { newTab(route) }
             return
         }
         ActionSignpost.begin("paneSplit")
         tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
+    }
+
+    /// Whether the window is wide enough for one more pane there.
+    func fits(_ side: PaneTree.Side, beside pane: MacPane.ID) -> Bool {
+        guard let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView) else { return true }
+        return PaneArea.fits(tabs[active].tree, splitting: pane, side: side, in: area.bounds)
     }
 
     /// A click on a row that opens a page: with ⌘ held it opens to the right.

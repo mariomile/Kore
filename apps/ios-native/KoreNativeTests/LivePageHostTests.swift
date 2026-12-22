@@ -103,6 +103,40 @@ import XCTest
         for host in hosts { XCTAssertEqual(host.view.url?.absoluteString.prefix { $0 != "#" }, host.url.absoluteString[...], "the page went nowhere") }
     }
 
+    // MARK: Tried before it is kept
+
+    private func trial(_ html: String, _ vault: PageVault) async throws -> LivePageFindings {
+        guard case .live(let manifest) = LivePageFile(html: html) else { throw XCTSkip("not a page") }
+        return await LivePageTrial.run(html, manifest, root: vault.root, index: vault.index)
+    }
+
+    /// Out of any window, as in the chat, over the vault and over nothing.
+    func testAPageIsTriedOutOfSight() async throws {
+        let ago = { (days: Double) in NoteTemplates.isoDay(Date(timeIntervalSinceNow: -days * 86_400)) }
+        let vault = try PageVault([
+            "Projects/Booking flow.md": "---\ntags: [type/project]\n---\n# Booking flow\n\n- [ ] Tell Leo the price\n",
+            "Meetings/One.md": PageVault.meeting(ago(60), "One", "Booking flow moves."),
+            "Meetings/Two.md": PageVault.meeting(ago(40), "Two", "Booking flow waits."),
+        ])
+        let start = Date(), found = try await trial(LivePageGuide.example(), vault)
+        print("[live-page] a trial takes \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        XCTAssertEqual(found.problems, [])
+        XCTAssertTrue(found.shown.contains("Next: Tell Leo the price"), found.shown)
+        XCTAssertEqual(found.full.summary?.rows.map(\.title), ["Booking flow"])
+        XCTAssertTrue(found.empty.lines.contains("You are up to date with every project."), "\(found.empty.lines)")
+    }
+
+    func testATrialSaysWhatIsWrong() async throws {
+        let vault = try PageVault(people)
+        async let fails = trial(page("drawTheRest()"), vault).problems
+        async let loops = trial(page("setTimeout(() => { for (;;) {} }, 20)"), vault).problems
+        async let wide = trial(page("kore.notes({ type: 'person' }).then(() => kore.summary('Two'))").replacingOccurrences(of: "<h1>", with: "<h1 style='width:900px'>"), vault).problems
+        let (failing, looping, overflowing) = try await (fails, loops, wide)
+        XCTAssertTrue(failing.contains { $0.contains("drawTheRest") }, "\(failing)")
+        XCTAssertTrue(looping.contains { $0.contains("never") }, "\(looping)")
+        XCTAssertTrue(overflowing.contains { $0.contains("points past the side") }, "\(overflowing)")
+    }
+
     // MARK: When it goes wrong
 
     func testAPageStuckInALoopIsLetGo() async throws {

@@ -540,16 +540,17 @@ private struct CanvasNotePicker: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Choose the note to put on the canvas")
                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space1)
+                .padding(.horizontal, MacTokens.space3)
             FilterField(text: $query, placeholder: "Add note…", width: 248)
                 .padding(.bottom, MacTokens.space1)
                 .accessibilityIdentifier("canvas.notePicker")
             ForEach(notes) { note in
                 PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
+                    .padding(.horizontal, MacTokens.space3)
             }
             if notes.isEmpty {
-                Text("No notes found").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
+                Text("No notes found").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
             }
         }
         .padding(MacTokens.space3)

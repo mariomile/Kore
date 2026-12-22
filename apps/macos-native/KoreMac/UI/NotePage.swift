@@ -343,7 +343,7 @@ struct NoteHeader: View {
             .onDrop(of: [.image, .fileURL], isTargeted: nil) { dropCover($0) }
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
-                    SettingsTextField(placeholder: "Paste an image link…", text: $coverLink, width: 220)
+                    SettingsTextField(placeholder: "Paste an image link…", text: $coverLink, width: 208)
                         .accessibilityLabel("Cover image link")
                         .onSubmit(useCoverLink)
                         .onChange(of: coverLink) { coverLinkInvalid = false }

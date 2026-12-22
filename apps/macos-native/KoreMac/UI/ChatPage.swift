@@ -615,7 +615,7 @@ private struct ChatList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search chats", width: 180)
+                FilterField(text: $query, placeholder: "Search chats", width: 168)
                 Spacer(minLength: 0)
                 Button {
                     chat.newChat()
@@ -719,10 +719,11 @@ private struct ChatNotePicker: View {
                 .padding(.bottom, MacTokens.space1)
             ForEach(notes) { note in
                 PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
+                    .padding(.horizontal, MacTokens.space3)
             }
             if notes.isEmpty {
-                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
+                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
             }
         }
         .padding(MacTokens.space3)

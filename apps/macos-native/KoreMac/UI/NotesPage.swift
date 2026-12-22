@@ -169,7 +169,7 @@ struct NotesPage: View {
                         Text("Also list the notes inside them")
                     }
                 } label: {
-                    KoreIcon(name: "Settings", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
+                    KoreIcon(name: "Settings", size: 16, spoken: "Folder settings").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .iconHelp("Folder settings")

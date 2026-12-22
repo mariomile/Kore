@@ -84,7 +84,7 @@ struct QuickOpen: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    heading(rows.first.map(section(of:)) ?? (commandMode ? "Commands" : notesHeading))
+                    heading(rows.first.map(section(of:)) ?? (commandMode ? "Commands" : notesHeading)).id("top")
                     if rows.isEmpty || store.firstReadShown != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         // While a first read runs a miss only means "not read yet".
                         let reading = store.firstReadShown
@@ -112,7 +112,10 @@ struct QuickOpen: View {
                 .animation(MacTokens.snappy, value: selected)
             }
             .scrollIndicators(.never)
-            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+            // The first note rests under the saved searches: they stay in sight above it.
+            .onChange(of: selected) { _, i in
+                if i == resting, i < 6 { proxy.scrollTo("top", anchor: .top) } else { proxy.scrollTo(i) }
+            }
         }
     }
 

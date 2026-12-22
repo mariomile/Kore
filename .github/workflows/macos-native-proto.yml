@@ -89,8 +89,9 @@ jobs:
       - name: Pick the flows
         id: flows
         env:
-          # The owner branch, which ships, always owes every flow.
-          FULL: ${{ inputs.full || github.ref_name == env.OWNER_BRANCH }}
+          # The owner branch, which ships, owes every flow unless a dispatch names
+          # some: that run is "mac (changed)" and never opens the DMG gate.
+          FULL: ${{ inputs.full || (github.ref_name == env.OWNER_BRANCH && !inputs.flows) }}
           ASK: ${{ inputs.flows }}
         run: |
           set -o pipefail
@@ -255,7 +256,7 @@ jobs:
                       shutil.copy(src, pathlib.Path("shots") / ("e2e-" + pathlib.Path(name).stem + ".png"))
           PY
           ls shots | grep e2e || true
-      - name: Connected apps evidence (Readwise, X)
+      - name: Failed flows' elements, connected apps evidence (Readwise, X)
         if: always()
         working-directory: apps/macos-native
         run: |
@@ -265,8 +266,7 @@ jobs:
           root = pathlib.Path("e2e-shots")
           for test in json.loads((root / "manifest.json").read_text()):
               tid = test.get("testIdentifier", "")
-              if "Readwise" not in tid and "XBookmarks" not in tid:
-                  continue
+              connector = "Readwise" in tid or "XBookmarks" in tid
               for a in test.get("attachments", []):
                   name = a.get("suggestedHumanReadableName", "")
                   src = root / a["exportedFileName"]
@@ -274,7 +274,7 @@ jobs:
                       print(f"::group::{tid} UI hierarchy")
                       print("\n".join(src.read_text(errors="replace").splitlines()[:400]))
                       print("::endgroup::")
-                  elif src.suffix.lower() == ".png" and (name.startswith("readwise-") or name.startswith("x-")):
+                  elif connector and src.suffix.lower() == ".png" and (name.startswith("readwise-") or name.startswith("x-")):
                       print(f"SHOT-BEGIN {name.split('_')[0]}")
                       print(base64.b64encode(src.read_bytes()).decode())
                       print("SHOT-END")

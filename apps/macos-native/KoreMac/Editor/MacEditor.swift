@@ -266,6 +266,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         EditorUpdates.count += 1
         let session = context.coordinator
+        let page = context.environment.pageVisibility
+        (scroll as? PageScrollView)?.onFindBar = { page.finding = $0 }
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
@@ -616,6 +618,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
+        if textView.enclosingScrollView?.isFindBarVisible == true {
+            print("[kore-mac] find_probe \(old) to \(new) keys \(textView.window?.firstResponder.map { String(describing: type(of: $0)) } ?? "none") finding \((textView as? MacNoteTextView)?.isFinding ?? false)")
+        }
         // An id's step may land where a page hides something, and a page's step on a hidden id.
         let stepped = stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
         return snappedToBlocks(stepAroundId(from: old, to: aroundPages(from: old, to: stepped)))
@@ -1004,6 +1009,13 @@ final class EditorHandle {
 /// or down while the note fits (a short daily note stays put under the wheel).
 class PageScrollView: NSScrollView {
     private var watch: NSObjectProtocol?
+    /// The find bar runs along the card's top, where a lone pane's split and
+    /// ••• stand: they step aside while it is open.
+    var onFindBar: ((Bool) -> Void)?
+
+    override var isFindBarVisible: Bool {
+        didSet { if isFindBarVisible != oldValue { onFindBar?(isFindBarVisible) } }
+    }
 
     override var documentView: NSView? {
         didSet {

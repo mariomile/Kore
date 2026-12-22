@@ -85,9 +85,7 @@ final class GitBackup {
 
     nonisolated static func run(root: URL, token: String?, allowDeletions: Bool) -> Outcome {
         guard let status = git(["status", "--porcelain", "-z"], in: root) else { return .failed("Git could not read this vault.") }
-        // A Mac with no Git identity yet still commits and merges, as Kore.
-        let named = !(git(["config", "user.email"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-        let identity = named ? [] : ["-c", "user.name=Kore", "-c", "user.email=kore@users.noreply.github.com"]
+        let identity = Self.identity(in: root)
         let changes = status.out.split(separator: "\0").map(String.init).filter { $0.count > 3 }
         if !changes.isEmpty {
             let deleted = changes.filter { $0.hasPrefix(" D") || $0.hasPrefix("D ") }.count
@@ -280,6 +278,13 @@ final class GitBackup {
     }
 
     struct Result: Sendable { let code: Int32; let out: String; let err: String }
+
+    /// The arguments that let a Mac with no Git identity yet still commit
+    /// and merge, as Kore; none when the user has one.
+    nonisolated static func identity(in root: URL) -> [String] {
+        let named = !(git(["config", "user.email"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        return named ? [] : ["-c", "user.name=Kore", "-c", "user.email=kore@users.noreply.github.com"]
+    }
 
     /// One git command, no prompts, killed after `timeout` seconds.
     nonisolated static func git(_ args: [String], in root: URL, env: [String: String] = [:], timeout: TimeInterval = 20) -> Result? {

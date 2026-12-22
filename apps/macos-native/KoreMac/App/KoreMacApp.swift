@@ -8,9 +8,19 @@ import SwiftUI
 @main
 struct KoreMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var session = MacSession()
+    @State private var session: MacSession
 
-    init() { SpeedRecorder.shared.launched() }
+    init() {
+        SpeedRecorder.shared.launched()
+        // Before anything reads a setting: older builds' choices move to
+        // today's keys first, so the Kore app's never take their place.
+        MacAppearance.migrateDateKeys()
+        MacLook.migrate()
+        let imported = TauriSettingsImport.runOnce()
+        let session = MacSession()
+        if let imported, imported.total > 0 { session.notify(TauriSettingsImport.notice(imported), seconds: 10) }
+        _session = State(initialValue: session)
+    }
 
     var body: some Scene {
         WindowGroup("Kore", id: "main") {
@@ -46,8 +56,8 @@ struct KoreMacApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        print("[kore-mac] start \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")) macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         Fonts.register()
-        MacAppearance.migrateDateKeys()
         MacAppearance.applyTheme()
         MacReminders.install()
         _ = McpServers.shared

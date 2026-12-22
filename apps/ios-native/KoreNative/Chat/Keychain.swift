@@ -13,6 +13,11 @@ import Security
 /// never asks for. A secret Kore already holds is copied over the first time
 /// it is needed: macOS asks once ("Always Allow" ends it), and never again,
 /// even when the answer was no.
+///
+/// The iPhone app can also see Kore (Tauri) for iPhone's items, which it
+/// takes over only when asked (TauriKeychain.swift). So every query here
+/// names this app's own access group: one without a group would match, and
+/// rewrite or delete, Tauri's items too.
 enum Keychain {
     #if os(macOS)
     private static let service = "kore-native"
@@ -71,21 +76,29 @@ enum Keychain {
     }
 
     private static func has(_ account: String, _ service: String) -> Bool {
-        var query = base(account, service)
+        guard var query = base(account, service) else { return false }
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
     }
     #endif
 
-    private static func base(_ account: String, _ service: String = Keychain.service) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
+    /// Nil when this app's own access group is not known yet (iPhone, before
+    /// the first unlock after a restart): no query is safer than one that
+    /// reaches Tauri's items.
+    private static func base(_ account: String, _ service: String = Keychain.service) -> [String: Any]? {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account]
+        #if !os(macOS)
+        guard let group = KeychainGroups.own else { return nil }
+        query[kSecAttrAccessGroup as String] = group
+        #endif
+        return query
     }
 
     private static func read(_ account: String, _ service: String) -> String? {
-        var query = base(account, service)
+        guard var query = base(account, service) else { return nil }
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -95,10 +108,11 @@ enum Keychain {
     }
 
     private static func write(_ value: String, _ account: String) {
+        guard let item = base(account) else { return }
         let data = Data(value.utf8)
         let update: [String: Any] = [kSecValueData as String: data]
-        if SecItemUpdate(base(account) as CFDictionary, update as CFDictionary) == errSecItemNotFound {
-            var add = base(account)
+        if SecItemUpdate(item as CFDictionary, update as CFDictionary) == errSecItemNotFound {
+            var add = item
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             #if os(macOS)
@@ -109,6 +123,7 @@ enum Keychain {
     }
 
     private static func delete(_ account: String) {
-        SecItemDelete(base(account) as CFDictionary)
+        guard let item = base(account) else { return }
+        SecItemDelete(item as CFDictionary)
     }
 }

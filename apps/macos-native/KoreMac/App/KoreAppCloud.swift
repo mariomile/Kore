@@ -95,10 +95,21 @@ enum KoreAppCloud {
         guard (200..<300).contains(status) else { throw Problem.refused(status) }
     }
 
-    private static func send(_ method: String, _ path: String, _ owner: Owner) async throws -> (Data, Int) {
+    /// Tells the Worker the account's Workers plan (`PUT /storage/plan`,
+    /// owner key), which sets the space meter's cap on every device.
+    static func setPlan(_ plan: CloudPlan, _ owner: Owner) async throws {
+        let (_, status) = try await send("PUT", "/storage/plan", owner, json: ["plan": plan.rawValue])
+        guard (200..<300).contains(status) else { throw Problem.refused(status) }
+    }
+
+    private static func send(_ method: String, _ path: String, _ owner: Owner, json: [String: String]? = nil) async throws -> (Data, Int) {
         guard let url = URL(string: owner.url + path) else { throw Problem.none }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.httpMethod = method
+        if let json {
+            request.httpBody = try JSONSerialization.data(withJSONObject: json)
+            request.setValue("application/json", forHTTPHeaderField: "content-type")
+        }
         request.setValue("Bearer \(owner.ownerKey)", forHTTPHeaderField: "authorization")
         request.setValue(CloudClient.clientName, forHTTPHeaderField: "x-kore-client")
         let (data, response) = try await URLSession.shared.data(for: request)

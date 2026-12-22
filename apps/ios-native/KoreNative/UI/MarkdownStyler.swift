@@ -451,7 +451,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
         // A zoomed section grows with typing at its very end (its last line may have no newline).
         if let zoomed = zoom {
-            zoom = NSMaxRange(zoomed) == editedRange.location ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
+            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
+            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
+            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
         }
         // The caret moves with the edit: its line is styled with the caret
         // where it lands, not where it stood. Deleting back to `> ` styled
@@ -460,7 +462,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if let old = caret {
             let replaced = editedRange.length - delta
             if old >= editedRange.location + replaced { caret = old + delta }
-            else if old > editedRange.location { caret = NSMaxRange(editedRange) }
+            // Inside the edit when TextKit reports the key's whole paragraph:
+            // the caret went on by what was typed. Put at the edit's end, it
+            // opened the next line's syntax on every key.
+            else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
         if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
@@ -1855,15 +1860,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// pasted iframe draws as that card; its syntax shows only on the
     /// caret's line.
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
-        guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
+        guard lineText.contains("![") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
         if let base = EmbedSyntax.baseEmbed(lineText) {
             let key = "b:\(base.target)#\(base.view ?? "")"
             block = EmbedBlock(.web(WebSpec(key: key, source: .base(base.target, view: base.view), height: embeds.height(key) ?? 200)), width: contentWidth)
         } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
-        } else if let file = EmbedSyntax.fileEmbed(lineText) {
-            let name = (file as NSString).lastPathComponent
+        } else if let embed = EmbedSyntax.fileEmbed(lineText) {
+            let file = embed.path, name = embed.name
             switch VaultMedia.kind(file) {
             case .video?, .audio?:
                 let video = VaultMedia.kind(file) == .video

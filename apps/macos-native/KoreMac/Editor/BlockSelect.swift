@@ -25,8 +25,9 @@ extension EditorSession {
             return new
         }
         if first == last || NSLocationInRange(NSMaxRange(new) - 1, first) {
-            // Still the one block: text, unless it is the whole block Esc picked.
-            blockMode = blockMode && new == first
+            // Still the one block: text, unless it is the whole block Esc
+            // picked, or a page's card, which has no text to pick from.
+            blockMode = (blockMode && new == first) || styler.pages.contains { $0.block == new }
             return new
         }
         blockMode = true
@@ -134,7 +135,9 @@ extension EditorSession {
         let lead = copy.text.hasPrefix("\n") ? 1 : 0
         renumber(around: copy.at + lead)
         blockMode = true
-        view.setSelectedRange(NSRange(location: copy.at + lead, length: sel.length))
+        // A copy's line ids may be shorter than the original's.
+        let length = (copy.text as NSString).length - lead
+        view.setSelectedRange(NSRange(location: copy.at + lead, length: min(length, (view.string as NSString).length - copy.at - lead)))
     }
 
     /// The whole blocks a block-mode selection covers, top to bottom.

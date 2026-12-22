@@ -356,10 +356,23 @@ struct SettingsSwitch: View {
     }
 
     var body: some View {
-        LabeledRow(title, detail) {
-            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
-                .onChange(of: isOn) { MacAppearance.knock() }
-        }
+        LabeledRow(title, detail) { SettingsKnob(title, isOn: $isOn) }
+    }
+}
+
+/// The settings switch on its own, for a row that lays out its own label.
+struct SettingsKnob: View {
+    let label: String
+    @Binding var isOn: Bool
+
+    init(_ label: String, isOn: Binding<Bool>) {
+        self.label = label
+        self._isOn = isOn
+    }
+
+    var body: some View {
+        Toggle(label, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+            .onChange(of: isOn) { MacAppearance.knock() }
     }
 }
 

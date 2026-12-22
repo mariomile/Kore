@@ -8,17 +8,17 @@ final class CaptureFlowUITests: KoreFlowTestCase {
     func testAPageSavedFromChromeLandsInTodaysLinks() throws {
         let app = launch()
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
-        let id = UUID().uuidString.lowercased()
         let title = "Capture flow page"
-        let format = ISO8601DateFormatter()
-        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let envelope: [String: Any] = ["version": 1, "id": id, "url": "https://example.com/capture-flow", "title": title,
-                                       "capturedAt": format.string(from: Date()), "source": "extension"]
-        let inbox = vault.appendingPathComponent(".kore/inbox", isDirectory: true)
-        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-        // The host writes the spool whole, then renames it into place.
-        let spool = inbox.appendingPathComponent("\(id).json")
-        try JSONSerialization.data(withJSONObject: envelope).write(to: spool, options: .atomic)
+        // The runner cannot write the vault: `ci/flow-capture.py` spools the
+        // page once its word is typed in this note.
+        quickOpen(app, "Capture flow")
+        let page = app.textViews.firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 15), "Capture flow opens")
+        sleep(2)
+        page.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\rcapturego")
+        menu(app, "Today")
 
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         var daily = ""
@@ -29,7 +29,8 @@ final class CaptureFlowUITests: KoreFlowTestCase {
         print("[e2e] daily \(day) after capture: \(daily)")
         XCTAssertTrue(daily.contains("## [[Links]]"), "the day gets its Links section")
         XCTAssertTrue(daily.contains("|\(title)]]"), "the page is a line under Links")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: spool.path), "the spool is drained")
+        let inbox = (try? FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent(".kore/inbox").path)) ?? []
+        XCTAssertFalse(inbox.contains { $0.hasSuffix(".json") }, "the spool is drained")
 
         let base = daily.firstMatch(of: /\[\[(capture-[0-9-]+-[0-9a-f]{4})\|/).map { String($0.output.1) } ?? ""
         let notes = FileManager.default.enumerator(atPath: vault.path)?.compactMap { $0 as? String } ?? []

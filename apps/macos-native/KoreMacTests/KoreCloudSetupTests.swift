@@ -77,6 +77,10 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertFalse(text.contains("migrations"))
     }
 
+    func testCronRunsTheXSyncEveryFifteenMinutes() {
+        XCTAssertEqual(KoreCloudSetup.workerSchedules, [["cron": "*/15 * * * *"]])
+    }
+
     func testVersionsCompareByNumber() {
         XCTAssertTrue(KoreCloudSetup.older("0.9.2", than: "0.9.10"))
         XCTAssertTrue(KoreCloudSetup.older("0.9", than: "0.9.1"))

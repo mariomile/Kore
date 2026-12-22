@@ -1166,12 +1166,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Quotes and callouts.
-        if raw.hasPrefix(">"), let callout = Self.callout(around: content.location, in: text) {
-            styleCallout(s, text, content, raw: raw, callout: callout, active: active)
-            return
-        }
-        if raw.hasPrefix(">") {
-            let markerEnd = raw.hasPrefix("> ") ? 2 : 1
+        let quoteLead = raw.prefix { $0 == " " || $0 == "\t" }.count
+        let quote = raw.dropFirst(quoteLead)
+        if quote.first == ">" {
+            let markerEnd = quoteLead + (quote.hasPrefix("> ") ? 2 : 1)
+            if let callout = EditorSyntax.callout(text, content) {
+                styleCallout(s, text, content, raw: raw, markerLength: markerEnd, callout: callout, active: active)
+                return
+            }
             let marker = NSRange(location: content.location, length: markerEnd)
             s.addAttributes([.foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(head: MacTokens.space4, first: active ? 0 : MacTokens.space4)], range: content)
             if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
@@ -1470,34 +1472,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Callouts
 
-    /// The callout a quote line belongs to: its kind, and whether the line
-    /// is the block's first (its title) or last.
-    struct Callout { let kind: String; let first: Bool; let last: Bool }
-
-    private static let calloutHead = try! NSRegularExpression(pattern: #"^>[ \t]*\[!([A-Za-z-]+)\]([-+])?[ \t]*"#)
-
-    /// Walks up from the line at `location` to its quote block's first line;
-    /// a block that opens with `> [!kind]` is a callout.
-    static func callout(around location: Int, in text: NSString) -> Callout? {
-        var start = text.lineRange(for: NSRange(location: location, length: 0)).location
-        let line = text.lineRange(for: NSRange(location: location, length: 0))
-        while start > 0 {
-            let previous = text.lineRange(for: NSRange(location: start - 1, length: 0))
-            guard text.substring(with: previous).hasPrefix(">") else { break }
-            start = previous.location
-        }
-        let head = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
-        guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
-        let next = NSMaxRange(line)
-        let last = next >= text.length || !text.substring(with: text.lineRange(for: NSRange(location: next, length: 0))).hasPrefix(">")
-        return Callout(kind: (head as NSString).substring(with: m.range(at: 1)).lowercased(), first: start == line.location, last: last)
-    }
-
     /// A tinted block, round on every corner, no stripe (PR #980): the kind's
     /// colour at 9% behind it, its icon and title in that colour.
-    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, callout: Callout, active: Bool) {
+    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, markerLength: Int, callout: (block: NSRange, kind: String, first: Bool, last: Bool), active: Bool) {
         let inset = MacBlock.padding
-        let marker = NSRange(location: content.location, length: raw.hasPrefix("> ") ? 2 : 1)
+        let marker = NSRange(location: content.location, length: markerLength)
         // TextKit keeps the room between lines above each line's letters, so
         // the title already has it and the last line gets the whole inset.
         let p = paragraph(head: inset, first: inset + (callout.first ? MacBlock.iconWidth : 0),
@@ -1529,8 +1508,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             body = NSRange(location: NSMaxRange(listMarker), length: NSMaxRange(content) - NSMaxRange(listMarker))
         }
-        if callout.first, let m = Self.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
-            let token = NSRange(location: content.location + marker.length, length: m.range.length - marker.length)
+        if callout.first, let m = EditorSyntax.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
+            let token = NSRange(location: content.location + marker.length, length: m.range(at: 3).location - marker.length)
             if active { s.addAttributes(muted, range: token) } else { s.addAttributes(Self.hidden, range: token) }
             body = NSRange(location: NSMaxRange(token), length: NSMaxRange(content) - NSMaxRange(token))
             s.addAttributes([.foregroundColor: MacTokens.calloutNS(callout.kind), .font: MacAppearance.noteFont(Self.bodySize, .semibold)], range: body)

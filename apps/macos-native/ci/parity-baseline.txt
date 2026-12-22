@@ -202,7 +202,6 @@ Sync is paused until GitHub is connected on this Mac. | settings/backup-section.
 This vault stops syncing; its history and your GitHub sign-in stay | settings/backup-section.tsx
 Web links in notes open here. Alt-click always does the opposite. | settings/browser-section.tsx
 Notes that need review | settings/conflicted-note-links.tsx
-A / makes a subfolder | settings/connector-section.tsx
 Added to every new note, comma-separated. | settings/connector-section.tsx
 Created at the end of the note if missing. | settings/connector-section.tsx
 Daily note heading | settings/connector-section.tsx

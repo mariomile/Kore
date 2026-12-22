@@ -74,6 +74,16 @@ enum ConnectorSettingsStore {
         d.set(settings.importFrom?.timeIntervalSince1970, forKey: key(id, "importFrom"))
     }
 
+    /// Turns on a source another Kore app on this iPhone synced, from where
+    /// that app stopped. One already used here keeps its own.
+    static func adoptDevice(_ id: ConnectorID, lastSyncedAt: Date?, importFrom: Date?) {
+        var settings = ConnectorSettings()
+        deviceLoad(id, into: &settings)
+        guard !settings.enabled, settings.lastSyncedAt == nil else { return }
+        (settings.enabled, settings.lastSyncedAt, settings.importFrom) = (true, lastSyncedAt, importFrom)
+        deviceSave(id, settings)
+    }
+
     // MARK: Vault
 
     /// The vault settings file as a dictionary; a missing file is an empty one.
@@ -149,6 +159,10 @@ enum ConnectorSettingsStore {
         Keychain.setString(token, secret(id))
         return token == nil || self.token(id) == token
     }
+
+    /// Readwise ran on this device before Kore Cloud took it over: its token
+    /// has no page left to remove it from, so it goes.
+    static func forgetDeviceReadwise() { Keychain.setString(nil, "connector:readwise") }
 
     #if DEBUG
     private static var usesFixtures: Bool { !(UserDefaults.standard.string(forKey: "KoreConnectorFixtures") ?? "").isEmpty }

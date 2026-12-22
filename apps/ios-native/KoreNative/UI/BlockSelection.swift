@@ -86,20 +86,23 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
-    /// A sheet asked for from outside the bar (the block's hold menu): the
-    /// bar opens it once it stands, and clears the ask.
-    var sheetRequest: BlockActionBar.Sheet?
+    /// The sheet open over the selection (Turn into, Move, Date, More), from
+    /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
+    /// ends with the selection, so the next one never opens on a sheet.
+    var sheet: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
+        if owner == nil { sheet = nil }
         withAnimation(.smooth(duration: 0.3)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
+        sheet = nil
         withAnimation(.smooth(duration: 0.3)) { state = State() }
     }
 }

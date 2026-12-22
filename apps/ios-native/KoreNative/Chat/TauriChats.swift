@@ -119,7 +119,13 @@ enum TauriChats {
         case "memory": ("remember", call["label"] as? String ?? "Updated the memory")
         default: (tool, call["label"] as? String ?? tool)
         }
-        return ToolActivity(tool: name, summary: summary, paths: paths, failed: failed)
+        // A change waited for a yes in Tauri: one that never got it changed nothing.
+        let undecided = switch call["decision"] as? String {
+        case "rejected": " (declined)"
+        case "pending": " (not applied)"
+        default: ""
+        }
+        return ToolActivity(tool: name, summary: summary + undecided, paths: paths, failed: failed)
     }
 
     /// A step a CLI engine (Claude Code, Codex) ran in its own loop.

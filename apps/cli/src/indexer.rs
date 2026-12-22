@@ -10,15 +10,11 @@
 //!
 //! The first run on a graph indexes every note; later runs reconcile, reading
 //! only files whose mtime moved (so `git pull && kore index` stays cheap).
-//! With an [`Embedder`] (`kore index --embed`, the app's model found on this
-//! machine) the core then runs its incremental embedding pass over the same
-//! bridge, so semantic search stays current without the app; without one the
-//! core sees the runtime as uninitialized and leaves the vectors as they are.
+//! Embeddings are not computed here: semantic vectors stay an app-side pass.
 
 use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
 
-use kore_index_store::embed_write::{apply_chunks, remove_chunks, EmbeddedChunk};
 use kore_index_store::query::{open_read_connection, run_query};
 use kore_index_store::scan::scan_reconcile;
 use kore_index_store::write::{
@@ -31,7 +27,6 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::embed::{Embedder, MODEL_ID};
 use crate::error::CliError;
 
 /// The script `kore index` runs, looked up next to the `kore` binary unless
@@ -59,8 +54,6 @@ pub struct IndexStats {
     pub removed: usize,
     /// Rows moved to a renamed file (matched by frontmatter id).
     pub moved: usize,
-    /// Notes whose semantic chunk set was (re)written.
-    pub embedded: usize,
 }
 
 /// An `AppError`-shaped failure the core can branch on by `kind`.
@@ -107,7 +100,6 @@ pub struct Host {
     reader: Connection,
     stats: IndexStats,
     session: Session,
-    embedder: Option<Embedder>,
 }
 
 /// What a session may do beyond indexing.
@@ -120,25 +112,6 @@ enum Session {
         request: Value,
         report: Option<Value>,
     },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum EmbedPurpose {
-    Query,
-    Document,
-}
-
-#[derive(Deserialize)]
-struct EmbedTextsArgs {
-    texts: Vec<String>,
-    purpose: EmbedPurpose,
-}
-
-#[derive(Deserialize)]
-struct EmbedApplyArgs {
-    path: String,
-    chunks: Vec<EmbeddedChunk>,
 }
 
 #[derive(Deserialize)]
@@ -223,15 +196,7 @@ impl Host {
             reader,
             stats: IndexStats::default(),
             session: Session::Index,
-            embedder: None,
         })
-    }
-
-    /// Serve the embedding runtime with `embedder`, so the core's embedding
-    /// pass can run (`kore index --embed`).
-    pub fn with_embedder(mut self, embedder: Embedder) -> Self {
-        self.embedder = Some(embedder);
-        self
     }
 
     /// Make this a `kore sources` session: it may write notes, and serves
@@ -351,46 +316,8 @@ impl Host {
                 let scan = scan_reconcile(&self.writer, &files, now_ms)?;
                 Ok(serde_json::to_value(scan).map_err(|err| HostError::io(err.to_string()))?)
             }
-            // The embedding runtime: ready only with a loaded model, so the
-            // core never starts a pass this run cannot finish.
-            "embed_status" => Ok(match self.embedder {
-                Some(_) => json!({ "status": "ready", "model": MODEL_ID }),
-                None => json!({ "status": "uninitialized" }),
-            }),
-            "embed_texts" => {
-                let EmbedTextsArgs { texts, purpose } = parse_args(command, args)?;
-                let embedder = self
-                    .embedder
-                    .as_ref()
-                    .ok_or_else(|| HostError::io("this run has no embedding model"))?;
-                let vectors = texts
-                    .iter()
-                    .map(|text| match purpose {
-                        EmbedPurpose::Query => embedder.embed_query(text),
-                        EmbedPurpose::Document => embedder.embed_document(text),
-                    })
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(HostError::io)?;
-                Ok(json!(vectors))
-            }
-            "embed_apply" => {
-                let EmbedApplyArgs { path, chunks } = parse_args(command, args)?;
-                let tx = self.writer.transaction()?;
-                apply_chunks(&tx, &path, &chunks)?;
-                tx.commit()?;
-                self.stats.embedded += 1;
-                Ok(Value::Null)
-            }
-            "embed_remove" => {
-                let PathArgs { path } = parse_args(command, args)?;
-                let tx = self.writer.transaction()?;
-                remove_chunks(&tx, &path)?;
-                tx.commit()?;
-                Ok(Value::Null)
-            }
             // The vault's shared integration settings (`.kore.json` at the
-            // root, the file the apps write), for `kore sources` and the folders
-            // the embedding pass keeps out.
+            // root, the file the apps write), for `kore sources`.
             "vault_settings_read" => self.read_vault_settings(),
             "sources_config" => match &self.session {
                 Session::Sources { request, .. } => Ok(request.clone()),
@@ -597,53 +524,6 @@ mod tests {
             json!({ "id": 4, "ok": [{ "path": "notes/kore.md" }] })
         );
         assert_eq!(host.stats().written, 1);
-    }
-
-    #[test]
-    fn without_a_model_the_runtime_is_uninitialized_but_vectors_still_apply() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("notes")).unwrap();
-        let mut host = Host::open(dir.path()).unwrap();
-        assert_eq!(
-            host.handle("embed_status", &json!({})).unwrap(),
-            json!({ "status": "uninitialized" })
-        );
-        assert!(host
-            .handle(
-                "embed_texts",
-                &json!({ "texts": ["a"], "purpose": "document" })
-            )
-            .is_err());
-        host.handle(
-            "index_apply_batch",
-            &json!({ "generation": 1, "notes": [note("notes/kore.md", "headless")] }),
-        )
-        .unwrap();
-        let chunk = json!({
-            "heading": null, "posFrom": 0, "posTo": 8, "text": "headless",
-            "contentHash": "c1", "modelId": MODEL_ID,
-            "vector": vec![0.0_f32; crate::embed::DIMENSIONS],
-        });
-        let count = |host: &mut Host| {
-            host.handle(
-                "db_query",
-                &json!({ "sql": "SELECT note_path FROM embedding_chunks", "params": [] }),
-            )
-            .unwrap()
-        };
-        host.handle(
-            "embed_apply",
-            &json!({ "path": "notes/kore.md", "chunks": [chunk], "generation": 1 }),
-        )
-        .unwrap();
-        assert_eq!(count(&mut host), json!([{ "note_path": "notes/kore.md" }]));
-        assert_eq!(host.stats().embedded, 1);
-        host.handle(
-            "embed_remove",
-            &json!({ "path": "notes/kore.md", "generation": 1 }),
-        )
-        .unwrap();
-        assert_eq!(count(&mut host), json!([]));
     }
 
     #[test]

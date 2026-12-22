@@ -59,8 +59,6 @@ final class PaneArea: PageCard {
     private var tree: PaneTree?
     private var boxes: [MacPane.ID: PaneBox] = [:]
     private var focus: MacPane.ID?
-    /// The pane a key just moved to, until `place` has it on screen.
-    private var keysDue: MacPane.ID?
     /// The gap being dragged, where it started and the shares it started from.
     private var drag: (gap: PaneTree.Gap, start: CGFloat)?
     private var monitor: Any?
@@ -86,10 +84,6 @@ final class PaneArea: PageCard {
         if drag == nil { self.tree = tree }
         tiled = tree != nil
         needsLayout = true
-        if let due = keysDue, due == focus, let box = boxes[due], box.window != nil {
-            keysDue = nil
-            box.takeKeys()
-        }
         window?.invalidateCursorRects(for: self)
     }
 
@@ -122,13 +116,6 @@ final class PaneArea: PageCard {
             self?.focusPane(under: event)
             return event
         }
-    }
-
-    /// `pane` was reached from the keyboard: typing goes on in it, not in the
-    /// one left. It takes the keys once laid out as the focused one.
-    func giveKeys(to pane: MacPane.ID) {
-        for box in boxes.values where box.pane != pane { box.keepKeys() }
-        keysDue = pane
     }
 
     private func focusPane(under event: NSEvent) {
@@ -408,12 +395,9 @@ private struct PaneGrip: NSViewRepresentable {
         override var intrinsicContentSize: NSSize { NSSize(width: 28, height: 28) }
         override var mouseDownCanMoveWindow: Bool { false }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseEntered(with event: NSEvent) { hovering = pointerLandsHere(event) }
+        override func mouseEntered(with event: NSEvent) { hovering = true }
         override func mouseExited(with event: NSEvent) { hovering = false }
-        override func cursorUpdate(with event: NSEvent) {
-            guard carrying || pointerLandsHere(event) else { return }
-            (carrying ? NSCursor.closedHand : NSCursor.openHand).set()
-        }
+        override func cursorUpdate(with event: NSEvent) { (carrying ? NSCursor.closedHand : NSCursor.openHand).set() }
 
         private var area: PaneArea? {
             sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? PaneArea }.first
@@ -467,11 +451,6 @@ final class PaneBox: NSView {
     var dimmed = false {
         didSet { if dimmed != oldValue { alphaValue = dimmed ? 0.95 : 1 } }
     }
-    /// Carried by a swipe (`SwipeStage`): the page draws its own surface,
-    /// so the page under it never shows through, and casts its edge's shadow.
-    var sliding = false {
-        didSet { if sliding != oldValue { needsDisplay = true } }
-    }
 
     init(content: NSView, pane: MacPane.ID) {
         self.pane = pane
@@ -486,46 +465,14 @@ final class PaneBox: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// What had the keys when they left: for another pane, or as the page went out of sight.
-    private weak var keys: NSView?
-
-    /// Remembers what has the keys in here; false when nothing does.
-    @discardableResult
-    func keepKeys() -> Bool {
-        guard let view = window?.firstResponder as? NSView, view.isDescendant(of: self) else { return false }
-        keys = view
-        return true
-    }
-
-    /// The keys go back to what had them here; false when nothing did.
-    @discardableResult
-    func returnKeys() -> Bool {
-        defer { keys = nil }
-        guard let keys, keys.isDescendant(of: self) else { return false }
-        window?.makeFirstResponder(keys)
-        return true
-    }
-
-    /// The keys come in: back to what had them, else to the note's text; a
-    /// page with neither takes them from the pane they were in.
-    func takeKeys() {
-        if !returnKeys() { window?.makeFirstResponder(MacSession.find(MacNoteTextView.self, in: self)) }
-    }
-
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = carded || sliding ? MacTokens.ns(.surface).cgColor : NSColor.clear.cgColor
+        layer.backgroundColor = carded ? MacTokens.ns(.surface).cgColor : NSColor.clear.cgColor
         layer.cornerRadius = carded ? MacTokens.radiusXl : 0
         layer.cornerCurve = .continuous
         layer.masksToBounds = carded
-        // A card clips to its corners, so only a page filling the window casts it.
-        let shadow = sliding && !carded
-        layer.shadowColor = NSColor(MacTokens.scrim).cgColor
-        layer.shadowOpacity = shadow ? 0.18 : 0
-        layer.shadowRadius = shadow ? 12 : 0
-        layer.shadowOffset = .zero
     }
 }
 
@@ -553,22 +500,12 @@ struct PaneRoot: View {
                 }
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.titleBar)
-                // No line under it (Craft: space and tone, never dividers).
+                Divider()
             }
             PageView(route: page.route)
                 .environment(\.paneID, page.pane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-        }
-        // One pane: its split and ••• sit in the card's top right corner,
-        // not in the window's band above it (Mario 2026-12-19: "devono stare
-        // dentro... sfruttiamo meglio lo spazio sopra").
-        .overlay(alignment: .topTrailing) {
-            if !visibility.split {
-                PaneCorner(pane: page.pane, route: page.route, split: false)
-                    .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, PaneCorner.inset)
-            }
         }
     }
 }
@@ -577,12 +514,8 @@ struct PaneRoot: View {
 struct AdaptiveToolbar<Content: View>: View {
     let title: String
     var dismissOnSearch = false
-    /// The page's top line, beside a lone pane's split and ••• buttons
-    /// (they sit in the card's corner): it ends where they begin.
-    var besideCorner = true
     @ViewBuilder let content: () -> Content
     @State private var expanded = false
-    @Environment(\.pageVisibility) private var visibility
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -596,23 +529,12 @@ struct AdaptiveToolbar<Content: View>: View {
                     }
             }
         }
-        .padding(.trailing, besideCorner && !visibility.split ? PaneCorner.room - MacTokens.space5 : 0)
         .onChange(of: dismissOnSearch) { expanded = false }
     }
 }
 
 /// The split button and its menu, and the close button of a split's pane.
 struct PaneCorner: View {
-    /// From the card's right edge, and the room a page leaves beside it on
-    /// its top line (the daily's date pill stands to its left).
-    static let inset = MacTokens.space3
-    static let room = room(for: .today)
-    /// The room beside the corner on a page of `route`: its split button,
-    /// its ••• when it has one, and the gap a page's own controls keep.
-    static func room(for route: MacRoute) -> CGFloat {
-        let buttons: CGFloat = PageMenuButton.shows(route) ? 2 : 1
-        return buttons * 28 + (buttons - 1) * 2 + inset + MacTokens.space2
-    }
     let pane: MacPane.ID
     let route: MacRoute
     let split: Bool
@@ -675,8 +597,7 @@ struct PaneLauncher: View {
     @State private var highlight = 0
     @FocusState private var focused: Bool
 
-    /// Also the kinds the tab strip's + offers (NewTabPicker).
-    static let picks: [(label: String, icon: String, route: MacRoute)] = [
+    private static let picks: [(label: String, icon: String, route: MacRoute)] = [
         ("Today", "Pencil", .today), ("Chat", "Chat", .chat), ("Notes", "Note", .allNotes),
         ("Tasks", "Checklist", .tasks), ("Graph", "Graph", .graph), ("Canvases", "Layers", .canvases),
     ]
@@ -756,15 +677,20 @@ struct PaneLauncher: View {
         results = []
         if q.isEmpty {
             let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in
-                RecentNotes.top(notes, opens: opens, limit: limit)
+                var top: [(note: NoteSummary, date: Date)] = []
+                for note in notes {
+                    let date = opens[note.path] ?? note.modified
+                    if top.count == limit, let last = top.last, date <= last.date { continue }
+                    let index = top.firstIndex { $0.date < date } ?? top.count
+                    top.insert((note, date), at: index)
+                    if top.count > limit { top.removeLast() }
+                }
+                return top.map(\.note)
             }.value
             if !Task.isCancelled { results = recent }
         } else {
-            Perf.shared.begin("search_results")
             let found = await store.lookup(q)
-            guard !Task.isCancelled else { return }
-            results = Array(found.prefix(Self.shown))
-            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
+            if !Task.isCancelled { results = Array(found.prefix(Self.shown)) }
         }
     }
 

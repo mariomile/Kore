@@ -131,7 +131,7 @@ struct LocalGraph: Sendable {
                 let outgoing = await Task.detached(priority: .userInitiated) {
                     Array(vault.outgoingLinks(of: note.path))
                 }.value
-                let incoming = await store.linkSources(of: note)
+                let incoming = await store.backlinks(to: note).map(\.note.path)
                 for other in Set(outgoing + incoming) where other != note.path {
                     if step[other] == nil {
                         guard order.count < cap else { hidden += 1; continue }

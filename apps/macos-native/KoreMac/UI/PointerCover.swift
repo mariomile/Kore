@@ -71,7 +71,19 @@ private struct PointerSense: NSViewRepresentable {
 
         override func mouseEntered(with event: NSEvent) { follow(event) }
         override func mouseMoved(with event: NSEvent) { follow(event) }
-        override func mouseExited(with event: NSEvent) { over = false }
+        override func mouseExited(with event: NSEvent) {
+            print("[kore-mac] pointer exit at \(convert(event.locationInWindow, from: nil)) now \(window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero) in \(visibleRect) over \(over) rests \(rests)")
+            over = over && rests
+        }
+
+        /// Still under the pointer: a layout can take the area away and send an
+        /// exit while the pointer rests on it, which shut a row's × as it was reached.
+        private var rests: Bool {
+            guard NSApp.isActive, let window,
+                  NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+            else { return false }
+            return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

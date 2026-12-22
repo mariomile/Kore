@@ -215,6 +215,10 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
             print("[e2e] rows " + app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is:daily' OR value CONTAINS 'is:daily' OR title CONTAINS 'is:daily'")).allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | "))
         }
         XCTAssertTrue(shows, "the row under the pointer shows its ×")
+        print("[e2e] × \(remove.frame)")
+        rest(on: remove)
+        pointerLog("rest on the ×, it shows \(remove.waitForExistence(timeout: 5))")
+        shot(app, "saved-search-remove")
         remove.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
         app.typeKey(.escape, modifierFlags: [])

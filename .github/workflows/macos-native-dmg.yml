@@ -24,29 +24,23 @@ jobs:
   e2e-gate:
     if: contains(github.event.head_commit.message, '[dmg]')
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 355
     permissions:
       actions: read
+      contents: read
     steps:
-      - name: Wait for the end-to-end build of this commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the full end-to-end pass of this commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          for i in $(seq 1 140); do
-            r=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos-native-proto.yml/runs?head_sha=$GITHUB_SHA&per_page=1" \
-              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' 2>/dev/null || echo "none")
-            echo "$r"
-            case "$r" in
-              "completed success") exit 0 ;;
-              completed*) echo "::error::the end-to-end flows did not pass on this commit: no DMG"; exit 1 ;;
-            esac
-            sleep 60
-          done
-          echo "::error::no end-to-end result in time: no DMG"; exit 1
+        run: apps/macos-native/ci/e2e-gate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
   dmg:
     needs: e2e-gate
     if: contains(github.event.head_commit.message, '[dmg]')
-    runs-on: macos-26
+    # The runner of the end-to-end pass: what the gate tested is what ships.
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,11 +62,6 @@ jobs:
           else
             echo "::warning::the branch moved on before the tag: the release needs it to stay put until it is out"
           fi
-      - name: Pick the newest Xcode
-        run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
       - name: Install pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - name: Install Node
@@ -116,12 +105,9 @@ jobs:
         working-directory: apps/macos-native
         run: |
           set -o pipefail
-          brew install xcodegen
-          # The runner has no macOS 27 SDK yet: build for 26 here.
-          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
           # The build number is the run's: each DMG installs over the last.
           sed -i '' "s/CURRENT_PROJECT_VERSION: '[0-9]*'/CURRENT_PROJECT_VERSION: '$(date -u +%Y%m%d%H%M)'/" project.yml
-          xcodegen
+          ci/generate.sh
           xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
@@ -236,6 +222,7 @@ jobs:
           # on every DMG. Pre-release + make_latest false, like the DMGs.
           sig=$("$SPARKLE_BIN/sign_update" --ed-key-file "$RUNNER_TEMP/sparkle.key" "$DMG")
           build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
+          minimum=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$APP/Contents/Info.plist")
           when=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
           # The version's CHANGELOG.md section rides in the item, with its
           # picture's URL: the update card and What's new read it before the
@@ -252,7 +239,7 @@ jobs:
                 <pubDate>$when</pubDate>
                 <sparkle:version>$build</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-                <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+                <sparkle:minimumSystemVersion>$minimum</sparkle:minimumSystemVersion>
                 <description><![CDATA[$notes]]></description>
                 <sparkle:releaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG</sparkle:releaseNotesLink>
                 <enclosure url="$DMG_URL" type="application/octet-stream" $sig />

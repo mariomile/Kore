@@ -820,13 +820,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
-        if card.first { p.paragraphSpacingBefore = Tokens.space4 + Self.postMargin }
-        if card.last { p.paragraphSpacing = Tokens.space4 + Self.postMargin }
+        if card.first { p.paragraphSpacingBefore = Tokens.space4 }
+        if card.last { p.paragraphSpacing = Tokens.space4 }
         if content.length == 0 {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: Self.postMargin), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -835,8 +835,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
         if card.first, !active, let byline = XByline(lineText) {
-            p.minimumLineHeight = XByline.height
-            p.maximumLineHeight = XByline.height
+            // TextKit keeps no room above a note's first line: a post that
+            // opens the day has its padding inside the line.
+            let height = XByline.height + (line.location == 0 ? Tokens.space4 : 0)
+            p.minimumLineHeight = height
+            p.maximumLineHeight = height
             s.addAttribute(.paragraphStyle, value: p, range: line)
             s.addAttributes(hidden, range: content)
             s.addAttribute(.koreByline, value: byline, range: line)
@@ -845,8 +848,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let heading = styleQuotedHeading(s, lineText, content, p, active: active)
         if heading != nil {
             // Its marker is put away with the quote's.
-        } else if styleQuotedBullet(s, lineText, content, line, p, step: 22) {
-            // Its marker is put away with the quote's too.
+        } else if let m = lineText.range(of: #"^\s*> ?[-*+] "#, options: .regularExpression) {
+            // A list in the post: a real bullet, its lines hanging under it.
+            let length = (String(lineText[m]) as NSString).length
+            s.addAttributes(hidden, range: NSRange(location: content.location, length: length))
+            p.firstLineHeadIndent += 22
+            p.headIndent = p.firstLineHeadIndent
+            s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: length), range: line)
         } else if let m = lineText.range(of: #"^\s*([-*+] |> ?)"#, options: .regularExpression) {
             marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
         }
@@ -876,10 +884,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     static let calloutIconSize: CGFloat = 18
     /// Tauri's `0.6em` around a quote or callout (and a callout's padding).
     static var blockMargin: CGFloat { (Tokens.bodySize * 0.6).rounded() }
-
-    /// The room above and below an X post's card, outside it: two posts in
-    /// a row stand `space3` apart, as on the Mac (`MacBlock.outer`).
-    static let postMargin = Tokens.space3 / 2
 
     /// The kind's ink.
     static func calloutTone(_ kind: String) -> UIColor {
@@ -917,19 +921,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if callout.last { p.paragraphSpacing = Self.blockMargin * 2 }
         let lineText = text.substring(with: content)
         let heading = callout.first ? nil : styleQuotedHeading(s, lineText, content, p, active: active)
-        let listed = !callout.first && heading == nil && !active && styleQuotedBullet(s, lineText, content, line, p, step: listStep)
         s.addAttribute(.paragraphStyle, value: p, range: line)
         let local = NSRange(location: 0, length: content.length)
         var label: String?
         if callout.first, let m = EditorSyntax.calloutHead.firstMatch(in: lineText, range: local) {
             let title = m.range(at: 3)
             let syntax = NSRange(location: content.location, length: title.location)
+            styleInline(s, lineText, content, active: active)
             if title.length > 0 {
-                // The title's own ink and face first: what the inline pass
-                // hides (a date's link, brackets, stars) has to stay hidden.
                 marker(s, syntax, active: active)
                 s.addAttributes([.foregroundColor: tone, .font: Tokens.prose(Tokens.bodySize, .semibold)], range: NSRange(location: content.location + title.location, length: title.length))
-                styleInline(s, lineText, content, active: active, linkWeight: .semibold)
             } else if active {
                 s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: syntax)
             } else {
@@ -939,12 +940,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 label = callout.kind.prefix(1).uppercased() + callout.kind.dropFirst()
             }
         } else {
-            if heading == nil, !listed, let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
+            if heading == nil, let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
                 marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
             }
             styleInline(s, lineText, content, active: active, linkFont: heading)
         }
-        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label, marginAbove: Self.blockMargin)
+        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label)
         s.addAttribute(.koreCard, value: part, range: line)
     }
 
@@ -1120,20 +1121,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return font
     }
 
-    private static let quotedBullet = try! NSRegularExpression(pattern: #"^\s*> ?([ \t]*)[-*+] (?!\[.\] )"#)
-
-    /// A list item inside a callout or a saved post (`> - Words`): a real
-    /// bullet, its lines hanging under it, `step` in for each level. Whether
-    /// the line is one.
-    private func styleQuotedBullet(_ s: NSTextStorage, _ lineText: String, _ content: NSRange, _ line: NSRange, _ p: NSMutableParagraphStyle, step: CGFloat) -> Bool {
-        guard let m = Self.quotedBullet.firstMatch(in: lineText, range: NSRange(location: 0, length: content.length)) else { return false }
-        p.firstLineHeadIndent += CGFloat(Self.depth(lineText, m.range(at: 1)) + 1) * step
-        p.headIndent = p.firstLineHeadIndent
-        s.addAttributes(hidden, range: NSRange(location: content.location, length: m.range.length))
-        s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
-        return true
-    }
-
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, active: Bool) {
         let lineText = text.substring(with: line)
         let local = NSRange(location: 0, length: line.length)
@@ -1184,14 +1171,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             ], range: line)
             marker(s, NSRange(location: line.location, length: level + 1), active: active)
             styleInline(s, lineText, line, active: active, linkFont: Tokens.prose(size, weight))
-            return
-        }
-
-        // Before the lists: `* * *` and `- - -` are dividers too. The line
-        // keeps its room, so nothing moves as the caret comes and goes.
-        if EditorSyntax.isRule(lineText) {
-            s.addAttribute(.foregroundColor, value: active ? Tokens.textMuted : UIColor.clear, range: line)
-            if !active { s.addAttribute(.koreRule, value: true, range: line) }
             return
         }
 
@@ -1273,6 +1252,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
+        if lineText == "---" || lineText == "***" {
+            s.addAttribute(.foregroundColor, value: Tokens.rule, range: line)
+            return
+        }
+
         if styleEmbedLine(s, lineText, line, active: active) { return }
         // A line right under a list item, with no blank line between, is
         // that item's lazy continuation (CommonMark): it reads inside the
@@ -1334,7 +1318,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// fence, a rule or frontmatter's end, a table row, an embed.
     private static func endsLazy(_ lineText: String) -> Bool {
         let t = lineText.trimmingCharacters(in: .whitespaces)
-        return t.isEmpty || EditorSyntax.isRule(t) || ["#", ">", "```", "|", "!["].contains { t.hasPrefix($0) }
+        return t.isEmpty || ["#", ">", "```", "---", "***", "|", "!["].contains { t.hasPrefix($0) }
     }
 
     /// A list match's marker without its leading indent (group 1).
@@ -1461,6 +1445,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // MARK: Inline
 
     private static let code = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
+    private static let bold = try! NSRegularExpression(pattern: #"(?<!\\)\*\*[^*\n]+(?<!\\)\*\*"#)
+    // After a closing `**` too (`**a***b*`, CommonMark's bold then italic); never an escaped `\*`.
+    private static let italic = try! NSRegularExpression(pattern: #"(?:(?<![*\w\\])|(?<=[^*\s\\]\*\*))([*_])(?!\s)[^*_\n]+(?<![\s\\])\1(?![*\w])"#)
     private static let strike = try! NSRegularExpression(pattern: #"~~[^~\n]+~~"#)
     private static let highlight = try! NSRegularExpression(pattern: #"==[^=\n]+=="#)
     private static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
@@ -1468,10 +1455,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
 
-    /// A link in body text reads medium (`linkWeight`), a named web link as a
-    /// mention's pill; in a heading (`linkFont`) both keep the heading's size
-    /// and weight (Tauri's `## [[Links]]` reads bold), with no pill.
-    private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false, linkFont headingFont: UIFont? = nil, linkWeight: Tokens.Weight = .medium) {
+    private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false, linkFont headingFont: UIFont? = nil) {
         let local = NSRange(location: 0, length: line.length)
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ends = { (r: NSRange, n: Int) in
@@ -1485,38 +1469,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 2), .backgroundColor: Tokens.surfaceActive], range: at(m.range))
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
         }
-        // Nothing inside a hidden comment draws or answers a tap.
-        let comments = Self.comments(lineText)
-        let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
-        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
-        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
-        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
-        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
-        if lineText.contains("*") || lineText.contains("_") {
-            // Code, comments and addresses are one blank to them: a star inside is never a mark.
-            var blanks = (codes + urls + plains).map(\.range) + comments
-            blanks += links.map { $0.range(at: 2) }
-            blanks += wikis.map { $0.range(at: 1) }
-            let words = blanks.reduce(lineText) { text, blank in
-                (text as NSString).replacingCharacters(in: blank, with: String(repeating: "\u{FFFC}", count: blank.length))
-            }
-            // Run by run: what an inner mark hid stays hidden, code keeps its
-            // face, and words keep their line's size.
-            let paint = { (range: NSRange, face: (UIFont) -> UIFont) in
-                s.enumerateAttribute(.font, in: at(range)) { value, run, _ in
-                    guard let font = value as? UIFont, font.pointSize > 1,
-                          !codes.contains(where: { NSIntersectionRange(at($0.range), run).length > 0 }) else { return }
-                    s.addAttribute(.font, value: face(font), range: run)
-                }
-            }
-            for m in EditorSyntax.bold.matches(in: words, range: local) {
-                paint(m.range) { Tokens.prose($0.pointSize, .semibold) }
-                ends(m.range, 2).forEach { marker(s, at($0), active: active) }
-            }
-            for m in [EditorSyntax.italic, EditorSyntax.underscored].flatMap({ $0.matches(in: words, range: local) }) {
-                paint(m.range) { Tokens.proseItalic($0.pointSize, heavy: Self.isHeavy($0)) }
-                ends(m.range, 1).forEach { marker(s, at($0), active: active) }
-            }
+        let stars = lineText.contains("*"), underscores = lineText.contains("_")
+        for m in stars ? Self.bold.matches(in: lineText, range: local) : [] {
+            s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, .semibold), range: at(m.range))
+            ends(m.range, 2).forEach { marker(s, at($0), active: active) }
+        }
+        for m in stars || underscores ? Self.italic.matches(in: lineText, range: local) : [] {
+            s.addAttribute(.font, value: Tokens.proseItalic(Tokens.bodySize), range: at(m.range))
+            ends(m.range, 1).forEach { marker(s, at($0), active: active) }
         }
         for m in lineText.contains("~~") ? Self.strike.matches(in: lineText, range: local) : [] {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
@@ -1529,11 +1489,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }
         }
+        // Nothing inside a hidden comment draws or answers a tap.
+        let comments = Self.comments(lineText)
+        let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
+        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
+        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
+        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
         // Inside a link, code or a URL a date, `@` or `#` is part of that:
         // matched once here for the meta chips and the tags.
+        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
         let taken = (wikis + codes + links + urls + plains).map(\.range) + (active ? [] : comments)
         var chips: [DateChip] = []
-        let linkFont = headingFont ?? Tokens.prose(Tokens.bodySize, linkWeight)
+        // A link in a heading keeps the heading's size and weight (Tauri's
+        // `## [[Links]]` reads bold); in body text it reads medium.
+        let linkFont = headingFont ?? Tokens.prose(Tokens.bodySize, .medium)
         for m in wikis {
             let target = (lineText as NSString).substring(with: m.range(at: 1))
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: at(m.range))
@@ -1596,8 +1565,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 let font = value as? UIFont
                 if let font, font.pointSize <= 1 { return }
                 var face = linkFont
-                if let font, font.fontDescriptor.symbolicTraits.contains(.traitItalic) { face = Tokens.proseItalic(linkFont.pointSize, heavy: Self.isHeavy(font)) }
-                else if let font, Self.isHeavy(font) { face = Tokens.prose(linkFont.pointSize, .semibold) }
+                if let font, Self.isHeavy(font) { face = Tokens.prose(linkFont.pointSize, .semibold) }
+                else if let font, font.fontDescriptor.symbolicTraits.contains(.traitItalic) { face = Tokens.proseItalic(linkFont.pointSize) }
                 s.addAttribute(.font, value: face, range: run)
             }
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
@@ -1611,6 +1580,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
                !LinkLooks.namesItself((lineText as NSString).substring(with: label), href) {
                 s.addAttribute(.foregroundColor, value: Tokens.text, range: at(label))
+                // Medium, as a mention reads; bold words in it stay bolder.
+                s.enumerateAttribute(.font, in: at(label)) { value, run, _ in
+                    let font = value as? UIFont
+                    if let font, font.pointSize <= 1 { return }
+                    let bold = font.map(Self.isHeavy) ?? false
+                    s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, bold ? .bold : .medium), range: run)
+                }
                 let lead = DateChip.tagPad + DateChip.faviconSize + DateChip.iconGap + 2
                 s.addAttribute(.kern, value: lead, range: at(NSRange(location: m.range.location, length: 1)))
                 let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
@@ -1747,8 +1723,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 continue
             }
             if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
-                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height,
-                                             maxHeight: inCard ? EmbedImage.postMaxHeight : EmbedImage.maxHeight)
+                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
                 images?.reserve(embed.source, size)
@@ -2091,8 +2066,6 @@ extension NSAttributedString.Key {
     static let koreTitleIcon = NSAttributedString.Key("app.kore.titleicon")
     /// On a `#tag`: the tag without its `#`.
     static let koreTag = NSAttributedString.Key("app.kore.tag")
-    /// On a `---` line away from the caret: the hairline drawn instead of it.
-    static let koreRule = NSAttributedString.Key("app.kore.rule")
     /// On a paragraph with `[[YYYY-MM-DD]]` links: the chips drawn for them.
     static let koreChips = NSAttributedString.Key("app.kore.chips")
 }
@@ -2193,12 +2166,8 @@ final class CardPart: NSObject {
     let rule: Bool
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
-    /// The room above the card's first line that stays outside the card.
-    let marginAbove: CGFloat
-    /// A card with a ground of its own, neither a table's grid nor a quote's rule.
-    var filled: Bool { !grid && !rule }
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0, marginAbove: CGFloat = 0) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2208,7 +2177,6 @@ final class CardPart: NSObject {
         self.columns = columns
         self.rule = rule
         self.inset = inset
-        self.marginAbove = marginAbove
     }
 }
 
@@ -2251,8 +2219,7 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let fold = first[.koreFold] as? FoldMark
             let byline = first[.koreByline] as? XByline
             let titleIcon = first[.koreTitleIcon] as? TitleIcon
-            let divider = first[.koreRule] != nil
-            if divider || titleIcon != nil || marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || fold != nil || byline != nil {
+            if titleIcon != nil || marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || fold != nil || byline != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
@@ -2263,7 +2230,6 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 fragment.fold = fold
                 fragment.byline = byline
                 fragment.titleIcon = titleIcon
-                fragment.divider = divider
                 fragment.host = host
                 return fragment
             }
@@ -2287,7 +2253,6 @@ final class MarkerFragment: NSTextLayoutFragment {
     var fold: FoldMark?
     var byline: XByline?
     var titleIcon: TitleIcon?
-    var divider = false
     weak var host: UITextView?
 
     private static let box: CGFloat = 17
@@ -2304,18 +2269,6 @@ final class MarkerFragment: NSTextLayoutFragment {
         -layoutFragmentFrame.minX + (host?.textContainer.lineFragmentPadding ?? 0)
     }
 
-    /// TextKit drops the space before a note's first paragraph. What draws in
-    /// that room (a card, a page, a picture, a table's edge) keeps it there
-    /// too: without it the next line was drawn over the card and the card,
-    /// outside its own fragment, took no tap.
-    override var topMargin: CGFloat {
-        guard block != nil || linkCard != nil || images != nil || card?.rule == false,
-              let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
-              let style = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-        else { return super.topMargin }
-        return style.paragraphSpacingBefore
-    }
-
     /// The gutter sits left of the text, outside the glyph bounds TextKit
     /// would otherwise clip the drawing to; a springing box reaches a little
     /// above and below the line. Pictures and cards reach across the text.
@@ -2327,7 +2280,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let blockFrame { bounds = bounds.union(blockFrame) }
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
         if let foldFrame { bounds = bounds.union(foldFrame) }
-        if byline != nil || divider { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
+        if byline != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         // An open task's pill sits after its words, wherever they end.
         if case .task(let state) = marker?.kind, state.pill != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         return bounds
@@ -2433,20 +2386,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         return max(0, line.typographicBounds.minY - (linkCard.size.height + Tokens.space1 + Tokens.space2))
     }
 
-    /// A `---` line's hairline, across the text column (Tauri's `hr`): on
-    /// whole pixels, so it is as crisp wherever the page has scrolled to.
-    var dividerFrame: CGRect? {
-        guard divider, let line = textLineFragments.first else { return nil }
-        let scale = host?.window?.screen.scale ?? host?.traitCollection.displayScale ?? 3
-        let top = ((layoutFragmentFrame.minY + line.typographicBounds.midY) * scale).rounded() / scale - layoutFragmentFrame.minY
-        return CGRect(x: columnLeft, y: top, width: textWidth, height: 1)
-    }
-
     override func draw(at point: CGPoint, in context: CGContext) {
-        if let dividerFrame {
-            context.setFillColor(Tokens.rule.resolvedColor(with: host?.traitCollection ?? .current).cgColor)
-            context.fill(dividerFrame.offsetBy(dx: point.x, dy: point.y))
-        }
         if let card {
             UIGraphicsPushContext(context)
             drawCard(card, at: point)
@@ -2664,7 +2604,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
-        let margin = card.first ? card.marginAbove : 0
+        // A callout keeps its 0.6em margin above, outside the tint.
+        let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
         let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {

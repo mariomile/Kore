@@ -37,7 +37,7 @@ final class DailyScreenTests: XCTestCase {
         let yearAgo = calendar.date(byAdding: .year, value: -1, to: today) ?? today
         try write("- A walk by the river\n- Dinner with Ada\n", on: yearAgo)
         for days in [-2, -1, 1, 2] {
-            try write("- A short day\n- The line under it\n", on: calendar.date(byAdding: .day, value: days, to: today) ?? today)
+            try write("- A short day\n", on: calendar.date(byAdding: .day, value: days, to: today) ?? today)
         }
         app.launchArguments = ["-KoreVaultPath", vault.path, "-list.openOnFolders", "NO", "-appearance.theme", scheme]
         app.launch()
@@ -45,13 +45,9 @@ final class DailyScreenTests: XCTestCase {
         p(2)
     }
 
-    private func file(on day: Date) -> URL {
-        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(day)
-        return vault.appendingPathComponent("daily/\(name).md")
-    }
-
     private func write(_ text: String, on day: Date) throws {
-        try text.write(to: file(on: day), atomically: true, encoding: .utf8)
+        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(day)
+        try text.write(to: vault.appendingPathComponent("daily/\(name).md"), atomically: true, encoding: .utf8)
     }
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
@@ -127,41 +123,6 @@ final class DailyScreenTests: XCTestCase {
         XCTAssertEqual(color(image, day.frame.midX, last + 4), background, "with room under it")
     }
 
-    /// A day whose first line becomes a page: its card keeps its place above
-    /// the next line, and a tap on it opens the page.
-    func testAPageOnTheFirstLineOpensWithATap() throws {
-        let tomorrow = file(on: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
-        // The first line's middle, inside its card too, on an iPhone 17 Pro.
-        func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 272)) }
-        app.swipeLeft(velocity: .fast)
-        p(1)
-        _ = shot("page-first-line-before")
-        // On Daily a sideways drag turns the day until the keyboard is up.
-        at(200).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap puts the caret on the line")
-        p(0.6)
-        at(300).press(forDuration: 0.02, thenDragTo: at(150), withVelocity: .slow, thenHoldForDuration: 0.1)
-        let turn = app.buttons["Turn into"].firstMatch
-        XCTAssertTrue(turn.waitForExistence(timeout: 5), "the swipe selects the first line")
-        turn.tap()
-        p(1)
-        app.buttons["Page"].firstMatch.tap()
-        let saved = expectation(for: NSPredicate { _, _ in
-            (try? String(contentsOf: tomorrow, encoding: .utf8))?.range(of: #"^- A short day \^page-\w+\n- The line under it\n"#, options: .regularExpression) != nil
-        }, evaluatedWith: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 8), .completed, "the line is a page and keeps its words")
-        let done = app.buttons["Done, 1 block selected"].firstMatch
-        if done.exists { done.tap() }
-        p(1)
-        _ = shot("page-first-line")
-        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch
-        XCTAssertFalse(back.exists, "the whole day shows")
-        at(200).tap()
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "a tap on the card opens the page")
-        p(0.6)
-        _ = shot("page-first-line-open")
-    }
-
     /// Swipes land on the day beside, however fast they come, and what was
     /// typed before one is in its file.
     func testSwipesMoveBetweenTheDays() throws {
@@ -191,7 +152,7 @@ final class DailyScreenTests: XCTestCase {
         assertOn(-1, "a swipe while typing")
         p(1.5)
         XCTAssertFalse(app.keyboards.element.exists && app.keyboards.element.isHittable, "the keyboard goes with the page")
-        let typed = file(on: calendar.date(byAdding: .day, value: -2, to: today) ?? today)
-        XCTAssertTrue(try String(contentsOf: typed, encoding: .utf8).contains("with words"), "what was typed is saved")
+        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(calendar.date(byAdding: .day, value: -2, to: today) ?? today)
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/\(name).md"), encoding: .utf8).contains("with words"), "what was typed is saved")
     }
 }

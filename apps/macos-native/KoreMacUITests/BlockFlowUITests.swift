@@ -68,4 +68,71 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(moved(text), "the two selected blocks moved together below three")
         shot(app, "blocks-group-moved")
     }
+
+    /// Blocks with an empty line between them are selected together, each in
+    /// its own card (the shot), and Delete takes them all. ⇧↑ takes the block
+    /// above whole, past the empty line, and ⇧↓ gives the last one back.
+    func testASelectionPassesAnEmptyLine() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        // Two Returns end any list the flows before left at the note's end.
+        app.typeText("\r\r\rGapselect keep\r\rGapselect one\r\rGapselect two")
+        _ = waitForFile("Gapselect two") { $0.contains("Gapselect two") }
+        app.typeKey(.escape, modifierFlags: [])
+        for _ in 0..<2 { app.typeKey(.upArrow, modifierFlags: .shift) }
+        app.typeKey(.downArrow, modifierFlags: .shift)
+        shot(app, "blocks-across-empty-line")
+        app.typeKey(.delete, modifierFlags: [])
+        let text = waitForFile("Gapselect keep") { !$0.contains("Gapselect one") && !$0.contains("Gapselect two") }
+        XCTAssertFalse(text.contains("Gapselect one") || text.contains("Gapselect two"), "Delete took both blocks: \(text.suffix(200))")
+        XCTAssertTrue(text.contains("Gapselect keep"), "the block above stays")
+    }
+
+    /// A block dragged by its handle into a note in a split moves there, and
+    /// the source's `[[#^id]]` to it follows it; a link to a line that stayed
+    /// stays same-note (Tauri's move-branch.ts).
+    func testDraggingABlockToAnotherNoteTakesItsLinks() {
+        let app = launch()
+        quickOpen(app, "Dragflow Source")
+        let source = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Dragflow block'")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30), "the source note opens")
+        menu(app, "Split Right")
+        // The new pane's launcher opens what is picked in that pane.
+        let launcher = app.textFields.matching(NSPredicate(format: "label == 'Open in this pane' OR placeholderValue BEGINSWITH 'Open a note'")).firstMatch
+        XCTAssertTrue(launcher.waitForExistence(timeout: 10), "the split shows its launcher")
+        launcher.click()
+        launcher.typeText("Dragflow Target")
+        sleep(1)
+        launcher.typeText("\r")
+        let target = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Landing spot'")).firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 20), "the target note opens in the split")
+        let editors = app.textViews.allElementsBoundByIndex.map { String(describing: $0.value ?? "").prefix(40) }
+        print("[e2e] drag editors: \(editors)")
+        XCTAssertTrue(source.exists, "the source note still shows beside it")
+        // Hover down the source's lines until the handle shows on the block's line.
+        let grip = element(app, "block.grip")
+        var onBlock = false
+        for step in 0..<40 where !onBlock {
+            source.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: CGFloat(step) * 10)).hover()
+            usleep(250_000)
+            guard grip.exists else { continue }
+            let value = String(describing: grip.value ?? "")
+            print("[e2e] drag grip at \(step): \(value) \(grip.frame)")
+            onBlock = value.contains("Dragflow block")
+        }
+        if !grip.exists { print("[e2e] drag tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
+        XCTAssertTrue(onBlock, "the block handle shows on the block's line")
+        shot(app, "blocks-drag-start")
+        drag(from: grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), to: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }
+        XCTAssertTrue(landed.contains("Dragflow block ^dragf1"), "the block landed in the target: \(landed)")
+        let left = waitForFile("Stays here") { $0.contains("[[Dragflow Target#^dragf1]]") }
+        print("[e2e] drag source: " + left.replacingOccurrences(of: "\n", with: "⏎"))
+        XCTAssertFalse(left.contains("Dragflow block"), "the block left the source")
+        XCTAssertTrue(left.contains("See [[Dragflow Target#^dragf1]] and [[#^stays1]]."), "the source's link follows the block, the other stays: \(left)")
+        shot(app, "blocks-drag-moved")
+    }
 }

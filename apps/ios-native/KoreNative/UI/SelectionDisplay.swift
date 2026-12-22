@@ -22,8 +22,10 @@ final class SelectionDisplay {
     /// The selection changed: the restyle that follows it (the caret's old
     /// and new lines) moves the words after UIKit asked where they are.
     private var changed = false
-    /// The interaction that draws the selection, found once.
+    /// The interaction that draws the selection, found once for as long as
+    /// it stays on its view.
     private weak var interaction: UITextSelectionDisplayInteraction?
+    private var display: UITextSelectionDisplayInteraction? { interaction?.view != nil ? interaction : find() }
 
     /// UI tests read what UIKit draws against where the words are.
     static let isTested = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
@@ -37,8 +39,14 @@ final class SelectionDisplay {
 
     init(view: NoteTextView) { self.view = view }
 
-    /// UIKit's own caret, wherever this iOS keeps it.
-    var cursorView: UIView? { (interaction ?? find())?.cursorView }
+    /// Masks UIKit's own caret out while the gliding one draws, or shows it
+    /// again. False when this iOS draws its caret some other way.
+    @discardableResult
+    func maskCaret(_ masked: Bool) -> Bool {
+        guard let layer = display?.cursorView.layer else { return false }
+        if masked != (layer.mask != nil) { layer.mask = masked ? CALayer() : nil }
+        return true
+    }
 
     /// After a layout pass: a selection or caret whose words moved since
     /// UIKit drew it is drawn again where they are.
@@ -49,7 +57,8 @@ final class SelectionDisplay {
             if Self.isTested { probe.removeFromSuperview() }
             return
         }
-        let now = (view.caretRect(for: range.start), view.caretRect(for: range.end))
+        let start = view.caretRect(for: range.start)
+        let now = (start, range.isEmpty ? start : view.caretRect(for: range.end))
         if changed || drawnAt.map({ !Self.same($0.start, now.0) || !Self.same($0.end, now.1) }) == true {
             redraw()
         }
@@ -67,10 +76,10 @@ final class SelectionDisplay {
     }
 
     private func redraw() {
-        guard let interaction = interaction ?? find() else { return }
-        interaction.setNeedsSelectionUpdate()
+        guard let display else { return }
+        display.setNeedsSelectionUpdate()
         // Its views move in the next layout pass; this one is under way.
-        interaction.layoutManagedSubviews()
+        display.layoutManagedSubviews()
     }
 
     /// UITextView keeps its selection display among its own interactions
@@ -99,7 +108,7 @@ final class SelectionDisplay {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
         var drawn = "none"
-        if let highlight = (interaction ?? find())?.highlightView,
+        if let highlight = display?.highlightView,
            let first = highlight.selectionRects.map(\.rect).filter({ $0.width > 1 }).first {
             let rect = highlight.convert(first, to: view)
             drawn = String(format: "%.1f,%.1f", rect.minX, rect.minY)

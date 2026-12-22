@@ -228,7 +228,8 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertEqual(glide.frame.minX, target.minX, accuracy: 1, "CAR-28: ends at the target x")
     }
 
-    /// The thin upright bars on screen inside the note: what a person sees as carets.
+    /// The thin upright bars on screen inside the note: what a person sees as
+    /// carets. A masked view draws nothing, which is how UIKit's is hidden.
     private func carets(in root: UIView) -> [CGRect] {
         root.subviews.filter { !$0.isHidden && $0.alpha > 0 && $0.layer.mask == nil }.flatMap { sub in
             let bar = String(describing: type(of: sub)).contains(#/Cursor|Caret/#) && sub.bounds.width < 5 && sub.bounds.height > 10

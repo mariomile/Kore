@@ -16,6 +16,9 @@ device, vault, rounds = sys.argv[1], Path(sys.argv[2]), int(sys.argv[3])
 builds = dict(arg.split("=", 1) for arg in sys.argv[4:])
 APP = "app.kore.native.proto"
 notes = {"short": "Projects/" + sorted(os.listdir(vault / "Projects"))[0], "300k": "Long/Long note 300 KB.md"}
+# `simctl openurl` first asks "Open in Kore Native?" on a fresh simulator: the
+# app reads its links from this file instead (PerfBench.watchLinks).
+links = Path(tempfile.mkdtemp()) / "links.txt"
 samples = defaultdict(lambda: defaultdict(list))
 
 
@@ -28,7 +31,8 @@ class Launch:
         simctl("terminate", device, APP, check=False)
         time.sleep(1.5)
         self.log = tempfile.NamedTemporaryFile("w+", suffix=".log")
-        self.process = subprocess.Popen(["xcrun", "simctl", "launch", "--console-pty", device, APP, "-KoreVaultPath", str(vault), "-KorePerfBench", "YES"],
+        self.process = subprocess.Popen(["xcrun", "simctl", "launch", "--console-pty", device, APP, "-KoreVaultPath", str(vault), "-KorePerfBench", "YES",
+                                         "-KoreBenchLinks", str(links)],
                                         stdout=self.log, stderr=subprocess.STDOUT)
 
     def text(self, start=0):
@@ -45,7 +49,9 @@ class Launch:
 
     def link(self, link, words, seconds=20):
         start = len(self.text())
-        simctl("openurl", device, link)
+        whole = links.with_suffix(".new")
+        whole.write_text(link)
+        whole.rename(links)
         self.wait(words, seconds, start)
         time.sleep(1.2)
         return self.text(start)

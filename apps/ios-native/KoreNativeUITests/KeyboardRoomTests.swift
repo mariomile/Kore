@@ -8,12 +8,13 @@ final class KeyboardRoomTests: XCTestCase {
     private var vault: URL!
     private var log: URL!
     private var tag = ""
+    private var resign: String?
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     private func start(_ name: String, fix: Bool) throws {
         continueAfterFailure = true
-        tag = name + (fix ? "-fix" : "-now")
+        tag = (env["KORE_KBTAG"] ?? "") + name + (fix ? "-fix" : "-now")
         let base = URL(fileURLWithPath: env["KORE_VAULT"] ?? "/nonexistent").deletingLastPathComponent()
         vault = base.appendingPathComponent("keyboard-\(tag)")
         log = base.appendingPathComponent("kb-\(tag).log")
@@ -24,7 +25,7 @@ final class KeyboardRoomTests: XCTestCase {
         try "- A walk by the river\n- Dinner with Ada\n".write(to: vault.appendingPathComponent("daily/\(day).md"), atomically: true, encoding: .utf8)
         try "# Ada Lovelace\n".write(to: vault.appendingPathComponent("Ada Lovelace.md"), atomically: true, encoding: .utf8)
         app.terminate()
-        app.launchArguments = ["-KoreVaultPath", vault.path, "-list.openOnFolders", "NO", "-KBLog", log.path, "-KBFix", fix ? "YES" : "NO"]
+        app.launchArguments = ["-KoreVaultPath", vault.path, "-list.openOnFolders", "NO", "-KBLog", log.path, "-KBFix", fix ? "YES" : "NO"] + (resign.map { ["-KBResign", $0] } ?? [])
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15))
         p(2)
@@ -63,7 +64,8 @@ final class KeyboardRoomTests: XCTestCase {
 
     private func dump() { print((try? String(contentsOf: log, encoding: .utf8)) ?? "no log"); app.terminate() }
 
-    private func each(_ name: String, _ steps: () throws -> Void) throws {
+    private func each(_ name: String, resign: String? = nil, _ steps: () throws -> Void) throws {
+        self.resign = resign
         for fix in [false, true] {
             try start(name, fix: fix)
             type()
@@ -73,64 +75,88 @@ final class KeyboardRoomTests: XCTestCase {
         }
     }
 
-    func testDrag() throws {
-        try each("drag") { dragDown(); p(1.5); look("down") }
+    private func away() {
+        XCUIDevice.shared.press(.home); p(2)
+        app.activate(); p(3); look("back")
     }
 
-    func testHome() throws {
-        try each("home") {
-            XCUIDevice.shared.press(.home); p(2)
-            app.activate(); p(0.4); look("back-early"); p(2.5); look("back")
-            dragDown(); p(1.5); look("down")
-        }
-    }
+    func testResignInactive() throws { try each("r-inactive", resign: "inactive") { away() } }
+    func testResignBackground() throws { try each("r-background", resign: "background") { away() } }
+    func testResignAsleep() throws { try each("r-asleep", resign: "asleep") { away() } }
+    func testResignForeground() throws { try each("r-foreground", resign: "foreground") { away() } }
 
-    func testQuickHome() throws {
-        try each("quick") {
-            for turn in 0..<3 { XCUIDevice.shared.press(.home); p(0.3); app.activate(); p(1.5); look("back\(turn)") }
-        }
-    }
-
-    /// Another app's keyboard, up meanwhile and when Kore comes back.
-    func testOtherKeyboard() throws {
-        try each("other") {
-            let settings = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-            settings.launch(); p(3)
-            let field = settings.textFields.firstMatch
-            if field.waitForExistence(timeout: 5) { field.tap(); p(2) }
-            print("[DEBUG-kb1] safari keyboard=\(settings.keyboards.firstMatch.exists)")
-            app.activate(); p(0.4); look("back-early"); p(2.5); look("back")
-            dragDown(); p(1.5); look("down")
-        }
-    }
-
-    /// The keyboard leaves as the app does.
-    func testLeavingAsItGoes() throws {
-        try each("leaving") {
-            dragDown(); XCUIDevice.shared.press(.home); p(2)
+    func testLock() throws {
+        let lock = NSSelectorFromString("pressLockButton")
+        guard XCUIDevice.shared.responds(to: lock) else { print("[DEBUG-kb1] no lock button"); return }
+        try each("lock") {
+            XCUIDevice.shared.perform(lock); p(2)
+            XCUIDevice.shared.perform(lock); p(1); look("lockscreen")
             app.activate(); p(3); look("back")
         }
     }
 
-    /// Notification Center over the app: inactive, never in the background.
-    func testInactive() throws {
-        try each("inactive") {
-            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
-            top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
-            p(1.5)
-            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
-            bottom.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
-            p(2); app.activate(); p(2); look("back")
+    func testDrag() throws { try each("drag") { dragDown(); p(1.5); look("down") } }
+
+    private func hide() {
+        app.typeText("]] ")
+        p(0.5)
+        let button = app.buttons["Hide keyboard"].firstMatch
+        if button.waitForExistence(timeout: 2) { button.tap() } else { print("[DEBUG-kb1] \(tag) no hide button"); dragDown() }
+        p(1.5)
+    }
+
+    func testButton() throws { try each("button") { hide(); look("down") } }
+
+    /// The + sheet closes with its own keyboard up.
+    func testCapture() throws {
+        try each("capture") {
+            hide()
+            for (turn, send) in [true, false].enumerated() {
+                app.buttons["New"].firstMatch.tap()
+                XCTAssertTrue(app.descendants(matching: .any)["capture-field"].firstMatch.waitForExistence(timeout: 5)); p(1)
+                app.typeText("Call Ada")
+                if send { app.buttons["capture-send"].firstMatch.tap() } else {
+                    let top = app.descendants(matching: .any)["capture-field"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -20))
+                    top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 500)))
+                }
+                p(2); look("closed\(turn)")
+            }
         }
     }
 
-    /// The + sheet and the chat over a note being typed, with their own keyboards.
-    func testLinkFromOutside() throws {
-        try each("link") {
-            XCUIDevice.shared.press(.home); p(1.5)
-            app.open(URL(string: "korenative://record")!); p(3); look("record")
-            if app.buttons["audio-memo-stop"].exists { app.buttons["audio-memo-stop"].tap(); p(3) }
-            look("after")
+    /// Search closes with its own keyboard up.
+    func testSearch() throws {
+        try each("search") {
+            hide()
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+            p(1.5)
+            print("[DEBUG-kb1] \(tag) search open=\(app.buttons["Cancel"].exists) keys=\(app.keyboards.firstMatch.exists)")
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() }
+            p(2); look("closed")
+        }
+    }
+
+    /// The header's own buttons, tapped with the note's keyboard up.
+    func testSettings() throws {
+        try each("settings") {
+            app.buttons["Settings"].firstMatch.tap(); p(2); look("open")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            p(2); look("back")
+        }
+    }
+
+    func testMonth() throws {
+        try each("month") {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pick a day'")).firstMatch.tap(); p(2); look("open")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap(); p(2); look("closed")
+        }
+    }
+
+    func testSwipe() throws {
+        try each("swipe") {
+            app.swipeLeft(velocity: .fast); p(2); look("away")
+            app.swipeRight(velocity: .fast); p(2); look("back")
         }
     }
 }

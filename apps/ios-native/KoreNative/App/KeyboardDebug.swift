@@ -25,6 +25,24 @@ enum KeyboardDebug {
             UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification,
             UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification,
         ]
+        // `-KBResign <when>`: the note loses its focus around the background.
+        let moments: [String: (Notification.Name, Double)] = [
+            "inactive": (UIApplication.willResignActiveNotification, 0), "background": (UIApplication.didEnterBackgroundNotification, 0),
+            "asleep": (UIApplication.didEnterBackgroundNotification, 0.5), "foreground": (UIApplication.willEnterForegroundNotification, 0),
+        ]
+        if let moment = moments[UserDefaults.standard.string(forKey: "KBResign") ?? ""] {
+            tokens.append(NotificationCenter.default.addObserver(forName: moment.0, object: nil, queue: .main) { _ in
+                let go = { MainActor.assumeIsolated { _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
+                if moment.1 == 0 { go() } else { DispatchQueue.main.asyncAfter(deadline: .now() + moment.1, execute: go) }
+            })
+        }
+        tokens.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                UIResponder.kbFocused = "nobody"
+                UIApplication.shared.sendAction(#selector(UIResponder.kbReport), to: nil, from: nil, for: nil)
+                log("focus \(UIResponder.kbFocused)")
+            }
+        })
         for name in names {
             tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
                 let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect).map { " end=\($0)" } ?? ""
@@ -43,4 +61,9 @@ struct KeyboardDebugRoom: View {
             }
         }
     }
+}
+
+extension UIResponder {
+    static var kbFocused = "nobody"
+    @objc func kbReport() { UIResponder.kbFocused = "\(type(of: self)) \(isFirstResponder)" }
 }

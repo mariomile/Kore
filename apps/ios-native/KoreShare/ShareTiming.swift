@@ -14,8 +14,6 @@ enum ShareTiming {
         case save
         /// The share is safe in the inbox, and the sheet says so.
         case saved
-        /// The sheet has left the screen.
-        case closed
     }
 
     private static let signposter = OSSignposter(subsystem: "app.kore.native.share", category: .pointsOfInterest)

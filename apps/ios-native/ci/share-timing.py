@@ -34,7 +34,6 @@ columns = {
     "opened>drawn": ("opened", "drawn"),
     "opened>read": ("opened", "read"),
     "save>saved": ("save", "saved"),
-    "save>closed": ("save", "closed"),
 }
 
 

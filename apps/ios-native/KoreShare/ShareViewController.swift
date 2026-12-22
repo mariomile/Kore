@@ -31,11 +31,6 @@ final class ShareViewController: UIViewController {
         host.didMove(toParent: self)
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        ShareTiming.mark(.closed)
-    }
-
     private func timeSteps() {
         ShareTiming.mark(.opened)
         state.$capture.combineLatest(state.$reading).first { $0 != nil && !$1 }.sink { _ in ShareTiming.mark(.read) }.store(in: &timed)

@@ -9,6 +9,8 @@ struct KoreNativeApp: App {
     @State private var session = VaultSession()
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
+    /// What the old iPhone app left for this one, on offer until it is in.
+    @State private var oldKore: TauriMove?
     /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
     @State private var allPath = NavigationPath()
     /// Heterogeneous: Settings pushes onto Daily beside its notes.
@@ -101,294 +103,160 @@ struct KoreNativeApp: App {
         WindowGroup {
             // The chat grows out of the Chat button and shrinks back into it.
             NamespaceReader { chatZoom in
-                // Kore's layout: three stacks kept alive under one floating bar,
-                // so each tab keeps its place, as in the Kore iPhone app.
-                // The size class lives in a view's environment, never the App's.
-                WidthClassReader { widthClass in
-                    if widthClass == .regular {
-                        // iPad: the same bar as a rail down the left, always
-                        // there, beside the pages rather than over them.
-                        HStack(spacing: 0) {
-                            tabBar(vertical: true, chatZoom: chatZoom)
-                            // The rail stays: selected blocks get their bar
-                            // under the page, no wider than an iPhone's.
-                            stacks
-                                .safeAreaBar(edge: .bottom, spacing: 0) {
-                                    if blocks.active {
-                                        BlockActionBar()
-                                            .frame(maxWidth: 480)
-                                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                                    }
-                                }
-                        }
-                    } else {
-                        // A bar, not an inset: the pages run on under it
-                        // behind the system's soft scroll edge, so the last
-                        // lines read through it and nothing jumps when it
-                        // slides away while you scroll down.
-                        stacks
-                            .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
-                            .safeAreaBar(edge: .bottom, spacing: 0) {
-                                // Selected blocks: their action bar takes the tab bar's place.
-                                if blocks.active {
-                                    BlockActionBar()
-                                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                                } else if !keyboard.visible, !FocusMode.shared.active {
-                                    tabBar(vertical: false, chatZoom: chatZoom)
-                                        .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
-                                        .opacity(bar.hidden ? 0 : 1)
-                                        .allowsHitTesting(!bar.hidden)
-                                        // The page fades into the app surface
-                                        // under the bar (the editor is UIKit
-                                        // and gets no scroll edge effect), so
-                                        // a line never reads through the glass.
-                                        .background(alignment: .bottom) { barFade }
-                                }
+                routed(pages(chatZoom: chatZoom)
+                    // A voice memo in progress: a pill above the tab bar.
+                    .overlay(alignment: .bottom) {
+                        if !keyboard.visible, !blocks.active {
+                            VStack(spacing: Tokens.space2) {
+                                OperationsPills()
+                                FirstReadPill(progress: store.firstReadShown)
+                                AudioMemoPill()
                             }
-                    }
-                }
-                // A voice memo in progress: a pill above the tab bar.
-                .overlay(alignment: .bottom) {
-                    if !keyboard.visible, !blocks.active {
-                        VStack(spacing: Tokens.space2) {
-                            OperationsPills()
-                            FirstReadPill(progress: store.firstReadShown)
-                            AudioMemoPill()
+                            .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                         }
-                        .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
-                }
-                // A held tab's recents, over everything (TabHold).
-                .overlay { TabHoldOverlay() }
-                .modifier(BlockActionSheets())
-                .id(appearance.revision)
-                // Another vault: every screen and sheet is rebuilt on it.
-                .id(session.generation)
-                .animation(.koreSnappy, value: keyboard.visible)
-                .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
-                // Under the keyboard too: while it slides away nothing behind
-                // the pages may show through.
-                .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-                .background(WindowBackground(revision: appearance.revision))
-                .preferredColorScheme(appearance.scheme)
-                .sheet(isPresented: $showPerf) {
-                    NavigationStack { PerfSheet(count: store.notes.count) }
-                        .presentationDetents([.medium, .large])
-                }
-                .sheet(isPresented: $showCapture, onDismiss: {
-                    // Asked once the capture sheet is gone: a sheet never
-                    // opens over one still closing.
-                    if newTaskAsked { newTaskAsked = false; inbox.newTask = true }
-                    if let task = capturedTask { capturedTask = nil; inbox.editTask = task }
-                }) {
-                    CaptureSheet(daily: {
-                        tab = .daily
-                        dailyPath = NavigationPath()
-                        toToday += 1
-                    }, tasks: {
-                        tab = .tasks
-                        tasksPath = NavigationPath()
-                        newTaskAsked = true
-                    }, note: openNewNote, open: openNote(at:), created: { task in
-                        tab = .tasks
-                        tasksPath = NavigationPath()
-                        capturedTask = task
-                    })
-                }
-                .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
-                    ChatScreen(openNote: { path in
-                        showChat = false
-                        openNote(at: path)
-                    }, conversation: $chatToOpen, askAbout: $chatAskAbout, draftRequest: $chatDraft)
+                    // A held tab's recents, over everything (TabHold).
+                    .overlay { TabHoldOverlay() }
+                    .modifier(BlockActionSheets())
+                    .id(appearance.revision)
+                    // Another vault: every screen and sheet is rebuilt on it.
+                    .id(session.generation)
+                    .animation(.koreSnappy, value: keyboard.visible)
+                    .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
+                    // Under the keyboard too: while it slides away nothing behind
+                    // the pages may show through.
+                    .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
+                    .background(WindowBackground(revision: appearance.revision))
+                    .preferredColorScheme(appearance.scheme)
+                    .sheet(isPresented: $showPerf) {
+                        NavigationStack { PerfSheet(count: store.notes.count) }
+                            .presentationDetents([.medium, .large])
+                    }
+                    .sheet(isPresented: $showCapture, onDismiss: {
+                        // Asked once the capture sheet is gone: a sheet never
+                        // opens over one still closing.
+                        if newTaskAsked { newTaskAsked = false; inbox.newTask = true }
+                        if let task = capturedTask { capturedTask = nil; inbox.editTask = task }
+                    }) {
+                        CaptureSheet(daily: {
+                            tab = .daily
+                            dailyPath = NavigationPath()
+                            toToday += 1
+                        }, tasks: {
+                            tab = .tasks
+                            tasksPath = NavigationPath()
+                            newTaskAsked = true
+                        }, note: openNewNote, open: openNote(at:), created: { task in
+                            tab = .tasks
+                            tasksPath = NavigationPath()
+                            capturedTask = task
+                        })
+                    }
+                    .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
+                        ChatScreen(openNote: { path in
+                            showChat = false
+                            openNote(at: path)
+                        }, conversation: $chatToOpen, askAbout: $chatAskAbout, draftRequest: $chatDraft)
+                        .environment(store)
+                        .environment(cloud)
+                        .environment(github)
+                        .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
+                    }
+                    .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
+                    // After an update: a toast, and What's new from its button.
+                    .overlay(alignment: .bottom) {
+                        if let announcement, session.phase == .ready {
+                            UpdateToast(announcement: announcement) {
+                                withAnimation(.koreSnappy) { self.announcement = nil }
+                                whatsNewSince = WhatsNew.Since(version: announcement.since)
+                            }
+                            .environment(\.tabBarClearance, KoreTabBar.clearance)
+                            .task {
+                                try? await Task.sleep(for: .seconds(12))
+                                withAnimation(.koreSnappy) { self.announcement = nil }
+                            }
+                        }
+                    }
+                    .animation(.koreSnappy, value: announcement)
+                    // A link that can't open yet says why (Tauri #968).
+                    .overlay(alignment: .bottom) {
+                        if let notice = inbox.notice {
+                            GlassToast(text: notice, icon: "Info")
+                                .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
+                                .id(notice)
+                                .task(id: notice) {
+                                    try? await Task.sleep(for: .seconds(4))
+                                    if inbox.notice == notice { withAnimation(.koreSnappy) { inbox.notice = nil } }
+                                }
+                        }
+                    }
+                    .animation(.koreSnappy, value: inbox.notice)
+                    .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
+                    .fullScreenCover(isPresented: $showSearch) {
+                        GlobalSearchSheet(seed: $searchSeed) { note in
+                            showSearch = false
+                            openNote(at: note.path)
+                        }
+                        .environment(store)
+                    }
+                    .sheet(item: $pairLink) { link in
+                        NavigationStack { SyncPage(link: link.url) }
+                            .environment(\.closeSettings, { pairLink = nil })
+                    }
+                    .sheet(item: $oldKore, onDismiss: loadRecentChats) { move in
+                        TauriMoveSheet(move: move).environment(session)
+                    }
+                    .task {
+                        TauriHandoff.tidy()
+                        offerOldKore()
+                    }
+                    .tint(Color(token: Tokens.accent))
                     .environment(store)
                     .environment(cloud)
+                    .environment(session)
                     .environment(github)
-                    .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
-                }
-                .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
-                // After an update: a toast, and What's new from its button.
-                .overlay(alignment: .bottom) {
-                    if let announcement, session.phase == .ready {
-                        UpdateToast(announcement: announcement) {
-                            withAnimation(.koreSnappy) { self.announcement = nil }
-                            whatsNewSince = WhatsNew.Since(version: announcement.since)
+                    // First run, a wait for iCloud, or an iCloud that is gone.
+                    .overlay {
+                        if session.phase != .ready { VaultGate().environment(session) }
+                    }
+                    .animation(.koreSmooth, value: session.phase)
+                    .task(id: session.generation) {
+                        guard session.phase == .ready else { return }
+                        // Sync starts on the list the vault closed with: a pull
+                        // never waits for the check of every file behind it.
+                        let store = store
+                        await store.showStored()
+                        async let checked: Void = store.load()
+                        if !store.loaded { await checked }
+                        guard !Task.isCancelled else { return }
+                        otherTabsBuilt = true
+                        launchedGeneration = session.generation
+                        store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
+                        cloud.resume()
+                        session.icloud?.start()
+                        startAgentFeed()
+                        ConnectorSync.shared.attach(store)
+                        github.resume()
+                        loadRecentChats()
+                        // Harness: `-KoreStartURL korenative://…` opens a screen at
+                        // launch, as `simctl openurl` would, without the system's
+                        // "Open in Kore Native?" alert that stays over every later shot.
+                        if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
+                        indexMeanings()
+                        if announcement == nil, let found = WhatsNew.announce() {
+                            UnreadUpdate.shared.mark(since: found.since)
+                            try? await Task.sleep(for: .seconds(1))
+                            withAnimation(.koreSnappy) { announcement = found }
                         }
-                        .environment(\.tabBarClearance, KoreTabBar.clearance)
-                        .task {
-                            try? await Task.sleep(for: .seconds(12))
-                            withAnimation(.koreSnappy) { self.announcement = nil }
+                        guard !reportedLaunch else { return }
+                        reportedLaunch = true
+                        // The list is on screen on the next runloop turn.
+                        DispatchQueue.main.async {
+                            Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
+                            print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
                         }
                     }
-                }
-                .animation(.koreSnappy, value: announcement)
-                // A link that can't open yet says why (Tauri #968).
-                .overlay(alignment: .bottom) {
-                    if let notice = inbox.notice {
-                        GlassToast(text: notice, icon: "Info")
-                            .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
-                            .id(notice)
-                            .task(id: notice) {
-                                try? await Task.sleep(for: .seconds(4))
-                                if inbox.notice == notice { withAnimation(.koreSnappy) { inbox.notice = nil } }
-                            }
-                    }
-                }
-                .animation(.koreSnappy, value: inbox.notice)
-                .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
-                .fullScreenCover(isPresented: $showSearch) {
-                    GlobalSearchSheet(seed: $searchSeed) { note in
-                        showSearch = false
-                        openNote(at: note.path)
-                    }
-                    .environment(store)
-                }
-                .sheet(item: $pairLink) { link in
-                    NavigationStack { SyncPage(link: link.url) }
-                        .environment(\.closeSettings, { pairLink = nil })
-                }
-                .tint(Color(token: Tokens.accent))
-                .environment(store)
-                .environment(cloud)
-                .environment(session)
-                .environment(github)
-                // First run, a wait for iCloud, or an iCloud that is gone.
-                .overlay {
-                    if session.phase != .ready { VaultGate().environment(session) }
-                }
-                .animation(.koreSmooth, value: session.phase)
-                .task(id: session.generation) {
-                    guard session.phase == .ready else { return }
-                    // Sync starts on the list the vault closed with: a pull
-                    // never waits for the check of every file behind it.
-                    let store = store
-                    await store.showStored()
-                    async let checked: Void = store.load()
-                    if !store.loaded { await checked }
-                    guard !Task.isCancelled else { return }
-                    otherTabsBuilt = true
-                    launchedGeneration = session.generation
-                    store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
-                    cloud.resume()
-                    session.icloud?.start()
-                    startAgentFeed()
-                    ConnectorSync.shared.attach(store)
-                    github.resume()
-                    loadRecentChats()
-                    // Harness: `-KoreStartURL korenative://…` opens a screen at
-                    // launch, as `simctl openurl` would, without the system's
-                    // "Open in Kore Native?" alert that stays over every later shot.
-                    if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
-                    indexMeanings()
-                    if announcement == nil, let found = WhatsNew.announce() {
-                        UnreadUpdate.shared.mark(since: found.since)
-                        try? await Task.sleep(for: .seconds(1))
-                        withAnimation(.koreSnappy) { announcement = found }
-                    }
-                    guard !reportedLaunch else { return }
-                    reportedLaunch = true
-                    // The list is on screen on the next runloop turn.
-                    DispatchQueue.main.async {
-                        Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
-                        print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
-                    }
-                }
-                .onOpenURL(perform: open)
-                // The bench's links, where a simulator asks before opening one.
-                .onAppear { PerfBench.watchLinks(open) }
-                // Handoff from the Mac: the note it had open, by vault path.
-                .onContinueUserActivity(NoteHandoff.type) { activity in
-                    guard let path = activity.userInfo?["path"] as? String else { return }
-                    if store.loaded { openNote(at: path) } else { inbox.openPath = path }
-                }
-                // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
-                .onChange(of: inbox.openPath) { _, target in
-                    guard let target, store.loaded else { return }
-                    inbox.openPath = nil
-                    openNote(at: target)
-                }
-                // The Add to Today control, or the widget's +: the sheet reads
-                // and clears the flag when it opens. With no vault open yet it
-                // waits for the list to load (below): a memo needs a vault.
-                .onChange(of: inbox.captureTask) { _, pending in
-                    if pending, session.phase == .ready { showCapture = true }
-                }
-                // Record: Siri, the widget, the quick action or `korenative://record`.
-                .onChange(of: inbox.record) { _, pending in
-                    if pending, session.phase == .ready { showCapture = true }
-                }
-                .onChange(of: inbox.search) { _, words in
-                    guard words != nil else { return }
-                    tab = .all
-                    allPath = NavigationPath()
-                }
-                // A date link or chip tapped in a note: that day in Daily.
-                .onChange(of: inbox.day) { _, day in
-                    guard let day else { return }
-                    inbox.day = nil
-                    tab = .daily
-                    dailyPath = NavigationPath()
-                    dayJump = DayJump(day: day)
-                }
-                // A #tag tapped in a note, as Tauri's use-tag-navigation.
-                .onChange(of: inbox.tag) { _, tag in
-                    guard tag != nil else { return }
-                    tab = .all
-                    allPath = NavigationPath()
-                }
-                // A "New Note" Shortcut opened the app: land on a fresh note.
-                .onChange(of: inbox.newNote) { _, pending in
-                    guard pending, store.loaded else { return }
-                    openNewNote()
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
-                    // Sync already put its batch in the list (notesChangedOnDisk).
-                    if let path = note.object as? String, note.userInfo?["listed"] == nil { store.noteChangedOnDisk(path) }
-                }
-                // A backlink from a daily note, a day of a weekly note: Daily at that date.
-                // About this note's "Ask about this note": Chat, focused on it.
-                .onReceive(NotificationCenter.default.publisher(for: .koreAskAboutNote)) { note in
-                    guard let path = note.object as? String else { return }
-                    chatToOpen = nil
-                    chatAskAbout = path
-                    chatDraft = nil
-                    showChat = true
-                }
-                // A type's "Suggest with AI": a new chat with the request drafted.
-                .onReceive(NotificationCenter.default.publisher(for: .koreDraftInChat)) { note in
-                    guard let request = note.object as? String else { return }
-                    chatToOpen = nil
-                    chatAskAbout = nil
-                    chatDraft = request
-                    showChat = true
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
-                    guard let day = note.object as? Date else { return }
-                    tab = .daily
-                    dailyPath = NavigationPath()
-                    dayJump = DayJump(day: day)
-                }
-                // A tag chip: All notes, filtered by it.
-                .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
-                    guard let tag = note.object as? String else { return }
-                    tab = .all
-                    allPath = NavigationPath([NoteListScreen.Place(tags: [tag])])
-                }
-                // A breadcrumb segment in a note's bar: that folder's page,
-                // pushed over the note on Notes, from another tab on Notes.
-                .onReceive(NotificationCenter.default.publisher(for: .koreOpenFolder)) { note in
-                    guard let folder = note.object as? String else { return }
-                    if tab != .all {
-                        tab = .all
-                        allPath = NavigationPath()
-                    }
-                    allPath.append(NoteListScreen.Place(folder: folder))
-                }
-                // A type pill's "Open all": that type's page on Notes.
-                .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { note in
-                    guard let key = note.object as? String else { return }
-                    tab = .all
-                    allPath = NavigationPath([NoteListScreen.Place(typeKey: key)])
-                }
+                )
             }
 
             // Pings miss a suspended app: catch up on what the widget did.
@@ -437,6 +305,158 @@ struct KoreNativeApp: App {
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
             }
         }
+    }
+
+    /// Kore's layout: three stacks kept alive under one floating bar,
+    /// so each tab keeps its place, as in the Kore iPhone app.
+    /// The size class lives in a view's environment, never the App's.
+    private func pages(chatZoom: Namespace.ID) -> some View {
+        WidthClassReader { widthClass in
+            if widthClass == .regular {
+                // iPad: the same bar as a rail down the left, always
+                // there, beside the pages rather than over them.
+                HStack(spacing: 0) {
+                    tabBar(vertical: true, chatZoom: chatZoom)
+                    // The rail stays: selected blocks get their bar
+                    // under the page, no wider than an iPhone's.
+                    stacks
+                        .safeAreaBar(edge: .bottom, spacing: 0) {
+                            if blocks.active {
+                                BlockActionBar()
+                                    .frame(maxWidth: 480)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                        }
+                }
+            } else {
+                // A bar, not an inset: the pages run on under it
+                // behind the system's soft scroll edge, so the last
+                // lines read through it and nothing jumps when it
+                // slides away while you scroll down.
+                stacks
+                    .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
+                    .safeAreaBar(edge: .bottom, spacing: 0) {
+                        // Selected blocks: their action bar takes the tab bar's place.
+                        if blocks.active {
+                            BlockActionBar()
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else if !keyboard.visible, !FocusMode.shared.active {
+                            tabBar(vertical: false, chatZoom: chatZoom)
+                                .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
+                                .opacity(bar.hidden ? 0 : 1)
+                                .allowsHitTesting(!bar.hidden)
+                                // The page fades into the app surface
+                                // under the bar (the editor is UIKit
+                                // and gets no scroll edge effect), so
+                                // a line never reads through the glass.
+                                .background(alignment: .bottom) { barFade }
+                        }
+                    }
+            }
+        }
+    }
+
+    /// Where links, Shortcuts, widgets and other screens' asks land. Apart from
+    /// `body`, whose one expression was past what the compiler can type-check.
+    private func routed(_ content: some View) -> some View {
+        content
+            .onOpenURL(perform: open)
+            // The bench's links, where a simulator asks before opening one.
+            .onAppear { PerfBench.watchLinks(open) }
+            // Handoff from the Mac: the note it had open, by vault path.
+            .onContinueUserActivity(NoteHandoff.type) { activity in
+                guard let path = activity.userInfo?["path"] as? String else { return }
+                if store.loaded { openNote(at: path) } else { inbox.openPath = path }
+            }
+            // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
+            .onChange(of: inbox.openPath) { _, target in
+                guard let target, store.loaded else { return }
+                inbox.openPath = nil
+                openNote(at: target)
+            }
+            // The Add to Today control, or the widget's +: the sheet reads
+            // and clears the flag when it opens. With no vault open yet it
+            // waits for the list to load (below): a memo needs a vault.
+            .onChange(of: inbox.captureTask) { _, pending in
+                if pending, session.phase == .ready { showCapture = true }
+            }
+            // Record: Siri, the widget, the quick action or `korenative://record`.
+            .onChange(of: inbox.record) { _, pending in
+                if pending, session.phase == .ready { showCapture = true }
+            }
+            .onChange(of: inbox.search) { _, words in
+                guard words != nil else { return }
+                tab = .all
+                allPath = NavigationPath()
+            }
+            // A date link or chip tapped in a note: that day in Daily.
+            .onChange(of: inbox.day) { _, day in
+                guard let day else { return }
+                inbox.day = nil
+                tab = .daily
+                dailyPath = NavigationPath()
+                dayJump = DayJump(day: day)
+            }
+            // A #tag tapped in a note, as Tauri's use-tag-navigation.
+            .onChange(of: inbox.tag) { _, tag in
+                guard tag != nil else { return }
+                tab = .all
+                allPath = NavigationPath()
+            }
+            // A "New Note" Shortcut opened the app: land on a fresh note.
+            .onChange(of: inbox.newNote) { _, pending in
+                guard pending, store.loaded else { return }
+                openNewNote()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
+                // Sync already put its batch in the list (notesChangedOnDisk).
+                if let path = note.object as? String, note.userInfo?["listed"] == nil { store.noteChangedOnDisk(path) }
+            }
+            // A backlink from a daily note, a day of a weekly note: Daily at that date.
+            // About this note's "Ask about this note": Chat, focused on it.
+            .onReceive(NotificationCenter.default.publisher(for: .koreAskAboutNote)) { note in
+                guard let path = note.object as? String else { return }
+                chatToOpen = nil
+                chatAskAbout = path
+                chatDraft = nil
+                showChat = true
+            }
+            // A type's "Suggest with AI": a new chat with the request drafted.
+            .onReceive(NotificationCenter.default.publisher(for: .koreDraftInChat)) { note in
+                guard let request = note.object as? String else { return }
+                chatToOpen = nil
+                chatAskAbout = nil
+                chatDraft = request
+                showChat = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
+                guard let day = note.object as? Date else { return }
+                tab = .daily
+                dailyPath = NavigationPath()
+                dayJump = DayJump(day: day)
+            }
+            // A tag chip: All notes, filtered by it.
+            .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
+                guard let tag = note.object as? String else { return }
+                tab = .all
+                allPath = NavigationPath([NoteListScreen.Place(tags: [tag])])
+            }
+            // A breadcrumb segment in a note's bar: that folder's page,
+            // pushed over the note on Notes, from another tab on Notes.
+            .onReceive(NotificationCenter.default.publisher(for: .koreOpenFolder)) { note in
+                guard let folder = note.object as? String else { return }
+                if tab != .all {
+                    tab = .all
+                    allPath = NavigationPath()
+                }
+                allPath.append(NoteListScreen.Place(folder: folder))
+            }
+            // A type pill's "Open all": that type's page on Notes.
+            .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { note in
+                guard let key = note.object as? String else { return }
+                tab = .all
+                allPath = NavigationPath([NoteListScreen.Place(typeKey: key)])
+            }
     }
 
     private var stacks: some View {
@@ -654,6 +674,26 @@ struct KoreNativeApp: App {
         allPath = NavigationPath([note])
     }
 
+    /// Offers what the old iPhone app handed over, when there is any and it
+    /// is not on offer already.
+    private func offerOldKore() {
+        guard let handoff = TauriHandoff.waiting(), oldKore?.handoff.manifest != handoff.manifest else { return }
+        presentAlone { oldKore = TauriMove(handoff) }
+    }
+
+    /// A sheet never shows over an open one: takes down whatever is presented
+    /// (a note's sheets, Settings, Chat) first, but never a move under way.
+    private func presentAlone(_ present: @escaping () -> Void) {
+        guard oldKore?.phase != .running else { return }
+        let root = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        if let root, root.presentedViewController != nil {
+            root.dismiss(animated: true, completion: present)
+        } else {
+            present()
+        }
+    }
+
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
     /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
@@ -695,15 +735,10 @@ struct KoreNativeApp: App {
             // whose one-time code is already spent.
             let link = PairLink(url: url.absoluteString)
             guard pairLink?.id != link.id else { return }
-            // A sheet never shows over an open one: take down whatever is
-            // presented (a note's sheets, Settings, Chat), then open Kore Cloud.
-            let root = UIApplication.shared.connectedScenes
-                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-            if let root, root.presentedViewController != nil {
-                root.dismiss(animated: true) { pairLink = link }
-            } else {
-                pairLink = link
-            }
+            presentAlone { pairLink = link }
+        case "import":
+            // The old iPhone app opens this once its handoff is ready.
+            offerOldKore()
         case "capture":
             inbox.captureTask = true
         case "new":

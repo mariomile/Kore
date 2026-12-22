@@ -1,0 +1,192 @@
+import Foundation
+
+/// What an HTML file in the vault says of itself. One that carries
+///
+///     <meta name="kore:page" content='{"name":"People","reads":{"types":["person"],"daily":true}}'>
+///
+/// is a live page: it may ask Kore about the notes it names there, and about
+/// no others (LivePageDoor). Any other file stays a sealed page that knows
+/// nothing of the vault.
+enum LivePageFile: Equatable, Sendable {
+    case sealed
+    case live(LivePageManifest)
+    /// Marked as a live page, with a mark that does not read: why, in one line.
+    case broken(String)
+
+    static let mark = "kore:page"
+    /// The mark belongs at the top: a file is not read further for it.
+    static let head = 64 * 1024
+
+    init(html: String) {
+        var scanner = MetaScanner(Array(html.utf8.prefix(Self.head)))
+        guard let content = scanner.content(named: Self.mark) else { self = .sealed; return }
+        do { self = .live(try LivePageManifest(json: content)) } catch let problem as LivePageManifest.Problem {
+            self = .broken(problem.words)
+        } catch { self = .broken("The page's mark is not valid JSON.") }
+    }
+}
+
+/// The name a live page goes by and the notes it may read.
+struct LivePageManifest: Equatable, Sendable {
+    struct Scope: Equatable, Sendable {
+        /// Types by name (`person` or `type/person`), those nested under them included.
+        var types: [String] = []
+        /// Vault folders, with everything inside.
+        var folders: [String] = []
+        /// The daily notes, wherever this vault keeps them.
+        var daily = false
+
+        var isEmpty: Bool { types.isEmpty && folders.isEmpty && !daily }
+    }
+
+    struct Problem: Error, Equatable { let words: String }
+
+    let name: String
+    let icon: String?
+    /// Who made it, as it says: shown, never trusted.
+    let author: String?
+    let reads: Scope
+
+    static let nameLimit = 80
+    /// Far more than any page needs: a mark longer than this is a mistake.
+    static let scopeLimit = 50
+
+    init(json: String) throws {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
+            throw Problem(words: "The page's mark is not valid JSON.")
+        }
+        guard let name = Self.text(object["name"]) else { throw Problem(words: "The page's mark has no name.") }
+        guard let reads = object["reads"] as? [String: Any] else { throw Problem(words: "The page's mark does not say what it reads.") }
+        self.name = String(name.prefix(Self.nameLimit))
+        icon = Self.text(object["icon"])
+        author = Self.text(object["author"]).map { String($0.prefix(Self.nameLimit)) }
+
+        var scope = Scope()
+        scope.types = try Self.list(reads["types"], "types").map { TagMembership.fold($0.hasPrefix("#") ? String($0.dropFirst()) : $0) }
+        scope.folders = try Self.list(reads["folders"], "folders").map { folder in
+            guard let safe = DailyLayout.normalize(folder), !safe.isEmpty else {
+                throw Problem(words: "“\(folder)” is not a folder inside the vault.")
+            }
+            return safe
+        }
+        switch reads["daily"] {
+        case nil: break
+        case let daily as Bool: scope.daily = daily
+        default: throw Problem(words: "“daily” in the page's mark is not true or false.")
+        }
+        guard !scope.isEmpty else { throw Problem(words: "The page's mark does not say what it reads.") }
+        self.reads = scope
+    }
+
+    private static func text(_ value: Any?) -> String? {
+        guard let text = value as? String else { return nil }
+        // One line, whatever it holds: it is drawn in menus and lists.
+        let line = TextRules.string(TextRules.collapse(Array(text.utf16)))
+        return line.isEmpty ? nil : line
+    }
+
+    private static func list(_ value: Any?, _ key: String) throws -> [String] {
+        guard let value else { return [] }
+        guard let items = value as? [Any], items.count <= scopeLimit else { throw Problem(words: "“\(key)” in the page's mark is not a short list.") }
+        return try items.map { item in
+            guard let text = text(item) else { throw Problem(words: "“\(key)” in the page's mark is not a list of names.") }
+            return text
+        }
+    }
+}
+
+/// Finds one `<meta name=… content=…>` in the head of an HTML file. Comments,
+/// scripts and styles are stepped over, so a mark quoted in one is not a mark.
+private struct MetaScanner {
+    private let bytes: [UInt8]
+    private var at = 0
+
+    init(_ bytes: [UInt8]) { self.bytes = bytes }
+
+    mutating func content(named wanted: String) -> String? {
+        while let open = bytes[at...].firstIndex(of: UInt8(ascii: "<")) {
+            at = open + 1
+            if starts("!--") {
+                at += 3
+                guard skip(past: "-->") else { return nil }
+                continue
+            }
+            let name = word()
+            switch name {
+            case "body": return nil
+            case "script", "style", "title", "template", "noscript", "textarea":
+                guard skip(past: "</" + name) else { return nil }
+            case "meta":
+                let found = attributes()
+                if found["name"]?.lowercased() == wanted, let content = found["content"] { return content }
+            default: break
+            }
+        }
+        return nil
+    }
+
+    private static func lower(_ byte: UInt8) -> UInt8 { byte >= 65 && byte <= 90 ? byte + 32 : byte }
+    private static func isSpace(_ byte: UInt8) -> Bool { byte == 32 || (byte >= 9 && byte <= 13) }
+
+    private func starts(_ text: String) -> Bool {
+        let text = Array(text.utf8)
+        return at + text.count <= bytes.count && zip(bytes[at...], text).allSatisfy { Self.lower($0) == $1 }
+    }
+
+    private mutating func skip(past text: String) -> Bool {
+        while at < bytes.count {
+            if starts(text) { at += text.utf8.count; return true }
+            at += 1
+        }
+        return false
+    }
+
+    /// The tag's name, lowercased.
+    private mutating func word() -> String {
+        let start = at
+        while at < bytes.count, !Self.isSpace(bytes[at]), bytes[at] != UInt8(ascii: ">"), bytes[at] != UInt8(ascii: "/") { at += 1 }
+        return String(decoding: bytes[start..<at].map(Self.lower), as: UTF8.self)
+    }
+
+    /// The tag's attributes up to its `>`; the first of a name wins, as in a browser.
+    private mutating func attributes() -> [String: String] {
+        var found: [String: String] = [:]
+        while at < bytes.count, bytes[at] != UInt8(ascii: ">") {
+            guard !Self.isSpace(bytes[at]), bytes[at] != UInt8(ascii: "/") else { at += 1; continue }
+            let start = at
+            while at < bytes.count, !Self.isSpace(bytes[at]), bytes[at] != UInt8(ascii: "="), bytes[at] != UInt8(ascii: ">") { at += 1 }
+            let name = String(decoding: bytes[start..<at].map(Self.lower), as: UTF8.self)
+            while at < bytes.count, Self.isSpace(bytes[at]) { at += 1 }
+            var value = ""
+            if at < bytes.count, bytes[at] == UInt8(ascii: "=") {
+                at += 1
+                while at < bytes.count, Self.isSpace(bytes[at]) { at += 1 }
+                value = self.value()
+            } else if at == start {
+                at += 1
+            }
+            if found[name] == nil { found[name] = value }
+        }
+        return found
+    }
+
+    private mutating func value() -> String {
+        guard at < bytes.count else { return "" }
+        let quote = bytes[at]
+        if quote == UInt8(ascii: "\"") || quote == UInt8(ascii: "'") {
+            let end = bytes[(at + 1)...].firstIndex(of: quote) ?? bytes.count
+            defer { at = min(end + 1, bytes.count) }
+            return Self.unescaped(String(decoding: bytes[(at + 1)..<end], as: UTF8.self))
+        }
+        let start = at
+        while at < bytes.count, !Self.isSpace(bytes[at]), bytes[at] != UInt8(ascii: ">") { at += 1 }
+        return Self.unescaped(String(decoding: bytes[start..<at], as: UTF8.self))
+    }
+
+    /// The entities an attribute needs to hold JSON.
+    private static func unescaped(_ text: String) -> String {
+        guard text.utf8.contains(UInt8(ascii: "&")) else { return text }
+        return [("&quot;", "\""), ("&#34;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")]
+            .reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+}

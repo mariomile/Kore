@@ -299,11 +299,7 @@ private struct BodyReader {
 
     private mutating func visit(_ node: MarkdownNode, in ancestors: [MarkdownNode]) {
         let span = TextSpan(from: node.from, to: node.to)
-        if node.kind.isMark || node.kind == .url || node.kind == .codeInfo || node.kind == .taskMarker {
-            cuts.append(span)
-        } else if node.kind == .horizontalRule || node.kind == .tableDelimiter {
-            cuts.append(TextSpan(from: node.from, to: node.to, text: [32]))
-        }
+        if let cut = PlainText.markup(node) { cuts.append(cut) }
         if let noise = PreviewText.noise(node, units) { previewNoise.append(noise) }
         switch node.kind {
         case .task: addTask(node, ancestors)
@@ -351,10 +347,7 @@ private struct BodyReader {
         let inner = units[(start + 2)..<(node.to - 2)]
         let pipe = inner.firstIndex(of: 124)
         let target = TextRules.unescape(TextRules.trim(TextRules.string(inner[..<(pipe ?? inner.endIndex)])))
-        if node.kind == .wikilink, let pipe, !TextRules.unescape(TextRules.trim(TextRules.string(inner[(pipe + 1)...]))).isEmpty {
-            previewNoise.append(TextSpan(from: start, to: pipe + 1))
-            previewNoise.append(TextSpan(from: node.to - 2, to: node.to))
-        }
+        if node.kind == .wikilink { previewNoise += PlainText.hiddenHalf(node, units) }
         if node.kind == .wikiEmbed, let file = NoteReference.embeddedAttachment(target) {
             attachments.append(file)
         } else {

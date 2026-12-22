@@ -47,6 +47,12 @@ final class LivePageFlowTests: XCTestCase {
         try files.copyItem(at: people, to: root.appendingPathComponent("Pages/People.html"))
     }
 
+    /// What was on screen when a flow failed.
+    override func tearDown() {
+        if (testRun?.failureCount ?? 0) > 0 { shot("failed-" + name.filter(\.isLetter).suffix(24)) }
+        super.tearDown()
+    }
+
     private func launch(_ more: [String] = []) {
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"] + more
         app.launch()
@@ -226,8 +232,8 @@ final class LivePageFlowTests: XCTestCase {
         launch(["-KoreDemoPages", "YES"])
         app.buttons["Chat"].firstMatch.tap()
         ask("Show me the projects that have gone quiet")
-        XCTAssertTrue(app.descendants(matching: .any)["chat-page-coming"].firstMatch.waitForExistence(timeout: 10), "the card is on its way")
-        shot("chat-coming")
+        // Its card on the way moves, so the runner may wait it out before it looks.
+        if app.descendants(matching: .any)["chat-page-coming"].firstMatch.waitForExistence(timeout: 3) { shot("chat-coming") }
         let card = app.buttons["chat-page"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 40), "the page is made, after its trial")
         wait("its card says what it shows now") { card.label.contains("projects") && card.label.contains("up to date") }

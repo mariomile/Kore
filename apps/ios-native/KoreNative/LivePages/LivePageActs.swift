@@ -17,7 +17,7 @@ struct LivePageChoice: Equatable, Sendable {
     let key: String
     /// The property's, as its type calls it.
     let name: String
-    let options: [String]
+    var options: [String]
     let current: String?
 }
 
@@ -88,6 +88,10 @@ extension Vault {
     /// Tells the rest of the app of a write.
     private let wrote: (String) -> Void
     private var deeds: [(deed: LivePageDeed, at: Date, forget: @MainActor () -> Void)] = []
+    /// The values taken away from here, by property. Where no type declares
+    /// them, the last note that had one takes it off the menu, and a slip
+    /// could not be put right.
+    private var replaced: [String: [String]] = [:]
     /// What was done before is no news to a page that opened since.
     private var openedAt = Date.distantPast
     /// Two changes to one note would race.
@@ -107,8 +111,10 @@ extension Vault {
         let write: @Sendable (Vault) throws -> LivePageDeed?
         switch act {
         case .tick(let task, let done): write = { try $0.tick(task, done: done) }
-        case .choose(let choice):
+        case .choose(var choice):
+            choice.options += (replaced[choice.key] ?? []).filter { !choice.options.contains($0) }
             guard let value = await pick(choice), value != choice.current else { return false }
+            if let current = choice.current, !current.isEmpty, replaced[choice.key]?.contains(current) != true { replaced[choice.key, default: []].append(current) }
             write = { try $0.set(choice, to: value) }
         }
         return await inTurn { [self] in

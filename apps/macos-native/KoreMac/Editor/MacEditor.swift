@@ -266,6 +266,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         EditorUpdates.count += 1
         let session = context.coordinator
+        let page = context.environment.pageVisibility
+        (scroll as? PageScrollView)?.onFindBar = { page.finding = $0 }
+        (scroll as? PageScrollView)?.onFindNext = { [weak session] in session?.openNextMatch($0) ?? false }
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
@@ -1031,6 +1034,28 @@ final class EditorHandle {
 /// or down while the note fits (a short daily note stays put under the wheel).
 class PageScrollView: NSScrollView {
     private var watch: NSObjectProtocol?
+    /// The find bar runs along the card's top, where a lone pane's split and
+    /// ••• stand: they step aside while it is open.
+    var onFindBar: ((Bool) -> Void)?
+    /// Return in the find bar's field, asked first: true when the next match
+    /// was in a closed page, which this opened.
+    var onFindNext: ((String) -> Bool)?
+    private var findKeys: Any?
+
+    override var isFindBarVisible: Bool {
+        didSet {
+            guard isFindBarVisible != oldValue else { return }
+            onFindBar?(isFindBarVisible)
+            if let findKeys { NSEvent.removeMonitor(findKeys) }
+            findKeys = !isFindBarVisible ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.charactersIgnoringModifiers == "\r", event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control]),
+                      let self, event.window === self.window, let keys = self.window?.firstResponder as? NSTextView,
+                      let field = keys.delegate as? NSSearchField, let bar = self.findBarView, field.isDescendant(of: bar),
+                      self.onFindNext?(keys.string) == true else { return event }
+                return nil
+            }
+        }
+    }
 
     override var documentView: NSView? {
         didSet {
@@ -1044,7 +1069,10 @@ class PageScrollView: NSScrollView {
         }
     }
 
-    deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+    deinit {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        if let findKeys { NSEvent.removeMonitor(findKeys) }
+    }
 
     override func tile() {
         super.tile()

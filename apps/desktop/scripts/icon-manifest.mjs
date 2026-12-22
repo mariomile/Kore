@@ -38,7 +38,7 @@ export const SOLAR_ICONS = {
   Bookmark: 'bookmark-linear',
   Folder: 'folder-linear',
   Graph: 'structure-linear',
-  FolderMove: 'folder-path-connect-linear',
+  FolderMove: 'move-to-folder-linear',
   FolderOpen: 'folder-open-linear',
   FolderPlus: 'add-folder-linear',
   Hash: 'hashtag-linear',

@@ -203,8 +203,9 @@ extension MacNoteTextView {
 
     /// Lays the text out from the top of the screen down to `range`. A line
     /// laid out on its own sits as if the lines just restyled above it had no
-    /// height: the first card was drawn one line too high.
-    private func layOut(through range: NSRange) {
+    /// height: the first card was drawn one line too high, and a web card over
+    /// the link card above it.
+    func layOut(through range: NSRange) {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let end = content.location(content.documentRange.location, offsetBy: min(NSMaxRange(range), (string as NSString).length)) else { return }
         var top = content.location(content.documentRange.location, offsetBy: range.location) ?? content.documentRange.location

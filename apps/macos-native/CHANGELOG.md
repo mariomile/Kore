@@ -21,6 +21,7 @@ words for the person using the app.
 - Similar notes open in a split of their own (•••, or ⌥⌘S), and unlinked mentions have a Link button.
 - Tasks from the keyboard: arrows and ⇧ select, M moves to a project and section, ⌘↩ completes, several at once with one Undo. Click a task to edit its words in place.
 - Restore a backup of the old Kore app, with its chats and automations; your settings come over once.
+- A new icon for Move: a folder with an arrow going in.
 - Chat replies show the notes they read, and the chat lists them all.
 - Choose which calendars the daily page shows, and add an Apple contact's email and phone to their note.
 
@@ -30,6 +31,12 @@ words for the person using the app.
 - A note with an accent in its name stays one note in Kore Cloud.
 - Diagrams, formulas and HTML embeds show on macOS 27: they took their room and stayed blank.
 - A picture, callout or table on the first line of a note keeps its room, instead of sitting over the title.
+- ⌘F finds in the note, ⌘G and ⇧⌘G go to the next and previous match: the Edit menu had no Find, so the keys did nothing.
+- With a split open, a note picked in the palette opens in the pane you were in, not in the one under your click.
+- Restoring a backup says where the vault went.
+- VoiceOver reads the menus that show only an icon.
+- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names.
+- The palette keeps saved searches in sight, above the recent notes.
 
 ## 0.2.44 (2026-12-22)
 

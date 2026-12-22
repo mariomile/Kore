@@ -47,7 +47,7 @@ struct ShelfMenu: View {
                 .disabled(place.section == place.shown.last)
             Button("Hide section") { SidebarArrangement.shared.change { $0.hide(.section(place.section)) } }
         } label: {
-            KoreIcon(name: "MoreHorizontal", size: 14)
+            KoreIcon(name: "MoreHorizontal", size: 14, spoken: "\(title) options")
                 .foregroundStyle(hovering || focused ? MacTokens.text : MacTokens.textMuted)
                 .frame(width: 20, height: 20)
                 .contentShape(Rectangle())

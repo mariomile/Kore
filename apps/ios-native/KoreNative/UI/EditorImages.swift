@@ -285,10 +285,15 @@ struct EmbedImage {
     let source: String
     let size: CGSize
 
+    static let maxHeight: CGFloat = 420
+    /// A post's portrait photo reaches both sides of its card, up to the
+    /// Mac's cap (`MacImages.maxHeight`).
+    static let postMaxHeight: CGFloat = 560
+
     /// As a web page shows an image: `width` points wide (its own size or
     /// the one the embed names), never taller than `maxHeight`; `height` when the
     /// embed names one (`|40x30`).
-    static func fitted(_ pixels: CGSize, width: CGFloat, height: CGFloat? = nil, maxHeight: CGFloat = 420) -> CGSize {
+    static func fitted(_ pixels: CGSize, width: CGFloat, height: CGFloat? = nil, maxHeight: CGFloat = Self.maxHeight) -> CGSize {
         var w = width
         var h = height ?? w * pixels.height / pixels.width
         if h > maxHeight { h = maxHeight; w = h * pixels.width / pixels.height }

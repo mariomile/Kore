@@ -124,8 +124,8 @@ final class BlockSelectionModel {
 /// One editor's block selection and its swipe.
 @MainActor
 final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
-    private weak var view: NoteTextView?
-    private weak var editor: BlockEditing?
+    private(set) weak var view: NoteTextView?
+    private(set) weak var editor: BlockEditing?
     /// On the daily pager a sideways drag turns the day while the keyboard
     /// is down; the block swipe waits for the editor to have focus.
     var needsFocus = false
@@ -228,7 +228,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let range = editor.blockRange(at: line.location)
         // The whole band's height, so a selected block's card slides away
         // entire: never its top and bottom edges left behind as strips.
-        let rect = bandRect(of: range, in: view)
+        let rect = rect(of: range, in: view)
         guard let snapshot = view.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return }
         let cover = UIView(frame: rect)
         cover.backgroundColor = view.backgroundColor
@@ -337,7 +337,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if view.isFirstResponder {
             // The keyboard going down must not move the page: the block stays
             // where the finger left it (Tauri's page keeps still too).
-            let anchor = view.convert(bandRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
+            let anchor = view.convert(rect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
             _ = view.resignFirstResponder()
             hold(start, at: anchor)
         }
@@ -409,7 +409,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             held = nil
             return
         }
-        let now = view.convert(bandRect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
+        let now = view.convert(rect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
         let delta = now - held.anchor
         guard abs(delta) > 0.25 else { return }
         // Never above the page's top: a block near it moves with the lines above.
@@ -543,7 +543,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard on != narrowed else { return }
         narrowed = on
         if held == nil, let start = lastFirst {
-            hold(start, at: view.convert(bandRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY)
+            hold(start, at: view.convert(rect(of: NSRange(location: start, length: 0), in: view), to: nil).minY)
         }
         let rewrap = {
             view.selectionGutter = on ? Self.ringGutter : 0
@@ -621,7 +621,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
            let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: top - view.textContainerInset.top)) {
             location = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
         }
-        let front = frontmatterEnd(text) ?? 0
+        let front = BlockModel.frontmatter(text).map(NSMaxRange) ?? 0
         let selected = starts.map { editor.blockRange(at: $0) }
         // The rings come in with the selection, all at once.
         let arriving = marks.isEmpty
@@ -845,34 +845,20 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         Haptics.notify(.success)
     }
 
-    /// Copy text, for the one selected post: what it says, not its Markdown card.
-    func copyWords() {
-        guard let view, let start = starts.first else { return }
-        let text = view.textStorage.string as NSString
-        guard let post = PostBlock.at(start, in: text) else { return }
-        RichText.copy(PostBlock.words(of: post, in: text).map(\.text).joined(separator: "\n\n"))
-        Haptics.notify(.success)
-    }
-
-    /// Edit text, for the one selected post.
-    func editWords() {
-        guard let editor, let start = starts.first else { return }
-        clear()
-        editor.editWords(at: start)
-    }
-
     func remove() {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
         // The note's last block takes the newline before it, so no empty line is left behind.
-        let ranges = starts.map { BlockOps.removal(of: editor.blockRange(at: $0), in: text) }
+        // The person's words under a post stay, as Backspace on it leaves them.
+        let posts = PostBlock.deletions(at: starts, in: text)
+        let ranges = starts.map { start in posts.first { $0.range.location == start }?.range ?? BlockOps.removal(of: editor.blockRange(at: start), in: text) }
         // Blocks next to each other go as one span.
         var spans: [NSRange] = []
         for range in ranges.sorted(by: { $0.location < $1.location }) {
             if let last = spans.last, range.location <= NSMaxRange(last) { spans[spans.count - 1] = NSUnionRange(last, range) } else { spans.append(range) }
         }
         starts = []
-        for range in spans.reversed() { view.edit(range, "") }
+        for range in spans.reversed() { view.edit(range, posts.filter { NSLocationInRange($0.range.location, range) }.map(\.text).joined()) }
         editor.blocksEdited()
         refresh()
         Haptics.impact(.medium)
@@ -938,20 +924,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard point.y >= rect.minY, point.y <= rect.maxY else { return nil }
         guard !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         // The frontmatter never moves.
-        if let front = frontmatterEnd(text), line.location < front { return nil }
+        if let front = BlockModel.frontmatter(text).map(NSMaxRange), line.location < front { return nil }
         return line
     }
-
-    private func frontmatterEnd(_ text: NSString) -> Int? {
-        guard text.hasPrefix("---\n") else { return nil }
-        let rest = text.range(of: "\n---", options: [], range: NSRange(location: 3, length: text.length - 3))
-        guard rest.location != NSNotFound else { return nil }
-        return NSMaxRange(text.lineRange(for: NSRange(location: rest.location + 1, length: 0)))
-    }
-
-    /// The band `range` covers, the view's full width: the swipe's copy and
-    /// cover use it whole.
-    private func bandRect(of range: NSRange, in view: UITextView) -> CGRect { rect(of: range, in: view) }
 
     /// A selected block's card: its rows, from one inset left of the text
     /// column to one inset from the page's right edge, its ring inside.
@@ -962,20 +937,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         return CGRect(x: left, y: band.minY, width: right - left, height: band.height)
     }
 
-    /// A saved post's card as it is drawn.
-    func postCard(_ post: PostBlock.Post) -> CGRect? {
-        guard let view, post.range.location < view.textStorage.length,
-              let card = view.textStorage.attribute(.koreCard, at: post.range.location, effectiveRange: nil) as? CardPart else { return nil }
-        let rows = rect(of: post.item, in: view).insetBy(dx: 0, dy: Tokens.space2)
-        let padding = view.textContainer.lineFragmentPadding
-        return CGRect(x: view.textContainerInset.left + padding + card.inset, y: rows.minY,
-                      width: view.textContainer.size.width - 2 * padding - card.inset, height: rows.height)
-    }
-
     /// The rows `range` shows and a little room around them: from its first
     /// line's top to its last line's bottom, centred on the letters, or
     /// around the whole card a block draws.
-    private func rect(of range: NSRange, in view: UITextView) -> CGRect {
+    func rect(of range: NSRange, in view: UITextView) -> CGRect {
         let text = view.textStorage.string as NSString
         guard let layout = view.textLayoutManager, let content = layout.textContentManager, text.length > 0,
               let first = content.location(content.documentRange.location, offsetBy: min(range.location, text.length - 1)),

@@ -567,12 +567,21 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view, let post = c.selectedPost(in: view) else { return nil }
             return c.blockSelector?.postCard(post)
         }
+        view.onPostAction = { [weak c, weak view] action in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return }
+            switch action {
+            case .open: c.open(post, in: view)
+            case .editText: c.editWords(at: post.range.location)
+            }
+        }
         view.willMark = { [weak c, weak view] in
             guard let c, let view, let post = c.selectedPost(in: view) else { return }
             c.writeUnder(post, in: view)
         }
         c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
+            // A post's words are open: no block moves under them.
+            if view.postWords != nil { return true }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
             // A post is one block, its links too.

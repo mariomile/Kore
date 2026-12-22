@@ -621,6 +621,9 @@ final class NoteTextView: UITextView {
 
     /// The card of the post the selection is, in this view's coordinates.
     var selectedPost: (() -> CGRect?)?
+    /// What VoiceOver can do with the selected post.
+    enum PostAction { case open, editText }
+    var onPostAction: ((PostAction) -> Void)?
     /// Where a finger came down on the text; nil when it left or moved away.
     var onTouch: ((CGPoint?) -> Void)?
     /// Before the keyboard composes over the selection.
@@ -648,6 +651,10 @@ final class NoteTextView: UITextView {
             ring.isAccessibilityElement = true
             ring.accessibilityLabel = "Post selected"
             ring.accessibilityIdentifier = "selected-post"
+            ring.accessibilityCustomActions = [
+                UIAccessibilityCustomAction(name: "Open on X") { [weak self] _ in self?.onPostAction?(.open) != nil },
+                UIAccessibilityCustomAction(name: "Edit text") { [weak self] _ in self?.onPostAction?(.editText) != nil },
+            ]
             addSubview(ring)
             postRing = ring
         }
@@ -1398,8 +1405,10 @@ final class NoteTextView: UITextView {
     @objc private func escapePressed() {
         if overlay != nil, onEscape?() == true { return }
         let selection = selectedRange
-        guard selection.length > 0 else { return }
-        selectedRange = NSRange(location: NSMaxRange(selection), length: 0)
+        // Off a post that ends the note, the caret goes above it.
+        for edge in [NSMaxRange(selection), selection.location] where selectedRange.length > 0 {
+            selectedRange = NSRange(location: edge, length: 0)
+        }
     }
 
     /// Shift-Return: a line break inside the block. In a list item the new

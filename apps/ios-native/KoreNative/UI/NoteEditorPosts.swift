@@ -7,32 +7,29 @@ extension NoteEditor.Coordinator {
 
     /// The post whose drawn card holds `point`; nil in the room around it and
     /// on the person's own words under it.
-    func post(at point: CGPoint, in view: UITextView) -> PostBlock.Post? {
+    func post(at point: CGPoint, in view: UITextView) -> PostBlock.Post? { touched(at: point, in: view, PostBlock.at) }
+
+    /// The post whose card is drawn at `point`, the person's words under it included.
+    private func postCard(at point: CGPoint, in view: UITextView) -> PostBlock.Post? { touched(at: point, in: view, PostBlock.card) }
+
+    private func touched(at point: CGPoint, in view: UITextView, _ find: (Int, NSString, LazyWalks?) -> PostBlock.Post?) -> PostBlock.Post? {
         guard let hit = fragment(at: point, in: view), let card = hit.fragment.card, card.filled,
               hit.point.y >= (card.first ? card.marginAbove : 0), hit.point.y <= hit.fragment.cardHeight(card),
               let content = view.textLayoutManager?.textContentManager else { return nil }
         let offset = content.offset(from: content.documentRange.location, to: hit.fragment.rangeInElement.location)
-        return PostBlock.at(offset, in: view.textStorage.string as NSString)
-    }
-
-    /// The upper of two posts in a row when `point` is in the room between
-    /// them, a few points into each card included: the finger is wider than it.
-    func postAboveGap(at point: CGPoint, in view: UITextView) -> PostBlock.Post? {
-        let reach = Tokens.space3 + Tokens.space1
-        guard let above = post(at: CGPoint(x: point.x, y: point.y - reach), in: view),
-              let under = post(at: CGPoint(x: point.x, y: point.y + reach), in: view), above != under else { return nil }
-        let between = NSRange(location: NSMaxRange(above.item), length: max(0, under.range.location - NSMaxRange(above.item)))
-        // More blank lines than the block break: an empty line is there already.
-        return between.length <= 1 ? above : nil
+        return find(offset, view.textStorage.string as NSString, nil)
     }
 
     /// The post `point` asks for an empty line under: the upper of two in a
-    /// row, or the note's last block when the touch is on the page under it.
+    /// row for a touch between them (a few points into each card included: the
+    /// finger is wider than the room), or the note's last block for one on the
+    /// page under it.
     func postToWriteUnder(at point: CGPoint, in view: UITextView) -> PostBlock.Post? {
-        if let above = postAboveGap(at: point, in: view) { return above }
-        let text = view.textStorage.string as NSString
-        let end = text.length > 0 && text.character(at: text.length - 1) == 10 ? text.length - 1 : text.length
-        guard let last = PostBlock.at(end, in: text), let card = blockSelector?.postCard(last), point.y > card.maxY else { return nil }
+        let reach = Tokens.space3 + Tokens.space1
+        if let above = PostBlock.gap(from: postCard(at: CGPoint(x: point.x, y: point.y - reach), in: view),
+                                     to: postCard(at: CGPoint(x: point.x, y: point.y + reach), in: view)) { return above }
+        guard let last = PostBlock.last(in: view.textStorage.string as NSString),
+              let card = blockSelector?.postCard(last), point.y > card.maxY else { return nil }
         return last
     }
 
@@ -61,7 +58,7 @@ extension NoteEditor.Coordinator {
     func keepOutOfPosts(_ view: UITextView) -> Bool {
         guard !placesFreely, view.markedTextRange == nil else { return false }
         let proposed = view.selectedRange
-        let snapped = PostBlock.snap(proposed, previous: lastSelection ?? proposed, in: view.textStorage.string as NSString)
+        let snapped = PostBlock.snap(proposed, previous: lastSelection ?? proposed, in: view.textStorage.string as NSString, zoom: styler.zoom)
         guard snapped != proposed else { return false }
         view.selectedRange = snapped
         return true
@@ -69,59 +66,33 @@ extension NoteEditor.Coordinator {
 
     /// A key, a paste or a deletion that meets a post; true when it is done here.
     func changeAtPost(_ range: NSRange, _ typed: String, in view: UITextView) -> Bool {
-        let text = view.textStorage.string as NSString
-        if let post = PostBlock.selected(range, in: text) {
-            if typed.isEmpty { delete(post, in: view) } else { writeUnder(post, typed == "\n" ? "" : typed, in: view) }
-            return true
+        switch PostBlock.change(range, typing: typed, caret: view.selectedRange, in: view.textStorage.string as NSString) {
+        case nil:
+            return false
+        case .select(let post, let line):
+            if let line { view.edit(line, "") }
+            view.selectedRange = post
+            if line != nil { textViewDidChange(view) }
+        case .edit(let edit):
+            let deletesPost = typed.isEmpty && selectedPost(in: view)?.range == range
+            write(edit, in: view)
+            if deletesPost { Haptics.impact(.light) }
         }
-        if range.length == 0 {
-            guard !typed.isEmpty, let post = PostBlock.at(range.location, in: text) else { return false }
-            writeUnder(post, typed == "\n" ? "" : typed, in: view)
-            return true
-        }
-        if typed.isEmpty, range.length == 1, view.selectedRange.length == 0 {
-            if view.selectedRange.location == range.location {
-                guard let post = PostBlock.forwardDelete(at: range.location, in: text) else { return false }
-                view.selectedRange = post
-                return true
-            }
-            guard let back = PostBlock.backspace(at: NSMaxRange(range), in: text) else { return false }
-            if let line = back.remove { view.edit(line, "") }
-            view.selectedRange = back.select
-            if back.remove != nil { textViewDidChange(view) }
-            return true
-        }
-        // A word or a line deleted into a post selects it instead.
-        if let cut = PostBlock.cut(by: range, in: text) {
-            view.selectedRange = cut.range
-            return true
-        }
-        let spared = PostBlock.sparing(range, writing: typed, in: text)
-        guard spared != range else { return false }
-        view.edit(spared, typed)
-        view.selectedRange = NSRange(location: spared.location + (typed as NSString).length, length: 0)
-        textViewDidChange(view)
         return true
     }
 
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "", in view: UITextView) {
-        let edit = PostBlock.lineUnder(post, in: view.textStorage.string as NSString)
         if !view.isFirstResponder { view.becomeFirstResponder() }
-        if !(edit.text + typed).isEmpty { view.edit(edit.range, edit.text + typed) }
-        view.selectedRange = NSRange(location: edit.caret + (typed as NSString).length, length: 0)
-        textViewDidChange(view)
-        (view as? NoteTextView)?.revealCaret()
+        write(PostBlock.writing(typed, under: post, in: view.textStorage.string as NSString), in: view)
     }
 
-    private func delete(_ post: PostBlock.Post, in view: UITextView) {
-        let edit = PostBlock.deletion(of: post, in: view.textStorage.string as NSString)
-        view.edit(edit.range, edit.text)
+    private func write(_ edit: PostBlock.Edit, in view: UITextView) {
+        if edit.range.length > 0 || !edit.text.isEmpty { view.edit(edit.range, edit.text) }
         view.selectedRange = NSRange(location: edit.caret, length: 0)
         styler.needsFullRestyle = true
         textViewDidChange(view)
         (view as? NoteTextView)?.revealCaret()
-        Haptics.impact(.light)
     }
 
     /// A format bar tool with a post selected: a step moves it, a tool that
@@ -197,8 +168,7 @@ extension NoteEditor.Coordinator {
             view.postWords = nil
             guard let self, let edit else { return }
             // The caret a tap just placed under the post stays where it was put.
-            var selection = view.selectedRange
-            if selection.location >= NSMaxRange(edit.range) { selection.location += (edit.text as NSString).length - edit.range.length }
+            let selection = edit.moved(view.selectedRange)
             view.edit(edit.range, edit.text)
             view.selectedRange = selection
             self.blocksEdited()

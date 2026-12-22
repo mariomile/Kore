@@ -56,8 +56,9 @@ import WebKit
     /// What it shows is not in its kept picture yet.
     @ObservationIgnored private var isPictureDue = false
     @ObservationIgnored private var pictureFrom = Date.distantPast
-    /// When a hand last touched the page (`LivePageFrame.hand`).
-    @ObservationIgnored private var touched = Date.distantPast
+    /// The press a hand last touched the page with, and when (`LivePageFrame.hand`).
+    /// One that only just began, and may go on to scroll, is not here yet.
+    @ObservationIgnored private var touch = (press: 0, at: Date.distantPast)
     /// What it was on, in the view.
     @ObservationIgnored private(set) var touchedBox = CGRect.zero
     /// Presses so far, and the last one that changed a note: one press, one change.
@@ -304,9 +305,13 @@ import WebKit
     fileprivate func felt(_ message: Any) {
         guard let message = message as? [String: Any], let box = message["box"] as? [Double], box.count == 4 else { return }
         if message["begins"] as? Bool == true { press += 1 }
-        if message["isTouch"] as? Bool == true { touched = Date() }
+        if message["isTouch"] as? Bool == true { touch = (press, Date()) }
         touchedBox = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
     }
+
+    /// What was changed from the page now. After the questions before it, and
+    /// off the main thread: the door is busy for as long as an answer takes.
+    func acted(_ deeds: [LivePageDeed]) { asks.async { [door] in door.acted(deeds) } }
 
     // MARK: Questions
 
@@ -316,7 +321,7 @@ import WebKit
         let today = NoteTemplates.isoDay(Date())
         // Kore's own look at the hand, not the page's word for it; now, since
         // the question may wait its turn.
-        let hand = touched.timeIntervalSinceNow > -1 ? press : nil
+        let hand = touch.at.timeIntervalSinceNow > -1 ? touch.press : nil
         asks.async { [door] in
             let began = Date()
             let answer = door.reply(to: json, today: today)

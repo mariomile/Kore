@@ -63,9 +63,9 @@ struct MacPageCard: View {
                 }
                 Text(card?.says ?? " ").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+            .padding(.horizontal, MacTokens.space3)
+            .padding(.vertical, MacTokens.space3)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
@@ -85,16 +85,16 @@ struct MacPageCardComing: View {
             GeometryReader { space in
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     ForEach([0.46, 0.88, 0.74], id: \.self) { share in
-                        RoundedRectangle(cornerRadius: 5).fill(MacTokens.surfaceActive).frame(width: space.size.width * share, height: 10)
+                        Capsule().fill(MacTokens.surfaceActive).frame(width: space.size.width * share, height: 10)
                     }
                 }
             }
             .frame(height: 46)
             .phaseAnimator(MacTokens.reduceMotion ? [1] : [1, 0.45]) { $0.opacity($1) } animation: { _ in .easeInOut(duration: 0.8) }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(MacTokens.surfaceHover))
+        .padding(.horizontal, MacTokens.space3)
+        .padding(.vertical, MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("chat.pageComing")
     }
@@ -147,7 +147,7 @@ struct MacPageChip: View {
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, 10)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MacTokens.surfaceHover))
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("chat.pageChip")
     }

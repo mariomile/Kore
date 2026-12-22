@@ -19,10 +19,10 @@ extension VaultStore {
 
     /// Does the person let the page at `path` change notes? Nil when they
     /// have not said; false when it does not want to.
-    func letsLivePage(_ path: String, _ manifest: LivePageManifest) -> Bool? { LivePageMemory(page: path, vault: vaultID).lets(manifest.changes) }
+    func letsLivePage(_ path: String, _ manifest: LivePageManifest) -> Bool? { LivePageMemory(page: path, vault: vaultID).lets(manifest.changes, in: manifest.reads) }
 
     func letLivePage(_ path: String, _ manifest: LivePageManifest, act isAllowed: Bool) {
-        LivePageMemory(page: path, vault: vaultID).answer(manifest.changes, isAllowed)
+        LivePageMemory(page: path, vault: vaultID).answer(manifest.changes, in: manifest.reads, isAllowed)
         NotificationCenter.default.post(name: .koreLivePageAnswered, object: path)
     }
 

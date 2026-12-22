@@ -153,7 +153,7 @@ final class LivePageCheckTests: XCTestCase {
         let door = LivePageDoor(root: vault.root, index: vault.index, reads: .init(types: ["project", "client"]), rehearsal: rehearsal)
         XCTAssertEqual(try door.notes(.init(which: .type("project"))).total, 0)
         _ = door.reply(to: ##"{"ask":"notes","type":"person"}"##, today: "2026-12-22")
-        XCTAssertEqual(rehearsal.absent, ["type “client”"])
-        XCTAssertEqual(rehearsal.refused, ["This page does not say that it reads the type “person”."])
+        XCTAssertEqual(rehearsal.heard.absent, ["type “client”"])
+        XCTAssertEqual(rehearsal.heard.refused, ["This page does not say that it reads the type “person”."])
     }
 }

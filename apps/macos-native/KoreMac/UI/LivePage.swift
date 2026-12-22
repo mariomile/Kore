@@ -181,8 +181,8 @@ private struct LivePageQuestionCard: View {
                 Text(question.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
                 Text(question.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                 HStack(spacing: MacTokens.space2) {
-                    SettingsButton(title: question.no) { answer(false) }
-                    SettingsButton(title: question.yes, kind: .primary) { answer(true) }
+                    SettingsButton(title: question.no) { answer(false) }.keyboardShortcut(.cancelAction)
+                    SettingsButton(title: question.yes, kind: .primary) { answer(true) }.keyboardShortcut(.defaultAction)
                 }
                 .padding(.top, MacTokens.space2)
             }

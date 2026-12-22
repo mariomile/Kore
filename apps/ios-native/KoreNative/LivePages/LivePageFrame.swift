@@ -86,22 +86,30 @@ enum LivePageFrame {
     /// Tells Kore of a real tap or key, a VoiceOver press included: whether
     /// it ends or begins one, and what it is on. It runs where the page's
     /// script cannot reach it, before any of the page's own listeners, and an
-    /// event the page made up is not trusted.
+    /// event the page made up is not trusted. The browser makes clicks of its
+    /// own, trusted too: the second one of a label, on its control, and one
+    /// for each repeat of a held key. Those begin nothing.
     static let hand = """
         (() => {
-          let isDown = false
+          let isDown = false, isHeld = false, isAnswered = false
           const hand = (event) => {
             if (!event.isTrusted) return
             const { type, key, repeat } = event
+            // The finger went on to scroll: no click ends this one.
+            if (type === 'pointercancel') return void (isDown = false)
+            if (type === 'keyup') return void (isHeld = false)
+            if (type === 'keydown') isHeld = repeat
             // A click ends the press that began it; VoiceOver's has none.
             const isPress = type === 'pointerdown' || (type === 'keydown' && !repeat && (key === 'Enter' || key === ' '))
-            const begins = isPress || (type === 'click' && !isDown)
+            const begins = isPress || (type === 'click' && !isDown && !isHeld && !isAnswered)
             isDown = isPress || (isDown && type !== 'click')
+            // A label's second click comes before anything else can.
+            if (type === 'click') { isAnswered = true; setTimeout(() => { isAnswered = false }) }
             const on = event.composedPath()[0].closest?.('button,a,label,select,[role],[tabindex]')?.getBoundingClientRect() ?? { x: event.clientX ?? 0, y: event.clientY ?? 0, width: 0, height: 0 }
             const { offsetLeft, offsetTop, scale } = visualViewport
             webkit.messageHandlers.hand.postMessage({ begins, isTouch: type !== 'pointerdown', box: [(on.x - offsetLeft) * scale, (on.y - offsetTop) * scale, on.width * scale, on.height * scale] })
           }
-          for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, hand, true)
+          for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown', 'keyup']) addEventListener(type, hand, true)
         })()
         """
 }

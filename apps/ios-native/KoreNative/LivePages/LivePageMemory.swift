@@ -58,7 +58,7 @@ struct LivePageMemory: Sendable {
     /// ask for more asks again; one that asks for less does not.
     func allows(_ reads: LivePageManifest.Scope) -> Bool {
         guard let allowed = read("allowed.json").flatMap({ try? JSONDecoder().decode(LivePageManifest.Scope.self, from: $0) }) else { return false }
-        return Set(reads.types).isSubset(of: allowed.types) && Set(reads.folders).isSubset(of: allowed.folders) && (allowed.daily || !reads.daily)
+        return allowed.covers(reads)
     }
 
     func allow(_ reads: LivePageManifest.Scope) {
@@ -66,20 +66,20 @@ struct LivePageMemory: Sendable {
     }
 
     /// What the person answered when it asked to change notes.
-    private struct Answer: Codable { let changes: LivePageManifest.Changes, isAllowed: Bool }
+    private struct Answer: Codable { let changes: LivePageManifest.Changes, reads: LivePageManifest.Scope, isAllowed: Bool }
 
-    /// Did the person let this page make `changes`? Nil when they have not
-    /// been asked, or it has come to ask for more since. A page that changes
-    /// nothing has nothing to ask.
-    func lets(_ changes: LivePageManifest.Changes) -> Bool? {
+    /// Did the person let this page make `changes` in the notes it `reads`?
+    /// Nil when they have not been asked, or it has come to ask for more
+    /// since, of either. A page that changes nothing has nothing to ask.
+    func lets(_ changes: LivePageManifest.Changes, in reads: LivePageManifest.Scope) -> Bool? {
         guard !changes.isEmpty else { return false }
         guard let answer = read("changes.json").flatMap({ try? JSONDecoder().decode(Answer.self, from: $0) }),
-              answer.changes.tasks || !changes.tasks, Set(changes.properties).isSubset(of: answer.changes.properties) else { return nil }
+              answer.changes.covers(changes), answer.reads.covers(reads) else { return nil }
         return answer.isAllowed
     }
 
-    func answer(_ changes: LivePageManifest.Changes, _ isAllowed: Bool) {
-        if let data = try? JSONEncoder().encode(Answer(changes: changes, isAllowed: isAllowed)) { write(data, "changes.json") }
+    func answer(_ changes: LivePageManifest.Changes, in reads: LivePageManifest.Scope, _ isAllowed: Bool) {
+        if let data = try? JSONEncoder().encode(Answer(changes: changes, reads: reads, isAllowed: isAllowed)) { write(data, "changes.json") }
     }
 
     // MARK: Versions

@@ -46,8 +46,8 @@ import Observation
         self.acts = acts
         self.theme = theme
         isAllowed = memory.allows(manifest.reads)
-        mayAct = memory.lets(manifest.changes)
-        acts.changed = { [weak self] in self?.host?.door.acted($0) }
+        mayAct = memory.lets(manifest.changes, in: manifest.reads)
+        acts.changed = { [weak self] in self?.host?.acted($0) }
     }
 
     deinit { beat?.cancel() }
@@ -109,7 +109,7 @@ import Observation
 
     /// The person answered whether it may change notes, here or in its menu.
     func answered() {
-        mayAct = memory.lets(manifest.changes)
+        mayAct = memory.lets(manifest.changes, in: manifest.reads)
         letAct()
     }
 
@@ -120,7 +120,7 @@ import Observation
         guard html != self.html else { return }
         (self.html, self.manifest) = (html, manifest)
         isAllowed = memory.allows(manifest.reads)
-        mayAct = memory.lets(manifest.changes)
+        mayAct = memory.lets(manifest.changes, in: manifest.reads)
         (host, isStopped) = (nil, false)
         if isSeen { open() }
     }

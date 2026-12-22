@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 extension NSView {
     /// Whether the pointer of `event` lands on this view (or a view inside

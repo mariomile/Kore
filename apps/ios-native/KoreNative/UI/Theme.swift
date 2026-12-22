@@ -15,9 +15,6 @@ enum Tokens {
     static let surfaceApp = themed(.surfaceApp)
     static let surfaceHover = themed(.surfaceHover)
     static let surfaceActive = themed(.surfaceActive)
-    /// The dark chip on a light page and the light one on a dark page (a tab's name pill).
-    static let surfaceInverse = themed(.surfaceInverse)
-    static let textOnInverse = themed(.textOnInverse)
 
     static let text = themed(.text)
     static let textSecondary = themed(.textSecondary)

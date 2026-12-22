@@ -38,6 +38,6 @@ final class DayDigestTests: XCTestCase {
         let weeks = MonthGrid.weeks(of: dec)
         XCTAssertTrue(weeks.allSatisfy { $0.count == 7 })
         XCTAssertTrue(weeks.flatMap { $0 }.contains { Calendar.current.component(.day, from: $0) == 31 && Calendar.current.component(.month, from: $0) == 12 })
-        XCTAssertEqual(Calendar.current.component(.weekday, from: weeks[0][0]), Calendar.current.firstWeekday)
+        XCTAssertEqual(Calendar.current.component(.weekday, from: weeks[0][0]), DatePrefs.calendar.firstWeekday)
     }
 }

@@ -164,6 +164,16 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
+    /// TEMPORARY: the pointer lines of the app's log.
+    private func pointerLog(_ mark: String) {
+        print("[e2e] == \(mark)")
+        guard let home = getpwuid(getuid()) else { return }
+        let folder = URL(fileURLWithPath: String(cString: home.pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
+        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let text = (try? String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)) ?? ""
+        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(45) { print("[e2e] \(line)") }
+    }
+
     func testASearchIsSavedRecalledAndRemoved() {
         let app = launch()
         var field = search(app)
@@ -191,9 +201,25 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
-        rest(on: words(app, "is:daily"))
-        app.buttons["Remove saved search “is:daily”"].firstMatch.click()
+        let kept = words(app, "is:daily"), remove = app.buttons["Remove saved search “is:daily”"].firstMatch
+        print("[e2e] saved row \(kept.frame)")
+        rest(on: kept)
+        let shows = remove.waitForExistence(timeout: 5)
+        shot(app, "saved-search-hover")
+        pointerLog("first rest, × \(shows)")
+        if !shows {
+            print("[e2e] saved row \(kept.frame)")
+            rest(on: kept)
+            pointerLog("second rest, × \(remove.waitForExistence(timeout: 5))")
+            shot(app, "saved-search-hover-again")
+            print("[e2e] rows " + app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is:daily' OR value CONTAINS 'is:daily' OR title CONTAINS 'is:daily'")).allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | "))
+        }
+        XCTAssertTrue(shows, "the row under the pointer shows its ×")
+        remove.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
+        app.typeKey(.escape, modifierFlags: [])
+        rest(on: words(app, "Archive"))
+        shot(app, "sidebar-row-hover")
     }
 
     // MARK: Flat

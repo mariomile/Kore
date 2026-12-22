@@ -322,6 +322,7 @@ private struct QuickRow: View {
                 }
                 .buttonStyle(.korePlain)
                 .opacity(selected || hovering ? 1 : 0)
+                .onChange(of: hovering) { _, now in print("[kore-mac] pointer × \(now)") }
                 .iconHelp("Remove saved search “\(search.query)”")
             case .save(let words):
                 KoreIcon(name: "Sym-bookmark", size: 16).foregroundStyle(MacTokens.accent)
@@ -338,7 +339,8 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        // SwiftUI's own hover never fired on these rows on macOS 27.3, with the pointer resting on one.
+        .onPointer { print("[kore-mac] pointer palette row \($0)"); hovering = $0 }
     }
 }
 

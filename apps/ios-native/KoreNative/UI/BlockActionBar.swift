@@ -113,7 +113,7 @@ private struct BlockSheetHeader: View {
     }
 }
 
-/// Turn into: the style row and the list kinds.
+/// Turn into: the style row, the list kinds, then callout and page.
 private struct TurnIntoSheet: View {
     let model: BlockSelectionModel
     @Environment(\.dismiss) private var dismiss
@@ -126,7 +126,6 @@ private struct TurnIntoSheet: View {
                 segment("Heading", .heading, font: .inter(15, .bold))
                 segment("Text", .text, font: .inter(15))
                 segment("Quote", .quote, font: .system(size: 15, design: .serif).italic())
-                pageSegment
             }
             .padding(Tokens.space1)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
@@ -134,10 +133,20 @@ private struct TurnIntoSheet: View {
                 BlockSheetWide(title: "To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
                 BlockSheetWide(title: "Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
             }
+            // What holds other blocks: a callout around them, a page of this
+            // note (one block at a time; a page's lines are the page).
+            HStack(spacing: Tokens.space2) {
+                BlockSheetWide(title: "Callout", icon: "Info", pressed: state.kind == .callout, disabled: state.hasPage) { set(.callout) }
+                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1) {
+                    Haptics.selection()
+                    model.owner?.makePage()
+                    dismiss()
+                }
+            }
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(244)])
+        .presentationDetents([.height(300)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }
@@ -147,30 +156,6 @@ private struct TurnIntoSheet: View {
         Haptics.selection()
         model.owner?.setKind(kind)
         dismiss()
-    }
-
-    /// Page: the block becomes a page of this note (one block at a time).
-    private var pageSegment: some View {
-        let pressed = model.state.isPage
-        let single = model.state.count == 1
-        return Button {
-            Haptics.selection()
-            model.owner?.makePage()
-            dismiss()
-        } label: {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: "Note", size: 16)
-                Text("Page").font(.inter(15))
-            }
-            .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .disabled(!single)
-        .opacity(single ? 1 : 0.3)
-        .accessibilityAddTraits(pressed ? .isSelected : [])
     }
 
     private func segment(_ title: String, _ kind: BlockKind, font: Font) -> some View {

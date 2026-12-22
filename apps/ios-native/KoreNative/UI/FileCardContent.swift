@@ -107,16 +107,18 @@ private struct Paper<Sheet: Shape>: ViewModifier {
     let shape: Sheet
     @Environment(\.colorScheme) private var scheme
 
+    /// `--shadow-sm`, which only the theme changes.
+    private var shade: (near: Double, far: Double) { scheme == .dark ? (0.3, 0.22) : (0.04, 0.04) }
+
     func body(content: Content) -> some View {
         content
             .overlay(CardStyle.scrim.opacity(scheme == .dark ? 0.12 : 0))
             .clipShape(shape)
             .overlay(shape.stroke(scheme == .dark ? CardStyle.edge : CardStyle.hairline, lineWidth: 0.5))
-            // `--shadow-sm`.
             .background {
                 shape.fill(CardStyle.surface)
-                    .shadow(color: CardStyle.scrim.opacity(scheme == .dark ? 0.3 : 0.04), radius: 0.5, y: 1)
-                    .shadow(color: CardStyle.scrim.opacity(scheme == .dark ? 0.22 : 0.04), radius: 3, y: 2)
+                    .shadow(color: CardStyle.scrim.opacity(shade.near), radius: 0.5, y: 1)
+                    .shadow(color: CardStyle.scrim.opacity(shade.far), radius: 3, y: 2)
             }
     }
 }

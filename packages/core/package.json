@@ -27,6 +27,8 @@
     "./connectors/pattern": "./src/connectors/pattern.ts",
     "./connectors/types": "./src/connectors/types.ts",
     "./errors": "./src/errors.ts",
+    "./tasks/task-tools": "./src/tasks/task-tools.ts",
+    "./tasks/task-vault": "./src/tasks/task-vault.ts",
     "./tags/tag-type": "./src/tags/tag-type.ts",
     "./x/post-note": "./src/x/post-note.ts",
     "./cloud/worker-version": "./src/cloud/worker-version.ts",

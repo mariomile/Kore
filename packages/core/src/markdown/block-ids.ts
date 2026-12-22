@@ -123,7 +123,8 @@ export function blockIdSpans(body: string): { from: number; to: number }[] {
   return spans
 }
 
-function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced: boolean }> {
+/** Each line of a note, told apart by whether it is inside fenced code. */
+export function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced: boolean }> {
   let fence: string | null = null
   for (const line of lines) {
     const open = FENCE_RE.exec(line)?.[1]
@@ -143,7 +144,8 @@ function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced:
   }
 }
 
-function indentOf(line: string): number {
+/** A line's indent in columns; a tab counts as four. */
+export function indentOf(line: string): number {
   return (/^[ \t]*/.exec(line)?.[0] ?? '').replaceAll('\t', '    ').length
 }
 

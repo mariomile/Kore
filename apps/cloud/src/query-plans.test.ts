@@ -19,8 +19,13 @@ import { callTool } from './tools'
  * A plan step that reads every row, or every live one, of a table that grows
  * with the vault: a SCAN of `notes`, `files` or `blobs` (or an alias), or a
  * SEARCH whose only constraint is `deleted=?`, which still visits each live row.
+ * The two partial indexes hold only notes with an open task or a block id, so
+ * reading one through is no walk of the vault.
  */
 function walksTable(detail: string): boolean {
+  if (/ USING INDEX (?:notes_open_tasks|notes_block_ids)$/.test(detail)) {
+    return false
+  }
   if (/\bSCAN (?:notes|files|blobs|[nfb])\b/.test(detail)) {
     return true
   }
@@ -57,6 +62,9 @@ describe('frequent queries', () => {
     await callTool(store, 'vault_guide', {}, OWNER)
     await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
     await callTool(store, 'create_note', { title: 'Plan', folder: 'Projects/acme' }, OWNER)
+    await callTool(store, 'create_task', { text: 'Ship', assignee: 'Ada', note: 'Kore' }, OWNER)
+    await callTool(store, 'list_tasks', {}, OWNER)
+    await callTool(store, 'read_task', { task: 'abc123' }, OWNER)
     await store.byTitle('Kore')
     await callTool(store, 'move_note', { from: 'Projects/Kore.md', to: 'Archive/Kore.md' }, OWNER)
     await store.inFolder('System/memory/episodes', 3)

@@ -7,7 +7,8 @@
 # last build in build-perf. Budgets hold for the gate's own Release build.
 # Builds Release for the simulator, opens the synthetic 5k vault
 # (bench/make-bench-vault.py) and measures:
-# cold launch, note open (small, 20 KB, 300 KB), global search, scroll and
+# cold launch, note open (small, 20 KB, 300 KB), global search, one note
+# saved, one task ticked, a search while a sync writes 200 notes, scroll and
 # typing frames in the 300 KB note, the longest main-thread stall, memory and
 # CPU; a tap into a note until its caret shows, first keyboard and later
 # ones, with the share of Kore's own code; then, on a Daily full of saved posts (bench/make-days-vault.py), the
@@ -192,6 +193,17 @@ measure() { # measure <out.json>
     [ "$q" = note ] || echo "search $(values search_results "$b" | head -1)" >> "$work/search.txt"
   done
 
+  # One note saved, one task ticked, and searches while 200 notes a sync
+  # wrote are read.
+  : > "$work/store.txt"
+  for what in save tick burst; do
+    b=$(size)
+    xcrun simctl openurl "$D" "korenative://bench?do=$what"
+    wait_for "bench_done $what" 60 "$b" || say "store $what: no result"
+    for m in note_save task_tick search_quiet search_burst "${what}_stall_max"; do values "$m" "$b" | sed "s/^/$m /"; done >> "$work/store.txt"
+    sleep 1
+  done
+
   xcrun simctl openurl "$D" "korenative://report"; sleep 1
   peak=$(sort -n "$work/mem-watch.txt" | tail -1)
   pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
@@ -266,7 +278,8 @@ def rows(name):
             vals.setdefault(parts[0], []).append(float(parts[1]))
     return vals
 med = lambda v: statistics.median(v) if v else None
-launch, opens, scroll, typ, search, daily, focus = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt", "focus.txt"))
+launch, opens, scroll, typ, search, daily, focus, store = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt", "focus.txt", "store.txt"))
+quiet, busy = med(store.get("search_quiet", [])), med(store.get("search_burst", []))
 c0, c1 = map(float, open(f"{work}/cpu-idle.txt").read().split())
 t0, t1 = map(float, open(f"{work}/cpu-type.txt").read().split())
 kw = sorted(typ.get("keystroke_work", []))
@@ -281,6 +294,10 @@ m = {
     "noteOpen20k": med(opens.get("20k", [])),
     "noteOpen300k": med(opens.get("300k", [])),
     "search": med(search.get("search", [])),
+    "noteSave": med(store.get("note_save", [])),
+    "taskTick": med(store.get("task_tick", [])),
+    "searchInSync": busy / quiet if busy and quiet else None,
+    "storeStallMax": max((max(v) for k, v in store.items() if k.endswith("_stall_max")), default=None),
     "scrollFrameP95": med(scroll.get("scroll_frame_p95", [])),
     "scrollStallMax": med(scroll.get("scroll_stall_max", [])),
     "typeFrameP95": med(typ.get("type_frame_p95", [])),
@@ -296,7 +313,7 @@ m = {
     **{name: med(values) for name, values in focus.items()},
 }
 extra = {"scrollFps": med(scroll.get("scroll_fps", [])), "typeFps": med(typ.get("type_fps", [])),
-         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily, "focus": focus}}
+         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily, "focus": focus, "store": store}}
 json.dump({"metrics": m, "extra": extra}, open(out, "w"), indent=1)
 PY
 }

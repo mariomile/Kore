@@ -66,7 +66,8 @@ enum PerfBench {
     }
 
     /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
-    static func run(_ items: [URLQueryItem]) {
+    /// `do=save`, `do=tick` and `do=burst` are `StoreBench`'s.
+    static func run(_ items: [URLQueryItem], store: VaultStore) {
         guard on else { return }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }
         switch value("do") {
@@ -78,7 +79,9 @@ enum PerfBench {
             DayDriver(count: Int(value("n") ?? "") ?? 10).start()
         case "focus":
             focus()
-        default:
+        case let name?:
+            Task { await StoreBench.run(name, store: store) }
+        case nil:
             break
         }
     }

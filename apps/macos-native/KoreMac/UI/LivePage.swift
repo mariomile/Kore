@@ -121,7 +121,8 @@ private struct LivePage: View {
                 return await LivePageActions.pick(choice, on: host.view, at: host.touchedBox)
             }
             seat = made
-            // Not from the view's own updates: out of the window it has none.
+            // Not from the view's own updates: out of the window it has none, and
+            // hidden in it, it must not wait for one.
             for await isFront in Observations({ visibility.front }) { made.seen(isFront, width: width) }
         }
         .onDisappear { seat?.seen(false, width: 0) }
@@ -132,9 +133,27 @@ private struct LivePage: View {
 private struct WebHost: NSViewRepresentable {
     let view: WKWebView
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    final class Box: NSView {
+        private weak var pane: PaneBox?
 
-    func updateNSView(_ box: NSView, context: Context) {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            pane = sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? PaneBox }.first
+            pane?.staysInWindow = true
+        }
+
+        /// The page is let go of; its pane too, once this update is over.
+        func empty() {
+            DispatchQueue.main.async { [pane] in pane?.staysInWindow = false }
+        }
+    }
+
+    func makeNSView(context: Context) -> Box { Box() }
+
+    static func dismantleNSView(_ box: Box, coordinator: ()) { box.empty() }
+
+    func updateNSView(_ box: Box, context: Context) {
         guard view.superview !== box else { return }
         box.subviews.forEach { $0.removeFromSuperview() }
         view.frame = box.bounds

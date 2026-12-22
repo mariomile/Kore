@@ -278,7 +278,8 @@ extension EnvironmentValues {
 /// (an accent change or a vault edit re-renders the pages on screen, not all
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
-/// with layer actions off, so it is never animated. A split tab's panes are
+/// with layer actions off, so it is never animated. The one exception is a
+/// live page left moments ago (`PaneBox.staysInWindow`). A split tab's panes are
 /// tiled by `PaneArea`, each in a card of its own.
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
@@ -353,7 +354,7 @@ private struct KeptPages: NSViewRepresentable {
             if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
             guard let next = hosts.host(key) else { return nil }
             return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
-                                    peerWasOut: next.box.superview == nil)
+                                    peerWasOut: next.box.isOutOfSight)
         }
         SwipeStage.shared = hosts.stage
         return area
@@ -385,9 +386,9 @@ private struct KeptPages: NSViewRepresentable {
         let window = container.window
         // Keys never go on into a page that is out of sight; the page keeps
         // what had them for when it comes back.
-        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
+        for (key, host) in hosts.hosts where !shown.contains(key) && !host.box.isOutOfSight && !hosts.stage.holds(host.box) {
             if host.box.keepKeys() { window?.makeFirstResponder(nil) }
-            host.box.removeFromSuperview()
+            host.box.leaveSight()
             host.visibility.front = false
         }
         let split = tree != nil
@@ -398,8 +399,9 @@ private struct KeptPages: NSViewRepresentable {
             host.box.carded = split
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
-            if host.box.superview !== container {
-                container.addSubview(host.box)
+            if host.box.isOutOfSight {
+                host.box.isHidden = false
+                if host.box.superview !== container { container.addSubview(host.box) }
                 host.visibility.front = true
             }
         }

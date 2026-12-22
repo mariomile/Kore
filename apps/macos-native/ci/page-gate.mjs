@@ -5,7 +5,8 @@
 //   node ci/page-gate.mjs <folder of runs with none> <folder of runs with twenty>
 //
 // The runs take turns (twenty, none, none, twenty), so that a machine that
-// slows down slows both, and the cold first one is not the one with none; each action is the median of all its samples.
+// slows down slows both; each action is the median of all its samples. The
+// start is the best one instead: the first run finds the machine cold.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -18,13 +19,14 @@ const load = (folder) => {
   for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')))
     for (const [name, { values }] of Object.entries(JSON.parse(readFileSync(join(folder, file), 'utf8')).metrics))
       (samples[name] ??= []).push(...values)
-  return Object.fromEntries(Object.entries(samples).map(([name, values]) => [name, { median: median(values), values }]))
+  const middle = (name, values) => (name === 'startupList' ? Math.min(...values) : median(values))
+  return Object.fromEntries(Object.entries(samples).map(([name, values]) => [name, { value: middle(name, values), values }]))
 }
 const [none, twenty] = process.argv.slice(2).map(load)
 
 // Two runs of one build differ by about this much on a runner.
 const allowed = (base) => base * 1.25 + 4
-// The time the app takes to list the vault swings more: one sample a run.
+// The time the app takes to list the vault swings more.
 const allowedAtStart = (base) => base * 1.5 + 30
 // What a page is measured against: the same split with a note in its place.
 const twins = {
@@ -40,11 +42,11 @@ const rows = [
   ...Object.entries(twins).map(([name, twin]) => [name, none[twin], twenty[name], allowed]),
   ['startupList', none.startupList, twenty.startupList, allowedAtStart],
 ]
-const fmt = (metric) => (metric ? `${metric.median.toFixed(1)} (${metric.values.length})` : 'missing')
+const fmt = (metric) => (metric ? `${metric.value.toFixed(1)} (${metric.values.length})` : 'missing')
 let failed = 0
 console.log('| action | no pages, ms (samples) | 20 pages, ms (samples) | |\n| --- | --- | --- | --- |')
 for (const [name, base, now, limit] of rows) {
-  const isOver = !base || !now || now.median > limit(base.median)
+  const isOver = !base || !now || now.value > limit(base.value)
   if (isOver) failed++
   console.log(`| ${name} | ${fmt(base)} | ${fmt(now)} | ${isOver ? 'OVER' : ''} |`)
 }

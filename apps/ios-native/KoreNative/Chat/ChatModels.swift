@@ -281,15 +281,15 @@ enum ChatSettings {
 @Observable
 final class ChatHistory {
     private(set) var conversations: [Conversation] = []
-    private let folder: URL = {
+    nonisolated private static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Chats", isDirectory: true)
     }()
 
     init() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let decoder = JSONDecoder()
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
         conversations = files
             .filter { $0.pathExtension == "json" }
             .compactMap { try? decoder.decode(Conversation.self, from: Data(contentsOf: $0)) }
@@ -306,9 +306,22 @@ final class ChatHistory {
         conversations.removeAll { $0.id == conversation.id }
         conversations.insert(conversation, at: 0)
         conversations.sort { $0.updated > $1.updated }
-        let url = file(conversation.id)
+        let url = Self.file(conversation.id)
         let data = try? JSONEncoder().encode(conversation)
         Task.detached(priority: .utility) { try? data?.write(to: url, options: .atomic) }
+    }
+
+    /// Puts a conversation on disk before it returns, for a move that must
+    /// know it is there; a history opened after that has it.
+    nonisolated static func store(_ conversation: Conversation) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(conversation).write(to: file(conversation.id), options: .atomic)
+    }
+
+    /// The conversations on disk.
+    nonisolated static func storedIDs() -> Set<UUID> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(names.compactMap { UUID(uuidString: ($0 as NSString).deletingPathExtension) })
     }
 
     /// Adds conversations from elsewhere (the Kore app's saved chats, a
@@ -337,8 +350,8 @@ final class ChatHistory {
             ChatFiles.remove(gone.messages.flatMap { $0.files ?? [] })
         }
         conversations.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: file(id))
+        try? FileManager.default.removeItem(at: Self.file(id))
     }
 
-    private func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }
+    nonisolated private static func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }
 }

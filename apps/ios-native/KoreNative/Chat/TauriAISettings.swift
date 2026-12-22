@@ -10,14 +10,17 @@ enum TauriAISettings {
     /// The API providers. The agent CLIs are left out: the Mac finds Claude
     /// Code and Codex by itself, and the iPhone runs none.
     static func providers(_ doc: [String: Any]) -> Int {
-        let entries = (doc["aiProviders"] as? [[String: Any]] ?? []).compactMap { entry -> AIProviderConfig? in
+        AIStore.shared.adopt(providerEntries(doc), defaultID: doc["defaultAiProviderId"] as? String)
+    }
+
+    static func providerEntries(_ doc: [String: Any]) -> [AIProviderConfig] {
+        (doc["aiProviders"] as? [[String: Any]] ?? []).compactMap { entry -> AIProviderConfig? in
             guard let id = entry["id"] as? String, let kind = (entry["provider"] as? String).flatMap(AIProviderID.init(rawValue:)),
                   let model = entry["model"] as? String, !model.isEmpty else { return nil }
             return AIProviderConfig(id: id, provider: kind, model: model,
                                     baseURL: kind == .openAICompatible ? entry["baseUrl"] as? String : nil,
                                     keyHint: entry["keyHint"] as? String ?? "")
         }
-        return AIStore.shared.adopt(entries, defaultID: doc["defaultAiProviderId"] as? String)
     }
 
     static func prompts(_ doc: [String: Any]) -> Int {

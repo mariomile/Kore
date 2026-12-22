@@ -182,11 +182,12 @@ indirect enum PaneTree: Equatable, Codable {
 
     /// The pane beside `id` toward `side`: of those whose near edge meets this
     /// pane's far edge, the one sharing most of it. Nil at the border.
-    /// Boxes are in the unit square, y growing downward.
+    /// Boxes are in a square wide
+    /// enough that whole points tell thin shares apart, y growing downward.
     func neighbour(of id: UUID, toward side: Side) -> UUID? {
-        let boxes = rects(in: CGRect(x: 0, y: 0, width: 1, height: 1), gap: 0)
+        let boxes = rects(in: CGRect(x: 0, y: 0, width: 100_000, height: 100_000), gap: 0)
         guard let from = boxes[id] else { return nil }
-        let epsilon: CGFloat = 1e-6
+        let epsilon: CGFloat = 0.5
         var best: (id: UUID, overlap: CGFloat)?
         for (other, box) in boxes where other != id {
             let touches: Bool

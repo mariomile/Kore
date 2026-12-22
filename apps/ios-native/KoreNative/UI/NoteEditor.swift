@@ -263,7 +263,11 @@ struct NoteEditorScreen: View {
 
     /// Renames or moves the file, then shows the note again at its new path.
     private func fileAction(_ label: String, _ run: @escaping () async throws -> NoteSummary) {
+        // A move rewrites links across the vault before the page closes: a
+        // second tap meanwhile would act on a note that has already gone.
+        guard !leaving else { return }
         leaving = true
+        chrome.relocating = true
         Task {
             do {
                 let moved = try await run()
@@ -273,6 +277,7 @@ struct NoteEditorScreen: View {
                 openNote(moved)
             } catch {
                 leaving = false
+                chrome.relocating = false
                 Operations.shared.fail(label, error.localizedDescription)
             }
         }
@@ -526,7 +531,6 @@ struct NoteEditor: UIViewRepresentable {
             return (looks.menu(for: spot), found.rect)
         }
         let holdLink = HoldLink(view: view)
-        holdLink.carry = c.blockDrag
         holdLink.allows = { [weak c, weak view] range in
             guard let c, let view, c.blockSelector?.active != true else { return false }
             return c.linkable(range, in: view)
@@ -547,12 +551,12 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
-        c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
+        c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.boxHeld(at: point, in: view) != nil
+            return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -562,7 +566,9 @@ struct NoteEditor: UIViewRepresentable {
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
         c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
         c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
-        c.blockDrag?.holdMenu = BlockHoldMenu()
+        let holdMenu = BlockHoldMenu()
+        holdMenu.word = { [weak holdLink] point in holdLink?.word(at: point) }
+        c.blockDrag?.holdMenu = holdMenu
         // The page laid out again: the selected blocks' cards follow their blocks.
         let laidOut = view.onChromeLaidOut
         view.onChromeLaidOut = { [weak selector] in
@@ -607,6 +613,7 @@ struct NoteEditor: UIViewRepresentable {
         coordinator.liveMarks?.disappeared()
         coordinator.flush()
         coordinator.closed = true
+        coordinator.postReads.forEach { $0.cancel() }
         coordinator.settleTitle()
     }
 
@@ -699,6 +706,13 @@ struct NoteEditor: UIViewRepresentable {
         var retired: Bool { retiredBy != nil }
         /// Set once the page is gone: its last text is on its way to the file.
         var closed = false
+        /// A redraw for the previews that arrived is on its way.
+        var previewsDue = false
+        /// The pasted X posts being read, and what reads them (a test's own).
+        var postReads: [Task<Void, Never>] = []
+        var pendingPosts = PendingSourceNotes.shared
+        var readPost: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read
+        var waitForNetwork: (Int) async -> Bool = { await NetworkReturn.wait(after: $0) }
         let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
         /// Keeps a write queued behind a failed one from merging its lines away.
         let saves = NoteSaveChain()

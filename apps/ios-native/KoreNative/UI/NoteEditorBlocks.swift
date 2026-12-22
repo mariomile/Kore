@@ -11,7 +11,7 @@ extension NoteEditor.Coordinator: BlockEditing {
 
     func wholeBlock(at location: Int) -> NSRange? {
         guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
-        return BlockModel.atom(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
+        return BlockModel.whole(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
     func canMoveBlock(at location: Int, up: Bool) -> Bool {
@@ -32,6 +32,7 @@ extension NoteEditor.Coordinator: BlockEditing {
     func makePage(at location: Int) {
         guard let view = textView else { return }
         togglePage(in: view, at: location)
+        blocksEdited()
     }
 
     func blocksEdited() {

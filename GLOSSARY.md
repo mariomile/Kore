@@ -28,10 +28,6 @@ _Avoid_: Field, attribute, metadata
 A directory on disk where a note's Markdown file lives. Folders organize physical storage independently of tags; a tag may optionally specify a default folder for newly created notes.
 _Avoid_: Notebook, space
 
-**Page**:
-A bullet of a note whose first line ends in a hidden `^page-…` id. It stays in that note with the lines under it, shows as a card, and opens in place by zooming into it.
-_Avoid_: Sub-note, sub-page (in the UI), embedded note
-
 **Collection**:
 A reusable saved selection of notes across one or more tags, relations, or explicit includes and excludes.
 _Avoid_: Database, smart folder

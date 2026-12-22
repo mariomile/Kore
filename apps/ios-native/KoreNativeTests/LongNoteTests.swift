@@ -206,6 +206,20 @@ final class LongNoteTests: XCTestCase {
         assertStyledWhole(h, "jumped")
     }
 
+    /// A live page, a search and a link open a note on a line of it. A screen
+    /// away, the way there was a smooth scroll that the links under the text,
+    /// arriving just then, stopped short: the line stayed under the tab bar.
+    func testANoteOpenedOnItsLastLineShowsIt() {
+        let text = "# A call\n\n" + String(repeating: "We looked at the numbers.\n\n", count: 30) + "Nadia asked for the plan.\n"
+        let line = (text as NSString).range(of: "Nadia").location
+        let h = EditorHarness(raw: text, selection: NSRange(), page: true, at: .offset(line))
+        defer { h.tearDown() }
+        EditorHarness.spin(1)
+        h.view.layoutIfNeeded()
+        let shown = top(of: line, h), page = h.view.bounds.height - h.view.adjustedContentInset.top
+        XCTAssertTrue((0..<page - 100).contains(shown), "the line is at \(shown) of \(page)")
+    }
+
     /// The page holds where a jump landed only until the next touch: a block
     /// dragged to the edge scrolls the page by `contentOffset`.
     /// Measured on the text: the offset itself also shifts when the lines

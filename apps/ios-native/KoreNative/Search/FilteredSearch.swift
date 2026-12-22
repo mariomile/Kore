@@ -71,8 +71,9 @@ private struct VaultSearch {
         // Most notes hold a common word, so what is asked of each counts:
         // `named`, one read of the titles, has the few a title or a filter
         // sets apart, and full-text search is walked once for the score. Only
-        // `best` is then read from its notes: more than are shown, since days
-        // from one template score the same and the newest goes first. A title
+        // `best` is then read from its notes: the rows shown and every equal
+        // of the last, since days from one template score the same and the
+        // newest goes first. A title
         // may say words full-text search cannot see, the middle of unspaced
         // text: with no score it comes last of its tier, so the one note it
         // could show twice is already in `best`.
@@ -80,11 +81,15 @@ private struct VaultSearch {
             WITH named AS MATERIALIZED (
                 SELECT n.id, \(titleTier) END AS tier, (\(kept)) IS 1 AS kept
                 FROM notes n WHERE \(titleSaysAll) OR (\(kept)) IS NOT 1),
-              best AS MATERIALIZED (
+              scored AS MATERIALIZED (
                 SELECT search_fts.rowid AS id, coalesce(named.tier, CASE WHEN \(saysAsTyped) THEN 3 ELSE 4 END) AS tier,
                   CASE WHEN named.tier IS NOT NULL AND bm25(search_fts, 0.0, 1.0) = 0 THEN 0 ELSE bm25(search_fts, 10.0, 1.0) END AS score
                 FROM search_fts LEFT JOIN named ON named.id = search_fts.rowid
-                WHERE search_fts MATCH \(matched) AND coalesce(named.kept, 1) ORDER BY tier, score LIMIT \(limit + 400)),
+                WHERE search_fts MATCH \(matched) AND coalesce(named.kept, 1)),
+              best AS MATERIALIZED (
+                SELECT * FROM scored WHERE (tier, score) <= (
+                    SELECT tier, score FROM (SELECT tier, score FROM scored ORDER BY tier, score LIMIT \(limit))
+                    ORDER BY tier DESC, score DESC LIMIT 1)),
               shown AS (
                 SELECT id, tier, score, id AS hit FROM best
                 UNION ALL SELECT id, tier, 0, 0 FROM named WHERE tier IS NOT NULL AND kept AND id NOT IN (SELECT id FROM best))

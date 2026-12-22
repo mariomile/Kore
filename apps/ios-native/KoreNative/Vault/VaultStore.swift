@@ -184,20 +184,24 @@ final class VaultStore {
         }
     }
 
-    /// One search for a page that shows it: `show` gets what the index holds
-    /// now, without waiting for notes still being read (a sync that brings
-    /// many, a long note just saved), and the full answer after them when
-    /// that differs. Never called once the task is cancelled.
-    func lookup(_ query: String, chips: SearchFilters = SearchFilters(), show: ([NoteSummary]) -> Void) async {
+    /// A question a page asks the index: `show` gets what it holds now,
+    /// without waiting for notes still being read (a sync that brings many, a
+    /// long note just saved), and the full answer after them when that
+    /// differs; a failure to read them keeps the first. Never called once the task is cancelled.
+    private func answer<Found: Equatable>(_ ask: (_ waits: Bool) async -> Found, show: (Found) -> Void) async {
         let isBehind = vault.index?.isBehind ?? false
-        let found = await lookup(query, chips: chips, waits: !isBehind)
+        let found = await ask(!isBehind)
         guard !Task.isCancelled else { return }
         show(found)
-        guard isBehind else { return }
-        await vault.index?.settled()
-        let settled = await lookup(query, chips: chips)
+        guard isBehind, await vault.index?.settled() == true else { return }
+        let settled = await ask(true)
         guard !Task.isCancelled, settled != found else { return }
         show(settled)
+    }
+
+    /// One search for a page that shows it, answered as `answer` does.
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters(), show: ([NoteSummary]) -> Void) async {
+        await answer({ await lookup(query, chips: chips, waits: $0) }, show: show)
     }
 
     /// One search, without touching `searchResults`: the All notes list and
@@ -377,10 +381,15 @@ final class VaultStore {
             ?? NoteSummary(path: path, title: NoteNaming.stem(path), preview: "", modified: Date(), folder: Vault.folder(of: path))
     }
 
-    func backlinks(to note: NoteSummary) async -> [Backlink] {
+    /// The backlinks for a page that shows them, answered as `answer` does.
+    func backlinks(to note: NoteSummary, show: ([Backlink]) -> Void) async {
+        await answer({ await backlinks(to: note, waits: $0) }, show: show)
+    }
+
+    func backlinks(to note: NoteSummary, waits: Bool = true) async -> [Backlink] {
         Perf.shared.begin("backlinks_load")
         let vault = self.vault
-        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path) }.value
+        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, waits: waits) }.value
         Perf.shared.end("backlinks_load")
         return found
     }

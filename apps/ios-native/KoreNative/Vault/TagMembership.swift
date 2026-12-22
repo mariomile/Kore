@@ -69,7 +69,7 @@ enum TagMembership {
     /// A note's member tags, folded: frontmatter first, then membership lines.
     static func memberTags(frontmatter: [String], body: String) -> [String] {
         var keys: [String] = []
-        for tag in frontmatter.map(fold) + lineTagNames(body).map(fold) where !tag.isEmpty && !keys.contains(tag) { keys.append(tag) }
+        for tag in frontmatter.map(fold) + lineTags(Array(body.utf16)) where !tag.isEmpty && !keys.contains(tag) { keys.append(tag) }
         return keys
     }
 }

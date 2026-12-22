@@ -243,7 +243,8 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search(.parse("zebra"), waits: false)?.map(\.path), ["a.md"])
         letGo()
         XCTAssertEqual(Set(vault.search("zebra").map(\.path)), ["a.md", "b.md"])
-        await index.settled()
+        let isSettled = await index.settled()
+        XCTAssertTrue(isSettled)
         XCTAssertFalse(index.isBehind)
         _ = await listing.value
     }
@@ -264,6 +265,22 @@ final class VaultIndexTests: XCTestCase {
         await store.lookup("zebra") { shown.append(Set($0.map(\.path))) }
         XCTAssertEqual(shown.count, 3, "asked once when nothing is on its way")
         _ = await listing.value
+    }
+
+    /// A folder that cannot be read keeps the answer the page already has.
+    @MainActor func testAPageKeepsItsAnswerWhenTheRestCannotBeRead() async throws {
+        try put("a.md", "# Alpha\n\nZebra, [[Beta]].\n")
+        try put("b.md", "# Beta\n")
+        _ = vault.listNotes()
+        let store = VaultStore(vault: vault, id: UUID().uuidString), beta = store.summary(at: "b.md")
+        let away = root.appendingPathExtension("away")
+        try FileManager.default.moveItem(at: root, to: away)
+        defer { try? FileManager.default.moveItem(at: away, to: root) }
+        vault.index?.wrote([".kore.json"])
+        var shown: [[String]] = []
+        await store.lookup("zebra") { shown.append($0.map(\.path)) }
+        await store.backlinks(to: beta) { shown.append($0.map(\.note.path)) }
+        XCTAssertEqual(shown, [["a.md"], ["a.md"]])
     }
 
     /// A search that hits only the note's H1 shows its first sentence, not
@@ -301,13 +318,17 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("設計").map(\.preview), ["Buildings.", "About 設計."])
         XCTAssertEqual(vault.search("設計 -path:tokyo").map(\.path), ["other.md"])
 
-        for day in 1...60 {
+        // More than any number of rows kept aside for equals.
+        for day in 1...700 {
             let path = "Log \(day).md"
             try put(path, "# Log \(day)\n\nZebra seen.\n")
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1_700_000_000 + day * 60))], ofItemAtPath: root.appendingPathComponent(path).path)
         }
         _ = vault.listNotes()
-        XCTAssertEqual(vault.search("zebra", limit: 3).map(\.path), ["Log 60.md", "Log 59.md", "Log 58.md"], "the newest of equals")
+        XCTAssertEqual(vault.search("zebra", limit: 3).map(\.path), ["Log 700.md", "Log 699.md", "Log 698.md"], "the newest of equals")
+        try put("Log 701.md", "# Log 701\n\nZebra seen.\n")
+        vault.index?.wrote(["Log 701.md"])
+        XCTAssertEqual(vault.search("zebra", limit: 2).map(\.path), ["Log 701.md", "Log 700.md"], "the one just written")
     }
 
     /// The index follows edits one by one and must end as if it had read the
@@ -621,13 +642,13 @@ private struct SeededRandom: RandomNumberGenerator {
 }
 
 final class UnitPatternTests: XCTestCase {
-    /// Only a match right at the index counts, and none reads as nil.
     func testHalfOfASurrogatePairReadsAsSwiftReadsIt() {
         for units in [[65, 0xD83D, 0xDE42, 0x20AC, 0xE9], [0xD83D], [0xD83D, 65], [0xDE42, 0xD83D, 0xD83D, 0xDE42]] as [[UInt16]] {
             XCTAssertEqual(TextRules.string(units), String(decoding: units, as: UTF16.self))
         }
     }
 
+    /// Only a match right at the index counts, and none reads as nil.
     func testALengthIsOfAMatchAtTheIndex() {
         let tag = UnitPattern("<[a-z]+>")
         XCTAssertEqual(tag.length(in: "<b> <i>", at: 0), 3)

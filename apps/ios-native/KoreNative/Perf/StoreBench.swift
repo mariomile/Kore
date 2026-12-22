@@ -10,8 +10,8 @@ enum StoreBench {
         MainThreadWatch.shared.reset()
         switch name {
         case "save":
-            await save(store, "Projects/", as: "note_save")
-            await save(store, "Long/Long note 300", as: "long_save")
+            await save(store, "Projects/", 20, as: "note_save")
+            await save(store, "Long/Long note 300", 1, as: "long_save")
         case "tick": await tick(store)
         case "burst": await burst(store)
         default: return
@@ -20,23 +20,33 @@ enum StoreBench {
         print("[kore-native] bench_done \(name)")
     }
 
-    /// `note_save`, and `long_save` for the 300 KB note: new words, from the
-    /// write to the frame after the list has them; `…_indexed`: until a
-    /// search finds them.
-    private static func save(_ store: VaultStore, _ prefix: String, as name: String) async {
-        guard let path = store.notes.last(where: { $0.path.hasPrefix(prefix) })?.path,
-              let first = try? store.vault.read(path) else { return failed("no_note") }
-        var text = first
-        for round in 1...20 {
-            let next = round < 20 ? first + "\nEdit \(round).\n" : first, base = text, vault = store.vault
-            let start = DispatchTime.now()
-            guard (try? await Task.detached(priority: .userInitiated, operation: { try vault.save(next, to: path, base: base) }).value) != nil else { return failed("save") }
-            text = next
-            store.didSave(path: path, text: next)
-            await frame()
-            Perf.shared.record(name, ms: start.elapsed)
-            await vault.index?.settled()
-            Perf.shared.record("\(name)_indexed", ms: start.elapsed)
+    /// `note_save`, and `long_save` for the 300 KB note: new first words, so
+    /// the note's row changes and moves up, from the write to the frame after
+    /// the list has them; `…_indexed`: until a search finds them. Then each
+    /// text as it was.
+    private static func save(_ store: VaultStore, _ prefix: String, _ count: Int, as name: String) async {
+        let vault = store.vault, paths = store.notes.filter { $0.path.hasPrefix(prefix) }.suffix(count).map(\.path)
+        guard paths.count == count else { return failed("no_note") }
+        for path in paths {
+            guard let first = try? store.vault.read(path), let body = first.range(of: "\n\n")?.upperBound else { return failed("no_body") }
+            var text = first
+            for round in 1...max(1, 20 / count) {
+                let next = first.replacingCharacters(in: body..<body, with: "Edit \(round). "), base = text
+                let start = DispatchTime.now()
+                guard (try? await Task.detached(priority: .userInitiated, operation: { try vault.save(next, to: path, base: base) }).value) != nil else { return failed("save") }
+                text = next
+                store.didSave(path: path, text: next)
+                while store.note(at: path)?.preview.hasPrefix("Edit \(round).") != true {
+                    guard start.elapsed < 5_000 else { return failed("not_listed") }
+                    await frame()
+                }
+                Perf.shared.record(name, ms: start.elapsed)
+                _ = await vault.index?.settled()
+                Perf.shared.record("\(name)_indexed", ms: start.elapsed)
+                await rest()
+            }
+            guard (try? vault.save(first, to: path, base: text)) != nil else { return failed("restore") }
+            store.didSave(path: path, text: first)
             await rest()
         }
     }
@@ -56,12 +66,13 @@ enum StoreBench {
     }
 
     /// `search_quiet`, then `search_burst`: the first answer to a search
-    /// while 200 notes a sync wrote are read into the index and the list.
+    /// while 200 notes a sync wrote are read into the index and the list;
+    /// `…_full`: the answer with those notes in it.
     private static func burst(_ store: VaultStore) async {
         let vault = store.vault, paths = store.notes.filter { $0.path.hasPrefix("Projects/") }.prefix(200).map(\.path)
         guard paths.count == 200 else { return failed("no_notes") }
         for _ in 1...20 { await search("search_quiet", store); await rest() }
-        for round in 1...6 {
+        for round in 1...20 {
             await Task.detached(priority: .userInitiated) {
                 for path in paths {
                     guard let text = try? vault.read(path) else { continue }
@@ -73,6 +84,7 @@ enum StoreBench {
             let sync = Task { await store.notesChangedOnDisk(paths, removed: []) }
             // The sync's turn first: it tells the index before the search asks.
             for _ in 0..<10_000 where vault.index?.isBehind == false { await Task.yield() }
+            guard vault.index?.isBehind == true else { return failed("no_burst") }
             await search("search_burst", store)
             await sync.value
             await rest()
@@ -86,6 +98,7 @@ enum StoreBench {
             if !isAnswered { Perf.shared.record(name, ms: start.elapsed) }
             isAnswered = true
         }
+        Perf.shared.record("\(name)_full", ms: start.elapsed)
     }
 
     private static func frame() async { await withCheckedContinuation { done in PerfBench.afterNextFrame { done.resume() } } }

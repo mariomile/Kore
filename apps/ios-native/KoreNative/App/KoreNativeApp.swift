@@ -48,6 +48,8 @@ struct KoreNativeApp: App {
     /// The tabs not on screen are built once the notes are loaded, so the
     /// first frame draws only the one you see.
     @State private var otherTabsBuilt = false
+    /// Tasks comes after the notes, in a moment of its own.
+    @State private var tasksBuilt = false
     /// The vault whose launch passes ran: the foreground runs them again only after that.
     @State private var launchedGeneration: Int?
     /// Bumped by New, Daily: brings the Daily tab back to today.
@@ -479,7 +481,12 @@ struct KoreNativeApp: App {
         ZStack {
             stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
             if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
-            if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
+            if tasksBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
+        }
+        .task(id: otherTabsBuilt) {
+            guard otherTabsBuilt else { return }
+            await MainThreadWatch.shared.quiet(for: .milliseconds(300), limit: .seconds(3))
+            tasksBuilt = true
         }
     }
 

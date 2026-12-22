@@ -111,7 +111,8 @@ def sampled(title, seconds, act, *target):
     while time.time() - since < 30 and "ampling process" not in said and "aiting for" not in said:
         if select.select([screen], [], [], 0.5)[0]:
             said += os.read(screen, 4096).decode(errors="replace")
-    time.sleep(1)
+    # Its first attach to an app starts seconds after it is asked.
+    time.sleep(3)
     act()
     # Read on, or a full terminal would hold `sample` up.
     while time.time() - since < 180 and watcher.poll() is None:

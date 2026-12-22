@@ -226,7 +226,7 @@ extension MacNoteTextView {
 
     /// The line a point beside or on the text is level with.
     func lineLevel(with point: NSPoint) -> NSRange? {
-        guard let storage = textStorage, storage.length > 0, point.y >= textContainerOrigin.y else { return nil }
+        guard let storage = textStorage, storage.length > 0, point.y >= textTop else { return nil }
         let column = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
         let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: point.y))
         guard index != NSNotFound else { return nil }

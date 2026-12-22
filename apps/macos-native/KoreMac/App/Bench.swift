@@ -410,6 +410,11 @@ struct Bench {
                     record("collectionMetadata", read.ms)
                 }
                 record("action." + name, ms)
+                // Until the page itself is on screen, whichever turn it came in.
+                if name.hasPrefix("page") || name == "collection",
+                   let shown = Perf.shared.samples.last(where: { $0.name.hasPrefix("action.open.") }) {
+                    record("shown." + name, shown.ms)
+                }
                 record("turn." + name, turn)
                 // Frames the display link saw missed (a VM's display, so a guide only).
                 record("drop." + name, Double(FrameMeter.shared.dropped - missed))

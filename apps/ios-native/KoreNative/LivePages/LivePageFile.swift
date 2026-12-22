@@ -28,7 +28,7 @@ enum LivePageFile: Equatable, Sendable {
 
 /// The name a live page goes by and the notes it may read.
 struct LivePageManifest: Equatable, Sendable {
-    struct Scope: Equatable, Sendable {
+    struct Scope: Codable, Equatable, Sendable {
         /// Types by name (`person` or `type/person`), those nested under them included.
         var types: [String] = []
         /// Vault folders, with everything inside.
@@ -76,6 +76,15 @@ struct LivePageManifest: Equatable, Sendable {
         }
         guard !scope.isEmpty else { throw Problem(words: "The page's mark does not say what it reads.") }
         self.reads = scope
+    }
+
+    /// What it reads, for the person: `person and meeting notes, daily notes`.
+    var readsInWords: String {
+        let types = reads.types.map { $0.hasPrefix("type/") ? String($0.dropFirst(5)) : $0 }
+        var parts = types.isEmpty ? [] : [types.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))) + " notes"]
+        parts += reads.folders.map { "everything in \($0)" }
+        if reads.daily { parts.append("daily notes") }
+        return parts.joined(separator: ", ")
     }
 
     private static func text(_ value: Any?) -> String? {

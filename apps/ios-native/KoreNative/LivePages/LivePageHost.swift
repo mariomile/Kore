@@ -1,0 +1,234 @@
+import Foundation
+import Network
+import WebKit
+
+/// One open live page: its web view behind every lock, the door it asks
+/// through, and what becomes of it. The same on the Mac and the iPhone; each
+/// app draws around it.
+///
+/// Nothing here runs for a page that is not open, and an open one is only
+/// told of changes while it is seen.
+@MainActor @Observable final class LivePageHost: NSObject {
+    enum Phase: Equatable {
+        case opening
+        case shown
+        /// It hung or used too much memory: Kore let it go.
+        case stopped
+    }
+
+    private(set) var phase = Phase.opening
+    /// The page's own error, shown over what it managed to draw.
+    private(set) var failure: LivePageFailure?
+    let html: String
+    let manifest: LivePageManifest
+    @ObservationIgnored let view: WKWebView
+    @ObservationIgnored let door: LivePageDoor
+    /// Shows a note at a place in its text; true when it stands beside the page.
+    @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
+
+    @ObservationIgnored private var theme: LivePageFrame.Theme
+    @ObservationIgnored private let asks = DispatchQueue(label: "app.kore.live-page", qos: .userInitiated)
+    @ObservationIgnored private var asking = 0
+    @ObservationIgnored private var stamp: String?
+    @ObservationIgnored private var today = LivePageHost.day()
+    @ObservationIgnored private var isChecking = false
+    /// When a hand last touched the page (`LivePageFrame.hand`).
+    @ObservationIgnored fileprivate var touched = Date.distantPast
+    /// Looks since the page last answered one.
+    @ObservationIgnored private var silent = 0
+
+    /// More questions than this at once is a page gone wrong.
+    private static let asksLimit = 32
+    /// Where Kore's own scripts run: on the same page, out of its reach.
+    private static let world = WKContentWorld.defaultClient
+    private static let prelude = Bundle.main.url(forResource: "live-page", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    init(html: String, manifest: LivePageManifest, root: URL, index: VaultIndex, theme: LivePageFrame.Theme) {
+        self.html = html
+        self.manifest = manifest
+        self.theme = theme
+        door = LivePageDoor(root: root, index: index, reads: manifest.reads)
+        let page = LivePageScheme(html: html)
+        view = WKWebView(frame: .zero, configuration: Self.configuration(page))
+        super.init()
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.allowsLinkPreview = false
+        view.allowsBackForwardNavigationGestures = false
+        #if os(macOS)
+        view.allowsMagnification = false
+        #endif
+        let ear = LivePageEar(self), content = view.configuration.userContentController
+        content.addScriptMessageHandler(ear, contentWorld: .page, name: "kore")
+        content.add(ear, contentWorld: Self.world, name: "hand")
+        Task { await load() }
+    }
+
+    private static func configuration(_ page: LivePageScheme) -> WKWebViewConfiguration {
+        let made = WKWebViewConfiguration()
+        made.setURLSchemeHandler(page, forURLScheme: LivePageFrame.scheme)
+        // Nothing kept, and any request that got this far goes to a proxy
+        // that is not there, names to look up included.
+        let store = WKWebsiteDataStore.nonPersistent()
+        var nowhere = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 1))
+        nowhere.allowFailover = false
+        store.proxyConfigurations = [nowhere]
+        made.websiteDataStore = store
+        // The only switch that turns WebRTC off.
+        made.defaultWebpagePreferences.isLockdownModeEnabled = true
+        made.preferences.javaScriptCanOpenWindowsAutomatically = false
+        made.preferences.inactiveSchedulingPolicy = .suspend
+        made.mediaTypesRequiringUserActionForPlayback = .all
+        made.allowsAirPlayForMediaPlayback = false
+        return made
+    }
+
+    private static var blockList: WKContentRuleList?
+
+    /// Without the block list there is no page.
+    private func load() async {
+        if Self.blockList == nil {
+            Self.blockList = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-live-page", encodedContentRuleList: LivePageFrame.blockList)
+        }
+        guard let list = Self.blockList else { stop(); return }
+        let content = view.configuration.userContentController
+        content.removeAllUserScripts()
+        content.removeAllContentRuleLists()
+        content.add(list)
+        content.addUserScript(WKUserScript(source: theme.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
+        content.addUserScript(WKUserScript(source: LivePageFrame.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
+        content.addUserScript(WKUserScript(source: Self.prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        silent = 0
+        view.load(URLRequest(url: LivePageFrame.url))
+    }
+
+    func reload() {
+        failure = nil
+        phase = .opening
+        Task { await load() }
+    }
+
+    func follow(_ theme: LivePageFrame.Theme) {
+        guard theme != self.theme else { return }
+        self.theme = theme
+        run(theme.script)
+    }
+
+    /// The note this page opened beside itself was closed.
+    func noteClosed() { run(LivePageFrame.closed) }
+
+    private func run(_ script: String) { view.evaluateJavaScript(script, in: nil, in: Self.world) { _ in } }
+
+    // MARK: While it is seen
+
+    /// Notes changed somewhere: the page hears of it when one it reads did.
+    func notesChanged() {
+        guard phase == .shown, !isChecking else { return }
+        isChecking = true
+        asks.async { [door] in
+            let now = try? door.stamp()
+            Task { @MainActor in
+                self.isChecking = false
+                let day = Self.day()
+                guard now != self.stamp || day != self.today else { return }
+                (self.stamp, self.today) = (now, day)
+                self.run(LivePageFrame.changed)
+            }
+        }
+    }
+
+    /// Called every couple of seconds while the page is on screen: is it still
+    /// there? One stuck in a loop answers nothing, and is let go.
+    func look() {
+        guard phase != .stopped else { return }
+        guard silent < 4 else { stop(); return }
+        silent += 1
+        view.evaluateJavaScript("1", in: nil, in: Self.world) { [weak self] _ in self?.silent = 0 }
+        if stamp == nil || stamp?.hasSuffix("true") == true || today != Self.day() { notesChanged() }
+    }
+
+    private func stop() {
+        phase = .stopped
+        view.stopLoading()
+        view.removeFromSuperview()
+    }
+
+    private static func day() -> String { Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
+
+    // MARK: Questions
+
+    fileprivate func asked(_ json: String, _ reply: @escaping @MainActor (Any?, String?) -> Void) {
+        guard asking < Self.asksLimit else { reply(LivePageDoor.json(refusing: .malformed("too many questions at once")), nil); return }
+        asking += 1
+        let today = Self.day()
+        asks.async { [door] in
+            let answer = door.reply(to: json, today: today)
+            Task { @MainActor in
+                self.asking -= 1
+                reply(self.act(on: answer), nil)
+            }
+        }
+    }
+
+    private func act(on answer: LivePageDoor.Reply) -> String {
+        switch answer {
+        case .data(let json): return json
+        case .open(let path, let at, let follow):
+            // Kore's own look at the hand, not the page's word for it.
+            guard touched.timeIntervalSinceNow > -1 else { return LivePageDoor.json(refusing: .malformed("a note opens only from a tap or a key")) }
+            return LivePageDoor.Reply.opened(beside: show(path, at, follow))
+        case .failed(let failure):
+            if self.failure == nil { self.failure = failure }
+            return "{}"
+        }
+    }
+}
+
+extension LivePageHost: WKNavigationDelegate, WKUIDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        action.request.url == LivePageFrame.url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        response.response.url == LivePageFrame.url && response.canShowMIMEType ? .allow : .cancel
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { phase = .shown }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stop() }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
+}
+
+/// The controller keeps its handlers for as long as the view: this one does
+/// not keep the host.
+private final class LivePageEar: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHandler {
+    private weak var host: LivePageHost?
+    init(_ host: LivePageHost) { self.host = host }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        guard let host, message.frameInfo.isMainFrame, let json = message.body as? String else { replyHandler(nil, "Kore takes no such message"); return }
+        host.asked(json, replyHandler)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { host?.touched = Date() }
+}
+
+/// Serves the page, and nothing else, at its one address.
+private final class LivePageScheme: NSObject, WKURLSchemeHandler {
+    private let body: Data
+    init(html: String) { body = Data(html.utf8) }
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        guard task.request.url == LivePageFrame.url, let response = HTTPURLResponse(url: LivePageFrame.url, statusCode: 200, httpVersion: nil, headerFields: LivePageFrame.headers) else {
+            task.didFailWithError(URLError(.unsupportedURL)); return
+        }
+        task.didReceive(response)
+        task.didReceive(body)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}

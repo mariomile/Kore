@@ -1,0 +1,82 @@
+import CryptoKit
+import Foundation
+
+/// What this device alone keeps of a live page: that the person let it read
+/// their notes, its last two versions that opened without errors, and its
+/// last picture. The picture and the versions never leave the device; the
+/// page's file itself holds no notes.
+struct LivePageMemory: Sendable {
+    let folder: URL
+
+    static func base(vault: String) -> URL {
+        URL.applicationSupportDirectory.appendingPathComponent("LivePages/\(digest(vault))", isDirectory: true)
+    }
+
+    init(page path: String, in base: URL) {
+        folder = base.appendingPathComponent(Self.digest(TextRules.foldPath(path)), isDirectory: true)
+    }
+
+    private static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func read(_ name: String) -> Data? { try? Data(contentsOf: folder.appendingPathComponent(name)) }
+
+    private func write(_ data: Data, _ name: String) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: folder.appendingPathComponent(name), options: .atomic)
+    }
+
+    func forget() { try? FileManager.default.removeItem(at: folder) }
+
+    // MARK: Consent
+
+    /// Has the person let this page read all of `reads`? A page that comes to
+    /// ask for more asks again; one that asks for less does not.
+    func allows(_ reads: LivePageManifest.Scope) -> Bool {
+        guard let allowed = read("allowed.json").flatMap({ try? JSONDecoder().decode(LivePageManifest.Scope.self, from: $0) }) else { return false }
+        return Set(reads.types).isSubset(of: allowed.types) && Set(reads.folders).isSubset(of: allowed.folders) && (allowed.daily || !reads.daily)
+    }
+
+    func allow(_ reads: LivePageManifest.Scope) {
+        if let data = try? JSONEncoder().encode(reads) { write(data, "allowed.json") }
+    }
+
+    // MARK: Versions
+
+    /// `html` opened and drew without an error.
+    func opened(_ html: String) {
+        let last = read("last.html"), data = Data(html.utf8)
+        guard last != data else { return }
+        if let last { write(last, "before.html") }
+        write(data, "last.html")
+    }
+
+    /// The newest version that opened and is not `html`.
+    func version(before html: String) -> String? {
+        ["last.html", "before.html"].lazy.compactMap(read).first { $0 != Data(html.utf8) }.map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    // MARK: Picture
+
+    /// What the picture was taken of: shown again only to the same eyes. A
+    /// note made private since drops it (`LivePageDoor.privacy`).
+    struct Frame: Codable, Equatable {
+        let isDark: Bool
+        let width: Int
+        let privacy: String
+    }
+
+    func picture(_ frame: Frame) -> Data? {
+        guard read("picture.json").flatMap({ try? JSONDecoder().decode(Frame.self, from: $0) }) == frame else { return nil }
+        return read("picture")
+    }
+
+    func keep(picture: Data, _ frame: Frame) {
+        guard let data = try? JSONEncoder().encode(frame) else { return }
+        // The old picture never stands under the new frame.
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("picture.json"))
+        write(picture, "picture")
+        write(data, "picture.json")
+    }
+}

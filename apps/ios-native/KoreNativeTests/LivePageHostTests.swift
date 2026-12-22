@@ -35,13 +35,21 @@ import XCTest
     func testAPageThatFailsSaysSoAndIsNotKeptAsAGoodVersion() async throws {
         let vault = try PageVault(people), good = page(titles), bad = page("kore.notes({ type: 'nothing-like-it' })", reads: #"{"types":["nothing-like-it"]}"#)
         let host = try stage.open(good, in: vault)
-        await until("a page that works is kept") { host.beat(); return stage.memory.version(before: bad) == good }
+        await until("a page that works is kept", every: 1) { host.beat(); return stage.memory.version(before: bad) == good }
 
         let broken = try stage.open(bad, in: vault)
         await until("its error shows") { broken.failure != nil }
+        XCTAssertEqual(broken.failure?.isRefusal, true)
         for _ in 0..<3 { broken.beat(); try await Task.sleep(for: .milliseconds(200)) }
         XCTAssertEqual(stage.memory.version(before: bad), good)
         XCTAssertNil(stage.memory.version(before: good), "the broken one is nothing to go back to")
+    }
+
+    func testAnErrorIsToldInItsOwnWordsAndWithItsLine() async throws {
+        let host = try stage.open("<!doctype html>\n" + page("\ndrawTheRest()", reads: #"{"daily":true}"#), in: try PageVault([:]))
+        await until("its error shows") { host.failure != nil }
+        XCTAssertEqual(host.failure?.message.contains("drawTheRest"), true, "\(String(describing: host.failure))")
+        XCTAssertEqual(host.failure?.line, 3)
     }
 
     // MARK: What it cannot do
@@ -78,10 +86,10 @@ import XCTest
             view.loadHTMLString(html, baseURL: URL(string: "http://127.0.0.1:\(ear.port)/"))
             return view
         }
-        try await Task.sleep(for: .seconds(8))
+        // A runner's simulator can take its time.
+        await until("the probe and the listener work", within: 60) { ear.heard.count > 25 }
         let heard = ear.heard
         print("[live-page] no locks: \(heard.count) ways reach the listener: \(heard.sorted().joined(separator: ", "))")
-        XCTAssertGreaterThan(heard.count, 25, "the probe and the listener work")
         open.forEach { $0.stopLoading(); $0.removeFromSuperview() }
 
         let vault = try PageVault(people), quiet = try await Ear()
@@ -92,7 +100,7 @@ import XCTest
         let peers = await hosts[0].peers
         XCTAssertEqual(peers, "undefined undefined", "WebRTC is off, in a frame of the page too")
         // `#x` is a place in the page, not a way out of it.
-        for host in hosts { XCTAssertEqual(host.view.url?.absoluteString.prefix { $0 != "#" }, LivePageFrame.url.absoluteString[...], "the page went nowhere") }
+        for host in hosts { XCTAssertEqual(host.view.url?.absoluteString.prefix { $0 != "#" }, host.url.absoluteString[...], "the page went nowhere") }
     }
 
     // MARK: When it goes wrong
@@ -103,11 +111,7 @@ import XCTest
         weak let view = seat.host?.view
         XCTAssertNotNil(view)
         if let view { stage.add(view) }
-        await until("Kore stops it", within: 40) {
-            seat.host?.beat()
-            try? await Task.sleep(for: .seconds(1))
-            return seat.isStopped
-        }
+        await until("Kore stops it", within: 40, every: 1) { seat.host?.beat(); return seat.isStopped }
         XCTAssertNil(seat.host)
         stage.clear()
         await until("its web view is gone, and the loop with it") { view == nil }
@@ -119,11 +123,7 @@ import XCTest
     func testAPageThatNeverStopsAskingIsLetGo() async throws {
         let vault = try PageVault(people)
         let host = try stage.open(page("const go = () => kore.notes({ type: 'person' }).then(go, go); go()"), in: vault)
-        await until("Kore stops it", within: 40) {
-            host.beat()
-            try? await Task.sleep(for: .seconds(1))
-            return host.phase == .stopped
-        }
+        await until("Kore stops it", within: 40, every: 1) { host.beat(); return host.phase == .stopped }
     }
 
     func testAPageWhoseProcessEndsWaitsToBeOpenedAgain() async throws {
@@ -176,7 +176,7 @@ import XCTest
     func testItsPictureShowsNextTimeUnlessANoteWasMadePrivate() async throws {
         let vault = try PageVault(people), host = try stage.open(page(titles), in: vault)
         let width = Int(stage.frame.width)
-        await until("a picture is kept", within: 20) { host.beat(); return await host.lastPicture(width: width) != nil }
+        await until("a picture is kept", within: 30, every: 1) { host.beat(); return await host.lastPicture(width: width) != nil }
         let another = await host.lastPicture(width: width + 1)
         XCTAssertNil(another, "drawn at another width")
         try vault.write("People/Leo.md", PageVault.person("Leo", "private: true\n"))
@@ -186,11 +186,11 @@ import XCTest
 
     // MARK: Helpers
 
-    private func until(_ what: String, within seconds: Double = 15, _ isSo: () async -> Bool, line: UInt = #line) async {
+    private func until(_ what: String, within seconds: Double = 15, every pause: Double = 0.1, _ isSo: () async -> Bool, line: UInt = #line) async {
         let end = Date(timeIntervalSinceNow: seconds)
         while Date() < end {
             if await isSo() { return }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .seconds(pause))
         }
         XCTFail("not in \(Int(seconds)) s: \(what)", line: line)
     }

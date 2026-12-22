@@ -60,7 +60,7 @@
   base.textContent = `
 :where(html) { background: var(--kore-surface); color: var(--kore-text); font: 400 var(--kore-size)/1.5 var(--kore-font); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
 :where(*, ::before, ::after) { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-:where(body) { margin: 0; }
+:where(body) { margin: 0; padding: calc(var(--kore-top) + 1.2em) 1.2em 3em; }
 :where(button, input, select) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; }
 :where(a) { color: var(--kore-accent); }
 :where(:focus-visible) { outline: 2px solid var(--kore-accent); outline-offset: 2px; }

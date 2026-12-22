@@ -95,6 +95,7 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 # Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
 (root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
+(root / "Title flow.md").write_text("# Title flow\n\nTitle body.\n")
 (root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
 # Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
 # settings.json with one type-event automation behind a gate script.

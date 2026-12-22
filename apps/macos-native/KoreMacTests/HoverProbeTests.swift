@@ -42,7 +42,7 @@ import XCTest
         defer { window.close() }
         try await Task.sleep(for: .seconds(1))
         func say(_ view: NSView?, _ name: String) {
-            for area in view?.trackingAreas ?? [] { print("[hover] \(name) \(view?.frame ?? .zero) area \(area.rect) options \(area.options.rawValue) owner \(type(of: area.owner as Any))") }
+            for area in view?.trackingAreas ?? [] { print("[hover] Executed: \(name) \(view?.frame ?? .zero) area \(area.rect) options \(area.options.rawValue) owner \(type(of: area.owner as Any))") }
         }
         say(root, "root")
         say(inner, "inner")
@@ -52,7 +52,7 @@ import XCTest
                                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
             view?.mouseMoved(with: event)
             try await Task.sleep(for: .milliseconds(300))
-            print("[hover] \(how) at \(x): \(heard)")
+            print("[hover] Executed: \(how) at \(x): \(heard)")
         }
         try await move(100, to: root, "root.mouseMoved")
         try await move(300, to: root, "root.mouseMoved")
@@ -65,7 +65,7 @@ import XCTest
             CGWarpMouseCursorPosition(CGPoint(x: 200 + x, y: top - 400))
             CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 200 + x, y: top - 400), mouseButton: .left)?.post(tap: .cghidEventTap)
             try await Task.sleep(for: .milliseconds(500))
-            print("[hover] pointer at \(x), key \(window.isKeyWindow): \(heard)")
+            print("[hover] Executed: pointer at \(x), key \(window.isKeyWindow): \(heard)")
         }
     }
 }

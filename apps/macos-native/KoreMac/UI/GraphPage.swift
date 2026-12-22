@@ -28,7 +28,7 @@ struct GraphPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AdaptiveToolbar(title: "Graph") { header }
+            GraphHeader(notes: map?.nodes.count, links: map?.links ?? 0, highlight: $highlight, daily: $daily)
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -55,35 +55,6 @@ struct GraphPage: View {
     }
 
     private var mapKey: String { "\(store.revision)-\(daily)-\(store.notes.count)" }
-
-    private var header: some View {
-        HStack(spacing: MacTokens.space2) {
-            Text("Graph")
-                .font(MacTokens.headline)
-                .foregroundStyle(MacTokens.text)
-                .fixedSize()
-            // The counts give way first when the page is narrow, so the
-            // Highlight field and the switch always stay whole.
-            if let map {
-                Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.links) link\(map.links == 1 ? "" : "s")")
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .layoutPriority(-1)
-            }
-            Spacer(minLength: MacTokens.space2)
-            FilterField(text: $highlight, placeholder: "Highlight", width: 132)
-                .fixedSize()
-            Toggle(isOn: $daily) {
-                Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .tint(MacTokens.accent)
-            .fixedSize()
-        }
-    }
 
     // MARK: Layout
 
@@ -200,6 +171,49 @@ struct GraphPage: View {
             ProgressView("Loading graph…")
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// The Graph's top line. A view of its own: the map hands over thirty frames
+/// a second while it settles, and none of them concerns it.
+private struct GraphHeader: View {
+    /// The map's notes; nil until it is read.
+    let notes: Int?
+    let links: Int
+    @Binding var highlight: String
+    @Binding var daily: Bool
+
+    var body: some View {
+        AdaptiveToolbar(title: "Graph") { content }
+    }
+
+    private var content: some View {
+        HStack(spacing: MacTokens.space2) {
+            Text("Graph")
+                .font(MacTokens.headline)
+                .foregroundStyle(MacTokens.text)
+                .fixedSize()
+            // The counts give way first when the page is narrow, so the
+            // Highlight field and the switch always stay whole.
+            if let notes {
+                Text("\(notes) note\(notes == 1 ? "" : "s") · \(links) link\(links == 1 ? "" : "s")")
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+            }
+            Spacer(minLength: MacTokens.space2)
+            FilterField(text: $highlight, placeholder: "Highlight", width: 132)
+                .fixedSize()
+            Toggle(isOn: $daily) {
+                Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .tint(MacTokens.accent)
+            .fixedSize()
         }
     }
 }

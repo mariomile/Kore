@@ -45,9 +45,13 @@ final class SidebarResizeFlowUITests: KoreFlowTestCase {
     /// place over the icons.
     func testInFullScreenTheTitleBarButtonSitsOverTheIcons() {
         let app = launchOpen()
-        app.typeKey("f", modifierFlags: [.control, .command])
-        sleep(3)
         let window = app.windows.firstMatch
+        let windowed = window.frame
+        window.buttons[XCUIIdentifierFullScreenWindow].firstMatch.click()
+        let filled = expectation(for: NSPredicate { _, _ in window.frame.minY < windowed.minY && window.frame.height > windowed.height },
+                                 evaluatedWith: nil)
+        wait(for: [filled], timeout: 15)
+        sleep(2)
         let toggle = app.buttons["Toggle sidebar"].firstMatch
         XCTAssertEqual(toggle.frame.midX - window.frame.minX, 24, accuracy: 1, "over the open sidebar's icons")
         XCTAssertEqual(element(app, "sidebar.nav.Pencil").frame.midX, toggle.frame.midX, accuracy: 1)

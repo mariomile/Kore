@@ -4,7 +4,8 @@ import UIKit
 /// Hold a block still and its menu comes up beside it (UX pass 2026-12-20,
 /// Mario: "tocco lungo fermo = menu del blocco, muovi = trascini"): the page
 /// blurs, the block floats above it as the lifted card, and the menu offers
-/// the Mac's block verbs in the Mac's order. Move the finger instead and the
+/// the Mac's block verbs in the Mac's order. Held on a word, its first row
+/// links that word (`HoldLink`; Mario 2026-12-21). Move the finger instead and the
 /// menu goes away while the block drags on (`BlockDrag`).
 ///
 /// The menu acts on the block selection (`BlockSelectionModel`): the hold
@@ -17,6 +18,16 @@ final class BlockHoldMenu {
     /// a hold that starts moving at once never flashes it.
     static let restDelay: TimeInterval = 0.22
 
+    /// A held word the menu's first row links.
+    struct Word {
+        let text: String
+        let link: @MainActor () -> Void
+    }
+
+    /// The word under a point of the held text view, nil when there is none to link.
+    var word: (CGPoint) -> Word? = { _ in nil }
+    private var held: Word?
+
     private var overlay: UIView?
     private var blur: UIVisualEffectView?
     private var card: UIView?
@@ -28,10 +39,12 @@ final class BlockHoldMenu {
     private(set) var settled = false
 
     /// The block lifted (`card`, the drag's own card in the text view): the
-    /// menu comes after `restDelay` unless `cancel` comes first.
-    func arm(card: UIView) {
+    /// menu comes after `restDelay` unless `cancel` comes first. The word at
+    /// `point` is read now, while nothing is selected yet.
+    func arm(card: UIView, at point: CGPoint) {
         dismiss(animated: false)
         source = card
+        held = word(point)
         timer = Timer.scheduledTimer(withTimeInterval: Self.restDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.show() }
         }
@@ -95,7 +108,7 @@ final class BlockHoldMenu {
         snapshot.accessibilityElementsHidden = true
         overlay.addSubview(snapshot)
 
-        let host = UIHostingController(rootView: BlockHoldMenuView(close: { [weak self] in self?.close(keepSelection: $0) }))
+        let host = UIHostingController(rootView: BlockHoldMenuView(word: held, close: { [weak self] in self?.close(keepSelection: $0) }))
         host.view.backgroundColor = .clear
         host.sizingOptions = []
         let width = min(BlockHoldMenuView.width, window.bounds.width - 2 * Tokens.screenMargin)
@@ -167,32 +180,39 @@ final class BlockHoldMenu {
     }
 }
 
-/// The menu itself: the four steps as tiles, then the verbs, Delete last in red.
+/// The menu itself: the held word's link, the four steps as tiles, then the
+/// action bar's verbs in the bar's order (`BlockVerb`), and Delete in a card
+/// of its own, as the bar keeps it in a segment of its own (Mario 2026-12-21).
 struct BlockHoldMenuView: View {
     static let width: CGFloat = 256
+    let word: BlockHoldMenu.Word?
     /// Closes the menu; true keeps the block selected (its bar stays).
     let close: (Bool) -> Void
     @State private var model = BlockSelectionModel.shared
 
     var body: some View {
         let state = model.state
-        VStack(spacing: Tokens.space1) {
-            HStack(spacing: Tokens.space1) {
-                tile("Move up", "ArrowUp", enabled: state.canMoveUp) { $0.move(up: true) }
-                tile("Move down", "ArrowDown", enabled: state.canMoveDown) { $0.move(up: false) }
-                tile("Outdent", "IndentDecrease", enabled: state.canOutdent) { $0.indent(-1) }
-                tile("Indent", "IndentIncrease", enabled: state.canIndent) { $0.indent(1) }
+        VStack(spacing: Tokens.space2) {
+            VStack(spacing: Tokens.space1) {
+                if let word {
+                    row("Link \u{201C}\(word.text)\u{201D}", "WikiLink", id: "Link word") { _ in
+                        close(false)
+                        word.link()
+                    }
+                }
+                HStack(spacing: Tokens.space1) {
+                    tile("Move up", "ArrowUp", enabled: state.canMoveUp) { $0.move(up: true) }
+                    tile("Move down", "ArrowDown", enabled: state.canMoveDown) { $0.move(up: false) }
+                    tile("Outdent", "IndentDecrease", enabled: state.canOutdent) { $0.indent(-1) }
+                    tile("Indent", "IndentIncrease", enabled: state.canIndent) { $0.indent(1) }
+                }
+                ForEach(BlockVerb.bar + BlockVerb.more, id: \.self) { verb in row(verb, state) }
             }
-            row("Turn into", "Replace") { _ in sheet(.turn) }
-            row("Move to note", "FolderMove") { _ in sheet(.move) }
-            row("Date", "CalendarClock", enabled: !state.hasPage) { _ in sheet(.date) }
-            row(state.isPage ? "Open" : "Zoom", state.isPage ? "Note" : "Locate") { selector in close(true); selector.zoom() }
-            row("Ask AI", "Sparkles") { selector in close(true); selector.askAI() }
-            row("Duplicate", "Layers") { selector in selector.duplicate(); close(false) }
-            row("Copy link", "Link") { selector in selector.copyLink(); close(false) }
-            row("Delete", "Trash", danger: true) { selector in close(true); selector.remove() }
+            .floatingMenuCard(width: Self.width)
+            row(.delete, state)
+                .floatingMenuCard(width: Self.width)
         }
-        .floatingMenuCard(width: Self.width)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("block-hold-menu")
     }
 
@@ -202,17 +222,19 @@ struct BlockHoldMenuView: View {
         model.sheet = sheet
     }
 
-    private func run(_ action: (BlockSelector) -> Void) {
+    private func run(_ action: @MainActor (BlockSelector) -> Void) {
         guard let selector = model.owner else { return }
         Haptics.selection()
         action(selector)
     }
 
-    private func tile(_ title: String, _ icon: String, enabled: Bool, action: @escaping (BlockSelector) -> Void) -> some View {
+    private func tile(_ title: String, _ icon: String, enabled: Bool, action: @escaping @MainActor (BlockSelector) -> Void) -> some View {
         Button {
             // A step keeps the block selected: its bar takes the next steps.
-            run(action)
-            close(true)
+            run {
+                action($0)
+                close(true)
+            }
         } label: {
             KoreIcon(name: icon, size: 18)
                 .foregroundStyle(Color(token: Tokens.textSecondary))
@@ -226,11 +248,24 @@ struct BlockHoldMenuView: View {
         .accessibilityLabel(title)
     }
 
-    private func row(_ title: String, _ icon: String, enabled: Bool = true, danger: Bool = false, action: @escaping (BlockSelector) -> Void) -> some View {
+    private func row(_ verb: BlockVerb, _ state: BlockSelectionModel.State) -> some View {
+        let title = verb.title(state)
+        return row(title, verb.icon(state), id: title, enabled: verb.enabled(state), danger: verb.danger) { selector in
+            switch verb.effect {
+            case .sheet(let asked): sheet(asked)
+            case .act(let closesFirst, let keepsSelection, let action):
+                if closesFirst { close(keepsSelection) }
+                action(selector)
+                if !closesFirst { close(keepsSelection) }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ icon: String, id: String, enabled: Bool = true, danger: Bool = false, action: @escaping @MainActor (BlockSelector) -> Void) -> some View {
         Button(title) { run(action) }
             .buttonStyle(FloatingMenuRowStyle(title: title, icon: icon, danger: danger))
             .disabled(!enabled)
             .opacity(enabled ? 1 : 0.3)
-            .accessibilityIdentifier("block-menu-\(title)")
+            .accessibilityIdentifier("block-menu-\(id)")
     }
 }

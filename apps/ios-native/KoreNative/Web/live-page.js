@@ -31,6 +31,15 @@
     // `{ beside: true }` when the note shows next to the page. `follow` moves
     // that note to another place, and does nothing once it is closed.
     open: (id, at = 0, { follow = false } = {}) => ask({ ask: 'open', id, at, follow }),
+    // Leaves a task done, or open: `true` when its note changed. Only from a
+    // tap or a key, one change each, and once the person lets the page act.
+    tick: async (task, done = true) => (await ask({ ask: 'tick', task, done })).changed,
+    // Kore's own menu of a property's values, where the tap was: `true` when
+    // the person picked another one.
+    choose: async (note, property) => (await ask({ ask: 'choose', note, property })).changed,
+    // The person lets the page change what its mark names. While this is
+    // false it draws no button that would; when it turns, `onchange` runs.
+    acts: false,
     // Notes the page reads changed, or the day did: ask again.
     onchange: null,
     // The note open beside the page was closed.

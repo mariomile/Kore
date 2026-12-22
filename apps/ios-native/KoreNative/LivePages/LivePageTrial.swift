@@ -14,7 +14,7 @@ import WebKit
         func once(isEmpty: Bool) async -> LivePageFindings.Run {
             let rehearsal = LivePageRehearsal(isEmpty: isEmpty)
             let nothing = LivePageMemory(page: "", in: FileManager.default.temporaryDirectory)
-            return await watch(LivePageHost(html: html, reads: manifest.reads, root: root, index: index, memory: nothing, theme: theme, rehearsal: rehearsal), rehearsal)
+            return await watch(LivePageHost(html: html, manifest: manifest, root: root, index: index, memory: nothing, theme: theme, rehearsal: rehearsal), rehearsal)
         }
         async let full = once(isEmpty: false)
         async let empty = once(isEmpty: true)

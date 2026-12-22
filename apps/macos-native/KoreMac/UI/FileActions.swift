@@ -138,11 +138,13 @@ struct MenuAction {
     var title = ""
     var destructive = false
     var enabled = true
+    /// The one in force: a check beside it.
+    var isOn = false
     let kind: Kind
 
     static let divider = MenuAction(kind: .divider)
-    static func button(_ title: String, enabled: Bool = true, destructive: Bool = false, _ action: @escaping () -> Void) -> MenuAction {
-        MenuAction(title: title, destructive: destructive, enabled: enabled, kind: .button(action))
+    static func button(_ title: String, enabled: Bool = true, destructive: Bool = false, isOn: Bool = false, _ action: @escaping () -> Void) -> MenuAction {
+        MenuAction(title: title, destructive: destructive, enabled: enabled, isOn: isOn, kind: .button(action))
     }
 
     /// Move To: the vault root, then every folder (none inside `excluding`).
@@ -187,6 +189,7 @@ extension NSMenu {
             case let .button(action):
                 let entry = MenuActionItem(title: item.title, action: action)
                 entry.isEnabled = item.enabled
+                entry.state = item.isOn ? .on : .off
                 addItem(entry)
             case let .submenu(children):
                 let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")

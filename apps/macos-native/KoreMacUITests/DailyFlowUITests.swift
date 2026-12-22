@@ -21,6 +21,21 @@ class KoreFlowTestCase: XCTestCase {
         return app
     }
 
+    /// The test vault, as the app writes it.
+    var testVault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
+
+    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
+    func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
+        let end = Date().addingTimeInterval(timeout)
+        var text = ""
+        repeat {
+            text = (try? String(contentsOf: testVault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
+            if check(text) { return text }
+            usleep(300_000)
+        } while Date() < end
+        return text
+    }
+
     func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         attachment.name = name

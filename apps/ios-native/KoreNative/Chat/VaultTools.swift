@@ -236,7 +236,7 @@ struct VaultTools: Sendable {
         }
         _ = try writable(task.notePath)
         let before = try? vault.read(task.notePath)
-        _ = try vault.toggleTask(task, onlyComplete: true)
+        _ = try vault.toggleTask(task, to: true)
         return Output(text: "Ticked \"\(task.text)\" in \(task.notePath).", activity: ToolActivity(tool: "complete_task", summary: "Ticked \u{201C}\(task.text)\u{201D}", paths: [task.notePath], changes: [change(task.notePath, before: before)]), wrote: [task.notePath])
     }
 

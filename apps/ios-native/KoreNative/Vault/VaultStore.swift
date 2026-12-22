@@ -266,7 +266,7 @@ final class VaultStore {
 
     /// A write made here to `path`: the open editor and the lists pick it up
     /// the way they pick up a Shortcut's write.
-    private func wrote(_ path: String) {
+    func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
     }

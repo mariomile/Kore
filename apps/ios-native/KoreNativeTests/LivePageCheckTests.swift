@@ -37,6 +37,7 @@ final class LivePageCheckTests: XCTestCase {
         let vault = try vault()
         XCTAssertEqual(try problems(LivePageGuide.example(), in: vault), [])
         XCTAssertEqual(try problems(LivePageGuide.read("people.html"), in: vault), [])
+        XCTAssertEqual(try problems(LivePageGuide.read("../../apps/ios-native/ci/live-page-acting.html"), in: vault), [])
     }
 
     func testEachRuleHasItsLine() throws {
@@ -57,6 +58,23 @@ final class LivePageCheckTests: XCTestCase {
         ] {
             let found = try problems(html, in: vault)
             XCTAssertTrue(found.contains { $0.contains(word) }, "\(word): \(found)")
+        }
+    }
+
+    /// The person says yes to what the mark names: it is what the page does.
+    func testTheMarkSaysWhatThePageChanges() throws {
+        let vault = try vault()
+        func acting(_ changes: String, _ script: String) throws -> [String] {
+            try problems(page(script: script).replacingOccurrences(of: #"["project"]}}"#, with: #"["project"]},"changes":\#(changes)}"#), in: vault)
+        }
+        XCTAssertEqual(try acting(#"{"tasks":true}"#, "if (kore.acts) say.onclick = () => kore.tick(id)"), [])
+        for (changes, script, word) in [
+            ("{}", "if (kore.acts) say.onclick = () => kore.tick(id)", "calls `kore.tick`"),
+            (#"{"properties":["status"]}"#, "kore.acts", "never calls `kore.choose`"),
+            (#"{"tasks":true}"#, "say.onclick = () => kore.tick(id)", "only while `kore.acts`"),
+        ] {
+            let found = try acting(changes, script)
+            XCTAssertTrue(found.count == 1 && found[0].contains(word), "\(word): \(found)")
         }
     }
 

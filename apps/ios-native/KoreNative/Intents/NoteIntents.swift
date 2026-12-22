@@ -112,7 +112,7 @@ struct CompleteTaskIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Complete \(\.$task)") }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try Vault.resolve().toggleTask(task.item, onlyComplete: true)
+        _ = try Vault.resolve().toggleTask(task.item, to: true)
         noteChanged(task.notePath)
         return .result(dialog: "Done: \(task.text)")
     }

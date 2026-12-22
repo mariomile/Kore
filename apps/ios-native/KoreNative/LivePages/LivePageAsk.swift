@@ -11,6 +11,10 @@ enum LivePageAsk: Equatable {
     /// Show a note, at a place in its text; `follow` only moves the one this
     /// page already has open beside it.
     case open(id: String, at: Int, follow: Bool)
+    /// Leave a task done, or open.
+    case tick(task: String, done: Bool)
+    /// Give a property another of its values, from Kore's menu.
+    case choose(note: String, property: String)
     /// The page has an error it does not handle.
     case failed(LivePageFailure)
 
@@ -34,6 +38,8 @@ enum LivePageAsk: Equatable {
             self = .tasks(.init(which: try fields.which(), done: try fields.flag("done"), limit: try fields.number("limit", or: 200), after: try fields.number("after", or: 0)))
         case "summary": self = .summary(try LivePageSummary(text: fields.text("text"), rows: fields.list("rows")))
         case "open": self = .open(id: try fields.text("id"), at: try fields.number("at", or: 0), follow: try fields.flag("follow"))
+        case "tick": self = .tick(task: try fields.text("task"), done: try fields.flag("done"))
+        case "choose": self = .choose(note: try fields.text("note"), property: try fields.text("property"))
         case "failed":
             self = .failed(.init(message: try fields.text("message"), isRefusal: try fields.flag("refusal"), line: try fields.number("line", or: 0)))
         case let other: throw LivePageDoor.Refusal.malformed("Kore has no “\(other.prefix(40))” question")
@@ -146,10 +152,13 @@ extension LivePageDoor {
         case summary(LivePageSummary)
         /// Show this note; the page only hears that it was done.
         case open(path: String, at: Int, follow: Bool)
+        /// Change a note; the page only hears whether it was.
+        case act(LivePageAct)
         case failed(LivePageFailure)
 
         /// What the page hears once the app has done its part.
         static func opened(beside: Bool) -> String { "{\"beside\":\(beside)}" }
+        static func acted(_ isChanged: Bool) -> String { "{\"changed\":\(isChanged)}" }
     }
 
     /// Never throws: a refusal is an answer too, one the page can show.
@@ -161,6 +170,8 @@ extension LivePageDoor {
             case .tasks(let question): return .data(try Self.json(tasks(question)))
             case .summary(let summary): return .summary(summary)
             case .open(let id, let at, let follow): return .open(path: try opens(id), at: at, follow: follow)
+            case .tick(let task, let done): return .act(try tick(task, done: done))
+            case .choose(let note, let property): return .act(try choice(of: property, for: note))
             case .failed(let failure): return .failed(failure)
             }
         } catch {
@@ -184,6 +195,7 @@ extension LivePageDoor {
         case .malformed: ("malformed", nil)
         case .outside(let what): ("outside", what)
         case .missing(_, let name): ("missing", name)
+        case .unsaid(let what): ("unsaid", what)
         case .unavailable: ("unavailable", nil)
         }
         let words = RefusalAnswer.Words(code: code, name: name, message: refusal.words)

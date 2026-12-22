@@ -1,9 +1,10 @@
 import Foundation
 
 /// The one way a live page learns of the vault: it asks, and gets plain data
-/// back. There is no question that changes a note, none that takes SQL or a
-/// file path of its own, and none that answers beyond what the page's mark
-/// says it reads (`LivePageManifest.Scope`).
+/// back. No answer changes a note (a change is only looked up here, for a hand
+/// to make: `LivePageAct`), no question takes SQL or a file path of its own,
+/// and none is answered beyond what the page's mark says it reads
+/// (`LivePageManifest.Scope`).
 ///
 /// A private note is never in an answer, and no count or cap gives it away.
 ///
@@ -13,6 +14,9 @@ final class LivePageDoor: @unchecked Sendable {
     private let root: URL
     private let index: VaultIndex
     private let scope: LivePageManifest.Scope
+    private let changes: LivePageManifest.Changes
+    /// What was changed from this page, and not taken back, since it opened.
+    private var deeds: [LivePageDeed] = []
     /// One question at a time: a page that asks a hundred gets them in turn.
     private let turn = NSLock()
     private let reader: MentionReader
@@ -20,8 +24,9 @@ final class LivePageDoor: @unchecked Sendable {
     /// answer as an empty vault would.
     let rehearsal: LivePageRehearsal?
 
-    init(root: URL, index: VaultIndex, reads scope: LivePageManifest.Scope, rehearsal: LivePageRehearsal? = nil) {
+    init(root: URL, index: VaultIndex, reads scope: LivePageManifest.Scope, changes: LivePageManifest.Changes = .init(), rehearsal: LivePageRehearsal? = nil) {
         self.root = root
+        self.changes = changes
         self.index = index
         self.scope = scope
         self.rehearsal = rehearsal
@@ -35,6 +40,8 @@ final class LivePageDoor: @unchecked Sendable {
         case outside(String)
         /// A type or a folder that is not in the vault (any more).
         case missing(Kind, String)
+        /// A change the page's mark does not name.
+        case unsaid(String)
         /// The index cannot be read now.
         case unavailable
 
@@ -48,6 +55,7 @@ final class LivePageDoor: @unchecked Sendable {
             case .malformed(let why): "Kore did not understand the question: \(why)."
             case .outside(let what): "This page does not say that it reads \(what)."
             case .missing(let kind, let name): "There is no \(kind.words(name)) in this vault."
+            case .unsaid(let what): "This page does not say that it changes \(what)."
             case .unavailable: "Kore can't read your notes right now."
             }
         }
@@ -94,6 +102,8 @@ final class LivePageDoor: @unchecked Sendable {
         let id: String
         let title: String
         let properties: [String: PropertyValue]
+        /// The person changed it from this page: it stays where they left it.
+        let acted: Bool
     }
 
     enum PropertyValue: Encodable, Equatable {
@@ -133,6 +143,8 @@ final class LivePageDoor: @unchecked Sendable {
 
     /// One checkbox of a note, in the order it stands there.
     struct TaskAnswer: Encodable, Equatable {
+        /// What `tick` takes (`TaskID`).
+        let id: String
         /// The note's, for `open`.
         let note: String
         let title: String
@@ -142,6 +154,21 @@ final class LivePageDoor: @unchecked Sendable {
         let due: String?
         /// Where in the note `open` lands.
         let at: Int
+        /// Ticked from this page: it stays in the answer, done.
+        let acted: Bool
+    }
+
+    /// A task as a page hands it back: found again by its words, box left
+    /// out, when the note changed above it.
+    private struct TaskID: Codable {
+        let note: String, at: Int, words: String
+
+        var text: String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        init(note: String, at: Int, words: String) { (self.note, self.at, self.words) = (note, at, words) }
+        init?(_ text: String) {
+            guard let read = try? JSONDecoder().decode(Self.self, from: Data(text.utf8)) else { return nil }
+            self = read
+        }
     }
 
     struct Page<Item: Encodable>: Encodable {
@@ -166,7 +193,7 @@ final class LivePageDoor: @unchecked Sendable {
         try answering {
             let (all, _) = try notes(which: question.which)
             let (values, missing) = try properties(question.properties, of: question.which, for: all.map(\.path))
-            return try page(of: all, question.limit, question.after, missing) { NoteAnswer(id: $0.path, title: $0.title, properties: values[$0.path] ?? [:]) }
+            return try page(of: all, question.limit, question.after, missing) { answer($0, values) }
         }
     }
 
@@ -178,27 +205,112 @@ final class LivePageDoor: @unchecked Sendable {
             let kept = wanted.indices.filter { (found[$0]?.count ?? 0) >= max(1, question.days) }
             let (values, missing) = try properties(question.properties, of: question.of, for: kept.map { wanted[$0].path })
             return try page(of: kept, question.limit, question.after, missing) { place in
-                let note = wanted[place]
-                return MentionedNote(note: NoteAnswer(id: note.path, title: note.title, properties: values[note.path] ?? [:]), mentions: found[place] ?? [])
+                MentionedNote(note: answer(wanted[place], values), mentions: found[place] ?? [])
             }
         }
+    }
+
+    private func answer(_ note: Row, _ values: [String: [String: PropertyValue]]) -> NoteAnswer {
+        NoteAnswer(id: note.path, title: note.title, properties: values[note.path] ?? [:], acted: deeds.contains { $0.path == note.path })
     }
 
     /// The tasks in the notes `which` names, note by note.
     func tasks(_ question: TasksQuestion) throws -> Page<TaskAnswer> {
         try answering {
             let (sql, values) = try sql(which: question.which)
-            let unsettled = index.unsettled
-            let found = try index.standing("""
-                SELECT n.path, n.title, t.raw, t.checked, t.marker_offset FROM tasks t JOIN notes n ON n.path = t.note_path
-                WHERE \(Self.visible) AND \(sql)\(question.done ? "" : " AND t.checked = 0") ORDER BY n.title_key, n.path, t.marker_offset
-                """, values) { (note: $0.text(0), title: $0.text(1), raw: $0.text(2), done: $0.bool(3), at: Int($0.int(4))) }
-            return try page(of: found.filter { !unsettled.contains($0.note) }, question.limit, question.after) { task in
-                let words = String(task.raw.dropFirst(3)), due = TaskDates.dueStamp(words)
-                let text = due.map { (words as NSString).replacingCharacters(in: $0.full, with: "") } ?? words
-                return TaskAnswer(note: task.note, title: task.title, text: TaskText.plain(text), done: task.done, due: due?.date, at: task.at)
+            let ticked = Dictionary(grouping: deeds.filter { $0.task != nil }, by: \.path).mapValues { Set($0.compactMap(\.task)) }
+            let isTicked = { (task: IndexedTask) in ticked[task.note]?.contains(task.words) == true }
+            var found = try tasks(where: question.done || !ticked.isEmpty ? sql : "\(sql) AND t.checked = 0", values)
+            if !question.done { found = found.filter { !$0.done || isTicked($0) } }
+            return try page(of: found, question.limit, question.after) { task in
+                let due = TaskDates.dueStamp(task.words)
+                let text = due.map { (task.words as NSString).replacingCharacters(in: $0.full, with: "") } ?? task.words
+                return TaskAnswer(id: TaskID(note: task.note, at: task.at, words: task.words).text, note: task.note, title: task.title,
+                                  text: TaskText.plain(text), done: task.done, due: due?.date, at: task.at, acted: isTicked(task))
             }
         }
+    }
+
+    private struct IndexedTask {
+        let note: String, title: String, raw: String, done: Bool, at: Int
+        /// Everything after its box.
+        var words: String { String(raw.dropFirst(3)) }
+    }
+
+    private func tasks(where sql: String, _ values: [SQLite.Value]) throws -> [IndexedTask] {
+        let unsettled = index.unsettled
+        return try index.standing("""
+            SELECT n.path, n.title, t.raw, t.checked, t.marker_offset FROM tasks t JOIN notes n ON n.path = t.note_path
+            WHERE \(Self.visible) AND \(sql) ORDER BY n.title_key, n.path, t.marker_offset
+            """, values) { IndexedTask(note: $0.text(0), title: $0.text(1), raw: $0.text(2), done: $0.bool(3), at: Int($0.int(4))) }
+            .filter { !unsettled.contains($0.note) }
+    }
+
+    // MARK: Changes
+
+    /// The task a hand is on, for Kore to tick.
+    func tick(_ id: String, done: Bool) throws -> LivePageAct {
+        guard changes.tasks else { throw Refusal.unsaid("tasks") }
+        guard let id = TaskID(id) else { throw Refusal.malformed("“task” is not the id of a task") }
+        _ = try opens(id.note)
+        // Where it stands now, and whether it is done, is seen when it is
+        // written. An open box: opening it again also takes back the next
+        // occurrence a repeating task left.
+        return try answering {
+            let title = try index.standing("SELECT title FROM notes WHERE path = ?", [.path(id.note)]) { $0.text(0) }.first ?? ""
+            return .tick(TaskItem(notePath: id.note, offset: id.at, raw: "[ ]" + id.words, text: "", noteTitle: title, noteModified: .distantPast), done: done)
+        }
+    }
+
+    /// The values a property of a note can take: those its type declares,
+    /// else those the notes this page reads hold.
+    func choice(of key: String, for note: String) throws -> LivePageAct {
+        guard changes.properties.contains(key) else { throw Refusal.unsaid("“\(key)”") }
+        let path = try opens(note)
+        return try answering {
+            let title = try index.standing("SELECT title FROM notes WHERE path = ?", [.path(path)]) { $0.text(0) }.first ?? ""
+            let tags = try index.standing("SELECT tag_key FROM tags WHERE note_path = ? AND member = 1", [.path(path)]) { $0.text(0) }
+            let declared = Vault(root: root).tagSchemas(for: tags).lazy.flatMap(\.properties).first { $0.key == key }
+            let held = try index.standing("SELECT value, value_type FROM note_properties WHERE note_path = ? AND key = ?", [.path(path), .text(key)]) { (value: $0.text(0), kind: $0.text(1)) }.first
+            var options = declared?.options ?? []
+            if declared == nil {
+                let (inScope, values) = try scopeSQL()
+                options = try index.standing("""
+                    SELECT DISTINCT p.value FROM note_properties p JOIN notes n ON n.path = p.note_path
+                    WHERE p.key = ? AND p.value_type = 'string' AND \(Self.visible) AND \(inScope) ORDER BY p.value LIMIT \(Self.choicesLimit + 1)
+                    """, [.text(key)] + values) { $0.text(0) }.filter { !$0.isEmpty }
+            }
+            guard declared.map({ ["select", "status"].contains($0.type) }) ?? (held?.kind != "list"), !options.isEmpty, options.count <= Self.choicesLimit else {
+                throw Refusal.malformed("“\(key)” has no list of values to choose from")
+            }
+            if let value = held?.value, !value.isEmpty, !options.contains(value) { options.append(value) }
+            return .choose(LivePageChoice(path: path, title: title, key: key, name: declared?.name ?? key.capitalized, options: options, current: held?.value))
+        }
+    }
+
+    /// The properties of the mark that no note it reads could be given another
+    /// value of: a page has no use for them.
+    func withoutChoice() throws -> [String] {
+        let (inScope, values) = try scopeSQL()
+        return try changes.properties.filter { key in
+            let note = try answering {
+                try index.standing("""
+                    SELECT n.path FROM notes n LEFT JOIN note_properties p ON p.note_path = n.path AND p.key = ?
+                    WHERE \(Self.visible) AND \(inScope) ORDER BY p.key IS NULL, n.daily_date IS NOT NULL, n.path LIMIT 1
+                    """, [.text(key)] + values) { $0.text(0) }.first
+            }
+            guard let note else { return false }
+            do { _ = try choice(of: key, for: note); return false } catch Refusal.malformed { return true }
+        }
+    }
+
+    /// More values than this, declared by no type, are words and not a choice.
+    private static let choicesLimit = 24
+
+    func acted(_ deeds: [LivePageDeed]) {
+        turn.lock()
+        defer { turn.unlock() }
+        self.deeds = deeds
     }
 
     /// The path to open for `id`, when the page may read that note.

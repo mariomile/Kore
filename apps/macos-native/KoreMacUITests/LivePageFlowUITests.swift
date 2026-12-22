@@ -103,6 +103,58 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         shot(app, "chat-page-ask-again")
     }
 
+    /// A click on a page ticks a task and gives a status another value, in the
+    /// note itself, open or not; each is taken back by its Undo and by ⌘Z.
+    func testAPageChangesANoteFromAClick() {
+        let note = "Knowledge/Booking flow.md", task = "Tell Leo the yearly price"
+        let app = launch()
+        quickOpen(app, "Project desk")
+        letIn(app)
+        XCTAssertTrue(words(app, "Booking flow").waitForExistence(timeout: 20))
+        // It asks once on a device, and an earlier try may have answered.
+        if element(app, "live-page.question").waitForExistence(timeout: 5) {
+            sleep(1)
+            shot(app, "live-page-question")
+            named(app, "Keep it read-only").click()
+            XCTAssertTrue(words(app, "It only reads your notes").waitForExistence(timeout: 10), "a page told no goes on reading")
+            named(app, "More").click()
+            let yes = named(app, "Let it change notes")
+            XCTAssertTrue(yes.waitForExistence(timeout: 10), "and its menu holds the way back")
+            yes.click()
+        }
+        let tick = app.webViews.checkBoxes.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", task, task)).firstMatch
+        XCTAssertTrue(tick.waitForExistence(timeout: 10), "let in, it draws what can be clicked")
+
+        tick.click()
+        XCTAssertTrue(waitForFile(note) { $0.contains("- [x] \(task)") }.contains("- [x] \(task)"), "the task is done in its note")
+        let undo = element(app, "notice.undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        shot(app, "live-page-ticked")
+        undo.click()
+        XCTAssertTrue(waitForFile(note) { $0.contains("- [ ] \(task)") }.contains("- [ ] \(task)"), "Undo opens it again")
+
+        let status = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Status of Booking flow' OR title CONTAINS 'Status of Booking flow'")).firstMatch
+        pick(app, "Planning", from: status)
+        XCTAssertTrue(waitForFile(note) { $0.contains("status: Planning") }.contains("status: Planning"), "the value picked from Kore's menu is in the note")
+        XCTAssertTrue(words(app, "Status of Booking flow: Planning").waitForExistence(timeout: 10), "its row stays, with the new value")
+        shot(app, "live-page-status")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForFile(note) { $0.contains("status: Active") }.contains("status: Active"), "⌘Z puts it back")
+
+        // The note open beside the page, with words not saved yet.
+        app.webViews.buttons.matching(NSPredicate(format: "label == 'Booking flow' OR title == 'Booking flow'")).firstMatch.click()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15))
+        sleep(1)
+        app.typeText("Quietly ")
+        tick.click()
+        let both = waitForFile(note) { $0.contains("- [x] \(task)") && $0.contains("Quietly ") }
+        XCTAssertTrue(both.contains("- [x] \(task)") && both.contains("Quietly "), "neither the words nor the tick are lost: \(both)")
+        wait("the editor shows the tick") { ((editor.value as? String) ?? "").contains("Quietly") }
+        sleep(1)
+        shot(app, "live-page-beside-acted")
+    }
+
     private func wait(_ what: String, _ isTrue: () -> Bool) {
         let end = Date(timeIntervalSinceNow: 20)
         while !isTrue(), Date() < end { usleep(300_000) }

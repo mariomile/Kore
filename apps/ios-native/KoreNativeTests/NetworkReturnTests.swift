@@ -146,6 +146,17 @@ final class NetworkReturnTests: XCTestCase {
         XCTAssertEqual(previews.preview(page)?.title, "Page")
     }
 
+    /// The real wait, on a connection that never went away: it holds, and lets go when cancelled.
+    func testTheWaitHoldsWhileNothingChanges() async throws {
+        var ended: Bool?
+        let waiting = Task { @MainActor in ended = await NetworkReturn.wait() }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNil(ended)
+        waiting.cancel()
+        await waiting.value
+        XCTAssertEqual(ended, false)
+    }
+
     func testOnlyTheNetworksFailuresAreTriedAgain() async throws {
         XCTAssertTrue(NetworkReturn.isNetwork(URLError(.cannotFindHost)))
         XCTAssertFalse(NetworkReturn.isNetwork(URLError(.badServerResponse)))

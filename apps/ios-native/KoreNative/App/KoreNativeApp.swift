@@ -300,7 +300,7 @@ struct KoreNativeApp: App {
             .onChange(of: allPath.count) { bar.show() }
             .onChange(of: dailyPath.count) { bar.show() }
             .onChange(of: tasksPath.count) { bar.show() }
-            .task { while !Task.isCancelled { if await NetworkReturn.wait() { fillSourceNotes() } } }
+            .task { while await NetworkReturn.wait() { fillSourceNotes() } }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 fillSourceNotes()

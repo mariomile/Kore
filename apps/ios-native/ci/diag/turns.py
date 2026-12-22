@@ -7,7 +7,7 @@ Each round launches every build once a note, opens the note and taps into it
 twice (a launch's first keyboard, then a later one). Prints the median, the
 quartiles and every sample of each `[kore-native] <name> <ms>` line.
 """
-import os, re, statistics, subprocess, sys, tempfile, time
+import os, re, shutil, statistics, subprocess, sys, tempfile, time
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import quote
@@ -60,22 +60,39 @@ def keep(build, step, text):
         samples[f"{step} {name}"][build].append(float(value))
 
 
-def install(app):
+stash = Path(tempfile.mkdtemp())
+installed = None
+
+
+def install(name, app):
+    """Each build keeps its own index: two versions of it would make every
+    turn read the whole vault again."""
+    global installed
+    if installed:
+        support().rename(stash / installed)
     simctl("install", device, app)
+    if (stash / name).exists():
+        shutil.rmtree(support(), ignore_errors=True)
+        (stash / name).rename(support())
+    installed = name
 
 
-# The first launch of the first build reads the vault into its index.
+def support():
+    return Path(simctl("get_app_container", device, APP, "data").strip()) / "Library/Application Support"
+
+
+# A build's first launch reads the vault into its index.
 for name, app in builds.items():
-    install(app)
+    install(name, app)
     launch = Launch()
     launch.wait("launch_to_list", 120)
-    launch.wait("semantic_index", 600 if name == next(iter(builds)) else 60)
+    launch.wait("semantic_index", 600)
     launch.close()
 
 for turn in range(rounds):
     order = list(builds.items())
     for name, app in order if turn % 2 == 0 else reversed(order):
-        install(app)
+        install(name, app)
         for kind, path in notes.items():
             launch = Launch()
             launch.wait("launch_to_list", 60)

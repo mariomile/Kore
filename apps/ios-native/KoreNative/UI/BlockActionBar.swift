@@ -3,64 +3,42 @@ import UIKit
 
 // MARK: - The action bar
 
-/// Takes the tab bar's place while blocks are selected: how many and Done
-/// above, the verbs in the wide capsule below (mobile/block-action-bar.tsx).
-/// A swipe down on it ends the selection, as Done does.
+/// Takes the tab bar's place while blocks are selected: one row of icons
+/// (Mario 2026-12-22), the verbs in a capsule and Delete in a circle. How many
+/// and Done stand in the page's top bar (`BlockSelectionCount`,
+/// `BlockSelectionDone`), so the note keeps its room. A swipe down on it ends
+/// the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Sheet: Identifiable {
         case turn, move, date, more
         var id: Self { self }
     }
 
+    /// The row's height, and so Delete's width: a true circle.
+    private static let height: CGFloat = 56
+
     var body: some View {
         let state = model.state
         // Close enough to read as one bar, apart enough never to melt into one.
         GlassEffectContainer(spacing: Tokens.space1) {
-            VStack(spacing: Tokens.space2) {
-                HStack(spacing: Tokens.space3) {
-                    Text("\(state.count) selected")
-                        .font(.kore(.control, .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .contentTransition(.numericText())
-                        .padding(.horizontal, Tokens.space4)
-                        .frame(minHeight: KoreLayout.target)
-                        .glassEffect(.regular, in: .capsule)
-                        .accessibilityIdentifier("block-selection-count")
-                    Spacer(minLength: 0)
-                    Button { model.owner?.clear() } label: {
-                        Text("Done")
-                            .font(.kore(.control, .semibold))
-                            .foregroundStyle(Color(token: Tokens.accent))
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: KoreLayout.target)
-                            .contentShape(Capsule())
+            HStack(spacing: Tokens.space2) {
+                HStack(spacing: 0) {
+                    // BlockVerb.bar, then More with the rest of them (Mario 2026-12-21).
+                    ForEach(BlockVerb.bar, id: \.self) { verb in
+                        button(verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state), id: verb.testID) { perform(verb) }
                     }
-                    .buttonStyle(PressScaleStyle())
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .accessibilityLabel(state.count == 1 ? "Done, 1 block selected" : "Done, \(state.count) blocks selected")
+                    button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
                 }
-                HStack(spacing: Tokens.space1) {
-                    HStack(spacing: 0) {
-                        // BlockVerb.bar, then More with the rest of them (Mario 2026-12-21).
-                        ForEach(BlockVerb.bar, id: \.self) { verb in
-                            button(verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state), id: verb.testID) { perform(verb) }
-                        }
-                        button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
-                    }
-                    .padding(Tokens.space1)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    // Delete on its own, one tap away, as Craft's.
-                    button(BlockVerb.delete.title(state), icon: BlockVerb.delete.icon(state), danger: true, id: BlockVerb.delete.testID) { perform(.delete) }
-                        .frame(width: 64)
-                        .padding(Tokens.space1)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                }
+                // The first and last icons clear the capsule's round ends.
+                .padding(.horizontal, Tokens.space2)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                // Delete on its own, one tap away, as Craft's.
+                button(BlockVerb.delete.title(state), icon: BlockVerb.delete.icon(state), danger: true, id: BlockVerb.delete.testID) { perform(.delete) }
+                    .frame(width: Self.height)
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: state.count)
         }
         .padding(.horizontal, Tokens.space4)
         .padding(.bottom, Tokens.space1)
@@ -81,19 +59,50 @@ struct BlockActionBar: View {
             Haptics.selection()
             action()
         } label: {
-            VStack(spacing: 2) {
-                KoreIcon(name: icon, size: 20)
-                Text(title).font(.inter(10, .medium)).lineLimit(1).opacity(0.7)
-            }
-            .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.text))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .contentShape(Capsule())
+            KoreIcon(name: icon, size: 24)
+                .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.text))
+                .frame(maxWidth: .infinity, minHeight: Self.height)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .disabled(disabled)
         .opacity(disabled ? 0.3 : 1)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id ?? "")
+    }
+}
+
+/// How many blocks are selected, in the middle of the page's top bar.
+struct BlockSelectionCount: View {
+    @State private var model = BlockSelectionModel.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text("\(model.state.count) selected")
+            .font(.kore(.headline))
+            .monospacedDigit()
+            .foregroundStyle(Color(token: Tokens.text))
+            .lineLimit(1)
+            .contentTransition(.numericText())
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: model.state.count)
+            .accessibilityIdentifier("block-selection-count")
+    }
+}
+
+/// Ends the selection. It stands where the page's own actions were, on the
+/// surface the caller gives it (the note's bar draws its glass).
+struct BlockSelectionDone: View {
+    @State private var model = BlockSelectionModel.shared
+
+    var body: some View {
+        let count = model.state.count
+        Button { model.owner?.clear() } label: {
+            Text("Done")
+                .font(.kore(.control, .semibold))
+                .foregroundStyle(Color(token: Tokens.accentSoftText))
+                .fixedSize()
+        }
+        .accessibilityLabel(count == 1 ? "Done, 1 block selected" : "Done, \(count) blocks selected")
     }
 }
 

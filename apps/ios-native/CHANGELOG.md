@@ -44,6 +44,7 @@ words for the person using the app: what they can now do, what works better.
 - Footnotes are numbered, and a tap on a number shows its words.
 
 ### Fixed
+- With many changes going up to Kore Cloud at once, each answer lands on its own note, and deletions are counted right.
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
 - The handles of a selection no longer cut into its first and last letters.
 - Return on a finished link moves on to a new line, without changing or splitting the link.

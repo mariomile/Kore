@@ -65,7 +65,7 @@ def check_test(platform, root, ref, gated):
     declared = text and re.search(rf'\bfunc {re.escape(name)}\b', text)
     if not name or not declared:
         return f'no test {name or "name"} in {rel}', False
-    suite = re.findall(r'^(?:final )?(?:class|extension) (\w+)', text[:declared.start()], re.M)[-1]
+    suite = re.findall(r'^(?:@\w+ )*(?:final )?(?:class|extension) (\w+)', text[:declared.start()], re.M)[-1]
     in_target = f'/{UI_TESTS[platform]}/' in rel
     return None, in_target and bool(gated & {'*', suite, f'{suite}/{name}'})
 

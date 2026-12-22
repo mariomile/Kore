@@ -36,6 +36,7 @@ struct QuickOpen: View {
         }
         .onAppear {
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
+            store.pages.list()
             focused = true; refresh(); withAnimation(MacTokens.smooth) { lifted = true } }
         .onChange(of: query) { _, _ in selected = 0; refresh() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
@@ -145,12 +146,14 @@ struct QuickOpen: View {
 
     /// A note row's second line: its folder and its type (`Active · Project`).
     private func place(of row: Row) -> String? {
+        if case .page = row { return "Page" }
         guard case .note(let note) = row else { return nil }
         return NotePlace.line(path: note.path, typeName: store.types(of: note.path).first?.name)
     }
 
     enum Row: Hashable {
         case note(NoteSummary)
+        case page(LivePageEntry)
         case create(String)
         case command(PaletteCommand)
     }
@@ -170,7 +173,8 @@ struct QuickOpen: View {
             let rest = q.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
             return available.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
         }
-        var list = results.map(Row.note)
+        // The few pages of the vault, by name, before its many notes.
+        var list = store.pages.named(q).map(Row.page) + results.map(Row.note)
         if !q.isEmpty && !results.contains(where: { $0.title.caseInsensitiveCompare(q) == .orderedSame }) {
             list.append(.create(q))
         }
@@ -203,6 +207,7 @@ struct QuickOpen: View {
         guard rows.indices.contains(selected) else { return }
         switch rows[selected] {
         case .note(let note): session.go(.note(note.path))
+        case .page(let page): session.go(.file(page.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         case .command(let command): command.run(session, store)
@@ -246,6 +251,16 @@ private struct QuickRow: View {
                     .font(MacTokens.font(MacTokens.textXs))
                     .foregroundStyle(MacTokens.textMuted)
                     .monospacedDigit()
+            case .page(let page):
+                KoreIcon(name: page.symbol, size: 16)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(page.name).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                    if let place {
+                        Text(place).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    }
+                }
+                Spacer(minLength: 0)
             case .create(let title):
                 KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
                 Text("Create “\(title)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)

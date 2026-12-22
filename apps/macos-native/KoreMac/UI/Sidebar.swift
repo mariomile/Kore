@@ -91,6 +91,11 @@ struct Sidebar: View {
                         SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
                                    active: session.route == .type(pin.target)) { session.open(.type(pin.target)) }
                             .routeMenu(.type(pin.target))
+                    case .page:
+                        let page = store.pages.entry(pin.target)
+                        SidebarRow(icon: page?.symbol ?? "Layers", label: page?.name ?? ((pin.target as NSString).lastPathComponent as NSString).deletingPathExtension,
+                                   active: session.route == .file(pin.target)) { session.open(.file(pin.target)) }
+                            .routeMenu(.file(pin.target))
                     }
                 }
                 ForEach(pinnedNotes) { note in

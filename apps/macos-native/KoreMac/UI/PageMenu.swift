@@ -14,10 +14,11 @@ struct PageMenuButton: View {
     @State private var open = false
     @State private var hovering = false
 
-    /// The pages with a ••• of their own: a note, a day, a folder.
+    /// The pages with a ••• of their own: a note, a day, a folder, a live page.
     static func shows(_ route: MacRoute) -> Bool {
         switch route {
         case .note, .today, .day, .folder: true
+        case .file(let path): MacSession.current?.store?.pages.entry(path) != nil
         default: false
         }
     }
@@ -34,9 +35,15 @@ struct PageMenuButton: View {
         .onHover { hovering = $0 }
         .iconHelp("More")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            PageMenu(route: route, pane: pane) { open = false }
-                .environment(session)
-                .environment(store)
+            Group {
+                if case .file(let path) = route {
+                    LivePageMenu(path: path, pane: pane) { open = false }
+                } else {
+                    PageMenu(route: route, pane: pane) { open = false }
+                }
+            }
+            .environment(session)
+            .environment(store)
         }
     }
 }
@@ -271,6 +278,58 @@ private struct PageMenu: View {
                 FileActions.fail(error, doing: gist == nil ? "publish the note" : "unpublish the link")
             }
         }
+    }
+}
+
+/// The ••• of a live page: change it by asking, bring back the version
+/// before, and at the foot who made it and what it reads.
+private struct LivePageMenu: View {
+    let path: String
+    let pane: MacPane.ID
+    let dismiss: () -> Void
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var manifest: LivePageManifest?
+    @State private var before: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
+                run { AskSubject.page(path, store: store).ask(in: session, beside: pane) }
+            }
+            let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
+            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
+            if let before {
+                MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.write(before, to: path, store: store) } }
+            }
+            MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
+                run { LivePageActions.trash(path, store: store, session: session) }
+            }
+            if let manifest {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let author = manifest.author { Text("Made by \(author)") }
+                    Text("Reads \(manifest.readsInWords). It can’t change them or send them anywhere.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(MacTokens.font(MacTokens.textXs))
+                .foregroundStyle(MacTokens.textMuted)
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.top, MacTokens.space2)
+                .padding(.bottom, MacTokens.space1)
+            }
+        }
+        .padding(6)
+        .frame(width: 296)
+        .task {
+            guard let html = try? String(contentsOf: store.vault.url(for: path), encoding: .utf8) else { return }
+            if case .live(let read) = LivePageFile(html: html) { manifest = read }
+            before = LivePageMemory(page: path, in: LivePageMemory.base(vault: store.vaultID)).version(before: html)
+        }
+    }
+
+    private func run(_ action: @escaping () -> Void) {
+        dismiss()
+        DispatchQueue.main.async(execute: action)
     }
 }
 

@@ -159,8 +159,8 @@ final class MacSession {
         guard text.hasPrefix("---"), let split = NoteFrontmatter.split(text) else { return "" }
         return String(text[..<split.body])
     }
-    /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
-    @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
+    /// Where a note just opened should land, until its editor has it.
+    @ObservationIgnored private var landing: (path: String, place: NoteLanding)?
     /// The note whose Version history covers its page (••• > Version history, ⌥⌘H).
     var historyPath: String?
     /// The Git commit the history opens on (a sitting picked on Activity), taken once.
@@ -693,7 +693,7 @@ final class MacSession {
         case .activity: "Activity"
         case .trash: "Recently deleted"
         case .base(let path, _): path.isEmpty ? "Bases" : BaseFile.displayName(path)
-        case .file(let path): (path as NSString).lastPathComponent
+        case .file(let path): store?.pages.entry(path)?.name ?? (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
         case .launcher: "New pane"
@@ -714,32 +714,50 @@ final class MacSession {
         let (name, bare) = Self.linkName(target)
         // `[[#Heading]]`: a line of the note in front.
         if bare.isEmpty {
-            if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: path) }
+            if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: path) }
             return
         }
         if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
         if openFile(bare) { return }
         if let match = linkedNote(bare) {
             go(.note(match.path))
-            if let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: match.path) }
+            if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
             return
         }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 
-    /// A link's `#Heading` or `#^id`, for the note it opens: an editor
-    /// already showing that note goes there now, one still loading takes it
-    /// when it has (`takeLinkFragment`).
-    private func land(on fragment: String, in path: String) {
-        linkFragment = (path, fragment)
-        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["fragment": fragment])
+    /// Where to land in the note at `path`: an editor already showing it
+    /// goes there now, one still loading takes it when it has (`takeLanding`).
+    private func land(on place: NoteLanding, in path: String) {
+        landing = (path, place)
+        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["landing": place])
     }
 
-    /// The fragment a link left for the note at `path`, taken once.
-    func takeLinkFragment(for path: String) -> String? {
-        guard let pending = linkFragment, pending.path == path else { return nil }
-        linkFragment = nil
-        return pending.fragment
+    /// The place left for the note at `path`, taken once.
+    func takeLanding(for path: String) -> NoteLanding? {
+        guard let pending = landing, pending.path == path else { return nil }
+        landing = nil
+        return pending.place
+    }
+
+    /// A live page in the pane `page` shows the note at `path`, at `offset`
+    /// in its text, beside itself; the note's pane, when it stands there. To
+    /// `follow` is to change the note in the pane it showed one in before
+    /// (`shown`): the page keeps the keys, and Back is not filled with every
+    /// note passed over.
+    func showNote(_ path: String, at offset: Int, beside page: MacPane.ID, in shown: MacPane.ID?, follow: Bool) -> MacPane.ID? {
+        if follow {
+            guard let shown, case .note(let open)? = tabs[active].pane(shown)?.route else { return nil }
+            if open != path { tabs[active].replace(.note(path), in: shown) }
+        } else {
+            focusPane(page)
+            openToTheRight(.note(path))
+            store?.recordOpen(path)
+        }
+        land(on: .offset(offset), in: path)
+        let tab = tabs[active]
+        return tab.pane(page) == nil ? nil : tab.pane(showing: .note(path))
     }
 
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
@@ -867,6 +885,9 @@ struct MacPane: Identifiable, Equatable, Codable {
         route = next
     }
 
+    /// Another page in place of this one, which Back does not return to.
+    mutating func replace(_ next: MacRoute) { route = next }
+
     mutating func goBack() {
         guard let previous = back.popLast() else { return }
         forward.append(route)
@@ -925,6 +946,9 @@ struct MacTab: Identifiable, Equatable, Codable {
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
 
     mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
+    mutating func replace(_ next: MacRoute, in pane: MacPane.ID) {
+        if let at = panes.firstIndex(where: { $0.id == pane }) { panes[at].replace(next) }
+    }
     mutating func goBack() { panes[focused].goBack() }
     mutating func goForward() { panes[focused].goForward() }
 

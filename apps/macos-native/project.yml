@@ -55,6 +55,9 @@ targets:
         excludes: [KoreComponents.swift, KorePage.swift]
       - path: ../ios-native/KoreNative/Search
         group: Shared
+      # Pages that read the vault: their door, their locks, their host.
+      - path: ../ios-native/KoreNative/LivePages
+        group: Shared
       - path: ../ios-native/KoreNative/Sync
         group: Shared
       # Chat: the providers, the vault tools and the conversation model.

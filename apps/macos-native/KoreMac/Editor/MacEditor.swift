@@ -370,10 +370,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let fragment = note.userInfo?["fragment"] as? String {
-                    // This editor has the note open already: the link lands here.
-                    _ = MacSession.current?.takeLinkFragment(for: self.path)
-                    self.land(on: fragment)
+                if let place = note.userInfo?["landing"] as? NoteLanding {
+                    // This editor has the note open already: it lands here.
+                    _ = MacSession.current?.takeLanding(for: self.path)
+                    self.land(on: place)
                 } else if let offset = note.userInfo?["offset"] as? Int {
                     self.reveal(offset)
                 }
@@ -500,9 +500,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
         refreshInk()
-        if !embedded, let fragment = MainActor.assumeIsolated({ MacSession.current?.takeLinkFragment(for: path) }) {
+        if !embedded, let place = MainActor.assumeIsolated({ MacSession.current?.takeLanding(for: path) }) {
             // After the first layout, so the line has a place to scroll to.
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: fragment) } }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: place) } }
         }
     }
 

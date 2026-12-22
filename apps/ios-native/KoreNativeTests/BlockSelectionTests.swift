@@ -362,6 +362,9 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertNotNil(mark(h, "Callout: Plan"), "VoiceOver reads its words")
         selector.setKind(.text)
         XCTAssertEqual(h.text, "Intro\n\nPlan\n- one\n\nAfter")
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 2, "what it opened into stays selected")
+        selector.setKind(.callout)
+        XCTAssertEqual(h.text, "Intro\n\n> [!NOTE]\n> Plan\n> - one\n\nAfter")
     }
 
     /// Neighbours go in one callout, and the selection is that callout.

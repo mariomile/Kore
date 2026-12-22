@@ -137,7 +137,7 @@ private struct TurnIntoSheet: View {
             // note (one block at a time; a page's lines are the page).
             HStack(spacing: Tokens.space2) {
                 BlockSheetWide(title: "Callout", icon: "Info", pressed: state.kind == .callout, disabled: state.hasPage) { set(.callout) }
-                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1) {
+                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1 || state.kind == .callout) {
                     Haptics.selection()
                     model.owner?.makePage()
                     dismiss()

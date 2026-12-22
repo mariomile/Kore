@@ -1,7 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-/// A card, a picture or a page that opens the note keeps its room, as one
+/// A page, a card or a saved post that opens the note keeps its room, as one
 /// further down does. TextKit drops the space before a note's first
 /// paragraph: the next line was drawn over the card and no tap reached it.
 @MainActor
@@ -40,26 +40,25 @@ final class FirstLineCardTests: XCTestCase {
         let card = try card(h, at: 0)
         XCTAssertGreaterThanOrEqual(try words(h, at: next).minY, card.maxY, "the bullet under the page stays under its card")
         let inset = h.view.textContainerInset
-        for y in [card.minY + 4, card.midY, card.maxY - 4] {
-            let hit = try XCTUnwrap(h.coordinator.blockTap(at: CGPoint(x: card.midX + inset.left, y: y + inset.top), in: h.view), "a tap at \(y) of \(card)")
-            XCTAssertEqual(hit.offset, 0)
+        for y in [card.minY + 4, card.maxY - 4] {
+            XCTAssertEqual(h.coordinator.blockTap(at: CGPoint(x: card.midX + inset.left, y: y + inset.top), in: h.view)?.offset, 0, "a tap at \(y) of \(card)")
         }
         let hit = try XCTUnwrap(h.coordinator.blockTap(at: CGPoint(x: card.midX + inset.left, y: card.midY + inset.top), in: h.view))
         h.coordinator.openBlock(hit.tap, at: hit.offset, in: h.view)
         XCTAssertNotNil(h.view.zoomBar, "the page opens")
     }
 
-    /// Every card takes the same room on the first line as further down.
+    /// Each takes the same room on the first line as further down.
     func testACardTakesTheSameRoomOnTheFirstLine() throws {
-        for source in ["![[Somewhere]]", "![[assets/plan.zip]]", "```embed\n<b>widget</b>\n```", "- A page ^page-abc123\n  - its words"] {
+        let post = "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post."
+        for source in ["![[Somewhere]]", "![[assets/plan.zip]]", "```embed\n<b>widget</b>\n```", "- A page ^page-abc123\n  - its words", post] {
             let first = EditorHarness(source + "\n\nafter|")
             let lower = EditorHarness("before\n\n" + source + "\n\nafter|")
             defer { first.tearDown(); lower.tearDown() }
-            let below = ("before\n\n" as NSString).length
-            func room(_ h: EditorHarness, _ at: Int) throws -> CGFloat {
-                try words(h, at: (h.text as NSString).range(of: "after").location).minY - (try card(h, at: at).minY)
+            func room(_ h: EditorHarness, from offset: Int) throws -> CGFloat {
+                try words(h, at: (h.text as NSString).range(of: "after").location).minY - (try fragment(h, at: offset).layoutFragmentFrame.minY)
             }
-            XCTAssertEqual(try room(first, 0), try room(lower, below), accuracy: 1, source)
+            XCTAssertEqual(try room(first, from: 0), try room(lower, from: ("before\n\n" as NSString).length), accuracy: 1, source)
         }
     }
 }

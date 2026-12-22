@@ -175,8 +175,8 @@ final class ParagraphRuler {
     /// The heights of the `count` paragraphs in `range` of `text`.
     func heights(of range: NSRange, count: Int, in text: NSTextStorage, width: CGFloat, padding: CGFloat) -> [CGFloat] {
         let ns = text.string as NSString
-        // With a neighbour on each side: a first paragraph leaves out the
-        // room above it, a last one adds the empty line after its newline.
+        // With a neighbour on each side: a first paragraph without a card
+        // leaves out the room above it, a last one adds the empty line after its newline.
         var around = range
         if range.location > 0 { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < ns.length { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }

@@ -92,8 +92,8 @@ struct Sidebar: View {
                                    active: session.route == .type(pin.target)) { session.open(.type(pin.target)) }
                             .routeMenu(.type(pin.target))
                     case .page:
-                        let page = store.pages.entry(pin.target)
-                        SidebarRow(icon: page?.symbol ?? "Layers", label: page?.name ?? ((pin.target as NSString).lastPathComponent as NSString).deletingPathExtension,
+                        let page = store.pages.pinned(pin.target)
+                        SidebarRow(icon: page.symbol, label: page.name,
                                    active: session.route == .file(pin.target)) { session.open(.file(pin.target)) }
                             .routeMenu(.file(pin.target))
                     }

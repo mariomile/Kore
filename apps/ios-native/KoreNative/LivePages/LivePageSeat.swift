@@ -8,7 +8,7 @@ import Observation
 /// only draws what is here.
 @MainActor @Observable final class LivePageSeat {
     let path: String
-    private(set) var html: String
+    private var html: String
     private(set) var manifest: LivePageManifest
     private(set) var host: LivePageHost?
     /// The page as it last stood, until the host shows it live.
@@ -50,6 +50,8 @@ import Observation
         if width > 0 { self.width = width }
         guard isSeen != self.isSeen else { return }
         self.isSeen = isSeen
+        // Out of sight it was not told of what changed.
+        if isSeen { host?.notesChanged() }
         beat?.cancel()
         beat = Task { [weak self] in
             if isSeen {
@@ -65,12 +67,12 @@ import Observation
     }
 
     private func look() {
-        if let host { host.look() } else { open() }
+        if let host { host.beat() } else { open() }
     }
 
     private func open() {
         guard isAllowed, !isStopped, host == nil, let index = index() else { return }
-        let host = LivePageHost(html: html, manifest: manifest, root: root, index: index, memory: memory, theme: theme)
+        let host = LivePageHost(html: html, reads: manifest.reads, root: root, index: index, memory: memory, theme: theme)
         host.show = { [weak self] in self?.show($0, $1, $2) ?? false }
         host.stopped = { [weak self] in
             self?.isStopped = true

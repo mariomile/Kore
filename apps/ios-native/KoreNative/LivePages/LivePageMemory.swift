@@ -26,11 +26,31 @@ struct LivePageMemory: Sendable {
     private func read(_ name: String) -> Data? { try? Data(contentsOf: folder.appendingPathComponent(name)) }
 
     private func write(_ data: Data, _ name: String) {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: folder.path) {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            Self.keepOutOfBackups(folder)
+        }
         try? data.write(to: folder.appendingPathComponent(name), options: .atomic)
     }
 
+    private static func keepOutOfBackups(_ folder: URL) {
+        var folder = folder, only = URLResourceValues()
+        only.isExcludedFromBackup = true
+        try? folder.setResourceValues(only)
+    }
+
     func forget() { try? FileManager.default.removeItem(at: folder) }
+
+    /// Forgets the pages that are not in `pages` any more: one deleted or
+    /// moved outside Kore leaves no picture behind.
+    static func prune(vault: String, keeping pages: [String]) { prune(in: base(vault: vault), keeping: pages) }
+
+    static func prune(in base: URL, keeping pages: [String]) {
+        let kept = Set(pages.map { digest(TextRules.foldPath($0)) })
+        for folder in (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(folder.lastPathComponent) {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
 
     // MARK: Consent
 

@@ -73,7 +73,7 @@ final class VaultStore {
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
-        pages = LivePageShelf(root: vault.root)
+        pages = LivePageShelf(root: vault.root, vault: id)
         let stored = Self.opensDefaults.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
         opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -571,7 +571,7 @@ final class VaultStore {
         if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
         }
-        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
+        if pins.contains(where: { $0.kind != .type && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         revision += 1
         onLocalChange?(nil)
         let gone = prefix

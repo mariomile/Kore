@@ -56,14 +56,14 @@ await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
 const url = `http://127.0.0.1:${server.address().port}/`
 const browser = await playwright[process.env.PROBE_ENGINE ?? 'chromium'].launch()
 
-async function open({ width = 390, height = 844, theme = light, size = 17, top = 0, items = people, beside = false, reading = false, error = null, touch = false } = {}) {
+async function open({ width = 390, height = 844, theme = light, size = 17, top = 0, items = people, beside = false, reading = false, error = null, absent = [], touch = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, colorScheme: theme === dark ? 'dark' : 'light' })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.clock.install({ time: new Date(TODAY) })
-  const fake = ({ items, beside, reading, error }) => {
-    window.fake = { items, beside, reading, error, asked: [], limit: 500 }
+  const fake = ({ items, beside, reading, error, absent }) => {
+    window.fake = { items, beside, reading, error, absent, asked: [], limit: 500 }
     window.webkit = { messageHandlers: { kore: { postMessage: async (json) => {
       const question = JSON.parse(json), fake = window.fake
       fake.asked.push(question)
@@ -71,12 +71,12 @@ async function open({ width = 390, height = 844, theme = light, size = 17, top =
       if (question.ask === 'failed') return '{}'
       if (fake.error) return JSON.stringify({ error: fake.error })
       const limit = Math.min(question.limit, fake.limit), end = question.after + limit
-      return JSON.stringify({ items: fake.items.slice(question.after, end), total: fake.items.length, missing: [], reading: fake.reading, ...(end < fake.items.length && { next: end }) })
+      return JSON.stringify({ items: fake.items.slice(question.after, end), total: fake.items.length, missing: [], absent: fake.absent, reading: fake.reading, ...(end < fake.items.length && { next: end }) })
     } } } }
   }
   const paint = ({ vars, scheme }) => { const style = document.documentElement.style; style.colorScheme = scheme; for (const [name, value] of Object.entries(vars)) style.setProperty('--kore-' + name, value) }
   const vars = { ...theme, size: size + 'px', font: 'Inter, -apple-system, system-ui, sans-serif', top: top + 'px' }
-  scripts = inline(`(${fake})(${JSON.stringify({ items, beside, reading, error })})`) + inline(prelude) + inline(`(${paint})(${JSON.stringify({ vars, scheme: theme === dark ? 'dark' : 'light' })})`)
+  scripts = inline(`(${fake})(${JSON.stringify({ items, beside, reading, error, absent })})`) + inline(prelude) + inline(`(${paint})(${JSON.stringify({ vars, scheme: theme === dark ? 'dark' : 'light' })})`)
   await page.goto(url)
   await page.waitForFunction(() => document.querySelector('#by').hidden === false || window.fake.asked.some((q) => q.ask === 'failed'))
   return { page, errors, asked: (kind) => page.evaluate((kind) => window.fake.asked.filter((q) => q.ask === kind), kind), close: () => context.close() }
@@ -119,8 +119,16 @@ await check('says so when no one is late, and when the notes are still being rea
 
 await check('a missing type reaches Kore as an error, not a blank page', async () => {
   const { page, asked, close } = await open({ error: { code: 'missing', name: 'person', message: 'The type “person” is no longer in this vault.' } })
-  assert.deepEqual((await asked('failed')).map(({ message, code }) => [message, code]), [['The type “person” is no longer in this vault.', 'missing']])
+  assert.deepEqual((await asked('failed')).map(({ message, refusal }) => [message, refusal]), [['The type “person” is no longer in this vault.', true]])
+  assert.match(await text(page), /Nobody to show yet\./)
   assert.match(await page.locator('h1').textContent(), /People/)
+  await close()
+})
+
+await check('a type of its mark that is gone is named, and the rest still shows', async () => {
+  const { page, close } = await open({ absent: ['type “meeting”'] })
+  assert.equal(await page.locator('.person').count(), 5)
+  assert.match(await text(page), /type “meeting”/)
   await close()
 })
 

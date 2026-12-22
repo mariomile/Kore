@@ -289,8 +289,7 @@ private struct LivePageMenu: View {
     let dismiss: () -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var manifest: LivePageManifest?
-    @State private var before: String?
+    @State private var file: LivePageDocument?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -299,13 +298,13 @@ private struct LivePageMenu: View {
             }
             let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
             MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
-            if let before {
+            if let before = file?.before {
                 MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.write(before, to: path, store: store) } }
             }
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
                 run { LivePageActions.trash(path, store: store, session: session) }
             }
-            if let manifest {
+            if case .live(let manifest)? = file?.kind {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(manifest.about, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -318,11 +317,7 @@ private struct LivePageMenu: View {
         }
         .padding(6)
         .frame(width: 296)
-        .task {
-            let file = await store.livePage(at: path)
-            if case .live(let read) = file.kind { manifest = read }
-            before = store.livePage(at: path, before: file.html)
-        }
+        .task { file = await store.livePage(at: path) }
     }
 
     private func run(_ action: @escaping () -> Void) {

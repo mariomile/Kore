@@ -35,11 +35,11 @@ import XCTest
     func testAPageThatFailsSaysSoAndIsNotKeptAsAGoodVersion() async throws {
         let vault = try PageVault(people), good = page(titles), bad = page("kore.notes({ type: 'nothing-like-it' })", reads: #"{"types":["nothing-like-it"]}"#)
         let host = try stage.open(good, in: vault)
-        await until("a page that works is kept") { host.look(); return stage.memory.version(before: bad) == good }
+        await until("a page that works is kept") { host.beat(); return stage.memory.version(before: bad) == good }
 
         let broken = try stage.open(bad, in: vault)
         await until("its error shows") { broken.failure != nil }
-        for _ in 0..<3 { broken.look(); try await Task.sleep(for: .milliseconds(200)) }
+        for _ in 0..<3 { broken.beat(); try await Task.sleep(for: .milliseconds(200)) }
         XCTAssertEqual(stage.memory.version(before: bad), good)
         XCTAssertNil(stage.memory.version(before: good), "the broken one is nothing to go back to")
     }
@@ -60,19 +60,22 @@ import XCTest
     }
 
     /// Every way out we know, against a listener on this machine: first a web
-    /// view with no locks, which must be heard, then the page as Kore opens it.
+    /// view with no locks, which must be heard, then the page as Kore opens
+    /// it, against a listener of its own (WebRTC goes on calling for a while).
     func testNothingLeavesThePage() async throws {
-        let ear = try await Ear(), port = ear.port
         let probe = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../ci/live-page-network/probe.html"), encoding: .utf8)
         let leaving = try XCTUnwrap(probe.range(of: #"const leaving = \{[\s\S]*?\n\}"#, options: .regularExpression)).lowerBound
         let ways = ["all"] + probe[leaving...].matches(of: #/\n {2}'?([\w-]+)'?: \(\) =>/#).map { String($0.1) }
         XCTAssertEqual(ways.count, 11, "\(ways)")
-        let pages = ways.map { probe.replacingOccurrences(of: "{{PORT}}", with: "\(port)").replacingOccurrences(of: "{{WAY}}", with: $0) }
+        func pages(_ ear: Ear) -> [String] {
+            ways.map { probe.replacingOccurrences(of: "{{PORT}}", with: "\(ear.port)").replacingOccurrences(of: "{{WAY}}", with: $0) }
+        }
 
-        let open = pages.map { html in
+        let ear = try await Ear()
+        let open = pages(ear).map { html in
             let view = WKWebView(frame: stage.frame, configuration: { $0.websiteDataStore = .nonPersistent(); return $0 }(WKWebViewConfiguration()))
             stage.add(view)
-            view.loadHTMLString(html, baseURL: URL(string: "http://127.0.0.1:\(port)/"))
+            view.loadHTMLString(html, baseURL: URL(string: "http://127.0.0.1:\(ear.port)/"))
             return view
         }
         try await Task.sleep(for: .seconds(8))
@@ -80,15 +83,16 @@ import XCTest
         print("[live-page] no locks: \(heard.count) ways reach the listener: \(heard.sorted().joined(separator: ", "))")
         XCTAssertGreaterThan(heard.count, 25, "the probe and the listener work")
         open.forEach { $0.stopLoading(); $0.removeFromSuperview() }
-        try await Task.sleep(for: .seconds(1))
-        ear.forget()
 
-        let vault = try PageVault(people)
-        let hosts = try pages.map { try stage.open($0, in: vault) }
+        let vault = try PageVault(people), quiet = try await Ear()
+        let hosts = try pages(quiet).map { try stage.open($0, in: vault) }
         await until("the page tried every way", within: 30) { await hosts[0].text.hasPrefix("Tried 5") }
         try await Task.sleep(for: .seconds(6))
-        XCTAssertEqual(ear.heard, [], "nothing reached the listener")
-        for host in hosts { XCTAssertEqual(host.view.url, LivePageFrame.url, "the page went nowhere") }
+        XCTAssertEqual(quiet.heard, [], "nothing reached the listener")
+        let peers = await hosts[0].peers
+        XCTAssertEqual(peers, "undefined undefined", "WebRTC is off, in a frame of the page too")
+        // `#x` is a place in the page, not a way out of it.
+        for host in hosts { XCTAssertEqual(host.view.url?.absoluteString.prefix { $0 != "#" }, LivePageFrame.url.absoluteString[...], "the page went nowhere") }
     }
 
     // MARK: When it goes wrong
@@ -100,7 +104,7 @@ import XCTest
         XCTAssertNotNil(view)
         if let view { stage.add(view) }
         await until("Kore stops it", within: 40) {
-            seat.host?.look()
+            seat.host?.beat()
             try? await Task.sleep(for: .seconds(1))
             return seat.isStopped
         }
@@ -110,6 +114,28 @@ import XCTest
 
         seat.change(html: page(titles), manifest: seat.manifest)
         XCTAssertFalse(seat.isStopped, "a corrected page gets its chance")
+    }
+
+    func testAPageThatNeverStopsAskingIsLetGo() async throws {
+        let vault = try PageVault(people)
+        let host = try stage.open(page("const go = () => kore.notes({ type: 'person' }).then(go, go); go()"), in: vault)
+        await until("Kore stops it", within: 40) {
+            host.beat()
+            try? await Task.sleep(for: .seconds(1))
+            return host.phase == .stopped
+        }
+    }
+
+    func testAPageWhoseProcessEndsWaitsToBeOpenedAgain() async throws {
+        let vault = try PageVault(people), seat = stage.seat(page(titles), in: vault)
+        seat.resume()
+        let host = try XCTUnwrap(seat.host)
+        host.webViewWebContentProcessDidTerminate(host.view)
+        XCTAssertTrue(seat.isStopped)
+        XCTAssertNil(seat.host)
+        seat.resume()
+        XCTAssertFalse(seat.isStopped)
+        XCTAssertNotNil(seat.host)
     }
 
     // MARK: Its place in the app
@@ -130,10 +156,27 @@ import XCTest
         XCTAssertNil(seat.host)
     }
 
+    func testAChangeMadeOutOfSightIsThereOnTheWayBack() async throws {
+        let vault = try PageVault(people), seat = stage.seat(page(titles), in: vault)
+        seat.resume()
+        let host = try XCTUnwrap(seat.host)
+        stage.add(host.view)
+        seat.seen(true, width: 400)
+        await until("the page shows both people") { await host.title == "Ada Leo" && host.phase == .shown }
+        seat.seen(false, width: 0)
+        try vault.write("People/Zoe.md", PageVault.person("Zoe"))
+        seat.notesChanged()
+        try await Task.sleep(for: .seconds(1))
+        let hidden = await host.title
+        XCTAssertEqual(hidden, "Ada Leo", "out of sight it is left alone")
+        seat.seen(true, width: 400)
+        await until("Zoe is there") { await host.title == "Ada Leo Zoe" }
+    }
+
     func testItsPictureShowsNextTimeUnlessANoteWasMadePrivate() async throws {
         let vault = try PageVault(people), host = try stage.open(page(titles), in: vault)
         let width = Int(stage.frame.width)
-        await until("a picture is kept", within: 20) { host.look(); return await host.lastPicture(width: width) != nil }
+        await until("a picture is kept", within: 20) { host.beat(); return await host.lastPicture(width: width) != nil }
         let another = await host.lastPicture(width: width + 1)
         XCTAssertNil(another, "drawn at another width")
         try vault.write("People/Leo.md", PageVault.person("Leo", "private: true\n"))
@@ -158,6 +201,11 @@ private extension LivePageHost {
     /// The words of the probe's one paragraph.
     var text: String { get async { await read("document.getElementById('done')?.textContent ?? ''") } }
 
+    /// What the page and an empty frame in it can call out with.
+    var peers: String {
+        get async { await read("typeof RTCPeerConnection + ' ' + typeof document.body.appendChild(document.createElement('iframe')).contentWindow.RTCPeerConnection") }
+    }
+
     private func read(_ script: String) async -> String { (try? await view.evaluateJavaScript(script)) as? String ?? "" }
 }
 
@@ -166,7 +214,7 @@ private extension LivePageHost {
     let frame = CGRect(x: 0, y: 0, width: 400, height: 600)
     let memory: LivePageMemory
     private let kept = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString)")
-    private let theme = LivePageFrame.Theme(isDark: false, values: ["surface": "white", "text": "black", "size": "15px", "font": "sans-serif"])
+    private let theme = LivePageFrame.Theme(isDark: false, size: 15) { $0 == .surface ? (1, 1, 1, 1) : (0, 0, 0, 1) }
     #if os(macOS)
     private let window: NSWindow
     private var floor: NSView { window.contentView! }
@@ -201,7 +249,7 @@ private extension LivePageHost {
 
     func open(_ html: String, in vault: PageVault) throws -> LivePageHost {
         guard case .live(let manifest) = LivePageFile(html: html) else { throw URLError(.cannotParseResponse) }
-        let host = LivePageHost(html: html, manifest: manifest, root: vault.root, index: vault.index, memory: memory, theme: theme)
+        let host = LivePageHost(html: html, reads: manifest.reads, root: vault.root, index: vault.index, memory: memory, theme: theme)
         add(host.view)
         return host
     }
@@ -221,7 +269,6 @@ private final class Ear: @unchecked Sendable {
     private var words: Set<String> = []
 
     var heard: Set<String> { queue.sync { words } }
-    func forget() { queue.sync { words = [] } }
 
     init() async throws {
         tcp = try NWListener(using: .tcp)

@@ -56,7 +56,7 @@ small{display:block;font-size:.82em;line-height:1.45;color:var(--kore-text-secon
 <h1>People to get back to</h1>
 <p class="sub" id="status">This page reads your notes. Open it in Kore to see it.</p>
 <div id="lists"></div>
-<p class="by" id="by" hidden>Made by Claude. It only reads your notes.</p>
+<p class="by" id="by" hidden></p>
 </main>
 <template id="person"><div class="person"><button class="who"><span class="name"><strong></strong><small></small></span><span class="quiet"><b></b><small></small></span></button><div class="line" role="slider" tabindex="0" aria-valuemin="1"><u></u><u class="over"></u><b class="flag" aria-hidden="true"></b></div><button class="said"><small></small><span></span></button></div></template>
 <script>
@@ -88,14 +88,15 @@ function late({ note, mentions }, today) {
 
 async function read(today) {
   const people = []
-  let reading = false
+  let reading = false, lacks = []
   for (let after = 0; after != null;) {
     const page = await kore.mentions({ type: 'person', since: dayBefore(today, YEAR), until: today, days: 3, properties: ['role', 'company'], limit: 500, after })
     people.push(...page.items)
     reading ||= page.reading
+    lacks = [...page.absent, ...page.missing.map((name) => `property “${name}”`)]
     after = page.next
   }
-  return { reading, late: people.map((person) => late(person, today)).filter(Boolean).sort((a, b) => a.quiet - b.quiet || a.name.localeCompare(b.name)) }
+  return { reading, lacks, late: people.map((person) => late(person, today)).filter(Boolean).sort((a, b) => a.quiet - b.quiet || a.name.localeCompare(b.name)) }
 }
 
 const at = (days, span) => 100 * (1 - days / span)
@@ -225,11 +226,15 @@ async function update() {
     const today = kore.today, answer = await read(today), now = JSON.stringify([today, answer])
     if (dragging) waiting = true
     else if (now !== drawn) { draw(answer, today); drawn = now }
+  } catch (error) {
+    // Kore says what is missing; the page still has a line of its own.
+    if (!drawn) $('#status').textContent = 'Nobody to show yet.'
+    throw error
   } finally { busy = false }
   if (waiting && !dragging) update()
 }
 
-function draw({ late, reading }, today) {
+function draw({ late, reading, lacks }, today) {
   const focused = document.activeElement?.closest?.('.person'), part = focused && document.activeElement.className.split(' ')[0]
   const people = late.slice(0, SHOWN), groups = [['Slipping now', HALF], ['Quiet for months', YEAR]]
   $('#lists').replaceChildren(...groups.flatMap(([title, span]) => {
@@ -243,6 +248,7 @@ function draw({ late, reading }, today) {
     : late.length > 1 ? `${late.length} people, quieter than usual.` : late.length ? 'One person, quieter than usual.' : 'You are up to date with everyone.'
   $('#status').textContent = !reading ? count : late.length ? count + ' Still reading your notes.' : 'Still reading your notes.'
   $('#by').hidden = false
+  $('#by').textContent = 'Made by Claude. It only reads your notes.' + (lacks.length ? ` Not found in this vault: ${lacks.join(', ')}.` : '')
   if (focused) $(`.person[data-id="${CSS.escape(focused.dataset.id)}"] .${part}`)?.focus({ preventScroll: true })
 }
 

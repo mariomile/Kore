@@ -26,10 +26,13 @@ struct NameFinder {
 
     private var steps = [Step()]
     private var firsts: [Int: String] = [:]
+    /// Whose name starts with a word, single names included.
+    private var sharing: [String: Set<Int>] = [:]
 
     /// Teaches a name of `owner`. A single word is no full name and is left out.
     mutating func learn(_ name: String, owner: Int) {
         let words = Self.words(name)
+        if let first = words.first { sharing[first.key, default: []].insert(owner) }
         guard words.count > 1 else { return }
         var at = 0
         for word in words {
@@ -60,8 +63,16 @@ struct NameFinder {
         return found
     }
 
-    /// The first word of the name `owner` goes by first.
-    func firstWord(of owner: Int) -> String? { firsts[owner] }
+    /// Does `words` name `owner` by first name alone? Never when another's name
+    /// starts with it too, nor when a surname follows: that is someone else.
+    func isFirstName(of owner: Int, in words: [Word]) -> Bool {
+        guard let first = firsts[owner], sharing[first]?.count == 1 else { return false }
+        return words.indices.contains { at in
+            guard words[at].key == first, words[at].isCapital else { return false }
+            let next = at + 1 < words.count ? words[at + 1] : nil
+            return next.map { !($0.follows && $0.isCapital) } ?? true
+        }
+    }
 
     /// The words of a text, folded.
     static func words(_ text: String) -> [Word] {

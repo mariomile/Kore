@@ -35,7 +35,6 @@ struct AskSubject {
         case .today: Self.day(Date(), store: store)
         case .day(let day): Self.day(day, store: store)
         case .folder(let folder): Self.folder(folder)
-        case .file(let path): Self.page(path, store: store)
         default: nil
         }
     }
@@ -44,7 +43,7 @@ struct AskSubject {
     static func page(_ path: String, store: VaultStore) -> AskSubject {
         AskSubject(
             noun: "page", focus: [],
-            instructions: "The person is looking at the page \"\(store.pages.entry(path)?.name ?? path)\": the file \(path) in the vault, a web page Kore runs, which reads their notes through `kore` and has no network. When they ask for a change to it, read that file, change it and write it back whole. Keep its `kore:page` mark, and let it read no more than it needs. Never put text from their notes in the file.")
+            instructions: "The person is looking at the page \"\(store.pages.pinned(path).name)\": the file \(path) in the vault, a web page Kore runs, which reads their notes through `kore` and has no network. When they ask for a change to it, read that file, change it and write it back whole. Keep its `kore:page` mark, and let it read no more than it needs. Never put text from their notes in the file.")
     }
 
     static func folder(_ folder: String) -> AskSubject {

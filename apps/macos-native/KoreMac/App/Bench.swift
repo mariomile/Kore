@@ -183,8 +183,17 @@ struct Bench {
         }
         session.split(.right, route: .note(day)); await settle()
         await typing(day, keystroke: "keystrokeBesidePage", save: "saveBlockBesidePage")
+        // Back and forth over the split with the page in it: a note opens in
+        // a new tab, the split comes back.
+        let split = session.tabs[session.active].id
+        for path in plain {
+            record("noteOpenFromPage", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+            await settle()
+            record("tabSwitchToPage", await timeToShow(snippet(of: day)) { session.select(split) })
+            await settle()
+        }
         let shows = await showsPage()
-        print("[kore-bench] page still beside: \(shows)")
+        print("[kore-bench] page still beside: \(shows), window seen: \(window.occlusionState.contains(.visible))")
     }
 
     private func showsPage() async -> Bool {

@@ -8,18 +8,20 @@ struct VaultFilePage: View {
     let path: String
     @Environment(VaultStore.self) private var store
     /// The file as it was last read; nil until then.
-    @State private var file: (html: String, kind: LivePageFile)?
+    @State private var file: LivePageDocument?
 
-    private var isWeb: Bool { VaultFile.Kind(extension: (path as NSString).pathExtension) == .web }
+    private var isWeb: Bool { LivePageDocument.isWeb(path) }
 
     var body: some View {
         Group {
-            switch file?.kind {
-            case .live(let manifest)?: LivePage(path: path, html: file?.html ?? "", manifest: manifest)
-            case .broken(let problem)?:
-                FilePage(path: path).overlay(alignment: .bottom) { LivePageNotice(path: path, problem: problem, html: file?.html ?? "") }
-            case .sealed?: FilePage(path: path)
-            case nil: if isWeb { Color.clear } else { FilePage(path: path) }
+            if let file, case .live(let manifest) = file.kind {
+                LivePage(file: file, manifest: manifest)
+            } else if isWeb, file == nil {
+                Color.clear
+            } else {
+                FilePage(path: path).overlay(alignment: .bottom) {
+                    if let file, case .broken(let problem) = file.kind { LivePageNotice(file: file, problem: problem) }
+                }
             }
         }
         .task { if isWeb { await read() } }
@@ -34,8 +36,7 @@ struct VaultFilePage: View {
 /// A live page on the Mac: its picture, then the page itself, and what Kore
 /// has to say of it.
 private struct LivePage: View {
-    let path: String
-    let html: String
+    let file: LivePageDocument
     let manifest: LivePageManifest
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
@@ -72,12 +73,12 @@ private struct LivePage: View {
         // A lone pane's buttons sit in the card's top right corner.
         .padding(.top, visibility.split ? 0 : MacTokens.titleBar)
         .overlay(alignment: .bottom) {
-            if let seat, let failure = seat.failure { LivePageNotice(path: path, problem: failure.message, html: html) }
+            if let seat, let failure = seat.failure { LivePageNotice(file: file, problem: failure.message, line: failure.line) }
         }
         .animation(MacTokens.snappy, value: seat?.failure)
         .navigationTitle(manifest.name)
         .onGeometryChange(for: Int.self) { Int($0.size.width) } action: { width = $0; seat?.seen(visibility.front, width: $0) }
-        .onChange(of: html) { seat?.change(html: html, manifest: manifest) }
+        .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
         .onChange(of: theme) { seat?.follow(theme) }
         .onChange(of: store.revision) { seat?.notesChanged() }
         .onChange(of: session.tabs) {
@@ -88,8 +89,7 @@ private struct LivePage: View {
             seat?.host?.noteClosed()
         }
         .task {
-            let made = LivePageSeat(path: path, html: html, manifest: manifest, root: store.vault.root, index: store.vault.index,
-                                    memory: LivePageMemory(page: path, vault: store.vaultID), theme: theme)
+            let made = store.livePageSeat(for: file, manifest, theme: theme)
             made.show = { [session, pane, beside = $beside] path, offset, follow in
                 guard let pane else { return false }
                 let shown = session.showNote(path, at: offset, beside: pane, in: beside.wrappedValue, follow: follow)
@@ -141,22 +141,24 @@ private struct LivePagePauseCard: View {
 
 /// A page's error in one line, with the two ways out of it.
 private struct LivePageNotice: View {
-    let path: String
+    let file: LivePageDocument
     let problem: String
-    let html: String
+    /// Where in the file it went wrong; 0 when the page could not tell.
+    var line = 0
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.paneID) private var pane
 
     var body: some View {
-        let before = store.livePage(at: path, before: html)
         NoticeBar(icon: "AlertTriangle", text: "This page has a problem: \(problem)") {
-            if let before {
-                NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: path, store: store) }
+            if let before = file.before {
+                NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: file.path, store: store) }
             }
             NoticeButton(title: "Ask to fix it") {
-                AskSubject.page(path, store: store).ask(in: session, beside: pane)
-                session.chat.send("This page has a problem: \(problem)\nFix it.", vault: store.vault) { store.noteChangedOnDisk($0) }
+                AskSubject.page(file.path, store: store).ask(in: session, beside: pane)
+                // Left for the person to send: the words of the error are the page's own.
+                let place = line > 0 ? " (line \(line))" : ""
+                session.chatDraft = "This page stops with an error\(place). Find the cause and fix it. The page's own words: “\(problem)”"
             }
         }
         .accessibilityIdentifier("live-page.problem")
@@ -179,19 +181,26 @@ extension LivePageFrame.Theme {
     /// follows a new accent or colour scheme.
     @MainActor static func mac(isDark: Bool) -> Self {
         _ = MacInks.shared.version
-        var values = ["size": "\((MacTokens.textSm * MacAppearance.textScale).rounded())px", "font": font]
-        let inks: [(String, NSColor)] = [
-            ("surface", MacTokens.ns(.surface)), ("hover", MacTokens.ns(.surfaceHover)), ("active", MacTokens.ns(.surfaceActive)),
-            ("text", MacTokens.ns(.text)), ("text-secondary", MacTokens.ns(.textSecondary)), ("text-muted", MacTokens.ns(.textMuted)),
-            ("accent", MacTokens.ns(.accent)), ("accent-soft", MacTokens.ns(.accentSoft)),
-            ("line", MacTokens.borderNS), ("line-strong", MacTokens.borderStrongNS),
-        ]
-        NSAppearance(named: isDark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
-            for (name, ink) in inks {
-                guard let ink = ink.usingColorSpace(.sRGB) else { continue }
-                values[name] = css(red: ink.redComponent, green: ink.greenComponent, blue: ink.blueComponent, alpha: ink.alphaComponent)
+        let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua) ?? NSApp.effectiveAppearance
+        return Self(isDark: isDark, size: Double((MacTokens.textSm * MacAppearance.textScale).rounded())) { ink in
+            let token = switch ink {
+            case .surface: MacTokens.ns(.surface)
+            case .hover: MacTokens.ns(.surfaceHover)
+            case .active: MacTokens.ns(.surfaceActive)
+            case .text: MacTokens.ns(.text)
+            case .textSecondary: MacTokens.ns(.textSecondary)
+            case .textMuted: MacTokens.ns(.textMuted)
+            case .accent: MacTokens.ns(.accent)
+            case .accentSoft: MacTokens.ns(.accentSoft)
+            case .line: MacTokens.borderNS
+            case .lineStrong: MacTokens.borderStrongNS
             }
+            var parts: Parts = (0, 0, 0, 1)
+            appearance.performAsCurrentDrawingAppearance {
+                guard let color = token.usingColorSpace(.sRGB) else { return }
+                parts = (color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
+            }
+            return parts
         }
-        return Self(isDark: isDark, values: values)
     }
 }

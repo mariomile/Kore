@@ -69,42 +69,7 @@ enum TextRules {
         return String(units.dropLast(3))
     }
 
-    /// The text of `units`; half of a surrogate pair reads as `\u{FFFD}`.
-    /// Written as UTF-8 here because Swift's own decoder of UTF-16 takes most
-    /// of the time a long note's words need.
-    static func string(_ units: some Collection<UInt16>) -> String {
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(units.count + units.count / 8)
-        var lead: UInt32?
-        func append(_ scalar: UInt32) {
-            if scalar < 0x80 { return bytes.append(UInt8(scalar)) }
-            if scalar < 0x800 {
-                bytes.append(UInt8(0xC0 | scalar >> 6))
-            } else {
-                if scalar < 0x10000 {
-                    bytes.append(UInt8(0xE0 | scalar >> 12))
-                } else {
-                    bytes.append(UInt8(0xF0 | scalar >> 18))
-                    bytes.append(UInt8(0x80 | scalar >> 12 & 0x3F))
-                }
-                bytes.append(UInt8(0x80 | scalar >> 6 & 0x3F))
-            }
-            bytes.append(UInt8(0x80 | scalar & 0x3F))
-        }
-        for unit in units {
-            if let half = lead {
-                lead = nil
-                if UTF16.isTrailSurrogate(unit) {
-                    append(0x10000 + (half - 0xD800) << 10 + UInt32(unit) - 0xDC00)
-                    continue
-                }
-                append(0xFFFD)
-            }
-            if UTF16.isLeadSurrogate(unit) { lead = UInt32(unit) } else { append(UTF16.isTrailSurrogate(unit) ? 0xFFFD : UInt32(unit)) }
-        }
-        if lead != nil { append(0xFFFD) }
-        return String(decoding: bytes, as: UTF8.self)
-    }
+    static func string(_ units: some Sequence<UInt16>) -> String { String(decoding: Array(units), as: UTF16.self) }
 
     /// `\*` as `*` (`unescapeMarkdownText`).
     static func unescape(_ text: String) -> String {

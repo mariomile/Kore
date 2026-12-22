@@ -1,0 +1,65 @@
+import XCTest
+@testable import Kore_Native
+
+/// A card, a picture or a page that opens the note keeps its room, as one
+/// further down does. TextKit drops the space before a note's first
+/// paragraph: the next line was drawn over the card and no tap reached it.
+@MainActor
+final class FirstLineCardTests: XCTestCase {
+    /// The fragment of the paragraph at `offset`, laid out.
+    private func fragment(_ h: EditorHarness, at offset: Int) throws -> NSTextLayoutFragment {
+        let layout = try XCTUnwrap(h.view.textLayoutManager)
+        let content = try XCTUnwrap(layout.textContentManager)
+        layout.ensureLayout(for: content.documentRange)
+        let place = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: offset))
+        return try XCTUnwrap(layout.textLayoutFragment(for: place))
+    }
+
+    /// The card's frame in the text container.
+    private func card(_ h: EditorHarness, at offset: Int) throws -> CGRect {
+        let fragment = try XCTUnwrap(try fragment(h, at: offset) as? MarkerFragment)
+        let origin = fragment.layoutFragmentFrame.origin
+        return try XCTUnwrap(fragment.blockFrame).offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    private func words(_ h: EditorHarness, at offset: Int) throws -> CGRect {
+        let fragment = try fragment(h, at: offset)
+        let origin = fragment.layoutFragmentFrame.origin
+        return try XCTUnwrap(fragment.textLineFragments.first).typographicBounds.offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    /// The day's one bullet turned into a page, an empty bullet under it.
+    func testAPageThatOpensTheDayOpensWithATap() throws {
+        let h = EditorHarness("- Read this article and ask me about it\n- |", path: "daily/2026-01-05.md")
+        defer { h.tearDown() }
+        h.coordinator.makePage(at: 0)
+        XCTAssertTrue(h.text.hasPrefix("- Read this article and ask me about it ^page-"), "the words stay in the note")
+        let next = (h.text as NSString).range(of: "\n").location + 1
+        h.caret(next + 2)
+
+        let card = try card(h, at: 0)
+        XCTAssertGreaterThanOrEqual(try words(h, at: next).minY, card.maxY, "the bullet under the page stays under its card")
+        let inset = h.view.textContainerInset
+        for y in [card.minY + 4, card.midY, card.maxY - 4] {
+            let hit = try XCTUnwrap(h.coordinator.blockTap(at: CGPoint(x: card.midX + inset.left, y: y + inset.top), in: h.view), "a tap at \(y) of \(card)")
+            XCTAssertEqual(hit.offset, 0)
+        }
+        let hit = try XCTUnwrap(h.coordinator.blockTap(at: CGPoint(x: card.midX + inset.left, y: card.midY + inset.top), in: h.view))
+        h.coordinator.openBlock(hit.tap, at: hit.offset, in: h.view)
+        XCTAssertNotNil(h.view.zoomBar, "the page opens")
+    }
+
+    /// Every card takes the same room on the first line as further down.
+    func testACardTakesTheSameRoomOnTheFirstLine() throws {
+        for source in ["![[Somewhere]]", "![[assets/plan.zip]]", "```embed\n<b>widget</b>\n```", "- A page ^page-abc123\n  - its words"] {
+            let first = EditorHarness(source + "\n\nafter|")
+            let lower = EditorHarness("before\n\n" + source + "\n\nafter|")
+            defer { first.tearDown(); lower.tearDown() }
+            let below = ("before\n\n" as NSString).length
+            func room(_ h: EditorHarness, _ at: Int) throws -> CGFloat {
+                try words(h, at: (h.text as NSString).range(of: "after").location).minY - (try card(h, at: at).minY)
+            }
+            XCTAssertEqual(try room(first, 0), try room(lower, below), accuracy: 1, source)
+        }
+    }
+}

@@ -334,10 +334,13 @@ extension EditorSession {
                 })
             }
             // Not for a callout, nor for a page: its lines are the page.
-            if let edit = BlockOps.callouts(from: [block], in: text, fences: styler.fences).first {
+            if !BlockOps.callouts(from: [block], in: text, fences: styler.fences).isEmpty {
                 kinds.addItem(BlockMenuItem("Callout") { [weak self] in
-                    self?.onBlock(line) { view, _ in
-                        guard self?.replace(edit.range, with: edit.replacement) == true else { return }
+                    self?.onBlock(line) { view, text in
+                        // Read again: a sync may have changed the note under the open menu.
+                        guard let self, let block = self.styler.gripBlock(at: line, in: text),
+                              let edit = BlockOps.callouts(from: [block], in: text).first,
+                              self.replace(edit.range, with: edit.replacement) else { return }
                         // After its words: on its head the caret would show `[!NOTE]`.
                         let words = edit.replacement.replacingOccurrences(of: #"\n+$"#, with: "", options: .regularExpression)
                         view.setSelectedRange(NSRange(location: edit.range.location + (words as NSString).length, length: 0))

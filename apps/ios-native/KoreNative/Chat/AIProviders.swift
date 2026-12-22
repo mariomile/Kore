@@ -247,6 +247,33 @@ final class AIStore: @unchecked Sendable {
 
     func makeDefault(_ id: String) { defaultProviderID = id; save() }
 
+    /// Entries set up in another Kore app (the Mac's one-time import), ids
+    /// kept so their Keychain keys still match. One whose id, or whose
+    /// provider and endpoint, is already here is left out; `defaultID`
+    /// becomes the default only when none was chosen here. Returns how many
+    /// came in.
+    @discardableResult
+    func adopt(_ entries: [AIProviderConfig], defaultID: String?) -> Int {
+        let new = entries.filter { entry in
+            !providers.contains { $0.id == entry.id || ($0.provider == entry.provider && $0.baseURL == entry.baseURL) }
+        }
+        guard !new.isEmpty else { return 0 }
+        providers += new
+        if defaultProviderID == nil { defaultProviderID = new.first { $0.id == defaultID }?.id ?? providers.first?.id }
+        save()
+        return new.count
+    }
+
+    /// Saved prompts from another Kore app; one with a known id or label is left out.
+    @discardableResult
+    func adoptPrompts(_ entries: [AIPrompt]) -> Int {
+        let new = entries.filter { entry in !prompts.contains { $0.id == entry.id || $0.label == entry.label } }
+        guard !new.isEmpty else { return 0 }
+        prompts += new
+        save()
+        return new.count
+    }
+
     func setDefaultModel(_ id: String, _ model: String) {
         let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let i = providers.firstIndex(where: { $0.id == id }) else { return }

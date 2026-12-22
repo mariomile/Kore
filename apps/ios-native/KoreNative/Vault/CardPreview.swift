@@ -22,6 +22,8 @@ struct CardPreview: Equatable {
 
     var picture: String?
     var blocks: [Block]
+    /// A private note's card asks the web nothing about its links.
+    var isPrivate = false
 
     static let budget = 400
 
@@ -118,7 +120,7 @@ struct CardPreview: Equatable {
             if used >= budget, index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).isEmpty { break }
             if used >= budget + 200 { break }
         }
-        return CardPreview(picture: picture, blocks: blocks)
+        return CardPreview(picture: picture, blocks: blocks, isPrivate: NoteText.isPrivate(source))
     }
 
     // MARK: Pieces

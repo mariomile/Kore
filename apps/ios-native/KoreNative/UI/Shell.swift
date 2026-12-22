@@ -109,7 +109,7 @@ struct KoreTabBar: View {
                             .accessibilityLabel(item.title)
                             .accessibilityHint(items.isEmpty ? "" : "Hold for recent items")
                             .accessibilityAddTraits(tab == item ? .isSelected : [])
-                            .modifier(TabHoldSlotIf(slot: .tab(item), items: items))
+                            .tabHoldSlot(.tab(item), items: items)
                     }
                 }
                 .padding(Tokens.space1)
@@ -154,10 +154,14 @@ struct KoreTabBar: View {
         }
         // One press for the whole bar: a hold slides from tab to tab.
         .gesture(TabHoldPress())
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
         .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
         .koreFeedback(.selection, trigger: tab)
-        .onChange(of: tab) { _, _ in TabHold.shared.close() }
+        // A slide along the bar switches tabs under its own menu: only a
+        // switch from elsewhere closes it.
+        .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
+        .onAppear { TabHold.shared.onTab = { item in withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item } } }
     }
 
     private func select(_ item: AppTab) {

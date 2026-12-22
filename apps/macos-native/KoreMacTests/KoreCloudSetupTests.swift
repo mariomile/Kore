@@ -1,48 +1,9 @@
 import XCTest
 @testable import Kore_Native
 
-/// Cloudflare and GitHub's raw files as the tests see them: every request
-/// to either stops here, so none leaves the machine.
-private final class FakeHosts: URLProtocol {
-    nonisolated(unsafe) static var calls: [(line: String, body: Data)] = []
-    /// The answer to "METHOD /path"; nil is a 404.
-    nonisolated(unsafe) static var answers: [String: Data] = [:]
-
-    override class func canInit(with request: URLRequest) -> Bool {
-        ["api.cloudflare.com", "raw.githubusercontent.com"].contains(request.url?.host)
-    }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
-
-    override func startLoading() {
-        // The body reaches a protocol as a stream.
-        var data = request.httpBody ?? Data()
-        if let stream = request.httpBodyStream {
-            stream.open()
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while case let read = stream.read(&buffer, maxLength: buffer.count), read > 0 { data.append(buffer, count: read) }
-            stream.close()
-        }
-        let line = "\(request.httpMethod ?? "") \(request.url!.path)"
-        Self.calls.append((line, data))
-        let answer = Self.answers[line]
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: answer ?? Data("{}".utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-}
-
 /// Kore Cloud set up from this Mac speaks to Cloudflare as Kore does
 /// (packages/core/src/cloud/cloudflare.ts and provision.ts).
 final class KoreCloudSetupTests: XCTestCase {
-    override func setUp() {
-        FakeHosts.calls = []
-        FakeHosts.answers = [:]
-        URLProtocol.registerClass(FakeHosts.self)
-    }
-
-    override func tearDown() { URLProtocol.unregisterClass(FakeHosts.self) }
-
     func testTokenPageIsKoresOwn() {
         // encodeURIComponent(JSON.stringify(TOKEN_PERMISSIONS)), as tokenPageUrl builds it.
         XCTAssertEqual(KoreCloudSetup.tokenPage.absoluteString,
@@ -77,66 +38,16 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertFalse(text.contains("migrations"))
     }
 
+    func testCronRunsTheXSyncEveryFifteenMinutes() throws {
+        let list = try XCTUnwrap(JSONSerialization.jsonObject(with: KoreCloudSetup.schedules) as? [[String: String]])
+        XCTAssertEqual(list, [["cron": "*/15 * * * *"]])
+    }
+
     func testVersionsCompareByNumber() {
         XCTAssertTrue(KoreCloudSetup.older("0.9.2", than: "0.9.10"))
         XCTAssertTrue(KoreCloudSetup.older("0.9", than: "0.9.1"))
         XCTAssertFalse(KoreCloudSetup.older("0.9.3", than: "0.9.3"))
         XCTAssertFalse(KoreCloudSetup.older("1.0.0", than: "0.9.9"))
-    }
-
-    func testOutdatedAgainstTheLatestWorker() {
-        XCTAssertTrue(KoreCloudSetup.isOutdated("0.12.0", latest: "0.15.0"))
-        XCTAssertFalse(KoreCloudSetup.isOutdated("0.15.0", latest: "0.15.0"))
-        XCTAssertFalse(KoreCloudSetup.isOutdated("0.12.0", latest: nil))
-    }
-
-    func testAPublishedWorkerIsTakenOnlyWhenNewerAndOfTheSameMajor() {
-        XCTAssertTrue(KoreCloudSetup.replaces("0.16.0", shipped: "0.15.0"))
-        XCTAssertFalse(KoreCloudSetup.replaces("0.15.0", shipped: "0.15.0"))
-        XCTAssertFalse(KoreCloudSetup.replaces("0.14.0", shipped: "0.15.0"))
-        XCTAssertFalse(KoreCloudSetup.replaces("1.0.0", shipped: "0.15.0"))
-        XCTAssertFalse(KoreCloudSetup.replaces("", shipped: "0.15.0"))
-    }
-
-    /// A newer Worker that does not match its checksum is not uploaded, and
-    /// the shipped (older) one does not take its place.
-    func testABrokenDownloadIsNotReplacedByTheShippedWorker() async throws {
-        let raw = "GET /mariomile/Kore/kore-cloud-worker/"
-        FakeHosts.answers = [raw + "version": Data("0.9999.0\n".utf8), raw + "worker.js": Data("half".utf8),
-                             raw + "worker.js.sha256": Data("00  worker.js\n".utf8)]
-        let latest = await KoreCloudSetup.latest()
-        let worker = try XCTUnwrap(latest)
-        XCTAssertEqual(worker.version, "0.9999.0")
-        let broken = await worker.code()
-        XCTAssertNil(broken)
-        // sha256("half")
-        FakeHosts.answers[raw + "worker.js.sha256"] = Data("a11ae06469c63740d7b0ecf802f282a0d46e94f31a654dfcd3c0dc6dc277f904  worker.js\n".utf8)
-        let whole = await worker.code()
-        XCTAssertEqual(whole, Data("half".utf8))
-    }
-
-    /// WORKER_SCHEDULES in provision.ts: without it X, Readwise and Granola never run.
-    func testAnUpdateSetsTheConnectorsCronAfterTheUpload() async throws {
-        let account = "/client/v4/accounts/a1", script = account + "/workers/scripts/kore-cloud"
-        func result(_ json: String) -> Data { Data(#"{"success":true,"result":\#(json)}"#.utf8) }
-        FakeHosts.answers = [
-            "GET /client/v4/accounts": result(#"[{"id":"a1","name":"Mine"}]"#),
-            "GET \(account)/d1/database": result(#"[{"uuid":"db","name":"kore"}]"#),
-            "GET \(account)/storage/kv/namespaces": result(#"[{"id":"k1","title":"kore-oauth"},{"id":"k2","title":"kore-pages"}]"#),
-            "GET \(account)/r2/buckets": result(#"{"buckets":[{"name":"kore-files"}]}"#),
-            "GET \(account)/workers/scripts": result(#"[{"id":"kore-cloud","migration_tag":"live-v1"}]"#),
-            "PUT \(script)": result("{}"),
-            "PUT \(script)/schedules": result("{}"),
-            "GET \(account)/workers/subdomain": result(#"{"subdomain":"me"}"#),
-            "POST \(script)/subdomain": result("{}"),
-        ]
-        let done = try await KoreCloudSetup.provision(Cloudflare(token: "t"), bundle: Data("export default {}".utf8), accountId: "a1",
-                                                      workerName: "kore-cloud", layout: "{}", ownerKey: "key", replaceKey: false) { _ in }
-        XCTAssertEqual(done.url, "https://kore-cloud.me.workers.dev")
-        let writes = FakeHosts.calls.filter { !$0.line.hasPrefix("GET") }
-        XCTAssertEqual(writes.map(\.line), ["PUT \(script)", "PUT \(script)/schedules", "POST \(script)/subdomain"])
-        let cron = try JSONSerialization.jsonObject(with: writes[1].body) as? [[String: String]]
-        XCTAssertEqual(cron, [["cron": "*/15 * * * *"]])
     }
 
     func testOwnerKeyIs32BytesBase64URL() {

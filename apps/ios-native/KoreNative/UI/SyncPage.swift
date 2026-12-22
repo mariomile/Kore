@@ -58,17 +58,7 @@ struct SyncControls: View {
                         try? await Task.sleep(for: .seconds(30))
                     }
                 }
-            if primary != nil, !store.conflicts.isEmpty {
-                KoreSection(label: "Needs review", footer: "Edited on two devices at once. Open a note to choose what to keep.") {
-                    ForEach(store.conflicts) { note in
-                        KoreButtonRow(row: KoreRow(glyph: "AlertTriangle", title: note.title, subtitle: note.path, accessory: .chevron, glyphTint: Tokens.warning)) {
-                            IntentInbox.shared.openPath = note.path
-                            closeSettings()
-                        }
-                        .accessibilityIdentifier("conflict-\(note.path)")
-                    }
-                }
-            }
+            if primary != nil { SyncReviewSections(kore: primary == .koreCloud) }
             // The cards are the way in: tap one and its own steps open.
             KoreFootedSection(label: "Sync with", card: false) {
                 tiles(pick: pick)
@@ -161,7 +151,7 @@ struct SyncControls: View {
         case .github: SyncOverview(github.status, lastSyncedAt: github.lastSyncedAt)
         default: SyncOverview?.none
         }
-        return state?.reviewing(!store.conflicts.isEmpty)
+        return state?.reviewing(!store.conflicts.isEmpty || (primary == .koreCloud && !cloud.notUploaded.isEmpty))
     }
 
     // MARK: Hero
@@ -435,7 +425,7 @@ private struct SyncOverview {
     let tone: Tone
     var lastChangeAt: Date?
     var message: String?
-    /// `paths`: the notes held on this iPhone (an outgoing pause), to check before saying yes.
+    /// `paths`: every note the paused deletion would take, to check before saying yes.
     var pausedDeletion: (deleted: Int, tracked: Int, paths: [String])?
 
     var headline: String {
@@ -463,8 +453,8 @@ private struct SyncOverview {
             self.init(tone: .paused, message: "This vault is in iCloud Drive, which Kore Cloud doesn’t sync: iOS can take notes off this iPhone at any time. Move your notes to this iPhone and Kore Cloud fills them in. The iCloud folder stays as it is.")
         case .paused(let held):
             switch held {
-            case .incoming(let deleted, let tracked):
-                self.init(tone: .paused, pausedDeletion: (deleted, tracked, []))
+            case .incoming(let deleted, let tracked, let paths):
+                self.init(tone: .paused, pausedDeletion: (deleted, tracked, paths))
             case .outgoing(let deleted, let tracked, let paths):
                 self.init(tone: .paused, pausedDeletion: (deleted, tracked, paths))
             }

@@ -130,24 +130,6 @@ final class MacPostEmbed: NSObject {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    /// An author with no picture (or one still loading): a person's glyph
-    /// on the surface tone, never an empty circle that reads as broken.
-    private static func noFace(in frame: CGRect) {
-        MacTokens.ns(.surfaceActive).setFill()
-        NSBezierPath(ovalIn: frame).fill()
-        let side = (frame.width * 0.55).rounded()
-        guard let glyph = NSImage(named: KoreIcon.asset("User", size: 16)) else { return }
-        let ink = MacTokens.ns(.textMuted)
-        let tinted = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            glyph.draw(in: rect)
-            ink.set()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
-        tinted.draw(in: CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side),
-                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-    }
-
     private static func line(_ text: String, _ font: NSFont, _ color: NSColor, in rect: CGRect) {
         let p = NSMutableParagraphStyle()
         p.lineBreakMode = .byTruncatingTail
@@ -159,11 +141,7 @@ final class MacPostEmbed: NSObject {
         let face = quoted ? quoteFace : Self.face
         let header = headerHeight(quoted: quoted)
         let faceRect = CGRect(x: inner.minX, y: inner.minY + (header - face) / 2, width: face, height: face)
-        if let avatar = post.avatar, images.image(avatar) != nil {
-            picture(avatar, in: faceRect, radius: face / 2, images: images)
-        } else {
-            noFace(in: faceRect)
-        }
+        picture(post.avatar, in: faceRect, radius: face / 2, images: images)
         // The date sits top right, the name and handle take what is left.
         let dateFont = MacAppearance.noteFont((size * 0.8125).rounded())
         var right = inner.maxX

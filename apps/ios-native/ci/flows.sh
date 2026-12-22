@@ -13,14 +13,16 @@ schemes="$1"; shift
 # given), RankTests (native-search.yml), TauriMoveFlowTests
 # (ios-native-handoff.yml, it reads what TauriMoveSeed leaves),
 # testSharedPostLands (ios-native-share.yml, the share sheet saves its post).
-own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands "
+# testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
+# runs on the Mac before a release.
+own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
 only=()
 if [ "$1" = all ]; then
   only+=(-only-testing:KoreNativeUITests -skip-testing:KoreNativeUITests/TourTests)
 else
   for name in "$@"; do
     case "$own" in
-      *" ${name%%/*} "* | *" $name "*) echo "$name runs in its own workflow" ;;
+      *" ${name%%/*} "* | *" $name "*) echo "$name does not run here" ;;
       *) only+=("-only-testing:KoreNativeUITests/$name") ;;
     esac
   done

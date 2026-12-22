@@ -80,6 +80,7 @@ private struct PointerSense: NSViewRepresentable {
                 addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self))
             }
             // Scrolled away from under a pointer at rest, seen once the layout is done.
+            if Self.probing, layerHere == .palette { print("[kore-mac] pointer areas \(trackingAreas.count) size \(bounds.size) visible \(visibleRect) hidden \(isHiddenOrHasHiddenAncestor)") }
             guard over else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.over, let window = self.window else { return }
@@ -87,9 +88,19 @@ private struct PointerSense: NSViewRepresentable {
             }
         }
 
-        override func mouseEntered(with event: NSEvent) { follow(event) }
-        override func mouseMoved(with event: NSEvent) { follow(event) }
-        override func mouseExited(with event: NSEvent) { over = false }
+        override func mouseEntered(with event: NSEvent) { probe("entered", event); follow(event) }
+        override func mouseMoved(with event: NSEvent) { probe("moved", event); follow(event) }
+        override func mouseExited(with event: NSEvent) { probe("exited", event); over = false }
+
+        /// TEMPORARY: what the palette's rows hear on the runner.
+        private static let probing = ProcessInfo.processInfo.arguments.contains("-KorePointerProbe")
+        private func probe(_ what: String, _ event: NSEvent) {
+            guard Self.probing else { return }
+            let content = window?.contentView
+            let point = content?.superview?.convert(event.locationInWindow, from: nil) ?? .zero
+            let hit = content?.hitTest(point)
+            print("[kore-mac] pointer \(what) size \(bounds.size) layer \(layerHere) top \(PointerLayer.top) lands \(lands(event)) at \(event.locationInWindow) hit \(hit.map { String(describing: type(of: $0)) } ?? "nil") window \(window.map { String(describing: type(of: $0)) } ?? "nil") parent \(window?.parent != nil)")
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

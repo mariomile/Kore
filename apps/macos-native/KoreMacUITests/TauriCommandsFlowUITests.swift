@@ -164,6 +164,24 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
+    /// TEMPORARY: what a palette row and a sidebar row hear under the pointer.
+    func testPointerProbe() throws {
+        let app = launch(["-KorePointerProbe", "YES"])
+        for name in ["Archive", "People"] { rest(on: words(app, name)); sleep(1); shot(app, "probe-sidebar-\(name)") }
+        _ = search(app)
+        sleep(1)
+        for name in ["Project Atlas", "Recipes"] where words(app, name).exists {
+            let row = words(app, name)
+            print("[e2e] probe \(name) \(row.frame)")
+            rest(on: row); sleep(1)
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).hover(); sleep(1)
+        }
+        let folder = URL(fileURLWithPath: String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
+        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)
+        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(160) { print("[e2e] \(line)") }
+    }
+
     func testASearchIsSavedRecalledAndRemoved() {
         let app = launch()
         var field = search(app)

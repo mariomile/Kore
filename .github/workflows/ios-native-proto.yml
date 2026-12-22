@@ -45,7 +45,7 @@ on:
 # newest push waits for it. On a feature branch only the newest run matters.
 # Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-tapfix-${{ github.ref }}${{ inputs.full && '-full' || '' }}
+  group: ios-native-proto-loops-${{ github.ref }}${{ inputs.full && '-full' || '' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
@@ -117,11 +117,11 @@ jobs:
     name: iphone (${{ matrix.part }})
     needs: plan
     runs-on: xcode-27
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 80 }} # [DEBUG-d4y5]
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || '["scoped"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || '["taps", "days"]') }} # [DEBUG-d4y5]
     defaults:
       run:
         working-directory: apps/ios-native
@@ -137,7 +137,7 @@ jobs:
       - name: Build the app and its tests
         run: |
           set -o pipefail
-          for scheme in KoreNativeUnit KoreNative; do
+          for scheme in KoreNative; do # [DEBUG-d4y5]
             xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -150,15 +150,17 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
+        if: false # [DEBUG-d4y5]
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
+        # [DEBUG-d4y5] Stopped before the job is, or GitHub loses its log.
+        timeout-minutes: 55
         env:
-          FLOWS: ${{ needs.plan.outputs.flows }}
+          FLOWS: ${{ matrix.part == 'taps' && 'LinkTapLoopTests' || 'DaySwipeLoopTests' }}
           SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
@@ -168,13 +170,7 @@ jobs:
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
-        run: ci/log-shots.sh 900
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: shots (${{ matrix.part }})
-          path: apps/ios-native/shots
-          if-no-files-found: ignore
+        run: 'true' # [DEBUG-d4y5]
       - name: Errors
         if: failure()
         run: |

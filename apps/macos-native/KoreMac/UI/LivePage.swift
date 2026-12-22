@@ -28,14 +28,7 @@ struct VaultFilePage: View {
         }
     }
 
-    private func read() async {
-        let url = store.vault.url(for: path)
-        file = await Task.detached(priority: .userInitiated) { () -> (html: String, kind: LivePageFile) in
-            // A file that is gone, or not text, is the sealed page's to explain.
-            guard let html = try? String(contentsOf: url, encoding: .utf8) else { return ("", .sealed) }
-            return (html, LivePageFile(html: html))
-        }.value
-    }
+    private func read() async { file = await store.livePage(at: path) }
 }
 
 /// A live page on the Mac: its picture, then the page itself, and what Kore
@@ -58,10 +51,8 @@ private struct LivePage: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if let seat, !seat.isAllowed {
-                LivePageConsent(manifest: seat.manifest) { seat.allow() }
-            } else if let seat, seat.isStopped {
-                LivePageStopped(name: seat.manifest.name) { seat.reload() }
+            if let seat, let pause = seat.pause {
+                LivePagePauseCard(pause: pause) { seat.resume() }
             } else if let seat {
                 let isShown = seat.host?.phase == .shown
                 if !isShown, let picture = seat.picture {
@@ -99,10 +90,10 @@ private struct LivePage: View {
         .task {
             let made = LivePageSeat(path: path, html: html, manifest: manifest, root: store.vault.root, index: store.vault.index,
                                     memory: LivePageMemory(page: path, vault: store.vaultID), theme: theme)
-            made.show = { path, offset, follow in
+            made.show = { [session, pane, beside = $beside] path, offset, follow in
                 guard let pane else { return false }
-                let shown = session.showNote(path, at: offset, beside: pane, in: beside, follow: follow)
-                if !follow || shown != nil { beside = shown }
+                let shown = session.showNote(path, at: offset, beside: pane, in: beside.wrappedValue, follow: follow)
+                if !follow || shown != nil { beside.wrappedValue = shown }
                 return shown != nil
             }
             seat = made
@@ -128,44 +119,18 @@ private struct WebHost: NSViewRepresentable {
     }
 }
 
-/// Before a page reads a note, once on each device.
-private struct LivePageConsent: View {
-    let manifest: LivePageManifest
-    let allow: () -> Void
-
-    var body: some View {
-        LivePageCard(icon: "Lock", title: "Let “\(manifest.name)” read your notes?",
-                     text: "It wants to read \(manifest.readsInWords). It can’t change them, and nothing it reads can leave this Mac.") {
-            SettingsButton(title: "Let it read", kind: .primary, action: allow)
-        }
-    }
-}
-
-private struct LivePageStopped: View {
-    let name: String
-    let reload: () -> Void
-
-    var body: some View {
-        LivePageCard(icon: "AlertTriangle", title: "Kore stopped “\(name)”", text: "It stopped answering or used too much memory. Your notes are untouched.") {
-            SettingsButton(title: "Reload", action: reload)
-        }
-    }
-}
-
-/// What stands in a page's place when it is not running.
-private struct LivePageCard<Action: View>: View {
-    let icon: String
-    let title: String
-    let text: String
-    @ViewBuilder let action: () -> Action
+/// What stands in a page's place while it does not run.
+private struct LivePagePauseCard: View {
+    let pause: LivePagePause
+    let resume: () -> Void
 
     var body: some View {
         VStack(spacing: MacTokens.space3) {
-            KoreIcon(name: icon, size: 24).foregroundStyle(MacTokens.textMuted)
-            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
-            Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+            KoreIcon(name: pause.icon, size: 24).foregroundStyle(MacTokens.textMuted)
+            Text(pause.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            Text(pause.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            action().padding(.top, MacTokens.space1)
+            SettingsButton(title: pause.action, kind: .primary, action: resume).padding(.top, MacTokens.space1)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 360)
@@ -184,7 +149,7 @@ private struct LivePageNotice: View {
     @Environment(\.paneID) private var pane
 
     var body: some View {
-        let before = LivePageMemory(page: path, vault: store.vaultID).version(before: html)
+        let before = store.livePage(at: path, before: html)
         NoticeBar(icon: "AlertTriangle", text: "This page has a problem: \(problem)") {
             if let before {
                 NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: path, store: store) }
@@ -199,20 +164,12 @@ private struct LivePageNotice: View {
 }
 
 @MainActor enum LivePageActions {
-    /// Writes `html` over the page at `path`, and shows it.
     static func write(_ html: String, to path: String, store: VaultStore) {
-        let url = store.vault.url(for: path)
-        do { try html.write(to: url, atomically: true, encoding: .utf8) } catch { FileActions.fail(error, doing: "bring back the previous version"); return }
-        Vault.wrote(url)
-        // The vault's watcher skips what Kore writes itself.
-        Vault.filesChanged([path])
+        do { try store.writeLivePage(html, to: path) } catch { FileActions.fail(error, doing: "bring back the previous version") }
     }
 
     static func trash(_ path: String, store: VaultStore, session: MacSession) {
-        do { _ = try store.vault.trash(path) } catch { FileActions.fail(error, doing: "move the page to Trash"); return }
-        LivePageMemory(page: path, vault: store.vaultID).forget()
-        store.unpin(VaultPin(kind: .page, target: path).id)
-        Vault.filesChanged([path])
+        do { try store.trashLivePage(path) } catch { FileActions.fail(error, doing: "move the page to Trash"); return }
         if session.route == .file(path) { session.go(.today) }
     }
 }
@@ -222,7 +179,7 @@ extension LivePageFrame.Theme {
     /// follows a new accent or colour scheme.
     @MainActor static func mac(isDark: Bool) -> Self {
         _ = MacInks.shared.version
-        var values = ["size": "\((MacTokens.textSm * MacAppearance.textScale).rounded())px", "font": "Inter, -apple-system, system-ui, sans-serif"]
+        var values = ["size": "\((MacTokens.textSm * MacAppearance.textScale).rounded())px", "font": font]
         let inks: [(String, NSColor)] = [
             ("surface", MacTokens.ns(.surface)), ("hover", MacTokens.ns(.surfaceHover)), ("active", MacTokens.ns(.surfaceActive)),
             ("text", MacTokens.ns(.text)), ("text-secondary", MacTokens.ns(.textSecondary)), ("text-muted", MacTokens.ns(.textMuted)),
@@ -232,8 +189,7 @@ extension LivePageFrame.Theme {
         NSAppearance(named: isDark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
             for (name, ink) in inks {
                 guard let ink = ink.usingColorSpace(.sRGB) else { continue }
-                let parts = [ink.redComponent, ink.greenComponent, ink.blueComponent].map { String(Int(($0 * 255).rounded())) }
-                values[name] = "rgb(\(parts.joined(separator: " ")) / \((ink.alphaComponent * 1000).rounded() / 1000))"
+                values[name] = css(red: ink.redComponent, green: ink.greenComponent, blue: ink.blueComponent, alpha: ink.alphaComponent)
             }
         }
         return Self(isDark: isDark, values: values)

@@ -15,7 +15,7 @@ import Observation
     private(set) var picture: CGImage?
     /// The person let it read what its mark names, on this device.
     private(set) var isAllowed: Bool
-    /// It hung or used too much memory: Kore let it go, until `reload`.
+    /// It hung or used too much memory: Kore let it go, until `resume`.
     private(set) var isStopped = false
     var failure: LivePageFailure? { host?.failure }
 
@@ -25,7 +25,7 @@ import Observation
     @ObservationIgnored private let index: () -> VaultIndex?
     @ObservationIgnored private var theme: LivePageFrame.Theme
     @ObservationIgnored private var width = 0
-    @ObservationIgnored private var isSeen = false
+    @ObservationIgnored private(set) var isSeen = false
     @ObservationIgnored private var beat: Task<Void, Never>?
 
     /// Out of sight this long, a page keeps only its picture: coming back
@@ -86,13 +86,12 @@ import Observation
         }
     }
 
-    func allow() {
-        memory.allow(manifest.reads)
-        isAllowed = true
-        open()
-    }
-
-    func reload() {
+    /// The person answered `pause`: it may read, or it runs again.
+    func resume() {
+        if !isAllowed {
+            memory.allow(manifest.reads)
+            isAllowed = true
+        }
         isStopped = false
         open()
     }
@@ -112,4 +111,31 @@ import Observation
     }
 
     func notesChanged() { if isSeen { host?.notesChanged() } }
+}
+
+/// What stands in a page's place while it does not run, and its one button.
+struct LivePagePause: Equatable {
+    let icon: String
+    let title: String
+    let text: String
+    let action: String
+}
+
+extension LivePageSeat {
+    #if os(macOS)
+    private static let device = "Mac"
+    #else
+    private static let device = "iPhone"
+    #endif
+
+    /// Nil while the page runs. Its button calls `resume`.
+    var pause: LivePagePause? {
+        if !isAllowed {
+            return LivePagePause(icon: "Lock", title: "Let “\(manifest.name)” read your notes?",
+                                 text: "It wants to read \(manifest.readsInWords). It can’t change them, and nothing it reads can leave this \(Self.device).", action: "Let it read")
+        }
+        guard isStopped else { return nil }
+        return LivePagePause(icon: "AlertTriangle", title: "Kore stopped “\(manifest.name)”",
+                             text: "It stopped answering or used too much memory. Your notes are untouched.", action: "Reload")
+    }
 }

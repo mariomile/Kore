@@ -17,9 +17,7 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
 
     /// Read from the head of the file at `path`; nil when it is no live page.
     init?(path: String, in root: URL) {
-        guard let file = try? FileHandle(forReadingFrom: root.appendingPathComponent(path)) else { return nil }
-        defer { try? file.close() }
-        guard let head = try? file.read(upToCount: LivePageFile.head), case .live(let manifest) = LivePageFile(html: String(decoding: head, as: UTF8.self)) else { return nil }
+        guard case .live(let manifest)? = LivePageFile(headOf: root.appendingPathComponent(path)) else { return nil }
         self.init(path: path, manifest)
     }
 }

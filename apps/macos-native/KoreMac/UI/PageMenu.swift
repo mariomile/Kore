@@ -307,9 +307,7 @@ private struct LivePageMenu: View {
             }
             if let manifest {
                 VStack(alignment: .leading, spacing: 3) {
-                    if let author = manifest.author { Text("Made by \(author)") }
-                    Text("Reads \(manifest.readsInWords). It can’t change them or send them anywhere.")
-                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(manifest.about, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
                 }
                 .font(MacTokens.font(MacTokens.textXs))
                 .foregroundStyle(MacTokens.textMuted)
@@ -321,9 +319,9 @@ private struct LivePageMenu: View {
         .padding(6)
         .frame(width: 296)
         .task {
-            guard let html = try? String(contentsOf: store.vault.url(for: path), encoding: .utf8) else { return }
-            if case .live(let read) = LivePageFile(html: html) { manifest = read }
-            before = LivePageMemory(page: path, vault: store.vaultID).version(before: html)
+            let file = await store.livePage(at: path)
+            if case .live(let read) = file.kind { manifest = read }
+            before = store.livePage(at: path, before: file.html)
         }
     }
 

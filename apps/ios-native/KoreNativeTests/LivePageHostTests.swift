@@ -95,7 +95,7 @@ import XCTest
 
     func testAPageStuckInALoopIsLetGo() async throws {
         let vault = try PageVault(people), seat = stage.seat(page("setTimeout(() => { for (;;) {} }, 50)"), in: vault)
-        seat.allow()
+        seat.resume()
         weak let view = seat.host?.view
         XCTAssertNotNil(view)
         if let view { stage.add(view) }
@@ -119,7 +119,7 @@ import XCTest
         seat.seen(true, width: 400)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(seat.host, "no page runs before the person says so")
-        seat.allow()
+        seat.resume()
         XCTAssertNotNil(seat.host)
         XCTAssertTrue(stage.seat(page(titles), in: vault).isAllowed, "asked once on a device")
 

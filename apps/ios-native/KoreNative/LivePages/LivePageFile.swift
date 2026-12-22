@@ -24,6 +24,14 @@ enum LivePageFile: Equatable, Sendable {
             self = .broken(problem.words)
         } catch { self = .broken("The page's mark is not valid JSON.") }
     }
+
+    /// From the head of the file at `url`; nil when there is none to read.
+    init?(headOf url: URL) {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        guard let head = try? file.read(upToCount: Self.head) else { return nil }
+        self.init(html: String(decoding: head, as: UTF8.self))
+    }
 }
 
 /// The name a live page goes by and the notes it may read.
@@ -85,6 +93,11 @@ struct LivePageManifest: Equatable, Sendable {
         parts += reads.folders.map { "everything in \($0)" }
         if reads.daily { parts.append("daily notes") }
         return parts.joined(separator: ", ")
+    }
+
+    /// What the foot of its menu says of it.
+    var about: [String] {
+        (author.map { ["Made by \($0)"] } ?? []) + ["Reads \(readsInWords). It can’t change them or send them anywhere."]
     }
 
     private static func text(_ value: Any?) -> String? {

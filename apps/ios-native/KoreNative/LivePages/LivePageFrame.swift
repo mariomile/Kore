@@ -39,6 +39,15 @@ enum LivePageFrame {
         /// By name, without `--kore-`: `surface`, `text`, `accent`…
         var values: [String: String]
 
+        /// The font every page draws with: Kore's own.
+        static let font = "Inter, -apple-system, system-ui, sans-serif"
+
+        /// A colour as CSS, from sRGB parts between 0 and 1.
+        static func css(red: Double, green: Double, blue: Double, alpha: Double) -> String {
+            let parts = [red, green, blue].map { String(Int((min(max($0, 0), 1) * 255).rounded())) }
+            return "rgb(\(parts.joined(separator: " ")) / \((alpha * 1000).rounded() / 1000))"
+        }
+
         /// Sets the theme; run at the start of the page and at every change.
         var script: String {
             let sets = values.sorted { $0.key < $1.key }.map { "s.setProperty('--kore-\($0.key)',\(LivePageFrame.quoted($0.value)))" }

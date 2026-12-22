@@ -12,10 +12,12 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
 - Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
+- Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.
 - Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
 
 ### Fixed
 - A double tap on a word selects that word, never the last one of the note.
+- Sliding along the tab bar closes its menu when you let go, with no extra tap.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 
 ## 0.3.46 (2026-12-22)

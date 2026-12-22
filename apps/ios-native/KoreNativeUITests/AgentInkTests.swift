@@ -29,6 +29,19 @@ final class AgentInkTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name)-\(scheme).png"))
     }
 
+    /// The notes the seeded agents wrote, put back after each test: Undo and
+    /// the owner's own lines change them on disk.
+    private var original: [String: String] = [:]
+
+    override func setUp() {
+        original = Dictionary(uniqueKeysWithValues: [todayPath, "Projects/Project Atlas.md"].map { ($0, read($0)) })
+    }
+
+    override func tearDown() {
+        app.terminate()
+        for (path, text) in original { try? text.write(toFile: "\(vault)/\(path)", atomically: true, encoding: .utf8) }
+    }
+
     private func launch() {
         let seed = NSTemporaryDirectory() + "ink-seed-\(UUID().uuidString).json"
         let runs: [[String: Any]] = [
@@ -81,5 +94,22 @@ final class AgentInkTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note."].firstMatch.waitForExistence(timeout: 3), "the card now names the run left")
         XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "no mark left on today")
         shot("agent-ink-undone")
+    }
+
+    /// The agent's line reworded and one added under it since: Undo takes
+    /// neither, puts the rest back, and says how many lines stayed.
+    func testUndoKeepsWhatTheOwnerWroteSinceAndSaysSo() throws {
+        continueAfterFailure = false
+        launch()
+        XCTAssertTrue(app.buttons["ink-undo"].firstMatch.waitForExistence(timeout: 10))
+        let before = read(todayPath)
+        try before.replacingOccurrences(of: "- [ ] Book the dentist", with: "- [ ] Book the dentist for Ada\n- [ ] Ask about Friday")
+            .write(toFile: "\(vault)/\(todayPath)", atomically: true, encoding: .utf8)
+        app.buttons["ink-undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Undone. 2 lines you changed stayed."].firstMatch.waitForExistence(timeout: 3), "the toast counts them")
+        shot("agent-ink-undo-kept")
+        p(1)
+        XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist for Ada\n- [ ] Ask about Friday"), read(todayPath))
+        XCTAssertTrue(read(todayPath).contains("- [ ] Send the Atlas brief to the team"), "the other lines stay")
     }
 }

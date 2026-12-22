@@ -14,6 +14,9 @@ struct ShareTargetList: Codable, Equatable {
     let notes: [Note]
     let folders: [Folder]
     let newNoteFolder: String
+    /// The bookmark folders the X type's notes name (`raccolta`), for the
+    /// sheet's Raccolta chips.
+    var xCollections: [String] = []
 
     /// `notes` newest first. A folder counts the notes of those inside it.
     init(notes: [NoteSummary], newNoteFolder: String) {
@@ -33,7 +36,8 @@ struct ShareTargetList: Codable, Equatable {
     static func publish(from vault: Vault, to group: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup)) {
         guard let group else { return print("[kore-native] share_targets_error no App Group") }
         // Also an empty list, for a vault with daily notes alone.
-        let list = ShareTargetList(notes: vault.storedNotes() ?? vault.indexedNotes(), newNoteFolder: vault.newNoteFolder)
+        var list = ShareTargetList(notes: vault.storedNotes() ?? vault.indexedNotes(), newNoteFolder: vault.newNoteFolder)
+        list.xCollections = XPostShare.collections(in: vault)
         do {
             try JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargetsFile.name), options: .atomic)
         } catch {

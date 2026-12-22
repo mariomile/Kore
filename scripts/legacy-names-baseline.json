@@ -54,6 +54,7 @@
   "apps/desktop/src/styles/index.css": 10,
   "apps/extension/entrypoints/capture-content.content.ts": 3,
   "apps/extension/README.md": 2,
+  "apps/ios-native/KoreNative/Chat/TauriKeychain.swift": 1,
   "apps/ios-native/KoreNative/Vault/VaultPath.swift": 1,
   "apps/ios-native/KoreNativeTests/LongNoteTests.swift": 2,
   "apps/macos-native/KoreMac/App/AssetOCR.swift": 1,

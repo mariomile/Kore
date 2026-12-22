@@ -795,6 +795,17 @@ final class EndToEndTests: XCTestCase {
         p(1)
         app.buttons["Daily"].firstMatch.tap()
         p(2)
+        // Where the file is shared from: Settings, About Kore, Timings.
+        try XCTUnwrap(shown(app.buttons.matching(identifier: "Settings")), "Settings").tap()
+        let about = app.buttons["About Kore"].firstMatch, timings = app.buttons["Timings"].firstMatch
+        XCTAssertTrue(about.waitForExistence(timeout: 8), "Settings opens")
+        for _ in 0..<4 where !about.isHittable { app.swipeUp() }
+        about.tap()
+        XCTAssertTrue(timings.waitForExistence(timeout: 5), "About Kore opens")
+        timings.tap()
+        let share = app.buttons["Share speed data"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5) && share.isEnabled, "the speed log can be shared")
+        shot("speed-timings")
         XCUIDevice.shared.press(.home)
         wait("the second time too") { log().contains("\"action\":\"tab\"") }
         print("[e2e] speed log: \(log())")

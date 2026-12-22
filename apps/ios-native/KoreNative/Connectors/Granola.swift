@@ -206,7 +206,7 @@ enum Granola {
                     var cursor: String?
                     repeat {
                         var items = ["page_size=\(pageSize)"]
-                        if let since = input.since { items.append("created_after=" + (Readwise.isoString(since).addingPercentEncoding(withAllowedCharacters: HTTP.queryAllowed) ?? "")) }
+                        if let since = input.since { items.append("created_after=" + (HTTP.isoString(since).addingPercentEncoding(withAllowedCharacters: HTTP.queryAllowed) ?? "")) }
                         if let cursor { items.append("cursor=" + (cursor.addingPercentEncoding(withAllowedCharacters: HTTP.queryAllowed) ?? "")) }
                         let page = try await HTTP.getJSON(input.fetch, "\(apiBase)/notes?\(items.joined(separator: "&"))",
                                                           headers: authHeaders(input.token), as: ListPage.self, what: "Granola notes")

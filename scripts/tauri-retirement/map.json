@@ -107,8 +107,10 @@
       "mac": {
         "status": "covered",
         "code": ["apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"],
-        "why": "no Mac flow test drives search yet",
-        "gaps": ["Unlinked mentions under a note (unlinked-mentions-panel.tsx): not on the Mac"]
+        "tests": [
+          "apps/macos-native/KoreMacUITests/SearchFlowUITests.swift#testAQuoteFindsTheNoteThatSaysItFirst",
+          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testAnUnlinkedMentionLinksFromTheNotesFoot"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -163,9 +165,16 @@
       "area": "Vault",
       "mac": {
         "status": "progress",
-        "why": "command palette search by meaning works with Apple's model; agents' search by meaning (kore mcp) needs the EmbeddingGemma file that only Tauri downloads",
-        "code": ["apps/macos-native/KoreMac/App/MacSemantic.swift"],
-        "gaps": ["Similar notes beside a note (similar-notes-section.tsx): not on the Mac"]
+        "why": "waits for the full test run of 0.2.45",
+        "code": [
+          "apps/macos-native/KoreMac/App/MacSemantic.swift",
+          "apps/macos-native/KoreMac/App/AgentModel.swift#--download",
+          "apps/macos-native/KoreMac/UI/SimilarNotesPage.swift"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AgentModelFlowUITests.swift#testTurningOnAgentsSemanticSearchDownloadsTheModel",
+          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testSimilarNotesOpenInASplitBesideTheDay"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -347,9 +356,16 @@
       "title": "Tell Kore Cloud the Cloudflare plan (sets the space cap)",
       "area": "Sync",
       "mac": {
-        "status": "missing",
-        "why": "Native Mac never reads the Cloudflare subscription nor calls /storage/plan, so a paid plan keeps the free cap (the meter itself is there)",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
+        "status": "progress",
+        "why": "waits for the full test run of 0.2.45",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "code": [
+          "apps/macos-native/KoreMac/App/KoreCloudSetup.swift#/subscriptions",
+          "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/storage/plan"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacTests/CloudPlanTests.swift#testAnActiveWorkersPaidSubscriptionIsPaid"
+        ]
       },
       "ios": {
         "status": "na",
@@ -385,9 +401,9 @@
       "area": "Sync",
       "mac": {
         "status": "progress",
-        "why": "L1: a 403/404 is marked as sent, so the layout never goes again after a Worker update",
+        "why": "a replaced Worker gets the layout again; no test covers it yet",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8BEez1sj1yaqeWKjcuJRTs7",
-        "code": ["apps/macos-native/KoreMac/App/LayoutPublisher.swift#/sync/layout"]
+        "code": ["apps/macos-native/KoreMac/App/LayoutPublisher.swift#func workerReplaced"]
       },
       "ios": {
         "status": "covered",
@@ -400,9 +416,12 @@
       "area": "Sync",
       "mac": {
         "status": "progress",
-        "why": "Worker updates reached Cloudflare only through Tauri; Native setup exists, update path in its own thread",
+        "why": "Native updates an older Worker on its own; no test uploads one over an older one yet",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8BEez1sj1yaqeWKjcuJRTs7",
-        "code": ["apps/macos-native/KoreMac/App/KoreCloudSetup.swift#workers/scripts"]
+        "code": [
+          "apps/macos-native/KoreMac/App/KoreCloudSetup.swift#workers/scripts",
+          "apps/macos-native/KoreMac/App/KoreCloudSetup.swift#func refreshWorkerIfOlder"
+        ]
       },
       "ios": {
         "status": "na",
@@ -425,11 +444,13 @@
       "area": "Sync",
       "mac": {
         "status": "progress",
-        "why": "G1 (Astra): Mac merges with -X ours and keeps no \"to review\" list like Tauri",
+        "why": "waits for the full test run of 0.2.45",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MT31Ad8Hxb5dXJq69QeaAK",
         "code": ["apps/macos-native/KoreMac/Sync/GitBackup.swift#class GitBackup"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/GitHubConnectFlowUITests.swift#testConnectGitHubWalksToTheSignInStep"
+          "apps/macos-native/KoreMacUITests/GitHubConnectFlowUITests.swift#testConnectGitHubWalksToTheSignInStep",
+          "apps/macos-native/KoreMacTests/GitBackupMergeTests.swift#testTheSameLineChangedOnBothKeepsBoth",
+          "apps/macos-native/KoreMacTests/GitBackupMergeTests.swift#testANoteTheMergeCantTakeIsMarkedForReview"
         ]
       },
       "ios": {
@@ -457,8 +478,13 @@
       "area": "Sync",
       "mac": {
         "status": "progress",
-        "why": "F1: Native cannot read a Tauri backup archive (manifest + index.sqlite with chats + files); F2: Native backup claims chats and automations it does not hold",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
+        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriManifest"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/BackupRestoreFlowUITests.swift#testAKoreAppBackupRestoresAsANewVaultWithItsChat",
+          "apps/macos-native/KoreMacTests/VaultBackupTests.swift#testANativeBackupCarriesItsChatsAndAutomationsBothWays"
+        ]
       },
       "ios": {
         "status": "na",
@@ -865,9 +891,12 @@
       "area": "Agents",
       "mac": {
         "status": "progress",
-        "why": "runs the kore binary from Tauri Kore.app: dead with G1",
+        "why": "runs the kore this app ships; no test drives it yet",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
-        "code": ["apps/macos-native/KoreMac/Settings/RemoteAccess.swift#tailscale"]
+        "code": [
+          "apps/macos-native/KoreMac/Settings/RemoteAccess.swift#tailscale",
+          "apps/macos-native/KoreMac/Settings/RemoteAccess.swift#MCPClients.cliPath"
+        ]
       },
       "ios": {
         "status": "na",
@@ -889,9 +918,12 @@
       "area": "Agents",
       "mac": {
         "status": "progress",
-        "why": "writes /Applications/Kore.app/Contents/MacOS/kore into the configs: dead with G1",
+        "why": "writes the kore this app ships into the configs; waits for the full test run of 0.2.45",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
-        "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"]
+        "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"],
+        "tests": [
+          "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
+        ]
       },
       "ios": {
         "status": "na",
@@ -959,9 +991,17 @@
       "area": "Agents",
       "mac": {
         "status": "progress",
-        "why": "G5: Native keeps routines in UserDefaults (kore.mac.routines), never reads Tauri's agentRoutines, has no event or script routines",
+        "why": "waits for the full test run of 0.2.45",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
-        "code": ["apps/macos-native/KoreMac/Chat/Routines.swift#class Routines"]
+        "code": [
+          "apps/macos-native/KoreMac/Chat/Routines.swift#class Routines",
+          "apps/macos-native/KoreMac/Chat/RoutineEvents.swift"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testGateScriptDecidesSkipWakeOrFail",
+          "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testEventSchedulesFireOnlyFromRowsNeverTheClock",
+          "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testTauriRoutinesComeOverWithScheduleScriptAndHistory"
+        ]
       },
       "ios": {
         "status": "na",
@@ -1090,9 +1130,13 @@
       "title": "Tauri chat history (chat_* tables) carried into Native",
       "area": "AI",
       "mac": {
-        "status": "missing",
-        "why": "F2: Native keeps chats in Application Support and never imports Tauri's chat_* tables",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
+        "status": "progress",
+        "why": "a Tauri backup's chats come back; waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriDatabase"],
+        "tests": [
+          "apps/macos-native/KoreMacTests/VaultBackupTests.swift#testAKoreAppBackupRestoresNotesChatsAndPausedAutomations"
+        ]
       },
       "ios": {
         "status": "missing",
@@ -1149,9 +1193,12 @@
       "area": "Integrations",
       "mac": {
         "status": "progress",
-        "why": "one shared settings model for every connector, being built",
+        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8Bh8JJMwY31yYCeLDEyjxYb",
-        "code": ["apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"]
+        "code": ["apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/RetirementFlowUITests.swift#testAConnectorRunWritesItsNote"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1170,11 +1217,15 @@
       "area": "Integrations",
       "mac": {
         "status": "progress",
-        "why": "V6 suggested contact and V7 calendar choice built in PR 1085, not on the Mac owner branch yet",
+        "why": "waits for the full test run of 0.2.45",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT84b84h9kJESVHH8cA77dDDh",
-        "code": ["apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore"],
+        "code": [
+          "apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore",
+          "apps/macos-native/KoreMac/UI/SuggestedContactCard.swift"
+        ],
         "tests": [
-          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testAnEventPillAddsTheMeetingToTheDaily"
+          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testAnEventPillAddsTheMeetingToTheDaily",
+          "apps/macos-native/KoreMacTests/SuggestedContactTests.swift#testAddAppendsTheDetailsAsTheirOwnBlock"
         ]
       },
       "ios": {
@@ -1444,8 +1495,8 @@
           "apps/macos-native/KoreMac/UI/PageMenu.swift#gist",
           "apps/macos-native/KoreMac/UI/QuickOpen.swift#randomNote"
         ],
-        "gaps": [
-          "Pinned notes keep no order: the number in `pinned:` is ignored and the rows cannot be dragged"
+        "tests": [
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testPinnedNotesKeepTheirOrderAndMoveByDrag"
         ]
       },
       "ios": {
@@ -1469,14 +1520,16 @@
       "area": "Vault",
       "mac": {
         "status": "progress",
-        "why": "F3 (Astra): Convert copies files without rewriting links and skips .git",
+        "why": "waits for the full test run of 0.2.45",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
         "code": [
           "apps/macos-native/KoreMac/UI/ConvertSettings.swift#struct ConvertSettings",
+          "apps/macos-native/KoreMac/Settings/ObsidianImportLinks.swift",
           "apps/macos-native/KoreMac/UI/BaseDatabasePage.swift#struct BaseDatabasePage"
         ],
         "tests": [
-          "apps/macos-native/KoreMacUITests/BasesFlowUITests.swift#testBasesListsTheVaultsBasesAndOpensOne"
+          "apps/macos-native/KoreMacUITests/BasesFlowUITests.swift#testBasesListsTheVaultsBasesAndOpensOne",
+          "apps/macos-native/KoreMacTests/ObsidianConvertLinksTests.swift#testTheCopyRewritesLinksAndContinuesTheGitHistory"
         ]
       },
       "ios": {
@@ -1571,9 +1624,15 @@
       "area": "Pages",
       "mac": {
         "status": "progress",
-        "why": "B1 (Astra): a clip saves only the link; Tauri saves title and up to 20,000 characters of text",
+        "why": "waits for the full test run of 0.2.45",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
-        "code": ["apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage"]
+        "code": [
+          "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage",
+          "apps/macos-native/KoreMac/UI/BrowserPage.swift#contentText"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacTests/CaptureInboxTests.swift#testABrowserClipCarriesThePageTextAndLandsOnce"
+        ]
       },
       "ios": {
         "status": "na",
@@ -1807,8 +1866,15 @@
       "area": "Migration",
       "mac": {
         "status": "progress",
-        "why": "G6: no import of Tauri settings.json; models, automations, remote access, editor choices start from zero",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf"
+        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "code": [
+          "apps/macos-native/KoreMac/Settings/TauriSettingsImport.swift#enum TauriSettingsImport"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TauriImportFlowUITests.swift#testKoreAppAutomationsComeOverWithTheirEventAndGateScript",
+          "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testPlainSettingsComeOverButNeverReplaceAChoiceMadeHere"
+        ]
       },
       "ios": {
         "status": "missing",
@@ -1930,7 +1996,7 @@
       "setting:theme": "apps/macos-native/KoreMac/UI/Appearance.swift#themeKey",
       "setting:accentColor": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#accentKey",
       "setting:customAccentColor": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#customAccentKey",
-      "setting:glassIntensity": "gap: Liquid Glass is on or off, with no intensity",
+      "setting:glassIntensity": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#GlassIntensity.allCases",
       "setting:uiRadius": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#UICorners.key",
       "setting:uiDensity": "apps/macos-native/KoreMac/UI/AppearanceScale.swift#UIDensity.key",
       "setting:uiTextSize": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#UITextSize.key",
@@ -1970,7 +2036,7 @@
       "setting:pasteLinkLookOther": "apps/macos-native/KoreMac/UI/WritingSettings.swift#links.other",
       "setting:calendarEnabled": "apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore",
       "setting:graphColors": "apps/macos-native/KoreMac/UI/VaultMenu.swift#\"kore.mac.vaultColors\"",
-      "setting:sidebarSections": "gap: sidebar sections cannot be reordered",
+      "setting:sidebarSections": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.sidebarSections",
       "setting:sidebarTabs": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#sidebarTabs",
       "setting:libraryShelfDefaulted": "apps/macos-native/KoreMac/UI/Sidebar.swift#LibraryShelf",
       "setting:aiProviders": "apps/ios-native/KoreNative/Chat/AIProviders.swift#enum AIProvider",
@@ -1984,15 +2050,15 @@
       "setting:aiPrompts": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#struct PromptsSettings",
       "setting:connectors": "apps/ios-native/KoreNative/Connectors/ConnectorSettings.swift#enum ConnectorSettingsStore",
       "setting:editorSmoothCaretAnimation": "gap: the caret never glides and there is no switch for it",
-      "setting:sidebarNav": "gap: the sidebar pages cannot be reordered",
-      "setting:hiddenSidebarItems": "gap: a sidebar page or section cannot be hidden",
+      "setting:sidebarNav": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.sidebarNav",
+      "setting:hiddenSidebarItems": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.hiddenSidebarItems",
       "setting:contextSidebarWidth": "na: no right sidebar, only splits (Mario 2026-12-18)",
       "setting:detailsSections": "na: no right sidebar, only splits (Mario 2026-12-18)",
       "setting:hiddenDetailsSections": "na: no right sidebar, only splits (Mario 2026-12-18)",
-      "setting:visualTheme": "gap: the Flat look is missing (Default and Liquid Glass exist)",
-      "setting:calendarIds": "gap: every calendar shows: choosing them is built in PR 1085, not on the owner branch",
+      "setting:visualTheme": "apps/macos-native/KoreMac/UI/MacLook.swift#case flat",
+      "setting:calendarIds": "apps/macos-native/KoreMac/UI/DayEvents.swift#kore.mac.calendarIds",
       "setting:allNotesFileKind": "apps/macos-native/KoreMac/UI/NotesPage.swift#VaultFile.Kind.allCases",
-      "setting:savedSearches": "gap: the palette cannot save a filtered search",
+      "setting:savedSearches": "apps/macos-native/KoreMac/UI/QuickOpen.swift#SavedSearches.load",
       "setting:mobileOnboarded": "na: iPhone setting",
       "setting:mobileStorage": "na: iPhone setting",
       "setting:mobileGraphName": "na: iPhone setting",
@@ -2040,15 +2106,15 @@
       "app-command:nav.agents": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .connectAgents: \"Connect Agents\"",
       "app-command:nav.vaultCompat": "apps/macos-native/KoreMac/UI/ConvertSettings.swift#VaultCompatReport",
       "app-command:chat.open": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Chat\")",
-      "app-command:chat.summarizeNote": "gap: no \"Summarize note with AI\" command",
+      "app-command:chat.summarizeNote": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .summarizeNote:",
       "app-command:chat.new": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"New Chat\")",
       "app-command:history.back": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Back\")",
       "app-command:history.forward": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Forward\")",
       "app-command:palette.open": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Search…\")",
       "app-command:template.insert": "apps/macos-native/KoreMac/Editor/MacSlashMenu.swift#insertTemplate(path)",
       "app-command:template.new": "apps/macos-native/KoreMac/UI/WritingSettings.swift#\"New template\"",
-      "app-command:audioMemo.toggle": "gap: voice memo starts only from its button: no ⇧⌘R, no palette command",
-      "app-command:theme.toggle": "gap: no command switches light and dark",
+      "app-command:audioMemo.toggle": "apps/macos-native/KoreMac/App/KoreCommands.swift#Record Audio Memo",
+      "app-command:theme.toggle": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .toggleTheme:",
       "app-command:sidebar.toggle": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Toggle Sidebar\")",
       "app-command:sidebar.toggleContext": "na: no right sidebar, only splits (Mario 2026-12-18)",
       "app-command:view.focusMode": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Focus Mode\"",
@@ -2056,10 +2122,10 @@
       "app-command:tabs.previous": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Show Previous Tab\")",
       "app-command:tabs.close": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Close Tab\"",
       "app-command:pane.close": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Close Pane\"",
-      "app-command:pane.focusLeft": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
-      "app-command:pane.focusRight": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
-      "app-command:pane.focusUp": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
-      "app-command:pane.focusDown": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
+      "app-command:pane.focusLeft": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .focusPaneLeft:",
+      "app-command:pane.focusRight": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .focusPaneRight:",
+      "app-command:pane.focusUp": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .focusPaneAbove:",
+      "app-command:pane.focusDown": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .focusPaneBelow:",
       "app-command:pane.splitRight": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Split Right\")",
       "app-command:pane.splitDown": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Split Down\")",
       "app-command:pane.zoom": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Zoom Pane\"",
@@ -2069,7 +2135,7 @@
       "app-command:semantic.enable": "apps/macos-native/KoreMac/UI/SettingsMore.swift#SemanticPrefs.enabled",
       "app-command:index.rebuild": "apps/macos-native/KoreMac/UI/SettingsMore.swift#\"Rebuild index\"",
       "app-command:dev.toggleDevtools": "na: webview developer tools",
-      "app-command:help.showLogs": "gap: no way to open the logs",
+      "app-command:help.showLogs": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .showLogs:",
       "app-command:note.togglePin": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .pinNote: \"Pin or unpin this note\"",
       "app-command:note.togglePrivate": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .makePrivate: \"Make this note private or not\"",
       "app-command:note.moveToFolder": "apps/macos-native/KoreMac/UI/PageMenu.swift#\"Move to…\"",
@@ -2094,16 +2160,16 @@
       "slash-items:callout": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case callout(String)",
       "slash-items:collection": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case collection(String, String)",
       "slash-items:embed": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case .embedLink",
-      "slash-items:page": "gap: /page makes a separate note: Tauri keeps the page inside the note, as a card you zoom into",
+      "slash-items:page": "apps/macos-native/KoreMac/Editor/MacSlashMenu.swift#case .page: session?.togglePage()",
       "slash-items:template": "apps/macos-native/KoreMac/Editor/MacSlashMenu.swift#insertTemplate(path)",
       "editor-shortcut:AI_MENU_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#case \"j\": onAIMenu",
       "editor-shortcut:ZOOM_IN_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#onZoom?(event.keyCode == 47)",
       "editor-shortcut:ZOOM_OUT_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#onZoom?(event.keyCode == 47)",
-      "editor-shortcut:MOVE_BRANCH_BINDING": "gap: moving a block to a note is in the grip menu only, no key",
+      "editor-shortcut:MOVE_BRANCH_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#pickNoteToMove()",
       "editor-shortcut:LINK_WORD_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#case \"k\": insertWikiLink()",
-      "editor-shortcut:PAGE_BINDING": "gap: no page blocks on the Mac",
-      "editor-feature:agent-live": "gap: nothing starts the shared AgentActivityFeed: an agent writing in the open note shows nothing live",
-      "editor-feature:agent-show": "gap: nothing starts the shared AgentActivityFeed: an agent's open_note never opens the note",
+      "editor-shortcut:PAGE_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#⌥⌘P makes the caret",
+      "editor-feature:agent-live": "apps/macos-native/KoreMac/App/AgentsLive.swift#feed.onEvent",
+      "editor-feature:agent-show": "apps/macos-native/KoreMac/App/AgentsLive.swift#feed.onShow",
       "editor-feature:block-id": "apps/macos-native/KoreMac/Editor/BlockIdLinks.swift#BlockIds.offset",
       "editor-feature:block-selection": "apps/macos-native/KoreMac/Editor/BlockSelect.swift#func showBlockSelection",
       "editor-feature:block-widget": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#MacEmbedBlock",
@@ -2118,10 +2184,10 @@
       "editor-feature:link-card": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#LinkLooks.preview",
       "editor-feature:link-mention": "apps/macos-native/KoreMac/Editor/MacMention.swift#LinkLooks.favicon",
       "editor-feature:note-fields": "apps/macos-native/KoreMac/UI/NoteProperties.swift#struct NoteProperties: View",
-      "editor-feature:page-block": "gap: a page inside a note shows as a plain list item, not as a card",
+      "editor-feature:page-block": "apps/macos-native/KoreMac/Editor/MacPageCard.swift#PageBlocks.Page",
       "editor-feature:title-icon": "apps/macos-native/KoreMac/UI/NotePage.swift#`icon:` and `cover:`",
-      "editor-feature:vault-media": "gap: video and audio files in a note have no player",
-      "editor-feature:youtube-moments": "gap: a YouTube preview has no saved moments and no player in the note",
+      "editor-feature:vault-media": "apps/macos-native/KoreMac/Editor/MacMediaCard.swift#AVPlayerView",
+      "editor-feature:youtube-moments": "apps/macos-native/KoreMac/Editor/MacNoteTextView+Video.swift#the moments they save",
       "chat-tool:search_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"search_notes\"",
       "chat-tool:list_recent_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_recent_notes\"",
       "chat-tool:list_daily_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_daily_notes\"",

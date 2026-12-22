@@ -65,7 +65,7 @@ enum PerfBench {
         MainThreadWatch.shared.install()
     }
 
-    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
+    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`, `do=control`.
     static func run(_ items: [URLQueryItem]) {
         guard on else { return }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }
@@ -78,21 +78,25 @@ enum PerfBench {
             DayDriver(count: Int(value("n") ?? "") ?? 10).start()
         case "focus":
             focus()
+        case "control":
+            focusControl()
         default:
             break
         }
     }
 
     /// A tap into the open note, up to the frame that shows its caret:
-    /// `focus_ready`, and `focus_ours`, the part of it spent in Kore's own
-    /// code (the keyboard's bar, the caret's line, the selection); the rest is
-    /// the system's keyboard and layout. The first one after a launch is the
+    /// `focus_ready`; `focus_ours`, the part of it spent in Kore's own code (the
+    /// keyboard's bar, the caret's line, the selection); and `focus_layout`,
+    /// the part spent laying the note's text view out. The rest is the
+    /// system's keyboard and SwiftUI's layout around the note. The first one after a launch is the
     /// first keyboard, which costs the most.
     private static func focus() {
         guard let view = scroller(where: { $0 is NoteTextView }) as? NoteTextView else { print("[kore-native] bench_error no_editor"); return }
         let text = view.textStorage.string as NSString
         let middle = text.lineRange(for: NSRange(location: text.length / 2, length: 0)).location
         ours = 0
+        layout = 0
         let asked = CACurrentMediaTime()
         view.selectedRange = NSRange(location: middle, length: 0)
         view.becomeFirstResponder()
@@ -100,9 +104,41 @@ enum PerfBench {
         afterNextFrame {
             print(String(format: "[kore-native] focus_ready %.2f", (CACurrentMediaTime() - asked) * 1000))
             print(String(format: "[kore-native] focus_ours %.2f", ours * 1000))
+            print(String(format: "[kore-native] focus_layout %.2f", layout))
             view.resignFirstResponder()
             print("[kore-native] bench_done focus")
         }
+    }
+
+    /// The same tap with none of Kore in it, `focus_control`: a plain text
+    /// view alone in the window. What a tap into a note takes over this one
+    /// is Kore's. It replaces the app's pages, so it is a launch's last step.
+    private static func focusControl() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) else { print("[kore-native] bench_error no_window"); return }
+        let page = UIViewController()
+        let text = UITextView(usingTextLayoutManager: true)
+        text.frame = window.bounds
+        page.view.addSubview(text)
+        window.rootViewController = page
+        window.layoutIfNeeded()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            let asked = CACurrentMediaTime()
+            text.becomeFirstResponder()
+            afterNextFrame {
+                print(String(format: "[kore-native] focus_control %.2f", (CACurrentMediaTime() - asked) * 1000))
+                print("[kore-native] bench_done control")
+            }
+        }
+    }
+
+    /// Milliseconds the note's text view took to lay out since the last focus
+    /// bench, outside what `ours` counts.
+    private static var layout: Double = 0
+
+    static func laidOut(ms: Double) {
+        Perf.shared.record("view_layout", ms: ms)
+        if depth == 0 { layout += ms }
     }
 
     /// Seconds spent between `enter` and its `leave` since the last focus bench.

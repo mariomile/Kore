@@ -15,6 +15,10 @@ import XCTest
 /// graphics chip pays for blur and shadow, nor a wait under 50 ms, which a busy
 /// test machine makes too. The turn that answers a tap is reported and not
 /// judged.
+///
+/// The first time a screen shows, Swift looks its types up for tens of ms,
+/// far longer in the simulator than on a phone. Pass `back`, what undoes the
+/// motion, and it runs once unmeasured before the one that counts.
 enum MotionCheck {
     /// Beside the test vault, which the app and the test both reach.
     static let path: String = {
@@ -39,8 +43,14 @@ enum MotionCheck {
 extension XCTestCase {
     /// `limit`: the longest frame allowed, in ms, for an animation that is
     /// over one frame today. It only ever goes down.
-    func assertSmooth(_ name: String, limit: Double = MotionLog.frame,
+    func assertSmooth(_ name: String, limit: Double = MotionLog.frame, back: (() -> Void)? = nil,
                       file: StaticString = #filePath, line: UInt = #line, _ touches: () -> Void) {
+        if let back {
+            for step in [touches, back] {
+                step()
+                Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
+            }
+        }
         let start = DispatchTime.now().uptimeNanoseconds
         touches()
         Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)

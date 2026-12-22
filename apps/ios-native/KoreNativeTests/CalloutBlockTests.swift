@@ -18,9 +18,9 @@ final class CalloutBlockTests: XCTestCase {
     }
 
     private func turn(_ needle: String, into prefix: String, keepIndent: Bool = true, in text: String) -> String {
-        let t = text as NSString
-        let edit = BlockOps.turned(block(needle, in: t), into: prefix, keepIndent: keepIndent, in: t)
-        return t.replacingCharacters(in: edit.range, with: edit.replacement)
+        let source = text as NSString
+        let edit = BlockOps.turned(block(needle, in: source), into: prefix, keepIndent: keepIndent, in: source)
+        return source.replacingCharacters(in: edit.range, with: edit.replacement)
     }
 
     func testABlockBecomesACalloutHoldingItsWords() {
@@ -34,7 +34,14 @@ final class CalloutBlockTests: XCTestCase {
     func testAnItemTakesItsChildrenIn() {
         XCTAssertEqual(callout("Plan", in: "- Plan\n  - one\n    - deep\n\n  - two\n- Next\n"),
                        "> [!NOTE]\n> Plan\n> - one\n>   - deep\n>\n> - two\n- Next\n")
-        XCTAssertEqual(callout("Plan", in: "\t- Plan\n\t\t- one\n"), "> [!NOTE]\n> Plan\n> - one\n")
+        XCTAssertEqual(callout("Plan", in: "- Plan\n  - one\n\t- deep\n"), "> [!NOTE]\n> Plan\n> - one\n>   - deep\n", "a tab in a two-space list")
+    }
+
+    /// At the margin it would end the list, and leave the items after it without one.
+    func testANestedItemStaysInItsList() {
+        let list = "- Plan\n\t- one\n\t- two\n", made = "- Plan\n\t> [!NOTE]\n\t> one\n\t- two\n"
+        XCTAssertEqual(callout("one", in: list), made)
+        XCTAssertEqual(turn("one", into: "- ", in: made), list)
     }
 
     /// A line that Markdown would read as more of the callout stays out of it.
@@ -42,6 +49,7 @@ final class CalloutBlockTests: XCTestCase {
         XCTAssertEqual(callout("One", in: "One\nTwo\n"), "> [!NOTE]\n> One\n\nTwo\n")
         XCTAssertEqual(callout("One", in: "1. One\n2. Two\n"), "> [!NOTE]\n> One\n\n2. Two\n")
         XCTAssertEqual(callout("Mine", in: "> quoted\nMine\n> quoted too\n"), "> quoted\n\n> [!NOTE]\n> Mine\n\n> quoted too\n")
+        XCTAssertEqual(callout("Mine", in: "- item\n  > quoted\nMine\n"), "- item\n  > quoted\n\n> [!NOTE]\n> Mine\n")
     }
 
     /// Blocks next to each other share one callout, each as it was.
@@ -85,10 +93,28 @@ final class CalloutBlockTests: XCTestCase {
         XCTAssertEqual(turn("plain", into: "- ", in: "  plain\n"), "  - plain\n", "any other block keeps the old rule")
     }
 
+    /// In a list the words take the marker and what was under them goes back under.
+    func testAnItemComesBackWithItsChildren() {
+        XCTAssertEqual(turn("Plan", into: "- ", in: "> [!NOTE]\n> Plan\n> - one\n>   - deep\n"), "- Plan\n\t- one\n\t  - deep\n")
+        XCTAssertEqual(turn("one", into: "- [ ] ", in: "> [!NOTE]\n> - one\n> - two\n"), "- [ ] one\n- two\n")
+    }
+
+    /// A marker would break what the callout opens with; an empty line takes none.
+    func testWhatACalloutHoldsStaysWhole() {
+        XCTAssertEqual(turn("code", into: "## ", in: "> [!NOTE]\n> ```\n> code\n> ```\n"), "```\ncode\n```\n")
+        XCTAssertEqual(turn("tip", into: "", in: "> [!NOTE]\n> > [!tip] x\n> > y\n"), "> [!tip] x\n> y\n")
+        XCTAssertEqual(turn("Body", into: "## ", in: "> [!NOTE]\n>\n> Body\n"), "## Body\n")
+        let text = "> [!NOTE]\n> one\n" as NSString
+        XCTAssertEqual(BlockOps.fenced(block("one", in: text), in: text).replacement, "```\none\n```\n")
+    }
+
     /// A link to a callout names its last line: an id on its head would be its title.
     func testALinkToACalloutKeepsItsHead() throws {
         let text = "> [!NOTE]\n> one\n" as NSString
         let link = try XCTUnwrap(BlockOps.linkToLine(text.lineRange(for: NSRange(location: 0, length: 0)), note: "N", in: text))
         XCTAssertEqual(link.append?.at, 15)
+        for text in ["> [!NOTE] Only\n", "> [!NOTE]\n> ```\n> code\n> ```\n"] as [NSString] {
+            XCTAssertNil(BlockOps.linkToLine(NSRange(location: 0, length: 0), note: "N", in: text), "an id there would break it")
+        }
     }
 }

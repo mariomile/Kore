@@ -26,6 +26,7 @@ words for the person using the app: what they can now do, what works better.
 - Notes with the same name show as many folders as it takes to tell them apart.
 
 ### Fixed
+- A note or file with an accent in its name is always one, never two, in Kore Cloud. An accented note you deleted or renamed with the app closed, just before this update, may come back once.
 - A file changed on two devices keeps both versions, the second one as "name (conflict)".
 - A new note is no longer removed because another device deleted one with the same name.
 - When sync asks about many deletions, your yes removes only the notes it showed you.

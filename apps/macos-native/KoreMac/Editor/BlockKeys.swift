@@ -34,8 +34,8 @@ enum BlockKey {
     var pattern: String {
         switch self {
         case .numbers: #"^[ \t]*\d+\. "#
-        case .checklist: #"^[ \t]*[-*+] "# + TaskMarks.box + " "
-        default: #"^[ \t]*[-*+] (?!"# + TaskMarks.box + " )"
+        case .checklist: #"^[ \t]*[-*+] \[[ xX]\] "#
+        default: #"^[ \t]*[-*+] (?!\[[ xX]\] )"#
         }
     }
 }

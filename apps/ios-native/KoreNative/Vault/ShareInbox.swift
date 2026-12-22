@@ -18,6 +18,10 @@ struct ShareInbox: Sendable {
             case today
             case note(String)
             case new(title: String, folder: String)
+            /// A note of the X type in `Input/X`, in the bookmark folder
+            /// named (empty for none). The app writes it, once it has read
+            /// the post: its title is who wrote it and their first words.
+            case x(collection: String)
         }
 
         var id = UUID().uuidString
@@ -26,6 +30,12 @@ struct ShareInbox: Sendable {
         var thought = ""
         /// When it was shared: decides which daily note is "today".
         var shared = Date()
+
+        /// A post for the X type, which waits for the app (`XPostShare`).
+        var isXPost: Bool {
+            if case .x = place { return true }
+            return false
+        }
     }
 
     let folder: URL
@@ -57,8 +67,25 @@ struct ShareInbox: Sendable {
     }
 
     /// Writes every waiting share into `vault`, oldest first, and returns the
-    /// notes it changed. One that fails stays for the next time.
+    /// notes it changed. One that fails stays for the next time; a post for
+    /// the X type stays for the app, which reads it first.
     func drain(into vault: Vault, pending: PendingSourceNotes? = .shared, now: Date = .now) -> [String] {
+        var changed: [String] = []
+        for (taken, item) in claim(now: now, where: { !$0.isXPost }) {
+            do {
+                changed += try vault.place(item, files: taken, pending: pending)
+                finish(taken)
+            } catch {
+                release(taken)
+            }
+        }
+        return changed
+    }
+
+    /// The waiting shares `wanted` picks, oldest first, each taken for this
+    /// process alone: the sheet and the app may both be here, and a rename
+    /// has one winner. Hand each back with `finish` or `release`.
+    func claim(now: Date = .now, where wanted: (Item) -> Bool) -> [(taken: URL, item: Item)] {
         let fm = FileManager.default
         func names() -> [URL] { (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] }
         for left in names() where left.pathExtension == Self.taken {
@@ -66,24 +93,22 @@ struct ShareInbox: Sendable {
             if now.timeIntervalSince(since) > Self.patience { try? fm.moveItem(at: left, to: left.deletingPathExtension()) }
         }
         let waiting = names().filter(\.pathExtension.isEmpty).compactMap { url -> (url: URL, item: Item)? in
-            guard let item = try? JSONDecoder().decode(Item.self, from: Data(contentsOf: url.appendingPathComponent(Self.record))) else { return nil }
+            guard let item = try? JSONDecoder().decode(Item.self, from: Data(contentsOf: url.appendingPathComponent(Self.record))), wanted(item) else { return nil }
             return (url, item)
         }
-        var changed: [String] = []
-        for (url, item) in waiting.sorted(by: { $0.item.shared < $1.item.shared }) {
-            // The sheet and the app may both be here: a rename has one winner.
+        return waiting.sorted { $0.item.shared < $1.item.shared }.compactMap { url, item in
             let mine = url.appendingPathExtension(Self.taken)
-            guard (try? fm.moveItem(at: url, to: mine)) != nil else { continue }
+            guard (try? fm.moveItem(at: url, to: mine)) != nil else { return nil }
             try? fm.setAttributes([.modificationDate: now], ofItemAtPath: mine.path)
-            do {
-                changed += try vault.place(item, files: mine, pending: pending)
-                try? fm.removeItem(at: mine)
-            } catch {
-                try? fm.moveItem(at: mine, to: url)
-            }
+            return (mine, item)
         }
-        return changed
     }
+
+    /// The share is in the vault: it leaves the inbox.
+    func finish(_ taken: URL) { try? FileManager.default.removeItem(at: taken) }
+
+    /// The share could not be written now: it waits for the next time.
+    func release(_ taken: URL) { try? FileManager.default.moveItem(at: taken, to: taken.deletingPathExtension()) }
 }
 
 /// Writes a share where the sheet said, in the Markdown Tauri writes
@@ -141,11 +166,11 @@ extension Vault {
 
     /// The note's text, empty when there is none yet. One that is there and
     /// cannot be read throws: it would be written over.
-    private func current(_ path: String) throws -> String {
+    func current(_ path: String) throws -> String {
         Vault.present(url(for: path)) ? try String(contentsOf: url(for: path), encoding: .utf8) : ""
     }
 
-    private func edit(_ path: String, _ change: (String) -> String) throws {
+    func edit(_ path: String, _ change: (String) -> String) throws {
         let base = try current(path)
         _ = try save(change(base), to: path, base: base)
     }
@@ -195,67 +220,15 @@ enum NoteBlocks {
         return joined(lines[..<section.lowerBound].joined(separator: "\n")[...], block, lines[section.lowerBound...].joined(separator: "\n"))
     }
 
-    /// How a quick line is written (core's `ListItemKind`): a bullet, a
-    /// square `- [ ]` checkbox, or Kore's round `+ [ ]` task.
-    enum ItemKind: Sendable { case bullet, checkbox, task }
-
     /// `words`, on one line, as the last item of the list the note ends with,
-    /// else as a list of its own. A checkbox never joins a `+` list and a
-    /// task joins only one (`appendListItem`): a `+ [ ]` line is a task.
-    static func appending(item words: String, kind: ItemKind = .bullet, to text: String) -> String {
+    /// else as a list of its own.
+    static func appending(item words: String, to text: String) -> String {
         let words = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let payload = kind == .bullet ? words : "[ ] " + words
         let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The list's own first-level line, above what is indented under it.
         let last = written.components(separatedBy: "\n").last { !$0.isEmpty && !$0.hasPrefix(" ") && !$0.hasPrefix("\t") }
-        let joins: (Substring) -> Bool = { mark in
-            switch kind {
-            case .bullet: true
-            case .checkbox: mark != "+"
-            case .task: mark == "+"
-            }
-        }
-        guard let mark = last?.firstMatch(of: /^([-*+])\s/)?.output.1, joins(mark) else {
-            return appending((kind == .task ? "+ " : "- ") + payload, to: text)
-        }
-        return kept(text[...]) + "\n\(mark) \(payload)\n"
-    }
-
-    /// `content` as one list item under the `## [[title]]` section
-    /// (`appendListItemUnderBacklinkedHeading`): it joins the first bullet
-    /// list before the section's next heading, with that list's own bullet,
-    /// or starts one right under the heading. A plain `## title` becomes the
-    /// link; a missing section is made at the note's end.
-    static func appending(listItem content: String, underSection title: String, in text: String) -> String {
-        let item = content.trimmingCharacters(in: .whitespaces)
-        var lines = text.components(separatedBy: "\n")
-        guard let section = section(title, in: lines) else { return appending("## [[\(title)]]\n\n- " + item, to: text) }
-        if !lines[section.lowerBound].contains("[[") { lines[section.lowerBound] = "## [[\(title)]]" }
-        let body = (section.lowerBound + 1)..<section.upperBound
-        // Any heading ends the part an entry may land in: never a subsection the user wrote.
-        let end = body.first { lines[$0].firstMatch(of: /^ {0,3}#{1,6}[ \t]/) != nil } ?? section.upperBound
-        if let list = (body.lowerBound..<end).first(where: { lines[$0].firstMatch(of: /^[-+*][ \t]/) != nil }) {
-            var last = list
-            while last + 1 < end, lines[last + 1].firstMatch(of: /^[-+*][ \t]/) != nil
-                || ((lines[last + 1].hasPrefix(" ") || lines[last + 1].hasPrefix("\t")) && !lines[last + 1].trimmingCharacters(in: .whitespaces).isEmpty) {
-                last += 1
-            }
-            let mark = lines[list].prefix(1)
-            lines.insert("\(mark) \(item)", at: last + 1)
-            return lines.joined(separator: "\n")
-        }
-        // Starting the list: the blank lines the author left stay below it.
-        let next = (body.lowerBound..<lines.count).first { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
-        let gap = next.map { $0 - body.lowerBound } ?? 0
-        var inserted = ["", "- " + item]
-        if next == nil {
-            lines.removeSubrange(body.lowerBound..<lines.count)
-            inserted.append("")
-        } else if gap == 0 {
-            inserted.append("")
-        }
-        lines.insert(contentsOf: inserted, at: body.lowerBound)
-        return lines.joined(separator: "\n")
+        guard let mark = last?.firstMatch(of: /^([-*+])\s/)?.output.1 else { return appending("- " + words, to: text) }
+        return kept(text[...]) + "\n\(mark) \(words)\n"
     }
 
     private static func joined(_ before: Substring, _ block: String, _ after: String) -> String {
@@ -269,7 +242,7 @@ enum NoteBlocks {
 
     /// The section's lines, from its heading to the next of its level or
     /// higher; headings inside code blocks are code.
-    static func section(_ title: String, in lines: [String]) -> Range<Int>? {
+    private static func section(_ title: String, in lines: [String]) -> Range<Int>? {
         var start: Int?, fence: Substring?
         for (index, line) in lines.enumerated() {
             if let mark = line.prefixMatch(of: /\s{0,3}(```|~~~)/)?.output.1 {

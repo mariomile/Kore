@@ -12,8 +12,6 @@ import SwiftUI
 /// the diff's washes drawn as rendering attributes (they outlive restyling).
 struct VersionText: NSViewRepresentable {
     let diff: NoteVersions.Diff
-    /// The note is private: nothing in its versions asks the web either.
-    let isPrivate: Bool
 
     final class Coordinator {
         let styler = MacMarkdownStyler()
@@ -36,7 +34,6 @@ struct VersionText: NSViewRepresentable {
         text.textContainer?.lineFragmentPadding = 0
         text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
         context.coordinator.styler.titleFromFirstHeading = false
-        context.coordinator.styler.drawsCards = false
         text.textStorage?.delegate = context.coordinator.styler
         text.textLayoutManager?.delegate = context.coordinator.layout
         context.coordinator.layout.host = text
@@ -53,7 +50,6 @@ struct VersionText: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? MacNoteTextView, context.coordinator.shown != diff.text else { return }
         context.coordinator.shown = diff.text
-        context.coordinator.styler.isPrivateExcerpt = isPrivate
         let added = MacTokens.calloutNS("success").withAlphaComponent(0.16)
         let removed = MacTokens.calloutNS("failure").withAlphaComponent(0.14)
         context.coordinator.styler.overlays =
@@ -67,15 +63,13 @@ struct VersionText: NSViewRepresentable {
 
 // MARK: Recently deleted
 
-/// "Recently deleted" as a trash button in the vault footer, beside
-/// Settings, only with Kore Cloud on.
-struct SidebarTrashButton: View {
+/// "Recently deleted" above the vault footer, only with Kore Cloud on.
+struct SidebarTrashRow: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
         if session.cloud?.connected == true || VersionsDemo.on {
-            StripButton(icon: "Trash", help: "Recently deleted", active: session.route == .trash) { session.go(.trash) }
-                .accessibilityIdentifier("sidebar.trash")
+            SidebarRow(icon: "Trash", label: "Recently deleted", active: session.route == .trash) { session.go(.trash) }
         }
     }
 }

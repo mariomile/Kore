@@ -37,9 +37,7 @@ extension EditorSession {
         let dragged = NSDraggingItem(pasteboardWriter: item)
         let frame = view.blockFrame(block) ?? NSRect(origin: grip.frame.origin, size: NSSize(width: 240, height: 24))
         dragged.setDraggingFrame(frame, contents: NSImage(data: view.dataWithPDF(inside: frame)))
-        grip.dragSource = path
-        grip.landedIn = nil
-        grip.onDragOutEnded = { [weak self, weak grip] operation in
+        grip.onDragOutEnded = { [weak self] operation in
             // Moved: the block leaves this note, unless ⌥ asked for a copy.
             guard let self, !operation.isEmpty, !NSEvent.modifierFlags.contains(.option),
                   let view = self.textView else { return }
@@ -51,31 +49,8 @@ extension EditorSession {
             if self.replace(gone, with: ""), (view.string as NSString).length > 0 {
                 self.renumber(around: min(gone.location, (view.string as NSString).length - 1))
             }
-            // Into another note: links to the block's ids follow it there.
-            guard let target = grip?.landedIn, target != self.path else { return }
-            let links = BlockMoveLinks.moved(Self.blockIds(in: markdown), from: self.path, to: target, in: self.vault, waiting: false)
-            self.retargetOwnLinks(links)
-            self.flush()
-            self.follow(links)
         }
         view.beginDraggingSession(with: [dragged], event: event, source: grip)
-    }
-}
-
-extension EditorSession {
-    static func blockIds(in markdown: String) -> [String] {
-        markdown.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
-    }
-
-    /// A block dropped here from another note's grip, as it lands: tells the
-    /// grip where it went, and on a move its same-note links are written as
-    /// seen from here (BlockMoveLinks.landing); a copy keeps its ids where
-    /// they were, so only links to lines that stayed name the source.
-    func landBlock(_ piece: String, from sender: any NSDraggingInfo) -> String {
-        guard let grip = sender.draggingSource as? BlockGrip, let source = grip.dragSource, source != path else { return piece }
-        grip.landedIn = path
-        let moving = !NSEvent.modifierFlags.contains(.option)
-        return BlockMoveLinks.moved(moving ? Self.blockIds(in: piece) : [], from: source, to: path, in: vault, waiting: false).landing(piece)
     }
 }
 
@@ -114,9 +89,8 @@ extension MacNoteTextView {
     /// Puts a dropped block's Markdown at its line start, one undo step.
     func performBlockDrop(_ sender: any NSDraggingInfo) -> Bool? {
         guard let target = blockDrop(for: sender),
-              let dragged = sender.draggingPasteboard.string(forType: .koreBlock) else { return nil }
+              var piece = sender.draggingPasteboard.string(forType: .koreBlock) else { return nil }
         showDrop(at: nil)
-        var piece = onLandBlock?(dragged, sender) ?? dragged
         let text = string as NSString
         if !piece.hasSuffix("\n") { piece += "\n" }
         if target == text.length, text.length > 0, !text.hasSuffix("\n") { piece = "\n" + piece }

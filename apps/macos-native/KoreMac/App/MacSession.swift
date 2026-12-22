@@ -334,6 +334,7 @@ final class MacSession {
                 // tests) drains its inbox but never takes the browser's captures.
                 CaptureImport.shared.attach(store, takesBrowserCaptures: !Self.isHarnessRun)
                 AgentIndex.shared.attach(store)
+                Task { await AgentModel.shared.update() }
                 if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)

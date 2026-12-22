@@ -138,6 +138,22 @@ jobs:
         run: ci/bundle-cli.sh
       - name: A runner's day that does not end mid-run
         run: ../../scripts/native-ci-morning.sh
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          key: native-mac-cli
+      - name: The kore CLI and capture host from master (what the agents run)
+        run: ci/bundle-cli.sh
       - name: Generate the project
         run: ci/generate.sh
       # One build for everything below. Ad hoc signed: XCUITest needs a
@@ -157,6 +173,12 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
             | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
+      - uses: actions/cache@v4
+        with:
+          path: ~/kore-models
+          key: embeddinggemma-300m-q8_0-0f741b5a6585
+      - name: Agents search by meaning (the bundled kore, no Tauri)
+        run: KORE_MODEL_DIR="$HOME/kore-models" ci/prove-agent-search.sh "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)"
       - name: The made-up vault
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo

@@ -11,6 +11,8 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts picks the nearer one.
+- Dragging a block past the edge of the screen never drops it inside an X post.
 
 ## 0.3.46 (2026-12-22)
 

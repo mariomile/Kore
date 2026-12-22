@@ -68,6 +68,131 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
+    /// Two posts in a row, the second named "Grace", on a page being read.
+    private func twoPosts(after: String = "\nAfter them.\n") throws -> (h: EditorHarness, first: Int, second: Int) {
+        let post = byline + "  > Words of the post."
+        let other = post.replacingOccurrences(of: "Ada", with: "Grace")
+        let h = try editor("A line above.\n\n" + post + "\n" + other + "\n" + after)
+        _ = h.view.resignFirstResponder()
+        EditorHarness.spin(0.3)
+        let text = h.text as NSString
+        return (h, text.range(of: "- ![|40](assets/face.png) **Ada").location, text.range(of: "- ![|40](assets/face.png) **Grace").location)
+    }
+
+    /// Each post's card as drawn, in the text view: its top and bottom edge.
+    private func postEdges(_ h: EditorHarness) -> [(top: CGFloat, bottom: CGFloat)] {
+        let inset = h.view.textContainerInset.top, all = fragments(h)
+        return zip(all.filter { $0.card?.first == true }, all.filter { $0.card?.last == true }).map {
+            ($0.layoutFragmentFrame.minY + $0.card!.marginAbove + inset, $1.layoutFragmentFrame.minY + $1.cardHeight($1.card!) + inset)
+        }
+    }
+
+    /// The page between two posts belongs to them, half each: a touch there
+    /// finds the nearer post, and no empty line or stray caret lives in it.
+    func testTheRoomBetweenTwoPostsIsTheirs() throws {
+        let (h, first, second) = try twoPosts()
+        defer { h.tearDown() }
+        let edges = postEdges(h)
+        guard edges.count == 2 else { return XCTFail("two cards, got \(edges)") }
+        let selector = try XCTUnwrap(h.coordinator.blockSelector)
+        for (y, owner) in [(edges[0].bottom - 8, first), (edges[0].bottom + 2, first), (edges[0].bottom + 5, first),
+                           (edges[1].top - 5, second), (edges[1].top - 2, second), (edges[1].top + 8, second)] {
+            let point = CGPoint(x: h.view.bounds.midX, y: y)
+            let at = h.view.offset(from: h.view.beginningOfDocument, to: try XCTUnwrap(h.view.closestPosition(to: point)))
+            XCTAssertEqual(at < second ? first : second, owner, "a touch at \(y) in \(edges) lands at \(at)")
+            selector.select(0)
+            selector.toggle(at: point)
+            XCTAssertEqual(selector.starts, [0, owner], "and selects that post")
+            selector.clear()
+            EditorHarness.spin(0.5)
+        }
+    }
+
+    /// The caret keeps the height of its letters inside the card, at both
+    /// ends of a post: the room around the card never stretches it.
+    func testTheCaretStaysInsideThePost() throws {
+        let (h, first, second) = try twoPosts()
+        defer { h.tearDown() }
+        _ = h.view.becomeFirstResponder()
+        for (post, at) in [(0, second - 1), (0, first), (1, second), (1, (h.text as NSString).range(of: "\n\nAfter").location)] {
+            h.caret(at)
+            EditorHarness.spin(0.1)
+            let edges = postEdges(h)
+            let rect = h.view.caretRect(for: try XCTUnwrap(h.view.selectedTextRange).start)
+            XCTAssertGreaterThanOrEqual(rect.minY, edges[post].top, "at \(at): \(rect) in \(edges[post])")
+            XCTAssertLessThanOrEqual(rect.maxY, edges[post].bottom, "at \(at): \(rect) in \(edges[post])")
+            XCTAssertLessThan(rect.height, 2 * Tokens.bodySize, "at \(at)")
+        }
+    }
+
+    /// A selected post is held whole: its highlight runs one small step
+    /// outside the card, never through its padding, and two keep a seam.
+    func testASelectedPostIsHeldWhole() throws {
+        let (h, first, second) = try twoPosts()
+        defer { h.tearDown() }
+        let selector = try XCTUnwrap(h.coordinator.blockSelector)
+        selector.select(first)
+        selector.select(second)
+        EditorHarness.spin(0.6)
+        let edges = postEdges(h)
+        let shown = h.view.subviews.filter { $0.accessibilityIdentifier == "selected-block" }.map(\.frame).sorted { $0.minY < $1.minY }
+        guard shown.count == 2, edges.count == 2 else { return XCTFail("two posts, got \(shown), \(edges)") }
+        for (frame, edge) in zip(shown, edges) {
+            XCTAssertEqual(frame.minY, edge.top - Tokens.space1, accuracy: 1)
+            XCTAssertEqual(frame.maxY, edge.bottom + Tokens.space1, accuracy: 1)
+        }
+        XCTAssertEqual(shown[1].minY - shown[0].maxY, Tokens.space1, accuracy: 1, "a seam between them")
+    }
+
+    /// A post dragged over its neighbour lands whole, and they still stand apart.
+    func testAPostDraggedPastAnotherLandsWhole() throws {
+        let (h, first, second) = try twoPosts()
+        defer { h.tearDown() }
+        let text = h.text as NSString, after = text.range(of: "\nAfter").location
+        let one = text.substring(with: NSRange(location: first, length: second - first))
+        let two = text.substring(with: NSRange(location: second, length: after - second))
+        let edges = postEdges(h)
+        let blocks = try XCTUnwrap(h.coordinator.blockDrag)
+        let from = CGPoint(x: 8, y: edges[0].top + 20), to = CGPoint(x: 8, y: from.y + edges[1].top - edges[0].top - 6)
+        XCTAssertTrue(blocks.begin(at: from))
+        for i in 1...8 {
+            blocks.track(.changed, at: CGPoint(x: 8, y: from.y + (to.y - from.y) * CGFloat(i) / 8))
+            EditorHarness.spin(0.02)
+        }
+        blocks.track(.ended, at: to)
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, "A line above.\n\n" + two + one + "\nAfter them.\n")
+        let now = postEdges(h)
+        guard now.count == 2 else { return XCTFail("two cards, got \(now)") }
+        XCTAssertEqual(now[1].top - now[0].bottom, Tokens.space3, accuracy: 2)
+    }
+
+    /// Held at the page's end, a drag scrolls on: the posts that come on
+    /// screen make room whole, so nothing lands inside one.
+    func testADragThatScrollsNeverLandsInsideAPost() throws {
+        let posts = (1...14).map { byline.replacingOccurrences(of: "Ada", with: "Ada \($0)") + "  > One.\n  >\n  > Two.\n  >\n  > Three.\n" }
+        let h = try editor("Carried.\n" + posts.joined() + "\nThe end.\n")
+        defer { h.tearDown() }
+        _ = h.view.resignFirstResponder()
+        EditorHarness.spin(0.3)
+        let blocks = try XCTUnwrap(h.coordinator.blockDrag)
+        let line = h.view.caretRect(for: h.view.beginningOfDocument)
+        let from = CGPoint(x: 8, y: line.midY)
+        XCTAssertTrue(blocks.begin(at: from))
+        let low = h.view.contentOffset.y + h.view.bounds.height - h.view.adjustedContentInset.bottom - 30
+        for i in 1...8 {
+            blocks.track(.changed, at: CGPoint(x: 8, y: from.y + (low - from.y) * CGFloat(i) / 8))
+            EditorHarness.spin(0.02)
+        }
+        let start = h.view.contentOffset.y
+        EditorHarness.spin(1.5)
+        XCTAssertGreaterThan(h.view.contentOffset.y, start + 100, "the page scrolled under the finger")
+        blocks.track(.ended, at: CGPoint(x: 8, y: h.view.contentOffset.y + low - start))
+        EditorHarness.spin(0.9)
+        XCTAssertFalse(h.text.hasPrefix("Carried."), "the line moved")
+        for post in posts { XCTAssertTrue(h.text.contains(post), "a post was split: \(h.text.debugDescription)") }
+    }
+
     /// A portrait photo reaches both sides of its card: as much card on its
     /// right as on its left.
     func testAPortraitPhotoFillsItsCard() throws {

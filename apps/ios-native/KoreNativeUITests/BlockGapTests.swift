@@ -106,5 +106,19 @@ final class BlockGapTests: XCTestCase {
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Grace'")).firstMatch.waitForExistence(timeout: 5), "the note with both posts opens")
         p(2)
         shot("gaps-two-posts")
+        // Each held whole by its highlight. The swipe on the line above starts it.
+        let line = app.coordinate(withNormalizedOffset: .zero)
+        line.withOffset(CGVector(dx: 300, dy: firstRow))
+            .press(forDuration: 0.02, thenDragTo: line.withOffset(CGVector(dx: 150, dy: firstRow)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the line")
+        for words in ["A line above", "Ada", "Grace"] {
+            let mark = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'block-mark' AND label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(mark.waitForExistence(timeout: 3), "\(words) is a block")
+            mark.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+            p(0.4)
+        }
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].firstMatch.waitForExistence(timeout: 4), "both posts, not the line")
+        p(0.6)
+        shot("gaps-two-posts-selected")
     }
 }

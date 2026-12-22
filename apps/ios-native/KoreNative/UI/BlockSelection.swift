@@ -832,8 +832,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return nil }
         let line = editor?.wholeBlock(at: location) ?? text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        // The point must be on the line's own rows, not below the last one.
-        let rect = self.rect(of: line, in: view)
+        // The point must be on the line's own rows, not below the last one. The
+        // page between two cards is theirs too: each takes the half on its side.
+        let rect = self.rect(of: line, in: view).insetBy(dx: 0, dy: -Tokens.space1)
         guard point.y >= rect.minY, point.y <= rect.maxY else { return nil }
         guard !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         // The frontmatter never moves.
@@ -879,16 +880,18 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let inset = view.textContainerInset.top
         var top = head.layoutFragmentFrame.minY + inset
         // A table's border stands a little outside its first and last rows' letters.
-        let grid = { (offset: Int) in (view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart).flatMap { $0.grid ? $0 : nil } }
-        if range.location < text.length, let card = grid(range.location), card.first {
-            top += Tokens.space2
+        // Any other card (a post, a callout) is held whole: its own edges, never
+        // the letters inside its padding, nor the margin that sets it apart.
+        let cardPart = { (offset: Int) in (view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart).flatMap { $0.rule ? nil : $0 } }
+        if range.location < text.length, let card = cardPart(range.location), card.first {
+            top += card.grid ? Tokens.space2 : card.marginAbove
         // A card (a page, an embedded note) is drawn in room reserved above its line.
         } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
            let line = head.ownLines.first {
             top += line.typographicBounds.minY + Self.drop(line)
         }
         // Never the empty line TextKit hangs on a note's last paragraph.
-        let end = if let card = grid(lastOffset), card.last, let row = tail as? MarkerFragment { row.cardHeight(card) - Tokens.space2 } else {
+        let end = if let card = cardPart(lastOffset), card.last, let row = tail as? MarkerFragment { row.cardHeight(card) - (card.grid ? Tokens.space2 : 0) } else {
             tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
         }
         let bottom = max(tail.layoutFragmentFrame.minY + end + inset, top)

@@ -18,6 +18,8 @@ struct McpServer: Codable, Identifiable, Hashable, Sendable {
     var transport: Transport
     var envKeys: [String] = []
     var enabled = true
+    /// Kore's own server (PageToolServer): the variable of the run that holds its bearer token.
+    var tokenKey: String? = nil
 
     static func secretName(_ id: String, _ key: String) -> String { "mcp:\(id):\(key)" }
 
@@ -47,6 +49,17 @@ final class McpServers {
         for (key, value) in secrets { Keychain.setString(value, McpServer.secretName(server.id, key)) }
         all.append(server)
         save()
+    }
+
+    /// Servers set up in the Kore app (the one-time import), ids kept so
+    /// their Keychain env values still match; a known id or name is left out.
+    @discardableResult
+    func adopt(_ servers: [McpServer]) -> Int {
+        let new = servers.filter { server in !all.contains { $0.id == server.id || $0.name == server.name } }
+        guard !new.isEmpty else { return 0 }
+        all += new
+        save()
+        return new.count
     }
 
     func setEnabled(_ id: String, _ on: Bool) {
@@ -88,7 +101,10 @@ final class McpServers {
         for server in servers {
             switch server.transport {
             case .stdio(let command, let args): entries[server.name] = ["command": command, "args": args]
-            case .http(let url): entries[server.name] = ["type": "http", "url": url]
+            case .http(let url):
+                var entry: [String: Any] = ["type": "http", "url": url]
+                if let key = server.tokenKey { entry["headers"] = ["Authorization": "Bearer ${\(key)}"] }
+                entries[server.name] = entry
             }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": entries]) else { return nil }
@@ -102,7 +118,11 @@ final class McpServers {
         }
         return servers.flatMap { server -> [String] in
             switch server.transport {
-            case .http(let url): return ["-c", "mcp_servers.\(server.name).url=\(toml(url))"]
+            case .http(let url):
+                return ["-c", "mcp_servers.\(server.name).url=\(toml(url))"]
+                    // A run can't ask, and Codex refuses what it would ask about.
+                    + (server.tokenKey.map { ["-c", "mcp_servers.\(server.name).bearer_token_env_var=\(toml($0))",
+                                              "-c", "mcp_servers.\(server.name).default_tools_approval_mode=\(toml("approve"))"] } ?? [])
             case .stdio(let command, let args):
                 return ["-c", "mcp_servers.\(server.name).command=\(toml(command))",
                         "-c", "mcp_servers.\(server.name).args=[\(args.map(toml).joined(separator: ", "))]"]

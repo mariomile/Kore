@@ -119,7 +119,6 @@ Where the caret sits and how it draws. Starting text uses `|` for the caret. "Fu
 | CAR-27 | Caret after a ZWJ sequence `👨‍👩‍👧\|` | One grapheme: Left moves over all 8 UTF-16 units at once; Backspace deletes the whole family | unit | `EditorKeysTests.testCaret` | covered |
 | CAR-28 | Caret smooth glide (smooth caret on) crossing from a heading to a body line | The gliding caret ends at the target frame within one animation, never stuck at an old line (SmoothCaret.swift) | ui | `EditorUIRowsATests.testCAR28_smoothCaretEndsAtTheTargetFrame` | covered |
 | CAR-29 | Caret after the keyboard hides and returns | Caret restored at the previous offset; the page does not scroll to the top | ui | `EditorUIRowsATests.testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning` | covered |
-| CAR-32 | Caret on an empty bullet, then on the empty line below it, while lines above grow; smooth caret on and off | Exactly one caret shows, on the line where typing goes; UIKit's own never draws beside the gliding one | ui | `EditorUIRowsATests.testCAR32_oneCaretShowsWhereTheWordsAre` | covered |
 
 ## SEL: Selection, gestures and hardware navigation
 
@@ -130,12 +129,12 @@ Taps, double and triple taps, long press and loupe, handles, hardware arrows. `[
 | SEL-01 | Single tap in the middle of a word | Caret placed at the tap, no selection, keyboard shows. iOS puts a tapped caret at the nearer edge of the word, as Notes does | ui | `EditorGestureATests.testSEL01_singleTapInTheMiddleOfAWordPlacesTheCaret` | covered |
 | SEL-02 | Double tap on a word `a [word] b` | Selects the word; the format bar swaps to the format tools (FormatTests.selectBeta) | ui | `FormatTests.testTheBarFormatsTheSelection` | covered |
 | SEL-03 | Double tap on a word inside `**bold**` | Selects the word only, not the stars; stars stay out of the range (Tauri selects the text of the mark) | ui | `EditorGestureATests.testSEL03_doubleTapOnAWordInsideBoldSelectsTheWordOnly` | covered |
-| SEL-04 | Double tap on a `[[Wiki Link]]` | Selects the word under the finger; link text is not opened on double tap (single tap opens it, Tauri defineWikilinkClickHandler) | ui | `EditorGestureATests.testSEL04_doubleTapOnAWikiLinkSelectsTheWordAndDoesNotOpenIt`, `EditorUIRowsATests.testSEL04_theLinksTwoTapsNeverWaitForEachOther` | fixed |
+| SEL-04 | Double tap on a `[[Wiki Link]]` | Selects the word under the finger; link text is not opened on double tap (single tap opens it, Tauri defineWikilinkClickHandler) | ui | `EditorGestureATests.testSEL04_doubleTapOnAWikiLinkSelectsTheWordAndDoesNotOpenIt` | fixed |
 | SEL-05 | Triple tap on a paragraph | Selects the whole paragraph; the range never starts inside a hidden list marker or ends mid-grapheme | ui | `EditorGestureATests.testSEL05_tripleTapOnAParagraphSelectsTheWholeParagraph` | covered |
 | SEL-06 | Triple tap on a list item `- a long item` | Selects the item text; the marker may be included in the range but the bar offers format tools | ui | `EditorGestureATests.testSEL06_tripleTapOnAListItemSelectsTheItemAndOffersFormatTools` | covered |
 | SEL-07 | Triple tap on a heading | Selects the heading line; Bold over the whole line writes `## **Title**`. The line's own syntax (`## `, `- `, `> `) always stays outside inline marks | ui | `EditorUIRowsATests.testSEL07_boldOverAWholeHeadingLine`, `EditorGestureATests.testSEL07_boldOnATripleTappedHeadingNeverWritesStarsBeforeTheHashes` | fixed |
-| SEL-08 | Long press on a word | While typing, the loupe magnifies and release places the caret or selects. While reading, the block lifts: still, its menu opens (BlockHoldMenu); moved, it drags (BlockDrag) | ui | `GesturesTests.testHoldAndMoveDragsWithoutTheMenu` | covered |
-| SEL-09 | Long press on a word while reading, then its Link row | The lens opens on the word; see BLK-13 | ui | `HoldLinkTests.testTheMenusLinkRowLinksTheHeldWord` | covered |
+| SEL-08 | Long press on a word (loupe) | Loupe magnifies; release places the caret or selects, no block lift. A hold that heads away from text lifts the block (BlockDrag) | ui | `HoldLinkTests.testHoldAndCarryUpStillMovesTheBlock` | covered |
+| SEL-09 | Long press then drag to a note while reading (hold to link) | The lens opens, release on a note links the words; see BLK area | ui | `HoldLinkTests.testOneGestureHoldSlideRelease` | covered |
 | SEL-10 | Long press on the empty last line | Caret placed, edit menu offers Paste (when the pasteboard has content), no crash on a zero-length range | ui | `EditorGestureATests.testSEL10_longPressOnTheEmptyLastLineOffersPaste` | covered |
 | SEL-11 | Drag the start handle across a hidden `**` | Selection edge may land inside hidden syntax; copy and the format bar still produce valid Markdown (no half star) | ui | `EditorUIRowsATests.testSEL11_selectionStartingInsideHiddenStars` | fixed |
 | SEL-12 | Drag the end handle past the last character | Clamps to the text length; the trailing newline is selectable but never makes the bar write outside the document | ui | `EditorUIRowsATests.testSEL12_selectionPastTheLastCharacterStaysInTheDocument` | covered |
@@ -346,7 +345,7 @@ Away from the caret the syntax is hidden (0.01 pt, clear); on the caret line it 
 |---|---|---|---|---|---|
 | SYN-01 | `**bold**` caret away | Stars hidden, text bold | ui | `EditorUIRowsBTests.testSYN01_boldAwayHidesTheStarsAndKeepsTheWeight` | covered |
 | SYN-02 | `**bold**` caret on the line | Stars visible, muted, text still bold | ui | `EditorUIRowsBTests.testSYN02_boldOnTheCaretLineShowsMutedStarsAndStaysBold` | covered |
-| SYN-03 | `*italic*`, `~~strike~~`, `==highlight==`, `` `code` `` | Same reveal rule per mark; code keeps monospace | ui | `EditorUIRowsBTests.testSYN03_everyMarkFollowsTheSameRevealRule`, `EditorUIRowsBTests.testSYN03b_boldInsideItalicAndItalicInsideBold` | covered |
+| SYN-03 | `*italic*`, `~~strike~~`, `==highlight==`, `` `code` `` | Same reveal rule per mark; code keeps monospace | ui | `EditorUIRowsBTests.testSYN03_everyMarkFollowsTheSameRevealRule` | covered |
 | SYN-04 | `[[Link]]` and `[[Link\|Alias]]` caret away | Brackets hidden, the alias shows, link coloured | ui | `EditorUIRowsBTests.testSYN04_wikiLinksHideBracketsAndShowTheAlias` | covered |
 | SYN-05 | `[text](url)` caret away | `[`, `](url)` hidden, the text shows as a link | ui | `EditorUIRowsBTests.testSYN05_webLinkHidesItsSyntaxAndShowsTheTextAsALink` | covered |
 | SYN-06 | `## Heading` caret away | `## ` hidden, heading size; with an inline title the first `#` line is demoted one step (styler.demotesTitleLine) | ui | `NamingTests.test3_InlineTitleAboveADifferentHeading` | covered |
@@ -369,7 +368,7 @@ Away from the caret the syntax is hidden (0.01 pt, clear); on the caret line it 
 | SYN-23 | Escapes `\*not bold\*` | Shown without the backslashes hidden incorrectly; text unchanged on disk | unit | `EditorContentTests.testSYN23_escapesAreKeptOnDiskAndDoNotStyle` | fixed |
 | SYN-24 | HTML comment `<!-- x -->` | Shown muted or hidden as in Tauri (MW defineHTMLComment); never swallows following text | unit | `EditorContentTests.testSYN24_anHtmlCommentNeverSwallowsFollowingText` | covered |
 | SYN-25 | Tag `#atlas` and date `[[2026-12-10]]` | Pill and chip drawn; plain date shown as text while the caret is on it (DC date-chips.test.tsx 'shows the plain date as text') | ui | `EditorParityTests.testTypingPastATagPillAndADateChip` | covered |
-| SYN-26 | Callout `> [!note] T` | Card with icon; the syntax hidden away from the caret; fold marker `+` / `-` kept | ui | `EditorUIRowsBTests.testSYN26_calloutHidesItsSyntaxAwayAndKeepsTheFoldSign`, `EditorUIRowsBTests.testSYN26c_calloutTitleHidesItsInlineMarks` | covered |
+| SYN-26 | Callout `> [!note] T` | Card with icon; the syntax hidden away from the caret; fold marker `+` / `-` kept | ui | `EditorUIRowsBTests.testSYN26_calloutHidesItsSyntaxAwayAndKeepsTheFoldSign` | covered |
 | SYN-27 | Table drawn from `\|` rows | Rows aligned, separator row hidden, edit on caret line shows raw pipes | ui | `EditorUIRowsBTests.testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine` | covered |
 | SYN-28 | Frontmatter block | Folded into a properties header away from the caret; raw YAML on the caret | ui | `EditorUIRowsBTests.testSYN28_frontmatterFoldsAwayAndShowsRawYAMLOnTheCaret` | covered |
 | SYN-29 | Reveal while a Dynamic Type size changes | Hidden runs keep zero width at every size (0.01 pt font does not scale) | ui | `EditorUIRowsBTests.testSYN29_hiddenRunsKeepZeroWidthAtEveryDynamicTypeSize` | covered |
@@ -571,8 +570,8 @@ Block-level gestures, outside of the text caret.
 | BLK-10 | Drag to the top / bottom of a long note | Auto-scrolls; drop lands in the correct gap; no blank gaps | ui | `EditorUIRowsBTests.testBLK10_dragToTheEdgeOfALongNoteScrollsAndDropsInTheRightGap` | fixed |
 | BLK-11 | Drag cancelled (drop outside) | Block returns; nothing changes on disk | ui | `EditorUIRowsBTests.testBLK11_aCancelledDragChangesNothingAndWritesNothing` | covered |
 | BLK-12 | Move with Cmd-Opt-Up / Down (Tauri Alt-Arrow) | Swaps with the sibling; stops at edges (BM 'stops at the edges of the parent') | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor` | covered |
-| BLK-13 | Hold a word, pick Link in the block menu | Lens opens; tap a note: the word links, no brackets typed | ui | `HoldLinkTests.testTheMenusLinkRowLinksTheHeldWord` | covered |
-| BLK-14 | With the lens open, slide along the line to take more words | The range grows by words | ui | `HoldLinkTests.testSlideAlongTheLineTakesInMoreWords` | covered |
+| BLK-13 | Hold a word to link it | Lens opens; slide onto a note and release: the words link, no brackets typed | ui | `HoldLinkTests.testSlideOntoANoteLinksTheWord` | covered |
+| BLK-14 | Hold link, slide along the line to take more words | The range grows by words | ui | `HoldLinkTests.testSlideAlongTheLineTakesInMoreWords` | covered |
 | BLK-15 | Hold on a link, tag, code or frontmatter | Lens does not open (allows) | ui | `EditorUIRowsBTests.testBLK15_aHoldOnALinkTagCodeOrFrontmatterIsNotLinkable` | covered |
 | BLK-16 | Drag a task onto a day | Task moves to the day's note (DayDrop) | ui | `DayDropTests.testDragTaskOntoADay` | covered |
 | BLK-17 | Drag a paragraph onto a day | Paragraph appended to that day; removed from the source | ui | `DayDropTests.testDragAParagraphOntoADay` | covered |
@@ -627,7 +626,7 @@ Edge files for load, edit and save. Each: opens, caret works, one edit round tri
 | SHP-14 | Mixed markers `-`, `*`, `+` | Each Return keeps its own marker | unit | `EditorContentTests.testSHP14_eachReturnKeepsItsOwnMarker` | covered |
 | SHP-14b | Return at the end of a folded bullet (`+ `) | The new bullet goes under the lines it hides, which stay its own | unit | `EditorContentTests.testSHP14b_returnAfterAFoldedBulletLeavesItItsChildren` | fixed |
 | SHP-15 | Very long word with no spaces (URL, 500 chars) | Wraps by character; caret movement works | ui | `EditorUIRowsATests.testSHP15_aVeryLongWordWrapsByCharacter` | covered |
-| SHP-16 | Lines of only `---` / `***` / `___` | Rendered as dividers; frontmatter detection only at the very top | unit | `EditorContentTests.testSHP16_dividersAndFrontmatterOnlyAtTheTop`, `EditorUIRowsBTests.testSHP16b_aDividerDrawsAHairlineAndShowsItsMarksOnTheCaretLine` | covered |
+| SHP-16 | Lines of only `---` / `***` / `___` | Rendered as dividers; frontmatter detection only at the very top | unit | `EditorContentTests.testSHP16_dividersAndFrontmatterOnlyAtTheTop` | covered |
 | SHP-17 | Note starting with a blank line then `# Title` | Inline title logic finds the title (IT hasTitleLine 'behind blank paragraphs only') | unit | `EditorContentTests.testSHP17_aTitleBehindBlankLinesIsFound` | covered |
 | SHP-18 | Note with a leading BOM | Loaded without a visible char; saved without doubling | unit | `EditorContentTests.testSHP18_aLeadingBomIsNotShownOrDoubled` | covered |
 | SHP-19 | Non-UTF-8 file | Vault.read returns empty or fails safe: the editor does not overwrite it with an empty save | unit | `EditorContentTests.testSHP19_aNonUtf8FileIsNotOverwrittenByAnEmptySave` | covered |

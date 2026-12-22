@@ -433,13 +433,36 @@ below ([Development workflow](#development-workflow)). These additional gates ar
   down: lower one when a change makes Kore faster, never raise one to get green.
 - **PR jobs are path-scoped.** The `detect changes` job in `ci.yml` (`scripts/ci-plan.mjs`) skips the
   three Rust jobs when a PR touches no Rust (or a file Rust reads, such as the
-  parity fixtures), and skips tests and the perf gate on docs-only PRs. When a
+  parity fixtures), and skips tests and the perf gate on PRs that touch only
+  docs or the Native apps. The push to master repeats just those jobs; every
+  night runs them all. When a
   crate starts reading a file outside its folder (`include_str!`, a fixture),
   add that path to its `RUST` pattern or its tests stop running on PRs.
 - **WebKit runs on Linux for PRs** (`test webkit`, inside the Playwright
-  image; bump its tag with the `playwright` dependency). Pushes to master also
-  run it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
+  image; bump its tag with the `playwright` dependency). A nightly run on master
+  repeats it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
   a real failure to fix, not to skip.
+- **Native tests run on two shared workflows**, `macos-native-proto.yml` and
+  `ios-native-proto.yml`, on the owner branches. Use them from your branch,
+  never a copy: GitHub runs five Mac jobs at once for the whole repo. Cheap
+  checks run on Linux, then one Mac job builds the app once and tests it. A
+  feature branch starts a run by hand and gets the smoke tests plus the ones
+  its files point to (`scripts/native-ci-plan.mjs`):
+  `gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches -f ref=<branch>`,
+  with `-f 'inputs[flows]=<Class>'` to add some and `-f 'inputs[full]=true'`
+  for all. The Mac owner branch always runs every flow, and only that green
+  `mac (full)` job lets a DMG out. A Mac flow's notes go in
+  `apps/macos-native/ci/seed-flows.py`. Benches and the full iPhone pass run
+  at night (`native-nightly.yml`).
+- **Tauri retirement map.** The lint job runs
+  `python3 scripts/tauri-retirement/inventory.py`: every Tauri command,
+  route, setting, menu command, job, sidecar, deep link, CLI/MCP tool, Worker
+  call and OS hook must sit in a capability of
+  `scripts/tauri-retirement/map.json`, with its Native Mac and iPhone state.
+  A Tauri change that adds one fails until you map it (`--unmapped` prints the
+  lines). `tauri-retirement.yml` checks the cited Native files and tests on
+  the owner branches and probes a Mac without Tauri; Tauri is dropped only
+  when it prints "Tauri can be retired: YES".
 - The eslint pass runs under `node --max-old-space-size=4096` deliberately — its
   type-aware rules peak just past the default heap on a stock runner, and
   without the flag the job dies with "JavaScript heap out of memory" instead of

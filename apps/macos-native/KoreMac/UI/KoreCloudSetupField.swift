@@ -178,14 +178,16 @@ struct KoreCloudOwnerRows: View {
         .task(id: owner.url) { await refresh() }
     }
 
-    /// Tauri's refreshKoreCloudWorker: install this build's newer Worker with
-    /// the kept token, or ask for the token when none was kept.
+    /// Tauri's refreshKoreCloudWorker: install the latest Worker with
+    /// the kept token, or ask for the token when none was kept or Cloudflare
+    /// refused it. A passing failure asks nothing: the next visit tries again.
     private func refresh() async {
-        guard let running = await KoreCloudSetup.running(owner), KoreCloudSetup.isOutdated(running.version),
+        guard let running = await KoreCloudSetup.running(owner.url),
+              KoreCloudSetup.isOutdated(running.version, latest: await KoreCloudSetup.latest()?.version),
               let vault = session.store?.vault else { return }
         guard owner.token?.isEmpty == false else { outdated = true; return }
         updating = true
-        do { try await KoreCloudSetup.update(owner, vault: vault) } catch { outdated = true }
+        do { try await KoreCloudSetup.update(owner, vault: vault) } catch { outdated = (error as? KoreCloudSetup.Failure)?.transient != true }
         updating = false
     }
 

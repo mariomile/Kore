@@ -18,6 +18,20 @@ struct VaultFile: Identifiable, Hashable, Sendable {
             }
         }
 
+        /// How a count names them: "1 image", "342 PDFs".
+        var noun: String {
+            switch self {
+            case .pdf: "PDF"
+            case .image: "image"
+            case .web: "web page"
+            case .canvas: "canvas"
+            case .base: "base"
+            case .other: "file"
+            }
+        }
+
+        var nouns: String { self == .canvas ? "canvases" : noun + "s" }
+
         var icon: String {
             switch self {
             case .pdf: "Book"
@@ -32,7 +46,7 @@ struct VaultFile: Identifiable, Hashable, Sendable {
         init(extension ext: String) {
             switch ext.lowercased() {
             case "pdf": self = .pdf
-            case "png", "jpg", "jpeg", "heic", "gif", "webp", "tiff", "svg": self = .image
+            case "png", "jpg", "jpeg", "heic", "gif", "webp", "tif", "tiff", "svg", "avif", "bmp": self = .image
             case "html", "htm": self = .web
             case "canvas": self = .canvas
             case "base": self = .base
@@ -48,6 +62,22 @@ struct VaultFile: Identifiable, Hashable, Sendable {
     var name: String { (path as NSString).lastPathComponent }
     var folder: String { (path as NSString).deletingLastPathComponent }
     var kind: Kind { Kind(extension: (path as NSString).pathExtension) }
+
+    /// The name on a card: no extension, the line under it says the kind.
+    var title: String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
+
+    /// What a card calls this kind of file: "PDF", "Web page", "ZIP".
+    var kindName: String {
+        let ext = (path as NSString).pathExtension
+        switch kind {
+        case .pdf: return "PDF"
+        case .image: return "Image"
+        case .web: return "Web page"
+        case .canvas: return "Canvas"
+        case .base: return "Base"
+        case .other: return VaultMedia.kind(path) == .video ? "Video" : ext.isEmpty ? "File" : ext.uppercased()
+        }
+    }
 }
 
 extension Vault {

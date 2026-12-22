@@ -190,7 +190,7 @@ private struct MacAudioCard: View {
             HStack(spacing: MacTokens.space3) {
                 button(playback.playing ? "Pause" : "Play", label: playback.playing ? "Pause" : "Play", fill: MacTokens.surfaceActive) { playback.toggle() }
                 MacScrubber(playback: playback)
-                Text(LinkLooks.clock(Int(playback.playing || playback.seconds > 0 ? playback.seconds : playback.duration)))
+                Text(LinkLooks.clock(Int(playback.playing || playback.seconds > 0 ? playback.seconds : playback.duration.rounded())))
                     .font(MacTokens.secondary).monospacedDigit().foregroundStyle(MacTokens.textMuted)
                     .accessibilityIdentifier("audio.time")
                 button(playback.muted ? "VolumeOff" : "Volume", label: playback.muted ? "Unmute" : "Mute", fill: .clear) { playback.muted.toggle() }
@@ -234,7 +234,7 @@ private struct MacScrubber: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { playback.seek(to: $0.location.x / max(1, area.size.width)) })
         }
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .toneFade(hovering)
         .accessibilityRepresentation {
             Slider(value: Binding(get: { fraction }, set: { playback.seek(to: $0) })) { Text("Position") }

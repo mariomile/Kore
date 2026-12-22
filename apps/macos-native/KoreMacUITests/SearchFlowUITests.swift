@@ -26,7 +26,7 @@ final class SearchFlowUITests: KoreFlowTestCase {
     }
 
     func testAQuoteFindsTheNoteThatSaysItFirst() {
-        let app = launch()
+        let app = launch(vault: "KORE_UITEST_RANK_VAULT")
         for (n, query) in ["Health, love, and your mission", "Nothing else matters", "health, love"].enumerated() {
             search(app, query)
             if n == 0 { shot(app, "search-quote") }
@@ -41,10 +41,12 @@ final class SearchFlowUITests: KoreFlowTestCase {
     }
 
     func testSameTitleNotesBothShowWithTheirFolders() {
-        let app = launch()
+        let app = launch(vault: "KORE_UITEST_RANK_VAULT")
         search(app, "almanack")
         shot(app, "search-same-title")
-        XCTAssertEqual(titles(app, "The Almanack").count, 2, "both notes titled The Almanack show")
+        // In the list: the preview beside it names the picked one too.
+        let rows = titles(app, "The Almanack").map(\.frame), left = rows.map(\.minX).min() ?? 0
+        XCTAssertEqual(rows.filter { $0.minX < left + 8 }.count, 2, "both notes titled The Almanack show")
         let places = app.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }.filter { $0.contains("Books") }
         print("[e2e] places: \(places)")
         XCTAssertTrue(places.contains { $0.contains("Readwise") }, "one row says Readwise")

@@ -155,7 +155,8 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         menu(app, "Show Logs")
         let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
         XCTAssertTrue(finder.wait(for: .runningForeground, timeout: 15), "Finder comes forward")
-        let home = try XCTUnwrap(NSHomeDirectoryForUser(NSUserName()))
+        // The person's home, not the test runner's own container.
+        let home = String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)
         let folder = URL(fileURLWithPath: home).appendingPathComponent("Library/Logs/app.kore.native.mac")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)
@@ -163,14 +164,44 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
+    /// TEMPORARY: what a palette row and a sidebar row hear under the pointer.
+    func testPointerProbe() throws {
+        let app = launch()
+        for name in ["Archive", "People"] {
+            let row = app.buttons[name].firstMatch
+            print("[e2e] probe \(name) \(row.exists)")
+            if row.exists { rest(on: row); sleep(1); shot(app, "probe-sidebar-\(name)") }
+        }
+        _ = search(app)
+        sleep(1)
+        for name in ["Project Atlas", "Recipes"] {
+            let row = words(app, name)
+            print("[e2e] probe \(name) \(row.exists)")
+            if row.exists { rest(on: row); sleep(1); shot(app, "probe-palette-\(name)") }
+        }
+        let folder = URL(fileURLWithPath: String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
+        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)
+        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(160) { print("[e2e] \(line)") }
+    }
+
     func testASearchIsSavedRecalledAndRemoved() {
         let app = launch()
         var field = search(app)
         field.typeText("is:daily")
         let save = words(app, "Save search “is:daily”")
+        // Under the notes it finds, which come a moment later and push it down.
+        sleep(2)
+        // XCUITest calls a row hittable also where the panel's foot cuts it off.
+        let list = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+        let foot = words(app, "Navigate").frame.minY
+        for _ in 0..<20 where !(save.exists && save.frame.maxY < foot) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
+        sleep(1)
+        print("[e2e] save row \(save.frame) in \(app.windows.firstMatch.frame)")
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")
+        XCTAssertEqual(field.value as? String, "is:daily", "the search stays open on it")
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
@@ -181,9 +212,12 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
-        words(app, "is:daily").hover()
+        rest(on: words(app, "is:daily"))
         app.buttons["Remove saved search “is:daily”"].firstMatch.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
+        app.typeKey(.escape, modifierFlags: [])
+        rest(on: words(app, "Archive"))
+        shot(app, "sidebar-row-hover")
     }
 
     // MARK: Flat

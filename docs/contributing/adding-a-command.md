@@ -15,7 +15,7 @@ React component / hook
 ```
 
 Before writing any Rust, check whether you actually need a new command. Per
-[architecture-conventions](../plans/architecture-conventions.md), Rust owns
+[architecture-conventions](architecture-conventions.md), Rust owns
 **capabilities** (file IO, SQLite, watching, OS stores) and TypeScript owns
 **policy**. If your feature is a new *rule* over existing primitives — a new
 query shape, a different orchestration — it belongs in `@kore/core`, built

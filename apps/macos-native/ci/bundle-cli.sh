@@ -3,7 +3,7 @@
 # (ci/master-source.sh), as Tauri's build-sidecar.mjs stages it for Kore.app:
 # the `kore` CLI (`kore mcp`, the skills' commands, `kore index`), the
 # `kore-capture-host` the Chrome extension talks to, and the headless indexer
-# `kore index` runs under Node. project.yml puts the two binaries beside the
+# `kore index` runs. project.yml puts the two binaries beside the
 # app's executable and the script in Resources, where `kore` looks for it.
 set -euo pipefail
 source "$(dirname "$0")/master-source.sh"

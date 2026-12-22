@@ -264,7 +264,7 @@ struct LinkList: View {
             .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
         .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
     }
 

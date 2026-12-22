@@ -6,35 +6,22 @@ import SwiftUI
 /// Finder or copy its path.
 struct RouteMenu: ViewModifier {
     let route: MacRoute
-    /// On a row of the Pinned shelf: takes it off.
-    var unpin: (() -> Void)?
     @Environment(MacSession.self) private var session
 
     func body(content: Content) -> some View {
         content.contextMenu {
-            RouteOpenItems(route: route)
+            Button("Open in New Tab") { session.newTab(route) }
+            Button("Open to the Right") { session.openToTheRight(route) }
             if case .type(let key) = route {
                 Button("Edit Type…") { session.editingType = EditingType(tag: key) }
             }
-            if let unpin { Button("Unpin", action: unpin) }
             RouteFileItems(route: route)
         }
     }
 }
 
 extension View {
-    func routeMenu(_ route: MacRoute, unpin: (() -> Void)? = nil) -> some View { modifier(RouteMenu(route: route, unpin: unpin)) }
-}
-
-/// The two ways to open a page beside the one in front.
-struct RouteOpenItems: View {
-    let route: MacRoute
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        Button("Open in New Tab") { session.newTab(route) }
-        Button("Open to the Right") { session.openToTheRight(route) }
-    }
+    func routeMenu(_ route: MacRoute) -> some View { modifier(RouteMenu(route: route)) }
 }
 
 /// Reveal in Finder and Copy Path, for the routes backed by a file or folder.
@@ -47,19 +34,10 @@ struct RouteFileItems: View {
             Divider()
             ShareLink(item: url) { Text("Share…") }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button(copyTitle) {
+            Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.path, forType: .string)
             }
-        }
-    }
-
-    /// Tauri's words: "Copy note path", "Copy folder path".
-    private var copyTitle: String {
-        switch route {
-        case .folder: "Copy folder path"
-        case .note: "Copy note path"
-        default: "Copy path"
         }
     }
 

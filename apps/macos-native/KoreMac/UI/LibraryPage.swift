@@ -118,16 +118,22 @@ enum Library {
 
 /// The sidebar's Library shelf: each agent folder as a read-only tree that
 /// loads a level when it opens (`~/.claude` alone can hold ten thousand
-/// files). The sidebar leaves it out when none of the folders exist.
+/// files). Hidden when none of the folders exist.
 struct LibraryShelf: View {
-    let roots: [Library.Root]
+    @State private var roots: [Library.Root] = []
 
     var body: some View {
-        Shelf(title: "Library") {
-            ForEach(roots) { root in
-                LibraryFolder(root: root, dir: "", name: root.label, icon: "Bot", depth: 0)
+        // A stack, never an empty Group: a Group with no child never runs its task.
+        VStack(alignment: .leading, spacing: 0) {
+            if !roots.isEmpty {
+                Shelf(title: "Library") {
+                    ForEach(roots) { root in
+                        LibraryFolder(root: root, dir: "", name: root.label, icon: "Bot", depth: 0)
+                    }
+                }
             }
         }
+        .task { roots = Library.existingRoots() }
     }
 }
 

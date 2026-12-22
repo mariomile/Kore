@@ -26,10 +26,6 @@ enum KoreTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// What "Toggle theme" goes to: any dark scheme to Light, any light one
-    /// to Dark; System by what macOS shows now (Tauri's toggleTheme).
-    func toggled(systemDark: Bool) -> KoreTheme { isDark ?? systemDark ? .light : .dark }
-
     /// Light family or dark family; nil follows macOS.
     var isDark: Bool? {
         switch self {
@@ -181,14 +177,6 @@ enum MacAppearance {
         schemeInks = theme.inks
         NSApp.appearance = theme.isDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
         MacInks.shared.changed()
-    }
-
-    /// Light to dark or back, from the palette or the View menu.
-    static func toggleTheme() {
-        let theme = KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system
-        let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        UserDefaults.standard.set(theme.toggled(systemDark: systemDark).rawValue, forKey: themeKey)
-        applyTheme()
     }
 
     /// After an accent change: every view draws again in place (MacInks).

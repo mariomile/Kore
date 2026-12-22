@@ -49,8 +49,6 @@ enum MacTokens {
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
-    /// Words and icons over a scrim or a picture.
-    static let onScrim = Color.white
     static var surface: Color { MacInks.shared.tone(.surface) }
     static var surfaceApp: Color { MacInks.shared.tone(.surfaceApp) }
     static var surfaceHover: Color { MacInks.shared.tone(.surfaceHover) }
@@ -92,11 +90,6 @@ enum MacTokens {
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
     }
     static let border = Color(nsColor: borderNS)
-    /// `--border-strong`: the outline rail's dashes away from the section being read.
-    static let borderStrongNS = NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(0xFFFFFF, 0.14) : c(0x121317, 0.13)
-    }
-    static let borderStrong = Color(nsColor: borderStrongNS)
 
     /// The folder card's inks (colors.css `--folder-*`): the surface mixed
     /// toward the text, the light block darkening toward the back and the
@@ -278,46 +271,13 @@ extension MacTokens.Weight {
 struct KoreIcon: View {
     let name: String
     var size: CGFloat = MacTokens.sidebarIcon
-    /// The scale of the screen this icon is on, which follows its window:
-    /// NSScreen.main is the key window's, so icons went soft on a Retina
-    /// screen beside an external one.
-    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        icon
+        Image(Self.asset(name, size: size))
             .renderingMode(.template)
             .resizable()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
-    }
-
-    /// A bitmap made once per name, size and scale: a vector asset is drawn again
-    /// through CoreSVG for every new Image, and a page with many icons spent
-    /// most of its first frame there (the tasks page in the bench).
-    private var icon: Image {
-        if let made = Self.raster(name, size: size, scale: scale) {
-            return Image(decorative: made, scale: scale)
-        }
-        return Image(Self.asset(name, size: size))
-    }
-
-    @MainActor private static var rasters: [String: CGImage] = [:]
-
-    @MainActor static func raster(_ name: String, size: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(name) \(size) \(scale)"
-        if let known = rasters[key] { return known }
-        guard let vector = NSImage(named: asset(name, size: size)),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let pixels = Int((size * scale).rounded(.up))
-        guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        vector.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
-        NSGraphicsContext.restoreGraphicsState()
-        let made = context.makeImage()
-        rasters[key] = made
-        return made
     }
 
     /// The variant whose grid stroke draws near 1.33 pt at `size` (the Mac's

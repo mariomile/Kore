@@ -92,7 +92,7 @@ final class KoreCloudSync {
     /// notice): the poll, the user's own asks and any edit go sooner.
     @ObservationIgnored private var retryAt: ContinuousClock.Instant?
     /// True while this sync's own disk writes reach the store: not local edits.
-    @ObservationIgnored private var applying = false
+    @ObservationIgnored private(set) var applying = false
 
     private static let pushDelay: Duration = .milliseconds(300)
     private static let activePoll: Duration = .seconds(3)
@@ -135,10 +135,13 @@ final class KoreCloudSync {
 
     private static func pairedAccess(for vaultID: String) -> (access: CloudAccess, adopted: Bool)? {
         guard !vaultID.isEmpty, let saved = CloudAccess.saved else { return nil }
-        let paired = UserDefaults.standard.string(forKey: pairedKey)
+        let paired = pairedVaultID
         if paired == nil { pair(vaultID: vaultID) }
         return paired == nil || paired == vaultID ? (saved, paired == nil) : nil
     }
+
+    /// The vault Kore Cloud syncs on this device.
+    static var pairedVaultID: String? { UserDefaults.standard.string(forKey: pairedKey) }
 
     /// Points Kore Cloud at another vault on this iPhone. That vault's first
     /// sync starts from nothing (its own CloudSyncState), so it only pulls.

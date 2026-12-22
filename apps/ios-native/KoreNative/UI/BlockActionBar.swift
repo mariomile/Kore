@@ -8,7 +8,6 @@ import UIKit
 /// A swipe down on it ends the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
-    @State private var sheet: Sheet?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Sheet: Identifiable {
@@ -48,11 +47,11 @@ struct BlockActionBar: View {
                     HStack(spacing: 0) {
                         // The Mac's block menu order; More holds the rest of
                         // it, Zoom included (Mario 2026-12-21).
-                        button("Turn into", icon: "Replace") { sheet = .turn }
-                        button("Move", icon: "FolderMove") { sheet = .move }
-                        button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
+                        button("Turn into", icon: "Replace") { model.sheet = .turn }
+                        button("Move", icon: "FolderMove") { model.sheet = .move }
+                        button("Date", icon: "CalendarClock", disabled: state.hasPage) { model.sheet = .date }
                         button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
-                        button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
+                        button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
                     }
                     .padding(Tokens.space1)
                     .glassEffect(.regular.interactive(), in: .capsule)
@@ -70,23 +69,6 @@ struct BlockActionBar: View {
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
-        .onAppear { takeSheetRequest() }
-        .onChange(of: model.sheetRequest) { _, _ in takeSheetRequest() }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .turn: TurnIntoSheet(model: model)
-            case .date: BlockDateSheet(model: model)
-            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
-            case .more: BlockMoreSheet(model: model)
-            }
-        }
-    }
-
-    /// Opens a sheet the block's hold menu asked for, once the bar stands.
-    private func takeSheetRequest() {
-        guard let asked = model.sheetRequest else { return }
-        model.sheetRequest = nil
-        sheet = asked
     }
 
     private func button(_ title: String, icon: String, disabled: Bool = false, danger: Bool = false, id: String? = nil, action: @escaping () -> Void) -> some View {
@@ -418,5 +400,23 @@ struct MoveBlockSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// The selection's sheets, at the app's root so they open on every layout
+/// (the bar stands only on iPhone; the hold menu asks for them too). They
+/// close with the selection, as they did when the bar held them.
+struct BlockActionSheets: ViewModifier {
+    @State private var model = BlockSelectionModel.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .turn: TurnIntoSheet(model: model)
+            case .date: BlockDateSheet(model: model)
+            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
+            case .more: BlockMoreSheet(model: model)
+            }
+        }
     }
 }

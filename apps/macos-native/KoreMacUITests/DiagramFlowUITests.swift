@@ -23,6 +23,7 @@ final class DiagramFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Formula'")).firstMatch.exists, "the formula is drawn")
         sleep(1)
         shot(app, "diagram-drawn")
+        XCTAssertGreaterThan(inks(in: flow), 50, "the diagram is painted, not only read out")
 
         flow.click()
         XCTAssertTrue(waitForCount(diagrams, 1), "the clicked diagram shows its code")

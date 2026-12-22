@@ -25,6 +25,8 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "the markup is drawn")
         sleep(1)
         shot(app, "web-embed-shown")
+        screenShot("web-embed-shown-screen")
+        XCTAssertGreaterThan(inks(in: frames.firstMatch), 50, "the markup is painted, not only read out")
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("```embed\nhttps://example.com"), "the fences are the note's own text")
     }
 
@@ -53,5 +55,15 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "the markup is drawn")
         sleep(1)
         shot(app, "web-embed-shown-dark")
+    }
+
+    /// The whole screen as the display shows it. Until 0.2.45 every web
+    /// view was blank on macOS 27 (Mermaid's too), though its text was there
+    /// to read: this one says if the page is really drawn.
+    private func screenShot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

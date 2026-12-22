@@ -661,8 +661,10 @@ private struct SpaceMeter: View {
     }
 }
 
-/// Backup (Tauri's graph-backup-section.tsx): the whole vault in a zip, and a
-/// zip opened back as a new vault so nothing that exists is touched.
+/// Backup (Tauri's graph-backup-section.tsx): the whole vault, its saved
+/// chats and its automations in a zip, and a zip opened back as a new vault
+/// so nothing that exists is touched. Restore reads the Kore app's backups
+/// too (`VaultBackup`).
 private struct BackupSection: View {
     @Environment(MacSession.self) private var session
     @State private var working: String?
@@ -670,20 +672,22 @@ private struct BackupSection: View {
 
     var body: some View {
         SettingsSection("Backup") {
-            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault; existing files stay untouched.") {
+            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault from a Kore Native or Kore app backup; existing files stay untouched.") {
                 HStack(spacing: MacTokens.space2) {
                     SettingsButton(title: working == "export" ? "Exporting…" : "Export backup…", disabled: working != nil || session.store == nil) { export() }
                     SettingsButton(title: working == "restore" ? "Restoring…" : "Restore backup…", disabled: working != nil) { restore() }
                 }
-                if let message {
-                    Text(message).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                }
+                Text(message ?? "Includes private notes. Keep the backup somewhere safe. Provider keys, device settings and Git history are excluded.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
         }
     }
 
     private func export() {
-        guard let root = session.store?.vault.root else { return }
+        guard let store = session.store else { return }
+        // The open note's last keystrokes reach disk while the panel is up.
+        session.liveHandle?.flush()
+        let root = store.vault.root
         let panel = NSSavePanel()
         let day = MacSession.dayFormatter.string(from: .now)
         panel.nameFieldStringValue = "\(root.lastPathComponent) backup \(day).zip"
@@ -691,10 +695,14 @@ private struct BackupSection: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         working = "export"
         message = nil
+        let conversations = session.chat.history.conversations
+        let routines = Routines.shared.mine(root.path)
         Task {
-            let ok = await Self.ditto(["-c", "-k", "--sequesterRsrc", "--keepParent", root.path, url.path])
+            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+                do { try VaultBackup.export(root, to: url, conversations: conversations, routines: routines); return nil } catch { return error.localizedDescription }
+            }.value
             working = nil
-            message = ok ? "Saved \(url.lastPathComponent)." : "The backup could not be written."
+            message = failure ?? "Saved \(url.lastPathComponent)."
         }
     }
 
@@ -712,27 +720,23 @@ private struct BackupSection: View {
         guard place.runModal() == .OK, let parent = place.url else { return }
         working = "restore"
         message = nil
+        let known = Set(session.chat.history.conversations.map(\.id))
         Task {
-            let ok = await Self.ditto(["-x", "-k", zip.path, parent.path])
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultBackup.Restored, Error> in
+                Result { try VaultBackup.restore(zip, into: parent, known: known) }
+            }.value
             working = nil
-            guard ok else { message = "The backup could not be opened."; return }
-            let name = zip.deletingPathExtension().lastPathComponent.components(separatedBy: " backup ").first ?? ""
-            let restored = parent.appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: restored.path) {
-                session.open(restored)
-                message = "Restored to \(restored.path)."
-            } else {
-                message = "Restored into \(parent.path)."
+            switch result {
+            case .failure(let error):
+                message = error.localizedDescription
+            case .success(let restored):
+                session.chat.history.adopt(restored.conversations)
+                TauriChats.markImported(restored.root)
+                Routines.shared.adopt(restored.routines)
+                session.open(restored.root)
+                let paused = restored.routines.isEmpty ? "" : " Its automations are paused: review them in Settings → Agents before turning them on."
+                message = "Restored to \(restored.root.path(percentEncoded: false)).\(paused)"
             }
         }
-    }
-
-    private static func ditto(_ args: [String]) async -> Bool {
-        await Task.detached {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            task.arguments = args
-            do { try task.run(); task.waitUntilExit(); return task.terminationStatus == 0 } catch { return false }
-        }.value
     }
 }

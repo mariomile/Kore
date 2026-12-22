@@ -6,7 +6,7 @@ the test runner can read the vault but not write it.
 A new flow adds its notes here, never to the workflow. A flow that needs an
 environment variable calls `flow_env(name, value)`: the test reads it as `name`.
 """
-import datetime, os, pathlib, shutil, struct, subprocess, sys, zlib
+import datetime, json, os, pathlib, shutil, sqlite3, struct, subprocess, sys, tempfile, zipfile, zlib
 
 
 def flow_env(name, value):
@@ -16,6 +16,7 @@ def flow_env(name, value):
 
 root = pathlib.Path(sys.argv[1]).resolve()
 flow_env("KORE_UITEST_VAULT", root)
+flow_env("KORE_FIXTURES", pathlib.Path(__file__).resolve().parents[2] / "ios-native/bench/connector-fixtures")
 # An X post as the share sheet saves it, on today's daily (XPostFlowUITests).
 w = h = 80
 rows = b"".join(b"\x00" + bytes((40, 150, 160) * w) for y in range(h))
@@ -85,6 +86,72 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Peek flow.md").write_text("# Peek flow\n\n" + links + "\n")
 (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")
 (root / "Swipe flow beta.md").write_text("# Swipe flow beta\n\nSwipeflow beta body.\n")
+# Missing Tauri flows (MissingFlowsUITests): a note named in another's prose,
+# and a project folder note with a section to move a task into.
+(root / "Lighthouseflow.md").write_text("# Lighthouseflow\n\nThe lighthouse note.\n")
+(root / "Harbor flow.md").write_text("# Harbor flow\n\nWe passed the lighthouseflow at dawn.\n")
+(root / "Moveflow").mkdir(exist_ok=True)
+(root / "Moveflow" / "Moveflow.md").write_text("# Moveflow\n\n## Next\n\n- [ ] Already planned\n\n## Later\n\nSomeday.\n")
+(root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox\n")
+(root / "Keyflow errands.md").write_text("# Keyflow errands\n\n- [ ] Fold the keyflowmap\n- [ ] Charge the keyflowlamp\n- [ ] Water the keyflowplant\n")
+# Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
+(root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
+(root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
+(root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
+# Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
+# settings.json with one type-event automation behind a gate script.
+here = root.parent
+(here / "tauri-settings.json").write_text(json.dumps({
+    "agentRoutines": [{"id": "8a1c4a5e-6f0b-4d55-9a1e-2f7f6d2b9c01", "graphRoot": str(root),
+        "name": "File new projects", "agentSlug": None, "prompt": "Give every new project a status.",
+        "script": "git log -1 --oneline", "schedule": {"kind": "event", "event": "row-created", "tag": "project"},
+        "enabled": True, "lastRunMs": None, "runs": [], "consecutiveFailures": 0, "retryAtMs": None, "retryContext": None}],
+    "aiPrompts": [{"id": "tauri-prompt-1", "label": "Make it shorter", "body": "Shorten: {{selectedText}}", "mode": "replace"}],
+}))
+flow_env("KORE_UITEST_TAURI_SETTINGS", here / "tauri-settings.json")
+# A Kore app (Tauri) backup (BackupRestoreFlowUITests): a note, the index
+# snapshot with one saved chat, and one automation, as backup.rs writes it.
+(here / "restore-here").mkdir(exist_ok=True)
+db = pathlib.Path(tempfile.mkdtemp()) / "index.sqlite"
+con = sqlite3.connect(db)
+con.executescript("""
+CREATE TABLE chat_conversations (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+CREATE TABLE chat_messages (id TEXT PRIMARY KEY NOT NULL, conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, user_text TEXT NOT NULL,
+  attachments TEXT NOT NULL, parts TEXT NOT NULL, response_messages TEXT NOT NULL, created_ms INTEGER NOT NULL);
+INSERT INTO chat_conversations VALUES ('6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 'Budget from the Kore app', 1765000000000, 1765000100000);
+INSERT INTO chat_messages VALUES ('7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 0, 'What did we spend on the offsite?', '[]',
+  '[{"kind":"tool","call":{"tool":"search","toolCallId":"t1","query":"offsite budget"},"result":null,"error":null},{"kind":"text","text":"About 1,200 euros, mostly travel."}]', '[]', 1765000000000);
+"""); con.commit(); con.close()
+automation = {"id": "9b1c4a5e-6f0b-4d55-9a1e-2f7f6d2b9c02", "graphRoot": "/Users/someone/marioverse", "name": "Morning plan",
+              "agentSlug": None, "prompt": "Plan my day from the daily note.", "schedule": {"kind": "daily", "time": "08:30"},
+              "enabled": True, "lastRunMs": None, "runs": [], "consecutiveFailures": 0, "retryAtMs": None, "retryContext": None}
+with zipfile.ZipFile(here / "marioverse-2026-12-21.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr(".kore/backup.json", json.dumps({"version": 1, "automations": [automation]}))
+    z.write(db, ".kore/index.sqlite")
+    z.writestr("notes/", "")
+    z.writestr("notes/Restored from the Kore app.md", "# Restored from the Kore app\n\nThis note came back from a Kore app backup.\n")
+flow_env("KORE_UITEST_TAURI_BACKUP", here / "marioverse-2026-12-21.zip")
+flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
+# Pinned notes in the vault's own order (SidebarArrangeFlowUITests), beside the bare-pinned Recipes.
+(root / "Knowledge" / "Pin flow alpha.md").write_text("---\npinned: 1\n---\n# Pin flow alpha\n")
+(root / "Knowledge" / "Pin flow beta.md").write_text("---\npinned: 0\n---\n# Pin flow beta\n")
+# Pages inside a note (PageFlowUITests): one page with lines in it, a note to make pages in, a note to move a line to.
+(root / "Page flow.md").write_text("# Page flow\n\nThe plan for the spring.\n\n- Trip plan ^page-tr1p01\n  - Book the flights\n  - [ ] Renew the insurance\n  - [x] Pick the dates\n  - Lisbon first, then Porto by train\n  - Pack light\n  - Call the hotel\n- Shopping list\n  - Sunscreen\n\nEverything else can wait.\n")
+(root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
+(root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\nAfter.\n")
+(root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
+(root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
+# Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
+for name in ("clip.mp4", "clip.webm", "memo.m4a"):
+    (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))
+(root / "Media flow.md").write_text("# Media flow\n\nThe call, recorded:\n\n![Studio call](attachments/flow-memo.m4a)\n\n- [ ] ![[flow-memo.m4a|Call to transcribe]]\n\nThe demo:\n\n![[flow-clip.mp4]]\n\nThe same in WebM:\n\n![[flow-clip.webm]]\n\nThe end.\n")
+video = '![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {"snapshot":{"kind":"youtube-video","data":{"title":"Flow video","author_name":"Flow channel"}}} -->'
+moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
+(root / "Video flow.md").write_text("# Video flow\n\n" + video + "\n\n" + moment % ("1:30", 90, "What a neuron is") + moment % ("5:12", 312, "Weights and biases") + "\n" + "\n\n".join(f"Notes on the talk, paragraph {n}." for n in range(1, 60)) + "\n")
+# Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
+# A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a new note takes the old name.
 def git(*args):
     subprocess.run(["git", "-C", str(root), "-c", "user.name=Kore", "-c", "user.email=kore@example.invalid", *args], check=True)

@@ -53,7 +53,7 @@ enum BlockVerb: Hashable {
 
     func enabled(_ state: BlockSelectionModel.State) -> Bool {
         switch self {
-        case .date: !state.hasPage
+        case .date: !state.hasPage && state.kind != .callout
         // Zoom opens one block as its page; a link names one block.
         case .zoom, .copyLink: state.count == 1
         default: true

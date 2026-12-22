@@ -347,6 +347,35 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(cards(h).first?.layer.cornerRadius ?? 0, Tokens.radiusMd + Tokens.space2, accuracy: 0.01, "concentric with the callout's own corners")
     }
 
+    /// Turn into: Callout goes around the block, which stays selected as one
+    /// card; Text opens it back.
+    func testTurnIntoCalloutAndBack() {
+        let h = opened("Intro\n\n- Plan\n  - one\n\nAfter")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- Plan"))
+        selector.setKind(.callout)
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(h.text, "Intro\n\n> [!NOTE]\n> Plan\n> - one\n\nAfter")
+        XCTAssertEqual(cards(h).count, 1, "the callout is one block")
+        XCTAssertEqual(BlockSelectionModel.shared.state.kind, .callout)
+        XCTAssertNotNil(mark(h, "Callout: Plan"), "VoiceOver reads its words")
+        selector.setKind(.text)
+        XCTAssertEqual(h.text, "Intro\n\nPlan\n- one\n\nAfter")
+    }
+
+    /// Neighbours go in one callout, and the selection is that callout.
+    func testSelectedNeighboursShareACallout() {
+        let h = opened("- one\n- two\n\nAfter")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- one"))
+        selector.select(at(h, "- two"))
+        selector.setKind(.callout)
+        XCTAssertEqual(h.text, "> [!NOTE]\n> - one\n> - two\n\nAfter")
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 1)
+    }
+
     /// A ring fills when its block is selected and empties when it leaves.
     func testTheRingFillsWithItsBlock() {
         let h = opened(Self.welcome)

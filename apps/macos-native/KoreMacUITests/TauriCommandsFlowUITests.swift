@@ -155,7 +155,8 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         menu(app, "Show Logs")
         let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
         XCTAssertTrue(finder.wait(for: .runningForeground, timeout: 15), "Finder comes forward")
-        let home = try XCTUnwrap(NSHomeDirectoryForUser(NSUserName()))
+        // The person's home, not the test runner's own container.
+        let home = String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)
         let folder = URL(fileURLWithPath: home).appendingPathComponent("Library/Logs/app.kore.native.mac")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)

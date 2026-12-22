@@ -91,7 +91,7 @@ private struct Columns: View {
                                          opacity: { [shown = session.showsSidebar] in shown || $0 > 0 ? 1 : 0 }))
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
-                SidebarResizeHandle()
+                SidebarResizeHandle(edge: sideWidth)
             }
             .padding(.top, MacTokens.titleBar)
         }
@@ -104,7 +104,7 @@ private struct Columns: View {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
             }
-            .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
+            .padding(.leading, WindowChrome.shared.fullScreen ? SidebarAxis.titleBarLead : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
         }

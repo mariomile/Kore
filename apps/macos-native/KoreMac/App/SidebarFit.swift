@@ -8,9 +8,13 @@ enum SidebarAxis {
     /// The rows' own inset from the column's edge.
     static let inset = MacTokens.space2
 
-    /// The room after a control `width` wide, inside the rows' inset, that puts its
-    /// glyph on the trailing axis: the glyph lines up, not its larger click target.
-    static func trailing(_ width: CGFloat) -> CGFloat { inset - (width - MacTokens.sidebarIcon) / 2 }
+    /// The room beside a control `width` wide, inside the rows' inset, that puts its
+    /// glyph on the axis: the glyph lines up, not its larger click target.
+    static func glyphPad(_ width: CGFloat) -> CGFloat { inset - (width - MacTokens.sidebarIcon) / 2 }
+
+    /// Where the title bar's first button starts in full screen, with no
+    /// traffic lights before it: its glyph over the sidebar's icons.
+    static let titleBarLead = inset + glyphPad(28)
 }
 
 /// How the sidebar's top row fits a width: the pages with no room for their

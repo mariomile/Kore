@@ -6,6 +6,8 @@ import SwiftUI
 /// double-click for the default width, or to open the strip. The page always keeps 360 pt
 /// (EDITOR_MIN_WIDTH_PX).
 struct SidebarResizeHandle: View {
+    /// Where the column ends now, open or closed.
+    let edge: CGFloat
     @Environment(MacSession.self) private var session
     @State private var drag: SidebarDrag?
     /// Falls back to false when the gesture ends, a cancelled one included.
@@ -39,12 +41,12 @@ struct SidebarResizeHandle: View {
             .accessibilityElement()
             .accessibilityLabel("Resize sidebar")
             .accessibilityIdentifier("sidebar.resize")
-            .offset(x: session.sideColumn - MacTokens.space1)
+            .offset(x: edge - MacTokens.space1)
     }
 
     private func follow(_ travel: CGFloat) {
         let window = NSApp.keyWindow?.frame.width ?? 1280
-        var now = drag ?? SidebarDrag(start: session.sideColumn, open: session.showsSidebar, room: window - 360 - 2 * MacTokens.space2)
+        var now = drag ?? SidebarDrag(start: edge, open: session.showsSidebar, room: window - 360 - 2 * MacTokens.space2)
         let width = now.width(after: travel)
         drag = now
         if now.open != session.showsSidebar { MacAppearance.knock(.alignment) }

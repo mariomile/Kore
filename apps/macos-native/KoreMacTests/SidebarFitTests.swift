@@ -20,10 +20,11 @@ final class SidebarFitTests: XCTestCase {
         XCTAssertEqual(NavFit.shown(of: 5, in: 184), 5, "no ••• when they all fit")
     }
 
-    func testControlsOfEverySizeShareTheTrailingAxis() {
-        XCTAssertEqual(SidebarAxis.trailing(20), 6)
-        XCTAssertEqual(SidebarAxis.trailing(28), 2)
-        XCTAssertEqual(SidebarAxis.trailing(32), 0)
+    func testControlsOfEverySizeShareTheAxis() {
+        XCTAssertEqual(SidebarAxis.glyphPad(20), 6)
+        XCTAssertEqual(SidebarAxis.glyphPad(28), 2)
+        XCTAssertEqual(SidebarAxis.glyphPad(32), 0)
+        XCTAssertEqual(SidebarAxis.titleBarLead + 14, 24, "the title bar's 28 pt button is centred on it too")
     }
 
     func testTheColumnHoldsAtItsNarrowestThenCloses() {
@@ -37,7 +38,7 @@ final class SidebarFitTests: XCTestCase {
     }
 
     func testTheStripPullsOpenAndTheWindowCapsTheColumn() {
-        var drag = SidebarDrag(start: 44, open: false, room: 384)
+        var drag = SidebarDrag(start: 40, open: false, room: 384)
         XCTAssertNil(drag.width(after: 40))
         XCTAssertEqual(drag.width(after: 100), 200)
         XCTAssertEqual(drag.width(after: 600), 384)

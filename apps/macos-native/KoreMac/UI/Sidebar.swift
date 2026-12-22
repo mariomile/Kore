@@ -312,7 +312,7 @@ struct Shelf<Content: View>: View {
                 if let place { ShelfMenu(title: title, place: place, shelfHovered: hovering) }
             }
             .padding(.leading, MacTokens.space2)
-            .padding(.trailing, SidebarAxis.trailing(20))
+            .padding(.trailing, SidebarAxis.glyphPad(20))
             .frame(height: 20)
             .padding(.top, MacTokens.space4)
             .contentShape(Rectangle())
@@ -641,6 +641,6 @@ private struct VaultFooter: View {
             SidebarTrashButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }
-        .padding(.trailing, SidebarAxis.trailing(28))
+        .padding(.trailing, SidebarAxis.glyphPad(28))
     }
 }

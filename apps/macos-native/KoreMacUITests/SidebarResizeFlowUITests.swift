@@ -28,7 +28,7 @@ final class SidebarResizeFlowUITests: KoreFlowTestCase {
         pull(app, to: 300)
         let wide = edge(app)
         pull(app, to: 60)
-        XCTAssertEqual(edge(app), 44, accuracy: 2, "the sidebar closed to its strip")
+        XCTAssertEqual(edge(app), 40, accuracy: 2, "the sidebar closed to its strip")
         XCTAssertFalse(element(app, "sidebar.nav.Pencil").isHittable, "its row is gone")
         shot(app, "sidebar-pulled-shut")
         app.terminate()
@@ -39,6 +39,26 @@ final class SidebarResizeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(edge(app), 320, accuracy: 6, "the strip's edge pulls it open")
         XCTAssertTrue(element(app, "sidebar.nav.Layers").exists, "a wide row holds every page")
         shot(app, "sidebar-pulled-open")
+    }
+
+    /// Full screen hides the traffic lights, and the sidebar button takes their
+    /// place over the icons.
+    func testInFullScreenTheTitleBarButtonSitsOverTheIcons() {
+        let app = launchOpen()
+        app.typeKey("f", modifierFlags: [.control, .command])
+        sleep(3)
+        let window = app.windows.firstMatch
+        let toggle = app.buttons["Toggle sidebar"].firstMatch
+        XCTAssertEqual(toggle.frame.midX - window.frame.minX, 24, accuracy: 1, "over the open sidebar's icons")
+        XCTAssertEqual(element(app, "sidebar.nav.Pencil").frame.midX, toggle.frame.midX, accuracy: 1)
+        shot(app, "sidebar-full-screen-open")
+        toggle.click()
+        sleep(1)
+        XCTAssertEqual(app.buttons["Show sidebar"].firstMatch.frame.midX, toggle.frame.midX, accuracy: 1, "over the strip's icons")
+        shot(app, "sidebar-full-screen-strip")
+        toggle.click()
+        app.typeKey("f", modifierFlags: [.control, .command])
+        sleep(3)
     }
 
     func testTheNarrowSidebarInDark() {

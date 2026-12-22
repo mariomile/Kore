@@ -104,7 +104,7 @@ private struct SidebarTabRow: View {
             .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
-        .padding(.trailing, SidebarAxis.trailing(20))
+        .padding(.trailing, SidebarAxis.glyphPad(20))
         .frame(height: beside == nil ? MacTokens.sidebarRow : MacTokens.sidebarRow + 12)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             .fill(active ? MacTokens.surfaceActive : hovering || targeted ? MacTokens.surfaceHover : .clear)
@@ -137,12 +137,14 @@ private struct SidebarTabRow: View {
     }
 }
 
-/// The collapsed sidebar (Tauri's sidebar-collapsed-rail.tsx): a 44 pt strip
+/// The collapsed sidebar (Tauri's sidebar-collapsed-rail.tsx): a 48 pt strip
 /// under the traffic lights with search, the audio memo, the primary
 /// destinations in the open sidebar's order, then the vault's swatch (which
 /// opens the sidebar again) and Settings, all on one axis.
 struct CollapsedRail: View {
-    static let width: CGFloat = 44
+    /// The strip shows 48 pt up to the page in every look, 8 on each side of
+    /// its buttons; the page's own gutter is part of them.
+    static var width: CGFloat { 48 - MacLook.current.gutter }
     @Environment(MacSession.self) private var session
 
     var body: some View {

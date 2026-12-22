@@ -48,8 +48,7 @@ final class KeyboardRoomTests: XCTestCase {
     private var window: UIWindow!
 
     private func open(path: [Int]) throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        window = UIWindow(windowScene: scene)
+        window = UIWindow(windowScene: try EditorHarness.scene())
         window.rootViewController = UIHostingController(rootView: Screen(keyboard: keyboard, seen: seen, path: path))
         window.makeKeyAndVisible()
         window.rootViewController?.view.addSubview(field)
@@ -57,7 +56,7 @@ final class KeyboardRoomTests: XCTestCase {
 
     override func tearDown() async throws {
         field.resignFirstResponder()
-        window.isHidden = true
+        window?.isHidden = true
     }
 
     private func wait(_ what: String, until done: () -> Bool) {

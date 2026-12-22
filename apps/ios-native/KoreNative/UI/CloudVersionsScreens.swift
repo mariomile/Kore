@@ -150,6 +150,8 @@ struct VersionWriterTile: View {
 struct NoteVersionOverlay: View {
     let path: String
     let preview: VersionPreview
+    /// The note is private now.
+    let isPrivate: Bool
     let back: () -> Void
     /// Writes the version as the note's text, as a typed edit.
     let restore: (String) -> Void
@@ -157,7 +159,7 @@ struct NoteVersionOverlay: View {
     @State private var restoring = false
 
     var body: some View {
-        VersionText(diff: diff)
+        VersionText(diff: diff, isPrivate: isPrivate || [preview.entry.source, preview.previous ?? ""].contains(where: NoteText.isPrivate))
             .background(Color(token: Tokens.surfaceApp))
             .safeAreaInset(edge: .bottom, spacing: 0) { card }
             .accessibilityLabel("Version of \(NoteVersions.moment(preview.entry)) by \(preview.entry.writer.label)")
@@ -224,6 +226,8 @@ struct NoteVersionOverlay: View {
 /// the diff's washes on top of the styling.
 private struct VersionText: UIViewRepresentable {
     let diff: NoteVersions.Diff
+    /// Nothing in a private note's versions asks the web either.
+    let isPrivate: Bool
 
     final class Coordinator {
         let styler = MarkdownStyler()
@@ -253,6 +257,7 @@ private struct VersionText: UIViewRepresentable {
         guard context.coordinator.shown != diff.text else { return }
         context.coordinator.shown = diff.text
         let styler = context.coordinator.styler
+        styler.previewsAllowed = !isPrivate
         let storage = view.textStorage
         storage.beginEditing()
         storage.setAttributedString(NSAttributedString(string: diff.text, attributes: styler.baseAttributes))

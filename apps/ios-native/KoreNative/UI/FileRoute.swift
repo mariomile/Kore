@@ -6,6 +6,8 @@ enum FileRoute: Hashable {
     case canvas(String)
     /// A `.base` file and the view a `#View` link named, if any.
     case base(String, view: String?)
+    /// A live page (`LivePageFile`).
+    case page(String)
     /// Every canvas in the vault as a card (Tauri's Canvases page).
     case canvases
     /// Notes Kore Cloud keeps after they were deleted anywhere.
@@ -20,6 +22,15 @@ enum FileRoute: Hashable {
         (path.split(separator: "#", maxSplits: 1).first.map(String.init) ?? path).lowercased().hasSuffix(".base")
     }
 
+    static func isWeb(_ path: String) -> Bool { VaultFile.Kind(extension: (path as NSString).pathExtension) == .web }
+
+    /// The screen of a web page that says it reads notes, even with a mark
+    /// that does not read; nil for any other, which only Quick Look shows.
+    @MainActor static func page(at path: String, in store: VaultStore) -> FileRoute? {
+        guard isWeb(path), let kind = LivePageFile(headOf: store.vault.url(for: path)), kind != .sealed else { return nil }
+        return .page(path)
+    }
+
     /// The route for a vault file, a `#View` suffix kept for a base.
     static func of(_ path: String, view: String? = nil) -> FileRoute {
         isBase(path) ? .base(path, view: view) : .canvas(path)
@@ -29,6 +40,7 @@ enum FileRoute: Hashable {
         switch self {
         case .canvas(let path): CanvasScreen(path: path)
         case .base(let path, let view): BaseScreen(path: path, view: view)
+        case .page(let path): LivePageScreen(path: path)
         case .canvases: CanvasesScreen()
         case .recentlyDeleted: RecentlyDeletedScreen()
         }

@@ -146,7 +146,7 @@ private struct GlobalSearchRows: View, Equatable {
             ForEach(notes) { note in
                 NoteRowButton(note: note, zoom: zoom, open: { note in
                     // The note opens on the words that found it.
-                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, target: words, find: true)
+                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, spot: .words(words))
                     open(note)
                 }, swipe: true) { NoteRow(note: note, highlight: words, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
             }
@@ -166,6 +166,7 @@ struct GlobalSearchSheet: View {
     /// binding: the cover is built before the App's state settles.
     @Binding var seed: String
     let open: (NoteSummary) -> Void
+    let openFile: (FileRoute) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -191,6 +192,7 @@ struct GlobalSearchSheet: View {
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
         let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
+        let pages = store.pages.named(typed)
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: "Search anything…", text: $query, focused: $focused)
@@ -204,12 +206,13 @@ struct GlobalSearchSheet: View {
             .padding(.bottom, Tokens.space3)
 
             ScrollView {
+                LivePageRows(pages: pages) { openFile(.page($0)) }
                 GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, typeOf: { [store] in store.types(of: $0).first }, open: open)
                     .equatable()
             }
             .scrollDismissesKeyboard(.immediately)
             .overlay {
-                if store.loaded || store.firstReadShown != nil, notes.isEmpty, !typed.isEmpty, results != nil {
+                if store.loaded || store.firstReadShown != nil, notes.isEmpty, pages.isEmpty, !typed.isEmpty, results != nil {
                     // While a first read runs a miss only means "not read yet" (Tauri #975).
                     let reading = store.firstReadShown
                     EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
@@ -224,6 +227,7 @@ struct GlobalSearchSheet: View {
         .onAppear {
             if !seed.isEmpty { query = seed; seed = "" }
             focused = true
+            store.pages.list()
             let index = store.vault.index
             Task.detached(priority: .userInitiated) { index?.warm() }
         }

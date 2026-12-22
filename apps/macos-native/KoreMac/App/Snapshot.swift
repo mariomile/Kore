@@ -123,9 +123,6 @@ extension MacSession {
                 newTab(.note(note))
                 try? await Task.sleep(for: .milliseconds(600))
                 subject.ask(in: self, beside: nil)
-                // The new chat beside the note: the note rides as a pill.
-                try? await Task.sleep(for: .milliseconds(1200))
-                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask-empty.png")) }
                 chat.send("Summarize this note", vault: store.vault) { _ in }
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }

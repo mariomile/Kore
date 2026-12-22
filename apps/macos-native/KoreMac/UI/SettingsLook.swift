@@ -95,7 +95,7 @@ struct SchemePreview: View {
                 let card = RoundedRectangle(cornerRadius: 6, style: .continuous)
                 if glass {
                     card.fill(LinearGradient(colors: [ink(.surface).opacity(0.85), ink(.surface).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5).allowsHitTesting(false))
+                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5))
                         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
                 } else {
                     card.fill(ink(.surface))
@@ -140,7 +140,7 @@ struct PreviewCard<Preview: View>: View {
                     .frame(height: 60)
                     .frame(maxWidth: .infinity)
                     .clipShape(frame)
-                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
+                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1))
                     .padding(3)
                     .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .strokeBorder(lit ? MacTokens.accent : hovering ? MacTokens.textMuted.opacity(0.35) : .clear, lineWidth: lit ? 2 : 1))

@@ -24,7 +24,7 @@ extension NoteEditor.Coordinator {
         PerfBench.lap("read")
         base = disk
         // A private note never asks the web about its links (Kore's note pane).
-        styler.previewsAllowed = !NoteText.isPrivate(disk)
+        readPrivacy(disk)
         crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
         seedText = stored.isEmpty ? seedProvider?() : nil
@@ -108,16 +108,26 @@ extension NoteEditor.Coordinator {
         return change
     }
 
-    /// A link into this note named a heading or a block: scroll to it, once.
+    /// This note was opened at a place in it: scroll there, once.
     private func revealAnchor(in view: UITextView) {
         guard let anchor = IntentInbox.shared.anchor, anchor.path == path, let page = view as? NoteTextView else { return }
         IntentInbox.shared.anchor = nil
-        if anchor.find { showMatch(anchor.target, in: page) } else { _ = jumpToHeading("#" + anchor.target, in: page) }
+        switch anchor.spot {
+        case .fragment(let target): _ = jumpToHeading("#" + target, in: page)
+        case .words(let words): showMatch(words, in: page)
+        case .offset(let offset):
+            let text = page.textStorage.string as NSString
+            // A property has no line here: the note opens at its top.
+            guard offset >= text.length - NoteText.splitFrontmatter(text as String).1.utf16.count else { return }
+            // The note may have grown shorter since it was read.
+            var start = 0, end = 0
+            text.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: min(max(0, offset), text.length), length: 0))
+            show(NSRange(location: start, length: end - start), in: page)
+        }
     }
 
-    /// A search result opened: its words scroll into view under a soft
-    /// accent wash that fades, as the result row marks them (Tauri's
-    /// `searchText`). The whole query first, else its longest word.
+    /// A search result opened: shows its words, as the result row marks them
+    /// (Tauri's `searchText`). The whole query first, else its longest word.
     private func showMatch(_ query: String, in view: NoteTextView) {
         let text = view.textStorage.string as NSString
         let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
@@ -126,7 +136,11 @@ extension NoteEditor.Coordinator {
            let word = query.split(separator: " ").map(String.init).filter({ $0.count > 1 && !$0.contains(":") }).max(by: { $0.count < $1.count }) {
             range = text.range(of: word, options: options)
         }
-        guard range.location != NSNotFound else { return }
+        if range.location != NSNotFound { show(range, in: view) }
+    }
+
+    /// Scrolls `range` into view under a soft accent wash that fades.
+    private func show(_ range: NSRange, in view: NoteTextView) {
         view.reveal(range.location)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak view] in
             guard let view, let start = view.position(from: view.beginningOfDocument, offset: range.location),
@@ -334,7 +348,7 @@ extension NoteEditor.Coordinator {
         let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
         base = disk
         // A private note never asks the web about its links (Kore's note pane).
-        styler.previewsAllowed = !NoteText.isPrivate(disk)
+        readPrivacy(merged)
         guard merged != mine else { return }
         let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
         let shift = (merged as NSString).length - (mine as NSString).length
@@ -365,7 +379,20 @@ extension NoteEditor.Coordinator {
         }
     }
 
+    /// Whether the note may reach the web. When that turns, its embeds start
+    /// over: a shown one asks again. True when it turned.
+    @discardableResult
+    private func readPrivacy(_ text: String) -> Bool {
+        let allowed = !NoteText.isPrivate(text)
+        guard allowed != styler.previewsAllowed else { return false }
+        styler.previewsAllowed = allowed
+        shown = []
+        return true
+    }
+
     private func refreshProperties(_ text: String) {
+        // Made private while it is open (or back): its embeds and links draw anew.
+        if readPrivacy(text) { restyleEmbeds() }
         guard !hosts.isEmpty else { return }
         let body = NoteText.splitFrontmatter(text).1
         let head = String(text[..<body.startIndex])
@@ -374,7 +401,6 @@ extension NoteEditor.Coordinator {
         chrome.head = head
         chrome.lineTags = lineTags
         placeTitleIcon()
-        styler.previewsAllowed = !NoteText.isPrivate(text)
         DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
     }
 

@@ -1,4 +1,9 @@
-import { MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
+import {
+  AGENT_IDLE_SECONDS,
+  MAX_REGISTRATIONS_PER_DAY,
+  REGISTRATION_SECONDS,
+  WORKER_VERSION,
+} from './limits'
 import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
 import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
 import { handleLayout, installStoredLayout } from './layout'
@@ -192,6 +197,9 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
       tokenEndpoint: '/oauth/token',
       clientRegistrationEndpoint: '/oauth/register',
       clientIdMetadataDocumentEnabled: true,
+      refreshTokenTTL: AGENT_IDLE_SECONDS,
+      refreshTokenIdleTTL: AGENT_IDLE_SECONDS,
+      clientRegistrationTTL: REGISTRATION_SECONDS,
       clientRegistrationCallback: async ({ clientMetadata }) =>
         await registrationGate(env, clientMetadata),
       scopesSupported: ['mcp', 'offline_access'],

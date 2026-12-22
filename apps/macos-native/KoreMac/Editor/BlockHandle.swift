@@ -125,20 +125,7 @@ extension MacMarkdownStyler {
         if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
         if titleFromFirstHeading, line.location == Self.titleLine(text, after: frontmatter)?.location { return nil }
         if let atom = BlockModel.atom(at: line, in: text, fences: fences) { return atom }
-        let isQuote = { (range: NSRange) in text.substring(with: range).hasPrefix(">") }
-        guard isQuote(line) else { return BlockModel.block(at: line, in: text, fences: fences) }
-        var quote = line
-        while quote.location > 0 {
-            let above = text.lineRange(for: NSRange(location: quote.location - 1, length: 0))
-            guard isQuote(above) else { break }
-            quote = NSUnionRange(above, quote)
-        }
-        while NSMaxRange(quote) < text.length {
-            let below = text.lineRange(for: NSRange(location: NSMaxRange(quote), length: 0))
-            guard isQuote(below) else { break }
-            quote = NSUnionRange(quote, below)
-        }
-        return quote
+        return EditorSyntax.quote(text, line) ?? BlockModel.block(at: line, in: text, fences: fences)
     }
 }
 
@@ -324,6 +311,7 @@ extension EditorSession {
         guard let block = styler.gripBlock(at: line, in: text) else { return }
         let item = ListItem.parse(text.substring(with: line))
         // A code block, table or X card is one block: no Turn into, no Date, no link.
+        // A callout has no line of its own for a Date.
         let atom = BlockModel.atom(at: line, in: text, fences: styler.fences) != nil
         let menu = NSMenu()
 
@@ -338,10 +326,21 @@ extension EditorSession {
             for (title, prefix, keep) in choices {
                 kinds.addItem(BlockMenuItem(title) { [weak self] in
                     self?.onBlock(line) { _, text in
-                        let edit = BlockOps.retyped(line, prefix: prefix, keepIndent: keep, in: text)
+                        let edit = BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)
                         guard edit.replacement != text.substring(with: edit.range) else { return }
                         self?.replace(edit.range, with: edit.replacement)
-                        self?.renumber(around: line.location)
+                        self?.renumber(around: edit.range.location)
+                    }
+                })
+            }
+            // Not for a callout, nor for a page: its lines are the page.
+            if let edit = BlockOps.callouts(from: [block], in: text, fences: styler.fences).first {
+                kinds.addItem(BlockMenuItem("Callout") { [weak self] in
+                    self?.onBlock(line) { view, _ in
+                        guard self?.replace(edit.range, with: edit.replacement) == true else { return }
+                        // After its words: on its head the caret would show `[!NOTE]`.
+                        let words = edit.replacement.replacingOccurrences(of: #"\n+$"#, with: "", options: .regularExpression)
+                        view.setSelectedRange(NSRange(location: edit.range.location + (words as NSString).length, length: 0))
                     }
                 })
             }
@@ -358,7 +357,7 @@ extension EditorSession {
             guard let grip else { return }
             self?.pickNoteToMove(line, from: grip)
         })
-        if !atom {
+        if !atom, EditorSyntax.callout(text, line) == nil {
             let date = NSMenuItem(title: "Date", action: nil, keyEquivalent: "")
             date.image = NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary))
             let days = NSMenu()

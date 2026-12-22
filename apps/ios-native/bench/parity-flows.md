@@ -79,7 +79,7 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Granola | Connect, folder, frequency, heading, link in daily note | ½ no frequency, heading, link options | ½ connect and sync ✓; folder, frequency, heading, link options not compared | UI AgentsTests.testConnectedApps |
-| Readwise | Connect, same options | Kore Cloud syncs it (token in Connected apps) | same row, same Worker | UI ReadwiseCloudTests, Mac ReadwiseFlowUITests |
+| Readwise | Connect, same options | ½ same | ½ same as Granola | UI AgentsTests.testConnectedApps |
 | Calendar events | Today's meetings in Daily | ✓ | ½ DayEvents ✓; setting worded differently from Tauri's "Show today's meetings" | no iPhone test |
 | Contacts | People from Contacts | ✓ Connected apps > Calendar & contacts, `[[` rows | ✓ ContactSuggestions | ContactSuggestionsTests |
 

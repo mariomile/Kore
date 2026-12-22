@@ -1,6 +1,31 @@
 import AVKit
 import UIKit
 
+/// Which vault files draw inline in a note, as D/editor/vault-media.tsx
+/// (core's `vaultMediaKind`): a video or audio file plays in the note, a
+/// PDF shows its first page. Anything else stays a file card.
+enum VaultMedia {
+    enum Kind { case video, audio, pdf }
+
+    static func kind(_ path: String) -> Kind? {
+        let file = path.split(whereSeparator: { "?#".contains($0) }).first.map(String.init) ?? path
+        switch (file as NSString).pathExtension.lowercased() {
+        case "mp4", "m4v", "mov", "webm": return .video
+        case "mp3", "m4a", "aac", "wav", "flac": return .audio
+        case "pdf": return .pdf
+        default: return nil
+        }
+    }
+
+    /// The file's name without its folder or `.pdf`: what a PDF card is titled
+    /// (core's `pdfDisplayName`).
+    static func pdfName(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        let stem = (name as NSString).deletingPathExtension
+        return name.lowercased().hasSuffix(".pdf") && !stem.isEmpty ? stem : name
+    }
+}
+
 /// Tauri's large attachment warning (D/editor/use-asset-persistence.ts): a
 /// file over 25 MB saves, then says what git will do with it.
 enum AttachmentSize {
@@ -108,7 +133,12 @@ final class MediaCard: UIView, LiveCard {
         play.accessibilityLabel = playing ? "Pause" : "Play"
         guard let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return }
         if !scrubber.isTracking { scrubber.value = Float(now.seconds / duration) }
-        time.text = LinkLooks.clock(Int((playing || now.seconds > 0 ? now.seconds : duration).rounded()))
+        time.text = Self.clock(playing || now.seconds > 0 ? now.seconds : duration)
+    }
+
+    private static func clock(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return "\(total / 60):" + String(format: "%02d", total % 60)
     }
 
     @available(*, unavailable)
@@ -124,9 +154,15 @@ final class MediaCard: UIView, LiveCard {
         addSubview(name)
     }
 
+    /// The video's shape, from its track, so a portrait clip stays portrait.
     private func measure(_ url: URL) {
         Task { [weak self] in
-            guard let ratio = await VaultMedia.videoRatio(url) else { return }
+            let asset = AVURLAsset(url: url)
+            guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+                  let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) else { return }
+            let shown = size.applying(transform)
+            guard abs(shown.width) > 0 else { return }
+            let ratio = abs(shown.height) / abs(shown.width)
             await MainActor.run { self?.aspect = ratio; self?.setNeedsLayout() }
         }
     }

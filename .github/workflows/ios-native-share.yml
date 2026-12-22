@@ -7,7 +7,7 @@ name: iOS native share sheet
 
 on:
   push:
-    branches: [claude/project-thread-1lexds, claude/project-thread-6x8yp8]
+    branches: [claude/project-thread-1lexds]
     paths:
       [
         'apps/ios-native/**',
@@ -86,7 +86,6 @@ jobs:
             -only-testing:KoreNativeTests/SourceNoteTests \
             -only-testing:KoreNativeTests/LinkContentTests \
             -only-testing:KoreNativeTests/FolderTreeTests \
-            -only-testing:KoreNativeTests/XPostNoteTests \
             | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" unit.log
       - name: Build Kore Native and install it
@@ -103,9 +102,6 @@ jobs:
           python3 ci/make-vault.py "$PWD/ci-vault"
           mkdir -p "$PWD/ci-vault/Knowledge"
           printf '# Reading list\n\n- Dune\n' > "$PWD/ci-vault/Knowledge/Reading list.md"
-          # One X post kept already, so the sheet offers its raccolta.
-          mkdir -p "$PWD/ci-vault/Input/X"
-          printf -- '---\ntags:\n  - X\nraccolta: AI\n---\n# Old post\n' > "$PWD/ci-vault/Input/X/Old post.md"
           # The app remembers the vault in the App Group, where the sheet reads it.
           xcrun simctl launch "$DEVICE" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
           sleep 8
@@ -123,25 +119,11 @@ jobs:
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
               | tee "compare-$scheme.log" | grep -E "error:|failed|TEST (SUCCEEDED|FAILED)" || true
           done
-      - name: The app writes the shared X post, and the X row in Connected apps (light and dark)
-        working-directory: apps/ios-native
-        run: |
-          set -o pipefail
-          for scheme in light dark; do
-            xcrun simctl ui "$DEVICE" appearance $scheme
-            TEST_RUNNER_KORE_VAULT="$VAULT" TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
-            xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -configuration Debug \
-              -destination "id=$DEVICE" -derivedDataPath build-ui \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-              -only-testing:KoreNativeUITests/XBookmarksTests \
-              | tee "x-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|XCTAssert|TEST (SUCCEEDED|FAILED)" || true
-          done
-          grep -q "TEST SUCCEEDED" x-light.log && grep -q "TEST SUCCEEDED" x-dark.log
       - name: What the sheets wrote
         if: always()
         run: |
           cd "$VAULT" 2>/dev/null || exit 0
-          find . \( -name "*.md" -newer Knowledge -o -name "*.md" -path "*daily*" -o -path "./Input/X/*.md" \) | head -30 | while IFS= read -r f; do echo "=== $f"; cat "$f"; done
+          for f in $(find . -name "*.md" -newer Knowledge -o -name "*.md" -path "*daily*" | head -20); do echo "=== $f"; cat "$f"; done
           ls -R attachments 2>/dev/null | head -20
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
@@ -162,4 +144,4 @@ jobs:
       - name: Errors
         if: failure()
         working-directory: apps/ios-native
-        run: grep -hE "error:" build.log unit.log x-light.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:" build.log unit.log 2>/dev/null | sort -u | head -100

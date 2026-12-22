@@ -1,5 +1,4 @@
 import SwiftUI
-import WebKit
 
 /// The app's tabs, the same three the Kore iPhone app has.
 enum AppTab: Hashable, CaseIterable {
@@ -110,7 +109,7 @@ struct KoreTabBar: View {
                             .accessibilityLabel(item.title)
                             .accessibilityHint(items.isEmpty ? "" : "Hold for recent items")
                             .accessibilityAddTraits(tab == item ? .isSelected : [])
-                            .tabHoldSlot(.tab(item), items: items)
+                            .modifier(TabHoldSlotIf(slot: .tab(item), items: items))
                     }
                 }
                 .padding(Tokens.space1)
@@ -155,14 +154,10 @@ struct KoreTabBar: View {
         }
         // One press for the whole bar: a hold slides from tab to tab.
         .gesture(TabHoldPress())
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
         .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
         .koreFeedback(.selection, trigger: tab)
-        // A slide along the bar switches tabs under its own menu: only a
-        // switch from elsewhere closes it.
-        .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
-        .onAppear { TabHold.shared.onTab = { item in withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item } } }
+        .onChange(of: tab) { _, _ in TabHold.shared.close() }
     }
 
     private func select(_ item: AppTab) {
@@ -481,10 +476,6 @@ struct SwipeBack: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil else { return false }
             guard let pan = gesture as? UIPanGestureRecognizer, gesture !== nav.interactivePopGestureRecognizer else { return true }
-            // A live page keeps its sideways drags; the edge still goes back.
-            var touched = nav.view.hitTest(pan.location(in: nav.view), with: nil)
-            while let view = touched, !(view is WKWebView) { touched = view.superview }
-            if (touched as? WKWebView)?.navigationDelegate is LivePageHost { return false }
             // The full-page swipe: only a rightward, mostly horizontal drag.
             let v = pan.velocity(in: pan.view)
             return v.x > 0 && abs(v.x) > abs(v.y) * 1.5

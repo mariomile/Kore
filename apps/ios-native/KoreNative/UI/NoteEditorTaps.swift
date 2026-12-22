@@ -149,9 +149,8 @@ extension NoteEditor.Coordinator {
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
-    /// `[[#Heading]]`: scrolls to that section of this note, which may just
-    /// be opening on it (`arriving`).
-    func jumpToHeading(_ target: String, in view: NoteTextView, arriving: Bool = false) -> Bool {
+    /// `[[#Heading]]`: scrolls to that section of this note.
+    func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
         guard target.hasPrefix("#") else { return false }
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
@@ -162,7 +161,7 @@ extension NoteEditor.Coordinator {
             return true
         }
         Haptics.selection()
-        view.reveal(found, arriving: arriving)
+        view.reveal(found)
         return true
     }
 

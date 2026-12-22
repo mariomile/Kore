@@ -14,10 +14,11 @@ struct PageMenuButton: View {
     @State private var open = false
     @State private var hovering = false
 
-    /// The pages with a ••• of their own: a note, a day, a folder.
+    /// The pages with a ••• of their own: a note, a day, a folder, a live page.
     static func shows(_ route: MacRoute) -> Bool {
         switch route {
         case .note, .today, .day, .folder: true
+        case .file(let path): MacSession.current?.store?.pages.entry(path) != nil
         default: false
         }
     }
@@ -34,9 +35,15 @@ struct PageMenuButton: View {
         .onHover { hovering = $0 }
         .iconHelp("More")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            PageMenu(route: route, pane: pane) { open = false }
-                .environment(session)
-                .environment(store)
+            Group {
+                if case .file(let path) = route {
+                    LivePageMenu(path: path, pane: pane) { open = false }
+                } else {
+                    PageMenu(route: route, pane: pane) { open = false }
+                }
+            }
+            .environment(session)
+            .environment(store)
         }
     }
 }
@@ -81,13 +88,19 @@ private struct PageMenu: View {
                     MenuRow(icon: "Hash", title: "Add tag") {
                         run {
                             let carried = store.noteTags[path] ?? []
-                            _ = NSMenu(MenuAction.addTag(carried: carried, store: store) { tag in
-                                FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
-                            }).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                            ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { query in
+                                PickerChoice.tags(query, carried: carried, store: store) { tag in
+                                    FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
+                                }
+                            }
                         }
                     }
                     MenuRow(icon: "Plus", title: "Add a property") {
                         run { session.focusPane(pane); session.addingPropertyOn = path }
+                    }
+                    let folded = PropertyPanelPrefs.shared.isFolded(path)
+                    MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
+                        run { PropertyPanelPrefs.shared.toggleFold(path) }
                     }
                 }
                 gap
@@ -107,7 +120,7 @@ private struct PageMenu: View {
             // Keep the credential itself out of view state.
             async let metadata: Void = readFoot(path)
             if !MacSession.isPreviewRun, !NoteText.isPrivate(text) {
-                let available = await Task.detached(priority: .utility) { GitBackup.token() != nil }.value
+                let available = await Task.detached(priority: .utility) { GitHubAuth.saved != nil }.value
                 if !Task.isCancelled { shareablePath = available ? path : nil }
             }
             await metadata
@@ -217,7 +230,7 @@ private struct PageMenu: View {
         let body = NoteText.splitFrontmatter(text).1
         var next = Foot(words: body.split { $0.isWhitespace || $0.isNewline }.count)
         next.created = try? store.vault.url(for: path).resourceValues(forKeys: [.creationDateKey]).creationDate
-        if let note = store.note(at: path) { next.linksIn = await store.backlinks(to: note).count }
+        if let note = store.note(at: path) { next.linksIn = await store.linkSources(of: note).count }
         guard !Task.isCancelled else { return }
         foot = next
         if let last = await HistoryItem.lastEdit(path: path, store: store, cloud: session.cloud) {
@@ -251,7 +264,8 @@ private struct PageMenu: View {
         Task {
             defer { session.sharingNotes.remove(path) }
             do {
-                let token = await Task.detached(priority: .userInitiated) { GitBackup.token() }.value
+                // Renewed first when the app token is near expiry (GitHubAuth).
+                let token = try await GitHubAuth.shared.token()
                 if let gist {
                     try await NoteGist.unpublish(gist, token: token)
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(nil, in: $0) }
@@ -264,6 +278,51 @@ private struct PageMenu: View {
                 FileActions.fail(error, doing: gist == nil ? "publish the note" : "unpublish the link")
             }
         }
+    }
+}
+
+/// The ••• of a live page: change it by asking, bring back the version
+/// before, and at the foot who made it and what it reads.
+private struct LivePageMenu: View {
+    let path: String
+    let pane: MacPane.ID
+    let dismiss: () -> Void
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var file: LivePageDocument?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
+                run { AskSubject.page(path, store: store).ask(in: session, beside: pane) }
+            }
+            let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
+            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
+            if let before = file?.before {
+                MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.write(before, to: path, store: store) } }
+            }
+            MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
+                run { LivePageActions.trash(path, store: store, session: session) }
+            }
+            if case .live(let manifest)? = file?.kind {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(manifest.about, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+                }
+                .font(MacTokens.font(MacTokens.textXs))
+                .foregroundStyle(MacTokens.textMuted)
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.top, MacTokens.space2)
+                .padding(.bottom, MacTokens.space1)
+            }
+        }
+        .padding(6)
+        .frame(width: 296)
+        .task { file = await store.livePage(at: path) }
+    }
+
+    private func run(_ action: @escaping () -> Void) {
+        dismiss()
+        DispatchQueue.main.async(execute: action)
     }
 }
 

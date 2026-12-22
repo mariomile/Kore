@@ -86,23 +86,20 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
-    /// The sheet open over the selection (Turn into, Move, Date, More), from
-    /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
-    /// ends with the selection, so the next one never opens on a sheet.
-    var sheet: BlockActionBar.Sheet?
+    /// A sheet asked for from outside the bar (the block's hold menu): the
+    /// bar opens it once it stands, and clears the ask.
+    var sheetRequest: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
-        if owner == nil { sheet = nil }
         withAnimation(.smooth(duration: 0.3)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
-        sheet = nil
         withAnimation(.smooth(duration: 0.3)) { state = State() }
     }
 }
@@ -388,8 +385,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func holdStep() {
-        // A finger scrolling the page wins: the hold never pulls it back.
-        guard let view, let held, CACurrentMediaTime() < holdUntil, !view.isDragging, !view.isDecelerating else {
+        guard let view, let held, CACurrentMediaTime() < holdUntil else {
             holdLink?.invalidate()
             holdLink = nil
             held = nil
@@ -525,9 +521,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let rewrap = {
             view.selectionGutter = on ? Self.ringGutter : 0
             view.layoutIfNeeded()
-            // Settled at once, not a frame later: what opens as the selection
-            // ends (the link lens over its word) measures the page now.
-            UIView.performWithoutAnimation { self.holdStep() }
         }
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { return rewrap() }
         UIView.transition(with: view, duration: Tokens.durationBase, options: [.transitionCrossDissolve, .allowUserInteraction], animations: rewrap)

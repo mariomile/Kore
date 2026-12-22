@@ -120,6 +120,8 @@ jobs:
         with:
           name: worker
           path: apps/macos-native/Worker
+      - name: A runner's day that does not end mid-run
+        run: ../../scripts/native-ci-morning.sh
       - name: Generate the project
         run: ci/generate.sh
       # One build for everything below. Ad hoc signed: XCUITest needs a

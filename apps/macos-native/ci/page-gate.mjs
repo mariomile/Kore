@@ -2,23 +2,36 @@
 // same vault with twenty (`-KoreBenchPages`, KoreMac/App/Bench.swift). Fails
 // when having them makes an action slower than runner noise explains.
 //
-//   node ci/page-gate.mjs <none.json> <twenty.json>
-import { readFileSync } from 'node:fs'
+//   node ci/page-gate.mjs <folder of runs with none> <folder of runs with twenty>
+//
+// The runs take turns (twenty, none, none, twenty), so that a machine that
+// slows down slows both, and the cold first one is not the one with none; each action is the median of all its samples.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-const [none, twenty] = process.argv
-  .slice(2)
-  .map((path) => JSON.parse(readFileSync(path, 'utf8')).metrics)
+const median = (values) => {
+  const sorted = values.toSorted((low, high) => low - high), half = sorted.length >> 1
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2
+}
+const load = (folder) => {
+  const samples = {}
+  for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')))
+    for (const [name, { values }] of Object.entries(JSON.parse(readFileSync(join(folder, file), 'utf8')).metrics))
+      (samples[name] ??= []).push(...values)
+  return Object.fromEntries(Object.entries(samples).map(([name, values]) => [name, { median: median(values), values }]))
+}
+const [none, twenty] = process.argv.slice(2).map(load)
 
 // Two runs of one build differ by about this much on a runner.
 const allowed = (base) => base * 1.25 + 4
 // The time the app takes to list the vault swings more: one sample a run.
 const allowedAtStart = (base) => base * 1.5 + 30
-// What a page is measured against: the same action with none.
+// What a page is measured against: the same split with a note in its place.
 const twins = {
-  keystrokeBesidePage: 'dayKeystroke',
-  saveBlockBesidePage: 'daySaveBlock',
-  noteOpenFromPage: 'noteOpen',
-  tabSwitchToPage: 'tabSwitch',
+  keystrokeBesidePage: 'keystrokeBesideNote',
+  saveBlockBesidePage: 'saveBlockBesideNote',
+  noteOpenFromPage: 'noteOpenFromNote',
+  tabSwitchToPage: 'tabSwitchToNote',
 }
 const compared = ['noteOpen', 'tabSwitch', 'keystroke', 'saveBlock', 'dayKeystroke', 'daySaveBlock']
 
@@ -27,9 +40,9 @@ const rows = [
   ...Object.entries(twins).map(([name, twin]) => [name, none[twin], twenty[name], allowed]),
   ['startupList', none.startupList, twenty.startupList, allowedAtStart],
 ]
-const fmt = (metric) => (metric ? metric.median.toFixed(1) : 'missing')
+const fmt = (metric) => (metric ? `${metric.median.toFixed(1)} (${metric.values.length})` : 'missing')
 let failed = 0
-console.log('| action | no pages, ms | 20 pages, ms | |\n| --- | --- | --- | --- |')
+console.log('| action | no pages, ms (samples) | 20 pages, ms (samples) | |\n| --- | --- | --- | --- |')
 for (const [name, base, now, limit] of rows) {
   const isOver = !base || !now || now.median > limit(base.median)
   if (isOver) failed++

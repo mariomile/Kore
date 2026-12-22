@@ -105,12 +105,16 @@ jobs:
           cp -R pages-0 pages-20 && mkdir pages-20/Pages
           for i in $(seq 1 20); do cp ../../skills/kore-pages/people.html "pages-20/Pages/People $i.html"; done
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          for vault in pages-0 pages-20; do
-            "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/$vault" -KoreBench "$PWD/$vault.json" -KoreBenchPages YES -ApplePersistenceIgnoreState YES & pid=$!
+          mkdir -p runs/pages-0 runs/pages-20
+          # In turns (see page-gate.mjs).
+          round=0
+          for vault in pages-20 pages-0 pages-0 pages-20; do
+            round=$((round + 1))
+            "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/$vault" -KoreBench "$PWD/runs/$vault/$round.json" -KoreBenchPages YES -ApplePersistenceIgnoreState YES & pid=$!
             for i in $(seq 1 400); do sleep 1; kill -0 $pid 2>/dev/null || break; done
             kill $pid 2>/dev/null || true
           done
-          node ci/page-gate.mjs pages-0.json pages-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          node ci/page-gate.mjs runs/pages-0 runs/pages-20 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Kore Native bench on the same vault
         if: ${{ !inputs.pages_only }}
         working-directory: apps/macos-native

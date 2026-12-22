@@ -168,10 +168,14 @@ struct Bench {
         }
         await typing(long, keystroke: "keystroke", save: "saveBlock")
         await typing(day, keystroke: "dayKeystroke", save: "daySaveBlock")
+        // What a page is measured against: a note in its place.
+        session.newTab(.note(away)); await settle()
+        await besides("Note", day, opening: plain)
 
         let page = "Pages/People 1.html"
         guard let html = try? String(contentsOf: store.vault.url(for: page), encoding: .utf8), case .live(let manifest) = LivePageFile(html: html) else { return }
         LivePageMemory(page: page, vault: store.vaultID).allow(manifest.reads)
+        session.newTab(.note(away)); await settle()
         for _ in 0..<4 {
             session.go(.note(away)); await settle()
             let t0 = CACurrentMediaTime()
@@ -181,19 +185,25 @@ struct Bench {
             print("[kore-bench] page drawn by \(Int((CACurrentMediaTime() - t0) * 1000)) ms")
             await settle()
         }
-        session.split(.right, route: .note(day)); await settle()
-        await typing(day, keystroke: "keystrokeBesidePage", save: "saveBlockBesidePage")
-        // Back and forth over the split with the page in it: a note opens in
-        // a new tab, the split comes back.
-        let split = session.tabs[session.active].id
-        for path in plain {
-            record("noteOpenFromPage", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
-            await settle()
-            record("tabSwitchToPage", await timeToShow(snippet(of: day)) { session.select(split) })
-            await settle()
-        }
+        await besides("Page", day, opening: plain)
         let shows = await showsPage()
         print("[kore-bench] page still beside: \(shows), window seen: \(window.occlusionState.contains(.visible))")
+    }
+
+    /// With `kind` in front: today beside it, typed in, then back and forth
+    /// over that split: a note opens in a new tab, the split comes back.
+    private mutating func besides(_ kind: String, _ day: String, opening notes: [String]) async {
+        session.split(.right, route: .note(day)); await settle()
+        await typing(day, keystroke: "keystrokeBeside\(kind)", save: "saveBlockBeside\(kind)")
+        let split = session.tabs[session.active].id
+        for path in notes {
+            record("noteOpenFrom\(kind)", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+            let opened = session.tabs[session.active].id
+            await settle()
+            record("tabSwitchTo\(kind)", await timeToShow(snippet(of: day)) { session.select(split) })
+            await settle()
+            session.close(opened)
+        }
     }
 
     private func showsPage() async -> Bool {

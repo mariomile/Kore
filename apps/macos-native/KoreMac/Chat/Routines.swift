@@ -146,7 +146,7 @@ struct Routine: Codable, Identifiable, Hashable, Sendable {
         switch schedule {
         case .daily(let time): "Daily at \(time)"
         case .weekly(let day, let time): "\(Calendar.current.weekdaySymbols[max(0, min(6, day))])s at \(time)"
-        case .event(let event, let tag): "When a #\(tag) row is \(event == .rowCreated ? "created" : "updated")"
+        case .event(let event, let tag): "When a #\(tag.drop(while: { $0 == "#" })) row is \(event == .rowCreated ? "created" : "updated")"
         }
     }
 

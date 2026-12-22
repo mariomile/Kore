@@ -155,7 +155,8 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         menu(app, "Show Logs")
         let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
         XCTAssertTrue(finder.wait(for: .runningForeground, timeout: 15), "Finder comes forward")
-        let home = try XCTUnwrap(NSHomeDirectoryForUser(NSUserName()))
+        // The person's home, not the test runner's own container.
+        let home = String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)
         let folder = URL(fileURLWithPath: home).appendingPathComponent("Library/Logs/app.kore.native.mac")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)
@@ -181,7 +182,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
-        words(app, "is:daily").hover()
+        rest(on: words(app, "is:daily"))
         app.buttons["Remove saved search “is:daily”"].firstMatch.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
     }

@@ -2271,7 +2271,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// too: without it the next line was drawn over the card and the card,
     /// outside its own fragment, took no tap.
     override var topMargin: CGFloat {
-        guard block != nil || linkCard != nil || images != nil || card.map({ !$0.rule }) == true,
+        guard block != nil || linkCard != nil || images != nil || card?.rule == false,
               let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
               let style = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         else { return super.topMargin }

@@ -45,9 +45,13 @@ final class DailyScreenTests: XCTestCase {
         p(2)
     }
 
-    private func write(_ text: String, on day: Date) throws {
+    private func file(on day: Date) -> URL {
         let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(day)
-        try text.write(to: vault.appendingPathComponent("daily/\(name).md"), atomically: true, encoding: .utf8)
+        return vault.appendingPathComponent("daily/\(name).md")
+    }
+
+    private func write(_ text: String, on day: Date) throws {
+        try text.write(to: file(on: day), atomically: true, encoding: .utf8)
     }
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
@@ -126,9 +130,7 @@ final class DailyScreenTests: XCTestCase {
     /// A day whose first line becomes a page: its card keeps its place above
     /// the next line, and a tap on it opens the page.
     func testAPageOnTheFirstLineOpensWithATap() throws {
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(tomorrow)
-        let file = vault.appendingPathComponent("daily/\(name).md")
+        let tomorrow = file(on: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
         // The first line's middle, on an iPhone 17 Pro.
         func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 249)) }
         app.swipeLeft(velocity: .fast)
@@ -141,7 +143,7 @@ final class DailyScreenTests: XCTestCase {
         p(1)
         app.buttons["Page"].firstMatch.tap()
         let saved = expectation(for: NSPredicate { _, _ in
-            (try? String(contentsOf: file, encoding: .utf8))?.range(of: #"^- A short day \^page-\w+\n- The line under it\n"#, options: .regularExpression) != nil
+            (try? String(contentsOf: tomorrow, encoding: .utf8))?.range(of: #"^- A short day \^page-\w+\n- The line under it\n"#, options: .regularExpression) != nil
         }, evaluatedWith: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 8), .completed, "the line is a page and keeps its words")
         let done = app.buttons["Done, 1 block selected"].firstMatch
@@ -185,7 +187,7 @@ final class DailyScreenTests: XCTestCase {
         assertOn(-1, "a swipe while typing")
         p(1.5)
         XCTAssertFalse(app.keyboards.element.exists && app.keyboards.element.isHittable, "the keyboard goes with the page")
-        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(calendar.date(byAdding: .day, value: -2, to: today) ?? today)
-        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/\(name).md"), encoding: .utf8).contains("with words"), "what was typed is saved")
+        let typed = file(on: calendar.date(byAdding: .day, value: -2, to: today) ?? today)
+        XCTAssertTrue(try String(contentsOf: typed, encoding: .utf8).contains("with words"), "what was typed is saved")
     }
 }

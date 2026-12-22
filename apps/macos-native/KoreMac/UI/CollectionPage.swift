@@ -608,7 +608,7 @@ private struct OptionCell<Face: View>: View {
             .popover(isPresented: $picking, arrowEdge: .bottom) {
                 ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
                              rows: { PickerChoice.options($0, all: property.options, picked: picked, colors: property.colors, multi: multi, set: set) },
-                             close: { picking = false })
+                             close: { picking = false }, width: ChoicePicker.width(showing: property.options))
             }
     }
 }
@@ -620,6 +620,12 @@ struct OptionBadge: View {
     /// Truncates to the width it is offered (a card's chip) instead of
     /// keeping its whole text.
     var fits = false
+    private static let inset: CGFloat = 6
+
+    /// The width `option`'s badge takes when nothing holds it back.
+    static func width(_ option: String) -> CGFloat {
+        ceil((option as NSString).size(withAttributes: [.font: MacTokens.scaledInter(MacTokens.text2xs)]).width) + 2 * inset
+    }
 
     var body: some View {
         let color = OptionColor.of(option, colors: colors)
@@ -627,7 +633,7 @@ struct OptionBadge: View {
             .font(MacTokens.secondary)
             .foregroundStyle(MacTokens.optionInk(color))
             .lineLimit(1)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Self.inset)
             .padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.optionWash(color)))
             .fixedSize(horizontal: !fits, vertical: true)
@@ -1090,7 +1096,7 @@ private struct CollectionLane: View {
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 28)
-            ScrollView {
+            PageScroll {
                 VStack(spacing: MacTokens.space2) {
                     ForEach(column.rows) { row in
                         CollectionCard(row: row, properties: properties)
@@ -1103,7 +1109,7 @@ private struct CollectionLane: View {
         }
         .padding(MacTokens.space2)
         // Lanes run to the page's foot and scroll their own cards; they never grow the window.
-        .frame(width: 240, alignment: .top)
+        .frame(width: 240, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
             .fill(targeted ? MacTokens.accentSoft : MacTokens.surfaceApp))

@@ -90,6 +90,11 @@ jobs:
         run: |
           node scripts/gen-tokens.mjs --check
           scripts/ds-ratchet.sh
+      # Content too wide for its panel or page keeps its start.
+      - name: Leading edges
+        run: |
+          node --test scripts/check-native-edges.test.mjs
+          node scripts/check-native-edges.mjs apps/ios-native/KoreNative
       - name: Pick the tests
         id: tests
         env:

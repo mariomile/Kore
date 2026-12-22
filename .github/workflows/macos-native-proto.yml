@@ -80,6 +80,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Content too wide for its panel or page keeps its start.
+      - name: Leading edges
+        run: |
+          node --test scripts/check-native-edges.test.mjs
+          node scripts/check-native-edges.mjs apps/macos-native/KoreMac apps/ios-native/KoreNative/Design
       - name: Pick the flows
         id: flows
         env:

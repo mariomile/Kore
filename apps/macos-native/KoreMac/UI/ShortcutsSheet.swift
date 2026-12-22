@@ -56,7 +56,6 @@ struct ShortcutsSheet: View {
                 }
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 680, height: 520)
+        .dialogCard(width: 680).frame(height: 520)
     }
 }

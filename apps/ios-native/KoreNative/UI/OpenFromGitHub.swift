@@ -23,7 +23,7 @@ struct OpenFromGitHubSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space5) {
                     Text("Bring a vault you keep in a GitHub repository onto this iPhone.")
                         .font(.inter(15))

@@ -14,7 +14,7 @@ struct ModelQuickMenu: View {
     var body: some View {
         let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
                                           models: { store.models(for: $0) }, current: chat.model)
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(sections) { section in
                     head(section)
@@ -46,7 +46,7 @@ struct ModelQuickMenu: View {
             .padding(Tokens.space1)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 320)
+        .panelWidth(320)
         .frame(maxHeight: 520)
         .fixedSize(horizontal: false, vertical: true)
         .animation(.koreSnappy, value: chat.model)

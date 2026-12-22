@@ -31,7 +31,7 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(typed.waitForExistence(timeout: 10), "the text card keeps what was typed")
 
         app.buttons["Add note"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        let field = element(app, "canvas.notePicker")
+        let field = element(app, "notePicker.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the note picker opens")
         field.click()
         field.typeText("Replace flow")

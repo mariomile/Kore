@@ -268,7 +268,7 @@ struct SlashList: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            PageScroll {
                 VStack(spacing: 0) {
                     ForEach(Array(model.commands.enumerated()), id: \.offset) { i, command in
                         row(command, lit: i == model.selected)

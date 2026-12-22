@@ -50,7 +50,7 @@ struct OnboardingScreen: View {
     private var nameTaken: Bool { cleanName.map { VaultLibrary.isTaken($0, in: storage.icloud) } ?? false }
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space6) {
                 header
                 if storage.offersICloud { if cloudOn { cloudOnCard } else { icloudCard } }
@@ -77,7 +77,7 @@ struct OnboardingScreen: View {
             .padding(.horizontal, KoreLayout.margin)
             .padding(.top, Tokens.space6)
             .padding(.bottom, Tokens.space6)
-            .frame(maxWidth: 520)
+            .panelWidth(upTo: 520)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)

@@ -356,7 +356,7 @@ struct SettingsSheet: View {
     /// Tauri's settings home: the vault card, then the clusters, each a
     /// bordered card of 44pt rows (mobile/screens/settings.tsx).
     private var cards: some View {
-        ScrollView {
+        PageScroll {
             VStack(spacing: Tokens.space4) {
                 if let since = unread.since {
                     // The update not read yet comes first, where the dot led.

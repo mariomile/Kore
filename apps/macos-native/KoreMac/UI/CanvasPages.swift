@@ -14,7 +14,7 @@ struct CanvasesPage: View {
     private let columns = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: MacTokens.space4, alignment: .top)]
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
                 Text("Canvases")
                     .font(MacTokens.headline)

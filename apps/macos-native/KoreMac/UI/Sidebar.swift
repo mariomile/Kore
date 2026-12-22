@@ -33,7 +33,7 @@ struct Sidebar: View {
             NavRow()
                 .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
-            ScrollView {
+            PageScroll {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {
@@ -399,7 +399,8 @@ struct SidebarRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onHover { print("[kore-mac] pointer swiftui sidebar row \($0)"); hovering = $0 }
+        .onPointer { print("[kore-mac] pointer appkit sidebar row \($0)") }
     }
 }
 

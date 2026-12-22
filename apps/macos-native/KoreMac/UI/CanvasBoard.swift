@@ -111,7 +111,7 @@ struct CanvasPage: View {
         HStack(spacing: 0) {
             StripButton(icon: "NotePlus", help: "Add note") { pickingNote = true }
                 .popover(isPresented: $pickingNote, arrowEdge: .top) {
-                    CanvasNotePicker { note in
+                    NotePicker(prompt: "Add note…", hint: "Choose the note to put on the canvas") { note in
                         pickingNote = false
                         add(.file(note.path), size)
                     }
@@ -390,35 +390,3 @@ private struct CanvasEdgeHit: Shape {
             .strokedPath(StrokeStyle(lineWidth: width, lineCap: .round))
     }
 }
-
-/// "Add note": find the note to put on the canvas.
-private struct CanvasNotePicker: View {
-    let pick: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var query = ""
-
-    var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let notes = q.isEmpty
-            ? Array(store.notes.sorted { $0.modified > $1.modified }.prefix(8))
-            : Array(store.notes.filter { $0.matches(q) }.prefix(8))
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Choose the note to put on the canvas")
-                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space1)
-            FilterField(text: $query, placeholder: "Add note…", width: 248)
-                .padding(.bottom, MacTokens.space1)
-                .accessibilityIdentifier("canvas.notePicker")
-            ForEach(notes) { note in
-                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
-            }
-            if notes.isEmpty {
-                Text("No notes found").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
-            }
-        }
-        .padding(MacTokens.space3)
-        .frame(width: 272)
-    }
-}
-

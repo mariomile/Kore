@@ -129,7 +129,7 @@ private struct SimilarNoteRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityLabel(note.displayTitle)
         .accessibilityIdentifier("similar.row")
     }

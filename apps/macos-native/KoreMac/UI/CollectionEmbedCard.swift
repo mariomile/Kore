@@ -369,7 +369,7 @@ private struct EmbedRow: View {
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
             .fill(hovering ? MacTokens.surfaceHover : .clear).padding(.horizontal, MacTokens.space1))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .onTapGesture { session.go(.note(row.note.path)) }
     }
 }

@@ -7,12 +7,12 @@ tools see (the `kore` binary, the MCP stdio server, the URL scheme, Chrome's
 native-messaging manifest, the capture inbox) and names the map.json
 capability it proves. The flows only the app's UI can show (restoring a Tauri
 backup, importing Tauri settings and chats, Kore Cloud sync, connectors) run
-as the Mac branch's RetirementFlowUITests; until that class exists its probe
-fails, so nothing counts as proven by default.
+as the Mac branch's RetirementFlowTestCase flows; one with no flow fails its
+probe, so nothing counts as proven by default.
 
   python3 scripts/tauri-retirement/clean-mac.py --app "path/Kore Native.app" --vault ci-vault --out clean-mac.json
 """
-import argparse, base64, datetime, glob, json, os, plistlib, select, struct, subprocess, time
+import argparse, base64, datetime, glob, json, os, plistlib, select, shutil, struct, subprocess, time
 
 TAURI_BUNDLES = ('/Applications/Kore.app', '/Applications/Kore Beta.app', os.path.expanduser('~/Applications/Kore.app'))
 CHROME = os.path.expanduser('~/Library/Application Support/Google/Chrome')
@@ -118,6 +118,13 @@ def no_tauri():
         raise RuntimeError('Tauri is installed: ' + ', '.join(present))
 
 
+@probe('agent-index', 'runner has no Node')
+def no_node():
+    present = shutil.which('node', path=os.environ['PATH'] + ':/opt/homebrew/bin:/usr/local/bin')
+    if present:
+        raise RuntimeError(f'Node is installed: {present}')
+
+
 @probe('agent-index', 'Native indexes the vault it opens')
 def index_built(app, vault):
     kore = find_kore(app)
@@ -202,13 +209,14 @@ def main():
     parser.add_argument('--app', required=True)
     parser.add_argument('--vault', required=True)
     parser.add_argument('--out', required=True)
-    parser.add_argument('--ui-results', help='xcresult summary of RetirementFlowUITests, as JSON lines {probe, capability, ok}')
+    parser.add_argument('--ui-results', help='the [retire-ui] lines of the flows, as JSON lines {probe, capability, ok}')
     args = parser.parse_args()
     os.makedirs(args.vault, exist_ok=True)
     with open(os.path.join(args.vault, 'Retirement probe.md'), 'w') as f:
         f.write('# Retirement probe\n\nRetirementprobe body for the CLI and MCP.\n')
 
     no_tauri()
+    no_node()
     url_scheme(args.app)
     os.makedirs(CHROME, exist_ok=True)  # a Mac with Chrome: Native registers only with installed browsers
     app = launch(args.app, args.vault)
@@ -234,7 +242,7 @@ def main():
     for capability, name in expected.items():
         got = [r for r in ui if r.get('capability') == capability]
         RESULTS.extend(got or [{'capability': capability, 'probe': name, 'ok': False,
-                                'detail': 'RetirementFlowUITests has no flow for this yet'}])
+                                'detail': 'the Mac branch has no RetirementFlowTestCase flow for this yet'}])
 
     json.dump(RESULTS, open(args.out, 'w'), indent=1)
     for r in RESULTS:

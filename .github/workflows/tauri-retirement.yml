@@ -84,21 +84,26 @@ jobs:
           echo "TEST_RUNNER_KORE_CLOUD_URL=http://127.0.0.1:8787" >> "$GITHUB_ENV"
           echo "::add-mask::$token"
           echo "TEST_RUNNER_KORE_CLOUD_TOKEN=$token" >> "$GITHUB_ENV"
+      # The vault, the Tauri backup and the recorded replies the flows need, from
+      # the owner branch's own seeds: they export what a flow reads (flow_env).
+      - name: The flows' vault
+        working-directory: native/apps/macos-native
+        run: |
+          vault="$RUNNER_TEMP/flows/vault"
+          mkdir -p "$RUNNER_TEMP/flows"
+          ci/seed-vault.sh "$vault"
+          python3 ci/seed-flows.py "$vault"
       # Flows only the UI shows (restore a Tauri backup, its settings and
-      # chats, Kore Cloud sync, connectors). Absent until the Mac branch
-      # writes RetirementFlowUITests; clean-mac.json then lists them as failing.
+      # chats, Kore Cloud sync, connectors). One without a flow on the Mac
+      # branch is listed as failing in clean-mac.json.
       - name: Retirement flows (real app)
         working-directory: native/apps/macos-native
         run: |
-          # Every class built on RetirementFlowTestCase proves one capability and prints
-          # a [retire-ui] line from its tearDown; they run on KoreFlowTestCase, which
-          # needs a vault and the recorded connector replies.
+          # Every class built on RetirementFlowTestCase prints a [retire-ui] line
+          # from its tearDown for each capability it proves.
           classes=$(grep -rhoE 'class [A-Za-z]+: RetirementFlowTestCase' KoreMacUITests | awk '{print $2}' | tr -d ':')
           [ -n "$classes" ] || { echo "no retirement flows yet"; exit 0; }
           only=$(for c in $classes; do printf -- '-only-testing:KoreMacUITests/%s ' "$c"; done)
-          mkdir -p "$RUNNER_TEMP/ui-vault"
-          export TEST_RUNNER_KORE_UITEST_VAULT="$RUNNER_TEMP/ui-vault"
-          export TEST_RUNNER_KORE_FIXTURES="$GITHUB_WORKSPACE/native/apps/ios-native/bench/connector-fixtures"
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui $only \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -106,6 +111,8 @@ jobs:
           grep -oE '\[retire-ui\] \{.*\}' retire-ui.log | sed 's/^\[retire-ui\] //' > "$GITHUB_WORKSPACE/retire-ui.jsonl" || true
       - name: Probe the app on a Mac without Tauri
         run: |
+          # Tauri asked for no Node, so this Mac must have none either.
+          sudo rm -f $(which -a node) $(zsh -lc 'command -v node') /opt/homebrew/bin/node /usr/local/bin/node
           app=$(find native/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           python3 scripts/tauri-retirement/clean-mac.py --app "$app" --vault "$RUNNER_TEMP/clean-vault" --out clean-mac.json --ui-results retire-ui.jsonl
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

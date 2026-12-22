@@ -220,18 +220,29 @@ enum BlockOps {
         let (body, newline) = opened(block, in: text).map { ($0.lines, $0.newline) } ?? lines(of: block, in: text)
         let lines = body.map { line -> String in
             let rest = line.drop { $0 == " " || $0 == "\t" }
-            return rest.range(of: markerPattern, options: .regularExpression).map { String(rest[$0.upperBound...]) } ?? String(rest)
+            let words = rest.range(of: markerPattern, options: .regularExpression).map { rest[$0.upperBound...] } ?? rest
+            // Words opening with ``` would end the fence: their marker stays before them.
+            return String(words.hasPrefix("```") ? rest : words)
         }
-        // A fence of its own (a callout may hold one) would end this one.
-        .filter { !$0.hasPrefix("```") }
         return (block, "```\n" + lines.joined(separator: "\n") + "\n```" + (newline ? "\n" : ""))
     }
 
     /// The edits, in text order, that turn `blocks` (in text order) into code:
-    /// neighbours (`runs`) share one fence, a callout gets its own.
+    /// neighbours (`runs`) share one fence, a callout gets its own. What holds
+    /// a table, a card or code already stays: it would lose what it is.
     static func fenced(from blocks: [NSRange], in text: NSString) -> [Edit] {
-        let callouts = blocks.filter { opened($0, in: text) != nil }
-        let others = runs(of: blocks, in: text).map { $0.reduce($0[0], NSUnionRange) }
+        let plain = blocks.filter { block in
+            let inside = (opened(block, in: text)?.lines ?? lines(of: block, in: text).lines).joined(separator: "\n") as NSString
+            guard BlockModel.fences(in: inside).isEmpty else { return false }
+            var line = NSRange(location: 0, length: 0)
+            while NSMaxRange(line) < inside.length {
+                line = inside.lineRange(for: NSRange(location: NSMaxRange(line), length: 0))
+                if BlockModel.atom(at: line, in: inside, fences: []) != nil { return false }
+            }
+            return true
+        }
+        let callouts = plain.filter { opened($0, in: text) != nil }
+        let others = runs(of: plain, in: text).map { $0.reduce($0[0], NSUnionRange) }
         return (callouts + others).sorted { $0.location < $1.location }.map { fenced($0, in: text) }
     }
 
@@ -296,8 +307,13 @@ enum BlockOps {
         let top = lines.map { BlockModel.width(of: text.substring(with: $0)) }.min() ?? 0
         var counters: [Int: Int] = [:]
         var edits: [(range: NSRange, number: String)] = []
+        var isCode = false
         for l in lines {
             let t = text.substring(with: l)
+            // Numbers in an item's code are its own.
+            let isFence = t.drop { $0 == " " || $0 == "\t" }.hasPrefix("```")
+            if isFence { isCode.toggle() }
+            if isFence || isCode { continue }
             let width = BlockModel.width(of: t)
             counters = counters.filter { $0.key <= width }
             guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
@@ -316,15 +332,34 @@ enum BlockOps {
         return edits
     }
 
-    /// The same for every list the blocks starting at `starts` (in text order) are in.
+    /// The edits that turn `blocks` (in text order) into items counting from
+    /// 1, neighbours (`runs`) in one count, on from the list they join. A
+    /// callout opens back into its lines (`turned`); atoms and items with a
+    /// number stay.
+    static func numbered(_ blocks: [NSRange], in text: NSString) -> [Edit] {
+        var places: [Int: Int] = [:]
+        for run in runs(of: blocks, in: text) {
+            for (index, block) in run.enumerated() { places[block.location] = index + 1 }
+        }
+        let fences = BlockModel.fences(in: text)
+        return blocks.compactMap { block in
+            let line = text.lineRange(for: NSRange(location: block.location, length: 0))
+            guard text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
+                  BlockModel.atom(at: line, in: text, fences: fences) == nil else { return nil }
+            return turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
+        }
+    }
+
+    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
     static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
         let fences = BlockModel.fences(in: text)
         var edits: [Int: (range: NSRange, number: String)] = [:]
+        // Where the item before ends: one right under it is in its list, counted already.
         var end: Int?
         for start in starts {
-            // Right under the last one: the same list, counted with it.
+            let line = text.lineRange(for: NSRange(location: start, length: 0))
             if start != end { for edit in renumbered(around: start, in: text) { edits[edit.range.location] = edit } }
-            end = NSMaxRange(BlockModel.block(at: text.lineRange(for: NSRange(location: start, length: 0)), in: text, fences: fences))
+            end = BlockModel.isItem(text.substring(with: line)) ? NSMaxRange(BlockModel.block(at: line, in: text, fences: fences)) : nil
         }
         return edits.values.sorted { $0.range.location < $1.range.location }
     }

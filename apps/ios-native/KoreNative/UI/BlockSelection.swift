@@ -14,8 +14,8 @@ import UIKit
 enum BlockKind: Hashable {
     case heading(Int), text, quote, task, bullet, numbered, callout, code
 
-    /// The marker its line gets; nil for a callout and code, which go around
-    /// whole blocks (`BlockOps.callouts`, `BlockOps.fenced`).
+    /// The marker its line gets; nil for the kinds that take the blocks
+    /// together (`BlockOps.numbered`, `callouts`, `fenced`).
     var prefix: String? {
         switch self {
         case .heading(let level): String(repeating: "#", count: level) + " "
@@ -23,8 +23,7 @@ enum BlockKind: Hashable {
         case .quote: "> "
         case .task: "- [ ] "
         case .bullet: "- "
-        case .numbered: "1. "
-        case .callout, .code: nil
+        case .numbered, .callout, .code: nil
         }
     }
 
@@ -37,8 +36,7 @@ enum BlockKind: Hashable {
         if rest.range(of: #"^[-*+] "#, options: .regularExpression) != nil { return .bullet }
         if rest.range(of: #"^\d+\. "#, options: .regularExpression) != nil { return .numbered }
         if let hashes = rest.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) { return .heading(rest[hashes].count) }
-        // (A diagram, a formula, a view and an embed are cards, not code.)
-        if rest.range(of: #"^```(?!(mermaid|math|collection|embed)\b)"#, options: .regularExpression) != nil { return .code }
+        if rest.hasPrefix("```"), !EmbedSyntax.isCardFence(rest.trimmingCharacters(in: .newlines)) { return .code }
         if rest.hasPrefix(">") { return EditorSyntax.isCalloutHead(line) ? .callout : .quote }
         return .text
     }
@@ -704,49 +702,67 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func staysAsIs(_ start: Int) -> Bool {
         guard let view, let block = editor?.wholeBlock(at: start) else { return false }
         let isCallout = BlockKind.of((view.textStorage.string as NSString).substring(with: block)) == .callout
-        IntentInbox.shared.notice = isCallout ? "A callout stays as it is." : "Tables and code blocks stay as they are."
+        IntentInbox.shared.notice = isCallout ? "A callout stays as it is." : Self.atomsStay
         return true
     }
+
+    private static let atomsStay = "Tables and code blocks stay as they are."
 
     /// Turn into: `kind` for every selected block. What a block becomes stays
     /// selected: the callout around neighbours, the blocks a callout opens into.
     func setKind(_ kind: BlockKind) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
-        var edits: [BlockOps.Edit]
-        if let prefix = kind.prefix {
-            edits = starts.compactMap { start in
+        let blocks = starts.map { editor.blockRange(at: $0) }
+        let edits: [BlockOps.Edit]
+        switch kind {
+        case .callout: edits = BlockOps.callouts(from: blocks, in: text)
+        case .code: edits = BlockOps.fenced(from: blocks, in: text)
+        case .numbered: edits = BlockOps.numbered(blocks, in: text)
+        default:
+            edits = starts.compactMap { start -> BlockOps.Edit? in
                 switch self.kind(at: start, in: text) {
+                case nil: nil
                 // Code opens back into its lines as they are, so only as text.
-                case .code where kind == .text: return editor.wholeBlock(at: start).map { BlockOps.unfenced($0, in: text) }
-                case .code, nil:
-                    _ = staysAsIs(start)
-                    return nil
-                default: return BlockOps.turned(NSRange(location: start, length: 0), into: prefix, keepIndent: kind == .text || kind.isItem, in: text)
+                case .code: kind == .text ? editor.wholeBlock(at: start).map { BlockOps.unfenced($0, in: text) } : nil
+                default: BlockOps.turned(NSRange(location: start, length: 0), into: kind.prefix ?? "", keepIndent: kind == .text || kind.isItem, in: text)
                 }
             }
-        } else {
-            let blocks = starts.map { editor.blockRange(at: $0) }
-            edits = kind == .code ? BlockOps.fenced(from: blocks, in: text) : BlockOps.callouts(from: blocks, in: text)
-            if edits.isEmpty, state(in: view).kind != kind {
-                IntentInbox.shared.notice = kind == .code ? "Tables and pages can't become code." : "Tables, code blocks and pages can't go in a callout."
-            }
         }
-        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
+        switch kind {
+        case .callout, .code:
+            if edits.isEmpty, state(in: view).kind != kind {
+                IntentInbox.shared.notice = kind == .code ? "Blocks with a table, a page or code in them can't become code." : "Tables, code blocks and pages can't go in a callout."
+            }
+        default:
+            let stays = { (now: BlockKind?) in now == nil || now == .code && kind != .text }
+            if starts.contains(where: { stays(self.kind(at: $0, in: text)) }) { IntentInbox.shared.notice = Self.atomsStay }
+        }
+        // A fence that comes or goes changes how every line after it reads.
+        let isFence = edits.contains { $0.replacement.contains("```") || text.substring(with: $0.range).contains("```") }
+        for edit in edits.reversed() {
+            if isFence { view.onFullEdit?() }
+            view.edit(edit.range, edit.replacement, whole: isFence)
+        }
         starts = Self.starts(starts, after: edits, in: view.textStorage.string as NSString)
-        renumber(in: view)
+        if kind == .numbered { renumber(in: view) }
         editor.blocksEdited()
         refresh()
     }
 
     /// The numbered lists the selected blocks are in count by position again.
     private func renumber(in view: NoteTextView) {
-        let edits = BlockOps.renumbered(around: starts, in: view.textStorage.string as NSString)
-        for edit in edits.reversed() { view.edit(edit.range, edit.number) }
-        starts = starts.map { start in
-            start + edits.filter { $0.range.location < start }.reduce(0) { $0 + ($1.number as NSString).length - $1.range.length }
-        }
+        let edits: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.textStorage.string as NSString).map { ($0.range, $0.number) }
+        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
+        starts = starts.map { Self.moved($0, by: edits) }
     }
+
+    /// `start` once `edits` are in: moved by what those above it added or took.
+    private static func moved(_ start: Int, by edits: [BlockOps.Edit]) -> Int {
+        start + edits.filter { $0.range.location < start }.map(gain).reduce(0, +)
+    }
+
+    private static func gain(_ edit: BlockOps.Edit) -> Int { (edit.replacement as NSString).length - edit.range.length }
 
     /// The selected blocks once `edits` are in `text`: one outside them moves
     /// by what the edits above it added or took, one inside gives way to the
@@ -754,10 +770,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private static func starts(_ starts: [Int], after edits: [BlockOps.Edit], in text: NSString) -> [Int] {
         // A marker's edit may replace nothing, right where its block starts.
         let isIn = { (start: Int, edit: BlockOps.Edit) in start >= edit.range.location && start < max(edit.range.location + 1, NSMaxRange(edit.range)) }
-        let gain = { (edit: BlockOps.Edit) in (edit.replacement as NSString).length - edit.range.length }
-        let moved = starts.filter { start in !edits.contains { isIn(start, $0) } }.map { start in
-            start + edits.filter { $0.range.location < start }.map(gain).reduce(0, +)
-        }
+        let moved = starts.filter { start in !edits.contains { isIn(start, $0) } }.map { Self.moved($0, by: edits) }
         var gained = 0
         let fences = BlockModel.fences(in: text)
         let written = edits.flatMap { edit -> [Int] in

@@ -12,6 +12,8 @@ cd "$(dirname "$0")/.."
 
 run() {
   local red=0
+  # These pair with a server on this Mac over plain http, which only a Debug app takes.
+  [ "${CONFIGURATION:-Debug}" = Debug ] || set -- "$@" -skip-testing:KoreNativeTests/PairingFlowTests
   xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration "${CONFIGURATION:-Debug}" \
     -destination "id=$DEVICE" -derivedDataPath build "$@" > part.log 2>&1 || red=1
   cat part.log >> unit.log

@@ -128,6 +128,21 @@ enum BlockModel {
         return NSRange(location: line.location, length: end - line.location)
     }
 
+    /// The blocks `range` covers, top to bottom, each as `block` reads the
+    /// line it starts on. A line that is nobody's (`block` gives nil: a blank
+    /// line, the title) is passed over, never the end of the walk.
+    static func blocks(in range: NSRange, of text: NSString, block: (_ line: NSRange) -> NSRange?) -> [NSRange] {
+        var blocks: [NSRange] = []
+        var at = range.location
+        while at < min(NSMaxRange(range), text.length) {
+            let line = text.lineRange(for: NSRange(location: at, length: 0))
+            let found = block(line).flatMap { NSMaxRange($0) > at ? $0 : nil }
+            if let found { blocks.append(found) }
+            at = NSMaxRange(found ?? line)
+        }
+        return blocks
+    }
+
     /// The block's first line: where an atom or a callout starts, else the line itself.
     static func head(of line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
         guard let whole = whole(at: line, in: text, fences: fences) else { return line }

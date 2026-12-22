@@ -203,14 +203,14 @@ final class EditorGestureATests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "SEL-26: the link did not open")
     }
 
-    /// SEL-26: a tap on the link's label opens it.
+    /// SEL-26: a tap on the link's label opens it. Judged on Safari itself,
+    /// whose first start on a new simulator outlasts a few seconds.
     func testSEL26_tapOnALinkLabelOpensIt() {
         launch(text: Self.linkNote)
         pt(95, yFox).tap()
-        let deadline = Date().addingTimeInterval(6)
-        while Date() < deadline, app.state == .runningForeground { p(0.3) }
+        let opened = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30)
         shot("sel26")
-        XCTAssertNotEqual(app.state, .runningForeground, "SEL-26: the link opened in the browser")
+        XCTAssertTrue(opened, "SEL-26: the link opened in the browser")
     }
 
     /// KBD-01: a tap at the page bottom brings the keyboard and the caret line stays above it.

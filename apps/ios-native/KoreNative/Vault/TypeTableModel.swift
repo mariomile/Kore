@@ -45,7 +45,8 @@ enum TypeTableModel {
     /// Where a list row puts its fields: the first day beside the title, the
     /// first long text under it, the other filled ones on one line.
     static func listParts(_ row: TypeRow, _ columns: [SchemaProperty]) -> (day: SchemaProperty?, prose: SchemaProperty?, rest: [SchemaProperty]) {
-        let filled = columns.filter { property in
+        // The cover is drawn as a picture, never as its address.
+        let filled = columns.filter { $0.key != "cover" }.filter { property in
             let cell = TypeLens.cell(row, property)
             return property.type == "checkbox" ? cell.checked : !cell.text.isEmpty
         }
@@ -79,9 +80,22 @@ enum TypeTableModel {
     /// Whether `property` holds a day by which something has to happen: only
     /// those can be late. A birthday or a kickoff in the past is not.
     static func isDeadline(_ property: SchemaProperty) -> Bool {
-        property.type == "date" && [property.key, property.name].contains {
-            $0.range(of: #"^(?:due|deadline|expires|expiry|scadenza|scade|entro)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        property.type == "date" && [property.key, property.name].contains { name in
+            // "dueDate", "due_date" and "Data di scadenza" all hold the word.
+            name.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+                .lowercased().split { !$0.isLetter }.contains { deadlineWords.contains(String($0)) }
         }
+    }
+
+    private static let deadlineWords: Set<String> = ["due", "deadline", "expires", "expiry", "scadenza", "scade", "entro"]
+
+    /// "\u{03A3} 12" under a column of numbers (Tauri's columnAggregate); nil when it holds none.
+    static func total(_ rows: [TypeRow], _ property: SchemaProperty) -> String? {
+        guard ["number", "rating"].contains(property.type) else { return nil }
+        let numbers = rows.compactMap { row in row.values[property.key].flatMap { Double($0.text) } }
+        guard !numbers.isEmpty else { return nil }
+        let sum = numbers.reduce(0, +)
+        return sum == sum.rounded() && abs(sum) < 9e15 ? "\u{03A3} \(Int(sum))" : "\u{03A3} \((sum * 100).rounded() / 100)"
     }
 }
 
@@ -149,6 +163,12 @@ extension TypeLens {
         case "files": return value.items.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
         default: return value.items.map(linkLabel).joined(separator: ", ")
         }
+    }
+
+    /// What a row holds for a field; `updated` is when the note last changed,
+    /// whatever its text says.
+    static func value(_ row: TypeRow, _ property: SchemaProperty) -> FrontmatterValue? {
+        property.type == "updated" ? .string(cell(row, property).text) : row.values[property.key]
     }
 
     static func stars(_ count: Int) -> String { String(repeating: "★", count: count) + String(repeating: "☆", count: 5 - count) }

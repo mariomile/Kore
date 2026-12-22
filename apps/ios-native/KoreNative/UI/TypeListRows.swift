@@ -105,32 +105,57 @@ struct TypeListRow: View {
     /// The note's own `cover:`, when it has one.
     @ViewBuilder private var cover: some View {
         if let source = row.values["cover"]?.text, !source.isEmpty {
-            CoverThumbnail(source: TypeLens.linkLabel(source), vault: store.vault)
+            CoverThumbnail(source: TypeLens.linkLabel(source), vault: store.vault).id(source)
         }
     }
 }
 
-/// A small upright cover, read off the main thread; its place is kept from
-/// the start, so the row never moves.
+/// A small upright cover, from the vault or the web. Its place is kept while
+/// it loads, so the row holds still; a cover that isn't there leaves no box.
 private struct CoverThumbnail: View {
     let source: String
     let vault: Vault
-    @State private var image: UIImage?
+    @State private var cover = CoverPicture()
 
-    nonisolated private static let size = CGSize(width: 42, height: 60)
+    private static let size = CGSize(width: 42, height: 60)
 
     var body: some View {
-        RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous)
-            .fill(Color(token: Tokens.surfaceHover))
-            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
-            .frame(width: Self.size.width, height: Self.size.height)
-            .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous))
-            .accessibilityHidden(true)
-            .task(id: source) {
-                let source = source, vault = vault, width = Self.size.width
-                image = await Task.detached(priority: .userInitiated) {
-                    CardPreviews.shared.picture(source, vault: vault, width: width)
-                }.value
+        Group {
+            if !cover.missing {
+                RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous)
+                    .fill(Color(token: Tokens.surfaceHover))
+                    .overlay { if let image = cover.image { Image(uiImage: image).resizable().scaledToFill() } }
+                    .frame(width: Self.size.width, height: Self.size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous))
+                    .accessibilityHidden(true)
             }
+        }
+        .onAppear { cover.load(source, vault: vault, filling: Self.size) }
+    }
+}
+
+/// One picture on its way, through the notes' own picture cache.
+@MainActor @Observable
+private final class CoverPicture {
+    private(set) var image: UIImage?
+    private(set) var missing = false
+    @ObservationIgnored private var images: EditorImages?
+
+    func load(_ source: String, vault: Vault, filling room: CGSize) {
+        guard images == nil else { return }
+        let images = EditorImages(vault: vault, folder: "")
+        self.images = images
+        let arrived: () -> Void = { [weak self] in MainActor.assumeIsolated { self?.read(source, room) } }
+        images.onChange = arrived
+        images.onPixels = arrived
+        read(source, room)
+        // A web picture's answer is still to come.
+        if EditorImages.isWeb(source) { missing = false }
+    }
+
+    private func read(_ source: String, _ room: CGSize) {
+        guard let images else { return }
+        image = images.image(source, filling: room)
+        missing = image == nil && images.size(source) == nil && !images.isComing(source)
     }
 }

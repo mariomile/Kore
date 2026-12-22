@@ -117,7 +117,7 @@ struct TypedNoteHeader: View {
             if property.type == "checkbox" {
                 if reading.checked { out.append((property.key, "checkbox", property.name, [:])) }
             } else if !reading.text.isEmpty {
-                let text = ["select", "status"].contains(property.type) ? reading.text : TypeTable.text(value, property.type)
+                let text = ["select", "status"].contains(property.type) ? reading.text : TypeLens.words(value, property.type)
                 out.append((property.key, property.type, text.isEmpty ? reading.text : text, property.shownColors))
             }
             if out.count == 2 { break }

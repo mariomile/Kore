@@ -44,6 +44,7 @@ struct TypeTableGrid: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .gridLine(.bottom)
                 }
+                if !plot.totals.isEmpty { TypeTotalsRow(plot: plot) }
             }
             .frame(minWidth: paneWidth, alignment: .leading)
         }
@@ -240,7 +241,11 @@ private struct TypeTableRow: View, Equatable {
             .contentShape(Rectangle())
         Group {
             if ["select", "status"].contains(property.type), !actions.isReadOnly(property) {
-                Menu { TypeOptionMenu(row: row, property: property, actions: actions) } label: { face }
+                // A held finger opens this menu too: the note's own is inside it.
+                Menu {
+                    TypeOptionMenu(row: row, property: property, actions: actions)
+                    Menu { TypeRowMenu(row: row, properties: plot.properties, actions: actions) } label: { Label("Note", image: "Note") }
+                } label: { face }
                     .buttonStyle(CellPressStyle())
             } else {
                 Button { actions.tap(row.note, property) } label: { face }
@@ -252,6 +257,36 @@ private struct TypeTableRow: View, Equatable {
         .accessibilityValue(row.values[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") } ?? "")
         .accessibilityIdentifier("cell-\(row.note.displayTitle)-\(property.key)")
         .gridLine(.trailing, shown: column != plot.columns.last)
+    }
+}
+
+/// What the columns of numbers add up to, under the last note.
+private struct TypeTotalsRow: View {
+    let plot: TypeTablePlot
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: TypeTablePlot.titleWidth)
+                ForEach(plot.pinned) { total($0) }
+            }
+            .background(Color(token: Tokens.surfaceApp))
+            .pinnedToLeading(plot.titleStays)
+            ForEach(plot.sliding) { total($0) }
+        }
+        .frame(height: TypeTablePlot.headerHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func total(_ column: TypeTablePlot.Column) -> some View {
+        Text(plot.totals[column.id] ?? "")
+            .font(.kore(.secondary))
+            .monospacedDigit()
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .lineLimit(1)
+            .padding(.horizontal, TypeTablePlot.cellPadding)
+            .frame(width: column.width, alignment: column.trailing ? .trailing : .leading)
+            .accessibilityIdentifier("total-\(column.id)")
     }
 }
 

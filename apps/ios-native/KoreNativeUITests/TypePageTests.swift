@@ -58,7 +58,7 @@ final class TypePageTests: XCTestCase {
     }
 
     /// Tauri's table: tinted option badges, a "+ New" last row that adds a
-    /// note titled as typed, and a footer of counts.
+    /// note titled as typed.
     func testTableNewRow() {
         tap("Person")
         XCTAssertTrue(app.buttons["table-new"].waitForExistence(timeout: 4), "the last row adds a note")

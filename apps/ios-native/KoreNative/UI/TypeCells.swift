@@ -11,7 +11,7 @@ struct TypeValue: View {
     var role = KoreTokensGen.Role.control
 
     var body: some View {
-        let value = row.values[property.key]
+        let value = TypeLens.value(row, property)
         let items = value?.items.filter { !$0.isEmpty } ?? []
         switch property.type {
         case "checkbox":

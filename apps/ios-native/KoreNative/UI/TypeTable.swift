@@ -49,6 +49,8 @@ struct TypeTable: View {
         let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
         // From every row, so the columns hold still while a search narrows them.
         let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
+        // A search looks inside the folded groups too.
+        let folded = TypeSearch.words(query).isEmpty ? folded : []
         let plot = plotOnce(TypeTablePlot.Key(rows: rowsKey, query: query, hidden: hidden, folded: folded, frozen: frozen, widths: widths)) {
             TypeTablePlot(rows: TypeLens.search(typeRows.kept, query, properties: properties), properties: properties, lens: lens, hidden: hidden, folded: folded, frozen: frozen, widths: widths)
         }
@@ -129,7 +131,8 @@ struct TypeTable: View {
     /// A new note already in `lane`, opened to write in.
     private func add(to lane: BoardLane, of property: SchemaProperty) {
         Haptics.impact(.light)
-        let fields = TypeBoardLayout.starting(lane, property: property)
+        // A base's formula is computed: a note never starts with one.
+        let fields = source?.readOnly.contains(property.key) == true ? [:] : TypeBoardLayout.starting(lane, property: property)
         if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
             open(note)
         } else {
@@ -209,4 +212,9 @@ struct TypeTable: View {
     static func values(of text: String) -> [String: FrontmatterValue] {
         Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
     }
+}
+
+extension EnvironmentValues {
+    /// Shows a note that a write failed (the screen around the view owns it).
+    @Entry var writeFailed: (String) -> Void = { _ in }
 }

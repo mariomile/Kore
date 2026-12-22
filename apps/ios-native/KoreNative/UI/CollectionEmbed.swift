@@ -299,7 +299,7 @@ struct CollectionEmbedView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
-                        headCell("Title", width: TypeTablePlot.titleWidth, alignment: .leading)
+                        headCell("Title", width: TypeTablePlot.titleWidth, alignment: .leading, lead: Tokens.space3)
                         ForEach(plot.columns) { headCell($0.property.name, width: $0.width, alignment: $0.trailing ? .trailing : .leading) }
                     }
                     .gridLine(.bottom)
@@ -372,12 +372,12 @@ struct CollectionEmbedView: View {
         .accessibilityLabel("New")
     }
 
-    private func headCell(_ name: String, width: CGFloat, alignment: Alignment) -> some View {
+    private func headCell(_ name: String, width: CGFloat, alignment: Alignment, lead: CGFloat = TypeTablePlot.cellPadding) -> some View {
         Text(name)
             .font(.kore(.secondary, .medium))
             .foregroundStyle(Color(token: Tokens.textSecondary))
             .lineLimit(1)
-            .padding(.leading, name == "Title" ? Tokens.space3 : TypeTablePlot.cellPadding)
+            .padding(.leading, lead)
             .padding(.trailing, TypeTablePlot.cellPadding)
             .frame(width: width, height: TypeTablePlot.headerHeight, alignment: alignment)
             .gridLine(.trailing)

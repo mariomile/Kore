@@ -51,6 +51,8 @@ struct TypeTablePlot {
     let window: LineWindow
     /// Notes that are over, whose dates are never late.
     let finished: Set<String>
+    /// What the columns of numbers add up to, by field key.
+    let totals: [String: String]
 
     /// `widths` are the columns' (`TypeTablePlot.widths`), by field key: nil
     /// for a list, which lays itself out.
@@ -67,6 +69,7 @@ struct TypeTablePlot {
         sliding = Array(columns.dropFirst(staying))
         titleStays = !frozen.isEmpty
         finished = Set(rows.lazy.filter { TypeTableModel.finished($0, properties) }.map(\.id))
+        totals = widths == nil ? [:] : Dictionary(columns.compactMap { column in TypeTableModel.total(rows, column.property).map { (column.id, $0) } }, uniquingKeysWith: { first, _ in first })
         window = LineWindow(heights: widths == nil ? [] : lines.map { line in
             if case .note(let row) = line { heights[row.id] ?? Self.rowHeight } else { Self.groupHeight }
         })
@@ -74,9 +77,10 @@ struct TypeTablePlot {
 
     var columns: [Column] { pinned + sliding }
 
-    /// Where a sideways scroll comes to rest: a column's edge against Title.
+    /// Where a sideways scroll comes to rest: a column's edge against Title,
+    /// or against the screen's when Title slides too.
     var stops: [CGFloat] {
-        sliding.dropLast().reduce(into: [0]) { stops, column in stops.append(stops[stops.count - 1] + column.width) }
+        ((titleStays ? [] : [Self.titleWidth]) + sliding.dropLast().map(\.width)).reduce(into: [0]) { stops, width in stops.append(stops[stops.count - 1] + width) }
     }
 
     // MARK: Measures
@@ -117,7 +121,7 @@ struct TypeTablePlot {
                     values = max(values, row - Tokens.space1)
                 }
             } else if property.type != "checkbox" {
-                let texts = Set(rows.map { TypeLens.words($0.values[property.key], property.type) })
+                let texts = Set(rows.map { TypeLens.words(TypeLens.value($0, property), property.type) })
                 // The widest is among the longest few: measuring them all would cost a frame.
                 values = texts.sorted { $0.count > $1.count }.prefix(4).map { width($0, textFont) }.max() ?? 0
             }

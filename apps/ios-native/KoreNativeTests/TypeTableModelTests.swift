@@ -9,6 +9,15 @@ final class TypeTableModelTests: XCTestCase {
         XCTAssertEqual(TypeLens.words(.list(["[[Ada|A. Lovelace]]", "[[Grace]]"]), "relations"), "A. Lovelace, Grace")
         XCTAssertEqual(TypeLens.words(.string("assets/plan.pdf"), "files"), "plan.pdf")
         XCTAssertEqual(TypeLens.words(nil, "text"), "")
+        let updated = SchemaProperty(name: "Updated", key: "updated", type: "updated", options: [], target: nil)
+        XCTAssertEqual(TypeLens.value(row("A", ["updated": .string("long ago")]), updated)?.text, TypeLens.dayFormat.string(from: Date(timeIntervalSince1970: 0)))
+    }
+
+    func testAColumnOfNumbersAddsUp() {
+        let budget = SchemaProperty(name: "Budget", key: "budget", type: "number", options: [], target: nil)
+        XCTAssertEqual(TypeTableModel.total([row("A", ["budget": .number(10)]), row("B", ["budget": .number(2.5)]), row("C")], budget), "\u{03A3} 12.5")
+        XCTAssertNil(TypeTableModel.total([row("A")], budget))
+        XCTAssertNil(TypeTableModel.total([row("A", ["due": .string("2026-01-08")])], due))
     }
 
     private let status = SchemaProperty(name: "Status", key: "status", type: "status", options: ["Planned", "In progress", "Done"], target: nil)
@@ -31,7 +40,9 @@ final class TypeTableModelTests: XCTestCase {
 
     func testOnlyAnOpenDeadlineIsLate() {
         XCTAssertTrue(TypeTableModel.isDeadline(due))
-        XCTAssertFalse(TypeTableModel.isDeadline(SchemaProperty(name: "Kickoff", key: "kickoff", type: "date", options: [], target: nil)))
+        for (name, key, late) in [("Data di scadenza", "data", true), ("When", "due_date", true), ("When", "dueDate", true), ("Kickoff", "kickoff", false), ("Residue", "residue", false)] {
+            XCTAssertEqual(TypeTableModel.isDeadline(SchemaProperty(name: name, key: key, type: "date", options: [], target: nil)), late, name + " " + key)
+        }
         XCTAssertTrue(TypeTableModel.finished(row("A", ["status": .string("Done")]), [status, due]))
         XCTAssertFalse(TypeTableModel.finished(row("B", ["status": .string("Planned")]), [status, due]))
     }

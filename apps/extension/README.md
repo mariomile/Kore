@@ -8,7 +8,6 @@ then hand off to the **installed desktop app** through a local native-messaging
 host. No Kore-hosted services are involved, and capture works even while the
 app is closed: the host spools into the graph's capture inbox
 (`<graph>/.kore/inbox/`), and the app drains it on next launch.
-[Plan 11](../../docs/plans/11-link-capture.md) is the design doc.
 
 Install the published extension from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/reflect-capture/ccabifmooehighoonjeiololjfofkhkd).

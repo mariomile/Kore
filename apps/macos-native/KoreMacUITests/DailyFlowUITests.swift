@@ -9,8 +9,9 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
-    func launch(_ extra: [String] = []) -> XCUIApplication {
+    func launch(_ extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment = environment
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra

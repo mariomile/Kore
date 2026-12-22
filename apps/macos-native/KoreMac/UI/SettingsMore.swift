@@ -316,7 +316,9 @@ private struct SearchSettings: View {
                 LabeledRow("Model", "Downloading… \(Int(fraction * 100))%") { EmptyView() }
             case .failed(let why):
                 LabeledRow("Model", why) { SettingsButton(title: "Try again") { model.set(true) } }
-            case .unknown, .missing, .ready:
+            case .ready:
+                LabeledRow("Model", "Ready on this Mac") { EmptyView() }
+            case .unknown, .missing:
                 EmptyView()
             }
         }

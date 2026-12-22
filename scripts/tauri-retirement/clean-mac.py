@@ -12,10 +12,11 @@ fails, so nothing counts as proven by default.
 
   python3 scripts/tauri-retirement/clean-mac.py --app "path/Kore Native.app" --vault ci-vault --out clean-mac.json
 """
-import argparse, base64, datetime, glob, json, os, plistlib, select, shutil, struct, subprocess, time
+import argparse, base64, datetime, glob, json, os, plistlib, select, struct, subprocess, time
 
 TAURI_BUNDLES = ('/Applications/Kore.app', '/Applications/Kore Beta.app', os.path.expanduser('~/Applications/Kore.app'))
-CHROME_HOSTS = os.path.expanduser('~/Library/Application Support/Google/Chrome/NativeMessagingHosts/app.kore.capture.json')
+CHROME = os.path.expanduser('~/Library/Application Support/Google/Chrome')
+CHROME_HOSTS = os.path.join(CHROME, 'NativeMessagingHosts/app.kore.capture.json')
 RESULTS = []
 
 
@@ -32,14 +33,35 @@ def probe(capability, name):
 
 
 def find_kore(app):
-    for rel in ('Contents/MacOS/kore', 'Contents/Resources/bin/kore', 'Contents/Helpers/kore', 'Contents/Resources/kore'):
-        path = os.path.join(app, rel)
-        if os.access(path, os.X_OK):
-            return path
-    found = shutil.which('kore')
-    if found and '/Kore.app/' not in found:
-        return found
-    raise RuntimeError(f'no kore binary in {os.path.basename(app)} or on PATH (G1: it ships only inside Tauri Kore.app)')
+    """The CLI the app ships beside its executable (its ci/bundle-cli.sh)."""
+    path = os.path.join(app, 'Contents/MacOS/kore')
+    if not os.access(path, os.X_OK):
+        raise RuntimeError(f'no kore binary in {os.path.basename(app)}')
+    return path
+
+
+def wait_for(check, seconds):
+    """Runs `check` until it stops raising; past `seconds` its last error stands."""
+    deadline = time.time() + seconds
+    while True:
+        try:
+            return check()
+        except Exception:
+            if time.time() > deadline:
+                raise
+        time.sleep(2)
+
+
+def in_index(kore, vault, word, title):
+    """`title` answers a search for `word`, from an index that knows every note.
+
+    `kore search` reads notes the index misses straight from disk and says so
+    with `stale`, so a hit alone would not prove the app keeps the index.
+    """
+    out = subprocess.run([kore, '--graph', vault, '--json', 'search', word], capture_output=True, text=True, timeout=60)
+    found = json.loads(out.stdout) if out.returncode == 0 else {}
+    if found.get('stale') is not False or title not in [hit['title'] for hit in found['results']]:
+        raise RuntimeError(f'{word}: {out.stdout[:200]} {out.stderr[:200]}')
 
 
 def mcp_session(kore, args, calls, timeout=20):
@@ -76,13 +98,17 @@ def app_info(app):
         return plistlib.load(f)
 
 
-def launch(app, vault, seconds):
+def launch(app, vault):
+    """Opens the app on `vault` as the vault this Mac remembers.
+
+    The remembered path is a default, given here for one launch. The flow
+    tests' -KoreVaultPath would not do: such a run leaves the recent vaults,
+    the browsers and the agents alone, which is what the probes look at.
+    """
     # A debug build keeps its code in an executable-bit .dylib beside the app's own binary.
     exe = os.path.join(app, 'Contents/MacOS', app_info(app)['CFBundleExecutable'])
-    proc = subprocess.Popen([exe, '-KoreVaultPath', vault, '-ApplePersistenceIgnoreState', 'YES'],
+    return subprocess.Popen([exe, '-kore.mac.vaultPath', vault, '-ApplePersistenceIgnoreState', 'YES'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(seconds)
-    return proc
 
 
 @probe('cli-mcp', 'runner has no Tauri Kore')
@@ -92,12 +118,18 @@ def no_tauri():
         raise RuntimeError('Tauri is installed: ' + ', '.join(present))
 
 
+@probe('agent-index', 'Native indexes the vault it opens')
+def index_built(app, vault):
+    kore = find_kore(app)
+    wait_for(lambda: in_index(kore, vault, 'Retirementprobe', 'Retirement probe'), 90)
+
+
 @probe('cli-mcp', 'kore CLI from the Native bundle reads the vault')
 def cli_reads(app, vault):
     kore = find_kore(app)
-    out = subprocess.run([kore, '--graph', vault, '--json', 'search', 'Retirementprobe'], capture_output=True, text=True, timeout=60)
-    if 'Retirement probe' not in out.stdout:
-        raise RuntimeError(f'search missed the seeded note: {out.stdout[:200]} {out.stderr[:200]}')
+    out = subprocess.run([kore, '--graph', vault, '--json', 'read', 'Retirement probe'], capture_output=True, text=True, timeout=60)
+    if 'Retirementprobe' not in out.stdout:
+        raise RuntimeError(f'read missed the seeded note: {out.stdout[:200]} {out.stderr[:200]}')
     return kore
 
 
@@ -124,10 +156,8 @@ def index_fresh(app, vault):
     kore = find_kore(app)
     with open(os.path.join(vault, 'Fresh probe.md'), 'w') as f:
         f.write('# Fresh probe\n\nFreshprobeword appears after launch.\n')
-    time.sleep(15)
-    out = subprocess.run([kore, '--graph', vault, '--json', 'search', 'Freshprobeword'], capture_output=True, text=True, timeout=60)
-    if 'Fresh probe' not in out.stdout or '"stale": true' in out.stdout or '"stale":true' in out.stdout:
-        raise RuntimeError(f'index did not take the new note: {out.stdout[:200]}')
+    # Native indexes once the vault has been quiet for 30 s.
+    wait_for(lambda: in_index(kore, vault, 'Freshprobeword', 'Fresh probe'), 120)
 
 
 @probe('deep-links', 'the app registers kore://')
@@ -150,15 +180,21 @@ def chrome_manifest():
 @probe('chrome-capture', 'a capture sent through the host lands in today\'s daily')
 def chrome_capture(vault):
     host = json.load(open(CHROME_HOSTS))['path']
-    envelope = {'version': 1, 'id': '7c9e6679-7425-40de-944b-e07fc1f90ae7', 'url': 'https://example.com/retire-probe',
-                'title': 'Retireprobe capture', 'capturedAt': datetime.datetime.utcnow().isoformat() + 'Z', 'source': 'extension'}
+    url = 'https://example.com/retire-probe'
+    envelope = {'version': 1, 'id': '7c9e6679-7425-40de-944b-e07fc1f90ae7', 'url': url, 'title': 'Retireprobe capture',
+                'capturedAt': datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z'), 'source': 'extension'}
     payload = json.dumps({'envelope': envelope, 'screenshotBase64': base64.b64encode(b'probe').decode()}).encode()
-    subprocess.run([host], input=struct.pack('=I', len(payload)) + payload, capture_output=True, timeout=20)
-    time.sleep(15)
-    left = glob.glob(os.path.join(vault, '.kore/inbox/*.json'))
-    daily = os.path.join(vault, 'daily', datetime.date.today().isoformat() + '.md')
-    if left or not os.path.exists(daily) or 'retire-probe' not in open(daily).read():
-        raise RuntimeError(f'inbox still holds {len(left)} capture(s); daily has it: {os.path.exists(daily) and "retire-probe" in open(daily).read()}')
+    ack = subprocess.run([host], input=struct.pack('=I', len(payload)) + payload, capture_output=True, timeout=20).stdout[4:]
+
+    def landed():
+        # The page becomes a note of its own, linked from its day.
+        left = glob.glob(os.path.join(vault, '.kore/inbox/*.json'))
+        notes = [n for n in glob.glob(os.path.join(vault, '**/*.md'), recursive=True) if url in open(n).read()]
+        daily = os.path.join(vault, 'daily', datetime.date.today().isoformat() + '.md')
+        day = open(daily).read() if os.path.exists(daily) else ''
+        if left or not any(os.path.basename(n)[:-3] in day for n in notes):
+            raise RuntimeError(f'host said {ack.decode()[:150]}; {len(left)} left in the inbox; {len(notes)} note(s) hold the page; daily: {day[:150]!r}')
+    wait_for(landed, 60)
 
 
 def main():
@@ -174,10 +210,12 @@ def main():
 
     no_tauri()
     url_scheme(args.app)
-    cli_reads(args.app, args.vault)
-    mcp_reads(args.app, args.vault)
-    app = launch(args.app, args.vault, 20)
+    os.makedirs(CHROME, exist_ok=True)  # a Mac with Chrome: Native registers only with installed browsers
+    app = launch(args.app, args.vault)
     try:
+        index_built(args.app, args.vault)
+        cli_reads(args.app, args.vault)
+        mcp_reads(args.app, args.vault)
         mcp_follows(args.app, args.vault)
         index_fresh(args.app, args.vault)
         chrome_manifest()

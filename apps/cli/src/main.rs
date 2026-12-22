@@ -263,10 +263,6 @@ enum Command {
         /// Rebuild every row instead of reconciling what changed
         #[arg(long)]
         rebuild: bool,
-        /// Also bring semantic search's vectors up to date, with the model the
-        /// Kore app downloaded (skipped, with a warning, when it isn't here)
-        #[arg(long)]
-        embed: bool,
     },
     /// Pull Readwise highlights and Granola meetings into the graph without the app
     /// (tokens from KORE_READWISE_TOKEN / KORE_GRANOLA_TOKEN, where notes land from
@@ -749,9 +745,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Append { note, text, stdin } => {
             commands::append::run(&graph, cli.json, note, text.as_deref(), *stdin)
         }
-        Command::Index { rebuild, embed } => {
-            commands::index::run(&graph.root, cli.json, *rebuild, *embed)
-        }
+        Command::Index { rebuild } => commands::index::run(&graph.root, cli.json, *rebuild),
         Command::Sources { only, since } => {
             commands::sources::run(&graph.root, cli.json, only.as_deref(), since.as_deref())
         }

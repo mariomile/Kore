@@ -506,6 +506,7 @@ struct NoteListScreen: View {
         switch pin.kind {
         case .folder: go(folder: pin.target)
         case .type: go(type: pin.target)
+        case .page: path.append(FileRoute.page(pin.target))
         }
     }
 
@@ -560,6 +561,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
+            LivePageRows(pages: foundPages) { path.append(FileRoute.page($0)) }
             if !(show ?? defaultShow).onlyFiles {
                 noteList(notes)
                 if !relatedShown.isEmpty { relatedList }
@@ -961,6 +963,11 @@ struct NoteListScreen: View {
         }
     }
 
+    /// The live pages named by the words searched in the whole vault.
+    private var foundPages: [LivePageEntry] {
+        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
+    }
+
     /// Close in meaning and not already among the matches, whichever of the
     /// two searches answered first.
     private var relatedShown: [NoteSummary] {
@@ -1034,7 +1041,13 @@ struct NoteListScreen: View {
             LazyVStack(spacing: 0) {
                 ForEach(shown) { file in
                     Button {
-                        if file.kind == .canvas || file.kind == .base { path.append(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
+                        if file.kind == .canvas || file.kind == .base {
+                            path.append(FileRoute.of(file.path))
+                        } else if let page = FileRoute.page(at: file.path, in: store) {
+                            path.append(page)
+                        } else {
+                            preview = store.vault.url(for: file.path)
+                        }
                     } label: {
                         HStack(spacing: KoreLayout.glyphGap) {
                             KoreGlyph(name: file.kind.icon)
@@ -1223,7 +1236,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty || (show ?? defaultShow).onlyFiles, files.isEmpty else { return nil }
         if !typed.isEmpty {
             // No word matches, but notes close in meaning: those show instead.
-            guard store.searchResults != nil, relatedShown.isEmpty else { return nil }
+            guard store.searchResults != nil, relatedShown.isEmpty, foundPages.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))

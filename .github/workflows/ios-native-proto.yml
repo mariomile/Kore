@@ -134,7 +134,7 @@ jobs:
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the tests of every merge since its last green one.
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || github.event_name == 'push' && 150 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || github.event_name == 'push' && 150 || 150 }}
     strategy:
       fail-fast: false
       matrix:

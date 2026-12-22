@@ -1,5 +1,8 @@
 import UIKit
 
+/// WIP, to be reverted: what happened, and when on the probe's clock.
+func motionMark(_ what: String) { print("[mark] \(DispatchTime.now().uptimeNanoseconds) \(what)") }
+
 /// Writes a MotionLog for everything a touch sets moving, for the flow tests
 /// that fail on a lost frame. On only with `-KoreMotionProbe <file>`; without
 /// it nothing is installed.
@@ -24,6 +27,8 @@ enum MotionProbe {
         guard let path, !path.isEmpty else { return }
         // The clock restarts with the machine: an older run's times could pass for this one's.
         try? FileManager.default.removeItem(atPath: path)
+        freopen(path + ".changes", "w", stdout)
+        setvbuf(stdout, nil, _IONBF, 0)
         MainThreadWatch.shared.install()
         MainThreadWatch.shared.onStretch = heard
         let sampler = MainThreadSampler()

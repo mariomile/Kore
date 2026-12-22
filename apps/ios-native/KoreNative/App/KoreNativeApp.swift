@@ -236,6 +236,7 @@ struct KoreNativeApp: App {
                         if !store.loaded { await checked }
                         guard !Task.isCancelled else { return }
                         otherTabsBuilt = true
+                        motionMark("otherTabsBuilt")
                         launchedGeneration = session.generation
                         store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                         store.onFileMove = { PendingSourceNotes.shared?.moved($0, to: $1) }
@@ -263,7 +264,7 @@ struct KoreNativeApp: App {
                         guard announcement == nil, let found = WhatsNew.announce() else { return }
                         UnreadUpdate.shared.mark(since: found.since)
                         try? await Task.sleep(for: .seconds(1))
-                        withAnimation(.koreSnappy) { announcement = found }
+                        motionMark("announcement"); withAnimation(.koreSnappy) { announcement = found }
                     }
                 )
             }
@@ -476,7 +477,8 @@ struct KoreNativeApp: App {
     }
 
     private var stacks: some View {
-        ZStack {
+        motionMark("root draws its stacks")
+        return ZStack {
             stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump).equatable() }
             if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
             if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }

@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class VaultStore {
-    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; byPath = nil; notesVersion &+= 1 } }
+    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; byPath = nil; notesVersion &+= 1; motionMark("notes set, same \(oldValue == notes), \(notes.count)") } }
     /// Each note's index in `notes` by path, built on first ask after a change.
     @ObservationIgnored private var byPath: [String: Int]?
 
@@ -25,7 +25,7 @@ final class VaultStore {
     private(set) var notesVersion = 0
     /// Bumped on every change to `tasks` or `completedTasks`, for the same caches.
     private(set) var tasksVersion = 0
-    private(set) var loaded = false
+    private(set) var loaded = false { didSet { motionMark("loaded") } }
     /// The notes two devices edited at once, until someone picks what to keep.
     private(set) var conflicts: [ConflictedNote] = []
     /// Notes renamed differently on two devices, now separate files that
@@ -39,9 +39,9 @@ final class VaultStore {
     /// All notes says so and offers Try again, as Kore's does.
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
-    var types: [NoteType] = []
+    var types: [NoteType] = [] { didSet { motionMark("types set") } }
     /// Each note's member tags, folded: its types are the typed ones.
-    var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
+    var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil; motionMark("noteTags set") } }
     /// How many notes carry each type, counted once per change of the list.
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
@@ -61,7 +61,7 @@ final class VaultStore {
     /// Reads the daily folder and format again, after Settings changed them.
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
-    private(set) var revision = 0
+    private(set) var revision = 0 { didSet { motionMark("revision \(revision)") } }
     /// Called after every change to the vault made in this app, with the paths
     /// it wrote or removed: Kore Cloud pushes just those. Nil when a change
     /// covers more than can be named (a folder moved, an import): sync then

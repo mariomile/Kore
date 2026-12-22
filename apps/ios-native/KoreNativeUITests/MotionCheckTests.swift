@@ -17,6 +17,30 @@ final class MotionCheckTests: XCTestCase {
         }
     }
 
+    /// WIP, to be reverted: the calm press as the control makes it, six
+    /// launches, with everything the app did in the seconds around it.
+    func testWhatRedrawsAroundACalmPress() {
+        continueAfterFailure = true
+        for launch in 1...6 {
+            let app = MotionCheck.launch()
+            let daily = app.buttons["Daily"].firstMatch
+            for press in 1...3 {
+                let start = DispatchTime.now().uptimeNanoseconds
+                daily.tap()
+                Thread.sleep(forTimeInterval: 1.2)
+                let logs = MotionLog.read(MotionCheck.path, since: start)
+                let seen = MotionLog.verdict(logs)
+                print("[motion] launch \(launch), press \(press): longest \(Int(seen.longest)) ms at \(Int(seen.longestAt)), began \(logs.first?.began ?? 0)")
+            }
+            Thread.sleep(forTimeInterval: 3)
+            let text = (try? String(contentsOfFile: MotionCheck.path + ".changes", encoding: .utf8)) ?? ""
+            for line in text.split(separator: "\n") where line.contains("[mark]") || line.contains("changed") {
+                print("[motion]   \(launch) \(line.prefix(200))")
+            }
+            app.terminate()
+        }
+    }
+
     /// The other half: with no stall, the check sees none. Half the stall is
     /// the line, not a frame: this also runs in Debug, where the touch alone
     /// can take over 8.3 ms. AnimationTests holds motions to a frame.

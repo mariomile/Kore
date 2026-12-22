@@ -39,6 +39,8 @@ struct TodayScreen: View, Equatable {
     @State private var browsed = 0
 
     var body: some View {
+        let _ = Self._printChanges()
+        let _ = motionMark("TodayScreen body")
         VStack(spacing: 0) {
             // The settings disc sits on the 16 margin (a 44 target around a
             // 36 disc), the last pill ends on it.
@@ -320,6 +322,8 @@ private struct DayPage: View {
     @Environment(\.openNote) private var openNote
 
     var body: some View {
+        let _ = Self._printChanges()
+        let _ = motionMark("DayPage body")
         let path = store.daily.path(for: day)
         // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today: the
         // top of the page, scrolling away with it.
@@ -475,6 +479,8 @@ struct WeekStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let _ = Self._printChanges()
+        let _ = motionMark("WeekStrip body")
         let calendar = DatePrefs.calendar
         let drop = DayDrop.shared
         // A held block over the month moves the strip on, a week at a time.

@@ -44,7 +44,8 @@ func mouse(_ type: CGEventType, _ point: CGPoint) {
 func press(_ code: CGKeyCode, text: String? = nil, command: Bool = false) {
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
-        if command { event?.flags = .maskCommand }
+        // Always set: a key posted without flags inherits the last ⌘.
+        event?.flags = command ? .maskCommand : []
         if let text { let units = Array(text.utf16); event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
         event?.post(tap: .cghidEventTap)
         usleep(20_000)

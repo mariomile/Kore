@@ -11,7 +11,7 @@ export SIMCTL_CHILD_TZ="${TZ:-}"
 shot() {
   local name="$1"; shift
   xcrun simctl terminate "$DEVICE" $bundle 2> /dev/null
-  xcrun simctl launch "$DEVICE" $bundle -KoreVaultPath "$vault" -appearance.theme $mode "$@"
+  xcrun simctl launch "$DEVICE" $bundle -KoreVaultPath "$vault" -appearance.theme $mode -editor.spellCheck '<false/>' "$@"
   sleep 9
   xcrun simctl io "$DEVICE" screenshot "shots/iphone-$name-$mode.png"
 }

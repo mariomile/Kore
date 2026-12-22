@@ -46,18 +46,22 @@ jobs:
           ref: ${{ env.IPHONE_REF }}
           path: iphone
           persist-credentials: false
-      - name: iPhone pictures
+      # Three steps: each script hands RUNTIME, then DEVICE, to the next one.
+      - name: The iPhone project
+        if: contains(github.event.head_commit.message, '[iphone]')
+        run: iphone/apps/ios-native/ci/generate.sh
+      - name: Build the iPhone app, boot a phone
         if: contains(github.event.head_commit.message, '[iphone]')
         run: |
           set -o pipefail
           cd iphone/apps/ios-native
-          ci/generate.sh
           xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
           ci/boot-simulator.sh
-          DEVICE=$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v][0])')
-          export DEVICE; cd "$GITHUB_WORKSPACE"
+      - name: iPhone pictures
+        if: contains(github.event.head_commit.message, '[iphone]')
+        run: |
           scripts/site-shots/iphone.sh "$(find iphone/apps/ios-native/build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" "$HOME/Studio Notes"
       - name: Pictures into the log (full size, base64)
         if: always()

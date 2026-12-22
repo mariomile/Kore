@@ -169,6 +169,7 @@ People look for the download button on the map, not in settings. Added to [[Offl
 Finish the chapter on contrast in [[Quiet Type]].
 """),
     (0.6, "Projects/Project Atlas.md", f"""---
+pinned: 1
 tags: [project]
 cover: attachments/atlas-cover.jpg
 status: Active
@@ -186,7 +187,10 @@ Trail maps that keep working when the signal doesn't. Built on [[Offline first]]
 - [ ] Record the ten second demo [[{day(2)}]]
 - [x] Offline downloads on the map
 """),
-    (1.4, "Knowledge/Offline first.md", """# Offline first
+    (1.4, "Knowledge/Offline first.md", """---
+pinned: 2
+---
+# Offline first
 
 The app should never ask whether you are online. It opens, it draws, it saves, and it catches up later.
 
@@ -340,10 +344,7 @@ shipped: false
 
 Two minute stories at the viewpoints, recorded by the people who live there.
 """),
-    (102, "Inbox/Lentil soup for six.md", """---
-pinned: true
----
-# Lentil soup for six
+    (102, "Inbox/Lentil soup for six.md", """# Lentil soup for six
 
 Onion, carrot, celery, slowly. Lentils, a bay leaf, forty minutes. Lemon at the end.
 """),

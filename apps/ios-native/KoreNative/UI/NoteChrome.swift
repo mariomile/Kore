@@ -257,6 +257,9 @@ final class NoteTextView: UITextView {
     var webEmbeds: WebEmbeds?
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
+    /// Room right of the text kept for the selection rings while blocks are
+    /// selected (Mario 2026-12-21: the text narrows only while selecting).
+    var selectionGutter: CGFloat = 0 { didSet { if selectionGutter != oldValue { chromeChanged() } } }
     private static let zoomBarHeight: CGFloat = 40
 
     // MARK: Find
@@ -603,14 +606,16 @@ final class NoteTextView: UITextView {
         placeOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
-            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
+            // In the room kept for it under the header, then at the top of the screen as the page scrolls.
+            let y = max(baseInsets.top + headerHeight, contentOffset.y + adjustedContentInset.top) + Tokens.space2
+            zoomBar.frame = CGRect(x: Tokens.space4, y: y, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
             bringSubviewToFront(zoomBar)
         }
         updateCaret()
         selectionDisplay.follow()
     }
 
-    /// Keeps UIKit's drawn range selection on its words as the page restyles
+    /// Keeps UIKit's drawn selection and caret on their words as the page restyles
     /// and lays out around it.
     private(set) lazy var selectionDisplay = SelectionDisplay(view: self)
 
@@ -654,6 +659,7 @@ final class NoteTextView: UITextView {
     /// and the fields' room under the title.
     private func placeChrome(width: CGFloat) {
         var insets = baseInsets
+        insets.right += selectionGutter
         if let header {
             header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: headerHeight)
             insets.top += headerHeight
@@ -724,7 +730,7 @@ final class NoteTextView: UITextView {
     // MARK: Smooth caret
 
     /// The gliding caret (Settings, Writing): set when the note opens with
-    /// Smooth caret animation on. The system caret is then drawn zero wide.
+    /// Smooth caret animation on. The system caret is then masked out.
     private(set) var smoothCaret: SmoothCaretView?
 
     func useSmoothCaret(_ on: Bool) {
@@ -736,30 +742,9 @@ final class NoteTextView: UITextView {
         } else {
             smoothCaret?.removeFromSuperview()
             smoothCaret = nil
+            selectionDisplay.maskCaret(false)
         }
         updateCaret()
-    }
-
-    /// UIKit's own caret view, masked out while the gliding one draws.
-    private weak var systemCaret: UIView?
-
-    /// Finds UIKit's caret in this view's tree (its class names it a cursor)
-    /// and masks it. Nil when this iOS draws it some other way: the editor
-    /// then keeps the system caret rather than showing two.
-    private func maskSystemCaret() -> Bool {
-        if let systemCaret, systemCaret.window != nil, systemCaret !== smoothCaret { return true }
-        func find(_ view: UIView) -> UIView? {
-            for sub in view.subviews where sub !== smoothCaret {
-                if String(describing: type(of: sub)).contains("Cursor") { return sub }
-                if let found = find(sub) { return found }
-            }
-            return nil
-        }
-        guard let found = find(self) else { return false }
-        let empty = CALayer()
-        found.layer.mask = empty
-        systemCaret = found
-        return true
     }
 
     /// Puts the gliding caret on the selection's caret, or hides it when
@@ -770,7 +755,8 @@ final class NoteTextView: UITextView {
             caret.hide()
             return
         }
-        guard maskSystemCaret() else { caret.hide(); return }
+        // UIKit's caret stays when it can't be masked, rather than two show.
+        guard selectionDisplay.maskCaret(true) else { caret.hide(); return }
         let rect = caretRect(for: position)
         guard rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else { caret.hide(); return }
         bringSubviewToFront(caret)

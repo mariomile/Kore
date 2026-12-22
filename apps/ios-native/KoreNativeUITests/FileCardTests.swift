@@ -42,7 +42,7 @@ final class FileCardTests: XCTestCase {
         XCTAssertTrue(folder.waitForExistence(timeout: 5), "the seeded folder is listed")
         folder.tap()
         XCTAssertTrue(app.buttons.matching(identifier: "file.card").firstMatch.waitForExistence(timeout: 10), "files show as cards")
-        // Quick Look draws the web page and the video a little later.
+        // Quick Look draws the video a little later.
         sleep(4)
         shot("file-cards")
         for part in 2...4 {
@@ -50,8 +50,13 @@ final class FileCardTests: XCTestCase {
             sleep(2)
             shot("file-cards-\(part)")
         }
+        let page = card("Landing page")
+        for _ in 0..<6 where !page.isHittable { app.swipeDown(velocity: .slow) }
+        // The first web page waits for WebKit to start.
+        sleep(8)
+        shot("file-cards-web")
         let report = card("Harbor report")
-        for _ in 0..<6 where !report.isHittable { app.swipeDown(velocity: .slow) }
+        for _ in 0..<6 where !report.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(report.isHittable, "the PDF has its card")
         report.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Share"].firstMatch.waitForExistence(timeout: 4), "a long press offers Share")

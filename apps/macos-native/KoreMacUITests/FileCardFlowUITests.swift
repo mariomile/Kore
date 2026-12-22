@@ -40,7 +40,7 @@ final class FileCardFlowUITests: KoreFlowTestCase {
         for title in ["Harbor report", "Launch slides", "Landing page", "Budget", "Sunrise"] {
             let found = reveal(app, title)
             // Quick Look and the web page draw a little later.
-            sleep(3)
+            sleep(title == "Landing page" ? 8 : 3)
             shot(app, "file-cards-light-\(title)")
             let points = inks(in: found)
             print("[e2e] file card \(title) \(found.frame) inks \(points)")
@@ -53,7 +53,7 @@ final class FileCardFlowUITests: KoreFlowTestCase {
         let app = open("midnight")
         for title in ["Harbor report", "Landing page", "Budget"] {
             _ = reveal(app, title)
-            sleep(3)
+            sleep(title == "Landing page" ? 8 : 3)
             shot(app, "file-cards-dark-\(title)")
         }
         let picture = reveal(app, "Long screenshot")

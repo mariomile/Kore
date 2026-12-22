@@ -68,7 +68,10 @@ final class CardFilesTests: XCTestCase {
     }
 
     func testAWebPageDrawsItsTop() async throws {
-        try Data("<!doctype html><body style='margin:0;background:#f00'><div style='height:200px;background:#00f'>".utf8).write(to: root.appendingPathComponent("page.html"))
+        let page = "<!doctype html><body style='margin:0;background:#f00'><div style='height:200px;background:#00f'>"
+        // Says why when it cannot; the card only shows that it could not.
+        _ = try await WebPagePicture.pdf(of: page)
+        try Data(page.utf8).write(to: root.appendingPathComponent("page.html"))
         let drawn = await CardPictures.shared.picture(try file("page.html"))
         let image = try XCTUnwrap(drawn)
         let top = ink(image, 0.5, 0.1)

@@ -43,8 +43,7 @@ final class CardPictures: @unchecked Sendable {
     /// The file's picture; nil when there is none, or when the task was cancelled.
     func picture(_ file: CardFile) async -> CGImage? {
         if let hit = cached(file) { return hit }
-        var image = await drawn(file)
-        if image == nil, file.kind == .web, !Task.isCancelled { image = await Self.webPage(file) }
+        let image = file.kind == .web ? await Self.webPage(file) : await drawn(file)
         if let image { cache.setObject(image, forKey: key(file), cost: image.bytesPerRow * image.height) }
         return image
     }
@@ -129,13 +128,13 @@ final class CardPictures: @unchecked Sendable {
         return context.makeImage()
     }
 
-    /// The top of a page Quick Look has no picture of.
+    /// The top of a web page.
     private static func webPage(_ file: CardFile) async -> CGImage? {
         guard file.isOnDisk, file.bytes <= webPageLimit else { return nil }
         let html = await Task.detached(priority: .userInitiated) {
             (try? Data(contentsOf: file.url)).flatMap { String(data: $0, encoding: .utf8) ?? String(data: $0, encoding: .isoLatin1) }
         }.value
-        guard let html, let page = await WebPagePicture.pdf(of: html) else { return nil }
+        guard let html, let page = try? await WebPagePicture.pdf(of: html) else { return nil }
         return await Task.detached(priority: .userInitiated) {
             CGDataProvider(data: page as CFData).flatMap { CGPDFDocument($0) }.flatMap(pdf)
         }.value

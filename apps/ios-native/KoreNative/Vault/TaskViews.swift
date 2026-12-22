@@ -325,9 +325,9 @@ extension TaskView {
     }
 
     /// How many of the open tasks each view holds, for the chips.
-    static func counts(_ open: [TaskItem], layout: DailyLayout, projects: TaskProjects) -> [TaskView: Int] {
+    static func counts(_ open: [TaskItem], layout: DailyLayout, now: Date = .now, projects: TaskProjects) -> [TaskView: Int] {
         Dictionary(uniqueKeysWithValues: allCases.filter { $0 != .done }.map { view in
-            (view, view == .all ? open.count : view.groups(open, layout: layout, projects: projects).reduce(0) { $0 + $1.tasks.count })
+            (view, view == .all ? open.count : view.groups(open, layout: layout, now: now, projects: projects).reduce(0) { $0 + $1.tasks.count })
         })
     }
 

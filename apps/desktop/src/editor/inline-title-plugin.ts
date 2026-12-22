@@ -10,7 +10,7 @@ import { displayNoteTitle, foldKey } from '@kore/core'
  * (most Obsidian, Readwise and Granola notes) would otherwise open with no
  * title at all, under a folder breadcrumb that points at nothing. Given the
  * note's name, it is also drawn above a title line that says something else: in an Obsidian vault a CV named `CV
- * Cohere.md` that opens with `# Mario Miletta`. The plugin only
+ * Adatum.md` that opens with `# Mario Miletta`. The plugin only
  * places `mount` (an `<h1>` the host owns and fills) as a widget at the top
  * of the document; the Markdown is never touched, so opening a note never
  * writes to it.

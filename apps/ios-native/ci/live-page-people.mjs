@@ -182,7 +182,7 @@ await check('keyboard and VoiceOver read a line as a slider', async () => {
 
 await check('opens the person and the sentence; an open note follows the line until it is closed', async () => {
   const { page, asked, close } = await open({ width: 900, size: 14, beside: true })
-  await page.locator('.who').first().click()
+  await page.locator('.name').first().click()
   await page.locator('.said').first().click()
   await page.waitForSelector('.person.open')
   await page.locator('.line').first().focus()

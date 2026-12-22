@@ -27,6 +27,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         let note = app.textViews.firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 15), "the sentence's note opens beside the page")
         XCTAssertTrue(said.exists, "the page stays")
+        let rhythm = words(app, "usually every week").frame
+        XCTAssertTrue(rhythm.height > 0 && rhythm.maxY <= said.frame.minY, "a row keeps all its parts in half the width: \(rhythm) over \(said.frame)")
         XCTAssertTrue(((note.value as? String) ?? "").contains("Flow call 4") || app.staticTexts["Flow call 4"].exists, "it is the note the words are in")
         sleep(2)
         shot(app, "live-page-beside")
@@ -43,7 +45,9 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         letIn(app)
         XCTAssertTrue(words(app, "Nadia Flow").waitForExistence(timeout: 20))
         named(app, "More").click()
-        XCTAssertTrue(named(app, "Ask to change it").waitForExistence(timeout: 10), "a page is changed by asking")
+        // A row says its hint too: "Ask to change it, opens right".
+        let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", "Ask to change it", "Ask to change it")).firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 10), "a page is changed by asking")
         XCTAssertTrue(app.popovers.staticTexts.matching(NSPredicate(format: "value CONTAINS 'person and meeting notes, daily notes' OR label CONTAINS 'person and meeting notes, daily notes'")).firstMatch.exists, "the menu says what it reads")
         shot(app, "live-page-menu")
         named(app, "Pin").click()
@@ -60,7 +64,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         quickOpen(app, "Failing page")
         letIn(app)
         XCTAssertTrue(named(app, "Ask to fix it").waitForExistence(timeout: 20), "its error is on screen, with the way out")
-        XCTAssertTrue(words(app, "Half a page").exists, "over what it managed to draw")
+        // The error comes before the page's first drawing.
+        XCTAssertTrue(words(app, "Half a page").waitForExistence(timeout: 15), "over what it managed to draw")
         shot(app, "live-page-problem")
     }
 }

@@ -117,6 +117,19 @@ final class EmbedBlock: NSObject {
         }
     }
 
+    /// What VoiceOver says of a card a tap acts on, nil for the rest.
+    var spoken: (label: String, value: String)? {
+        guard let tap else { return nil }
+        return switch kind {
+        case .note(let content, _, _): (content.title, content.message ?? "Embedded note")
+        case .file(let name): (name, "File")
+        case .pdf(let title, _, _): (title, "PDF")
+        case .page(let title, let preview): (title.isEmpty ? "Untitled page" : title, preview)
+        case .placeholder(_, let title, let caption, _): (tap.isShow ? "Show \(title)" : title, caption)
+        case .web: nil
+        }
+    }
+
     // MARK: Text
 
     private static func measure(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
@@ -140,7 +153,7 @@ final class EmbedBlock: NSObject {
     static func excerpt(_ markdown: String) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var fenced = false
-        let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = NoteMarks.reading(markdown).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         for raw in lines {
             if raw.hasPrefix("```") { fenced.toggle(); continue }
             var line = raw
@@ -159,9 +172,9 @@ final class EmbedBlock: NSObject {
                 attributes[.font] = Tokens.inter(level == 1 ? 18 : 16, .semibold)
                 paragraph.paragraphSpacingBefore = 4
             } else if let m = line.range(of: #"^(\s*)[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
-                let done = TaskMarks.closed(in: line[m])
-                line = (done ? "●  " : "○  ") + String(line[m.upperBound...])
-                if done { attributes[.foregroundColor] = Tokens.textMuted }
+                let state = NoteMarks.TaskState(marker: line[m]) ?? .todo
+                line = state.sign + "  " + String(line[m.upperBound...])
+                if state.isClosed { attributes[.foregroundColor] = Tokens.textMuted }
             } else if let m = line.range(of: #"^\s*[-*+] "#, options: .regularExpression) {
                 line = "•  " + String(line[m.upperBound...])
             } else if let m = line.range(of: #"^>\s?(\[![A-Za-z-]+\][+-]?\s?)?"#, options: .regularExpression) {

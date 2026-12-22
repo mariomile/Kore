@@ -143,7 +143,7 @@ actor CloudSyncEngine {
 
     /// Notes changed on this device: the next `flush` (or sync) pushes them.
     func localChanged(_ paths: [String]) {
-        for path in paths where Self.isNotePath(path) { pending[path] = .local }
+        for path in paths.map(VaultPath.canonical) where Self.isNotePath(path) { pending[path] = .local }
     }
 
     /// Pushes the notes `localChanged` named, and nothing else: no pull and no
@@ -176,7 +176,7 @@ actor CloudSyncEngine {
 
     /// The last text of a note this device and Kore Cloud share, with its version.
     func agreed(on path: String) -> (version: Int, source: String)? {
-        state.synced(path).map { ($0.version, $0.source) }
+        state.synced(VaultPath.canonical(path)).map { ($0.version, $0.source) }
     }
 
     // MARK: Disk
@@ -214,11 +214,11 @@ actor CloudSyncEngine {
         }
     }
 
-    /// `local` with `theirs` kept in it (NoteMerge.keepBoth), and a private
+    /// `local` with `theirs` kept in it (NoteMerge.keepBoth, or `union` with no known `base`), and a private
     /// note stays private: should a clash take its `private:` line, theirs
     /// goes under this note's own text instead.
-    private static func keepingBoth(base: String, local: String, theirs: String) -> String {
-        let kept = NoteMerge.keepBoth(base: base, ours: local, theirs: theirs, newer: .ours)
+    private static func keepingBoth(base: String?, local: String, theirs: String, newer: NoteMerge.Newer = .ours) -> String {
+        let kept = if let base { NoteMerge.keepBoth(base: base, ours: local, theirs: theirs, newer: newer) } else { NoteMerge.union(ours: local, theirs: theirs, newer: newer) }
         guard NoteText.isPrivate(local), !NoteText.isPrivate(kept) else { return kept }
         let body = NoteMerge.splitHeader(theirs).1
         return local + (local.hasSuffix("\n") ? "\n" : "\n\n") + body
@@ -246,15 +246,16 @@ actor CloudSyncEngine {
             // Its bytes are here but they are no text: it stays, listed.
             return (try? Data(contentsOf: vault.url(for: path))) == nil ? .undecided : .kept(Self.notText)
         case .missing:
-            return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version)) } ?? .nothing
+            return state.entry(path).map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version)) } ?? .nothing
         case .text(let source, let modifiedMs):
             if !Self.isNotePath(path) || NoteText.isPrivate(source) {
                 // Became private: delete it there, its kept versions too,
                 // whatever its size now.
-                return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true)) } ?? .nothing
+                return state.entry(path).map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true)) } ?? .nothing
             }
             if source.utf8.count > Self.maxSourceBytes { return .kept(Self.tooLarge) }
-            if let base, NoteMerge.same(base.source, source) {
+            // Version 0: not known to agree any more, whatever the text says (CloudSyncState.useOneSpelling).
+            if let base, base.version > 0, NoteMerge.same(base.source, source) {
                 // Nothing to send, so no reason to carry to a later write.
                 reasons[path] = nil
                 // An echo of a write that already agrees: learn its mtime.
@@ -305,7 +306,7 @@ actor CloudSyncEngine {
                     // Made private here, changed there: their text joins the
                     // note here under its own properties, and the deletion goes again over it.
                     if case .text(let local, _) = read(write.path) {
-                        let kept = Self.keepingBoth(base: state.synced(write.path)?.source ?? "", local: local, theirs: theirs)
+                        let kept = Self.keepingBoth(base: state.mergeBase(write.path), local: local, theirs: theirs)
                         if !NoteMerge.same(kept, local) { try writeLocal(write.path, kept) }
                     }
                     return CloudWrite(path: write.path, source: nil, baseVersion: version, purge: true)
@@ -313,7 +314,7 @@ actor CloudSyncEngine {
                 if case .text(let local, _) = read(write.path) {
                     // Back on disk since the deletion was decided: the file
                     // stays, takes their edit inline and goes up merged.
-                    let kept = Self.keepingBoth(base: state.synced(write.path)?.source ?? "", local: local, theirs: theirs)
+                    let kept = Self.keepingBoth(base: state.mergeBase(write.path), local: local, theirs: theirs)
                     if !NoteMerge.same(kept, local) { try writeLocal(write.path, kept) }
                     try state.remember(write.path, version: version, source: theirs, modifiedMs: 0)
                     return NoteMerge.same(kept, theirs) ? nil : CloudWrite(path: write.path, source: kept, baseVersion: version)
@@ -341,8 +342,7 @@ actor CloudSyncEngine {
                 // Changed here, deleted there: recreate it over the tombstone.
                 return CloudWrite(path: write.path, source: mine, baseVersion: version)
             }
-            let base = state.synced(write.path)?.source ?? ""
-            let merged = NoteMerge.keepBoth(base: base, ours: mine, theirs: theirs, newer: .ours)
+            let merged = Self.keepingBoth(base: state.mergeBase(write.path), local: mine, theirs: theirs)
             try state.remember(write.path, version: version, source: theirs, modifiedMs: 0)
             if NoteMerge.same(merged, theirs) {
                 try writeLocal(write.path, merged)
@@ -364,6 +364,33 @@ actor CloudSyncEngine {
             // that did land is harmless: it now matches the agreed text.
             for path in taken.keys where pending[path] == nil { pending[path] = .local }
             throw error
+        }
+        // A deletion waits for the app, this one too.
+        if !background { for path in taken.keys { try await purgeTwins(of: path) } }
+    }
+
+    /// A private note leaves Kore Cloud with every second copy of it this
+    /// device knows (`landTwin`). The one thing ever sent under another
+    /// spelling. Text a copy gained meanwhile joins the note here first.
+    private func purgeTwins(of path: String) async throws {
+        for twin in VaultPath.otherSpellings(path) {
+            guard let known = state.twinText(twin), case .text(let secret, _) = read(path), NoteText.isPrivate(secret) else { continue }
+            var version = 0
+            for _ in 0..<Self.maxPushRounds {
+                let write = CloudWrite(path: twin, source: nil, baseVersion: version, purge: true)
+                switch try await cloud.push([write], confirmDeletions: false).results.first {
+                case .conflict(let current, .some(let theirs)):
+                    if !NoteMerge.same(theirs, known), case .text(let local, _) = read(path) {
+                        try writeLocal(path, Self.keepingBoth(base: known, local: local, theirs: theirs))
+                    }
+                    try state.rememberTwin(twin, theirs)
+                    version = current
+                    continue
+                case .ok, .conflict: try state.rememberTwin(twin, nil)
+                case .rejected, nil: break // it stays known: the next sync tries again
+                }
+                break
+            }
         }
     }
 
@@ -474,14 +501,19 @@ actor CloudSyncEngine {
         let cloud = self.cloud
         return await withTaskGroup(of: (Int, Result<CloudPushResult, Error>).self) { tasks in
             for (n, batch) in group.enumerated() {
-                tasks.addTask {
-                    do { return (n, .success(try await cloud.push(batch, confirmDeletions: confirm))) } catch { return (n, .failure(error)) }
-                }
+                tasks.addTask { (n, await Self.answer(cloud, batch, confirm: confirm)) }
             }
             var out: [(Int, Result<CloudPushResult, Error>)] = []
             for await answer in tasks { out.append(answer) }
             return out.sorted { $0.0 < $1.0 }.map { (group[$0.0], $0.1) }
         }
+    }
+
+    /// One push and how it went. On its own, never as two returns of `(n, …)`
+    /// in the task: optimised Swift 6.4 hands back a wrong `n` for those, so
+    /// one batch's answers were settled on another batch's notes.
+    private static func answer(_ cloud: CloudNotesAPI, _ batch: [CloudWrite], confirm: Bool) async -> Result<CloudPushResult, Error> {
+        do { return .success(try await cloud.push(batch, confirmDeletions: confirm)) } catch { return .failure(error) }
     }
 
     /// Says why this app is about to write a note (a restore), before writing
@@ -581,8 +613,8 @@ actor CloudSyncEngine {
         // Already paired, born on both sides since (today's daily, made by a
         // task added here and by the Mac): keep both, as a push conflict does.
         // Trashing this copy lost the iPhone's task.
+        let merged = Self.keepingBoth(base: state.mergeBase(change.path), local: mine, theirs: theirs, newer: .theirs)
         try state.remember(change.path, version: change.version, source: theirs, modifiedMs: 0)
-        let merged = NoteMerge.keepBoth(base: base?.source ?? "", ours: mine, theirs: theirs, newer: .theirs)
         if !NoteMerge.same(merged, mine) { try writeLocal(change.path, merged) }
         if !NoteMerge.same(merged, theirs) { pending[change.path] = .merged(merged) }
     }
@@ -595,6 +627,37 @@ actor CloudSyncEngine {
             if wasKept { state.deferChange(change) }
             throw error
         }
+        if change.source == nil, case .missing = read(change.path) { state.dropTwins(of: change.path, before: change.seq) }
+    }
+
+    /// Takes in a change to a second copy of a note: the same file under the
+    /// other spelling of its path, which older apps sent up as a note of its
+    /// own (VaultPath.canonical). Its writing joins the note; it never
+    /// deletes or replaces it, and nothing is sent to the copy again, save
+    /// `purgeTwins`. False when the note can't be read, or settled, now.
+    private func landTwin(_ twin: CloudChange) throws -> Bool {
+        // The copy went away, not the note.
+        guard let theirs = twin.source else { try state.rememberTwin(twin.path, nil); return true }
+        let path = VaultPath.canonical(twin.path)
+        if state.isDeferred(path) { return false }
+        switch read(path) {
+        case .unreadable, .evicted: return false
+        case .missing:
+            try writeLocal(path, theirs)
+            pending[path] = .local
+        case .text(let mine, _):
+            let base = state.twinText(twin.path)
+            // A private note of the same name this device never shared: theirs, left alone.
+            if NoteText.isPrivate(mine), base == nil, state.entry(path) == nil { return true }
+            // An old copy or a new one, there is no telling on a device that
+            // joins. The note is Kore Cloud's, and the copy stays there.
+            if NoteMerge.same(mine, theirs) || (base == nil && state.joining) { break }
+            let merged = Self.keepingBoth(base: base, local: mine, theirs: theirs)
+            if !NoteMerge.same(merged, mine) { try writeLocal(path, merged) }
+            pending[path] = .local
+        }
+        try state.rememberTwin(twin.path, theirs)
+        return true
     }
 
     private func pullAll() async throws {
@@ -616,6 +679,7 @@ actor CloudSyncEngine {
         func take(_ changes: [CloudChange]) throws {
             var updates: [CloudChange] = []
             for change in changes {
+                guard VaultPath.isCanonical(change.path) else { state.deferChange(change); continue }
                 guard wouldTrash(change) else { updates.append(change); continue }
                 removals.append(change)
                 // Half of a move takes nothing away: never counted.
@@ -660,6 +724,9 @@ actor CloudSyncEngine {
             return
         }
         for change in removals { try land(change) }
+        for twin in state.deferredTwins {
+            if try landTwin(twin) { _ = state.takeDeferred(twin) }
+        }
         state.setCursor(cursor)
         state.joining = false
         state.save()

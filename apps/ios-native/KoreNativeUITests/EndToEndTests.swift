@@ -554,8 +554,8 @@ final class EndToEndTests: XCTestCase {
         more("Copy link")
         wait("the block has an id") { read("Notes/Nested list.md").range(of: #"- Parent point \^[a-z0-9]{6}\n"#, options: .regularExpression) != nil }
         p(1)
-        if !app.buttons["Zoom"].firstMatch.exists { selectFirstBlock() }
-        app.buttons["Zoom"].firstMatch.tap()
+        if !app.buttons["Done, 1 block selected"].firstMatch.exists { selectFirstBlock() }
+        more("Zoom")
         p(1.5)
         shot("block-zoomed")
         let words = { self.shown(self.app.textViews)?.value as? String ?? "" }
@@ -780,9 +780,8 @@ final class EndToEndTests: XCTestCase {
         try open(note: "Zoom levels")
         let third = Self.firstRow + 74
         pt(300, third).press(forDuration: 0.02, thenDragTo: pt(150, third), withVelocity: .slow, thenHoldForDuration: 0.1)
-        let zoom = app.buttons["Zoom"].firstMatch
-        XCTAssertTrue(zoom.waitForExistence(timeout: 5), "the swipe selects the block")
-        zoom.tap()
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 5), "the swipe selects the block")
+        more("Zoom")
         let middle = app.buttons["Back to Middle"].firstMatch, outer = app.buttons["Back to Outer"].firstMatch, note = app.buttons["Back to Zoom levels"].firstMatch
         XCTAssertTrue(middle.waitForExistence(timeout: 5), "zoomed on the inner leaf")
         shot("zoom-inner")

@@ -152,6 +152,8 @@ subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py",
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
 flow_env("KORE_UITEST_RANK_VAULT", rank)
+# A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a new note takes the old name.
 def git(*args):
     subprocess.run(["git", "-C", str(root), "-c", "user.name=Kore", "-c", "user.email=kore@example.invalid", *args], check=True)

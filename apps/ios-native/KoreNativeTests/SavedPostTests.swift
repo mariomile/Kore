@@ -60,10 +60,10 @@ final class SavedPostTests: XCTestCase {
             let all = fragments(h)
             let end = try XCTUnwrap(all.first { $0.card?.last == true })
             let next = try XCTUnwrap(all.last { $0.card?.first == true })
-            let gap = next.layoutFragmentFrame.minY + next.card!.margin - end.layoutFragmentFrame.minY - end.cardHeight(end.card!)
+            let gap = next.layoutFragmentFrame.minY + next.card!.marginAbove - end.layoutFragmentFrame.minY - end.cardHeight(end.card!)
             XCTAssertEqual(gap, Tokens.space3, accuracy: 2, "between them: \(between.debugDescription)")
             // Each card keeps its padding inside, above the byline.
-            let top = try XCTUnwrap(next.ownLines.first).typographicBounds.minY - next.card!.margin
+            let top = try XCTUnwrap(next.ownLines.first).typographicBounds.minY - next.card!.marginAbove
             XCTAssertEqual(top, Tokens.space4, accuracy: 1)
         }
     }

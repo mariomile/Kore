@@ -38,8 +38,7 @@ struct AwayCard: View {
                     }
                     if away.count == 1 {
                         InkButton(title: "Undo", icon: "Undo") {
-                            Haptics.notify(.success)
-                            withAnimation(.koreSnappy) { _ = ink.undo(away[0], in: store.vault) }
+                            withAnimation(.koreSnappy) { ink.undo(away, in: store.vault).announce() }
                         }
                     }
                 }
@@ -63,6 +62,14 @@ struct AwayCard: View {
         let start = Date(timeIntervalSince1970: Double(runs.map(\.startMs).min() ?? 0) / 1000)
         let time = DatePrefs.time(start)
         return Calendar.current.isDateInToday(start) ? time : "yesterday \(time)"
+    }
+}
+
+extension InkUndo {
+    /// Says what the Undo did, and what it left alone.
+    @MainActor func announce() {
+        Haptics.notify(left.isEmpty ? .success : .warning)
+        IntentInbox.shared.notice = words
     }
 }
 

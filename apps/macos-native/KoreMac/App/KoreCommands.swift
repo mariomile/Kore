@@ -27,7 +27,6 @@ struct KoreCommands: Commands {
         }
         CommandGroup(replacing: .saveItem) {
             Button(session.tabs[session.active].isSplit ? "Close Pane" : "Close Tab") { session.closeActiveTab() }.keyboardShortcut("w")
-                .accessibilityIdentifier("menu.closeTab")
         }
         // Tauri's bindings (lib/shortcuts.ts): ⌘T Tasks, ⌘J Chat, ⇧⌘\\ the
         // context panel, ⌃Tab between tabs. ⇧⌘G stays Find Previous.
@@ -41,7 +40,6 @@ struct KoreCommands: Commands {
             Button("Chat") { session.go(.chat) }.keyboardShortcut("j")
             Button("Graph") { session.go(.graph) }
             Button("Canvases") { session.go(.canvases) }
-            Button("Bases") { session.go(.base("", nil)) }
             Button("Memory") { session.go(.memory) }
             Button("Insights") { session.go(.insights) }
             Button("Activity") { session.go(.activity) }
@@ -63,11 +61,6 @@ struct KoreCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: [.command, .option])
             }
             Divider()
-        }
-        CommandGroup(after: .textEditing) {
-            // No shortcut, as Tauri: the one command that rewrites prose in
-            // every note stays out of reach of a mistyped chord.
-            Button("Replace in Vault…") { session.replacing = VaultReplaceRequest(seed: "") }
         }
         CommandGroup(replacing: .help) {
             Button("What’s New in Kore") { session.showsWhatsNew = true }

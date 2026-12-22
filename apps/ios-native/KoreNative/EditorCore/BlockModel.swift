@@ -364,8 +364,10 @@ enum BlockModel {
     /// A bullet, not a to-do or a number: the only item that folds
     /// (Meowdown's flat lists collapse `kind == "bullet"`).
     static func isBullet(_ line: String) -> Bool {
-        line.range(of: #"^\s*[-*+] (?!\#(TaskMarks.box) )"#, options: .regularExpression) != nil
+        line.range(of: bulletPattern, options: .regularExpression) != nil
     }
+
+    private static let bulletPattern = #"^\s*[-*+] (?!\#(TaskMarks.box) )"#
 
     /// A bullet written `+ `: folded shut. Tauri saves a collapsed bullet so
     /// (Meowdown `listMarkerChar`: collapsed ? "+" : marker === "*" ? "*" : "-"),

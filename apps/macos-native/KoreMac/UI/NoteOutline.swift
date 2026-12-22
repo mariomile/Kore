@@ -121,7 +121,7 @@ private struct OutlineRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 }

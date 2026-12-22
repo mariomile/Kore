@@ -518,6 +518,7 @@ final class MacSession {
         let held = (window?.firstResponder as? NSView)?.enclosingScrollView?.documentView as? MacNoteTextView
         guard let text = held ?? Self.find(MacNoteTextView.self, in: Self.find(PaneArea.self, in: window?.contentView)?.focusedBox) else { return NSSound.beep() }
         if held == nil { window?.makeFirstResponder(text) }
+        if action == .nextMatch, text.session?.openNextMatch(NSPasteboard(name: .find).string(forType: .string) ?? "") == true { return }
         let item = NSMenuItem()
         item.tag = action.rawValue
         text.performTextFinderAction(item)

@@ -4,8 +4,8 @@ import XCTest
 /// tauri-retirement.yml): each flow names the map.json capability it proves
 /// and prints one `[retire-ui] {"capability","probe","ok","detail"}` line when
 /// it ends, passed or failed, which clean-mac.py reads. A capability with no
-/// flow here counts as not proven. BackupRestoreFlowUITests proves two; settings
-/// import joins as its thread lands on the Mac owner branch.
+/// flow counts as not proven. The flows that move a vault over from Tauri live in
+/// BackupRestoreFlowUITests and TauriImportFlowUITests.
 class RetirementFlowTestCase: KoreFlowTestCase {
     /// What this flow proves, set at its start.
     var proves: (capability: String, probe: String)?

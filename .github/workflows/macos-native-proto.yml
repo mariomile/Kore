@@ -183,6 +183,7 @@ jobs:
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build-release ENABLE_TESTABILITY=YES \
             -only-testing:KoreMacTests/DeletionHoldTests -only-testing:KoreMacTests/SyncSafetyTests -only-testing:KoreMacTests/MoveSyncTests \
+            -only-testing:KoreMacTests/SpellingTwinTests \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             | tee release-test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" release-test.log && grep -qE "Executed [1-9]" release-test.log

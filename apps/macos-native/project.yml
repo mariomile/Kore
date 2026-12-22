@@ -247,6 +247,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

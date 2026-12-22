@@ -3,10 +3,11 @@ import XCTest
 /// Moving from the Kore app (Tauri): its settings.json comes over once, and
 /// an automation that fires when a note of a type is created keeps its type
 /// and its gate script in Settings > AI in Kore > Automations.
-final class TauriImportFlowUITests: KoreFlowTestCase {
+final class TauriImportFlowUITests: RetirementFlowTestCase {
     private let automation = "File new projects"
 
     func testKoreAppAutomationsComeOverWithTheirEventAndGateScript() {
+        proves = ("settings-import", "imports Tauri settings.json and automations")
         for dark in [false, true] { check(dark: dark) }
     }
 

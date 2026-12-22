@@ -104,6 +104,9 @@ final class NoteChromeModel {
     /// Lays the page out again now: the header or the fields under the
     /// title changed height (a fold opened, a field added).
     @ObservationIgnored var relayout: () -> Void = {}
+    /// Runs a change that opens or closes a section of the page (the
+    /// properties, On this day): the page follows it in the same frame.
+    @ObservationIgnored var fold: (_ change: () -> Void) -> Void = { $0() }
     /// Opens the find bar over the note (Find in Note, from its menu).
     @ObservationIgnored var find: () -> Void = {}
     /// The same lines changed here and on another device: the prompt shows.

@@ -7,6 +7,12 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.48 (2026-12-23)
+
+### Fixed
+- Hiding or showing a note's properties moves the text smoothly with them: the rows never show over the words.
+- Opening On this day or the backlinks at the end of a page brings their rows into view, and closing them leaves the page where it is.
+
 ## 0.3.47 (2026-12-22)
 
 ### New

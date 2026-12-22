@@ -1,0 +1,28 @@
+name: Runner probe
+# Temporary: web views paint blank on xcode-27. The machine, or the SDK the app links?
+on:
+  push:
+    branches: [claude/project-thread-6s1t0d]
+    paths: [.github/workflows/runner-probe.yml]
+permissions:
+  contents: read
+jobs:
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [xcode-27, macos-26]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A web view, linked with this SDK and stamped with the 26 one
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sw_vers -productVersion; xcrun --show-sdk-version; system_profiler SPDisplaysDataType | head -20
+          swiftc ci-probe/web.swift -o "$RUNNER_TEMP/web"
+          vtool -set-build-version macos 26.0 26.0 -replace -output "$RUNNER_TEMP/web26" "$RUNNER_TEMP/web"
+          codesign -f -s - "$RUNNER_TEMP/web26"
+          for app in web web26; do echo "== $app"; perl -e 'alarm 60; exec @ARGV' "$RUNNER_TEMP/$app" || true; done

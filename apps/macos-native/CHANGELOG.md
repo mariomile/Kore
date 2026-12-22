@@ -21,6 +21,7 @@ words for the person using the app.
 - Similar notes open in a split of their own (•••, or ⌥⌘S), and unlinked mentions have a Link button.
 - Tasks from the keyboard: arrows and ⇧ select, M moves to a project and section, ⌘↩ completes, several at once with one Undo. Click a task to edit its words in place.
 - Restore a backup of the old Kore app, with its chats and automations; your settings come over once.
+- A new icon for Move: a folder with an arrow going in.
 - Chat replies show the notes they read, and the chat lists them all.
 - Choose which calendars the daily page shows, and add an Apple contact's email and phone to their note.
 

@@ -38,6 +38,7 @@ words for the person using the app.
 - A note too big for Kore Cloud is listed in Sync, never skipped in silence.
 - The same note embedded twice in one note draws both times.
 - Posts and earlier versions of private notes ask nothing of the web.
+- Notes sent to Kore Cloud many at a time each keep their own answer.
 
 ## 0.2.43 (2026-12-21)
 

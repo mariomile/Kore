@@ -315,7 +315,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The pill under a selection: marks, Link, Ask AI.
     lazy var selectionBar = SelectionBar(vault: vault)
     /// What agents wrote or show in this note, drawn over its text.
-    private(set) lazy var agentMarks = MacAgentMarks(path: path, session: self)
+    private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
@@ -540,7 +540,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
         view.placeEmbedsSoon()
-        agentMarks.textReplaced()
+        MainActor.assumeIsolated { agentMarks.textReplaced() }
         onText(text)
     }
 
@@ -569,7 +569,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let self, let view = self.textView else { return }
             if let storage = view.textStorage { self.styler.refreshMoments(in: storage) }
             self.onText(view.string)
-            self.agentMarks.update()
+            MainActor.assumeIsolated { self.agentMarks.update() }
         }
         textUpdate = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)

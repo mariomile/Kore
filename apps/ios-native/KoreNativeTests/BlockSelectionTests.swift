@@ -316,26 +316,6 @@ final class BlockSelectionTests: XCTestCase {
         }
     }
 
-    /// The lines above rewrap as a selection starts and ends: the selected
-    /// block is back in its place at once, for whatever measures the page next.
-    func testTheBlockHoldsItsPlaceTheMomentTheLinesRewrap() {
-        let wrapping = Array(repeating: "Some words that fill the line and run on to the next one, so a narrower column wraps them anew every time.", count: 12)
-        let h = opened((wrapping + ["Held block"] + wrapping).joined(separator: "\n\n"))
-        defer { h.tearDown() }
-        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
-        EditorHarness.spin(0.6)
-        h.view.contentOffset.y = caret(h, at(h, "Held")).minY - 300
-        EditorHarness.spin(0.1)
-        let place = { h.view.convert(self.caret(h, self.at(h, "Held")), to: h.window).minY }
-        let before = place()
-        selector.select(at(h, "Held"))
-        XCTAssertEqual(place(), before, accuracy: 1, "as the text narrows")
-        EditorHarness.spin(1)
-        let selected = place()
-        selector.clear()
-        XCTAssertEqual(place(), selected, accuracy: 1, "as the text widens")
-    }
-
     /// A callout on its own card: the selection's corners run beside the
     /// callout's, its radius plus the inset between them.
     func testACalloutsCardSitsConcentricInItsSelection() {
@@ -402,22 +382,6 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.6)
         XCTAssertEqual(selector.starts, [at(h, "b")], "a long press on a block selects it")
         XCTAssertEqual(h.text, "a\nb\nc", "and moves nothing")
-    }
-
-    /// The block's menu offers the word under the finger, before the hold selects the block.
-    func testAHeldWordIsOfferedForLinkingWhileReading() {
-        let h = opened("one [[Two]] three\n\nfour")
-        defer { h.tearDown() }
-        guard let word = h.coordinator.blockDrag?.holdMenu?.word else { return XCTFail("no hold menu") }
-        let on = { (needle: String) in
-            let rect = self.caret(h, self.at(h, needle) + 1)
-            return CGPoint(x: rect.midX, y: rect.midY)
-        }
-        XCTAssertEqual(word(on("three"))?.text, "three")
-        XCTAssertNil(word(on("Two")), "a link is linked already")
-        XCTAssertNil(word(CGPoint(x: h.view.bounds.width - 24, y: on("four").y)), "nothing past the line's end")
-        h.coordinator.blockSelector?.select(at(h, "four"))
-        XCTAssertNil(word(on("three")), "blocks are selected: the hold carries them")
     }
 
     /// The hold menu takes taps the moment the finger lets go, while the

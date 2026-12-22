@@ -53,12 +53,6 @@ struct SourceNote: Codable, Equatable, Sendable {
         var words: String
         /// Files of the vault, or X's own address for one that could not be kept.
         var images: [String] = []
-        /// The post has a video: its poster is among `images`, a link watches it on X.
-        var video = false
-        /// The post it quotes.
-        var quoted: XPostNote.Quoted? = nil
-
-        var author: XPostNote.Author { .init(name: name, handle: handle, posted: posted, avatar: avatar) }
     }
 
     // MARK: The link
@@ -149,12 +143,29 @@ struct SourceNote: Codable, Equatable, Sendable {
     /// The longest text quoted in a note: the note is about more than the page.
     private static let longestQuote = 60_000
 
-    /// An X post as Kore's one Markdown card (`XPostNote.card`), the
-    /// selection in place of its words, the thought inside the item. Until
+    /// An X post as a plain Markdown card any reader shows as the post: a list
+    /// item that says who wrote it and when and links the [[X posts]] note,
+    /// under it, quoted, the words and the photos, then the thought. Until
     /// the post is read, the link alone.
     private func card(_ post: Post?) -> String {
-        XPostNote.card(url: address, author: post?.author, words: selection.isEmpty ? post?.words ?? "" : selection, images: post?.images ?? [],
-                       video: post?.video ?? false, quoted: post?.quoted, note: thought)
+        var byline: [String] = []
+        if let post {
+            if let avatar = post.avatar { byline.append("![|40](\(Self.destination(avatar)))") }
+            let name = post.name.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/[\\*_`\[\]]/) { "\\" + $0.output }
+            if !name.isEmpty { byline.append("**\(name)**") }
+            byline.append(Self.link("@" + post.handle, "https://x.com/\(post.handle)"))
+            byline.append(Self.link(post.posted.map(Self.postDay) ?? "Post on X", address))
+        } else {
+            byline.append(Self.link(LinkIDs.xHandle(url).map { "@" + $0 } ?? "Post on X", address))
+        }
+        let words = selection.isEmpty ? post?.words ?? "" : selection
+        let quote = (words.isEmpty ? [] : [words]) + (post?.images ?? []).map { "![](\(Self.destination($0)))" }
+        var inside = quote.isEmpty ? [] : [Self.quoted(quote.joined(separator: "\n\n"))]
+        if !thought.isEmpty { inside.append(thought) }
+        let head = "- " + (byline + ["[[X posts]]"]).joined(separator: " ")
+        guard !inside.isEmpty else { return head }
+        let body = inside.joined(separator: "\n\n").components(separatedBy: "\n").map { $0.isEmpty ? "" : "  " + $0 }
+        return head + "\n\n" + body.joined(separator: "\n")
     }
 
     // MARK: Pieces
@@ -185,9 +196,27 @@ struct SourceNote: Codable, Equatable, Sendable {
         address.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
     }
 
-    private static func quoted(_ text: String) -> String { XPostNote.quotedText(text) }
+    private static func quoted(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
+            .map { $0.allSatisfy(\.isWhitespace) ? ">" : "> " + $0 }.joined(separator: "\n")
+    }
 
-    private static func day(_ date: Date) -> String { XPostNote.captured(date) }
+    private static func day(_ date: Date) -> String {
+        formatted(date, "yyyy-MM-dd", .current)
+    }
+
+    /// The UTC day: the same post reads the same whichever device saved it.
+    private static func postDay(_ date: Date) -> String {
+        formatted(date, "d MMM yyyy", .gmt)
+    }
+
+    private static func formatted(_ date: Date, _ format: String, _ zone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = format
+        return formatter.string(from: date)
+    }
 
     /// A ULID in lower case, as Kore's `newNoteId`: the time, then 80 random bits.
     static func newID(at date: Date = .now) -> String {

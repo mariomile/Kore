@@ -1,15 +1,28 @@
 import AppKit
 
+/// Where an opened note should land: a link's `#Heading` or `#^id`, or a
+/// place in its text.
+enum NoteLanding: Equatable {
+    case fragment(String)
+    case offset(Int)
+}
+
 /// Links to a line or a heading (block-id-plugin, copy-block-link.ts): a
 /// followed `[[Note#^id]]` or `[[Note#Heading]]` lands on its line and
 /// flashes it; "Copy link to line" gives a line an Obsidian `^id` when it
 /// has none and copies `[[Note#^id]]`. The styler hides the id; the caret
 /// steps around it, so typing at the end of the line never moves it.
 extension EditorSession {
-    /// Scrolls to the line `fragment` names and flashes it; a beep when the
+    /// Scrolls to the line `place` is in and flashes it; a beep when the
     /// note has no such line.
-    func land(on fragment: String) {
-        guard let view = textView, let offset = BlockIds.offset(of: fragment, in: view.string) else { NSSound.beep(); return }
+    func land(on place: NoteLanding) {
+        guard let view = textView else { return }
+        let found: Int? = switch place {
+        case .fragment(let fragment): BlockIds.offset(of: fragment, in: view.string)
+        // The note may have grown shorter since it was read.
+        case .offset(let offset): min(max(0, offset), (view.string as NSString).length)
+        }
+        guard let offset = found else { NSSound.beep(); return }
         reveal(offset)
         flashLine(at: offset)
     }

@@ -22,6 +22,7 @@ words for the person using the app: what they can now do, what works better.
 - Suggestions for links, people and tags no longer touch the keyboard.
 - X posts saved one after the other no longer touch, and a tall photo fills its post.
 - A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
+- VoiceOver can open the cards in a note, and press Show on an embed.
 
 ## 0.3.45 (2026-12-22)
 
@@ -42,6 +43,7 @@ words for the person using the app: what they can now do, what works better.
 - Notes with the same name show as many folders as it takes to tell them apart.
 
 ### Fixed
+- A note or file with an accent in its name is always one, never two, in Kore Cloud. An accented note you deleted or renamed with the app closed, just before this update, may come back once.
 - A file changed on two devices keeps both versions, the second one as "name (conflict)".
 - A new note is no longer removed because another device deleted one with the same name.
 - When sync asks about many deletions, your yes removes only the notes it showed you.

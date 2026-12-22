@@ -1,11 +1,11 @@
 import XCTest
 @testable import Kore_Native
 
-/// A page, a card or a saved post that opens the note keeps its room, as one
-/// further down does. TextKit drops the space before a note's first
+/// Pages inside a note, made and opened. A page, a card or a saved post on the
+/// note's first line keeps its room, as one further down does: TextKit drops the space before a note's first
 /// paragraph: the next line was drawn over the card and no tap reached it.
 @MainActor
-final class FirstLineCardTests: XCTestCase {
+final class PageCardTests: XCTestCase {
     /// The fragment of the paragraph at `offset`, laid out.
     private func fragment(_ h: EditorHarness, at offset: Int) throws -> NSTextLayoutFragment {
         let layout = try XCTUnwrap(h.view.textLayoutManager)
@@ -46,6 +46,19 @@ final class FirstLineCardTests: XCTestCase {
         let hit = try XCTUnwrap(h.coordinator.blockTap(at: CGPoint(x: card.midX + inset.left, y: card.midY + inset.top), in: h.view))
         h.coordinator.openBlock(hit.tap, at: hit.offset, in: h.view)
         XCTAssertNotNil(h.view.zoomBar, "the page opens")
+    }
+
+    /// An open page's way back sits in the room kept for it, between the
+    /// note's header and the page: it was drawn over the day's title.
+    func testTheWayBackLeavesTheHeaderFree() throws {
+        let h = EditorHarness("- One ^page-abc123\n- Two|", page: true)
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: 0)
+        h.view.layoutIfNeeded()
+        let header = try XCTUnwrap(h.view.header), bar = try XCTUnwrap(h.view.zoomBar)
+        XCTAssertGreaterThan(header.frame.height, 0)
+        XCTAssertGreaterThanOrEqual(bar.frame.minY, header.frame.maxY)
+        XCTAssertLessThanOrEqual(bar.frame.maxY, h.view.textContainerInset.top)
     }
 
     /// Turn into: Page writes the note by itself: until the next key, the

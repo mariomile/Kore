@@ -163,7 +163,12 @@ struct KoreTabBar: View {
         // A slide along the bar switches tabs under its own menu: only a
         // switch from elsewhere closes it.
         .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
-        .onAppear { TabHold.shared.onTab = { item in withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item } } }
+        .onAppear { TabHold.shared.onTab = show }
+    }
+
+    private func show(_ item: AppTab) {
+        if tab != item { PerfBench.untilNextFrame("tab_switch") }
+        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
     }
 
     private func select(_ item: AppTab) {
@@ -175,7 +180,7 @@ struct KoreTabBar: View {
         }
         lastTap = (item, now)
         if tab == item { reselect(item) }
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
+        show(item)
     }
 
     private func tabLabel(_ item: AppTab) -> some View {

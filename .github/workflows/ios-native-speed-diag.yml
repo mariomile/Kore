@@ -43,17 +43,10 @@ jobs:
         run: |
           xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
             -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO -quiet build
-          apps="$RUNNER_TEMP/apps" && mkdir -p "$apps/new" "$apps/trial"
-          built="$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Kore Native.app"
-          cp -R "$built" "$apps/new/"
-          python3 ci/diag/candidates.py .
-          xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
-            -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO -quiet build
-          cp -R "$built" "$apps/trial/"
       - name: Measure
         run: |
           python3 ci/diag/turns.py "$DEVICE" "$RUNNER_TEMP/vault" 8 \
-            trial="$RUNNER_TEMP/apps/trial/Kore Native.app" new="$RUNNER_TEMP/apps/new/Kore Native.app"
+            new="$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Kore Native.app"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

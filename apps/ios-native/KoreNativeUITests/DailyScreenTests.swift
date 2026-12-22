@@ -136,6 +136,10 @@ final class DailyScreenTests: XCTestCase {
         app.swipeLeft(velocity: .fast)
         p(1)
         _ = shot("page-first-line-before")
+        // On Daily a sideways drag turns the day until the keyboard is up.
+        at(200).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap puts the caret on the line")
+        p(0.6)
         at(300).press(forDuration: 0.02, thenDragTo: at(150), withVelocity: .slow, thenHoldForDuration: 0.1)
         let turn = app.buttons["Turn into"].firstMatch
         XCTAssertTrue(turn.waitForExistence(timeout: 5), "the swipe selects the first line")

@@ -105,6 +105,8 @@ class KoreFlowTestCase: XCTestCase {
         // The first word only: a space picks the selected item at once.
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])
+        // The menu fades out, and takes a click that comes before it is gone.
+        sleep(1)
     }
 
     /// Rests the pointer on `element`, coming from beside it: a pointer that

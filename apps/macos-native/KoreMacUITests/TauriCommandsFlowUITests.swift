@@ -171,8 +171,10 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         let save = words(app, "Save search “is:daily”")
         // Under the notes it finds, which come a moment later and push it down.
         sleep(2)
+        // XCUITest calls a row hittable also where the panel's foot cuts it off.
         let list = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
-        for _ in 0..<20 where !(save.exists && save.isHittable) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
+        let foot = words(app, "Navigate").frame.minY
+        for _ in 0..<20 where !(save.exists && save.frame.maxY < foot) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
         sleep(1)
         print("[e2e] save row \(save.frame) in \(app.windows.firstMatch.frame)")

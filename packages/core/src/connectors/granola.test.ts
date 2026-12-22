@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { granolaConnector, renderGranolaNote } from './granola'
+import { GRANOLA_NOTE_SHAPE, granolaConnector, renderGranolaNote } from './granola'
+import { defaultNoteShape } from './note-shape'
 import { renderNotePlacement } from './pattern'
 
 vi.mock('./http', async (importOriginal) => ({
@@ -56,11 +57,36 @@ describe('renderGranolaNote', () => {
         ],
       },
       [],
-      { privateNotes: true, transcript: true },
+      {
+        shape: {
+          properties: defaultNoteShape(GRANOLA_NOTE_SHAPE).properties,
+          body: [
+            { id: 'summary', on: true },
+            { id: 'my_notes', on: true },
+            { id: 'transcript', on: true },
+          ],
+        },
+      },
     )
     expect(source).toContain('granola_url: https://notes.granola.ai/d/abc')
     expect(source).toContain('## My notes\n\ncall Ada back')
     expect(source).toContain('## Transcript\n\n**Me:** Shall we ship?\n\n**Ada:** Yes. Today.\n')
+  })
+
+  it('writes the date and time in the zone it is given, under the keys the user chose', () => {
+    const source = renderGranolaNote({ ...meeting, created_at: '2026-10-08T22:30:00Z' }, [], {
+      timeZone: 'Europe/Rome',
+      shape: {
+        properties: {
+          ...defaultNoteShape(GRANOLA_NOTE_SHAPE).properties,
+          time: false,
+          date: 'day',
+        },
+        body: [{ id: 'summary', on: true }],
+      },
+    })
+    expect(source).toContain('day: 2026-10-09\n')
+    expect(source).not.toContain('time:')
   })
 
   it('skips a meeting whose summary is not ready', () => {

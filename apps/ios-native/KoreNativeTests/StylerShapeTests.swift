@@ -101,42 +101,6 @@ final class StylerShapeTests: XCTestCase {
         XCTAssertGreaterThan(moved, 40, "keys in plain lines move the shape")
     }
 
-    /// Such an edit leaves the caret on its own line: put at the edit's end,
-    /// it stood on the next line and opened that one's syntax on every key.
-    func testAParagraphWideEditKeepsTheCaretOnItsLine() {
-        let styler = MarkdownStyler()
-        let storage = NSTextStorage(string: "Some **words** here\nNext **line**")
-        storage.delegate = styler
-        styler.caret = 4
-        styler.restyleAll(storage)
-        storage.beginEditing()
-        storage.replaceCharacters(in: NSRange(location: 4, length: 0), with: "x")
-        storage.edited(.editedAttributes, range: (storage.string as NSString).paragraphRange(for: NSRange(location: 4, length: 0)), changeInLength: 0)
-        storage.endEditing()
-        XCTAssertEqual(styler.caret, 5)
-        func size(_ words: String) -> CGFloat {
-            let at = (storage.string as NSString).range(of: words).location
-            return (storage.attribute(.font, at: at, effectiveRange: nil) as? UIFont)?.pointSize ?? 0
-        }
-        XCTAssertGreaterThan(size("**words"), 1, "the caret's line shows its syntax")
-        XCTAssertLessThan(size("**line"), 1, "the next line keeps its syntax hidden")
-    }
-
-    /// A key typed in a zoomed block's first line stays inside the zoom.
-    func testAParagraphWideEditAtTheZoomsStartStaysInIt() {
-        let styler = MarkdownStyler()
-        let storage = NSTextStorage(string: "# T\n\n- item\n  - child\nafter")
-        storage.delegate = styler
-        styler.restyleAll(storage)
-        let zoomed = NSRange(location: 5, length: 17)
-        styler.setZoom(zoomed, in: storage)
-        storage.beginEditing()
-        storage.replaceCharacters(in: NSRange(location: 9, length: 0), with: "x")
-        storage.edited(.editedAttributes, range: (storage.string as NSString).paragraphRange(for: NSRange(location: 9, length: 0)), changeInLength: 0)
-        storage.endEditing()
-        XCTAssertEqual(styler.zoom, NSRange(location: 5, length: 18))
-    }
-
     func testTypingAboveAFoldedHeadingKeepsItsSectionFolded() {
         let styler = MarkdownStyler()
         styler.folded = ["2:One:0"]

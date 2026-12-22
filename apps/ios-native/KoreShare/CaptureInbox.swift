@@ -14,8 +14,6 @@ enum CaptureInbox {
     static let groupId = Vault.appGroup
     static let maxFiles = 10
     static let maxFileBytes = 100 * 1024 * 1024
-    /// A post can be a note of the X type: the app writes it (`XPostShare`).
-    static let writesXType = true
 
     static func isHttpUrl(_ candidate: String) -> Bool {
         candidate.hasPrefix("https://") || candidate.hasPrefix("http://")
@@ -50,7 +48,6 @@ enum CaptureInbox {
         case .daily: .today
         case .note(let path, _): .note(path)
         case .new(let title, let folder): .new(title: title, folder: folder)
-        case .x(let collection): .x(collection: collection)
         }
     }
 

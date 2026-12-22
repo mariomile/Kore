@@ -20,13 +20,11 @@ struct CodexEngine: ChatEngine {
         id: id,
         name: "Codex",
         logo: "Logo-openai",
-        models: [
-            AIModelOption(id: "default", label: "Codex", contextWindow: 200_000),
-            AIModelOption(id: "gpt-6.2-astra", label: "GPT-6.2 Astra", contextWindow: 200_000),
-            AIModelOption(id: "gpt-6.2-sol", label: "GPT-6.2 Sol", contextWindow: 200_000),
-            AIModelOption(id: "gpt-6.1-terra", label: "GPT-6.1 Terra", contextWindow: 200_000),
-            AIModelOption(id: "gpt-5.6-sol", label: "GPT-5.6 Sol", contextWindow: 200_000),
-        ],
+        via: "your ChatGPT plan",
+        // "default" stays first (routines run on it); the API catalog's tiers
+        // and NEW mark come along by id.
+        models: [AIModelOption(id: "default", label: "Account default", contextWindow: 200_000, featured: true)]
+            + AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") || $0.id == "gpt-5.6-sol" },
         make: { system, model in CodexEngine(system: system, model: model) }
     )
 

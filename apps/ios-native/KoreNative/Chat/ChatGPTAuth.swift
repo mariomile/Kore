@@ -38,43 +38,6 @@ enum ChatGPTAuth {
         var expiresAt: Date
         var scopes: [String]
         var email: String?
-
-        init(clientID: String, accessToken: String, refreshToken: String, idToken: String,
-             expiresAt: Date, scopes: [String], email: String?) {
-            self.clientID = clientID
-            self.accessToken = accessToken
-            self.refreshToken = refreshToken
-            self.idToken = idToken
-            self.expiresAt = expiresAt
-            self.scopes = scopes
-            self.email = email
-        }
-
-        /// Also reads the session Kore (Tauri) keeps under the same name
-        /// (`sessionSchema`, packages/core/src/ai/chatgpt-sign-in.ts:
-        /// `clientId`, `expiresAtMs`), so moving to Native keeps the sign-in.
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            accessToken = try c.decode(String.self, forKey: .accessToken)
-            refreshToken = try c.decode(String.self, forKey: .refreshToken)
-            idToken = try c.decode(String.self, forKey: .idToken)
-            scopes = try c.decode([String].self, forKey: .scopes)
-            email = try c.decodeIfPresent(String.self, forKey: .email)
-            if let clientID = try c.decodeIfPresent(String.self, forKey: .clientID) {
-                self.clientID = clientID
-                expiresAt = try c.decode(Date.self, forKey: .expiresAt)
-            } else {
-                let tauri = try decoder.container(keyedBy: TauriKeys.self)
-                clientID = try tauri.decode(String.self, forKey: .clientId)
-                expiresAt = Date(timeIntervalSince1970: try tauri.decode(Double.self, forKey: .expiresAtMs) / 1000)
-            }
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case clientID, accessToken, refreshToken, idToken, expiresAt, scopes, email
-        }
-
-        private enum TauriKeys: String, CodingKey { case clientId, expiresAtMs }
     }
 
     struct SignInError: LocalizedError { let message: String; var errorDescription: String? { message } }

@@ -76,7 +76,7 @@ final class LinkPeek {
 
     /// The note's first lines, frontmatter and title heading left out.
     static func opening(_ source: String) -> String {
-        let body = NoteMarks.reading(NoteText.splitFrontmatter(source).1)
+        let body = NoteMarks.reading(String(NoteText.splitFrontmatter(source).1))
         let lines = body.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }

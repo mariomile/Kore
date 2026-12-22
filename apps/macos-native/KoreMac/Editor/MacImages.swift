@@ -137,7 +137,7 @@ final class MacImageFragment: NSTextLayoutFragment {
     weak var host: NSTextView?
 
     /// A picture on the note's first line keeps the room it is drawn in.
-    override var topMargin: CGFloat { openingRoom ?? super.topMargin }
+    override var topMargin: CGFloat { max(super.topMargin, openingRoom) }
 
     /// The card the picture sits in (an X post's), from the paragraph.
     private var block: MacBlock? {
@@ -151,7 +151,7 @@ final class MacImageFragment: NSTextLayoutFragment {
             var origin = CGPoint.zero
             if let block {
                 origin.x += textLineFragments.first?.typographicBounds.minX ?? 0
-                origin.y += block.first ? MacBlock.outer + MacBlock.postPad : 0
+                origin.y += (block.first ? MacBlock.outer + MacBlock.postPad : 0) - openingRoom
             }
             let column = max(1, textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width)
             let size = embed.pictures[0].size
@@ -169,7 +169,7 @@ final class MacImageFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         let frame = layoutFragmentFrame
         let column = textLayoutManager?.textContainer?.size.width ?? frame.width
-        let top = min(0, boxes.first?.minY ?? 0) - 4
+        let top = min(-openingRoom, boxes.first?.minY ?? 0) - 4
         return CGRect(x: block == nil ? -4 : -frame.minX, y: top, width: max(frame.width, column) + 8, height: frame.height - top + 4)
     }
 

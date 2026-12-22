@@ -92,4 +92,11 @@ final class TaskViewTests: XCTestCase {
         XCTAssertEqual(groups.map(\.title), ["Overdue", "Today"])
         XCTAssertEqual(TaskView.inbox.groups([overdue, jotted, old], layout: layout, now: now).flatMap(\.tasks).map(\.id), [old.id])
     }
+
+    func testEveryViewCountsItsTasks() {
+        let notes = ["Projects/Kore/Kore.md"]
+        let tasks = [task(yesterday, "[ ] captured"), task(today, "[ ] now [[Kore]]"), task("Solo.md", "[ ] late [[2020-01-02]]"), task("Solo.md", "[ ] whenever", offset: 30)]
+        let projects = TaskProjects.build(tasks: tasks, paths: notes) { $0 == "Kore" ? notes[0] : nil }
+        XCTAssertEqual(TaskView.counts(tasks, layout: layout, projects: projects), [.inbox: 1, .today: 2, .upcoming: 0, .projects: 3, .all: 4])
+    }
 }

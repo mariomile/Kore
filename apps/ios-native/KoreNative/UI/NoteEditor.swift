@@ -536,7 +536,7 @@ struct NoteEditor: UIViewRepresentable {
             c.link(range, words: words, to: note, in: view)
         }
         c.holdLink = holdLink
-        let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler)
+        let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler, flush: { [weak c] in c?.flush() })
         c.inkMarks = ink
         let live = AgentLiveMarks(view: view, path: path)
         c.liveMarks = live

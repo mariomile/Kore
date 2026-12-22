@@ -30,6 +30,12 @@ settings:
     CURRENT_PROJECT_VERSION: '202612190200'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
+  configs:
+    # The base line above would drop xcodegen's DEBUG, and with it the
+    # launch-argument fixtures the flow tests start from (-KoreXFixture,
+    # -KoreReadwiseFixture). Release builds stay without it.
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DEBUG KORE_MAC
 targets:
   KoreMac:
     type: application

@@ -312,7 +312,7 @@ private struct ChatMessageView: View {
                             switch block {
                             case .change(let line) where line.page != nil:
                                 MacPageStep(line: line, undo: line.id == pageUndo ? { undo(line) } : nil)
-                                if let page = pageCards[line.id] { MacPageCard(path: page).padding(.vertical, MacTokens.space2) }
+                                if let page = pageCards[line.id] { ChatPageCard(path: page).padding(.vertical, MacTokens.space2) }
                             case .change(let line): row(line)
                             case .fold(let lines):
                                 MacActivityFold(lines: lines, streaming: streaming, working: streaming && block.id == blocks.last?.id) { row($0) }
@@ -320,7 +320,7 @@ private struct ChatMessageView: View {
                         }
                     }
                 }
-                if isMakingPage { MacPageCardComing() }
+                if isMakingPage { ChatPageCardComing() }
                 if !streaming {
                     let touched = ActivityRuns.touched(message.activity)
                     if !touched.isEmpty { MacTouchedNotes(notes: touched) { session.go(.note($0)) } }

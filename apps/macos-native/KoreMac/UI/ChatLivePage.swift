@@ -40,7 +40,7 @@ extension MacSession {
 }
 
 /// The page a reply made: its name and what it says now. A click opens it.
-struct MacPageCard: View {
+struct ChatPageCard: View {
     let path: String
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
@@ -78,7 +78,7 @@ struct MacPageCard: View {
 }
 
 /// Where the card will be, while the model writes the page.
-struct MacPageCardComing: View {
+struct ChatPageCardComing: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             Text("Making the page").font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.textSecondary)

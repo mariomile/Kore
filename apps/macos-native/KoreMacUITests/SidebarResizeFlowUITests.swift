@@ -65,7 +65,10 @@ final class SidebarResizeFlowUITests: KoreFlowTestCase {
         for id in ["sidebar.nav.Pencil", "shelf.Tags"] {
             XCTAssertGreaterThanOrEqual(element(app, id).frame.minX, left + 8, "\(id) is inside the window")
         }
-        XCTAssertLessThanOrEqual(element(app, "sidebar.nav.more").frame.maxX, left + 200, "the row ends inside the column")
+        // One axis for the leading icons, one for the trailing controls.
+        XCTAssertEqual(element(app, "sidebar.nav.Pencil").frame.midX, left + 24, accuracy: 1, "the first page sits over the rows' icons")
+        XCTAssertEqual(element(app, "shelf.Tags").frame.minX, left + 16, accuracy: 1, "a shelf's title starts where the icons do")
+        XCTAssertEqual(element(app, "sidebar.nav.more").frame.midX, left + 200 - 24, accuracy: 1, "the ••• sits over the trailing controls")
     }
 
     /// Where the sidebar ends, from the window's left.

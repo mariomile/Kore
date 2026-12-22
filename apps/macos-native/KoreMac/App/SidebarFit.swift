@@ -1,5 +1,18 @@
 import CoreGraphics
 
+/// The sidebar's two axes: every leading icon is centred 24 pt in, with its
+/// label 40 pt in, and every control at the trailing end is centred 24 pt
+/// from that edge. The strip keeps the leading axis, so nothing steps
+/// sideways when the sidebar opens.
+enum SidebarAxis {
+    /// The rows' own inset from the column's edge.
+    static let inset = MacTokens.space2
+
+    /// The room after a control `width` wide, inside the rows' inset, that puts its
+    /// glyph on the trailing axis: the glyph lines up, not its larger click target.
+    static func trailing(_ width: CGFloat) -> CGFloat { inset - (width - MacTokens.sidebarIcon) / 2 }
+}
+
 /// How the sidebar's top row fits a width: the pages with no room for their
 /// button move into a ••• at the row's end, so the row is never wider than
 /// the column. The gap is fixed: the icons hold still while the edge is dragged.

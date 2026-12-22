@@ -15,9 +15,15 @@ final class SidebarFitTests: XCTestCase {
     }
 
     func testTheLastPagesGiveWayToTheMenu() {
-        XCTAssertEqual(NavFit.shown(of: 7, in: 240), 7, "all seven fit the default column")
-        XCTAssertEqual(NavFit.shown(of: 7, in: 180), 4, "the narrowest column: four and the •••")
-        XCTAssertEqual(NavFit.shown(of: 5, in: 180), 5, "no ••• when they all fit")
+        XCTAssertEqual(NavFit.shown(of: 7, in: 244), 7, "all seven fit the default column")
+        XCTAssertEqual(NavFit.shown(of: 7, in: 184), 4, "the narrowest column: four and the •••")
+        XCTAssertEqual(NavFit.shown(of: 5, in: 184), 5, "no ••• when they all fit")
+    }
+
+    func testControlsOfEverySizeShareTheTrailingAxis() {
+        XCTAssertEqual(SidebarAxis.trailing(20), 6)
+        XCTAssertEqual(SidebarAxis.trailing(28), 2)
+        XCTAssertEqual(SidebarAxis.trailing(32), 0)
     }
 
     func testTheColumnHoldsAtItsNarrowestThenCloses() {

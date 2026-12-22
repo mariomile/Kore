@@ -149,8 +149,8 @@ extension MacRoute {
     }
 }
 
-/// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
-/// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
+/// Puts the traffic lights on the title bar's 44 pt line, centred on it and
+/// 23 pt apart, the first one flush with the sidebar's icons below it.
 /// AppKit lays them out again on every resize and whenever the window's title
 /// changes (each note opened), so they are moved back each time they move.
 struct TrafficLights: NSViewRepresentable {
@@ -208,7 +208,7 @@ struct TrafficLights: NSViewRepresentable {
             bar.frame = frame
             for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
                 guard let button = window.standardWindowButton(kind) else { continue }
-                button.setFrameOrigin(NSPoint(x: 15 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
+                button.setFrameOrigin(NSPoint(x: MacTokens.space4 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
                                               y: (lineHeight - button.frame.height) / 2))
             }
         }

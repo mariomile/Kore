@@ -104,7 +104,7 @@ private struct SidebarTabRow: View {
             .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
-        .padding(.trailing, MacTokens.space1)
+        .padding(.trailing, SidebarAxis.trailing(20))
         .frame(height: beside == nil ? MacTokens.sidebarRow : MacTokens.sidebarRow + 12)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             .fill(active ? MacTokens.surfaceActive : hovering || targeted ? MacTokens.surfaceHover : .clear)
@@ -149,7 +149,6 @@ struct CollapsedRail: View {
         VStack(spacing: MacTokens.space1) {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
-                .frame(width: 32, height: 32)
             SidebarPages { pages in
                 VStack(spacing: MacTokens.space1) {
                     ForEach(pages, id: \.self) { page in
@@ -172,8 +171,9 @@ struct CollapsedRail: View {
             RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) { session.showsSettings = true }
             .padding(.bottom, MacTokens.space3)
         }
-        .padding(.leading, MacTokens.space2)
-        .frame(width: Self.width)
+        .padding(.top, MacTokens.space1)
+        .padding(.leading, SidebarAxis.inset)
+        .frame(width: Self.width, alignment: .leading)
     }
 }
 

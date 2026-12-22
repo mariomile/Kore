@@ -76,11 +76,10 @@ struct NavRow: View {
     @State private var reorder = Reorder<SidebarPage>(.horizontal, space: "sidebar.nav")
     /// The selected button's disc glides to the one chosen.
     @Namespace private var selection
-    private static let inset: CGFloat = 10
 
     var body: some View {
         SidebarPages { pages in
-            let room = NavFit.shown(of: pages.count, in: session.sidebarWidth - 2 * Self.inset)
+            let room = NavFit.shown(of: pages.count, in: session.sidebarWidth - 2 * SidebarAxis.inset)
             let shown = Array(pages.prefix(room))
             HStack(spacing: NavFit.gap) {
                 ForEach(shown, id: \.self) { page in
@@ -89,11 +88,14 @@ struct NavRow: View {
                         .transition(.opacity)
                 }
                 if shown.count < pages.count {
-                    more(Array(pages.dropFirst(room))).transition(.opacity)
+                    // At the column's end, as a toolbar's own overflow, over the controls below it.
+                    more(Array(pages.dropFirst(room)))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Self.inset)
+            .padding(.horizontal, SidebarAxis.inset)
             .coordinateSpace(.named(reorder.space))
             .animation(MacTokens.snappy, value: room)
         }

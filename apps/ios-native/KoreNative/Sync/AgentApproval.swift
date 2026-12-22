@@ -38,7 +38,7 @@ struct AgentRequest: Decodable, Equatable, Sendable {
 enum AgentAccess: String, Codable, Sendable { case read, write }
 
 /// What Kore Cloud said to an answer.
-enum ApprovalReply: Sendable { case allowed, wrongNumber, ended }
+enum ApprovalReply: Sendable { case taken, wrongNumber, ended }
 
 extension CloudClient {
     /// The request waiting under `id`; nil once it is answered or expired.
@@ -51,16 +51,17 @@ extension CloudClient {
         return try await answer(id, Allow(number: number, access: access))
     }
 
-    func deny(_ id: String) async throws {
+    /// False when the request had already ended.
+    func deny(_ id: String) async throws -> Bool {
         struct Deny: Encodable { let decision = "deny" }
-        _ = try await answer(id, Deny())
+        return try await answer(id, Deny()) == .taken
     }
 
     private func answer(_ id: String, _ body: some Encodable) async throws -> ApprovalReply {
         let path = "/approvals/\(id)"
         let (data, response) = try await raw(path, method: "POST", body: try JSONEncoder().encode(body), type: "application/json")
         switch response.statusCode {
-        case 204: return .allowed
+        case 204: return .taken
         case 409: return .wrongNumber
         case 410: return .ended
         default: throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self), path: path)
@@ -93,6 +94,8 @@ final class AgentApproval {
     enum Ending: Equatable {
         case noCloud
         case otherCloud(String)
+        /// Answered or expired. The answer may have been this very tap, its
+        /// reply lost on the way: never say that nothing was connected.
         case ended
         case wrongNumber(AgentRequest)
         case refused
@@ -111,7 +114,7 @@ final class AgentApproval {
             switch self {
             case .noCloud: "Open the page again on a device that syncs with your Kore Cloud."
             case .otherCloud(let host): "It came from \(host), which isn’t yours. Nothing was connected."
-            case .ended: "Nothing was connected. Start again from the app that asked."
+            case .ended: "It was already answered, or it waited too long. If the app isn’t in Connect Agents, start again from it."
             case .wrongNumber(let request): "Nothing was connected. If it was you, start again from \(request.host)."
             case .refused: ""
             }
@@ -147,7 +150,7 @@ final class AgentApproval {
         guard case .asking(let request) = phase, !answering, let client = client() else { return }
         await run {
             switch try await client.allow(link.id, number: number, access: access) {
-            case .allowed: phase = .allowed(request)
+            case .taken: phase = .allowed(request)
             case .wrongNumber: phase = .over(.wrongNumber(request))
             case .ended: phase = .over(.ended)
             }
@@ -157,8 +160,7 @@ final class AgentApproval {
     func deny() async {
         guard case .asking = phase, !answering, let client = client() else { return }
         await run {
-            try await client.deny(link.id)
-            phase = .over(.refused)
+            phase = .over(try await client.deny(link.id) ? .refused : .ended)
         }
     }
 

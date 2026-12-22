@@ -17,13 +17,14 @@ struct AgentsPage: View {
 /// Connected, and Add Kore to (the `agents` search section).
 struct AgentsGroup: View {
     @Environment(KoreCloudSync.self) private var cloud
+    @Environment(\.scenePhase) private var scenePhase
 
     private var connected: [ConnectedAgent] { ConnectedAgent.rows(cloud.agents) }
 
     /// The apps Kore Cloud hasn't let in yet.
     private var others: [AgentDestination] {
         let taken = Set(connected.map(\.id))
-        return (AgentDestination.cloud + AgentDestination.mac).filter { !taken.contains($0.id) }
+        return AgentDestination.known.filter { !taken.contains($0.id) }
     }
 
     var body: some View {
@@ -45,7 +46,7 @@ struct AgentsGroup: View {
             } else {
                 KoreSection { needsCloud }
                 KoreSection(label: "Add Kore to") {
-                    ForEach(AgentDestination.cloud + AgentDestination.mac) { agent in
+                    ForEach(AgentDestination.known) { agent in
                         face(agent.name, detail: "Needs Kore Cloud", mark: agent.mark, opens: false)
                     }
                 }
@@ -53,7 +54,9 @@ struct AgentsGroup: View {
             }
         }
         .animation(.koreSnappy, value: connected.map(\.id))
-        .task(id: cloud.connected) { await cloud.watchAgents() }
+        .task(id: [cloud.connected, scenePhase == .active]) {
+            if scenePhase == .active { await cloud.watchAgents() }
+        }
     }
 
     private var needsCloud: some View {

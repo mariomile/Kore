@@ -49,7 +49,8 @@ struct AgentApprovalSheet: View {
             } content: { asking(request) }
         case .allowed(let request):
             AgentSheet(title: "One more tap", detail: "Tap ‹ at the top left to go back to \(request.name). It finishes there.") {
-                Text("↖").font(.kore(.title)).foregroundStyle(Color(token: Tokens.accent)).accessibilityHidden(true)
+                KoreIcon(name: "ArrowRight", size: 28).rotationEffect(.degrees(-135))
+                    .foregroundStyle(Color(token: Tokens.accent)).accessibilityHidden(true)
             } content: { EmptyView() }
         case .over(let ending):
             AgentSheet(title: ending.title, detail: ending.detail) { kore } content: {

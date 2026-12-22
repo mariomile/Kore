@@ -60,6 +60,21 @@ final class AgentApprovalTests: XCTestCase {
         XCTAssertEqual(again.phase, .over(.ended))
     }
 
+    /// Let in from somewhere else, or by a tap whose reply was lost: Kore
+    /// must not say that nothing was connected.
+    func testDenyingARequestAlreadyAnsweredSaysSo() async throws {
+        let (worker, own) = try await paired()
+        defer { worker.stop() }
+        let link = try XCTUnwrap(link(own.url, id: id))
+        let here = AgentApproval(link: link, own: own), elsewhere = AgentApproval(link: link, own: own)
+        await here.load()
+        await elsewhere.load()
+        await elsewhere.allow(47)
+        await here.deny()
+        XCTAssertEqual(here.phase, .over(.ended))
+        XCTAssertEqual(worker.answers, ["allow 47 write"])
+    }
+
     /// The link names a Kore Cloud: this device's key never goes to another one.
     func testALinkForAnotherKoreCloudSendsNothing() async throws {
         let (worker, own) = try await paired()

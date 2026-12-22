@@ -390,12 +390,15 @@ final class KoreCloudSync {
         return parts.lexicographicallyPrecedes([0, 8, 8]) ? nil : access.key
     }
 
-    /// Keeps `agents` fresh while a page shows them: an app that has just been
-    /// let in finishes in its own browser, and nothing here hears of it.
+    /// Reads `agents` for a page that shows them, and for a minute more: an
+    /// app that has just been let in finishes in its own browser, and nothing
+    /// here hears of it. No longer than that: each read is one of the 1,000
+    /// lists a day of Cloudflare's free plan. The page starts it again when
+    /// the person comes back to Kore.
     func watchAgents() async {
-        while !Task.isCancelled {
+        for wait in [0, 2, 3, 3, 5, 5, 10, 15, 20] {
+            guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
             await refreshAgents()
-            try? await Task.sleep(for: .seconds(3))
         }
     }
 
@@ -410,8 +413,23 @@ final class KoreCloudSync {
         guard let client else { throw CloudError.http(401, "") }
         // Asked again first: it may have signed in once more since the page read them.
         let grants = ConnectedAgent.rows(try await client.agents()).first { $0.id == agent.id }?.grants ?? []
-        for grant in grants { try await client.disconnect(grant) }
+        try await disconnect(grants, from: client)
+    }
+
+    /// Shows every app out, also one that came in since the page read them.
+    func disconnectAll() async throws {
+        guard let client else { throw CloudError.http(401, "") }
+        try await disconnect(try await client.agents(), from: client)
+    }
+
+    /// One that fails doesn't keep the others in.
+    private func disconnect(_ grants: [CloudAgent], from client: CloudClient) async throws {
+        var failure: Error?
+        for grant in grants {
+            do { try await client.disconnect(grant) } catch { failure = error }
+        }
         await refreshAgents()
+        if let failure { throw failure }
     }
 
     /// The address an agent adds as a custom connector (`connectorUrl`).

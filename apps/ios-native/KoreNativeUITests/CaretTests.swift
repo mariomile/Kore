@@ -16,9 +16,22 @@ final class CaretTests: XCTestCase {
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    private func write(_ text: String) {
-        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-        try? text.write(toFile: "\(vault)/daily/\(day).md", atomically: true, encoding: .utf8)
+    private var today: String {
+        "\(vault)/daily/\(Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)).md"
+    }
+    private func write(_ text: String) { try? text.write(toFile: today, atomically: true, encoding: .utf8) }
+
+    /// The pager keeps the days beside today laid out: the caret on screen.
+    private func caretOnScreen() -> CGRect? {
+        let carets = app.otherElements.matching(identifier: "editor-caret").allElementsBoundByIndex.map(\.frame)
+        let caret = carets.first { $0.minX >= 0 && $0.maxX <= app.frame.maxX }
+        XCTAssertNotNil(caret, "the caret shows on today's page: \(carets)")
+        return caret
+    }
+
+    private func shoot(_ name: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-\(name)-\(scheme).png"))
     }
 
     private func caretAfterTapping(below line: String, y: Double = 380) -> CGRect {
@@ -31,15 +44,9 @@ final class CaretTests: XCTestCase {
         // The line under the list's last item.
         origin.withOffset(CGVector(dx: 120, dy: y)).tap()
         p(1)
-        // The pager keeps the days beside today laid out: the caret on screen.
-        let carets = app.otherElements.matching(identifier: "editor-caret").allElementsBoundByIndex
-        let screen = app.frame
-        let caret = carets.first { $0.frame.minX >= 0 && $0.frame.maxX <= screen.maxX }
-        XCTAssertNotNil(caret, "the caret shows on today's page: \(carets.map(\.frame))")
-        if let dir = env["KORE_SHOTS"] {
-            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-\(line)-\(scheme).png"))
-        }
-        return caret?.frame ?? .zero
+        let caret = caretOnScreen()
+        shoot(line)
+        return caret ?? .zero
     }
 
     /// The note ends right after the list: the caret sits on the empty
@@ -77,20 +84,15 @@ final class CaretTests: XCTestCase {
     func testTypingGoesToTheEmptyBulletTapped() throws {
         write("- Water the plants on the balcony\n- \n\n")
         let below = caretAfterTapping(below: "under-empty-bullet", y: 420)
-        let bullet = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 60))
-        bullet.tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 60)).tap()
         p(1)
-        let screen = app.frame
-        let caret = app.otherElements.matching(identifier: "editor-caret").allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.maxX <= screen.maxX }
-        XCTAssertLessThan(try XCTUnwrap(caret).frame.midY, below.minY, "the caret went up to the bullet")
-        XCTAssertGreaterThan(try XCTUnwrap(caret).frame.minX, 30, "beside the bullet, not at the keyline")
-        if let dir = env["KORE_SHOTS"] {
-            try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-empty-bullet-\(scheme).png"))
-        }
+        let caret = try XCTUnwrap(caretOnScreen())
+        XCTAssertLessThan(caret.midY, below.minY, "the caret went up to the bullet")
+        XCTAssertGreaterThan(caret.minX, 30, "beside the bullet, not at the keyline")
+        shoot("empty-bullet")
         app.typeText("Lemons")
         p(2)
-        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-        let saved = try String(contentsOfFile: "\(vault)/daily/\(day).md", encoding: .utf8)
+        let saved = try String(contentsOfFile: today, encoding: .utf8)
         XCTAssertTrue(saved.hasPrefix("- Water the plants on the balcony\n- Lemons"), "typed beside the bullet: \(saved.debugDescription)")
     }
 

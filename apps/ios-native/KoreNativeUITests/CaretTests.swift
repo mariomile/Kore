@@ -29,9 +29,34 @@ final class CaretTests: XCTestCase {
         return caret
     }
 
-    private func shoot(_ name: String) {
-        guard let dir = env["KORE_SHOTS"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-\(name)-\(scheme).png"))
+    /// Shoots the screen while the caret is lit, which it is half of each
+    /// second, and returns the shot: a caret nobody can see fails here.
+    @discardableResult
+    private func shoot(_ name: String, caret: CGRect) -> XCUIScreenshot {
+        var shot = XCUIScreen.main.screenshot()
+        for _ in 0..<12 where !barShows(at: caret, in: shot) {
+            p(0.13)
+            shot = XCUIScreen.main.screenshot()
+        }
+        XCTAssertTrue(barShows(at: caret, in: shot), "\(name): the caret is drawn at \(caret)")
+        if let dir = env["KORE_SHOTS"] {
+            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-\(name)-\(scheme).png"))
+        }
+        return shot
+    }
+
+    /// Whether the middle of `rect` stands out from the page just left of it.
+    private func barShows(at rect: CGRect, in shot: XCUIScreenshot) -> Bool {
+        guard let image = shot.image.cgImage else { return false }
+        let scale = CGFloat(image.width) / app.frame.width
+        func colour(_ x: CGFloat) -> [Int] {
+            var pixel = [UInt8](repeating: 0, count: 4)
+            guard let cut = image.cropping(to: CGRect(x: (x * scale).rounded(.down), y: (rect.midY * scale).rounded(.down), width: 1, height: 1)) else { return [] }
+            CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return pixel.prefix(3).map(Int.init)
+        }
+        return zip(colour(rect.midX), colour(rect.minX - 4)).contains { abs($0 - $1) > 40 }
     }
 
     private func caretAfterTapping(below line: String, y: Double = 380) -> CGRect {
@@ -44,9 +69,9 @@ final class CaretTests: XCTestCase {
         // The line under the list's last item.
         origin.withOffset(CGVector(dx: 120, dy: y)).tap()
         p(1)
-        let caret = caretOnScreen()
-        shoot(line)
-        return caret ?? .zero
+        guard let caret = caretOnScreen() else { return .zero }
+        shoot(line, caret: caret)
+        return caret
     }
 
     /// The note ends right after the list: the caret sits on the empty
@@ -80,7 +105,7 @@ final class CaretTests: XCTestCase {
     }
 
     /// Mario's daily, 2026-12-22: from the empty line under a list back to its
-    /// empty bullet. What is typed goes there (the shot shows one caret).
+    /// empty bullet. What is typed goes there, and no caret stays below.
     func testTypingGoesToTheEmptyBulletTapped() throws {
         write("- Water the plants on the balcony\n- \n\n")
         let below = caretAfterTapping(below: "under-empty-bullet", y: 420)
@@ -89,7 +114,10 @@ final class CaretTests: XCTestCase {
         let caret = try XCTUnwrap(caretOnScreen())
         XCTAssertLessThan(caret.midY, below.minY, "the caret went up to the bullet")
         XCTAssertGreaterThan(caret.minX, 30, "beside the bullet, not at the keyline")
-        shoot("empty-bullet")
+        for _ in 0..<4 {
+            XCTAssertFalse(barShows(at: below, in: shoot("empty-bullet", caret: caret)), "a second caret stayed on the line below")
+            p(0.3)
+        }
         app.typeText("Lemons")
         p(2)
         let saved = try String(contentsOfFile: today, encoding: .utf8)

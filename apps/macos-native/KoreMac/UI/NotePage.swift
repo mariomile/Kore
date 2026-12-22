@@ -740,10 +740,18 @@ private struct BacklinkRow: View, Equatable {
                 .font(MacTokens.font(MacTokens.textSm))
                 .foregroundStyle(MacTokens.accent)
             if showsLine {
-                Text(IncomingBacklinks.readable(link.context))
-                    .font(MacTokens.font(MacTokens.textSm))
-                    .foregroundStyle(MacTokens.text)
-                    .lineLimit(3)
+                let (task, words) = IncomingBacklinks.unmarked(link.context)
+                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                    if let task {
+                        KoreIcon(name: task ? "CheckCircle" : "Circle", size: 14)
+                            .foregroundStyle(task ? MacTokens.accent : MacTokens.textMuted)
+                            .onFirstTextLine(MacTokens.textSm)
+                    }
+                    Text(IncomingBacklinks.readable(words))
+                        .font(MacTokens.font(MacTokens.textSm))
+                        .foregroundStyle(MacTokens.text)
+                        .lineLimit(3)
+                }
             }
         }
         .padding(.leading, MacTokens.space5)
@@ -751,6 +759,15 @@ private struct BacklinkRow: View, Equatable {
 }
 
 extension IncomingBacklinks {
+    /// The line without its list or task marker, and whether a task is done.
+    static func unmarked(_ line: String) -> (task: Bool?, words: String) {
+        if let marker = line.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
+            return (TaskMarks.closed(in: line[marker]), String(line[marker.upperBound...]))
+        }
+        guard let marker = line.range(of: #"^[-*+] "#, options: .regularExpression) else { return (nil, line) }
+        return (nil, String(line[marker.upperBound...]))
+    }
+
     /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
     /// its words in the link colour, never with its brackets.
     @MainActor static func readable(_ context: String) -> AttributedString {

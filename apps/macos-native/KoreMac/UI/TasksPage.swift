@@ -524,7 +524,7 @@ struct TaskRow: View {
                     .strikethrough(done, color: MacTokens.textMuted)
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done).accessibilityAddTraits(selected ? .isSelected : []) }
+            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done, leads: words.isEmpty && !editing && $0 == 0).accessibilityAddTraits(selected ? .isSelected : []) }
         }
         // Two lines make a `rowDouble`; one line stays inside `rowSingle`.
         .padding(.vertical, 5)
@@ -541,8 +541,6 @@ struct TaskRow: View {
             .overlay {
                 KeyField(text: Binding(get: { desk.draft }, set: { desk.draft = $0 }), placeholder: "Empty task", size: MacTokens.textXs, weight: .regular,
                          accessibilityLabel: "Task", leave: { desk.leave(task) }, id: Self.fieldID, wraps: true, selectsAll: false)
-                    // The field's cell insets its text by 2.
-                    .padding(.horizontal, -2)
             }
     }
 
@@ -572,20 +570,21 @@ struct TaskRow: View {
 private struct TaskEmbedLine: View {
     let embed: InlineEmbed
     let done: Bool
+    /// The task has no words of its own: this line reads as them.
+    let leads: Bool
 
     var body: some View {
         HStack(spacing: MacTokens.space2) {
             switch embed.kind {
             case .post:
-                Image("LogoX").resizable().scaledToFit().frame(width: 12, height: 12)
-                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                Image("BrandX").resizable().scaledToFit().frame(width: 10, height: 10).frame(width: 12, height: 12)
             case .video: KoreIcon(name: "Play", size: 12)
             case .picture: KoreIcon(name: "Image", size: 12)
             }
-            Text(embed.label).lineLimit(1)
+            Text(embed.label).lineLimit(1).strikethrough(leads && done, color: MacTokens.textMuted)
         }
-        .font(MacTokens.meta)
-        .foregroundStyle(done ? MacTokens.textMuted : MacTokens.textSecondary)
+        .font(leads ? MacTokens.row : MacTokens.meta)
+        .foregroundStyle(done ? MacTokens.textMuted : leads ? MacTokens.text : MacTokens.textSecondary)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("task.embed")
     }

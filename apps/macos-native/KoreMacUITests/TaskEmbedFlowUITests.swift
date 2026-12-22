@@ -55,7 +55,7 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(header.waitForExistence(timeout: 30), "the note lists its backlink")
         header.click()
         XCTAssertTrue(text(app, "Ada Lovelace · An embedflow bar").waitForExistence(timeout: 10), "the backlink quotes the post on one line")
-        XCTAssertFalse(text(app, "snapshot").exists, "and not its stored data")
+        for raw in ["snapshot", "- [ ]"] { XCTAssertFalse(text(app, raw).exists, "no \(raw) in the quote") }
         shot(app, "task-embeds-backlink")
     }
 

@@ -126,19 +126,26 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text.contains("Before it.\n\nCalloutflow plan\n- Calloutflow child\n\nAfter it."), "Text opened it back: \(text)")
     }
 
-    /// The block's menu, Turn into, `kind`.
+    /// The block's menu, Turn into, `kind`. Where macOS 27 keeps the open
+    /// menu out of the app's elements it is typed through, as in `pick`.
     private func turn(_ app: XCUIApplication, _ words: String, in editor: XCUIElement, into kind: String, shot name: String) {
         grip(app, on: words, in: editor).click()
         let turn = app.menuItems["Turn into"].firstMatch
-        XCTAssertTrue(turn.waitForExistence(timeout: 5), "the block's menu opens")
-        turn.hover()
         let item = turn.menuItems[kind].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "Turn into offers \(kind)")
+        let listed = turn.waitForExistence(timeout: 4)
+        if listed {
+            turn.hover()
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "Turn into offers \(kind)")
+        } else {
+            app.typeText("turn")
+            app.typeKey(.rightArrow, modifierFlags: [])
+            app.typeText(kind.lowercased())
+        }
         let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screen.name = name
         screen.lifetime = .keepAlways
         add(screen)
-        item.click()
+        if listed { item.click() } else { app.typeKey(.return, modifierFlags: []) }
     }
 
     /// A block dragged by its handle into a note in a split moves there, and

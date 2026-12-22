@@ -1275,7 +1275,11 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce"
         ],
-        "untested": "filters, layouts, due dates and a reminder that arrives"
+        "untested": "filters, layouts, due dates and a reminder that arrives",
+        "gaps": [
+          "⌘⇧E does not open the task filters",
+          "[[ and # open no menu while a task is typed inline"
+        ]
       },
       "ios": {
         "status": "covered",

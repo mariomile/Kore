@@ -311,7 +311,7 @@ private struct TemplatesSettings: View {
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
         }
     }
 

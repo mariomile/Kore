@@ -288,8 +288,6 @@ struct OtherAIsSettings: View {
             }
             if MCPClients.cliPath == nil {
                 SettingsNote("The agents on this Mac run the `kore` command, and this build of Kore has none.")
-            } else if AgentIndex.shared.state == .noNode {
-                SettingsNote("Install Node.js so your agents see this vault’s latest notes, links and tags: Kore keeps the index they read with it.")
             } else if case .failed(let why) = AgentIndex.shared.state {
                 SettingsNote("Your agents may miss this vault’s latest changes: the index they read could not be updated (\(why)). Kore tries again in a few minutes.")
             }

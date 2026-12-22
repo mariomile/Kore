@@ -104,7 +104,7 @@ struct QuickOpen: View {
                         if i > 0, section(of: rows[i - 1]) != section(of: row) { heading(section(of: row)) }
                         QuickRow(row: row, selected: i == selected, selection: selection, place: place(of: row), remove: remove)
                             .id(i)
-                            .onTapGesture { selected = i; open() }
+                            .onTapGesture { selected = i; open(row) }
                     }
                 }
                 .padding(.horizontal, MacTokens.space2)
@@ -232,7 +232,11 @@ struct QuickOpen: View {
 
     private func open() {
         guard rows.indices.contains(selected) else { return }
-        switch rows[selected] {
+        open(rows[selected])
+    }
+
+    private func open(_ row: Row) {
+        switch row {
         case .note(let note): session.go(.note(note.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
@@ -334,7 +338,7 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 

@@ -242,7 +242,7 @@ struct NoteHeader: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .animation(MacTokens.snappy, value: contact)
         .suggestedContact($contact, path: path, title: IsoWeek(path: path) == nil ? contactTitle : nil, store: store)
     }

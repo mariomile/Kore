@@ -20,7 +20,7 @@ struct FileCard: View {
             }
             .buttonStyle(KorePress(scale: 0.99))
             .focused($focused)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .contextMenu { MenuItems(items: FileMenu.actions(file.path, store: store, session: session)) }
             .accessibilityLabel("\(file.kindName), \(file.title), \(day)")
             .accessibilityIdentifier("file.card")

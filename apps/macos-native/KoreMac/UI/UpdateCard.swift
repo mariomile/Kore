@@ -72,7 +72,7 @@ struct UpdateCard: View {
                     .transition(.opacity)
                 }
             }
-            .onHover { over in withAnimation(MacTokens.snappy) { hovering = over } }
+            .onPointer { over in withAnimation(MacTokens.snappy) { hovering = over } }
             .help(updates.isReady(story.version) ? "Kore Native \(story.version) is ready: see what's new" : "What's new in Kore Native \(story.version)")
             .accessibilityLabel(updates.isReady(story.version) ? "Kore Native \(story.version) is ready to install. \(story.headline)" : "What's new in Kore Native \(story.version). \(story.headline)")
             .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))

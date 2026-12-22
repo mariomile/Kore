@@ -34,22 +34,16 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         let app = launch()
         _ = open(app)
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "the empty field folds")
-        let owner = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'owner'")).firstMatch
+        let owner = named(app, "owner")
         XCTAssertTrue(owner.waitForExistence(timeout: 10), "the owner field shows")
-        owner.click()
-        let hide = app.menuItems["Hide in notes"].firstMatch
-        XCTAssertTrue(hide.waitForExistence(timeout: 5), "the name menu offers Hide in notes")
-        hide.click()
+        pick(app, "Hide in notes", from: owner)
         let more = app.buttons["2 more"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "the hidden field folds with the empty one")
         shot(app, "fields-hidden")
         more.click()
-        let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'owner'")).firstMatch
+        let shown = named(app, "owner")
         XCTAssertTrue(shown.waitForExistence(timeout: 5), "unfolded, the hidden field shows")
-        shown.click()
-        let back = app.menuItems["Show in notes"].firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "a hidden field offers Show in notes")
-        back.click()
+        pick(app, "Show in notes", from: shown)
         app.buttons["Show less"].firstMatch.click()
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "shown again, only the empty field folds")
     }
@@ -61,9 +55,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
     func testALongListWrapsAndKeepsTheOtherFields() {
         let app = launch()
         quickOpen(app, "Episode flow")
-        let agent = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'agent'")).firstMatch
+        let agent = named(app, "agent")
         XCTAssertTrue(agent.waitForExistence(timeout: 30), "the agent field shows")
-        let runs = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'runs'")).firstMatch
+        let runs = named(app, "runs")
         XCTAssertTrue(runs.waitForExistence(timeout: 10), "the runs field shows")
         let window = app.windows.firstMatch.frame
         let body = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Episode flow body' OR label CONTAINS 'Episode flow body'")).firstMatch

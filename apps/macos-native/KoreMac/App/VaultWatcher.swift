@@ -69,9 +69,12 @@ final class VaultWatcher {
 
     private func handle(_ events: [(String, FSEventStreamEventFlags)]) {
         var changed: Set<String> = [], removed: Set<String> = [], files: Set<String> = []
-        var rescan = false
+        var rescan = false, spooled = false
+        let inbox = root + "/" + CaptureInbox.folder + "/"
         for (absolute, flag) in events {
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagOwnEvent) != 0 { continue }
+            // The capture host spools into `.kore/inbox`, hidden from the rest.
+            if absolute.hasPrefix(inbox), absolute.hasSuffix(".json") { spooled = true; continue }
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged) != 0 { rescan = true; continue }
             guard let path = relative(absolute) else { continue }
             let isDirectory = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
@@ -88,6 +91,7 @@ final class VaultWatcher {
                 files.insert(path)
             }
         }
+        if spooled { NotificationCenter.default.post(name: .koreCaptureSpooled, object: nil) }
         apply(changed: changed, removed: removed, files: files, rescan: rescan)
     }
 

@@ -30,6 +30,35 @@ class KoreFlowTestCase: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    /// The first element that goes by `name`: macOS 27 gives a menu button its
+    /// words as the title, macOS 26 as the label.
+    func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+    }
+
+    /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
+    /// menu shows on screen but not among the app's elements: there its first
+    /// word is typed, which selects it as it does for a person, then Return.
+    /// The caller checks what the pick did. A right-click menu needs none of this.
+    func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
+        button.click()
+        let item = app.menuItems[title].firstMatch
+        if item.waitForExistence(timeout: 3) { return item.click() }
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
+        screen.lifetime = .keepAlways
+        add(screen)
+        // The first word only: a space picks the selected item at once.
+        app.typeText(String(title.lowercased().prefix { $0 != " " }))
+        app.typeKey(.return, modifierFlags: [])
+    }
+
+    /// Presses at `start`, carries slowly to `end` and rests there before it
+    /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
+    func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
+        start.click(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
     /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
     /// reliably reach the menus on the runner, clicks do.
     func menu(_ app: XCUIApplication, _ title: String) {

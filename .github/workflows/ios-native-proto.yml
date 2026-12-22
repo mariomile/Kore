@@ -1,130 +1,183 @@
-# Compile check for the native iPhone prototype (apps/ios-native) on its
-# experiment branch only: builds for the simulator, unsigned, no secrets.
-# Lives on the experiment branch; never merged to master.
+# The tests of Kore Native for iPhone (apps/ios-native): the cheap checks on
+# Linux, then one Mac job that builds the app once and runs unit suites and
+# flows on it, in a simulator. A full pass is three such jobs, because its
+# flows alone take hours: unit suites and screens, flows in light, in dark. Unsigned, no secrets. Never merged to master.
+#
+# Every thread uses this one workflow, never a copy of it. A feature branch
+# asks for a run by hand and gets the smoke tests plus the ones it changed
+# (scripts/native-ci-plan.mjs):
+#
+#   gh api -X POST repos/mariomile/Kore/actions/workflows/ios-native-proto.yml/dispatches \
+#     -f ref=<branch> [-f 'inputs[flows]=GesturesTests'] [-f 'inputs[suites]=NoteMarksEditorTests'] \
+#     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true']
+#
+# TestFlight's own gates (apps/ios-native/scripts/*-gate.sh) are not here and
+# do not read these runs.
 name: iOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-8mb9ds, claude/project-thread-iawqpk]
-    paths: ['apps/ios-native/**', '.github/workflows/ios-native-proto.yml']
+    branches: [claude/project-thread-8mb9ds]
+    paths:
+      ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', '.github/workflows/ios-native-proto.yml']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
+      flows:
+        description: Flow classes (KoreNativeUITests) to add to the smoke and changed ones
+        default: ''
+      suites:
+        description: Unit classes (KoreNativeTests) to add to the smoke and changed ones
+        default: ''
+      dark:
+        description: Run the flows in dark too
+        type: boolean
+        default: false
+      shots:
+        description: Also take the main screens, light and dark
+        type: boolean
+        default: false
+      full:
+        description: Every unit suite, every flow in light and dark, and the screens
+        type: boolean
+        default: false
 
+# The owner branch tests its pushes in groups: the run under way ends, and the
+# newest push waits for it. On a feature branch only the newest run matters.
+# Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}
-  cancel-in-progress: true
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}
+  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
   contents: read
 
+env:
+  OWNER_BRANCH: claude/project-thread-8mb9ds
+  SMOKE_FLOWS: >-
+    DailyScreenTests
+    EndToEndTests/test01TodayTakesWhatIsTyped
+    EndToEndTests/test03SearchFindsANoteByItsWords
+    EndToEndTests/test04ALongNoteScrollsToItsEnd
+    EndToEndTests/test24ANoteMovedRightAfterTypingTakesItsWords
+  # What loses or garbles a note when it breaks: sync, save, index, editor.
+  SMOKE_SUITES: >-
+    SyncSafetyTests DeletionHoldTests CloudFileSyncTests PairingFlowTests NoteSaveTests SaveShapeTests VaultIndexTests EditorKeysTests
+    EditorContentTests EditorParityTests ParityTests BlockModelTests BlockSelectionTests
+
 jobs:
-  build:
-    runs-on: macos-26
-    timeout-minutes: 30
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      full: ${{ steps.tests.outputs.full }}
+      scope: ${{ steps.tests.outputs.scope }}
+      flows: ${{ steps.tests.outputs.flows }}
+      suites: ${{ steps.tests.outputs.suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Design tokens and the design-system ratchet
+        working-directory: apps/ios-native
+        run: |
+          node scripts/gen-tokens.mjs --check
+          scripts/ds-ratchet.sh
+      - name: Pick the tests
+        id: tests
+        env:
+          FULL: ${{ inputs.full }}
+          FLOWS: ${{ inputs.flows }}
+          SUITES: ${{ inputs.suites }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          node --test scripts/native-ci-plan.test.mjs
+          # A push owes the tests of everything since the last green push, the
+          # pushes that waited and were replaced included.
+          since=
+          if [ "$EVENT" = push ]; then
+            since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-native-proto.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""')
+          fi
+          pick() {
+            node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
+              --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets" \
+              --owner "$OWNER_BRANCH" --full "$FULL" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          }
+          pick flows KoreNativeUITests "$SMOKE_FLOWS" "$FLOWS"
+          pick suites KoreNativeTests "$SMOKE_SUITES" "$SUITES"
+
+  iphone:
+    name: iphone (${{ matrix.part }})
+    needs: plan
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || '["scoped"]') }}
+    defaults:
+      run:
+        working-directory: apps/ios-native
+    env:
+      FULL: ${{ needs.plan.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pick the newest Xcode
-        run: |
-          ls -d /Applications/Xcode*.app
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
-          xcodebuild -showsdks | grep -i iphonesimulator
-      - name: Generate the project (app only, iOS 26 SDK stand-ins)
-        working-directory: apps/ios-native
-        run: |
-          brew install xcodegen
-          # The runner has no iOS 27 SDK: swap the iOS 27 schema intents for
-          # stand-ins and build the app without the widget (it uses them too).
-          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
-          cp ci/IOS26Stubs.swift KoreNative/Intents/
-          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
-          python3 - <<'PY'
-          import re
-          p = 'project.yml'
-          s = open(p).read()
-          s = s.replace("      - target: KoreWidgets\n", "", 1)
-          open(p, 'w').write(s)
-          PY
-          xcodegen
-      - name: Build for the simulator
-        working-directory: apps/ios-native
+      - name: Generate the project
+        run: ci/generate.sh
+      # Two schemes, one app: the second build only adds its test bundle.
+      - name: Build the app and its tests
         run: |
           set -o pipefail
-          xcodebuild build \
-            -project KoreNative.xcodeproj -scheme KoreNative \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
-      - name: Screenshots on the simulator (synthetic vault)
-        working-directory: apps/ios-native
-        run: |
-          set -x
-          python3 ci/make-vault.py "$PWD/ci-vault"
-          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ids=[x['udid'] for r,l in d.items() if 'iOS' in r for x in l if 'iPhone 17 Pro' == x['name']] or [x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          xcrun simctl install "$device" "$app"
-          mkdir -p shots
-          for mode in light dark; do
-            xcrun simctl ui "$device" appearance $mode
-            # Each screen from a launch argument: `simctl openurl` raises an
-            # "Open in …?" alert that stays over every later shot.
-            for screen in today all tasks chat "open?path=Projects/Project%20Atlas.md"; do
-              name=$screen; [ "${screen#open}" != "$screen" ] && name=note
-              xcrun simctl terminate "$device" app.kore.native.proto || true
-              xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreStartURL "korenative://$screen"
-              sleep 6
-              xcrun simctl io "$device" screenshot "shots/$mode-$name.png"
-            done
+          for scheme in KoreNativeUnit KoreNative; do
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+            grep -q "TEST BUILD SUCCEEDED" "build-$scheme.log"
           done
-      - name: Screenshots of global search and an update not read yet
-        working-directory: apps/ios-native
+      - name: A runner's day that does not end mid-run
+        run: ../../scripts/native-ci-morning.sh
+      # After the build, so a compile error never waits for a simulator.
+      - name: Boot one simulator
+        run: ci/boot-simulator.sh
+      - name: Unit suites
+        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
+        env:
+          SUITES: ${{ needs.plan.outputs.suites }}
         run: |
-          set -x
-          device=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for l in d.values() for x in l][0])")
-          for mode in light dark; do
-            xcrun simctl ui "$device" appearance $mode
-            xcrun simctl terminate "$device" app.kore.native.proto || true
-            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreStartURL "korenative://search?q=atlas"
-            sleep 7
-            xcrun simctl io "$device" screenshot "shots/$mode-search.png"
-            # The last launch ran 0.0.1: this one is an update, with its toast.
-            xcrun simctl terminate "$device" app.kore.native.proto
-            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreAnnounceUpdate -kore.whatsNew.lastSeenVersion 0.0.1
-            sleep 5
-            xcrun simctl io "$device" screenshot "shots/$mode-update-toast.png"
-            # The toast has gone (12 s); what is left of it.
-            sleep 14
-            xcrun simctl io "$device" screenshot "shots/$mode-update-after.png"
-            # Settings, on a launch after it: the update not read yet still leads.
-            xcrun simctl terminate "$device" app.kore.native.proto
-            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreStartURL "korenative://settings"
-            sleep 6
-            xcrun simctl io "$device" screenshot "shots/$mode-update-settings.png"
-          done
-          xcrun simctl shutdown "$device" || true
+          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
+      - name: Flows on the real app
+        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
+        env:
+          FLOWS: ${{ needs.plan.outputs.flows }}
+          SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
+        run: |
+          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
+          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEMES" all; else ci/flows.sh "$SCHEMES" $FLOWS; fi
+      - name: Screens, light and dark
+        if: matrix.part == 'full, unit' || (matrix.part == 'scoped' && inputs.shots)
+        run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
-        working-directory: apps/ios-native
-        run: |
-          mkdir -p small
-          for f in shots/*.png; do
-            n=$(basename "$f" .png)
-            sips -Z 1000 -s format jpeg -s formatOptions 55 "$f" --out "small/$n.jpg" >/dev/null
-            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
-          done
+        run: ci/log-shots.sh 900
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: shots
+          name: shots (${{ matrix.part }})
           path: apps/ios-native/shots
           if-no-files-found: ignore
       - name: Errors
         if: failure()
-        working-directory: apps/ios-native
-        run: grep -E "error:" build.log | sort -u | head -100
+        run: grep -hE "error:|XCTAssert|failed" build-*.log unit.log flows-*.log 2>/dev/null | sort -u | head -100

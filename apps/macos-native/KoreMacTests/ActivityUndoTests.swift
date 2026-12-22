@@ -1,9 +1,9 @@
 import XCTest
 @testable import Kore_Native
 
-/// Undoing a sitting from Activity never overwrites a note made since, never
-/// trashes a note whose replacement failed to write, and says where it
-/// stopped. Each case is a real Git repository in a temporary folder.
+/// Undoing a sitting from Activity keeps what was written since, never
+/// overwrites a note made since, never trashes a note whose replacement
+/// failed to write, and names what it left. Each case is a real Git repository in a temporary folder.
 final class ActivityUndoTests: XCTestCase {
     private var root: URL!
     private var vault: Vault { Vault(root: root) }
@@ -30,16 +30,16 @@ final class ActivityUndoTests: XCTestCase {
         git("mv", "A.md", "B.md")
         commit("Rename", agent: "Flow agent")
 
-        let steps = try plannedSteps()
+        let steps = plannedSteps()
         let outcome = ActivityLog.apply(steps, in: vault)
-        XCTAssertNil(outcome.stopped)
+        XCTAssertEqual(outcome.left, [])
         XCTAssertEqual(read("A.md"), "# A\nfirst\n")
         XCTAssertNil(read("B.md"), "the renamed file went to the trash")
         XCTAssertEqual(outcome.restored, ["A.md"])
         XCTAssertEqual(outcome.removed, ["B.md"])
     }
 
-    func testARecreatedOldNameBlocksTheUndoAndNothingIsWritten() throws {
+    func testARecreatedOldNameLeavesBothNotes() throws {
         write("A.md", "# A\nfirst\n")
         commit("Kore sync")
         git("mv", "A.md", "B.md")
@@ -47,22 +47,23 @@ final class ActivityUndoTests: XCTestCase {
         // A new note at the old name, not yet in the history.
         write("A.md", "# A\nsomething new\n")
 
-        guard case .failure(let failure) = plan() else { return XCTFail("the plan must refuse") }
-        XCTAssertEqual(failure.conflicts.map(\.0), ["A.md"])
+        let plan = plan()
+        XCTAssertTrue(plan.steps.isEmpty)
+        XCTAssertEqual(plan.left, [.init(path: "A.md", reason: "a note is there again")])
         XCTAssertEqual(read("A.md"), "# A\nsomething new\n")
         XCTAssertEqual(read("B.md"), "# A\nfirst\n")
     }
 
-    func testANoteMadeAtTheOldNameAfterThePlanStopsTheRunAndKeepsBoth() throws {
+    func testANoteMadeAtTheOldNameAfterThePlanKeepsBoth() throws {
         write("A.md", "# A\nfirst\n")
         commit("Kore sync")
         git("mv", "A.md", "B.md")
         commit("Rename", agent: "Flow agent")
 
-        let steps = try plannedSteps()
+        let steps = plannedSteps()
         write("A.md", "# A\nmade meanwhile\n")
         let outcome = ActivityLog.apply(steps, in: vault)
-        XCTAssertEqual(outcome.stopped?.path, "A.md")
+        XCTAssertEqual(outcome.left.map(\.path), ["A.md"])
         XCTAssertTrue(outcome.restored.isEmpty && outcome.removed.isEmpty)
         XCTAssertEqual(read("A.md"), "# A\nmade meanwhile\n")
         XCTAssertEqual(read("B.md"), "# A\nfirst\n", "B is still there and readable")
@@ -77,23 +78,23 @@ final class ActivityUndoTests: XCTestCase {
         try FileManager.default.createDirectory(at: root.appending(path: "Old"), withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.appending(path: "Old").path)
 
-        let steps = try plannedSteps()
+        let steps = plannedSteps()
         let outcome = ActivityLog.apply(steps, in: vault)
-        XCTAssertEqual(outcome.stopped?.path, "Old/A.md")
+        XCTAssertEqual(outcome.left.map(\.path), ["Old/A.md"])
         XCTAssertTrue(outcome.removed.isEmpty)
         XCTAssertEqual(read("B.md"), "# A\nfirst\n", "B is not trashed after the failed write")
     }
 
-    func testAnEditAfterThePlanStopsTheRun() throws {
+    func testAnEditAfterThePlanLeavesTheNote() throws {
         write("A.md", "# A\nfirst\n")
         commit("Kore sync")
         write("A.md", "# A\nby the agent\n")
         commit("Edit", agent: "Flow agent")
 
-        let steps = try plannedSteps()
+        let steps = plannedSteps()
         write("A.md", "# A\ntyped meanwhile\n")
         let outcome = ActivityLog.apply(steps, in: vault)
-        XCTAssertEqual(outcome.stopped?.reason, "changed while undoing")
+        XCTAssertEqual(outcome.left.map(\.reason), ["changed while undoing"])
         XCTAssertEqual(read("A.md"), "# A\ntyped meanwhile\n")
     }
 
@@ -103,11 +104,11 @@ final class ActivityUndoTests: XCTestCase {
         git("mv", "note.md", "Note.md")
         commit("Rename", agent: "Flow agent")
 
-        let steps = try plannedSteps()
+        let steps = plannedSteps()
         XCTAssertEqual(steps.count, 1)
         XCTAssertEqual(steps[0].action, .renameBack(to: "note.md", "# note\nfirst\n"))
         let outcome = ActivityLog.apply(steps, in: vault)
-        XCTAssertNil(outcome.stopped)
+        XCTAssertEqual(outcome.left, [])
         XCTAssertTrue(outcome.removed.isEmpty, "the one file is renamed back, never trashed")
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".md") }
         XCTAssertTrue(names.contains("note.md"), "\(names)")
@@ -119,30 +120,140 @@ final class ActivityUndoTests: XCTestCase {
         write("New.md", "# New\n")
         commit("Add", agent: "Flow agent")
 
-        let outcome = ActivityLog.apply(try plannedSteps(), in: vault)
-        XCTAssertNil(outcome.stopped)
+        let outcome = ActivityLog.apply(plannedSteps(), in: vault)
+        XCTAssertEqual(outcome.left, [])
         XCTAssertEqual(outcome.removed, ["New.md"])
         XCTAssertNil(read("New.md"))
     }
 
+    // MARK: What was written since
+
+    func testOneNoteChangedSinceNoLongerHoldsBackTheOthersAndKeepsItsLines() {
+        write("A.md", "# A\none\ntwo\n")
+        write("B.md", "# B\nold\n")
+        commit("Kore sync")
+        write("A.md", "# A\nONE\nTWO\n")
+        write("B.md", "# B\nnew\n")
+        write("C.md", "# C\n")
+        commit("Edit", agent: "Flow agent")
+        write("A.md", "# A\nONE\nTWO, mine\nadded\n")
+
+        let plan = plan()
+        let outcome = ActivityLog.apply(plan.steps, in: vault)
+        XCTAssertEqual(outcome.stayed, 2)
+        XCTAssertEqual(plan.left + outcome.left, [])
+        XCTAssertEqual(read("A.md"), "# A\none\nTWO, mine\nadded\n")
+        XCTAssertEqual(read("B.md"), "# B\nold\n")
+        XCTAssertNil(read("C.md"))
+    }
+
+    func testARenamedNoteEditedSinceGoesBackWithTheEdit() {
+        write("A.md", "# A\none\ntwo\nthree\nfour\n")
+        commit("Kore sync")
+        git("mv", "A.md", "B.md")
+        commit("Rename", agent: "Flow agent")
+        write("B.md", "# A\none\ntwo\nthree\nfour\nmine\n")
+
+        XCTAssertEqual(ActivityLog.apply(plannedSteps(), in: vault).left, [])
+        XCTAssertEqual(read("A.md"), "# A\none\ntwo\nthree\nfour\nmine\n")
+        XCTAssertNil(read("B.md"))
+    }
+
+    func testNotesMadeAgainOrAddedToAreLeftAndTheRestGoesBack() {
+        write("Gone.md", "# Gone\n")
+        write("Lost/Deep.md", "# Deep\n")
+        commit("Kore sync")
+        try? FileManager.default.removeItem(at: root.appending(path: "Gone.md"))
+        try? FileManager.default.removeItem(at: root.appending(path: "Lost"))
+        write("New.md", "# New\n")
+        commit("Work", agent: "Flow agent")
+        write("Gone.md", "# Mine\n")
+        write("New.md", "# New\nmine\n")
+
+        let plan = plan()
+        XCTAssertEqual(Set(plan.left.map(\.path)), ["Gone.md", "New.md"])
+        XCTAssertEqual(ActivityLog.apply(plan.steps, in: vault).restored, ["Lost/Deep.md"])
+        XCTAssertEqual(read("Gone.md"), "# Mine\n")
+        XCTAssertEqual(read("New.md"), "# New\nmine\n")
+        XCTAssertEqual(read("Lost/Deep.md"), "# Deep\n")
+    }
+
+    // MARK: Several changes in one sitting
+
+    func testANoteEditedThenRenamedIsOneNote() {
+        write("A.md", "# A\none\ntwo\nthree\n")
+        commit("Kore sync")
+        write("A.md", "# A\none\ntwo\nthree\nagent\n")
+        commit("Edit", agent: "Flow agent")
+        git("mv", "A.md", "B.md")
+        commit("Rename", agent: "Flow agent")
+
+        XCTAssertEqual(ActivityLog.apply(plannedSteps(), in: vault).left, [])
+        XCTAssertEqual(read("A.md"), "# A\none\ntwo\nthree\n")
+        XCTAssertNil(read("B.md"))
+    }
+
+    func testANoteRenamedThenEditedGoesBackToItsName() {
+        write("A.md", "# A\none\ntwo\nthree\n")
+        commit("Kore sync")
+        git("mv", "A.md", "B.md")
+        commit("Rename", agent: "Flow agent")
+        write("B.md", "# A\none\ntwo\nthree\nagent\n")
+        commit("Edit", agent: "Flow agent")
+
+        XCTAssertEqual(ActivityLog.apply(plannedSteps(), in: vault).left, [])
+        XCTAssertEqual(read("A.md"), "# A\none\ntwo\nthree\n")
+        XCTAssertNil(read("B.md"))
+    }
+
+    func testANoteRenamedThenDeletedComesBackAtItsName() {
+        write("A.md", "# A\none\ntwo\nthree\n")
+        commit("Kore sync")
+        git("mv", "A.md", "B.md")
+        commit("Rename", agent: "Flow agent")
+        git("rm", "-q", "B.md")
+        commit("Delete", agent: "Flow agent")
+
+        XCTAssertEqual(ActivityLog.apply(plannedSteps(), in: vault).left, [])
+        XCTAssertEqual(read("A.md"), "# A\none\ntwo\nthree\n")
+    }
+
+    func testANoteDeletedThenMadeAgainByTheAgentGetsItsTextBack() {
+        write("A.md", "# A\nold\n")
+        commit("Kore sync")
+        git("rm", "-q", "A.md")
+        commit("Delete", agent: "Flow agent")
+        write("A.md", "# A\nagent\n")
+        commit("Add", agent: "Flow agent")
+
+        XCTAssertEqual(ActivityLog.apply(plannedSteps(), in: vault).left, [])
+        XCTAssertEqual(read("A.md"), "# A\nold\n")
+    }
+
+    func testANoteRewrittenWithItsNameInAnotherCaseIsOneNote() {
+        write("note.md", "# note\nfirst\n")
+        commit("Kore sync")
+        git("rm", "-q", "note.md")
+        write("Note.md", "something else altogether, longer than before\n")
+        commit("Rewrite", agent: "Flow agent")
+
+        XCTAssertEqual(plannedSteps().map(\.action), [.renameBack(to: "note.md", "# note\nfirst\n")])
+    }
+
     // MARK: Helpers
 
-    private func plan() -> Result<[ActivityLog.Step], ActivityLog.UndoFailure> {
+    private func plan() -> ActivityLog.UndoPlan {
         guard let page = ActivityLog.page(root: root, skip: 0, limit: 50),
               let sitting = ActivityLog.sittings(page.commits).first(where: { $0.author.key == ActivityAuthor.agent("Flow agent").key })
-        else { return .success([]) }
+        else { return .init() }
         return ActivityLog.plan(sitting, root: root)
     }
 
-    private func plannedSteps(file: StaticString = #filePath, line: UInt = #line) throws -> [ActivityLog.Step] {
-        switch plan() {
-        case .success(let steps):
-            XCTAssertFalse(steps.isEmpty, "the agent's sitting is planned", file: file, line: line)
-            return steps
-        case .failure(let failure):
-            XCTFail("unexpected conflicts \(failure.conflicts)", file: file, line: line)
-            throw XCTSkip("no plan")
-        }
+    private func plannedSteps(file: StaticString = #filePath, line: UInt = #line) -> [ActivityLog.Step] {
+        let plan = plan()
+        XCTAssertFalse(plan.steps.isEmpty, "the agent's sitting is planned", file: file, line: line)
+        XCTAssertEqual(plan.left, [], file: file, line: line)
+        return plan.steps
     }
 
     private func write(_ path: String, _ text: String) {

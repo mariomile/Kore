@@ -146,7 +146,8 @@ extension MacRoute {
 
 /// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
 /// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
-/// AppKit lays them out again on every resize, so they are moved back each time.
+/// AppKit lays them out again on every resize and whenever the window's title
+/// changes (each note opened), so they are moved back each time they move.
 struct TrafficLights: NSViewRepresentable {
     let lineHeight: CGFloat
 
@@ -156,6 +157,8 @@ struct TrafficLights: NSViewRepresentable {
     final class Placer: NSView {
         let lineHeight: CGFloat
         private var observers: [NSObjectProtocol] = []
+        /// `place` is moving them: its own moves are not AppKit's.
+        private var placing = false
 
         init(lineHeight: CGFloat) {
             self.lineHeight = lineHeight
@@ -174,10 +177,24 @@ struct TrafficLights: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.place() }
                 })
             }
+            if let close = window.standardWindowButton(.closeButton) {
+                close.postsFrameChangedNotifications = true
+                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.placing else { return }
+                        // At once, so the wrong place is never drawn, and once
+                        // more when AppKit has finished with the other two.
+                        self.place()
+                        DispatchQueue.main.async { [weak self] in self?.place() }
+                    }
+                })
+            }
             DispatchQueue.main.async { self.place() }
         }
 
         func place() {
+            placing = true
+            defer { placing = false }
             guard let window, let close = window.standardWindowButton(.closeButton),
                   let bar = close.superview?.superview else { return }
             var frame = bar.frame

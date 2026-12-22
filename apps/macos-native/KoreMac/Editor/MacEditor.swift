@@ -169,9 +169,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }
-        text.onHoverLink = { [weak text] target, rect in
+        text.onHover = { [weak text] hover, rect in
             guard let text else { return }
-            LinkPeek.shared.show(target, at: rect, in: text)
+            switch hover {
+            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
+            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
+            }
         }
         text.onForceLink = { [weak text] target, rect in
             guard let text else { return }
@@ -309,6 +312,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     weak var textView: MacNoteTextView?
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
+    /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
+    var blockAnchor: NSRange?
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the header, the title's properties and
@@ -493,6 +498,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func load() {
         Perf.shared.begin("note_open")
         let text = (try? vault.read(path)) ?? ""
+        MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);

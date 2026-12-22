@@ -95,6 +95,8 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard view.bounds.width > 0, scroll.frame != view.bounds else { return }
+        if let window = view.window { DayTrace.watch(window) }
+        trace("layout \(Int(scroll.frame.height))->\(Int(view.bounds.height))")
         let resized = scroll.frame.width != view.bounds.width
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width * CGFloat(2 * Self.room + 1), height: view.bounds.height)
@@ -111,6 +113,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     func show(_ target: Date, slides: Bool) {
         let index = index(of: target)
         guard index != current else { return }
+        trace("show \(index) slides=\(slides)")
         guard view.bounds.width > 0 else { anchor = target; current = 0; return }
         let beside = abs(index - current) == 1, far = abs(index) > Self.room / 2
         current = index
@@ -157,6 +160,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         // The screen already shrinks for the keyboard.
         host.safeAreaRegions = .container
         pages[index] = host
+        trace("build \(index)")
         addChild(host)
         host.view.frame = frame(index)
         scroll.addSubview(host.view)
@@ -178,6 +182,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     }
 
     private func drop(_ index: Int) {
+        trace("drop \(index)")
         guard let host = pages.removeValue(forKey: index) else { return }
         // Emptied first: the editor leaves the page as any screen it is on
         // does, and saves what was typed.
@@ -216,6 +221,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     // MARK: Scrolling
 
     private func rest() {
+        trace("rest")
         guard !sliding else { return }
         current = Int((scroll.contentOffset.x / max(1, view.bounds.width)).rounded()) - Self.room
         front()
@@ -236,6 +242,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     /// Where a flick will land, the moment the finger lifts: the strip moves
     /// before the page does.
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        trace("endDragging v=\(String(format: "%.2f", velocity.x)) to=\(String(format: "%.2f", targetContentOffset.pointee.x / max(1, view.bounds.width) - CGFloat(Self.room)))")
         onHeading(day(Int((targetContentOffset.pointee.x / max(1, view.bounds.width)).rounded()) - Self.room))
     }
 
@@ -249,5 +256,11 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { rest() }
 
     /// A finger took over from the slide.
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { sliding = false }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { trace("beginDragging"); sliding = false }
+
+    /// [DEBUG-d4y5]
+    private func trace(_ text: @autoclosure () -> String) {
+        guard DayTrace.on else { return }
+        DayTrace.log("pager \(text()) current=\(current) sliding=\(sliding) x=\(String(format: "%.2f", scroll.contentOffset.x / max(1, view.bounds.width) - CGFloat(Self.room))) pan=\(DayTrace.name(scroll.panGestureRecognizer.state))")
+    }
 }

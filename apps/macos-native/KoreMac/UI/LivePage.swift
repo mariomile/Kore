@@ -163,9 +163,7 @@ private struct LivePageNotice: View {
                 NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: file.path, store: store) }
             }
             NoticeButton(title: "Ask to fix it") {
-                // Left for the person to send: the words of the error are the page's own.
-                let place = line > 0 ? " (line \(line))" : ""
-                session.ask(about: file.path, beside: pane, words: "This page stops with an error\(place). Find the cause and fix it. The page's own words: “\(problem)”")
+                session.ask(about: file.path, beside: pane, words: PageTools.fix(problem, line: line))
             }
         }
         .accessibilityIdentifier("live-page.problem")

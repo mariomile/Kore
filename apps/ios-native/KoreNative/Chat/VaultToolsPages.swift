@@ -44,6 +44,12 @@ struct PageTools: Sendable {
         "This conversation is about the user's page at \(path). When they want it different, call read_page and then \(change) with that path; make another page only when they ask for another one."
     }
 
+    /// What "Ask to fix it" leaves in the field for the person to send. The
+    /// words of the error are the page's own; line 0 when it could not tell.
+    static func fix(_ problem: String, line: Int = 0) -> String {
+        "This page stops with an error\(line > 0 ? " (line \(line))" : ""). Find the cause and fix it. The page's own words: “\(problem)”"
+    }
+
     static let names = Set(definitions.compactMap { $0["name"] as? String })
 
     /// Why a page was not kept: for the model to put right and send again.

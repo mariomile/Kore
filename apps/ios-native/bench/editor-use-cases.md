@@ -347,7 +347,7 @@ Away from the caret the syntax is hidden (0.01 pt, clear); on the caret line it 
 |---|---|---|---|---|---|
 | SYN-01 | `**bold**` caret away | Stars hidden, text bold | ui | `EditorUIRowsBTests.testSYN01_boldAwayHidesTheStarsAndKeepsTheWeight` | covered |
 | SYN-02 | `**bold**` caret on the line | Stars visible, muted, text still bold | ui | `EditorUIRowsBTests.testSYN02_boldOnTheCaretLineShowsMutedStarsAndStaysBold` | covered |
-| SYN-03 | `*italic*`, `~~strike~~`, `==highlight==`, `` `code` `` | Same reveal rule per mark; code keeps monospace | ui | `EditorUIRowsBTests.testSYN03_everyMarkFollowsTheSameRevealRule` | covered |
+| SYN-03 | `*italic*`, `~~strike~~`, `==highlight==`, `` `code` `` | Same reveal rule per mark; code keeps monospace | ui | `EditorUIRowsBTests.testSYN03_everyMarkFollowsTheSameRevealRule`, `EditorUIRowsBTests.testSYN03b_boldInsideItalicAndItalicInsideBold` | covered |
 | SYN-04 | `[[Link]]` and `[[Link\|Alias]]` caret away | Brackets hidden, the alias shows, link coloured | ui | `EditorUIRowsBTests.testSYN04_wikiLinksHideBracketsAndShowTheAlias` | covered |
 | SYN-05 | `[text](url)` caret away | `[`, `](url)` hidden, the text shows as a link | ui | `EditorUIRowsBTests.testSYN05_webLinkHidesItsSyntaxAndShowsTheTextAsALink` | covered |
 | SYN-06 | `## Heading` caret away | `## ` hidden, heading size; with an inline title the first `#` line is demoted one step (styler.demotesTitleLine) | ui | `NamingTests.test3_InlineTitleAboveADifferentHeading` | covered |
@@ -370,7 +370,7 @@ Away from the caret the syntax is hidden (0.01 pt, clear); on the caret line it 
 | SYN-23 | Escapes `\*not bold\*` | Shown without the backslashes hidden incorrectly; text unchanged on disk | unit | `EditorContentTests.testSYN23_escapesAreKeptOnDiskAndDoNotStyle` | fixed |
 | SYN-24 | HTML comment `<!-- x -->` | Shown muted or hidden as in Tauri (MW defineHTMLComment); never swallows following text | unit | `EditorContentTests.testSYN24_anHtmlCommentNeverSwallowsFollowingText` | covered |
 | SYN-25 | Tag `#atlas` and date `[[2026-12-10]]` | Pill and chip drawn; plain date shown as text while the caret is on it (DC date-chips.test.tsx 'shows the plain date as text') | ui | `EditorParityTests.testTypingPastATagPillAndADateChip` | covered |
-| SYN-26 | Callout `> [!note] T` | Card with icon; the syntax hidden away from the caret; fold marker `+` / `-` kept | ui | `EditorUIRowsBTests.testSYN26_calloutHidesItsSyntaxAwayAndKeepsTheFoldSign` | covered |
+| SYN-26 | Callout `> [!note] T` | Card with icon; the syntax hidden away from the caret; fold marker `+` / `-` kept | ui | `EditorUIRowsBTests.testSYN26_calloutHidesItsSyntaxAwayAndKeepsTheFoldSign`, `EditorUIRowsBTests.testSYN26c_calloutTitleHidesItsInlineMarks` | covered |
 | SYN-27 | Table drawn from `\|` rows | Rows aligned, separator row hidden, edit on caret line shows raw pipes | ui | `EditorUIRowsBTests.testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine` | covered |
 | SYN-28 | Frontmatter block | Folded into a properties header away from the caret; raw YAML on the caret | ui | `EditorUIRowsBTests.testSYN28_frontmatterFoldsAwayAndShowsRawYAMLOnTheCaret` | covered |
 | SYN-29 | Reveal while a Dynamic Type size changes | Hidden runs keep zero width at every size (0.01 pt font does not scale) | ui | `EditorUIRowsBTests.testSYN29_hiddenRunsKeepZeroWidthAtEveryDynamicTypeSize` | covered |
@@ -628,7 +628,7 @@ Edge files for load, edit and save. Each: opens, caret works, one edit round tri
 | SHP-14 | Mixed markers `-`, `*`, `+` | Each Return keeps its own marker | unit | `EditorContentTests.testSHP14_eachReturnKeepsItsOwnMarker` | covered |
 | SHP-14b | Return at the end of a folded bullet (`+ `) | The new bullet goes under the lines it hides, which stay its own | unit | `EditorContentTests.testSHP14b_returnAfterAFoldedBulletLeavesItItsChildren` | fixed |
 | SHP-15 | Very long word with no spaces (URL, 500 chars) | Wraps by character; caret movement works | ui | `EditorUIRowsATests.testSHP15_aVeryLongWordWrapsByCharacter` | covered |
-| SHP-16 | Lines of only `---` / `***` / `___` | Rendered as dividers; frontmatter detection only at the very top | unit | `EditorContentTests.testSHP16_dividersAndFrontmatterOnlyAtTheTop` | covered |
+| SHP-16 | Lines of only `---` / `***` / `___` | Rendered as dividers; frontmatter detection only at the very top | unit | `EditorContentTests.testSHP16_dividersAndFrontmatterOnlyAtTheTop`, `EditorUIRowsBTests.testSHP16b_aDividerDrawsAHairlineAndShowsItsMarksOnTheCaretLine` | covered |
 | SHP-17 | Note starting with a blank line then `# Title` | Inline title logic finds the title (IT hasTitleLine 'behind blank paragraphs only') | unit | `EditorContentTests.testSHP17_aTitleBehindBlankLinesIsFound` | covered |
 | SHP-18 | Note with a leading BOM | Loaded without a visible char; saved without doubling | unit | `EditorContentTests.testSHP18_aLeadingBomIsNotShownOrDoubled` | covered |
 | SHP-19 | Non-UTF-8 file | Vault.read returns empty or fails safe: the editor does not overwrite it with an empty save | unit | `EditorContentTests.testSHP19_aNonUtf8FileIsNotOverwrittenByAnEmptySave` | covered |

@@ -39,8 +39,8 @@ enum EditorSyntax {
     // MARK: Web links
 
     /// A web address written bare in the text (not inside `[..](..)` or `<..>`),
-    /// without the sentence's closing punctuation.
-    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://(?:[^\s<>()\[\]]|\([^\s<>()\[\]]*\))*(?:[^\s<>()\[\].,;:!?'"]|\([^\s<>()\[\]]*\))"#)
+    /// without the sentence's closing punctuation or a mark that closes around it.
+    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://(?:[^\s<>()\[\]]|\([^\s<>()\[\]]*\))*(?:[^\s<>()\[\].,;:!?'"*_~]|\([^\s<>()\[\]]*\))"#)
 
     /// The page a paragraph draws as a card, as Tauri's link cards: the
     /// paragraph is one http(s) URL, bare or as `[url](url)`.
@@ -55,6 +55,63 @@ enum EditorSyntax {
         return ns.substring(with: m.range(at: 2))
     }
     private static let namedCardURL = try! NSRegularExpression(pattern: #"^\[(https?://[^\]\s]+)\]\((https?://[^)\s]+)\)$"#, options: .caseInsensitive)
+
+    // MARK: Emphasis
+
+    /// `**words**` or `__words__`; the first may hold `*more marks*`. Marks
+    /// sit against their words (`** a **` is not bold) and an escaped `\*` is
+    /// no mark. The body is atomic, so a line of unclosed stars costs one pass.
+    static let bold = try! NSRegularExpression(pattern: #"""
+        (?<!\\)\*\*
+        (?: \*[^\s*][^*\n]*\*(?!\*) | (?=[^\s*]) )     # opens on an italic pair, or on a word
+        (?> (?: [^*\n]
+              | (?<![\w\\*])\*[^\s*][^*\n]*\*(?:(?!\*)|(?=\*\*))     # an italic pair
+              | (?<!\*)\*(?!\*)                                     # a star of its own (`2 * 3`)
+            )* )
+        (?<=[^\s\\])\*\*
+        |
+        (?<![\w\\])__(?=[^\s_])
+        (?> (?: [^_\n] | _(?!_) )* )
+        (?<=[^\s\\])__(?!\w)
+        """#, options: .allowCommentsAndWhitespace)
+
+    /// `*words*`, which may hold `**bold**`. Right after or before a `**`
+    /// too (`**a***b*`, `**a *b***`), never inside a word (`2*3*4`).
+    static let italic = try! NSRegularExpression(pattern: #"""
+        (?: (?<![*\w\\]) | (?<=[^*]\*\*) | (?<=^\*\*) )
+        \*(?!\s|\*(?!\*[^*\s]))
+        (?: [^*\n] | \*\*[^*\n]+\*\* )+
+        (?<![\s\\])\*(?: (?![*\w]) | (?=\*\*(?!\*)) )
+        """#, options: .allowCommentsAndWhitespace)
+
+    /// `_words_`, which may hold `*words*` and `snake_case`: a pattern of its
+    /// own, so each may sit inside the other.
+    static let underscored = try! NSRegularExpression(pattern: #"""
+        (?<![\w\\_])_(?![\s_])
+        (?: [^_\n] | (?<=\w)_(?=\w) )+
+        (?<![\s\\])_(?![\w_])
+        """#, options: .allowCommentsAndWhitespace)
+
+    // MARK: Dividers
+
+    /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
+    /// Called on every line, so a line of words is turned down at its first
+    /// character without copying it.
+    static func isRule(_ raw: String) -> Bool {
+        var mark: UInt8 = 0
+        var count = 0
+        for byte in raw.utf8 {
+            if byte == 0x20 { continue }
+            if mark == 0 {
+                guard byte == UInt8(ascii: "-") || byte == UInt8(ascii: "*") || byte == UInt8(ascii: "_") else { return false }
+                mark = byte
+            } else if byte != mark {
+                return false
+            }
+            count += 1
+        }
+        return count >= 3
+    }
 
     // MARK: Date chips
 

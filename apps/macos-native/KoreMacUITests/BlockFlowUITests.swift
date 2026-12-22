@@ -120,7 +120,10 @@ final class BlockFlowUITests: KoreFlowTestCase {
         var text = waitForFile("Calloutflow plan") { $0.contains("[!NOTE]") }
         XCTAssertTrue(text.contains("Before it.\n\n> [!NOTE]\n> Calloutflow plan\n> - Calloutflow child\n\nAfter it."), "the item and its child went in: \(text)")
         shot(app, "callout-made")
-        // A callout has one handle, on its first line.
+        // A callout has one handle, on its first line and beside its card,
+        // in the column of the text around it: never over the kind's icon.
+        let column = grip(app, on: "Before it.", in: editor).frame.minX
+        XCTAssertEqual(grip(app, on: "[!NOTE]", in: editor).frame.minX, column, accuracy: 1, "the handle stands beside the card")
         turn(app, "[!NOTE]", in: editor, into: "Text", shot: "callout-menu-back")
         text = waitForFile("Calloutflow plan") { !$0.contains("[!NOTE]") }
         XCTAssertTrue(text.contains("Before it.\n\nCalloutflow plan\n- Calloutflow child\n\nAfter it."), "Text opened it back: \(text)")

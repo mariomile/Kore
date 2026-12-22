@@ -136,8 +136,9 @@ extension MacNoteTextView {
     func placeGrip(at point: NSPoint) {
         guard !gripDragging else { return }
         guard let line = onGripLine?(point), let frame = firstLineFrame(line) else { hideGrip(); return }
-        // The block's left edge: a list item's marker column, else where its text starts.
-        var indent = (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
+        // The block's left edge: its card's, a list item's marker column, else where its text starts.
+        let card = textStorage?.attribute(.macBlock, at: line.location, effectiveRange: nil) as? MacBlock
+        var indent = card?.inset ?? (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
         textStorage?.enumerateAttribute(.macMarker, in: line) { value, _, stop in
             guard let marker = value as? MacListMarker, let step = onGripStep?() else { return }
             indent = marker.center - step / 2

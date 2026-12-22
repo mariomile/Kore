@@ -19,96 +19,49 @@ permissions:
 
 jobs:
   iphone:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/ios-native
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Pick the newest Xcode that has an iPhone simulator runtime
-        run: |
-          for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
-            sdk=$(DEVELOPER_DIR="$x/Contents/Developer" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
-            rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; v='$sdk'; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x['isAvailable'] and '.'.join(x['version'].split('.')[:2])=='.'.join(v.split('.')[:2])]; print(r[-1] if r else '')")
-            if [ -n "$rt" ]; then echo "Xcode $x, SDK $sdk, runtime $rt"; sudo xcode-select -s "$x"; echo "RUNTIME=$rt" >> "$GITHUB_ENV"; break; fi
-          done
-          xcodebuild -version
-      - name: Generate the project (iOS 26 SDK stand-ins, no widget, no iCloud)
-        working-directory: apps/ios-native
-        run: |
-          brew install xcodegen
-          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
-          cp ci/IOS26Stubs.swift KoreNative/Intents/
-          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
-          python3 - <<'PY'
-          p = 'project.yml'
-          s = open(p).read()
-          s = s.replace("      - target: KoreWidgets\n", "", 1)
-          open(p, 'w').write(s)
-          PY
-          for f in KoreNative/KoreNative.entitlements KoreShare/KoreShare.entitlements; do
-            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-container-identifiers" "$f" || true
-            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-services" "$f" || true
-            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.ubiquity-container-identifiers" "$f" || true
-          done
-          xcodegen
-      - name: Pick and boot one simulator
-        run: |
-          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; l=json.load(sys.stdin)['devices'].get(os.environ['RUNTIME'],[]); ids=[x['udid'] for x in l if x['name']=='iPhone 17 Pro'] or [x['udid'] for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
-          echo "DEVICE=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
-      - name: Build Kore Native (Debug)
-        working-directory: apps/ios-native
+      - name: Generate the project
+        run: ci/generate.sh
+      # Two schemes, one app: the second build only adds its test bundle.
+      - name: Build the app and its tests
         run: |
           set -o pipefail
-          xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative \
-            -destination "id=$DEVICE" -derivedDataPath build \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
+          for scheme in KoreNativeUnit KoreNative; do
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+            grep -q "TEST BUILD SUCCEEDED" "build-$scheme.log"
+          done
+      - name: Boot one simulator
+        run: ci/boot-simulator.sh
       - name: Handoff tests in the app (keychain on the simulator)
-        working-directory: apps/ios-native
-        run: |
-          set -o pipefail
-          codesign -d --entitlements - --xml "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" 2>/dev/null | plutil -p - || true
-          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
-            -destination "id=$DEVICE" -derivedDataPath build \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/TauriKeychainTests -only-testing:KoreNativeTests/TauriSecretFormatsTests -only-testing:KoreNativeTests/TauriMoveTests \
-            | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
-          grep -q "TEST SUCCEEDED" unit.log
+        run: ci/unit-tests.sh TauriKeychainTests TauriSecretFormatsTests TauriMoveTests
       - name: The move by hand, in a fresh app, light and dark
-        working-directory: apps/ios-native
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/shots"
+          mkdir -p shots
           red=0
           for scheme in light dark; do
+            run() { xcodebuild test-without-building -project KoreNative.xcodeproj -destination "id=$DEVICE" -derivedDataPath build "$@"; }
             xcrun simctl ui "$DEVICE" appearance $scheme
             xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
-            TEST_RUNNER_KORE_MOVE_SEED=1 xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
-              -destination "id=$DEVICE" -derivedDataPath build \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-              -only-testing:KoreNativeTests/TauriMoveSeed > "seed-$scheme.log" 2>&1 || { red=1; grep -E "error:" "seed-$scheme.log" | head; }
-            TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
-            xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative \
-              -destination "id=$DEVICE" -derivedDataPath build-ui \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-              -only-testing:KoreNativeUITests/TauriMoveFlowTests > "flow-$scheme.log" 2>&1 || { red=1; grep -E "error:|failed" "flow-$scheme.log" | head -20; }
+            TEST_RUNNER_KORE_MOVE_SEED=1 run -scheme KoreNativeUnit -only-testing:KoreNativeTests/TauriMoveSeed > "seed-$scheme.log" 2>&1 || red=1
+            TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
+              run -scheme KoreNative -only-testing:KoreNativeUITests/TauriMoveFlowTests > "flow-$scheme.log" 2>&1 || red=1
+            grep -hE "error:|Test Case .* (passed|failed|skipped)" "seed-$scheme.log" "flow-$scheme.log" || true
           done
           exit $red
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
-        run: apps/ios-native/ci/log-shots.sh 900
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: move-shots
-          path: shots
-          if-no-files-found: ignore
+        run: ci/log-shots.sh 900
       - name: Errors
         if: failure()
-        working-directory: apps/ios-native
-        run: grep -hE "error:|XCTAssert|failed" build.log unit.log seed-*.log flow-*.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:|XCTAssert|failed" build-*.log unit.log seed-*.log flow-*.log 2>/dev/null | sort -u | head -100

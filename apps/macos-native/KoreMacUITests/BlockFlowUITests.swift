@@ -24,6 +24,24 @@ final class BlockFlowUITests: KoreFlowTestCase {
         return text
     }
 
+    /// The block handle on the line holding `words`: the pointer goes down
+    /// `editor`'s lines until it shows there.
+    private func grip(_ app: XCUIApplication, on words: String, in editor: XCUIElement) -> XCUIElement {
+        let grip = element(app, "block.grip")
+        var onBlock = false
+        for step in 0..<40 where !onBlock {
+            editor.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: CGFloat(step) * 10)).hover()
+            usleep(250_000)
+            guard grip.exists else { continue }
+            let value = String(describing: grip.value ?? "")
+            print("[e2e] grip at \(step): \(value) \(grip.frame)")
+            onBlock = value.contains(words)
+        }
+        if !grip.exists { print("[e2e] grip tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
+        XCTAssertTrue(onBlock, "the block handle shows on \(words)")
+        return grip
+    }
+
     /// ⌥⇧↑ carries a block with its child above its sibling; ⌘⇧D duplicates it.
     func testKeysMoveAndDuplicateABlockWithItsChildren() {
         let app = launch()
@@ -91,6 +109,38 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text.contains("Gapselect keep"), "the block above stays")
     }
 
+    /// Turn into: Callout, from the block's menu, takes the item and its
+    /// child into one callout; Text opens it back (Mario 2026-12-22).
+    func testTurnIntoCalloutAndBack() {
+        let app = launch()
+        quickOpen(app, "Callout flow")
+        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Calloutflow plan'")).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
+        turn(app, "Calloutflow plan", in: editor, into: "Callout", shot: "callout-menu")
+        var text = waitForFile("Calloutflow plan") { $0.contains("[!NOTE]") }
+        XCTAssertTrue(text.contains("Before it.\n\n> [!NOTE]\n> Calloutflow plan\n> - Calloutflow child\n\nAfter it."), "the item and its child went in: \(text)")
+        shot(app, "callout-made")
+        // A callout has one handle, on its first line.
+        turn(app, "[!NOTE]", in: editor, into: "Text", shot: "callout-menu-back")
+        text = waitForFile("Calloutflow plan") { !$0.contains("[!NOTE]") }
+        XCTAssertTrue(text.contains("Before it.\n\nCalloutflow plan\n- Calloutflow child\n\nAfter it."), "Text opened it back: \(text)")
+    }
+
+    /// The block's menu, Turn into, `kind`.
+    private func turn(_ app: XCUIApplication, _ words: String, in editor: XCUIElement, into kind: String, shot name: String) {
+        grip(app, on: words, in: editor).click()
+        let turn = app.menuItems["Turn into"].firstMatch
+        XCTAssertTrue(turn.waitForExistence(timeout: 5), "the block's menu opens")
+        turn.hover()
+        let item = turn.menuItems[kind].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "Turn into offers \(kind)")
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = name
+        screen.lifetime = .keepAlways
+        add(screen)
+        item.click()
+    }
+
     /// A block dragged by its handle into a note in a split moves there, and
     /// the source's `[[#^id]]` to it follows it; a link to a line that stayed
     /// stays same-note (Tauri's move-branch.ts).
@@ -112,19 +162,7 @@ final class BlockFlowUITests: KoreFlowTestCase {
         let editors = app.textViews.allElementsBoundByIndex.map { String(describing: $0.value ?? "").prefix(40) }
         print("[e2e] drag editors: \(editors)")
         XCTAssertTrue(source.exists, "the source note still shows beside it")
-        // Hover down the source's lines until the handle shows on the block's line.
-        let grip = element(app, "block.grip")
-        var onBlock = false
-        for step in 0..<40 where !onBlock {
-            source.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: CGFloat(step) * 10)).hover()
-            usleep(250_000)
-            guard grip.exists else { continue }
-            let value = String(describing: grip.value ?? "")
-            print("[e2e] drag grip at \(step): \(value) \(grip.frame)")
-            onBlock = value.contains("Dragflow block")
-        }
-        if !grip.exists { print("[e2e] drag tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
-        XCTAssertTrue(onBlock, "the block handle shows on the block's line")
+        let grip = grip(app, on: "Dragflow block", in: source)
         shot(app, "blocks-drag-start")
         drag(from: grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), to: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }

@@ -390,7 +390,7 @@ struct KoreSheet<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 content()
                     .padding(.horizontal, KoreLayout.margin)
                     .padding(.bottom, Tokens.space6)

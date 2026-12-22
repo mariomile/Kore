@@ -179,7 +179,7 @@ struct AskAISheet: View {
 
     private var preview: some View {
         VStack(spacing: 0) {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space3) {
                     if case .failed(let message) = run.phase {
                         notice(message, tone: Tokens.destructive)

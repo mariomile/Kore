@@ -52,6 +52,27 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.05)
     }
 
+    /// Turn into on every selected block: the note, and what the sheet lights after it.
+    func testTurnIntoTheKindsOfTheMac() {
+        func turned(_ content: String, _ needles: [String], _ kinds: BlockKind...) -> String {
+            let h = opened(content)
+            defer { h.tearDown() }
+            for needle in needles { h.coordinator.blockSelector?.select(at(h, needle)) }
+            for kind in kinds {
+                h.coordinator.blockSelector?.setKind(kind)
+                XCTAssertEqual(BlockSelectionModel.shared.state.kind, kind, "\(kind) is lit in \(h.text)")
+            }
+            EditorHarness.spin(0)
+            return h.text
+        }
+        let list = "First\nSecond\n\nlast"
+        XCTAssertEqual(turned(list, ["First", "Second"], .numbered), "1. First\n2. Second\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .numbered, .bullet), "- First\n- Second\n\nlast")
+        XCTAssertEqual(turned(list, ["First"], .heading(1), .heading(3)), "### First\nSecond\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .code), "```\nFirst\nSecond\n```\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .code, .text), list)
+    }
+
     /// A hold on `from`, a slide to below `to`, a let go (BlockDrag's own steps).
     private func drag(_ h: EditorHarness, from: String, to: String) -> Bool {
         guard let blocks = h.coordinator.blockDrag else { return false }

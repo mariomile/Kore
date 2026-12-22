@@ -73,7 +73,6 @@ This agent’s soul and memories ride into every message. Click to manage agents
 Toggle external tools | chat/chat-input.tsx
 Always-on instructions | chat/chat-instructions-menu.tsx
 Chat instructions | chat/chat-instructions-menu.tsx
-Conversation instructions | chat/chat-instructions-menu.tsx
 Chat with your notes | chat/chat-screen.tsx
 Chat name | chat/chat-title.tsx
 Browsed | chat/chat-tool-chip.tsx

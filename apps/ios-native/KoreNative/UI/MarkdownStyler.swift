@@ -820,17 +820,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
-        // TextKit keeps no room above a note's first line: a post that opens
-        // the day has no margin there, and its padding inside the byline.
-        let opensNote = line.location == 0
-        let marginAbove = opensNote ? 0 : Self.postMargin
-        if card.first { p.paragraphSpacingBefore = Tokens.space4 + marginAbove }
+        if card.first { p.paragraphSpacingBefore = Tokens.space4 + Self.postMargin }
         if card.last { p.paragraphSpacing = Tokens.space4 + Self.postMargin }
         if content.length == 0 {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: marginAbove), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: Self.postMargin), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -839,9 +835,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
         if card.first, !active, let byline = XByline(lineText) {
-            let height = XByline.height + (opensNote ? Tokens.space4 : 0)
-            p.minimumLineHeight = height
-            p.maximumLineHeight = height
+            p.minimumLineHeight = XByline.height
+            p.maximumLineHeight = XByline.height
             s.addAttribute(.paragraphStyle, value: p, range: line)
             s.addAttributes(hidden, range: content)
             s.addAttribute(.koreByline, value: byline, range: line)
@@ -2277,6 +2272,18 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// start wherever TextKit placed the fragment.
     private var columnLeft: CGFloat {
         -layoutFragmentFrame.minX + (host?.textContainer.lineFragmentPadding ?? 0)
+    }
+
+    /// TextKit drops the space before a note's first paragraph. What draws in
+    /// that room (a card, a page, a picture, a table's edge) keeps it there
+    /// too: without it the next line was drawn over the card and the card,
+    /// outside its own fragment, took no tap.
+    override var topMargin: CGFloat {
+        guard block != nil || linkCard != nil || images != nil || card?.rule == false,
+              let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
+              let style = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        else { return super.topMargin }
+        return style.paragraphSpacingBefore
     }
 
     /// The gutter sits left of the text, outside the glyph bounds TextKit

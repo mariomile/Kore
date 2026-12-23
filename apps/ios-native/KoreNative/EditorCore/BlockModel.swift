@@ -431,3 +431,16 @@ enum BlockModel {
         return end
     }
 }
+
+// The widgets and the share sheet read BlockIds without the editor's block model.
+extension BlockIds {
+    /// The hidden `^id` at the end of `line`, from where the caret stops: an
+    /// empty item keeps the space of its marker.
+    static func tail(of line: String) -> NSRange? {
+        guard let hidden = hiddenTail(line) else { return nil }
+        let marker = line.range(of: BlockModel.listPattern, options: .regularExpression).map { (line[$0] as NSString).length } ?? 0
+        guard !hidden.idOnly || marker > 0 else { return nil }
+        let start = max(hidden.start, marker)
+        return NSRange(location: start, length: (line as NSString).length - start)
+    }
+}

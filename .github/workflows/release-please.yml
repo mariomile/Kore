@@ -9,7 +9,7 @@ name: Release PR
 # This workflow deliberately creates no GitHub release and no tag
 # (`skip-github-release` in config.stable.json). Tagging and publishing belong
 # to release-dmg.yml, whose tauri-action creates the `v<version>` tag and the
-# `Kore v<version>` release with the DMG and the updater manifest. Letting
+# `Kore T v<version>` release with the DMG and the updater manifest. Letting
 # release-please also create releases produced untagged, asset-less drafts
 # that the in-app updater could pick up as "latest" — never re-enable it
 # without moving publishing here too.

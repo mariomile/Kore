@@ -107,7 +107,7 @@ enum OnDeviceTranscriber {
   private static func deniedReason(_ status: SFSpeechRecognizerAuthorizationStatus) -> String {
     status == .restricted
       ? "Speech recognition is restricted on this iPhone."
-      : "Speech recognition is off for Kore. Turn it on in Settings > Kore to transcribe audio memos on this iPhone."
+      : "Speech recognition is off for Kore T. Turn it on in Settings > Kore T to transcribe audio memos on this iPhone."
   }
 
   /// The speech service reports silence as an error, not an empty result.

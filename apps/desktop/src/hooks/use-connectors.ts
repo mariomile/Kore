@@ -17,6 +17,7 @@ import {
   type ConnectorSettings,
   type ConnectorSyncEvery,
 } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import type { ConnectorRunStatus } from '@/lib/connector-controller'
 import { formatDateTime, type DateTimePrefs } from '@/lib/dates'
 import { providerFetch } from '@/lib/provider-fetch'
@@ -66,7 +67,7 @@ const SYNC_EVERY_LABELS: Record<ConnectorSyncEvery, string> = {
   15: 'Every 15 minutes',
   30: 'Every 30 minutes',
   60: 'Every hour',
-  launch: 'When Kore opens',
+  launch: `When ${APP_NAME} opens`,
   manual: 'Only when I ask',
 }
 

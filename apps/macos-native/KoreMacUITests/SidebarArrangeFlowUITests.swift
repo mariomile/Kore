@@ -34,8 +34,8 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         var app = launchFresh()
         XCTAssertEqual(pageOrder(app), pages, "a fresh sidebar has the default order")
         element(app, "sidebar.nav.Checklist").rightClick()
-        choose(app, "Move Left")
-        XCTAssertEqual(pageOrder(app), ["Pencil", "Checklist", "Note", "Chat", "Graph", "Layers"], "Move Left passes one page")
+        choose(app, "Move left")
+        XCTAssertEqual(pageOrder(app), ["Pencil", "Checklist", "Note", "Chat", "Graph", "Layers"], "Move left passes one page")
 
         drag(element(app, "sidebar.nav.Graph"), onto: element(app, "sidebar.nav.Pencil"))
         let moved = ["Graph", "Pencil", "Checklist", "Note", "Chat", "Layers"]

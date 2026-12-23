@@ -361,10 +361,7 @@ struct NotesTable: View {
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
-                              // A file listed among the notes has a file's menu.
-                              NSMenu((note.path as NSString).pathExtension.lowercased() == "md"
-                                  ? NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) })
-                                  : FileMenu.actions(note.path, store: store, session: session))
+                              NSMenu(MenuAction.note(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
                           })
         }
     }
@@ -569,40 +566,7 @@ struct NoteMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        MenuItems(items: Self.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
-    }
-
-    /// The note's context menu (note-context-menu), for SwiftUI and AppKit rows alike.
-    static func actions(_ note: NoteSummary, store: VaultStore, session: MacSession, openWindow: @escaping (String) -> Void) -> [MenuAction] {
-        if VaultPath.classify(note.path) == .attachment { return FileMenu.actions(note.path, store: store, session: session) }
-        let locked = FileActions.isPrivate(note, store: store)
-        return [
-            .button("Open") { session.openPath(note.path) },
-            .button("Open in New Tab") { session.newTab(.note(note.path)) },
-            .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
-            .button("Open in New Window") { openWindow(note.path) },
-            .button(note.pinned ? "Unpin" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
-            .divider,
-            .button("Rename…") { FileActions.rename(note, store: store, session: session) },
-            .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
-            .divider,
-            .button(locked ? "Make not private" : "Make private") { FileActions.setPrivate(!locked, note, store: store, session: session) },
-            .button("Attach file…") { FileActions.attach(to: note, store: store, session: session) },
-            .divider,
-            .button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) },
-            .button("Copy link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
-            },
-            .button("Copy deep link") { FileActions.copyDeepLink(note) },
-            .button("Copy note path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
-            },
-            .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
-            .divider,
-            .button("Move to Trash", destructive: true) { FileActions.trash([note], store: store, session: session) },
-        ]
+        MenuItems(items: MenuAction.note(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
     }
 }
 

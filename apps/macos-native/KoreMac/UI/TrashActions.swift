@@ -68,19 +68,32 @@ extension FileActions {
     /// Asks first: a folder has no Undo here.
     static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
         let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
-        let alert = NSAlert()
-        alert.messageText = "Move “\((folder as NSString).lastPathComponent)” to Trash?"
-        alert.informativeText = count == 0 ? "The folder is empty." : "\(count) note\(count == 1 ? "" : "s") inside go with it. You can bring them back from Recently deleted."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task {
-            do {
-                try await store.trashFolder(folder)
-                session.leave([folder])
-                session.notify("Moved “\((folder as NSString).lastPathComponent)” to Trash")
-            } catch { fail(error, doing: "move the folder to Trash") }
-        }
+        let name = "“\((folder as NSString).lastPathComponent)”"
+        let inside = count == 1 ? "The note inside goes with it. You can bring it back" : "The \(count) notes inside go with it. You can bring them back"
+        session.show(ConfirmDialog(title: "Move \(name) to Trash?", message: count == 0 ? "The folder is empty." : "\(inside) from \(trashName(in: session)).",
+                                   ok: "Move to Trash", kind: .danger) {
+            Task {
+                do {
+                    try await store.trashFolder(folder)
+                    session.leave([folder])
+                    session.notify("Moved \(name) to Trash")
+                } catch { fail(error, doing: "move the folder to Trash") }
+            }
+        })
+    }
+
+    /// Asks before a selection goes, then does what `trash` does.
+    static func trashAsking(_ notes: [NoteSummary], store: VaultStore, session: MacSession, then: @escaping () -> Void) {
+        let one = notes.count == 1
+        session.show(ConfirmDialog(title: "Move \(one ? "1 note" : "\(notes.count) notes") to Trash?",
+                                   message: "You can bring \(one ? "it" : "them") back from \(trashName(in: session)).", ok: "Move to Trash", kind: .danger) {
+            then()
+            trash(notes, store: store, session: session)
+        })
+    }
+
+    /// Where what was trashed is found again: Recently deleted is Kore Cloud's page.
+    private static func trashName(in session: MacSession) -> String {
+        session.cloud?.connected == true || VersionsDemo.on ? "Recently deleted" : "the vault’s .trash folder"
     }
 }

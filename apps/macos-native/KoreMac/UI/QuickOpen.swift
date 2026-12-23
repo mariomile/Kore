@@ -345,7 +345,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
     case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
     case replaceInVault, audioMemo, summarizeNote, toggleTheme, showLogs
     case focusPaneLeft, focusPaneRight, focusPaneAbove, focusPaneBelow
-    case copyLink, copyDeepLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
+    case copyLink, copyAppLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
 
@@ -380,9 +380,9 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: "Appearance"
         case .whatsNew: "What's new"
         case .shortcuts: "Keyboard shortcuts"
-        case .copyLink: "Copy link to this note"
-        case .copyDeepLink: "Copy deep link to this note"
-        case .copyPath: "Copy note path"
+        case .copyLink: "Copy link"
+        case .copyAppLink: "Copy app link"
+        case .copyPath: "Copy file path"
         case .replaceInVault: "Replace in vault…"
         case .audioMemo: "Record audio memo"
         case .summarizeNote: "Summarize note with AI"
@@ -392,12 +392,19 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .focusPaneRight: "Focus pane on the right"
         case .focusPaneAbove: "Focus pane above"
         case .focusPaneBelow: "Focus pane below"
-        case .makePrivate: "Make this note private or not"
-        case .attachFile: "Attach a file to this note"
-        case .exportHTML: "Export this note as HTML"
-        case .renameNote: "Rename this note"
-        case .pinNote: "Pin or unpin this note"
+        case .makePrivate: "Lock from AI"
+        case .attachFile: "Attach file…"
+        case .exportHTML: "Export as HTML…"
+        case .renameNote: "Rename…"
+        case .pinNote: "Pin"
         }
+    }
+
+    /// What it does to the note in front, whose menu says the same.
+    @MainActor func title(in session: MacSession, _ store: VaultStore) -> String {
+        guard self == .pinNote || self == .makePrivate, let path = session.notePath(of: session.route), let note = store.note(at: path) else { return title }
+        if self == .pinNote { return note.pinned ? "Unpin" : title }
+        return FileActions.isPrivate(note, store: store) ? "Unlock" : title
     }
 
     /// The side a pane command goes to.
@@ -423,7 +430,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
 
     /// Commands about the note in front: only offered on a note.
     var needsNote: Bool {
-        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote].contains(self)
+        [.copyLink, .copyAppLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote].contains(self)
     }
 
     /// The shortcut, as the menus bind it.
@@ -481,7 +488,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: ["theme", "dark", "light", "font", "accent"]
         case .whatsNew: ["changelog", "release", "version"]
         case .shortcuts: ["keyboard", "keys", "hotkeys"]
-        case .copyLink, .copyDeepLink: ["link", "copy", "share"]
+        case .copyLink, .copyAppLink: ["link", "copy", "share"]
         case .copyPath: ["path", "file", "copy", "folder"]
         case .replaceInVault: ["find", "replace", "rename", "substitute", "all notes", "everywhere", "bulk"]
         case .audioMemo: ["voice", "mic", "dictate", "transcribe", "speech", "capture"]
@@ -490,11 +497,11 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .showLogs: ["logs", "log file", "diagnostics", "bug report", "troubleshoot"]
         case .focusPaneLeft, .focusPaneRight: ["split", "pane", "column", "focus"]
         case .focusPaneAbove, .focusPaneBelow: ["split", "pane", "row", "focus"]
-        case .makePrivate: ["private", "lock", "local"]
+        case .makePrivate: ["private", "lock", "unlock", "local"]
         case .attachFile: ["attach", "file", "image", "upload"]
         case .exportHTML: ["export", "html", "share"]
         case .renameNote: ["rename", "title"]
-        case .pinNote: ["pin", "favourite", "favorite"]
+        case .pinNote: ["pin", "unpin", "favourite", "favorite"]
         }
     }
 
@@ -527,7 +534,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .connectAgents: "Bot"
         case .whatsNew: "Info"
         case .shortcuts: "Sym-keyboard"
-        case .copyLink, .copyDeepLink: "Link"
+        case .copyLink, .copyAppLink: "Link"
         case .copyPath: "Copy"
         case .replaceInVault: "Search"
         case .audioMemo: "Microphone"
@@ -538,7 +545,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .focusPaneAbove, .focusPaneBelow: "SplitDown"
         case .makePrivate: "Lock"
         case .attachFile: "Paperclip"
-        case .exportHTML: "Share"
+        case .exportHTML: "Note"
         case .renameNote: "Pencil"
         case .pinNote: "Pin"
         }
@@ -590,16 +597,12 @@ enum PaletteCommand: String, CaseIterable, Hashable {
             if let paneSide { session.focusPane(toward: paneSide) }
         case .pinNote:
             if let path = session.writtenPath(on: session.route) { FileActions.togglePin(path, store: store, session: session) }
-        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote:
+        case .copyLink, .copyAppLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
-            case .copyLink:
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
-            case .copyDeepLink: FileActions.copyDeepLink(note)
-            case .copyPath:
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
+            case .copyLink: FileActions.copyLink(note)
+            case .copyAppLink: FileActions.copyAppLink(note)
+            case .copyPath: FileActions.copy(store.vault.url(for: note.path).path)
             case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)

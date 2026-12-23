@@ -81,12 +81,13 @@ struct MacAwayCard: View {
     /// it was before the agent, keeping what was written since.
     private func undo(_ entry: (agent: String, runs: [AgentRun])) {
         let notes = Set(entry.runs.flatMap(\.paths)).count
-        let alert = NSAlert()
-        alert.messageText = "Undo \(entry.agent)'s changes?"
-        alert.informativeText = "\(notes) note\(notes == 1 ? "" : "s") go back to how \(notes == 1 ? "it was" : "they were") before \(entry.agent) worked. What you wrote since stays."
-        alert.addButton(withTitle: "Undo")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let one = notes == 1
+        session.show(ConfirmDialog(title: "Undo \(entry.agent)’s changes?",
+                                   message: "\(one ? "1 note goes" : "\(notes) notes go") back to how \(one ? "it was" : "they were") before \(entry.agent) worked. What you wrote since stays.",
+                                   ok: "Undo changes") { putBack(entry) })
+    }
+
+    private func putBack(_ entry: (agent: String, runs: [AgentRun])) {
         let vault = store.vault
         Task {
             // Saves under way land first, so the undo sees them.

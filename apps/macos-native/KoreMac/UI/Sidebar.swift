@@ -202,9 +202,8 @@ private struct TagBranch: View {
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
         .contextMenu {
-            Button("Open in New Tab") { session.newTab(.tag(node.tag)) }
-            Button("Open to the Right") { session.openToTheRight(.tag(node.tag)) }
-            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
+            MenuItems(items: MenuAction.open(.tag(node.tag), in: session)
+                + (hasChildren ? [.unfold(open) { open.toggle() }] : []))
         }
         .accessibilityIdentifier("sidebar.tag.\(node.key)")
         if open && hasChildren {
@@ -505,25 +504,7 @@ private struct FolderBranch: View {
         .takesNotes(into: folder, radius: MacTokens.radiusMd)
         .accessibilityIdentifier("sidebar.folder.\(folder)")
         .contextMenu {
-            Button("Open in New Tab") { session.newTab(.folder(folder)) }
-            Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
-            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
-            Divider()
-            Button("New Note") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } }
-            Button("New Subfolder…") { FileActions.newSubfolder(in: folder, store: store, session: session) }
-            let pin = VaultPin(kind: .folder, target: folder)
-            Button(store.isPinned(folder: folder) ? "Unpin" : "Pin") { store.togglePin(pin) }
-            if !FileActions.isProtected(folder, store: store) {
-                Divider()
-                Button("Rename…") { FileActions.renameFolder(folder, store: store, session: session) }
-                MoveToMenu(current: (folder as NSString).deletingLastPathComponent, excluding: folder) { parent in
-                    let name = (folder as NSString).lastPathComponent
-                    FileActions.moveFolder(folder, to: parent.isEmpty ? name : parent + "/" + name, store: store, session: session)
-                }
-                Divider()
-                Button("Move to Trash", role: .destructive) { FileActions.trashFolder(folder, store: store, session: session) }
-            }
-            RouteFileItems(route: .folder(folder))
+            MenuItems(items: MenuAction.folder(folder, unfold: hasChildren ? .unfold(open) { open.toggle() } : nil, store: store, session: session))
         }
         if open && hasChildren {
             MacFolderTree(parent: folder, depth: depth + 1, children: children, expand: expand)

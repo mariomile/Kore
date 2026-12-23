@@ -4,7 +4,6 @@ import SwiftUI
 /// Settings > Vault: its folder, how search reads it, and leaving it.
 struct VaultSettings: View {
     @Environment(MacSession.self) private var session
-    @State private var confirmDelete = false
 
     var body: some View {
         SettingsSection("Folder", footer: "Plain Markdown files. Obsidian and any editor can open them.") {
@@ -31,19 +30,18 @@ struct VaultSettings: View {
                     SettingsButton(title: "Forget", kind: .removal) { close() }
                 }
                 LabeledRow("Delete this vault", "The whole folder goes to the Trash.") {
-                    SettingsButton(title: "Delete…", kind: .removal) { confirmDelete = true }
+                    SettingsButton(title: "Delete…", kind: .removal) { askDelete(root) }
                 }
-            }
-            .alert("Move “\(root.lastPathComponent)” to the Trash?", isPresented: $confirmDelete) {
-                Button("Move to Trash", role: .destructive) {
-                    NSWorkspace.shared.recycle([root]) { _, _ in }
-                    close()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Every note in it goes with it. Notes already synced stay in Kore Cloud’s Recently deleted.")
             }
         }
+    }
+
+    private func askDelete(_ root: URL) {
+        let synced = session.cloud?.connected == true ? " Notes already synced stay in Kore Cloud’s Recently deleted." : ""
+        session.show(ConfirmDialog(title: "Move “\(root.lastPathComponent)” to the Trash?", message: "Every note in it goes with it.\(synced)", ok: "Move to Trash", kind: .danger) {
+            NSWorkspace.shared.recycle([root]) { _, _ in }
+            close()
+        })
     }
 
     private func close() {

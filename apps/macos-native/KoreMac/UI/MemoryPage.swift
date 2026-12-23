@@ -313,7 +313,6 @@ private struct MemoryEpisodeDetail: View {
     let undone: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
-    @State private var confirming = false
     @State private var busy = false
     /// What the kit answered, kept under the actions until another episode opens.
     @State private var result: (text: String, failed: Bool)?
@@ -333,7 +332,7 @@ private struct MemoryEpisodeDetail: View {
             HStack(spacing: MacTokens.space2) {
                 pill(entry.recorded == .runs ? "Open run log" : "Open note", icon: "ExternalLink") { session.go(.note(source)) }
                 if MemoryUndo.canUndo(entry, config) {
-                    pill(busy ? "Undoing…" : "Undo", icon: "Undo") { confirming = true }
+                    pill(busy ? "Undoing…" : "Undo", icon: "Undo") { askUndo() }
                         .disabled(busy)
                         .accessibilityIdentifier("memory.undo")
                 }
@@ -393,12 +392,13 @@ private struct MemoryEpisodeDetail: View {
                 }
             }
         }
-        .alert("Undo this episode?", isPresented: $confirming) {
-            Button("Cancel", role: .cancel) {}
-            Button("Undo") { Task { await undo() } }
-        } message: {
-            Text("Kore runs the vault’s memory script (\(MemoryUndo.scriptPath(config))) to take out the lines this episode wrote and put back the ones it replaced. They stay in the archive.")
-        }
+    }
+
+    private func askUndo() {
+        session.show(ConfirmDialog(
+            title: "Undo this episode?",
+            message: "Kore runs the vault’s memory script (\(MemoryUndo.scriptPath(config))) to take out the lines this episode wrote and put back the ones it replaced. They stay in the archive.",
+            ok: "Undo") { Task { await undo() } })
     }
 
     /// A session put together from runs has no note: its record is the month's run log.

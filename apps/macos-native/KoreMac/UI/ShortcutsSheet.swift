@@ -23,39 +23,99 @@ struct ShortcutsSheet: View {
                      ("Find in the note", "⌘F"), ("Next match, previous match", "⌘G ⇧⌘G"), ("Focus mode", "⌃⇧⌘F"), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")]),
     ] }
 
+    @State private var words = ""
+
+    private var found: [Section] { Self.found(words, in: Self.sections) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space4) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Keyboard shortcuts").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text("Keyboard shortcuts").font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { dismiss() } label: {
-                    KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(.korePlain)
-                .keyboardShortcut(.cancelAction)
+                RoundIconButton(icon: "Close", help: "Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
+            .frame(height: 52)
+            .padding(.trailing, -MacTokens.space3)
+            DialogField(text: $words, name: "Find a shortcut", placeholder: "Find a shortcut", icon: "Search", opens: true)
+                .padding(.bottom, 14)
             ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: MacTokens.space6, alignment: .top), GridItem(.flexible(), alignment: .top)],
-                          alignment: .leading, spacing: MacTokens.space6) {
-                    ForEach(Self.groups, id: \.0) { title, rows in
-                        VStack(alignment: .leading, spacing: MacTokens.space1) {
-                            Text(title).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-                                .padding(.bottom, MacTokens.space1)
-                            ForEach(rows, id: \.0) { label, keys in
-                                HStack {
-                                    Text(label).font(MacTokens.row).foregroundStyle(MacTokens.text)
-                                    Spacer(minLength: MacTokens.space3)
-                                    Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textSecondary)
-                                        .padding(.horizontal, MacTokens.space2).frame(height: 22)
-                                        .background(Capsule().fill(MacTokens.surfaceHover))
-                                }
-                                .frame(minHeight: MacTokens.rowSingle)
-                            }
+                if found.isEmpty {
+                    DialogText("No shortcut with these words.").frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    let (left, right) = Self.columns(found)
+                    HStack(alignment: .top, spacing: 40) {
+                        column(left)
+                        column(right)
+                    }
+                }
+                Color.clear.frame(height: MacTokens.space8)
+            }
+            .frame(height: 480)
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: MacTokens.space8)
+                }
+            }
+        }
+        .padding(.horizontal, MacTokens.space6)
+        .panelWidth(720)
+    }
+
+    private func column(_ sections: [Section]) -> some View {
+        VStack(alignment: .leading, spacing: MacTokens.space6) {
+            ForEach(sections, id: \.title) { section in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(section.title).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                        .padding(.bottom, MacTokens.space2)
+                    ForEach(section.rows, id: \.0) { label, keys in
+                        HStack {
+                            Text(label).font(MacTokens.row).foregroundStyle(MacTokens.text)
+                            Spacer(minLength: MacTokens.space3)
+                            Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textSecondary)
+                                .lineLimit(1).fixedSize()
+                                .padding(.horizontal, MacTokens.space2).frame(height: 22)
+                                .background(Capsule().fill(MacTokens.surfaceHover))
                         }
+                        .frame(minHeight: MacTokens.rowSingle)
                     }
                 }
             }
         }
-        .dialogCard(width: 680).frame(height: 520)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: What it holds
+
+    struct Section {
+        let title: String
+        let rows: [(String, String)]
+        /// Its height in rows, its title and the space under it included.
+        fileprivate var length: Int { rows.count + 2 }
+    }
+
+    static var sections: [Section] { groups.map { Section(title: $0.0, rows: $0.1) } }
+
+    /// The shortcuts whose name, keys or section hold `words`.
+    static func found(_ words: String, in sections: [Section]) -> [Section] {
+        let words = words.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return sections }
+        return sections.compactMap { section in
+            let rows = section.rows.filter { "\($0.0) \($0.1) \(section.title)".localizedStandardContains(words) }
+            return rows.isEmpty ? nil : Section(title: section.title, rows: rows)
+        }
+    }
+
+    /// The sections in reading order, cut where the two columns come out closest.
+    static func columns(_ sections: [Section]) -> (left: [Section], right: [Section]) {
+        let total = sections.map(\.length).reduce(0, +)
+        var left = 0, best = (cut: sections.count, gap: total)
+        for (index, section) in sections.enumerated() {
+            left += section.length
+            let gap = abs(total - 2 * left)
+            if gap < best.gap { best = (index + 1, gap) }
+        }
+        return (Array(sections[..<best.cut]), Array(sections[best.cut...]))
     }
 }

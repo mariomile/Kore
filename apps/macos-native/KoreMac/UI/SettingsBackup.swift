@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Settings > Sync, the vault's history on GitHub: connecting it, then the
 /// switch, the last backup and Back up now.
 struct GitBackupSection: View {
+    @Environment(MacSession.self) private var session
     @State private var backup = GitBackup.shared
     @State private var on = GitBackup.enabled
     @State private var connecting = false
@@ -69,14 +70,10 @@ struct GitBackupSection: View {
     }
 
     private func signOut() {
-        let alert = NSAlert()
-        alert.messageText = "Sign out of GitHub?"
-        alert.informativeText = "Backups stop until you connect again. The repository and its history stay."
-        alert.addButton(withTitle: "Sign out")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        GitHubAuth.saved = nil
-        signedIn = false
+        session.show(ConfirmDialog(title: "Sign out of GitHub?", message: "Backups stop until you connect again. The repository and its history stay.", ok: "Sign out") {
+            GitHubAuth.saved = nil
+            signedIn = false
+        })
     }
 
     /// The repository's page, for a GitHub remote.

@@ -227,33 +227,37 @@ private struct PastedResourcesSettings: View {
 private struct TemplatesSettings: View {
     @Environment(MacSession.self) private var session
     @State private var templates: [NoteTemplates.Entry] = []
-    @State private var renaming: NoteTemplates.Entry?
-    @State private var deleting: NoteTemplates.Entry?
-    @State private var name = ""
 
     var body: some View {
         SettingsSection("Templates", footer: "Insert them from the / menu in a note.") {
             if let store = session.store {
                 ForEach(templates) { template in
-                    TemplateRow(template: template, rename: { name = template.title; renaming = template }, delete: { deleting = template })
+                    TemplateRow(template: template, rename: { rename(template) }, delete: { askDelete(template) })
                 }
-                SettingsAddRow("New template") { name = ""; renaming = NoteTemplates.Entry(path: "", title: "") }
+                SettingsAddRow("New template") { create() }
                     .task(id: store.revision) { templates = NoteTemplates.list(in: store.vault) }
             } else {
                 SettingsNote("Open a vault to see its templates.")
             }
         }
-        .alert(renaming?.path.isEmpty == true ? "New template" : "Rename template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Template name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button(renaming?.path.isEmpty == true ? "Create" : "Rename") { if let renaming { Task { await save(renaming) } } }
-        }
-        .alert("Delete template?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) { if let deleting { Task { await remove(deleting) } } }
-        } message: {
-            Text("“\(deleting?.title ?? "")” moves to the Trash. Notes made from it keep their text.")
-        }
+    }
+
+    private func create() {
+        session.show(NameDialog("New template", placeholder: "Template name", ok: "Create") { name in
+            Task { await save(NoteTemplates.Entry(path: "", title: ""), named: name) }
+        })
+    }
+
+    private func rename(_ template: NoteTemplates.Entry) {
+        session.show(NameDialog("Rename template", initial: template.title, placeholder: "Template name", ok: "Rename") { name in
+            Task { await save(template, named: name) }
+        })
+    }
+
+    private func askDelete(_ template: NoteTemplates.Entry) {
+        session.show(ConfirmDialog(title: "Move “\(template.title)” to Trash?", message: "Notes made from it keep their text.", ok: "Move to Trash", kind: .danger) {
+            Task { await remove(template) }
+        })
     }
 
     private struct TemplateRow: View {
@@ -278,10 +282,8 @@ private struct TemplatesSettings: View {
     }
 
     /// Tauri's note-templates.ts: slugged file names, the name as `title:`.
-    private func save(_ template: NoteTemplates.Entry) async {
+    private func save(_ template: NoteTemplates.Entry, named title: String) async {
         guard let store = session.store else { return }
-        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
         if template.path.isEmpty {
             if let path = try? NoteTemplates.create(named: title, in: store.vault) { store.noteChangedOnDisk(path) }
         } else if await store.settle(template.path), let path = try? NoteTemplates.rename(template.path, to: title, in: store.vault) {

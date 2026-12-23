@@ -80,8 +80,11 @@ struct SettingsButton: View {
     /// Its work is under way: it turns, and takes no second click.
     var working = false
     var disabled = false
+    /// The keys that press it, when they are not Return.
+    var keys: String? = nil
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.inDialogFoot) private var inDialogFoot
     @State private var hovering = false
 
     var body: some View {
@@ -89,13 +92,16 @@ struct SettingsButton: View {
             HStack(spacing: 6) {
                 if working { ProgressView().controlSize(.small) }
                 if let icon { KoreIcon(name: icon, size: 14) }
-                Text(title).font(MacTokens.font(MacTokens.textXs, kind == .primary ? .medium : .regular)).lineLimit(1)
+                Text(title)
+                    .font(MacTokens.font(MacTokens.textXs, inDialogFoot || kind == .primary ? .medium : .regular))
+                    .lineLimit(1)
+                if let keys { Text(keys).font(MacTokens.secondary).opacity(0.7) }
             }
             .fixedSize(horizontal: !wide, vertical: false)
             .foregroundStyle(ink)
-            .padding(.horizontal, kind == .link ? 0 : MacTokens.space3)
+            .padding(.horizontal, kind == .link ? 0 : inDialogFoot ? 14 : MacTokens.space3)
             .frame(maxWidth: wide ? .infinity : nil)
-            .frame(height: wide ? 36 : MacTokens.rowSingle)
+            .frame(height: wide ? 36 : inDialogFoot ? 32 : MacTokens.rowSingle)
             .background {
                 if kind == .plain { RaisedPill(hovering: hovering) } else { Capsule().fill(tone).toneFade(hovering) }
             }

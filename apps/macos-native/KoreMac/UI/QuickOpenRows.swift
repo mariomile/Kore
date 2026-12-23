@@ -68,6 +68,7 @@ struct QuickRow: View {
     /// Drops a saved search from its own row.
     let remove: (SavedSearch) -> Void
     @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
     @State private var hovering = false
 
     /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
@@ -92,7 +93,7 @@ struct QuickRow: View {
                 trailing(RelativeDay.recency(note.modified))
             case .command(let command):
                 icon(command.icon)
-                title(command.title)
+                title(command.title(in: session, store))
                 if let keys = command.shortcut { trailing(keys) }
             case .choice(let choice):
                 if let glyph = choice.glyph { Text(glyph).font(.system(size: 14)).frame(width: 16) } else { icon(choice.icon) }
@@ -188,6 +189,7 @@ struct QuickPreview: View {
     let row: QuickOpen.Row?
     let words: [String]
     @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
     @Environment(\.colorScheme) private var scheme
     /// Where a new note goes, read once: it comes from a file.
     @State private var newNoteFolder = ""
@@ -204,7 +206,7 @@ struct QuickPreview: View {
     @ViewBuilder private var content: some View {
         switch row {
         case .note(let note): NotePreview(note: note, words: words).id(note.path)
-        case .command(let command): plain("Command", command.title)
+        case .command(let command): plain("Command", command.title(in: session, store))
         case .saved(let search): plain("Saved search", search.query)
         case .choice(let choice): plain("Show only", choice.title)
         case .create(let name): plain(newNoteFolder.isEmpty ? "New note" : "New note in " + newNoteFolder, name)

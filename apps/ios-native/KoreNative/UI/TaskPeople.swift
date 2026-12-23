@@ -12,7 +12,7 @@ struct TaskAvatar: View {
             Circle().fill(Color(token: agent == nil ? Tokens.text : Tokens.surfaceActive))
             if let agent {
                 if let mark = AgentLook.mark(agent.lowercased()) {
-                    AgentLogo(mark: mark, size: size * 0.58)
+                    AgentBrand(mark: mark, size: size * 0.58)
                 } else {
                     initial(of: agent, ink: Tokens.text)
                 }

@@ -392,7 +392,7 @@ struct AgentTile: View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(Color(token: Tokens.surfaceActive))
             if let mark = AgentLook.mark(agent) {
-                AgentLogo(mark: mark, size: size * (mark == "MarkKore" ? 0.42 : 0.5))
+                AgentBrand(mark: mark, size: size * (mark == "MarkKore" ? 0.42 : 0.5))
             } else {
                 KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(Color(token: Tokens.textSecondary))
             }
@@ -402,8 +402,8 @@ struct AgentTile: View {
     }
 }
 
-/// An agent's brand logo in the ink of the page.
-struct AgentLogo: View {
+/// An agent's brand logo alone, in the ink of the page.
+struct AgentBrand: View {
     let mark: String
     let size: CGFloat
     @Environment(\.colorScheme) private var scheme

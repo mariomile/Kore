@@ -67,35 +67,7 @@ struct TasksScreen: View, Equatable {
             ForEach(shown) { group in
                 Section {
                     ForEach(unfolded || !typed.isEmpty ? group.tasks + group.folded : group.tasks) { task in
-                        TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked,
-                                context: TaskRow.Context(showsPerson: !board.people.isEmpty || task.assignee != nil, showsDay: group.id != "today")) {
-                            tick(task)
-                        } open: {
-                            opened = OpenedTask(task: task, editing: !task.isDiscussed)
-                        }
-                        .contextMenu {
-                            Button { opened = OpenedTask(task: task, editing: true) } label: { Label("Edit", image: "Pencil") }
-                            // Inline, the current level checked (Tauri's hold menu).
-                            Picker("Priority", selection: Binding(get: { task.priority }, set: { level in
-                                if level != task.priority { setPriority(level, of: task) }
-                            })) {
-                                ForEach([(2, "High"), (1, "Medium"), (0, "None")], id: \.0) { level, name in
-                                    Label(name, image: "Flag").tag(level)
-                                }
-                            }
-                            .pickerStyle(.inline)
-                            if let day = TaskDates.daily(task.notePath, layout: store.daily) {
-                                Button { IntentInbox.shared.day = day } label: { Label("Open the day", image: "CalendarDays") }
-                            } else {
-                                Button {
-                                    Perf.shared.begin("note_open")
-                                    openNote(store.note(for: task))
-                                } label: { Label("Open \(task.noteTitle.isEmpty ? "note" : task.noteTitle)", image: "Note") }
-                            }
-                        }
-                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
+                        row(task, in: group)
                     }
                     if !group.folded.isEmpty, typed.isEmpty {
                         TaskFoldRow(tasks: group.folded, open: unfolded) { withAnimation(.koreSnappy) { unfolded.toggle() } }
@@ -104,54 +76,7 @@ struct TasksScreen: View, Equatable {
                             .listRowBackground(Color.clear)
                     }
                 } header: {
-                    HStack(spacing: Tokens.space1) {
-                        Button {
-                            guard let path = group.notePath else { return }
-                            Perf.shared.begin("note_open")
-                            openNote(store.note(at: path) ?? store.note(for: group.tasks[0]))
-                        } label: {
-                            // Tauri's group header: an icon per kind, the name, the count.
-                            // The icon over the rings, the name on the tasks' text edge.
-                            HStack(spacing: KoreLayout.glyphGap) {
-                                let style = Self.headerStyle(group)
-                                if group.id == "approve" {
-                                    TaskMark(state: .waiting, size: KoreLayout.glyphSize).frame(width: KoreLayout.glyphSlot)
-                                } else {
-                                    KoreGlyph(name: style.icon, tint: style.iconColor)
-                                }
-                                HStack(spacing: Tokens.space1) {
-                                    Text(group.notePath == nil ? group.title : Self.heading(group.title))
-                                        .font(.kore(.secondary))
-                                        .lineLimit(1)
-                                        .foregroundStyle(Color(token: style.labelColor))
-                                    Text("\(group.count)")
-                                        .font(.kore(.secondary))
-                                        .monospacedDigit()
-                                        .foregroundStyle(Color(token: Tokens.textMuted))
-                                }
-                            }
-                            .frame(minHeight: Tokens.rowMinHeight)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Spacer(minLength: 0)
-                        // Adds to today, that day or that note, like Kore's "+".
-                        if view != .done, let target = addTarget(group) {
-                            Button { add(to: target) } label: {
-                                KoreIcon(name: "Plus", size: 18)
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Add a task to \(group.id == "today" || group.id == "current" ? "today" : Self.heading(group.title))")
-                        }
-                    }
-                    .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .textCase(nil)
-                    // The header on the card content's edge (the group's icon column).
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.rowPadding))
+                    header(of: group)
                 }
             }
         }
@@ -291,6 +216,94 @@ struct TasksScreen: View, Equatable {
             if order.isEmpty { rerank() }
             if !hidden.isEmpty { hidden.formIntersection(((board.open ?? []) + (board.done ?? [])).map(Self.key)) }
         }
+    }
+
+    // MARK: The list's parts
+
+    /// Apart from the list, which the compiler cannot type-check in one piece.
+    private func row(_ task: TaskItem, in group: TaskGroup) -> some View {
+        TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked,
+                context: TaskRow.Context(showsPerson: !board.people.isEmpty || task.assignee != nil, showsDay: group.id != "today")) {
+            tick(task)
+        } open: {
+            opened = OpenedTask(task: task, editing: !task.isDiscussed)
+        }
+        .contextMenu { menu(for: task) }
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+    }
+
+    @ViewBuilder private func menu(for task: TaskItem) -> some View {
+        Button { opened = OpenedTask(task: task, editing: true) } label: { Label("Edit", image: "Pencil") }
+        // Inline, the current level checked (Tauri's hold menu).
+        Picker("Priority", selection: Binding(get: { task.priority }, set: { level in
+            if level != task.priority { setPriority(level, of: task) }
+        })) {
+            ForEach([(2, "High"), (1, "Medium"), (0, "None")], id: \.0) { level, name in
+                Label(name, image: "Flag").tag(level)
+            }
+        }
+        .pickerStyle(.inline)
+        if let day = TaskDates.daily(task.notePath, layout: store.daily) {
+            Button { IntentInbox.shared.day = day } label: { Label("Open the day", image: "CalendarDays") }
+        } else {
+            Button {
+                Perf.shared.begin("note_open")
+                openNote(store.note(for: task))
+            } label: { Label("Open \(task.noteTitle.isEmpty ? "note" : task.noteTitle)", image: "Note") }
+        }
+    }
+
+    private func header(of group: TaskGroup) -> some View {
+        HStack(spacing: Tokens.space1) {
+            Button {
+                guard let path = group.notePath else { return }
+                Perf.shared.begin("note_open")
+                openNote(store.note(at: path) ?? store.note(for: group.tasks[0]))
+            } label: {
+                // Tauri's group header: an icon per kind, the name, the count.
+                // The icon over the rings, the name on the tasks' text edge.
+                HStack(spacing: KoreLayout.glyphGap) {
+                    let style = Self.headerStyle(group)
+                    if group.id == "approve" {
+                        TaskMark(state: .waiting, size: KoreLayout.glyphSize).frame(width: KoreLayout.glyphSlot)
+                    } else {
+                        KoreGlyph(name: style.icon, tint: style.iconColor)
+                    }
+                    HStack(spacing: Tokens.space1) {
+                        Text(group.notePath == nil ? group.title : Self.heading(group.title))
+                            .font(.kore(.secondary))
+                            .lineLimit(1)
+                            .foregroundStyle(Color(token: style.labelColor))
+                        Text("\(group.count)")
+                            .font(.kore(.secondary))
+                            .monospacedDigit()
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                }
+                .frame(minHeight: Tokens.rowMinHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+            // Adds to today, that day or that note, like Kore's "+".
+            if view != .done, let target = addTarget(group) {
+                Button { add(to: target) } label: {
+                    KoreIcon(name: "Plus", size: 18)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add a task to \(group.id == "today" || group.id == "current" ? "today" : Self.heading(group.title))")
+            }
+        }
+        .font(.kore(.secondary))
+        .foregroundStyle(Color(token: Tokens.textSecondary))
+        .textCase(nil)
+        // The header on the card content's edge (the group's icon column).
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.rowPadding))
     }
 
     /// The list on screen: the view's tasks with the ticked ones still in

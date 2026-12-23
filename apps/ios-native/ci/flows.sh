@@ -57,6 +57,8 @@ for scheme in $schemes; do
     maker="bench/make-$vault-vault.py"; [ "$vault" != ci ] || maker=ci/make-vault.py
     log="flows-$vault-$scheme.log"
     # A fresh phone and vault each time: what light writes, dark must not find.
+    # A test cut short can leave a folder it had locked.
+    [ ! -d ci-vault ] || chmod -R u+w ci-vault
     rm -rf ci-vault
     python3 "$maker" "$PWD/ci-vault"
     xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true

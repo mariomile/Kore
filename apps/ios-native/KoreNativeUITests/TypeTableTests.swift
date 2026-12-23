@@ -95,7 +95,8 @@ final class TypeTableTests: XCTestCase {
         let folder = vault + "/CRM/People"
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
-        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        // A failed check leaves the test without running a `defer`, and the vault locked for the next one.
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
         let before = try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8)
         personTable()
         let role = cell("Grace Hopper", "role")

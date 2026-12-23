@@ -1,5 +1,5 @@
 {
-  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why' or 'na: why'. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
+  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why (thread building it)' or 'na: why'. A gap closes when its fix has shipped with a test on the real app. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
   "capabilities": {
     "vault-open": {
       "title": "Open, create, switch and forget a vault",
@@ -79,7 +79,10 @@
           "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
           "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt"
         ],
-        "untested": "creating, renaming and deleting a folder"
+        "untested": "creating, renaming and deleting a folder",
+        "gaps": [
+          "a PDF or an HTML page in a folder's grid shows its glyph; Tauri shows the first page and the page itself (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -87,6 +90,9 @@
         "tests": [
           "apps/ios-native/KoreNativeUITests/FolderPagesTests.swift#testDoneOnALevelReturnsToTheSheetAndTheNoteGoesThere",
           "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
+        ],
+        "gaps": [
+          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
         ]
       },
       "items": [
@@ -254,7 +260,10 @@
         "os-permission:ios.NSCameraUsageDescription",
         "os-permission:mac.NSCameraUsageDescription",
         "setting:describeAssets",
-        "editor-feature:vault-media"
+        "editor-feature:vault-media",
+        "editor-feature:pdf-card-dom",
+        "editor-feature:image-lightbox",
+        "editor-feature:lightbox-dialog"
       ]
     },
     "file-pages": {
@@ -511,6 +520,9 @@
           "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentWritesInTheOpenNoteAndItsMarkUndoesIt",
           "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testTheSidebarCapsuleUndoesInTheDark",
           "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentShowsANoteAtItsPassage"
+        ],
+        "gaps": [
+          "the reason an agent gave for its change (Kore-Why) is not shown, and a note or folder does not list the agents that worked on it this week (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8DpTDUeh7nEeEMPQ7KPt89n)"
         ]
       },
       "ios": {
@@ -542,7 +554,11 @@
         "setting:editorLineAuthors",
         "editor-feature:agent-live",
         "editor-feature:agent-show",
-        "editor-feature:line-authors"
+        "editor-feature:line-authors",
+        "editor-feature:agent-live-shading",
+        "editor-feature:agent-show-highlight",
+        "editor-feature:line-author-shading",
+        "editor-feature:agent-mark"
       ]
     },
     "chrome-capture": {
@@ -617,7 +633,18 @@
         "settings-section:pasted-resources",
         "editor-feature:link-card",
         "editor-feature:link-mention",
-        "editor-feature:youtube-moments"
+        "editor-feature:youtube-moments",
+        "editor-feature:link-card-dom",
+        "editor-feature:link-preview-cards",
+        "editor-feature:link-mentions",
+        "editor-feature:link-look-glyph",
+        "editor-feature:link-layout-menu",
+        "editor-feature:link-paste-looks",
+        "editor-feature:card-press",
+        "editor-feature:youtube-previews",
+        "editor-feature:youtube-preview",
+        "editor-feature:widget-dom",
+        "editor-feature:use-mention-dom"
       ]
     },
     "share-sheet": {
@@ -1070,6 +1097,9 @@
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard",
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone"
+        ],
+        "gaps": [
+          "a table, a picture, a rule or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
         ]
       },
       "ios": {
@@ -1110,7 +1140,10 @@
         "chat-tool:list_tag_icons",
         "chat-tool:set_tag_icon",
         "chat-tool:set_note_type",
-        "chat-tool:set_tag_schema"
+        "chat-tool:set_tag_schema",
+        "editor-feature:use-editor-ai-menu",
+        "editor-feature:ai-preview-actions",
+        "editor-feature:editor-ai-keymap"
       ]
     },
     "chat-attachments": {
@@ -1371,7 +1404,43 @@
         "editor-feature:inline-title",
         "editor-feature:note-fields",
         "editor-feature:page-block",
-        "editor-feature:title-icon"
+        "editor-feature:title-icon",
+        "editor-feature:block-ids",
+        "editor-feature:block-zoom-decorations",
+        "editor-feature:date-chips",
+        "editor-feature:focus-mode-editor",
+        "editor-feature:heading-folds",
+        "editor-feature:note-inline-title",
+        "editor-feature:page-blocks",
+        "editor-feature:note-title-icon",
+        "editor-feature:editor-note-properties",
+        "editor-feature:callout-highlighter",
+        "editor-feature:callout-dom",
+        "editor-feature:use-callout-dom",
+        "editor-feature:use-date-chip-dom",
+        "editor-feature:markdown-preview",
+        "editor-feature:tag-actions-menu",
+        "editor-feature:branch-drag-out",
+        "editor-feature:block-drag-haptics",
+        "editor-feature:move-branch-picker",
+        "editor-feature:selection-bubble",
+        "editor-feature:formatting-toolbar-bridge",
+        "editor-feature:link-picker",
+        "editor-feature:link-selection",
+        "editor-feature:note-picker-row",
+        "editor-feature:use-editor-autocomplete",
+        "editor-feature:autocomplete-blur-dismiss",
+        "editor-feature:use-wiki-link-hover-preview",
+        "editor-feature:block-action-toolbar",
+        "editor-feature:block-swipe",
+        "editor-feature:block-swipe-mark",
+        "editor-feature:block-selection-taps",
+        "editor-feature:selection-shape",
+        "editor-feature:editor-input-traits",
+        "editor-feature:pointer-hover",
+        "editor-feature:note-arrival",
+        "editor-feature:note-editor",
+        "editor-feature:use-note-document"
       ]
     },
     "embeds": {
@@ -1391,7 +1460,13 @@
         "status": "covered",
         "code": ["apps/ios-native/KoreNative/UI/MarkdownStyler.swift#EmbedSyntax.embedFence"]
       },
-      "items": ["slash-items:embed", "editor-feature:iframe-card", "editor-feature:block-widget"]
+      "items": [
+        "slash-items:embed",
+        "editor-feature:iframe-card",
+        "editor-feature:block-widget",
+        "editor-feature:iframe-cards",
+        "editor-feature:mermaid-diagram"
+      ]
     },
     "collections": {
       "title": "Embedded collections, type views, All notes views and sorts",
@@ -1431,7 +1506,9 @@
         "setting:collectionSorts",
         "setting:collectionTableGroups",
         "setting:collectionViewModes",
-        "slash-items:collection"
+        "slash-items:collection",
+        "editor-feature:collection-fence-guard",
+        "editor-feature:collection-fence-removal"
       ]
     },
     "templates": {
@@ -1686,6 +1763,10 @@
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows"
+        ],
+        "gaps": [
+          "a pinned daily note does not show in the Pinned shelf (its rows come from the notes list, which leaves dailies out) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)",
+          "a right-click on Back or Forward does not list the pages that way (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)"
         ]
       },
       "ios": {
@@ -2270,7 +2351,68 @@
       "chat-tool:list_tag_icons": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_tag_icons\"",
       "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
       "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
-      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\""
+      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\"",
+      "editor-feature:pdf-card-dom": "gap: a PDF alone on a line stays text; Tauri draws a card with its first page and name (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89nUJcScnLrJSXAXhuF8uv5)",
+      "editor-feature:image-lightbox": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.onOpenPicture",
+      "editor-feature:lightbox-dialog": "na: draws or mounts editor-feature:image-lightbox",
+      "editor-feature:link-card-dom": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-preview-cards": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-mentions": "na: draws or mounts editor-feature:link-mention",
+      "editor-feature:link-look-glyph": "na: draws or mounts editor-feature:link-layout-menu",
+      "editor-feature:link-layout-menu": "gap: a link in a note has no \"Show link as\" menu (Plain, Mention, Embed, Preview) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:link-paste-looks": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#LinkLooks.defaultLook(for: address)",
+      "editor-feature:card-press": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#func embeddedLink(at",
+      "editor-feature:youtube-previews": "apps/macos-native/KoreMac/Editor/MacVideoCard.swift",
+      "editor-feature:youtube-preview": "na: draws or mounts editor-feature:youtube-previews",
+      "editor-feature:widget-dom": "na: DOM helpers of the hand-built cards",
+      "editor-feature:iframe-cards": "na: draws or mounts editor-feature:iframe-card",
+      "editor-feature:mermaid-diagram": "apps/macos-native/KoreMac/Editor/MacWebCard.swift#mermaid-diagram.tsx",
+      "editor-feature:collection-fence-guard": "apps/macos-native/KoreMac/UI/CollectionEmbedCard.swift#struct CollectionEmbedCard",
+      "editor-feature:collection-fence-removal": "na: Tauri needs it on touch only; the Mac deletes the block from its grip",
+      "editor-feature:agent-live-shading": "na: draws or mounts editor-feature:agent-live",
+      "editor-feature:agent-show-highlight": "na: draws or mounts editor-feature:agent-show",
+      "editor-feature:line-author-shading": "na: draws or mounts editor-feature:line-authors",
+      "editor-feature:agent-mark": "apps/macos-native/KoreMac/Editor/MacAgentMarkViews.swift",
+      "editor-feature:use-editor-ai-menu": "apps/macos-native/KoreMac/Editor/AISelection.swift#Insert below",
+      "editor-feature:ai-preview-actions": "gap: Retry keeps the same model; Tauri also offers a retry with another one (thread cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR)",
+      "editor-feature:editor-ai-keymap": "na: draws or mounts editor-feature:use-editor-ai-menu",
+      "editor-feature:block-ids": "na: draws or mounts editor-feature:block-id",
+      "editor-feature:block-zoom-decorations": "na: draws or mounts editor-feature:block-zoom",
+      "editor-feature:date-chips": "na: draws or mounts editor-feature:date-chip",
+      "editor-feature:focus-mode-editor": "na: draws or mounts editor-feature:focus-mode",
+      "editor-feature:heading-folds": "na: draws or mounts editor-feature:heading-fold",
+      "editor-feature:note-inline-title": "na: draws or mounts editor-feature:inline-title",
+      "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
+      "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
+      "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
+      "editor-feature:callout-highlighter": "gap: a `> [!note]-` or `+` callout does not fold (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8YLzp4yXtDo4mdM6NnmnYnP)",
+      "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-mention-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:markdown-preview": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:tag-actions-menu": "gap: a click on a #tag in a note does nothing; Tauri offers Open and \"Turn this line into a #tag note\" (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:branch-drag-out": "gap: a block dragged by its grip cannot be dropped on a day in the sidebar or the calendar (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:block-drag-haptics": "gap: the trackpad does not knock as a dragged block changes gap and lands (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:move-branch-picker": "apps/macos-native/KoreMac/Editor/MoveToNote.swift#move-branch-picker",
+      "editor-feature:selection-bubble": "apps/macos-native/KoreMac/Editor/SelectionBar.swift#final class SelectionBar",
+      "editor-feature:formatting-toolbar-bridge": "na: the phone's keyboard bar",
+      "editor-feature:link-picker": "apps/macos-native/KoreMac/Editor/SelectionBar.swift#func showLinkPicker",
+      "editor-feature:link-selection": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:note-picker-row": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:use-editor-autocomplete": "apps/macos-native/KoreMac/Editor/MacLinkCompleter.swift",
+      "editor-feature:autocomplete-blur-dismiss": "na: draws or mounts editor-feature:use-editor-autocomplete",
+      "editor-feature:use-wiki-link-hover-preview": "apps/macos-native/KoreMac/UI/LinkPeek.swift",
+      "editor-feature:block-action-toolbar": "na: touch only; the Mac has the grip's menu",
+      "editor-feature:block-swipe": "na: touch only; the Mac selects blocks with the keyboard and the grip",
+      "editor-feature:block-swipe-mark": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:block-selection-taps": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:selection-shape": "apps/macos-native/KoreMac/Editor/BlockSelect.swift#selectedTextAttributes",
+      "editor-feature:editor-input-traits": "apps/macos-native/KoreMac/Editor/MacEditor.swift#MacAppearance.spellKey",
+      "editor-feature:pointer-hover": "na: works around a web engine that reports a resting pointer as moving",
+      "editor-feature:note-arrival": "na: hides the web editor's second drawing",
+      "editor-feature:note-editor": "na: mounts the features listed here",
+      "editor-feature:use-note-document": "na: ties the web editor to the save session (notes-io)"
     },
     "ios": {
       "setting:editorMarkdownSyntax": "na: Tauri iPhone has no switch for it",
@@ -2365,7 +2507,7 @@
       "route:note": "apps/ios-native/KoreNative/UI/NoteEditor.swift#struct NoteEditorScreen",
       "route:allNotes": "apps/ios-native/KoreNative/UI/NoteList.swift#struct NoteListScreen",
       "route:notes": "apps/ios-native/KoreNative/UI/NotesHome.swift#struct PlaceIcon: View",
-      "route:search": "apps/ios-native/KoreNative/UI/GlobalSearch.swift#struct PullToSearch: View",
+      "route:search": "apps/ios-native/KoreNative/UI/PullToSearch.swift#struct PullToSearch",
       "route:tasks": "apps/ios-native/KoreNative/UI/TasksScreen.swift#struct TasksScreen",
       "route:chat": "apps/ios-native/KoreNative/UI/ChatScreen.swift#struct ChatScreen",
       "route:insights": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
@@ -2437,7 +2579,68 @@
       "chat-tool:list_tag_icons": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_tag_icons\"",
       "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
       "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
-      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\""
+      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\"",
+      "editor-feature:pdf-card-dom": "apps/ios-native/KoreNative/UI/EmbedBlocks.swift#pdfPage(file",
+      "editor-feature:image-lightbox": "apps/ios-native/KoreNative/UI/EditorImages.swift#final class ImageLightbox",
+      "editor-feature:lightbox-dialog": "na: draws or mounts editor-feature:image-lightbox",
+      "editor-feature:link-card-dom": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-preview-cards": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-mentions": "na: draws or mounts editor-feature:link-mention",
+      "editor-feature:link-look-glyph": "na: draws or mounts editor-feature:link-layout-menu",
+      "editor-feature:link-layout-menu": "apps/ios-native/KoreNative/UI/LinkLookMenu.swift#LinkLooks.markdown",
+      "editor-feature:link-paste-looks": "apps/ios-native/KoreNative/UI/NoteEditorMedia.swift#LinkLooks.defaultLook(for: address)",
+      "editor-feature:card-press": "apps/ios-native/KoreNative/UI/LinkCards.swift#final class LinkCard",
+      "editor-feature:youtube-previews": "apps/ios-native/KoreNative/UI/InlinePlayer.swift#final class InlinePlayer",
+      "editor-feature:youtube-preview": "na: draws or mounts editor-feature:youtube-previews",
+      "editor-feature:widget-dom": "na: DOM helpers of the hand-built cards",
+      "editor-feature:iframe-cards": "na: draws or mounts editor-feature:iframe-card",
+      "editor-feature:mermaid-diagram": "apps/ios-native/KoreNative/UI/MarkdownStyler.swift#case mermaid(String)",
+      "editor-feature:collection-fence-guard": "apps/ios-native/KoreNative/UI/CollectionEmbed.swift#struct CollectionEmbedView",
+      "editor-feature:collection-fence-removal": "apps/ios-native/KoreNative/UI/BlockVerbs.swift#case .delete: \"Delete\"",
+      "editor-feature:agent-live-shading": "na: draws or mounts editor-feature:agent-live",
+      "editor-feature:agent-show-highlight": "na: draws or mounts editor-feature:agent-show",
+      "editor-feature:line-author-shading": "na: draws or mounts editor-feature:line-authors",
+      "editor-feature:agent-mark": "apps/ios-native/KoreNative/UI/AgentInkViews.swift",
+      "editor-feature:use-editor-ai-menu": "apps/ios-native/KoreNative/UI/AskAI.swift#struct AskAISheet",
+      "editor-feature:ai-preview-actions": "apps/ios-native/KoreNative/UI/AskAI.swift#Retry with another model",
+      "editor-feature:editor-ai-keymap": "na: draws or mounts editor-feature:use-editor-ai-menu",
+      "editor-feature:block-ids": "na: draws or mounts editor-feature:block-id",
+      "editor-feature:block-zoom-decorations": "na: draws or mounts editor-feature:block-zoom",
+      "editor-feature:date-chips": "na: draws or mounts editor-feature:date-chip",
+      "editor-feature:focus-mode-editor": "na: draws or mounts editor-feature:focus-mode",
+      "editor-feature:heading-folds": "na: draws or mounts editor-feature:heading-fold",
+      "editor-feature:note-inline-title": "na: draws or mounts editor-feature:inline-title",
+      "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
+      "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
+      "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
+      "editor-feature:callout-highlighter": "apps/ios-native/KoreNative/UI/HeadingFolds.swift#Callouts with a fold marker",
+      "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-mention-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:markdown-preview": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:tag-actions-menu": "apps/ios-native/KoreNative/UI/TagActionsMenu.swift#Turn this line into a",
+      "editor-feature:branch-drag-out": "apps/ios-native/KoreNative/UI/DayDrop.swift#final class DayDrop",
+      "editor-feature:block-drag-haptics": "apps/ios-native/KoreNative/UI/BlockDrag.swift#Haptics.impact(.medium)",
+      "editor-feature:move-branch-picker": "apps/ios-native/KoreNative/UI/NoteEditorBlocks.swift#func moveBranches",
+      "editor-feature:selection-bubble": "na: a pointer surface; the phone has the bar over its keyboard (formatting-toolbar-bridge)",
+      "editor-feature:formatting-toolbar-bridge": "apps/ios-native/KoreNative/UI/FormatBar.swift#final class FormatBar",
+      "editor-feature:link-picker": "apps/ios-native/KoreNative/UI/NoteEditorFormat.swift#func linkSelection",
+      "editor-feature:link-selection": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:note-picker-row": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:use-editor-autocomplete": "apps/ios-native/KoreNative/UI/NoteEditorSuggestions.swift",
+      "editor-feature:autocomplete-blur-dismiss": "na: draws or mounts editor-feature:use-editor-autocomplete",
+      "editor-feature:use-wiki-link-hover-preview": "na: a hover card; a phone has no pointer",
+      "editor-feature:block-action-toolbar": "apps/ios-native/KoreNative/UI/BlockActionBar.swift",
+      "editor-feature:block-swipe": "apps/ios-native/KoreNative/UI/BlockMark.swift#final class BlockMark",
+      "editor-feature:block-swipe-mark": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:block-selection-taps": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:selection-shape": "apps/ios-native/KoreNative/UI/SelectionDisplay.swift#final class SelectionDisplay",
+      "editor-feature:editor-input-traits": "apps/ios-native/KoreNative/UI/NoteEditor.swift#view.spellCheckingType",
+      "editor-feature:pointer-hover": "na: works around a web engine that reports a resting pointer as moving",
+      "editor-feature:note-arrival": "na: hides the web editor's second drawing",
+      "editor-feature:note-editor": "na: mounts the features listed here",
+      "editor-feature:use-note-document": "na: ties the web editor to the save session (notes-io)"
     }
   },
   "ui_text_reasons": {

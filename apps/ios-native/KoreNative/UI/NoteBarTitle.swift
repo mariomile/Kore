@@ -1,5 +1,37 @@
 import SwiftUI
 
+/// The middle of a note's bar: the note, or how many blocks are selected.
+/// Both are always in the bar, and one fades into the other in place. Two
+/// toolbar items trading places slid in from the bar's left corner: the bar
+/// lays a new item out inside the animation that brings it.
+struct NoteBarMiddle: View {
+    let title: String
+    let folder: String
+    let chrome: NoteChromeModel
+    @State private var blocks = BlockSelectionModel.shared
+
+    var body: some View {
+        let selecting = blocks.active
+        ZStack {
+            NoteBarTitle(title: title, folder: folder, chrome: chrome)
+                .shown(!selecting)
+            BlockSelectionCount()
+                .shown(selecting)
+        }
+        // Nothing here moves with the selection's own animation.
+        .transaction { $0.animation = nil }
+    }
+}
+
+private extension View {
+    /// Fades in and out where it stands; out, it is not there to touch or hear.
+    func shown(_ shown: Bool) -> some View {
+        allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+            .animation(.koreFade) { $0.opacity(shown ? 1 : 0) }
+    }
+}
+
 /// The middle of a note's bar. As on Tauri (screens/note.tsx): the folder
 /// until the note's own title scrolls away, then the title in its place. The
 /// title rises into the bar with the scroll, as a large title collapsing into

@@ -23,7 +23,6 @@ struct TodayScreen: View {
     @State private var unread = UnreadUpdate.shared
     /// Kept, so the strip and the header move on at midnight by themselves.
     @State private var today = Calendar.current.startOfDay(for: .now)
-    @State private var blocks = BlockSelectionModel.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -170,10 +169,6 @@ struct TodayScreen: View {
         WeekStrip.visibleDay(selected: heading ?? day, browsed: browsed)
     }
 
-    /// Selected blocks: how many and Done take the month's and the pills'
-    /// place, unless a block is being carried to a day.
-    private var selecting: Bool { blocks.active && !DayDrop.shared.active }
-
     private var header: some View {
         // Tauri's three columns: the month centred in the room the settings
         // button and the pills leave, shrinking or truncating before it
@@ -201,8 +196,9 @@ struct TodayScreen: View {
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
 
-            if selecting { BlockSelectionCount() } else { monthButton }
-            if selecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } else { pills }
+            // Selected blocks: how many and Done take the month's and the pills' place.
+            WhileSelecting { BlockSelectionCount() } otherwise: { monthButton }
+            WhileSelecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } otherwise: { pills }
         }
         .animation(.koreFade, value: DayDrop.shared.active)
     }

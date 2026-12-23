@@ -249,9 +249,12 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         startSlot = slot
         let area = units.dropFirst().reduce(units[0].rect) { $0.union($1.rect) }
         // Without a fresh drawing the pictures would still hold what was cleared.
-        let redrawn = clearForLift?() ?? false
-        for i in units.indices {
-            units[i].snapshot = view.resizableSnapshotView(from: units[i].rect, afterScreenUpdates: redrawn, withCapInsets: .zero)
+        // The held block's is taken first and waits for it; the page the
+        // others are taken from is then the fresh one, with no wait of their own.
+        var waits = clearForLift?() ?? false
+        for i in [held] + units.indices.filter({ $0 != held }) {
+            units[i].snapshot = view.resizableSnapshotView(from: units[i].rect, afterScreenUpdates: waits, withCapInsets: .zero)
+            waits = false
         }
         let cover = UIView(frame: area)
         cover.backgroundColor = view.backgroundColor

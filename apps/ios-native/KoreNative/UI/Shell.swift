@@ -447,8 +447,14 @@ extension View {
     /// The room this screen leaves for the keyboard follows `keyboard`, and so
     /// does that of every page inside it (`pageSurface`).
     func keyboardRoom(_ keyboard: KeyboardWatch) -> some View {
-        modifier(KeyboardRoom()).environment(\.keyboardIsDown, !keyboard.visible)
+        modifier(KeyboardRoom()).modifier(KeyboardDown(keyboard: keyboard))
     }
+}
+
+private struct KeyboardDown: ViewModifier {
+    let keyboard: KeyboardWatch
+
+    func body(content: Content) -> some View { content.environment(\.keyboardIsDown, !keyboard.visible) }
 }
 
 /// Paints the window itself in the app surface. UIKit leaves it black, and

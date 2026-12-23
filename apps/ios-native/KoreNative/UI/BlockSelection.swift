@@ -660,8 +660,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             mark.frame = frame
             mark.ringCenter = CGPoint(x: view.bounds.width - Self.ringInset - frame.minX, y: frame.height / 2)
             view.bringSubviewToFront(mark)
-            let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
-            mark.accessibilityLabel = !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
+            mark.words = {
+                let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
+                return !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
+            }
             mark.on = selected.contains { NSLocationInRange(line.location, $0) }
         }
         for (start, mark) in marks where !seen.contains(start) {

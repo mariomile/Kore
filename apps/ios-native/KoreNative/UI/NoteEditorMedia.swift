@@ -257,7 +257,9 @@ extension NoteEditor.Coordinator {
     /// links them (`[words](url)`). Anything else pastes as text, so a
     /// lone address stays bare (and draws as a link card on its own line).
     func paste(in view: UITextView) -> Bool {
+        // On a selected post, what is pasted goes on a line under it.
         let board = UIPasteboard.general
+        if board.numberOfItems > 0, let post = selectedPost(in: view) { writeUnder(post, in: view) }
         if board.hasImages {
             if let png = board.data(forPasteboardType: UTType.png.identifier) {
                 embedImage(png, extension: "png", in: view)

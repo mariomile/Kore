@@ -18,6 +18,7 @@ words for the person using the app: what they can now do, what works better.
 ### Faster
 - Search and backlinks answer at once while a sync is still bringing notes in.
 - Saving a note or ticking a task no longer redraws the screens behind the one you are on.
+- The tools above the keyboard are ready before you tap: the first tap into a note has less to wait for.
 
 ### Fixed
 - A double tap on a word selects that word, never the last one of the note.

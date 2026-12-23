@@ -181,9 +181,8 @@ final class NoteTextView: UITextView {
         return button
     }()
 
-    /// The keyboard's bar, made the first time the note takes the caret:
-    /// the days got ready beside this one mostly never do.
-    var makeBar: (() -> UIView)?
+    /// The keyboard's bar, which the note takes with the caret.
+    var takeBar: (() -> UIView?)?
 
     /// What takes touches in this view beside its text.
     private var overText: [UIView] { [header, belowTitle, footer, zoomBar, outline].compactMap { $0 } }
@@ -882,7 +881,7 @@ final class NoteTextView: UITextView {
         }
         // The page scrolls to the caret: that text has its style first.
         fill?.style(around: selectedRange)
-        if inputAccessoryView == nil { inputAccessoryView = makeBar?() }
+        if let bar = takeBar?(), bar !== inputAccessoryView { inputAccessoryView = bar }
         PerfBench.leave()
         let became = super.becomeFirstResponder()
         PerfBench.enter()

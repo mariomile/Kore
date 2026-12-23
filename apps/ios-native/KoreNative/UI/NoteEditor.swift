@@ -493,10 +493,8 @@ struct NoteEditor: UIViewRepresentable {
         c.linkTap = tap
         c.linkDoubleTap = linkDoubleTap
 
-        view.makeBar = { [weak c] in
-            let bar = FormatBar { [weak c] action in c?.apply(action) }
-            c?.bar = bar
-            return bar
+        view.takeBar = { [weak c] in
+            c.map { note in NoteBar.take(for: note) { [weak note] action in note?.apply(action) } }
         }
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
         view.onCommand = { [weak c] command in c?.run(command) }
@@ -648,7 +646,8 @@ struct NoteEditor: UIViewRepresentable {
         let typeOf: (String) -> NoteType?
         let onTag: (() -> Void)?
         let resolve: (String) -> NoteSummary?
-        weak var bar: FormatBar?
+        /// The keyboard's bar, while it is this note's.
+        var bar: FormatBar? { NoteBar.held(by: self) }
         let styler = MarkdownStyler()
         /// When a key reached `shouldChangeTextIn` (the next-frame timer's
         /// start); its edit is timed from the storage edit.

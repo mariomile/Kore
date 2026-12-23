@@ -23,6 +23,7 @@ enum MotionProbe {
     private static var wokeCPU: UInt64 = 0
     /// The stacks of each stretch over a frame, by its place in the log.
     private static var stacks: [Int: [[UInt]]] = [:]
+    private static let writer = DispatchQueue(label: "kore.motion.writer", qos: .utility)
     /// Where the finger went down, until it moves away from there.
     private static var down: CGPoint?
 
@@ -97,8 +98,8 @@ enum MotionProbe {
         self.log = nil
         let held = stacks
         stacks = [:]
-        // Off the main thread: another motion may be starting.
-        DispatchQueue.global(qos: .utility).async { [log] in
+        // Off the main thread: another motion may be starting. One at a time: they share a file.
+        writer.async { [log] in
             var log = log
             for (index, stacks) in held { log.stretches[index].ran = MainThreadSampler.summary(stacks) }
             MotionLog.append(log, to: path)

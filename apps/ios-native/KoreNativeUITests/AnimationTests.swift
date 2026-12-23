@@ -111,7 +111,8 @@ final class AnimationTests: XCTestCase {
         assertSwitches("Tasks view changes", button("Today, "), button("Inbox, "))
         guard let tick = spot(app.buttons["Mark as done"].firstMatch, "Task ticked") else { return }
         let undo = app.buttons["Undo"].firstMatch
-        assertSmooth("Task ticked", tick.press)
+        // A second press opens the task again, in the same place.
+        assertSmooth("Task ticked", back: tick.press, tick.press)
         XCTAssertTrue(undo.waitForExistence(timeout: 3), "the tick can be undone")
         rest(1)
         let ticked = button("Archive 1 completed")
@@ -150,9 +151,11 @@ final class AnimationTests: XCTestCase {
     func testOutline() throws {
         let chapters = (1...12).map { "## Chapter \($0)\n\n" + String(repeating: "Words of the chapter. ", count: 20) }
         try open(note: "Motion outline", chapters.joined(separator: "\n\n") + "\n")
-        guard let rail = spot(app.buttons["Show note outline"].firstMatch, "Outline opens") else { return }
+        for _ in 0..<2 { app.swipeUp(velocity: .fast) }
+        rest(1.5)
+        guard let title = spot(app.buttons["note-bar-title"].firstMatch, "Outline opens") else { return }
         let away = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-        assertSmooth("Outline opens", back: away.press, rail.press)
+        assertSmooth("Outline opens", back: away.press, title.press)
         XCTAssertTrue(app.otherElements["outline-panel"].firstMatch.waitForExistence(timeout: 2), "the outline")
         assertSmooth("Outline closes", away.press)
     }
@@ -188,11 +191,11 @@ final class AnimationTests: XCTestCase {
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8), "the new note's row")
         rest(1.5) // the list's scroll settles, or it takes the swipe
         let row = try XCTUnwrap(rows.allElementsBoundByIndex.first { $0.isHittable }, "the new note's row is on screen")
-        // Points of the window: the open row hides its label, so a point of
-        // the row can't be found again to slide it back.
-        let frame = row.frame, corner = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-        let right = corner.withOffset(CGVector(dx: frame.minX + 0.85 * frame.width, dy: frame.midY))
-        let left = corner.withOffset(CGVector(dx: frame.minX + 0.15 * frame.width, dy: frame.midY))
+        // Points of the window: the open row hides its label, and what is
+        // found by it may be the title alone, too short to slide along.
+        let window = app.windows.firstMatch, y = row.frame.midY, corner = window.coordinate(withNormalizedOffset: .zero)
+        let right = corner.withOffset(CGVector(dx: window.frame.width * 0.85, dy: y))
+        let left = corner.withOffset(CGVector(dx: window.frame.width * 0.15, dy: y))
         // A tap closes the row: sliding it back is the page's own way back.
         assertSmooth("Note row slides open", back: { left.tap() }) {
             right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .default, thenHoldForDuration: 0.1)

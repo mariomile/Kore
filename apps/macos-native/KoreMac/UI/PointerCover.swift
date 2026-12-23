@@ -31,7 +31,7 @@ extension View {
     }
 }
 
-private struct PointerSense: NSViewRepresentable {
+struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?
 
@@ -52,8 +52,13 @@ private struct PointerSense: NSViewRepresentable {
             }
         }
 
+        /// Without it a view is visible past its own edges, and every row's
+        /// area was the whole list: all of them heard the pointer on one.
+        override var clipsToBounds: Bool { get { true } set {} }
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        /// Nor does it stand between VoiceOver and the buttons of its row.
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -69,16 +74,20 @@ private struct PointerSense: NSViewRepresentable {
             }
         }
 
-        override func mouseEntered(with event: NSEvent) { probe("entered", event); follow(event) }
-        override func mouseMoved(with event: NSEvent) { probe("moved", event); follow(event) }
-        override func mouseExited(with event: NSEvent) { probe("exited", event); over = false }
+        override func mouseEntered(with event: NSEvent) { follow(event) }
+        override func mouseMoved(with event: NSEvent) { follow(event) }
+        override func mouseExited(with event: NSEvent) {
+            print("[kore-mac] pointer exit at \(convert(event.locationInWindow, from: nil)) now \(window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero) in \(visibleRect) over \(over) rests \(rests)")
+            over = over && rests
+        }
 
-        /// TEMPORARY: what a row hears on the runner.
-        private func probe(_ what: String, _ event: NSEvent) {
-            let content = window?.contentView
-            let point = content?.superview?.convert(event.locationInWindow, from: nil) ?? .zero
-            let hit = content?.hitTest(point)
-            print("[kore-mac] pointer \(what) size \(bounds.size) lands \(lands(event)) at \(event.locationInWindow) hit \(hit.map { String(describing: type(of: $0)).prefix(60) } ?? "nil") parent \(window?.parent != nil)")
+        /// Still under the pointer: a layout can take the area away and send an
+        /// exit while the pointer rests on it, which shut a row's × as it was reached.
+        private var rests: Bool {
+            guard NSApp.isActive, let window,
+                  NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+            else { return false }
+            return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
         }
 
         override func viewDidMoveToWindow() {

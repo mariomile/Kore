@@ -164,25 +164,14 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
-    /// TEMPORARY: what a palette row and a sidebar row hear under the pointer.
-    func testPointerProbe() throws {
-        let app = launch()
-        for name in ["Archive", "People"] {
-            let row = app.buttons[name].firstMatch
-            print("[e2e] probe \(name) \(row.exists)")
-            if row.exists { rest(on: row); sleep(1); shot(app, "probe-sidebar-\(name)") }
-        }
-        _ = search(app)
-        sleep(1)
-        for name in ["Project Atlas", "Recipes"] {
-            let row = words(app, name)
-            print("[e2e] probe \(name) \(row.exists)")
-            if row.exists { rest(on: row); sleep(1); shot(app, "probe-palette-\(name)") }
-        }
-        let folder = URL(fileURLWithPath: String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
+    /// TEMPORARY: the pointer lines of the app's log.
+    private func pointerLog(_ mark: String) {
+        print("[e2e] == \(mark)")
+        guard let home = getpwuid(getuid()) else { return }
+        let folder = URL(fileURLWithPath: String(cString: home.pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
-        let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)
-        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(160) { print("[e2e] \(line)") }
+        let text = (try? String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)) ?? ""
+        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(45) { print("[e2e] \(line)") }
     }
 
     func testASearchIsSavedRecalledAndRemoved() {
@@ -212,8 +201,25 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
-        rest(on: words(app, "is:daily"))
-        app.buttons["Remove saved search “is:daily”"].firstMatch.click()
+        let kept = words(app, "is:daily"), remove = app.buttons["Remove saved search “is:daily”"].firstMatch
+        print("[e2e] saved row \(kept.frame)")
+        rest(on: kept)
+        let shows = remove.waitForExistence(timeout: 5)
+        shot(app, "saved-search-hover")
+        pointerLog("first rest, × \(shows)")
+        if !shows {
+            print("[e2e] saved row \(kept.frame)")
+            rest(on: kept)
+            pointerLog("second rest, × \(remove.waitForExistence(timeout: 5))")
+            shot(app, "saved-search-hover-again")
+            print("[e2e] rows " + app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is:daily' OR value CONTAINS 'is:daily' OR title CONTAINS 'is:daily'")).allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | "))
+        }
+        XCTAssertTrue(shows, "the row under the pointer shows its ×")
+        print("[e2e] × \(remove.frame)")
+        rest(on: remove)
+        pointerLog("rest on the ×, it shows \(remove.waitForExistence(timeout: 5))")
+        shot(app, "saved-search-remove")
+        remove.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
         app.typeKey(.escape, modifierFlags: [])
         rest(on: words(app, "Archive"))

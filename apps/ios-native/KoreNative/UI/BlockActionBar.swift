@@ -26,7 +26,7 @@ struct BlockActionBar: View {
             HStack(spacing: Tokens.space2) {
                 HStack(spacing: 0) {
                     // BlockVerb.bar, then More with the rest of them (Mario 2026-12-21).
-                    ForEach(BlockVerb.bar, id: \.self) { verb in
+                    ForEach(BlockVerb.bar(state), id: \.self) { verb in
                         button(verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state), id: verb.testID) { perform(verb) }
                     }
                     button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
@@ -211,6 +211,7 @@ private struct BlockMoreSheet: View {
 
     var body: some View {
         let state = model.state
+        let verbs = BlockVerb.more(state)
         VStack(spacing: Tokens.space2) {
             BlockSheetHeader(title: "More", caption: state.count == 1 ? "1 block" : "\(state.count) blocks")
             // Position steps keep the sheet open: a block often moves more than one place.
@@ -221,9 +222,9 @@ private struct BlockMoreSheet: View {
                 BlockSheetTile(title: "Indent", icon: "IndentIncrease", disabled: !state.canIndent) { model.owner?.indent(1) }
             }
             // BlockVerb.more, two to a row, in the hold menu's order.
-            ForEach(Array(stride(from: 0, to: BlockVerb.more.count, by: 2)), id: \.self) { row in
+            ForEach(Array(stride(from: 0, to: verbs.count, by: 2)), id: \.self) { row in
                 HStack(spacing: Tokens.space2) {
-                    ForEach(BlockVerb.more[row..<min(row + 2, BlockVerb.more.count)], id: \.self) { verb in
+                    ForEach(verbs[row..<min(row + 2, verbs.count)], id: \.self) { verb in
                         BlockSheetWide(title: verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state)) { perform(verb) }
                             .accessibilityIdentifier(verb.testID ?? "")
                     }
@@ -232,7 +233,7 @@ private struct BlockMoreSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(blockSheetHeight(rows: 3))])
+        .presentationDetents([.height(blockSheetHeight(rows: 1 + (verbs.count + 1) / 2))])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }

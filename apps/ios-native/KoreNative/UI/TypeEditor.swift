@@ -774,7 +774,7 @@ struct TypeFieldPage: View {
     private func colorMenu(_ i: Int) -> some View {
         let text = property.options[safe: i]?.trimmingCharacters(in: .whitespaces) ?? ""
         let picked = property.color(at: i)
-        let shown = picked ?? OptionColor.hashed(text)
+        let shown = picked ?? OptionColor.palette(property.options, colors: property.colors)[property.options[safe: i] ?? ""] ?? .gray
         return Menu {
             Button { property.setColor(nil, at: i) } label: {
                 if picked == nil { Label("Automatic", image: "Check") } else { Text("Automatic") }

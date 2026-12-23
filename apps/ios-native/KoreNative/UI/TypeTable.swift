@@ -1,192 +1,41 @@
 import SwiftUI
 
-/// A type's notes under its view row (Tauri's `MobileViewBar`): the view
-/// pill on the left (its layout's glyph and name) opens the views, the
-/// options on the right filter, sort, group and lay out the one on screen.
-struct TypeCollection: View {
-    let type: NoteType
-    let zoom: Namespace.ID
-    var query = ""
-    let open: (NoteSummary) -> Void
-    let openFolder: (String) -> Void
-    @Environment(VaultStore.self) private var store
-    @Environment(\.writeFailed) private var writeFailed
-    @State private var state: TypeViewState?
-    @State private var sheet: Sheet?
-
-    enum Sheet: String, Identifiable {
-        case views, options
-        var id: String { rawValue }
-    }
-
-    var body: some View {
-        Group {
-            if let state {
-                content(state)
-            } else {
-                Color.clear.frame(maxHeight: 1)
-            }
-        }
-        .onAppear {
-            guard state == nil else { return }
-            let vault = store.vault, type = type
-            state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
-        }
-        .onChange(of: store.revision) {
-            state?.reload(store.vault.savedViews(of: type))
-        }
-    }
-
-    private func content(_ state: TypeViewState) -> some View {
-        let view = state.current
-        let shown = available.contains(view.view) ? view.view : .table
-        let hidden = Set(state.hidden)
-        return VStack(alignment: .leading, spacing: 0) {
-            viewBar(state, view: view, shown: shown)
-                .padding(.horizontal, Tokens.space4)
-                .padding(.top, Tokens.space2)
-                .padding(.bottom, Tokens.space2)
-            switch shown {
-            case .table:
-                TypeTable(type: type, query: query, lens: view, hidden: hidden, frozen: state.frozen, open: open)
-            default:
-                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, open: open)
-            }
-        }
-        .animation(.koreSnappy, value: view)
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .views: TypeViewsSheet(state: state, available: available, failed: writeFailed)
-            case .options: TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed)
-            }
-        }
-    }
-
-    /// The layouts the type's fields allow (Tauri's availableTypeViews): a
-    /// board needs a field to lane by, a calendar and a timeline a date.
-    private var available: [SavedView.Layout] {
-        SavedView.Layout.allCases.filter { layout in
-            switch layout {
-            case .board: !TypeBoardLayout.groupable(type.properties).isEmpty
-            case .calendar, .timeline: TypeCalendarLayout.dateProperty(type.properties) != nil
-            default: true
-            }
-        }
-    }
-
-    private func viewBar(_ state: TypeViewState, view: SavedView, shown: SavedView.Layout) -> some View {
-        TypeViewBar(
-            viewName: view.name, layoutIcon: shown.icon, filters: view.filters.count, lit: view.narrowed,
-            viewsID: "type-views", optionsID: "type-options",
-            openViews: { sheet = .views }, openOptions: { sheet = .options })
-    }
-}
-
-/// The row under a type's or a base's header: the view pill (its layout's
-/// glyph and name) opens the views, the options button opens filter, sort,
-/// group and fields. Lit (an accent chip with the filter count) while the
-/// view is narrowed.
-struct TypeViewBar: View {
-    let viewName: String
-    let layoutIcon: String
-    let filters: Int
-    let lit: Bool
-    let viewsID: String
-    let optionsID: String
-    let openViews: () -> Void
-    let openOptions: () -> Void
-
-    var body: some View {
-        HStack(spacing: Tokens.space2) {
-            KorePill(title: viewName, icon: layoutIcon, menu: true) {
-                Haptics.selection()
-                openViews()
-            }
-            .accessibilityLabel("View: \(viewName)")
-            .accessibilityIdentifier(viewsID)
-            Spacer(minLength: 0)
-            options
-                .accessibilityIdentifier(optionsID)
-        }
-    }
-
-    @ViewBuilder private var options: some View {
-        let label = filters == 0 ? "View options" : "View options, \(filters) \(filters == 1 ? "filter" : "filters")"
-        if filters == 0 {
-            KoreIconButton(icon: "Sliders", label: label, kind: .content, tint: lit ? Tokens.accent : Tokens.textSecondary) {
-                Haptics.selection()
-                openOptions()
-            }
-        } else {
-            KorePill(title: "\(filters)", icon: "Sliders", kind: .chip(active: true)) {
-                Haptics.selection()
-                openOptions()
-            }
-            .accessibilityLabel(label)
-        }
-    }
-}
-
-extension NoteListScreen.Sort {
-    /// A type's notes in this order: by title, by when they last changed,
-    /// or by when this device last opened them (never opened ones follow,
-    /// newest edit first).
-    func ordered(_ notes: [NoteSummary], opened: [String: Date] = [:]) -> [NoteSummary] {
-        switch field {
-        case .opened:
-            notes.sorted {
-                let a = opened[$0.path] ?? .distantPast, b = opened[$1.path] ?? .distantPast
-                if a != b { return a > b }
-                if $0.modified != $1.modified { return $0.modified > $1.modified }
-                return $0.path < $1.path
-            }
-        case .title:
-            notes.sorted {
-                let order = $0.displayTitle.localizedStandardCompare($1.displayTitle)
-                return ascending ? order == .orderedAscending : order == .orderedDescending
-            }
-        case .updated:
-            notes.sorted { ascending ? $0.modified < $1.modified : $0.modified > $1.modified }
-        }
-    }
-}
-
-/// A type's notes as a table (Tauri's `CollectionTable` on the phone): a
-/// sticky header with `#`, Title and one column per field of the type, each
-/// with its kind's glyph; one 44pt row per note, single-line cells cut with
-/// an ellipsis, gridlines between rows and columns. `#` and Title stay put
-/// while the fields scroll sideways under them. The title opens its note; a
-/// cell opens its value's editor in a sheet (Tauri's MobileCellEditorDrawer),
-/// a checkbox flips in place. A picked value shows at once (Tauri #935) and
-/// goes back, with a note saying so, only if the write fails.
+/// A type's notes (or a base's) as rows, drawn as a table or as a list. This
+/// view reads the notes' fields, keeps which groups are folded and does what
+/// a row or a cell asks: open, edit a value, peek, move, delete. A picked
+/// value shows at once (Tauri #935) and goes back, with a note saying so,
+/// only if the write fails.
 struct TypeTable: View {
     let type: NoteType
+    var layout = SavedView.Layout.table
     var query = ""
     /// What the view filters, sorts and groups by.
     var lens = SavedView(id: SavedView.liveID, name: "Table", view: .table)
     /// Fields left out.
     var hidden: Set<String> = []
     /// The columns that stay put (TypeViewState.frozen).
-    var frozen = ""
+    var frozen = TypeViewState.frozenTitle
     /// Rows from elsewhere (a base) in place of the type's notes.
     var source: TypeSource?
+    /// What a column's menu changes in the view.
+    let commands: TypeViewCommands
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.writeFailed) private var writeFailed
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var loaded = false
     @State private var keptOnce = Once<TypeRowsKey, TypeRows>()
+    @State private var widthsOnce = Once<TypeTablePlot.WidthsKey, [String: CGFloat]>()
+    @State private var plotOnce = Once<TypeTablePlot.Key, TypeTablePlot>()
     @State private var values: [String: [String: FrontmatterValue]] = [:]
-    /// How far the fields have scrolled sideways: the header follows it.
-    @State private var scrollX: CGFloat = 0
-    /// The width the fields have beside Title.
-    @State private var paneWidth: CGFloat = 0
+    /// Groups shut to their head, by lane.
+    @State private var folded: Set<String> = []
     /// The cell whose editor is open.
     @State private var editing: CellTarget?
-    /// Says that a write failed, at the screen's bottom.
-    @Environment(\.writeFailed) private var writeFailed
-    /// The last row's title while a note is being added from it.
-    @State private var newTitle: String?
-    @FocusState private var newFocused: Bool
+    @State private var peeking: NoteSummary?
+    @State private var moving: NoteSummary?
+    @State private var deleting: NoteSummary?
+    @State private var actions = TypeRowActions()
 
     struct CellTarget: Identifiable {
         let note: NoteSummary
@@ -194,47 +43,28 @@ struct TypeTable: View {
         var id: String { note.path + "\u{0}" + property.key }
     }
 
-    /// Tauri's `MOBILE_TABLE_ROW_HEIGHT`, `HEADER_HEIGHT`, `NUMBER_WIDTH`, `TITLE_WIDTH`.
-    static let rowHeight: CGFloat = 44
-    static let headerHeight: CGFloat = 36
-    static let numberWidth: CGFloat = 32
-    static let titleWidth: CGFloat = 166
-    private static let cellPadding: CGFloat = 10
-
-    /// One group of rows under its pill, numbered across the table.
-    private struct RowGroup: Identifiable {
-        let id: String
-        let label: String?
-        let color: OptionColor?
-        let rows: [(number: Int, note: NoteSummary)]
-    }
-
     var body: some View {
         let properties = type.properties
-        let typeRows = keptOnce(TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
-        let found = TypeLens.search(typeRows.kept, query, properties: properties)
-        let words = TypeSearch.words(query)
+        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)
+        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        // From every row, so the columns hold still while a search narrows them.
+        let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
+        // A search looks inside the folded groups too.
+        let folded = TypeSearch.words(query).isEmpty ? folded : []
+        let plot = plotOnce(TypeTablePlot.Key(rows: rowsKey, query: query, hidden: hidden, folded: folded, frozen: frozen, widths: widths)) {
+            TypeTablePlot(rows: TypeLens.search(typeRows.kept, query, properties: properties), properties: properties, lens: lens, hidden: hidden, folded: folded, frozen: frozen, widths: widths)
+        }
+        // Until the fields are read, a filter or a group would show the wrong rows.
+        let waiting = !loaded && (!lens.filters.isEmpty || plot.grouping != nil)
         Group {
-            if found.isEmpty && !loaded && !lens.filters.isEmpty {
+            if waiting {
                 Color.clear.frame(maxHeight: 1)
-            } else if found.isEmpty && !words.isEmpty {
-                EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
-                    .padding(.top, 40)
-                    .frame(maxWidth: .infinity)
-            } else if found.isEmpty && source != nil {
-                EmptyState(title: "No notes", icon: "TableView", message: "No notes in this view.")
-                    .padding(.top, 60)
-                    .frame(maxWidth: .infinity)
-            } else if found.isEmpty && !lens.filters.isEmpty {
-                EmptyState(title: "No matches", icon: "Sliders", message: "No notes match this view.")
-                    .padding(.top, 40)
-                    .frame(maxWidth: .infinity)
-            } else if found.isEmpty {
-                EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
-                    .padding(.top, 60)
-                    .frame(maxWidth: .infinity)
+            } else if plot.lines.isEmpty {
+                empty
+            } else if layout == .list {
+                TypeList(plot: plot, actions: wired())
             } else {
-                table(groups(found), notes: found.map(\.note))
+                TypeTableGrid(plot: plot, lens: lens, commands: commands, actions: wired())
             }
         }
         .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
@@ -243,355 +73,72 @@ struct TypeTable: View {
             loaded = true
         }
         .sheet(item: $editing) { target in
-            NavigationStack {
-                PropertyEditor(field: field(target), model: cellModel(target.note))
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { editing = nil } label: { Label("Done", image: "Check") }
-                                .accessibilityIdentifier("cell-done")
-                        }
-                    }
-            }
-            .presentationDetents([.medium, .large])
+            CellEditor(field: field(target), model: cellModel(target.note)) { editing = nil }
+                .presentationDetents([.medium, .large])
         }
-    }
-
-    /// The rows by the view's grouping field, or one group of them all.
-    private func groups(_ rows: [TypeRow]) -> [RowGroup] {
-        var n = 0
-        func numbered(_ rows: [TypeRow]) -> [(number: Int, note: NoteSummary)] {
-            rows.map { row in n += 1; return (n, row.note) }
+        .sheet(item: $peeking) { note in
+            ScrollView { NotePreview(note: note).frame(maxWidth: .infinity, alignment: .leading) }
+                .background(Color(token: Tokens.surface))
+                .presentationDetents([.medium, .large])
+                .environment(store)
         }
-        if let key = lens.tableGroup, let property = TypeBoardLayout.tableGroupable(type.properties).first(where: { $0.key == key }) {
-            return TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }.map {
-                RowGroup(id: $0.id, label: $0.label, color: $0.color, rows: numbered($0.rows))
-            }
-        }
-        return [RowGroup(id: "", label: nil, color: nil, rows: numbered(rows))]
+        .movesAndDeletes(moving: $moving, deleting: $deleting)
     }
 
-    private func table(_ groups: [RowGroup], notes: [NoteSummary]) -> some View {
-        let columns = type.properties.filter { !hidden.contains($0.key) }
-        let titlePinned = !frozen.isEmpty
-        let cut = columns.firstIndex { $0.key == frozen }.map { $0 + 1 } ?? 0
-        let pinned = titlePinned ? Array(columns.prefix(cut)) : []
-        let sliding = Array(columns.dropFirst(pinned.count))
-        return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-            Section {
-                HStack(alignment: .top, spacing: 0) {
-                    if titlePinned {
-                        VStack(spacing: 0) {
-                            ForEach(groups) { group in
-                                if group.label != nil { groupHead(group) }
-                                ForEach(group.rows, id: \.note.id) { row in
-                                    HStack(spacing: 0) {
-                                        leadCells(row.number, row.note)
-                                        fieldCells(row.note, pinned)
-                                    }
-                                    .gridLine(.bottom)
-                                }
-                            }
-                            HStack(spacing: 0) {
-                                newRow
-                                Color.clear.frame(width: Self.widths(pinned), height: Self.rowHeight)
-                            }
-                            .gridLine(.bottom)
-                            HStack(spacing: 0) {
-                                countCell(notes.count)
-                                footerCells(pinned, notes)
-                            }
-                            .gridLine(.bottom)
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .gridLine(.trailing, strong: true)
-                    }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            ForEach(groups) { group in
-                                if group.label != nil {
-                                    if titlePinned {
-                                        Color.clear.frame(height: Self.headerHeight).frame(maxWidth: .infinity).gridLine(.bottom)
-                                    } else {
-                                        groupHead(group)
-                                    }
-                                }
-                                ForEach(group.rows, id: \.note.id) { row in
-                                    HStack(spacing: 0) {
-                                        if !titlePinned { leadCells(row.number, row.note) }
-                                        fieldCells(row.note, sliding)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .gridLine(.bottom)
-                                }
-                            }
-                            // Beside "New": the row's line runs across.
-                            HStack(spacing: 0) {
-                                if !titlePinned { newRow }
-                                Color.clear.frame(height: Self.rowHeight)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .gridLine(.bottom)
-                            HStack(spacing: 0) {
-                                if !titlePinned { countCell(notes.count) }
-                                footerCells(sliding, notes)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .gridLine(.bottom)
-                        }
-                        .frame(minWidth: paneWidth, alignment: .leading)
-                    }
-                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in
-                        scrollX = max(0, x)
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
-                    .overlay(alignment: .leading) { if titlePinned { frozenShadow } }
-                }
-            } header: {
-                header(pinned: pinned, sliding: sliding, titlePinned: titlePinned, columns: columns)
-            }
-        }
-    }
-
-    /// A group's pill and how many notes it holds, across the frozen side.
-    private func groupHead(_ group: RowGroup) -> some View {
-        HStack(spacing: Tokens.space2) {
-            GroupPill(label: group.label ?? "", color: group.color)
-            Text("\(group.rows.count)")
-                .font(.kore(.meta))
-                .monospacedDigit()
-                .foregroundStyle(Color(token: Tokens.textMuted))
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Self.cellPadding)
-        .frame(maxWidth: .infinity, minHeight: Self.headerHeight, maxHeight: Self.headerHeight, alignment: .leading)
-        .background(Color(token: Tokens.surfaceHover).opacity(0.4))
-        .gridLine(.bottom)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func countCell(_ count: Int) -> some View {
-        Text("\(count) \(count == 1 ? "note" : "notes")")
-            .font(.kore(.meta))
-            .monospacedDigit()
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.horizontal, Tokens.space3)
-            .frame(width: Self.numberWidth + Self.titleWidth, height: Self.headerHeight, alignment: .leading)
-            .gridLine(.trailing)
-            .accessibilityIdentifier("table-count")
-    }
-
-    static func widths(_ properties: [SchemaProperty]) -> CGFloat {
-        properties.reduce(0) { $0 + width($1.type) }
-    }
-
-    // MARK: Header
-
-    private func header(pinned: [SchemaProperty], sliding: [SchemaProperty], titlePinned: Bool, columns: [SchemaProperty]) -> some View {
-        HStack(spacing: 0) {
-            if titlePinned {
-                HStack(spacing: 0) {
-                    leadHeader
-                    headerCells(pinned)
-                }
-                .gridLine(.trailing, strong: true)
-            }
-            HStack(spacing: 0) {
-                if !titlePinned { leadHeader }
-                headerCells(sliding)
-            }
-            .fixedSize()
-            .offset(x: -scrollX)
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .clipped()
-            .overlay(alignment: .leading) { if titlePinned { frozenShadow } }
-        }
-        .frame(height: Self.headerHeight)
-        .background {
-            ZStack {
-                Color(token: Tokens.surfaceApp)
-                Color(token: Tokens.surfaceHover).opacity(0.4)
-            }
-        }
-        .gridLine(.top)
-        .gridLine(.bottom)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel((["Title"] + columns.map(\.name)).joined(separator: ", "))
-    }
-
-    private var leadHeader: some View {
-        HStack(spacing: 0) {
-            headerCell("#", icon: nil, width: Self.numberWidth, alignment: .center)
-                .gridLine(.trailing)
-            headerCell("Title", icon: "Note", width: Self.titleWidth)
-                .gridLine(.trailing)
-        }
-    }
-
-    private func headerCells(_ properties: [SchemaProperty]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(properties, id: \.key) { property in
-                headerCell(property.name, icon: PropertyKindIcons.of(property.type), width: Self.width(property.type),
-                           alignment: Self.numeric(property.type) ? .trailing : .leading)
-                    .gridLine(.trailing)
-            }
-        }
-    }
-
-    private func headerCell(_ name: String, icon: String?, width: CGFloat, alignment: Alignment = .leading) -> some View {
-        HStack(spacing: 6) {
-            if let icon {
-                KoreIcon(name: icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            Text(name)
-                .font(.kore(.meta, .medium))
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, Self.cellPadding)
-        .frame(width: width, height: Self.headerHeight, alignment: alignment)
-    }
-
-    /// The soft depth under Title once the fields slide beneath it.
-    private var frozenShadow: some View {
-        LinearGradient(colors: [Color(token: Tokens.scrim).opacity(scheme == .dark ? 0.36 : 0.1), .clear],
-                       startPoint: .leading, endPoint: .trailing)
-            .frame(width: 10)
-            .opacity(scrollX > 0.5 ? 1 : 0)
-            .animation(.koreFade, value: scrollX > 0.5)
-            .allowsHitTesting(false)
-    }
-
-    // MARK: New row and footer
-
-    /// Tauri's NewRow: "New" until tapped, then a title field that creates
-    /// the note on Return (and when it loses focus with something typed).
-    private var newRow: some View {
-        HStack(spacing: 0) {
-            KoreIcon(name: "Plus", size: 14)
-                .foregroundStyle(Color(token: newTitle == nil ? Tokens.textMuted : Tokens.accent))
-                .frame(width: Self.numberWidth, height: Self.rowHeight)
-                .gridLine(.trailing)
-            if newTitle != nil {
-                TextField("Title", text: Binding(get: { newTitle ?? "" }, set: { newTitle = $0 }))
-                    .font(.kore(.row, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .focused($newFocused)
-                    .submitLabel(.done)
-                    .onSubmit(createFromRow)
-                    .padding(.horizontal, Self.cellPadding)
-                    .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
-                    .accessibilityLabel("New note title")
-                    .onChange(of: newFocused) { _, focused in if !focused { createFromRow() } }
+    @ViewBuilder private var empty: some View {
+        let words = TypeSearch.words(query)
+        Group {
+            if !words.isEmpty {
+                EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
+            } else if source != nil {
+                EmptyState(title: "No notes", icon: "TableView", message: "No notes in this view.")
+            } else if !lens.filters.isEmpty {
+                EmptyState(title: "No matches", icon: "Sliders", message: "No notes match this view.")
             } else {
-                Button {
-                    newTitle = ""
-                    newFocused = true
-                } label: {
-                    Text("New")
-                        .font(.kore(.control))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .padding(.horizontal, Self.cellPadding)
-                        .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(KorePressStyle(shape: AnyShape(Rectangle())))
-                .accessibilityIdentifier("table-new")
+                EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
             }
         }
-        .gridLine(.trailing)
+        .padding(.top, 40)
+        .frame(maxWidth: .infinity)
     }
 
-    private func createFromRow() {
-        guard let draft = newTitle else { return }
-        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        newTitle = nil
-        newFocused = false
-        guard !title.isEmpty else { return }
-        if let source {
-            if source.create(title, [:]) != nil { Haptics.notify(.success) } else { writeFailed("Couldn't add \(title).") }
-        } else if store.newNote(of: type, titled: title) != nil {
+    // MARK: What a row asks
+
+    /// The one object every row holds, pointed at this version of the view.
+    private func wired() -> TypeRowActions {
+        actions.open = open
+        actions.tap = tapped
+        actions.set = { note, property, value in write(note) { NoteText.settingProperty($0, key: property.key, value: value) } }
+        actions.edit = { editing = CellTarget(note: $0, property: $1) }
+        actions.toggle = { lane in withAnimation(.koreSnappy) { if folded.remove(lane.id) == nil { folded.insert(lane.id) } } }
+        actions.add = add
+        actions.addTitled = addTitled
+        actions.peek = { peeking = $0 }
+        actions.move = { moving = $0 }
+        actions.delete = { deleting = $0 }
+        actions.isReadOnly = { source?.readOnly.contains($0.key) == true }
+        return actions
+    }
+
+    /// A new note already in `lane`, opened to write in.
+    private func add(to lane: BoardLane, of property: SchemaProperty) {
+        Haptics.impact(.light)
+        // A base's formula is computed: a note never starts with one.
+        let fields = source?.readOnly.contains(property.key) == true ? [:] : TypeBoardLayout.starting(lane, property: property)
+        if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
+            open(note)
+        } else {
+            writeFailed("Couldn't create the note.")
+        }
+    }
+
+    /// The last row's note: it stays in the table, ready for the next one.
+    private func addTitled(_ title: String) {
+        let note = source.map { $0.create(title, [:]) } ?? store.newNote(of: type, titled: title)
+        if note != nil {
             Haptics.notify(.success)
         } else {
             writeFailed("Couldn't add \(title).")
-        }
-    }
-
-    /// Each field's summary under its column (Tauri's columnAggregate).
-    private func footerCells(_ properties: [SchemaProperty], _ rows: [NoteSummary]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(properties, id: \.key) { property in
-                Text(Self.aggregate(property, rows.map { values[$0.path] ?? [:] }))
-                    .font(.kore(.meta))
-                    .monospacedDigit()
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .lineLimit(1)
-                    .padding(.horizontal, Self.cellPadding)
-                    .frame(width: Self.width(property.type), height: Self.headerHeight,
-                           alignment: Self.numeric(property.type) ? .trailing : .leading)
-                    .gridLine(.trailing)
-            }
-        }
-    }
-
-    /// "Σ 12" for numbers and ratings, "3 filled" for the rest, empty when
-    /// no note has a value.
-    static func aggregate(_ property: SchemaProperty, _ rows: [[String: FrontmatterValue]]) -> String {
-        if numeric(property.type) {
-            let numbers = rows.compactMap { row -> Double? in row[property.key].flatMap { Double($0.text) } }
-            guard !numbers.isEmpty else { return "" }
-            let sum = numbers.reduce(0, +)
-            return sum == sum.rounded() && abs(sum) < 9e15 ? "\u{03A3} \(Int(sum))" : "\u{03A3} \((sum * 100).rounded() / 100)"
-        }
-        let filled = rows.filter { row in row[property.key].map { !$0.text.isEmpty || !$0.items.filter { !$0.isEmpty }.isEmpty } ?? false }.count
-        return filled == 0 ? "" : "\(filled) filled"
-    }
-
-    // MARK: Rows
-
-    private func leadCells(_ number: Int, _ note: NoteSummary) -> some View {
-        HStack(spacing: 0) {
-            Text("\(number)")
-                .font(.kore(.meta))
-                .monospacedDigit()
-                .foregroundStyle(Color(token: Tokens.textMuted).opacity(0.8))
-                .frame(width: Self.numberWidth, height: Self.rowHeight)
-                .gridLine(.trailing)
-                .accessibilityHidden(true)
-            Button { open(note) } label: {
-                Text(note.displayTitle)
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .padding(.horizontal, Self.cellPadding)
-                    .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(KorePressStyle(shape: AnyShape(Rectangle())))
-            .gridLine(.trailing)
-            .accessibilityLabel(note.displayTitle)
-        }
-    }
-
-    private func fieldCells(_ note: NoteSummary, _ properties: [SchemaProperty]) -> some View {
-        let stored = values[note.path] ?? [:]
-        return HStack(spacing: 0) {
-            ForEach(properties, id: \.key) { property in
-                Button { tapped(note, property) } label: {
-                    cell(stored[property.key], property)
-                        .padding(.horizontal, Self.cellPadding)
-                        .frame(width: Self.width(property.type), height: Self.rowHeight,
-                               alignment: Self.numeric(property.type) ? .trailing : property.type == "checkbox" ? .center : .leading)
-                        .clipped()
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(KorePressStyle(shape: AnyShape(Rectangle())))
-                .gridLine(.trailing)
-                .accessibilityLabel("\(note.displayTitle), \(property.name)")
-                .accessibilityValue(stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") } ?? "")
-                .accessibilityIdentifier("cell-\(note.displayTitle)-\(property.key)")
-            }
         }
     }
 
@@ -637,7 +184,11 @@ struct TypeTable: View {
     /// write puts the old values back and says so.
     private func write(_ note: NoteSummary, _ change: (String) -> String?) {
         let vault = store.vault
-        guard let text = try? vault.read(note.path), let next = change(text), next != text else { return }
+        guard let text = try? vault.read(note.path) else {
+            writeFailed("Couldn't read \(note.displayTitle).")
+            return
+        }
+        guard let next = change(text), next != text else { return }
         let before = values[note.path]
         values[note.path] = Self.values(of: next)
         do {
@@ -653,111 +204,28 @@ struct TypeTable: View {
     static func values(of text: String) -> [String: FrontmatterValue] {
         Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
     }
+}
 
-    /// One field's value as its kind reads (Tauri's `CollectionCell`).
-    @ViewBuilder private func cell(_ value: FrontmatterValue?, _ property: SchemaProperty) -> some View {
-        let items = value?.items.filter { !$0.isEmpty } ?? []
-        let kind = property.type
-        if kind == "checkbox" {
-            let on: Bool = { if case let .bool(b) = value { b } else { value?.text.lowercased() == "true" } }()
-            KoreIcon(name: on ? "CheckCircle" : "Circle", size: 16)
-                .foregroundStyle(Color(token: on ? Tokens.accent : Tokens.textMuted))
-        } else if ["relation", "relations", "reverse", "person"].contains(kind), items.contains(where: { $0.hasPrefix("[[") }) {
-            HStack(spacing: Tokens.space1) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(spacing: Tokens.space1) {
-                        KoreIcon(name: "Note", size: 12).foregroundStyle(Color(token: Tokens.textMuted))
-                        Text(NoteField.linkLabel(item)).lineLimit(1)
+/// A cell's value in its sheet. Done writes it before the sheet goes, so the
+/// table behind already shows it.
+private struct CellEditor: View {
+    let field: NoteField
+    /// One for as long as the sheet is up, while the table behind draws again.
+    @State var model: NoteChromeModel
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            PropertyEditor(field: field, model: model)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            model.writeTyped()
+                            close()
+                        } label: { Label("Done", image: "Check") }
+                            .accessibilityIdentifier("cell-done")
                     }
-                    .font(.kore(.meta, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-                    .fixedSize(horizontal: items.count > 1, vertical: false)
                 }
-            }
-        } else if kind == "select" || kind == "status", let first = items.first {
-            OptionBadge(option: first, colors: property.colors)
-        } else if kind == "multiselect", !items.isEmpty {
-            HStack(spacing: Tokens.space1) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    OptionBadge(option: item, colors: property.colors).fixedSize()
-                }
-            }
-        } else {
-            Text(Self.text(value, kind))
-                .font(.kore(.secondary))
-                .monospacedDigit()
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-    }
-
-    // MARK: Columns
-
-    private static let isoDay: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .iso8601)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    /// A plain cell's words: a day as a short date, a rating as stars, a
-    /// link as its title.
-    static func text(_ value: FrontmatterValue?, _ kind: String) -> String {
-        guard let value else { return "" }
-        switch kind {
-        case "date", "created", "updated":
-            let raw = value.text
-            guard raw.count >= 10, let day = isoDay.date(from: String(raw.prefix(10))) else { return raw }
-            return day.formatted(.dateTime.month(.abbreviated).day().year())
-        case "rating":
-            guard case let .number(n) = value, n >= 1, n <= 5 else { return value.text }
-            return String(repeating: "★", count: Int(n)) + String(repeating: "☆", count: 5 - Int(n))
-        default:
-            return value.items.map(NoteField.linkLabel).joined(separator: ", ")
-        }
-    }
-
-    static func numeric(_ kind: String) -> Bool { kind == "number" || kind == "rating" }
-
-    /// Tauri's `mobileColumnWidth`: tight enough to show a peek of the next column.
-    static func width(_ kind: String) -> CGFloat {
-        switch kind {
-        case "checkbox": 68
-        case "number", "rating": 92
-        case "select", "status": 120
-        case "date", "created", "updated": 124
-        case "text", "multiselect", "relations", "reverse", "files": 172
-        default: 144
-        }
-    }
-}
-
-extension View {
-    /// A table's gridline on one edge: the hairline, or the stronger rule
-    /// that frames the columns that stay put.
-    func gridLine(_ edge: Edge, strong: Bool = false) -> some View {
-        overlay(alignment: edge.gridAlignment) {
-            Rectangle()
-                .fill(Color(token: strong ? Tokens.rule : Tokens.border))
-                .frame(width: edge == .leading || edge == .trailing ? 1 : nil,
-                       height: edge == .top || edge == .bottom ? 1 : nil)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
-private extension Edge {
-    var gridAlignment: Alignment {
-        switch self {
-        case .top: .top
-        case .bottom: .bottom
-        case .leading: .leading
-        case .trailing: .trailing
         }
     }
 }
@@ -765,22 +233,4 @@ private extension Edge {
 extension EnvironmentValues {
     /// Shows a note that a write failed (the screen around the view owns it).
     @Entry var writeFailed: (String) -> Void = { _ in }
-}
-
-/// A select option as Kore's table badge: the option's colour as a wash
-/// with its readable ink (select-colors.ts).
-struct OptionBadge: View {
-    let option: String
-    var colors: [String: String] = [:]
-
-    var body: some View {
-        let color = OptionColor.of(option, colors: colors)
-        Text(option)
-            .font(.kore(.meta, .medium))
-            .foregroundStyle(Color(token: Tokens.optionInk(color)))
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous).fill(Color(token: Tokens.optionWash(color))))
-    }
 }

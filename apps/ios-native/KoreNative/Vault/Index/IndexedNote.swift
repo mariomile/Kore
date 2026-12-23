@@ -405,29 +405,3 @@ private struct BodyReader {
         return TextRules.string(TextRules.collapse(Array(parts.filter { !$0.isEmpty }.joined(separator: [32]))))
     }
 }
-
-/// The words of a post kept in a comment beside its image
-/// (packages/core/src/markdown/embed-snapshot.ts).
-private enum EmbedSnapshot {
-    static func words(_ comment: String) -> String? {
-        guard comment.utf8.starts(with: "<!--".utf8), comment.hasSuffix("-->"), comment.utf8.count >= 7,
-              let magic = (try? JSONSerialization.jsonObject(with: Data(comment.dropFirst(4).dropLast(3).utf8))) as? [String: Any],
-              let snapshot = magic["snapshot"] as? [String: Any], let data = snapshot["data"] as? [String: Any] else { return nil }
-        switch snapshot["kind"] as? String {
-        case "x-post": return (post(data) + post(data["quote"] as? [String: Any] ?? [:])).joined(separator: " ")
-        case "youtube-video": return [data["title"], data["author_name"]].compactMap(text).joined(separator: " ")
-        default: return nil
-        }
-    }
-
-    private static func text(_ value: Any?) -> String? {
-        guard let text = value as? String, !TextRules.trim(text).isEmpty else { return nil }
-        return text
-    }
-
-    private static func post(_ post: [String: Any]) -> [String] {
-        let author = post["author"] as? [String: Any]
-        let body = (post["body"] as? [Any])?.compactMap { text(($0 as? [String: Any])?["text"]) }.joined()
-        return [text(author?["name"]), text(author?["handle"]).map { "@" + $0 }, text(body)].compactMap { $0 }
-    }
-}

@@ -80,13 +80,14 @@ extension NoteEditor.Coordinator {
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
-        bar?.showFormats(selected.length > 0)
+        bar?.showFormats(selected.length > 0 && selectedPost(in: textView) == nil)
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
             let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
             bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
         }
         guard textView.isFirstResponder else { return }
+        if keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
         // The caret never rests inside a hidden list marker.
         let selection = textView.selectedRange
@@ -236,6 +237,10 @@ extension NoteEditor.Coordinator {
         // While blocks are selected every tap adds or drops one.
         if blockSelector?.active == true { return true }
         let point = g.location(in: view)
+        // While a post's words are open, a tap on the post closes them; one
+        // anywhere else places the caret there, which closes them too.
+        if (view as? NoteTextView)?.postWords != nil { return post(at: point, in: view) != nil }
+        if post(at: point, in: view) != nil || postToWriteUnder(at: point, in: view) != nil { return true }
         if let hit = fragment(at: point, in: view), hit.fragment.foldKey(at: hit.point) != nil { return true }
         return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
             || blockTap(at: point, in: view) != nil
@@ -275,6 +280,8 @@ extension NoteEditor.Coordinator {
     /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         if other === linkTap || other === linkDoubleTap { return false }
+        // The block's press goes first (BlockDrag's own rule), and leaves the links to us.
+        if other.delegate is BlockDrag { return false }
         return (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
     }
 
@@ -317,6 +324,15 @@ extension NoteEditor.Coordinator {
         let point = g.location(in: view)
         if let selector = blockSelector, selector.active {
             selector.toggle(at: point)
+            return
+        }
+        if let words = (view as? NoteTextView)?.postWords {
+            words.finish()
+            return
+        }
+        if let post = postToWriteUnder(at: point, in: view) {
+            Haptics.selection()
+            writeUnder(post, in: view)
             return
         }
         if let hit = fragment(at: point, in: view), let key = hit.fragment.foldKey(at: hit.point) {
@@ -373,6 +389,11 @@ extension NoteEditor.Coordinator {
         }
         if let address = linkCard(at: point, in: view) ?? link(at: point, in: view, key: .koreURL) {
             openExternally(address)
+            return
+        }
+        // Anywhere else on a saved post: the post on X.
+        if link(at: point, in: view, key: .koreTag) == nil, let post = post(at: point, in: view) {
+            open(post, in: view)
             return
         }
         if let id = link(at: point, in: view, key: .koreFootnote) {

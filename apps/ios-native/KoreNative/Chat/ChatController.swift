@@ -9,8 +9,24 @@ final class ChatController {
     let history = ChatHistory()
     private(set) var current = Conversation(title: "New chat")
     private(set) var streaming = false
-    var model = ChatSettings.model { didSet { ChatSettings.model = model } }
-    var effort = ChatSettings.effort { didSet { ChatSettings.effort = effort } }
+    /// The model that answers this chat: the one picked in it, else the
+    /// default from Settings. A pick stays in its chat.
+    var model: ChatModelChoice {
+        get { current.model.flatMap { $0.available ? $0.current : nil } ?? ChatSettings.model }
+        set { current.model = newValue; savePick() }
+    }
+    /// The effort this chat runs at, fitted to what its model takes; nil for
+    /// a model without effort. Going back to a model with more levels brings
+    /// back the level that was picked.
+    var effort: ChatEffort? {
+        get { (current.effort ?? ChatSettings.effort).fitted(to: model.efforts) }
+        set { current.effort = newValue; savePick() }
+    }
+    /// Keeps a pick made in a chat that is already in the history; a running
+    /// reply saves it when it ends.
+    private func savePick() {
+        if !current.messages.isEmpty, !streaming { history.save(current) }
+    }
     /// Notes the user attached to the next message.
     var attached: [NoteSummary] = []
     /// Photos the user added to the next message.
@@ -140,12 +156,14 @@ final class ChatController {
 
     private func respond(vault: Vault, pages: PageTools?, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
+        // A model that only reads, or runs on the device, makes no pages.
+        let pages = model.onDevice || model.host?.canEdit == false ? nil : pages
         let today = Date.now.formatted(date: .complete, time: .omitted)
         let memoryKit = !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil
         var system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, memory: memoryKit)
         // The active personality's soul and the agents' shared memory
         // (agents/). The on-device model's small window keeps only its brief.
-        let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: true, memoryKit: memoryKit)
+        let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: model.host?.canEdit ?? true, memoryKit: memoryKit)
         if !agent.isEmpty { system += "\n" + agent.joined(separator: "\n") }
         if !instructions.isEmpty { system += "\n" + instructions }
         if let page = current.page, pages != nil, Vault.present(vault.url(for: page)) { system += "\n" + PageTools.brief(on: page) }
@@ -154,7 +172,7 @@ final class ChatController {
         } else if model.onDevice {
             engine = AppleEngine(system: system)
         } else if let host = model.host {
-            engine = host.make(system, model.model)
+            engine = host.engine(system: system, model: model.model, effort: effort ?? ChatSettings.effort)
         } else if var config = model.config, let key = AIStore.shared.apiKey(for: config) ?? (config.provider == .chatgpt ? "" : nil) {
             config.model = model.model
             engine = ProviderEngine.make(config, key: key, system: system, effort: effort)
@@ -162,7 +180,10 @@ final class ChatController {
             current.messages.append(ChatMessage(role: .assistant, text: "", error: ChatError.noKey.localizedDescription))
             return
         }
-        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice, pages: model.onDevice ? nil : pages)
+        // A chat keeps what it started with when the default changes later.
+        current.model = model
+        current.effort = current.effort ?? ChatSettings.effort
+        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice, pages: pages)
         // Private notes never reach a cloud model, also as quoted in earlier
         // on-device answers of this conversation.
         let asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
@@ -174,26 +195,36 @@ final class ChatController {
         streaming = true
         freshPage = nil
         replyTask = Task {
+            // The model did something since its last words.
+            var stepped = false
             do {
                 for try await event in engine.reply(to: asked, tools: tools) {
                     guard current.id == id, index < current.messages.count else { break }
                     // Anything but the summary means the model moved on.
                     if case .reasoning(let delta) = event {
+                        stepped = true
                         current.messages[index].thinking?.add(delta, at: Date())
                         continue
                     }
                     current.messages[index].thinking?.settle(at: Date())
                     switch event {
+                    // An empty piece opens a block; its words are still to come.
+                    case .text(""): break
                     case .text(let delta):
                         // It answers in words: no page is on its way.
                         isMakingPage = false
-                        current.messages[index].text += delta
+                        current.messages[index].text = ReplyWords.adding(delta, to: current.messages[index].text, afterStep: stepped)
+                        stepped = false
                     case .activity(let line):
                         current.messages[index].activity.append(line)
+                        stepped = stepped || line.aside != true
                         if line.tool == PageTools.make { isMakingPage = false }
                         if let page = line.page { made(page, line) }
                     case .reasoning: break
-                    case .began(let tool): if tool == PageTools.make { isMakingPage = true }
+                    case .began(let tool):
+                        // A page sent back for a fix leaves no line, and is a step all the same.
+                        stepped = true
+                        if tool == PageTools.make { isMakingPage = true }
                     case .wrote(let path) where LivePageDocument.isWeb(path): Vault.filesChanged([path])
                     case .wrote(let path):
                         AIWrites.record(path)
@@ -244,6 +275,15 @@ final class ChatController {
         history.save(current)
         for path in Set(changes.map(\.path)) {
             if LivePageDocument.isWeb(path) { Vault.filesChanged([path]) } else { noteChanged(path) }
+        }
+        return nil
+    }
+
+    /// Puts back everything a reply changed in one note, newest first. Stops
+    /// at the first change it can't undo and returns why.
+    func undo(_ note: ActivityRuns.ChangedNote, in message: ChatMessage, vault: Vault) -> String? {
+        for line in note.undoable {
+            if let problem = undo(line, in: message, vault: vault) { return problem }
         }
         return nil
     }

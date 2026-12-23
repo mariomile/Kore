@@ -263,6 +263,26 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(table().contains("After the table"), "the paragraph after it stays: \(table())")
     }
 
+    /// A table wider than the page wraps its words inside their columns, and
+    /// a tap on a cell writes in that cell.
+    func testAWideTableWrapsAndATapWritesInItsCell() {
+        let path = (env["KORE_VAULT"] ?? "") + "/Wide table.md"
+        let need = "a warm window and water twice a week, more when the leaves turn pale"
+        try? "# Plants\n\n| Plant | What it needs |\n| --- | --- |\n| basil | \(need) |\n| lemon | the south wall, a deep pot and \(need) |\n| fern | shade |\n\nAfter the table\n"
+            .write(toFile: path, atomically: true, encoding: .utf8)
+        open("Wide table.md")
+        shot("v48-table-wide")
+        pt(260, 265).tap()
+        p(0.8)
+        app.typeText("zq")
+        shot("v48-table-wide-editing")
+        let row = { ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").components(separatedBy: "\n").first { $0.hasPrefix("| basil") } ?? "" }
+        for _ in 0..<20 where !row().contains("zq") { p(0.3) }
+        let cells = row().components(separatedBy: "|")
+        XCTAssertTrue(cells.count == 4 && cells[2].contains("zq"), "the words went into the cell under the finger: \(row())")
+        XCTAssertFalse(cells.count == 4 && cells[2].hasSuffix("zq "), "not at the row's end: \(row())")
+    }
+
     /// A bullet folds its children away (Mario 2026-12-20, Tauri's
     /// collapsed item): the file says so with `+ `, as Tauri and the Mac
     /// write it, and the fold is still there when the note opens again.

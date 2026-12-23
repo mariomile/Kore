@@ -116,7 +116,7 @@ struct ChatPageStep: View {
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
-            StepGlyph(icon: line.icon)
+            KoreIcon(name: line.icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
             words.font(.kore(.secondary)).lineLimit(1)
             Spacer(minLength: Tokens.space2)
             if line.undone == true {

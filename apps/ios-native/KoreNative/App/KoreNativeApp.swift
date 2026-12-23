@@ -9,6 +9,7 @@ struct KoreNativeApp: App {
     @State private var session = VaultSession()
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
+    @State private var approvalLink: ApprovalLink?
     /// What the old iPhone app left for this one, on offer until it is in.
     @State private var oldKore: TauriMove?
     /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
@@ -162,6 +163,7 @@ struct KoreNativeApp: App {
                         .environment(store)
                         .environment(cloud)
                         .environment(github)
+                        .coverSurface()
                         .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                     }
                     .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
@@ -203,11 +205,13 @@ struct KoreNativeApp: App {
                             allPath = NavigationPath([route])
                         }, closed: { coverSearch(false) })
                         .environment(store)
+                        .coverSurface()
                     }
                     .sheet(item: $pairLink) { link in
                         NavigationStack { SyncPage(link: link.url) }
                             .environment(\.closeSettings, { pairLink = nil })
                     }
+                    .sheet(item: $approvalLink) { link in AgentApprovalSheet(link: link) }
                     .sheet(item: $oldKore, onDismiss: loadRecentChats) { move in
                         TauriMoveSheet(move: move).environment(session)
                     }
@@ -336,7 +340,7 @@ struct KoreNativeApp: App {
                         .safeAreaBar(edge: .bottom, spacing: 0) {
                             if blocks.active {
                                 BlockActionBar()
-                                    .frame(maxWidth: 480)
+                                    .panelWidth(upTo: 480)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
                         }
@@ -721,7 +725,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
+    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://approve?url=…&id=…` asks to let an AI app in; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
     /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
@@ -761,6 +765,9 @@ struct KoreNativeApp: App {
             let link = PairLink(url: url.absoluteString)
             guard pairLink?.id != link.id else { return }
             presentAlone { pairLink = link }
+        case "approve":
+            guard let link = ApprovalLink(url), approvalLink != link else { return }
+            presentAlone { approvalLink = link }
         case "import":
             // The old iPhone app opens this once its handoff is ready.
             offerOldKore()

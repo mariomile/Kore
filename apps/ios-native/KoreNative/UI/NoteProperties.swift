@@ -228,6 +228,39 @@ struct PropertyEditor: View {
 
 // MARK: Text and number
 
+private extension View {
+    /// Writes what was typed once: when the editor asks (`writeTyped`), else
+    /// as the page leaves the screen.
+    func writesTyped(into model: NoteChromeModel, _ commit: @escaping () -> Void) -> some View {
+        modifier(WritesTyped(model: model, commit: commit))
+    }
+}
+
+private struct WritesTyped: ViewModifier {
+    let model: NoteChromeModel
+    let commit: () -> Void
+    @State private var written = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                written = false
+                model.writeTyped = write
+            }
+            .onDisappear {
+                write()
+                // The closure holds the model.
+                model.writeTyped = {}
+            }
+    }
+
+    private func write() {
+        guard !written else { return }
+        written = true
+        commit()
+    }
+}
+
 private struct TextEditorPage: View {
     let field: NoteField
     let model: NoteChromeModel
@@ -251,7 +284,7 @@ private struct TextEditorPage: View {
                 .padding(Tokens.space4)
         }
         .onAppear { focused = true }
-        .onDisappear { commit() }
+        .writesTyped(into: model, commit)
     }
 
     private func commit() {
@@ -286,7 +319,7 @@ private struct NumberEditorPage: View {
                 .padding(Tokens.space4)
         }
         .onAppear { focused = true }
-        .onDisappear { commit() }
+        .writesTyped(into: model, commit)
     }
 
     private func commit() {
@@ -312,7 +345,7 @@ private struct DateEditorPage: View {
 
     var body: some View {
         let picked = field.value.flatMap { Self.format.date(from: $0.text) }
-        ScrollView {
+        PageScroll {
             VStack(spacing: Tokens.space3) {
                 DatePicker("Date", selection: Binding(get: { picked ?? .now }, set: { model.set(field.key, .string(Self.format.string(from: $0))) }), displayedComponents: .date)
                     .datePickerStyle(.graphical)

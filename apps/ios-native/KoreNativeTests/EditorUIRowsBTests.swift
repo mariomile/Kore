@@ -423,13 +423,14 @@ final class EditorUIRowsBTests: XCTestCase {
         let text = "|a|b|\n|---|---|\n|wide|x|\n|y|z|" as NSString
         var layout = EditorSyntax.TableLayout()
         var calls = 0, offset = 0
+        let page = EditorSyntax.TablePage(width: 50, pad: 0, margin: 0) { raw, _ in
+            calls += 1
+            return CGFloat(raw.count)
+        }
         while offset < text.length {
             let line = text.lineRange(for: NSRange(location: offset, length: 0))
             let active = text.substring(with: line).contains("wide")
-            XCTAssertTrue(layout.advance(text, line, active: active, width: 50, pad: 0) { raw, _ in
-                calls += 1
-                return CGFloat(raw.count)
-            })
+            XCTAssertTrue(layout.advance(text, line, active: active, on: page))
             offset = NSMaxRange(line)
         }
         XCTAssertEqual(calls, 6)
@@ -1339,6 +1340,8 @@ final class EditorUIRowsBTests: XCTestCase {
         AgentInk.shared.record([AgentWrite(path: h.path, agent: "TestAgent\(seq)", why: nil, atMs: nowMs, seq: seq, before: before, after: after)])
         h.coordinator.inkMarks?.refresh()
         EditorHarness.spin(0.1)
+        // The lines are read off the main thread: a busy Mac takes longer.
+        for _ in 0..<20 where h.inkedLines.isEmpty { EditorHarness.spin(0.05) }
         return AgentInk.shared.runs(touching: h.path).map(\.id)
     }
 

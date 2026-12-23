@@ -24,14 +24,14 @@ final class EditorHarness {
 
     /// A text taken as it is (its `|` and brackets are text), the caret at
     /// `selection`. Opened `at` a place in it, the note is only read: no caret.
-    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, at spot: NoteAnchor.Spot? = nil, chrome: NoteChromeModel = NoteChromeModel()) {
+    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, at spot: NoteAnchor.Spot? = nil, chrome: NoteChromeModel = NoteChromeModel(), resolve: @escaping (String) -> NoteSummary? = { _ in nil }) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-harness-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root.appendingPathComponent((path as NSString).deletingLastPathComponent), withIntermediateDirectories: true)
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         vault = Vault(root: root)
         self.path = path
         if let spot { IntentInbox.shared.anchor = NoteAnchor(path: path, spot: spot) }
-        let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, onSaved: { _, _ in })
+        let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, resolve: resolve, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         window.rootViewController = host

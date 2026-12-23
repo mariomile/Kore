@@ -4,10 +4,8 @@
 //! only while they still hold the text the core read, so two agents can never
 //! both take a task. Private notes are never read.
 
-use std::fs::File;
 use std::path::Path;
 
-use kore_index_schema::KORE_DIR;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -17,16 +15,15 @@ use crate::commands::script::run_core;
 use crate::commands::{open_index_for_resolution, resolve_existing};
 use crate::error::CliError;
 use crate::graph::Graph;
-use crate::note_file::{parse_note_meta, read_note, walk_notes, Note};
+use crate::note_file::{checked_note_path, parse_note_meta, read_note, walk_notes, Note};
 use crate::paths::date_from_daily_path;
-use crate::slug::slug_for_title;
 use crate::write::{atomic_create, current_agent, read_stdin, update_note, CreateError};
-
-/// What an open task's line holds, whatever its state (the core's `isOpenTask`).
-const OPEN_BOXES: [&str; 4] = ["[ ] ", "[/] ", "[?] ", "[>] "];
 
 /// The tag of a task only the user may close.
 const APPROVE_TAG: &str = "#approve";
+
+/// The `AppError` kind of a note that is missing or private.
+const NOT_FOUND: &str = "notFound";
 
 /// Run `tool` with the JSON arguments on stdin and print its JSON result.
 pub fn run(graph: &Graph, tool: &str) -> Result<(), CliError> {
@@ -42,7 +39,7 @@ pub fn run(graph: &Graph, tool: &str) -> Result<(), CliError> {
 /// Refuse an agent's free edit that would close, or lose from the list, a
 /// task only the user may close. The user's own edits always stand.
 pub(crate) fn check_agent_edit(root: &Path, before: &str, after: &str) -> Result<(), CliError> {
-    if current_agent().is_none() || !before.contains(APPROVE_TAG) {
+    if current_agent().is_none() || !before.to_ascii_lowercase().contains(APPROVE_TAG) {
         return Ok(());
     }
     let request = json!({ "kind": "checkEdit", "before": before, "after": after });
@@ -61,20 +58,30 @@ fn ask_core(root: &Path, request: &Value) -> Result<Value, CliError> {
         }
         "task_refused" => {
             let message = args["message"].as_str().unwrap_or_default().to_string();
-            outcome = Some(Err(CliError::Usage(message)));
+            outcome = Some(Err(match args["kind"].as_str() {
+                Some(NOT_FOUND) => CliError::NotFound(message),
+                _ => CliError::Usage(message),
+            }));
             json!({ "ok": null })
         }
         _ => match serve(root, command, args) {
             Ok(value) => json!({ "ok": value }),
-            Err(err) => json!({ "error": { "kind": "unknown", "message": err.to_string() } }),
+            Err(err) => {
+                let kind = match err {
+                    CliError::NotFound(_) | CliError::Private(_) => NOT_FOUND,
+                    _ => "unknown",
+                };
+                json!({ "error": { "kind": kind, "message": err.to_string() } })
+            }
         },
     })?;
     outcome.unwrap_or_else(|| Err(CliError::runtime("the task tools failed")))
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct NotesArgs {
-    id: Option<String>,
+    contains_any: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -84,7 +91,8 @@ struct NoteArgs {
 
 #[derive(Deserialize)]
 struct NewNoteArgs {
-    title: String,
+    path: String,
+    source: String,
 }
 
 #[derive(Deserialize)]
@@ -97,18 +105,19 @@ struct WriteArgs {
 fn serve(root: &Path, command: &str, args: &Value) -> Result<Value, CliError> {
     match command {
         "task_notes" => {
-            let NotesArgs { id } = parse(args)?;
-            Ok(notes_with(root, id.as_deref()))
+            let NotesArgs { contains_any } = parse(args)?;
+            Ok(notes_with(root, &contains_any))
         }
         "task_note" => {
             let NoteArgs { reference } = parse(args)?;
             note(root, &reference)
         }
-        "task_note_or_new" => {
-            let NewNoteArgs { title } = parse(args)?;
-            match note(root, &title) {
-                Err(CliError::NotFound(_)) => new_note(root, &title),
-                found => found,
+        "task_note_create" => {
+            let NewNoteArgs { path, source } = parse(args)?;
+            match atomic_create(&checked_note_path(root, &path)?, &source) {
+                // Another agent just made it: its note is the one.
+                Ok(()) | Err(CreateError::Exists) => note(root, &path),
+                Err(CreateError::Other(err)) => Err(err.into()),
             }
         }
         "task_write" => {
@@ -137,22 +146,17 @@ fn describe(rel_path: &str, note: Note) -> Value {
     })
 }
 
-/// The notes that may hold an open task, or the block `id`; the core reads
-/// the tasks out of them.
-fn notes_with(root: &Path, id: Option<&str>) -> Value {
-    let holds: Box<dyn Fn(&str) -> bool> = match id {
-        Some(id) => {
-            let marker = format!(" ^{id}");
-            Box::new(move |source| source.contains(&marker))
-        }
-        None => Box::new(|source| OPEN_BOXES.iter().any(|open| source.contains(open))),
-    };
+/// The notes that hold one of `needles`; the core reads the tasks out of them.
+fn notes_with(root: &Path, needles: &[String]) -> Value {
     walk_notes(root)
         .into_iter()
         .filter(|found| !found.placeholder)
         .filter_map(|found| {
             let note = read_note(root, &found.rel_path).ok()?;
-            holds(&note.content).then(|| describe(&found.rel_path, note))
+            let holds = needles
+                .iter()
+                .any(|needle| note.content.contains(needle.as_str()));
+            holds.then(|| describe(&found.rel_path, note))
         })
         .collect()
 }
@@ -163,29 +167,8 @@ fn note(root: &Path, reference: &str) -> Result<Value, CliError> {
     Ok(describe(&rel_path, read_note(root, &rel_path)?))
 }
 
-/// Create the empty note `title` where `kore new` would. When another agent
-/// just made it, its note is the one.
-fn new_note(root: &Path, title: &str) -> Result<Value, CliError> {
-    let rel_path = format!("notes/{}.md", slug_for_title(title));
-    match atomic_create(&root.join(&rel_path), &format!("# {title}\n")) {
-        Ok(()) | Err(CreateError::Exists) => note(root, &rel_path),
-        Err(CreateError::Other(err)) => Err(err.into()),
-    }
-}
-
-/// Held while a task write checks its note and replaces it, so that two
-/// processes claiming one task take turns.
-fn lock_tasks(root: &Path) -> Result<File, CliError> {
-    let dir = root.join(KORE_DIR);
-    std::fs::create_dir_all(&dir)?;
-    let lock = File::create(dir.join("tasks.lock"))?;
-    lock.lock()?;
-    Ok(lock)
-}
-
 /// Replace a note's text while it is still `expected`; false when it is not.
 fn write(root: &Path, rel_path: &str, expected: &str, source: &str) -> Result<bool, CliError> {
-    let _lock = lock_tasks(root)?;
     let mut fresh = true;
     update_note(root, rel_path, |current| {
         if parse_note_meta(rel_path, current).private {
@@ -225,17 +208,17 @@ mod tests {
         std::fs::write(dir.path().join("notes/secret.md"), private).unwrap();
         std::fs::write(dir.path().join("notes/open.md"), "- [?] Open ^def456\n").unwrap();
         std::fs::write(dir.path().join("notes/done.md"), "- [x] Done ^fed654\n").unwrap();
-        let paths = |id| {
-            let notes = notes_with(dir.path(), id);
+        let paths = |needle: &str| {
+            let notes = notes_with(dir.path(), &[needle.to_string()]);
             let notes = notes.as_array().unwrap();
             notes
                 .iter()
                 .map(|note| note["path"].as_str().unwrap().to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(paths(None), ["notes/open.md"]);
-        assert_eq!(paths(Some("abc123")), [""; 0]);
-        assert_eq!(paths(Some("fed654")), ["notes/done.md"]);
+        assert_eq!(paths("[?] "), ["notes/open.md"]);
+        assert_eq!(paths(" ^abc123"), [""; 0]);
+        assert_eq!(paths(" ^fed654"), ["notes/done.md"]);
         assert!(note(dir.path(), "notes/secret.md").is_err());
         assert!(write(dir.path(), "notes/secret.md", private, "leak").is_err());
     }
@@ -243,11 +226,11 @@ mod tests {
     #[test]
     fn the_tasks_note_is_created_once() {
         let dir = vault();
-        let args = json!({ "title": "Tasks" });
-        let first = serve(dir.path(), "task_note_or_new", &args).unwrap();
+        let args = json!({ "path": "notes/tasks.md", "source": "# Tasks\n" });
+        let first = serve(dir.path(), "task_note_create", &args).unwrap();
         assert_eq!(first["source"], "# Tasks\n");
         std::fs::write(dir.path().join("notes/tasks.md"), "# Tasks\n\n- [ ] One\n").unwrap();
-        let again = serve(dir.path(), "task_note_or_new", &args).unwrap();
+        let again = serve(dir.path(), "task_note_create", &args).unwrap();
         assert_eq!(again["source"], "# Tasks\n\n- [ ] One\n");
     }
 }

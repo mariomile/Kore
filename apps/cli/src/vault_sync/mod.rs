@@ -102,7 +102,8 @@ fn is_read(args: &[String]) -> bool {
         return true;
     };
     if subcommand == "task" {
-        return args.last().is_some_and(|tool| only_reads(tool));
+        let tool = args.iter().skip(1).find(|arg| !arg.starts_with('-'));
+        return tool.is_some_and(|tool| only_reads(tool));
     }
     READS.contains(&subcommand.as_str()) && !args.iter().any(|arg| arg == "--init")
 }

@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { KoreError } from '../errors'
+import { setBridge } from '../ipc/bridge'
 import { TASK_TOOLS } from '../tasks/task-tools'
 import { runTaskCommand } from './task-command'
+
+afterEach(() => setBridge(null))
 
 const argsSchema = z.object({
   reference: z.string().default(''),
@@ -15,39 +19,43 @@ function vault(files: Record<string, string>) {
   /** Runs once just before the next write: another agent getting in first. */
   let interrupt: (() => void) | null = null
   const read = (path: string) => ({ path, title: path, daily: null, source: files[path] })
-  async function kore(request: object): Promise<{ result?: unknown; message?: string }> {
+  async function kore(
+    request: object,
+  ): Promise<{ result?: unknown; kind?: string; message?: string }> {
     let answered = {}
-    await runTaskCommand((command, json) => {
-      const sent: object = JSON.parse(json)
-      const args = argsSchema.parse(sent)
-      switch (command) {
-        case 'task_request':
-          return JSON.stringify({ ok: request })
-        case 'task_notes':
-          return JSON.stringify({ ok: Object.keys(files).map(read) })
-        case 'task_note':
-          return JSON.stringify(
-            args.reference in files
-              ? { ok: read(args.reference) }
-              : { error: { kind: 'notFound', message: `no note "${args.reference}"` } },
-          )
-        case 'task_note_or_new':
-          files['Tasks.md'] ??= '# Tasks\n'
-          return JSON.stringify({ ok: read('Tasks.md') })
-        case 'task_write': {
-          interrupt?.()
-          interrupt = null
-          const fresh = files[args.path] === args.expected
-          if (fresh) {
-            files[args.path] = args.source
+    setBridge({
+      listen: async () => () => {},
+      invoke: async (command, sent) => {
+        const args = argsSchema.parse(sent)
+        switch (command) {
+          case 'task_request':
+            return request
+          case 'task_notes':
+            return Object.keys(files).map(read)
+          case 'task_note':
+            if (!(args.reference in files)) {
+              throw new KoreError('notFound', `no note "${args.reference}"`)
+            }
+            return read(args.reference)
+          case 'task_note_create':
+            files[args.path] ??= args.source
+            return read(args.path)
+          case 'task_write': {
+            interrupt?.()
+            interrupt = null
+            const fresh = files[args.path] === args.expected
+            if (fresh) {
+              files[args.path] = args.source
+            }
+            return fresh
           }
-          return JSON.stringify({ ok: fresh })
+          default:
+            answered = sent
+            return null
         }
-        default:
-          answered = sent
-          return JSON.stringify({ ok: null })
-      }
+      },
     })
+    await runTaskCommand()
     return answered
   }
   return {
@@ -65,22 +73,26 @@ describe('the task tools on the files of a vault', () => {
     const files: Record<string, string> = {}
     const { run, before } = vault(files)
     await run('create_task', { text: 'Send the offer', assignee: 'user' })
-    expect(files['Tasks.md']).toMatch(/^# Tasks\n\n?[+-] \[ \] Send the offer \^[a-z0-9]+\n$/)
+    expect(files['notes/tasks.md']).toMatch(/^# Tasks\n\n?[+-] \[ \] Send the offer \^[a-z0-9]+\n$/)
 
     before(() => {
-      files['Tasks.md'] = files['Tasks.md']!.replace(
+      files['notes/tasks.md'] = files['notes/tasks.md']!.replace(
         '[ ] Send the offer',
         '[/] Send the offer @bob',
       )
     })
     const late = await run('claim_task', { task: 'Send the offer' })
     expect(late.message).toContain('is with bob')
-    expect(files['Tasks.md']).toContain('@bob')
+    expect(files['notes/tasks.md']).toContain('@bob')
   })
 
   it('passes on the refusals of the CLI and of the tools', async () => {
     const { run } = vault({})
-    expect((await run('list_tasks', { note: 'Nope' })).message).toBe('no note "Nope"')
+    expect(await run('list_tasks', { note: 'Nope' })).toEqual({
+      kind: 'notFound',
+      message: 'no note "Nope"',
+    })
+    expect((await run('read_task', { task: 'Nope' })).kind).toBe('notFound')
     expect((await run('list_tasks', { assignee: 'me' }, null)).message).toContain('`agent`')
   })
 

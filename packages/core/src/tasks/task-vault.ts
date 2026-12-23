@@ -62,7 +62,15 @@ export interface TaskCaller {
 }
 
 /** A refusal the agent should read, not a crash. */
-export class TaskToolError extends Error {}
+export class TaskToolError extends Error {
+  constructor(
+    message: string,
+    /** `notFound` when no one task or note answers the name given. */
+    readonly kind: 'refused' | 'notFound' = 'refused',
+  ) {
+    super(message)
+  }
+}
 
 /** A name as an `@assignee` ("Claude Code" is `claude-code`), or null when it can't be one. */
 function slugOf(name: string): string | null {
@@ -146,7 +154,7 @@ export async function findTask(vault: TaskVault, reference: string): Promise<Fou
   }
   const [only, ...others] = found
   if (only === undefined) {
-    throw new TaskToolError(`No task matches "${wanted}". Look it up with list_tasks.`)
+    throw new TaskToolError(`No task matches "${wanted}". Look it up with list_tasks.`, 'notFound')
   }
   if (others.length > 0) {
     const places = found
@@ -155,7 +163,7 @@ export async function findTask(vault: TaskVault, reference: string): Promise<Fou
         ({ note, task }) =>
           `${task.id === null ? '' : `${task.id} `}"${task.text}" in ${note.path}`,
       )
-    throw new TaskToolError(`Several tasks match "${wanted}": ${places.join('; ')}.`)
+    throw new TaskToolError(`Several tasks match "${wanted}": ${places.join('; ')}.`, 'notFound')
   }
   return only
 }

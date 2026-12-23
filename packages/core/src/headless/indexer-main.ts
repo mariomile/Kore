@@ -1,14 +1,26 @@
-import { errorMessage } from '../errors'
+import { z } from 'zod'
+import { appErrorSchema, errorMessage } from '../errors'
 import type { IpcBridge } from '../ipc/bridge'
 import { setBridge } from '../ipc/bridge'
-import { callHost, type HostCall } from './host-call'
 import { indexVault } from './index-vault'
 import { runTaskCommand } from './task-command'
+
+/** Runs one native command: its JSON arguments in, its JSON reply out. */
+type HostCall = (command: string, args: string) => string
+
+/** One command's outcome; the error is an `AppError`, so call sites branch on its `kind`. */
+const replySchema = z.union([z.object({ ok: z.unknown() }), z.object({ error: appErrorSchema })])
 
 /** An {@link IpcBridge} over the function the `kore` CLI hands its engine. */
 function createHostBridge(call: HostCall): IpcBridge {
   return {
-    invoke: async (command, args) => callHost(call, command, args),
+    invoke: async (command, args) => {
+      const reply = replySchema.parse(JSON.parse(call(command, JSON.stringify(args))))
+      if ('error' in reply) {
+        throw reply.error
+      }
+      return reply.ok
+    },
     listen: async () => () => {},
   }
 }
@@ -22,12 +34,12 @@ function createHostBridge(call: HostCall): IpcBridge {
  */
 export async function main(args: readonly string[], call: HostCall): Promise<number> {
   const [command, ...rest] = args
+  setBridge(createHostBridge(call))
   try {
     if (command === 'task') {
-      await runTaskCommand(call)
+      await runTaskCommand()
       return 0
     }
-    setBridge(createHostBridge(call))
     return await indexVault({ rebuild: rest.includes('--rebuild') })
   } catch (error) {
     console.error(`kore ${command}: ${errorMessage(error)}`)

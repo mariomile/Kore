@@ -247,8 +247,9 @@ enum Command {
         #[arg(long)]
         undo: bool,
     },
-    /// Run one of the task tools the user's agents share (JSON arguments on
-    /// stdin, JSON result): list_tasks, read_task, create_task, claim_task,
+    /// Run one of the task tools the user's agents share, over the notes
+    /// themselves (JSON arguments on stdin, JSON result; `kore tasks` prints
+    /// the index's checkboxes instead): list_tasks, read_task, create_task, claim_task,
     /// update_task, complete_task
     Task {
         /// The tool's name

@@ -15,6 +15,7 @@ struct DateField: View {
     @State private var month: Date
     /// The arrows moved last: the lit day wears the keyboard's ring.
     @State private var walks = false
+    @State private var rest = PointerRest()
     @State private var overClear = false
 
     private static let cell: CGFloat = 32
@@ -50,7 +51,7 @@ struct DateField: View {
                                     isToday: calendar.isDateInToday(date),
                                     isHeld: day.map { calendar.isDate($0, inSameDayAs: date) } ?? false,
                                     isLit: date == lit, ring: walks,
-                                    pick: { choose(date) }, point: { lit = date; walks = false })
+                                    pick: { choose(date) }, point: { point(at: date) })
                         }
                     }
                 }
@@ -66,6 +67,9 @@ struct DateField: View {
         }
         .fixedSize()
         .padding(MacTokens.space2)
+        // Its keys are its own (`press`): the system's ring, which macOS 27
+        // draws on the first arrow as the card opens, says nothing here.
+        .focusEffectDisabled()
         .cardKeys(press: press, close: close)
     }
 
@@ -98,14 +102,20 @@ struct DateField: View {
     }
 
     private func press(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return false }
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+        // The days are all there is to go through: Tab would move a focus nobody sees.
+        if event.specialKey == .tab || event.specialKey == .backTab { return true }
+        guard !event.modifierFlags.contains(.shift) else { return false }
         switch event.specialKey {
         case .leftArrow?: walk(-1)
         case .rightArrow?: walk(1)
         case .upArrow?: walk(-7)
         case .downArrow?: walk(7)
         case .carriageReturn?, .enter?: choose(lit)
-        default: return false
+        default:
+            guard event.characters == " " else { return false }
+            // Held since it opened the card, it picks nothing (as Return in `CardKeys`).
+            if !event.isARepeat { choose(lit) }
         }
         return true
     }
@@ -115,6 +125,13 @@ struct DateField: View {
         lit = next
         month = next
         walks = true
+        rest = PointerRest()
+    }
+
+    private func point(at date: Date) {
+        guard lit != date || walks, rest.moved() else { return }
+        lit = date
+        walks = false
     }
 
     /// Always six weeks: the card keeps its size from month to month.
@@ -169,7 +186,7 @@ private struct DayCell: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { if $0 { point() } }
+        .onPointerMove { if $0 != nil { point() } }
         .accessibilityLabel(date.formatted(Self.spoken))
         .accessibilityIdentifier(isLit ? "calendar.lit" : "calendar.day")
         .accessibilityAddTraits(isHeld ? .isSelected : [])

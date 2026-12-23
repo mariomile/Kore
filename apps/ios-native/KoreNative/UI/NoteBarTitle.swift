@@ -20,6 +20,7 @@ struct NoteBarMiddle: View {
             // Beside a long title the bar gives this item all the room there
             // is, more on the left than on the right, where Done is wider.
             BlockSelectionCount()
+                .fixedSize()
                 .visualEffect { [pageMiddle] count, proxy in
                     count.offset(x: pageMiddle.map { $0 - proxy.frame(in: .global).midX } ?? 0)
                 }

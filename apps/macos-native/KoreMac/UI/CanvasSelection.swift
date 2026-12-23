@@ -189,7 +189,7 @@ private struct MenuToggle<Glyph: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .iconHelp(label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])

@@ -497,7 +497,7 @@ struct NoteEditor: UIViewRepresentable {
         c.taskMenu = TaskStateMenu(view: view)
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
-            guard let c, let view else { return nil }
+            guard let c, let view, c.post(at: point, in: view) == nil else { return nil }
             return c.linkSpot(at: point, in: view)
         }
         looks.replace = { [weak c, weak view] range, markdown in
@@ -536,10 +536,41 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
+        // A saved post lifts from anywhere on it, the keyboard up or not: there
+        // is no text in it to place the caret in.
+        c.blockDrag?.liftsAnywhere = { [weak c, weak view] point in
+            guard let c, let view else { return false }
+            return c.post(at: point, in: view) != nil
+        }
+        c.blockDrag?.willLift = { [weak c] in c?.postPress.end(animated: false) }
+        view.onTouch = { [weak c, weak view] point in
+            guard let c, let view else { return }
+            guard let point else { return c.postPress.end() }
+            c.pressPost(at: point, in: view)
+        }
+        view.selectedPost = { [weak c, weak view] in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return nil }
+            return c.blockSelector?.postCard(post)
+        }
+        view.onPostAction = { [weak c, weak view] action in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return }
+            switch action {
+            case .open: c.open(post, in: view)
+            case .editText: c.editWords(at: post.range.location)
+            }
+        }
+        view.willMark = { [weak c, weak view] in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return }
+            c.writeUnder(post, in: view)
+        }
         c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
+            // A post's words are open: no block moves under them.
+            if view.postWords != nil { return true }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
+            // A post is one block, its links too.
+            if c.post(at: point, in: view) != nil { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
             return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
@@ -596,6 +627,7 @@ struct NoteEditor: UIViewRepresentable {
         view.webEmbeds?.tearDown()
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
+        coordinator.closePostWords()
         coordinator.flush()
         coordinator.closed = true
         coordinator.postReads.forEach { $0.cancel() }
@@ -743,6 +775,11 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The selection as last seen, to tell which edge a Shift-arrow moved.
         var lastSelection: NSRange?
+        /// Code is moving a block and reads it from the caret, which may stand
+        /// in a closed post meanwhile (`freely`).
+        var placesFreely = false
+        /// The card under the finger, a step smaller.
+        lazy var postPress = PostPress()
 
         /// A tap in a task's gutter toggles it and wins over the text view's
         /// own tap, so ticking a box never opens the keyboard or the Markdown.

@@ -45,6 +45,7 @@ import XCTest
 
     /// Who took the keyboard, and from where in the code: for a failure's words.
     private var moves: [String] = []
+    private weak var held: PropertyValueKeys.Catcher?
 
     private func watch(_ window: NSWindow) {
         let watch = window.observe(\.firstResponder) { [weak self] window, _ in
@@ -54,13 +55,15 @@ import XCTest
         addTeardownBlock { watch.invalidate() }
     }
 
-    private func expectHeld(_ row: PropertyValueKeys.Catcher, _ name: String, in window: NSWindow, _ step: String) throws {
-        XCTAssertTrue(try value(name, in: window) === row, "\(step): \(name) is still the view it was")
+    /// The view is looked up each time: SwiftUI may have made it again.
+    private func expectHeld(_ name: String, in window: NSWindow, _ step: String) throws {
+        let row = try value(name, in: window)
         XCTAssertTrue(window.firstResponder === row, "\(step): the keyboard is on \(name), not on \(LiveWindow.name(window.firstResponder)): \(moves)")
         XCTAssertEqual(row.hold, .keys, "\(step): \(name) wears its ring")
         XCTAssertTrue(row.isAccessibilityElement(), "\(step): \(name) is what VoiceOver reads")
-        print("Executed rows \(step) \(name): \(moves.joined(separator: " | "))")
+        print("Executed rows \(step) \(name), \(held === row ? "same view" : "new view"): \(moves.joined(separator: " | "))")
         moves = []
+        held = row
     }
 
     // MARK: Changes
@@ -68,19 +71,18 @@ import XCTest
     func testAChangedValueKeepsTheKeyboardAndShowsAtOnce() async throws {
         let window = try await page()
         for (name, key) in [("Until", "\u{7f}"), ("Stage", "\u{7f}"), ("Insured", " ")] {
-            let row = try value(name, in: window)
-            window.makeFirstResponder(row)
+            window.makeFirstResponder(try value(name, in: window))
             try press(LiveWindow.right, in: window)
             try await LiveWindow.live(0.3)
-            try expectHeld(row, name, in: window, "before")
+            try expectHeld(name, in: window, "before")
             let head = session.liveHead
             try press(key, in: window)
             XCTAssertNotEqual(session.liveHead, head, "\(name): the panel has the change in the turn of the key")
             try await LiveWindow.live(1)
-            try expectHeld(row, name, in: window, "changed")
+            try expectHeld(name, in: window, "changed")
             // Nothing typed on a value reaches the note.
             try press("x", in: window)
-            try expectHeld(row, name, in: window, "typed on")
+            try expectHeld(name, in: window, "typed on")
         }
         XCTAssertTrue(session.liveText.hasSuffix("---\n# Log\n\nThe berth is ready.\n"), session.liveText.debugDescription)
         XCTAssertTrue(session.liveHead.contains("holder: Quay\ninsured: true\n---"), "until and stage are gone: \(session.liveHead.debugDescription)")
@@ -94,8 +96,7 @@ import XCTest
         // From nothing, from another option, then from the day just picked.
         for (name, first, keys, now) in [("Until", "\u{7f}", "\r", "until: \(today)"), ("Stage", "", "book\r", "stage: Booked"),
                                          ("Until", "", LiveWindow.right + "\r", "until: \(tomorrow)")] {
-            let row = try value(name, in: window)
-            window.makeFirstResponder(row)
+            window.makeFirstResponder(try value(name, in: window))
             try LiveWindow.type(first)
             try await LiveWindow.live(0.5)
             try LiveWindow.type("\r")
@@ -113,7 +114,7 @@ import XCTest
             XCTAssertTrue(session.liveHead.contains(now), "\(name): picked, and in the panel: \(session.liveHead.debugDescription)")
             try await LiveWindow.live(1.2)
             XCTAssertFalse(card.isVisible, "\(name): the pick closes the card")
-            try expectHeld(row, name, in: window, "picked")
+            try expectHeld(name, in: window, "picked")
         }
     }
 }

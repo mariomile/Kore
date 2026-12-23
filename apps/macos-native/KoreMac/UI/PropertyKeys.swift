@@ -65,6 +65,7 @@ struct PropertyHomeView: NSViewRepresentable {
     @ObservationIgnored fileprivate weak var value: PropertyValueKeys.Catcher?
 
     private var isUp = false
+    @ObservationIgnored private var lastUse: NSEvent.EventType?
 
     var isOpen: Bool {
         get { isUp }
@@ -73,19 +74,25 @@ struct PropertyHomeView: NSViewRepresentable {
             if newValue, let value { value.window?.makeFirstResponder(value) }
             isUp = newValue
             // A key or a click opens it and closes it: the value was used with that.
-            value?.used()
+            lastUse = NSApp.currentEvent?.type
+            value?.used(by: lastUse)
             if !newValue {
                 NotificationCenter.default.addObserver(self, selector: #selector(closed), name: NSPopover.didCloseNotification, object: nil)
             }
         }
     }
 
-    /// The card going away hands the keyboard to the view that had it, which a
-    /// pick may have drawn again meanwhile: then it is nobody's.
+    /// The card going away hands the keyboard to the view that had it. A pick
+    /// may have replaced that view meanwhile: then the keyboard is nobody's, and
+    /// the new one takes it.
     @objc private func closed(_ note: Notification) {
         NotificationCenter.default.removeObserver(self, name: NSPopover.didCloseNotification, object: nil)
         // After what AppKit and SwiftUI do then.
-        DispatchQueue.main.async { [weak self] in self?.value?.takeIfFree() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let value = self.value else { return }
+            value.takeIfFree()
+            value.used(by: self.lastUse)
+        }
     }
 }
 
@@ -163,15 +170,16 @@ struct PropertyValueKeys: NSViewRepresentable {
             return true
         }
 
-        /// Made or put back for a value that has the keyboard: AppKit gives it to
-        /// the window as a view goes, without a word to the view.
+        /// If SwiftUI makes this view again under the keyboard, the new one comes
+        /// in first; then the old one goes, and AppKit gives the keyboard to the
+        /// window without a word to either. So the new one asks once both are done.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard window != nil, hold != .none else { return }
-            takeIfFree()
             DispatchQueue.main.async { [weak self] in
-                guard let self, let window = self.window, window.firstResponder !== self else { return }
-                self.hold = .none
+                guard let self, let window = self.window else { return }
+                self.takeIfFree()
+                if window.firstResponder !== self { self.hold = .none }
             }
         }
 
@@ -266,7 +274,10 @@ struct PropertyValueBox<Content: View>: View {
 
     var body: some View {
         let picking = card?.isOpen ?? false
-        content()
+        // The stack keeps the box one view. Without it SwiftUI puts the frame and
+        // the keyboard's view on whichever face is shown, "Empty" or the value,
+        // and makes them again as one gives way to the other.
+        ZStack(alignment: .leading, content: content)
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
             .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press, hold: $hold))
             .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: hold == .keys && !picking))

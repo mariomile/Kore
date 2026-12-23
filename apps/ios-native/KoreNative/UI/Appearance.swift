@@ -80,10 +80,6 @@ enum Appearance {
 
     static var theme = ThemeChoice(rawValue: stored("appearance.theme") as? String ?? "") ?? .system
     static var accent = AccentChoice(rawValue: stored("appearance.accent") as? String ?? "") ?? .indigo
-    /// The chat composer's light.
-    static var glow: GlowTones {
-        .of(KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo, on: KoreTokensGen.Theme(rawValue: theme.rawValue))
-    }
     static var corners = CornerChoice(rawValue: stored("appearance.corners") as? String ?? "") ?? .standard
     static var font = FontChoice(rawValue: stored("appearance.font") as? String ?? "") ?? .sans
     static var spacing = SpacingChoice(rawValue: stored("appearance.spacing") as? String ?? "") ?? .normal

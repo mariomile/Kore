@@ -9,7 +9,7 @@ words for the person using the app.
 
 ## 0.2.46 (2026-12-23)
 
-> More of what Kore's AI can do, on your Mac
+> Your canvases, edited in place, and more ways to ask your AI
 
 ### New
 - **[Info] Turn into has Callout:** one click puts a block in a callout, and Text or a list opens it back.

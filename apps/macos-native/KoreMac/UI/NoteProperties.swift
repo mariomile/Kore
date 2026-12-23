@@ -22,10 +22,7 @@ struct NoteProperties: View {
     @State private var unfoldedOn: String?
     @State private var adding = false
     @State private var addingTag = false
-    /// Fields emptied or added by hand while the note is open, with their
-    /// kind: they fold with the empty ones at the next fold, not under the
-    /// pointer or the keyboard, and till then stay the row they were.
-    @State private var emptied: [String: String] = [:]
+    @State private var emptied = EmptiedFields()
     /// The value the keyboard is sent to, and the way back to the note.
     @State private var cursor: PropertyCursor?
     @State private var keyboardLeads = false
@@ -47,12 +44,12 @@ struct NoteProperties: View {
 
     var body: some View {
         let types = store.types(of: path)
-        let lines = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: types, kept: emptied)
+        let lines = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: types, kept: emptied.kinds)
         let tags = store.noteTags[path] ?? []
         let root = store.vault.root
         let hidden = prefs.hidden(in: root)
         let unfolded = unfoldedOn == path
-        let fold = PropertyLine.fold(lines, hidden: hidden, kept: Set(emptied.keys))
+        let fold = PropertyLine.fold(lines, hidden: hidden, kept: Set(emptied.kinds.keys))
         let shown = unfolded ? lines : fold.shown
         let order = [Self.tagsKey] + shown.filter { !PropertyLine.readOnly.contains($0.type) }.map(\.key)
         ZStack(alignment: .topLeading) {
@@ -89,7 +86,7 @@ struct NoteProperties: View {
                         addButton(types: types)
                         if let label = fold.label {
                             GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : label, turned: !unfolded) {
-                                PageFold.perform { unfoldedOn = unfolded ? nil : path; emptied = [:] }
+                                PageFold.perform { unfoldedOn = unfolded ? nil : path; emptied.kinds = [:] }
                             }
                         }
                         GhostAction(icon: "EyeClosed", title: "Hide properties") { PageFold.perform { prefs.toggleFold(path) } }
@@ -169,7 +166,7 @@ struct NoteProperties: View {
     /// Writes one key through the open editor; the file itself when the
     /// panel outlives its editor for a frame.
     private func set(_ key: String, _ kind: String, _ value: FrontmatterValue?) {
-        if value?.text.isEmpty ?? true { emptied[key] = kind }
+        if value?.text.isEmpty ?? true { emptied.kinds[key] = kind }
         rewrite { NoteText.settingProperty($0, key: key, value: value) }
     }
 
@@ -206,6 +203,16 @@ struct NoteProperties: View {
 }
 
 // MARK: The rows
+
+/// Fields emptied or added by hand while the note is open, with their kind:
+/// they fold with the empty ones at the next fold, not under the pointer or
+/// the keyboard, and till then stay the row they were. An object, as the text
+/// is: SwiftUI hands a plain state over in an update of its own, and one that
+/// had the new text alone folded the row away, then made another without the
+/// keyboard.
+@Observable @MainActor private final class EmptiedFields {
+    var kinds: [String: String] = [:]
+}
 
 /// One field as the panel lists it: declared by a type, or a loose key whose
 /// kind is read from its value (core's inferred property types).

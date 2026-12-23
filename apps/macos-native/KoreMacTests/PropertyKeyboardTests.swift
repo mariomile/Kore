@@ -89,9 +89,15 @@ import XCTest
     func testAPickedValueKeepsTheKeyboard() async throws {
         let window = try await page()
         try XCTSkipUnless(window.isKeyWindow, "this Mac gives a test no key window")
-        for (name, keys, now) in [("Until", LiveWindow.right + "\r", "until: 2031-03-05"), ("Stage", "book\r", "stage: Booked")] {
+        let today = NoteProperties.isoDay.string(from: .now)
+        let tomorrow = NoteProperties.isoDay.string(from: .now.addingTimeInterval(86_400))
+        // From nothing, from another option, then from the day just picked.
+        for (name, first, keys, now) in [("Until", "\u{7f}", "\r", "until: \(today)"), ("Stage", "", "book\r", "stage: Booked"),
+                                         ("Until", "", LiveWindow.right + "\r", "until: \(tomorrow)")] {
             let row = try value(name, in: window)
             window.makeFirstResponder(row)
+            try LiveWindow.type(first)
+            try await LiveWindow.live(0.5)
             try LiveWindow.type("\r")
             try await LiveWindow.live(1.2)
             let card = try XCTUnwrap(window.childWindows?.first, "\(name): Return opens its card")

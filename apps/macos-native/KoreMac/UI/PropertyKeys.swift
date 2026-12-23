@@ -74,8 +74,18 @@ struct PropertyHomeView: NSViewRepresentable {
             isUp = newValue
             // A key or a click opens it and closes it: the value was used with that.
             value?.used()
-            if !newValue { value?.cardCloses() }
+            if !newValue {
+                NotificationCenter.default.addObserver(self, selector: #selector(closed), name: NSPopover.didCloseNotification, object: nil)
+            }
         }
+    }
+
+    /// The card going away hands the keyboard to the view that had it, which a
+    /// pick may have drawn again meanwhile: then it is nobody's.
+    @objc private func closed(_ note: Notification) {
+        NotificationCenter.default.removeObserver(self, name: NSPopover.didCloseNotification, object: nil)
+        // After what AppKit and SwiftUI do then.
+        DispatchQueue.main.async { [weak self] in self?.value?.takeIfFree() }
     }
 }
 
@@ -94,15 +104,15 @@ struct PropertyValueKeys: NSViewRepresentable {
     var card: PropertyCard? = nil
     let name: String
     let press: (Key) -> Void
-    let hold: (PropertyHold) -> Void
+    @Binding var hold: PropertyHold
 
     /// A row drawn again is not sent the keyboard again.
-    func makeNSView(context: Context) -> Catcher { Catcher(asked: keyboard.asked) }
+    func makeNSView(context: Context) -> Catcher { Catcher(asked: keyboard.asked, hold: hold) }
 
     func updateNSView(_ view: Catcher, context: Context) {
         view.step = keyboard.step
         view.press = press
-        view.tell = hold
+        view.tell = { hold = $0 }
         view.setAccessibilityLabel(name)
         card?.value = view
         view.asked = keyboard.asked
@@ -113,7 +123,7 @@ struct PropertyValueKeys: NSViewRepresentable {
         var press: (Key) -> Void = { _ in }
         var tell: (PropertyHold) -> Void = { _ in }
         private var byKeys = false
-        private(set) var hold = PropertyHold.none { didSet { if hold != oldValue { tell(hold) } } }
+        private(set) var hold: PropertyHold { didSet { if hold != oldValue { tell(hold) } } }
         var asked: Int {
             didSet {
                 guard asked != oldValue, asked > 0 else { return }
@@ -124,8 +134,9 @@ struct PropertyValueKeys: NSViewRepresentable {
             }
         }
 
-        init(asked: Int) {
+        init(asked: Int, hold: PropertyHold) {
             self.asked = asked
+            self.hold = hold
             super.init(frame: .zero)
             setAccessibilityRole(.group)
             setAccessibilityIdentifier("property.focused")
@@ -152,47 +163,22 @@ struct PropertyValueKeys: NSViewRepresentable {
             return true
         }
 
-        /// SwiftUI takes a row's views out and puts them back when what the row
-        /// draws changes, as a value emptied or picked. AppKit gives the
-        /// keyboard to the window as the view goes, without a word to it: back
-        /// in the same turn, the view takes it again, unless someone else has.
-        override func viewWillMove(toSuperview superview: NSView?) {
-            super.viewWillMove(toSuperview: superview)
-            guard superview == nil, hold != .none else { return }
+        /// Made or put back for a value that has the keyboard: AppKit gives it to
+        /// the window as a view goes, without a word to the view.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, hold != .none else { return }
+            takeIfFree()
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.window?.firstResponder !== self else { return }
+                guard let self, let window = self.window, window.firstResponder !== self else { return }
                 self.hold = .none
             }
         }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            takeBack()
-        }
-
-        override func viewDidMoveToSuperview() {
-            super.viewDidMoveToSuperview()
-            takeBack()
-        }
-
-        private func takeBack() {
-            guard hold != .none, let window, window.firstResponder === window else { return }
+        /// Takes the keyboard when nobody else has it.
+        func takeIfFree() {
+            guard let window, window.firstResponder === window else { return }
             window.makeFirstResponder(self)
-        }
-
-        /// The card going away hands the keyboard to the view that had it, which
-        /// a pick may have taken out of the window meanwhile: then it is nobody's.
-        fileprivate func cardCloses() {
-            NotificationCenter.default.addObserver(self, selector: #selector(cardClosed), name: NSPopover.didCloseNotification, object: nil)
-        }
-
-        @objc private func cardClosed(_ note: Notification) {
-            NotificationCenter.default.removeObserver(self, name: NSPopover.didCloseNotification, object: nil)
-            // After what AppKit and SwiftUI do then.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let window = self.window, window.firstResponder === window else { return }
-                window.makeFirstResponder(self)
-            }
         }
 
         /// The value was used with `event`, a key or a click.
@@ -282,7 +268,7 @@ struct PropertyValueBox<Content: View>: View {
         let picking = card?.isOpen ?? false
         content()
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
-            .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press) { hold = $0 })
+            .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press, hold: $hold))
             .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: hold == .keys && !picking))
             .onPointer { over in
                 hovering = over

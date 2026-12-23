@@ -17,6 +17,8 @@ struct NoteProperties: View {
     /// no room there (it would swallow clicks between the title and the
     /// body) until ••• > Add a property asks for it.
     var holdsRoom = true
+    /// The tags of a file outside the vault, which the vault's list has not.
+    var ownTags: [String]?
     @State private var hoveringAdd = false
     /// The note whose folded fields are open: another note folds them again.
     @State private var unfoldedOn: String?
@@ -28,7 +30,7 @@ struct NoteProperties: View {
     var body: some View {
         let types = store.types(of: path)
         let lines = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: types)
-        let tags = store.noteTags[path] ?? []
+        let tags = ownTags ?? store.noteTags[path] ?? []
         let root = store.vault.root
         let hidden = prefs.hidden(in: root)
         let unfolded = unfoldedOn == path

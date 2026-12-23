@@ -31,6 +31,14 @@ struct MacPane: Identifiable, Equatable, Codable {
         back.append(route)
         route = next
     }
+
+    /// `old` is `next` from now on, in the pane and in its history.
+    mutating func replace(_ old: MacRoute, with next: MacRoute) {
+        let swap: (MacRoute) -> MacRoute = { $0 == old ? next : $0 }
+        route = swap(route)
+        back = back.map(swap)
+        forward = forward.map(swap)
+    }
 }
 
 /// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
@@ -80,6 +88,9 @@ struct MacTab: Identifiable, Equatable, Codable {
     mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
     mutating func goBack() { panes[focused].goBack() }
     mutating func goForward() { panes[focused].goForward() }
+    mutating func replace(_ old: MacRoute, with next: MacRoute) {
+        for index in panes.indices { panes[index].replace(old, with: next) }
+    }
 
     mutating func focus(_ pane: MacPane.ID) {
         if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }

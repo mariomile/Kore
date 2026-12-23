@@ -501,7 +501,7 @@ struct CoverPicture: View {
     var text = ""
 }
 
-private struct OutlineFromText: View {
+struct OutlineFromText: View {
     let outline: OutlineText
     let path: String
     let title: String?

@@ -277,7 +277,7 @@ private struct PageMenu: View {
 }
 
 /// A row of the ••• menu: its glyph, its words, a muted hint at the end.
-private struct MenuRow: View {
+struct MenuRow: View {
     let icon: String
     let title: String
     var hint: String? = nil

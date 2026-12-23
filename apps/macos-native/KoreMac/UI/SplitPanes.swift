@@ -555,18 +555,15 @@ struct PaneRoot: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if visibility.split {
+            // A file outside the vault has a line of its own, with the corner in it.
+            if visibility.split, !page.route.isOutside {
                 HStack(spacing: MacTokens.space2) {
                     Text(session.title(of: page.route))
                         .font(MacTokens.row)
                         .foregroundStyle(MacTokens.textSecondary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    ViewThatFits(in: .horizontal) {
-                        PaneCorner(pane: page.pane, route: page.route, split: true)
-                        PaneCorner(pane: page.pane, route: page.route, split: true, compact: true)
-                    }
-                    .layoutPriority(1)
+                    SplitPaneCorner(pane: page.pane, route: page.route)
                 }
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.titleBar)
@@ -578,6 +575,20 @@ struct PaneRoot: View {
                 .clipped()
                 .overlay(alignment: .topTrailing) { PageCorner(page: page) }
         }
+    }
+}
+
+/// A split pane's corner, shorter where the pane is narrow.
+struct SplitPaneCorner: View {
+    let pane: MacPane.ID
+    let route: MacRoute
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            PaneCorner(pane: pane, route: route, split: true)
+            PaneCorner(pane: pane, route: route, split: true, compact: true)
+        }
+        .layoutPriority(1)
     }
 }
 

@@ -15,6 +15,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     let path: String
     let vault: Vault
+    /// The file being edited when it is not one of the vault's notes: read
+    /// and saved where it is, while links, templates and Ask AI stay the vault's.
+    var outside: OutsideFile? = nil
+    /// A locked file is read, never typed in.
+    var editable = true
     var focus = false
     var placeholder = "Start writing…"
     let header: Header
@@ -37,7 +42,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     /// as tall as its text and the page around it scrolls.
     var embedded = false
 
-    func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault) }
+    func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault, outside: outside) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let session = context.coordinator
@@ -73,16 +78,18 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
         text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.saveFile = { [vault, weak session, weak text] data, name, ownName in
-            guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
+            guard let session, session.takesFiles(), let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
             return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in
                 ownName ? try vault.keepAsset(data, named: name) : try vault.saveAsset(data, extension: (name as NSString).pathExtension)
             }
         }
         text.onPastedLink = { [vault, weak session, weak text] address in
-            guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return }
+            guard let session, session.outside == nil, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return }
             PastedResources.collect(link: address, from: origin, in: vault)
         }
-        text.onPostCardHead = { [vault, weak text] url, head, near in
+        text.onPostCardHead = { [vault, outside, weak text] url, head, near in
+            // The card keeps the post's pictures beside the note.
+            guard outside == nil else { return }
             Task { @MainActor [weak text] in
                 guard let card = await XPostCard.read(url, keepingImagesIn: vault) else { return }
                 text?.placePostCard(card, for: head, near: near)
@@ -150,6 +157,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
+        text.isEditable = editable
         text.isRichText = false
         text.importsGraphics = false
         text.allowsUndo = true
@@ -192,10 +200,13 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onReadingOffset = { offset in
             NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
         }
-        text.onOpenPicture = { source in _ = MacSession.current?.openFile(source.removingPercentEncoding ?? source) }
+        text.onOpenPicture = { [outside] source in
+            let name = source.removingPercentEncoding ?? source
+            if let outside { MacSession.current?.openLink(name, from: outside) } else { _ = MacSession.current?.openFile(name) }
+        }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
-            AISelection.show(in: text, vault: session.vault)
+            AISelection.show(in: text, vault: session.tools)
         }
         session.selectionBar.view = text
         text.onLinkMenu = { session.selectionBar.showLinkPicker() }
@@ -280,6 +291,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
+        if let text = session.textView, text.isEditable != editable { text.isEditable = editable }
         session.textView?.useSmoothCaret(smoothCaret)
         session.slash.types = types.map { .collection($0.tag, $0.name) }
         session.links.onCreated = onCreated
@@ -317,14 +329,19 @@ struct MacEditor<Header: View>: NSViewRepresentable {
 /// save and the watch for writes from elsewhere (sync, agents, Obsidian).
 final class EditorSession: NSObject, NSTextViewDelegate {
     let path: String
+    /// Where the note's file is read and saved.
     let vault: Vault
+    /// The open vault: its notes for links and moves, its templates, Ask AI.
+    let tools: Vault
+    /// The file, when it is not one of the vault's.
+    let outside: OutsideFile?
     let styler = MacMarkdownStyler()
     let layout = MacEditorLayout()
     let slash: MacSlashController
     /// `[[`: the vault's notes under the caret.
     let links: MacLinkCompleter
     /// The pill under a selection: marks, Link, Ask AI.
-    lazy var selectionBar = SelectionBar(vault: vault)
+    lazy var selectionBar = SelectionBar(vault: tools)
     /// What agents wrote or show in this note, drawn over its text.
     private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
@@ -381,11 +398,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Where the block a grip drags lands, while it drags.
     var dropTarget: Int?
 
-    init(path: String, vault: Vault) {
+    init(path: String, vault tools: Vault, outside: OutsideFile? = nil) {
         self.path = path
-        self.vault = vault
-        slash = MacSlashController(vault: vault)
-        links = MacLinkCompleter(vault: vault)
+        self.tools = tools
+        self.outside = outside
+        vault = outside?.home ?? tools
+        slash = MacSlashController(vault: tools, keepsPictures: outside == nil)
+        links = MacLinkCompleter(vault: tools)
         super.init()
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
         styler.embedHeight = { fence in
@@ -522,7 +541,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
-        let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
+        let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded && outside == nil
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.
@@ -662,7 +681,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-        guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
+        guard textView.isEditable, editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
         agentMarks.edited(range, replacementString)
         return true
     }
@@ -831,6 +850,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 self.saving -= 1
                 switch result {
                 case .success(.saved):
+                    self.toldSaveFailed = false
                     self.modified = self.mtime()
                     saved(text)
                     self.refreshInkSoon()
@@ -853,9 +873,27 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     print("[kore-mac] save_error \(error.localizedDescription)")
                     if self.base == text { self.base = chain.kept ?? was }
                     self.dirty = true
+                    MainActor.assumeIsolated { self.tellSaveFailed() }
                 }
             }
         }
+    }
+
+    /// Another app's file can refuse a save: the page says so once, until one
+    /// lands. A file that is gone says it in its page's header.
+    private var toldSaveFailed = false
+    @MainActor private func tellSaveFailed() {
+        guard let outside, outside.exists, !toldSaveFailed else { return }
+        toldSaveFailed = true
+        MacSession.current?.notify("Couldn\u{2019}t save \u{201C}\(outside.name)\u{201D}", failed: true)
+    }
+
+    /// Whether a pasted or dropped file can be kept with this note: a file
+    /// outside the vault has no attachments folder to keep it in.
+    func takesFiles() -> Bool {
+        guard outside != nil else { return true }
+        MainActor.assumeIsolated { MacSession.current?.notify("Add this file to the vault to keep pictures in it", failed: true) }
+        return false
     }
 
     /// The other side of a clash and the text both started from, while the
@@ -944,7 +982,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Washes the lines an agent wrote, off the main thread.
     func refreshInk() {
-        guard let text = textView?.string, !text.isEmpty else { return }
+        guard outside == nil, let text = textView?.string, !text.isEmpty else { return }
         let (path, root, showAll) = (path, vault.root, LineAuthors.showAll)
         Self.blames.async {
             let lines = LineAuthors.lines(of: path, content: text, root: root, showAll: showAll)
@@ -1006,7 +1044,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         saves.sync {}
     }
 
-    private func checkDisk() {
+    func checkDisk() {
         guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
         // Words of a post open for editing go into the note first: its save merges them.
         closePostWords()
@@ -1044,6 +1082,9 @@ final class EditorHandle {
         session?.flush()
     }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
+    /// Another app may have written the file: takes its text if so. The
+    /// vault's watcher says this for the vault's notes.
+    func checkDisk() { session?.checkDisk() }
 }
 
 

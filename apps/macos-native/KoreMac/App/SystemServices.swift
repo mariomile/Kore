@@ -127,6 +127,7 @@ enum SwipeNavigation {
 
     private static func swipes(on route: MacRoute) -> Bool {
         switch route {
+        case .outside(let path): OutsideFile(path: path)?.kind != .canvas
         case .canvas, .graph, .localGraph, .type, .base, .folder, .allNotes, .tag: false
         default: true
         }

@@ -10,6 +10,8 @@ import SwiftUI
 final class MacSlashController {
     weak var textView: NSTextView?
     let vault: Vault
+    /// A note that can keep a picture beside it: `/image` is offered.
+    let keepsPictures: Bool
     /// The types a collection view can show (`/type`), from the page.
     var types: [SlashCommand] = []
     /// The note's title, for a template's `{{title}}`.
@@ -22,7 +24,10 @@ final class MacSlashController {
     private let model = SlashModel()
     private var running = false
 
-    nonisolated init(vault: Vault) { self.vault = vault }
+    nonisolated init(vault: Vault, keepsPictures: Bool = true) {
+        self.vault = vault
+        self.keepsPictures = keepsPictures
+    }
 
     // MARK: Following the caret
 
@@ -35,7 +40,7 @@ final class MacSlashController {
         guard let found, found.range.location != closedAt else { hide(); return }
         if !found.query.isEmpty, templates == nil { templates = NoteTemplates.list(in: vault) }
         let commands = (SlashCommand.allCases + (templates ?? []).map { .template($0.path, $0.title) } + types)
-            .filter { $0.matches(found.query) }
+            .filter { $0.matches(found.query) && (keepsPictures || $0 != .image) }
         guard !commands.isEmpty else { hide(); return }
         if current?.query != found.query { model.selected = 0 }
         current = found

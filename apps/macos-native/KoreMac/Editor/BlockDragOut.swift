@@ -53,7 +53,7 @@ extension EditorSession {
             }
             // Into another note: links to the block's ids follow it there.
             guard let target = grip?.landedIn, target != self.path else { return }
-            let links = BlockMoveLinks.moved(Self.blockIds(in: markdown), from: self.path, to: target, in: self.vault, waiting: false)
+            let links = BlockMoveLinks.moved(Self.blockIds(in: markdown), from: self.path, to: target, in: self.tools, waiting: false)
             self.retargetOwnLinks(links)
             self.flush()
             self.follow(links)
@@ -75,7 +75,7 @@ extension EditorSession {
         guard let grip = sender.draggingSource as? BlockGrip, let source = grip.dragSource, source != path else { return piece }
         grip.landedIn = path
         let moving = !NSEvent.modifierFlags.contains(.option)
-        return BlockMoveLinks.moved(moving ? Self.blockIds(in: piece) : [], from: source, to: path, in: vault, waiting: false).landing(piece)
+        return BlockMoveLinks.moved(moving ? Self.blockIds(in: piece) : [], from: source, to: path, in: tools, waiting: false).landing(piece)
     }
 }
 

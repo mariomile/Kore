@@ -41,15 +41,15 @@ extension EditorSession {
             : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
         guard editStaysInZoom(branch) else { NSSound.beep(); return }
         let ids = Self.blockIds(in: text.substring(with: branch))
-        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
-        let target = try? vault.read(note.path)
+        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: tools, waiting: false)
+        let target = try? tools.read(note.path)
         let piece = BlockOps.landing(links.landing(text.substring(with: branch)), after: target ?? "")
         // The target's own links to the moving lines become same-note ones first.
         if let target {
             let kept = links.receiving(target)
-            if kept != target { _ = try? vault.save(kept, to: note.path, base: target) }
+            if kept != target { _ = try? tools.save(kept, to: note.path, base: target) }
         }
-        guard let landing = try? vault.appendBlock(piece, to: note.path, seed: nil) else { NSSound.beep(); return }
+        guard let landing = try? tools.appendBlock(piece, to: note.path, seed: nil) else { NSSound.beep(); return }
         changedOnDisk(note.path)
         let gone = BlockOps.removal(of: branch, in: text)
         view.undoManager?.beginUndoGrouping()
@@ -74,9 +74,9 @@ extension EditorSession {
         undo.registerUndo(withTarget: self) { session in
             let next: Vault.BlockLanding?
             if added {
-                next = (try? session.vault.removeBlock(landing, from: other)) == true ? landing : nil
+                next = (try? session.tools.removeBlock(landing, from: other)) == true ? landing : nil
             } else {
-                next = try? session.vault.appendBlock(landing.piece, to: other, seed: nil)
+                next = try? session.tools.appendBlock(landing.piece, to: other, seed: nil)
             }
             guard let next else {
                 let name = ((other as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -110,7 +110,7 @@ extension EditorSession {
     /// the files are read off the main thread.
     func follow(_ links: BlockMoveLinks) {
         guard !links.ids.isEmpty else { return }
-        let source = path, vault = vault
+        let source = path, vault = tools
         Task.detached(priority: .utility) {
             var changed: [String] = []
             for note in vault.linkSources(of: source) where note != source {

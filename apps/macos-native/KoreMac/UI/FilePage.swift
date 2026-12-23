@@ -118,8 +118,16 @@ struct PillToggle: View {
     }
 }
 
-private struct PDFViewer: NSViewRepresentable {
+struct PDFViewer: NSViewRepresentable {
     let url: URL
+    /// Goes up when the file changed on disk: it is read again, on the page
+    /// that was showing.
+    var revision = 0
+
+    /// The file and the version of it in the view.
+    final class Shown { var url: URL?, revision = 0 }
+
+    func makeCoordinator() -> Shown { Shown() }
 
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
@@ -127,17 +135,25 @@ private struct PDFViewer: NSViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.backgroundColor = .clear
         view.document = PDFDocument(url: url)
+        (context.coordinator.url, context.coordinator.revision) = (url, revision)
         return view
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        if view.document?.documentURL != url { view.document = PDFDocument(url: url) }
+        let shown = context.coordinator
+        guard shown.url != url || shown.revision != revision else { return }
+        // Half written or gone: the one on screen stays.
+        guard let next = PDFDocument(url: url) else { return }
+        let page = shown.url == url ? view.currentPage.flatMap { view.document?.index(for: $0) } : nil
+        (shown.url, shown.revision) = (url, revision)
+        view.document = next
+        if let page, let same = next.page(at: min(page, next.pageCount - 1)) { view.go(to: same) }
     }
 }
 
 /// The page with its scripts on and every load off: it is read as a string
 /// with no base URL, and a content rule blocks any request it makes.
-private struct SandboxedPage: NSViewRepresentable {
+struct SandboxedPage: NSViewRepresentable {
     let url: URL
     @Binding var drawn: Bool
 
@@ -176,7 +192,7 @@ private struct SandboxedPage: NSViewRepresentable {
 
 /// What stands in while a page draws: its name on the theme's surface,
 /// never a white rectangle.
-private struct FilePlaceholder: View {
+struct FilePlaceholder: View {
     let name: String
 
     var body: some View {
@@ -189,7 +205,7 @@ private struct FilePlaceholder: View {
     }
 }
 
-private struct HTMLSource: View {
+struct HTMLSource: View {
     let url: URL
 
     var body: some View {

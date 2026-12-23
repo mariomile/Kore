@@ -213,6 +213,50 @@ targets:
           - UTTypeIdentifier: app.kore.native.note
             UTTypeDescription: Kore note
             UTTypeConformsTo: [public.data]
+        # Open With > Kore in Finder (App/OutsideFiles.swift). Alternate: Kore
+        # is offered for these files and never made their app by itself.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.daringfireball.markdown]
+          - CFBundleTypeName: Plain text
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            # By extension: every source file is plain text too.
+            CFBundleTypeExtensions: [txt]
+          - CFBundleTypeName: Canvas
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.kore.jsoncanvas]
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Web page
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html]
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.png, public.jpeg, public.heic, com.compuserve.gif, org.webmproject.webp, public.svg-image, public.heif, public.tiff, com.microsoft.bmp, public.avif]
+        # Types other apps own: imported, so a Mac without them knows the files too.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown]
+              public.mime-type: [text/markdown]
+          - UTTypeIdentifier: app.kore.jsoncanvas
+            UTTypeDescription: Canvas
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [canvas]
+        NSDownloadsFolderUsageDescription: Kore opens and saves the files you open with it from Downloads.
+        NSDesktopFolderUsageDescription: Kore opens and saves the files you open with it from the Desktop.
+        NSDocumentsFolderUsageDescription: Kore opens and saves the files you open with it from Documents.
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
         # workflow, so only signed DMGs update themselves.
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
@@ -272,6 +316,9 @@ targets:
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      # Files opened from outside the vault.
+      - path: ../ios-native/KoreNativeTests/OutsideFileTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

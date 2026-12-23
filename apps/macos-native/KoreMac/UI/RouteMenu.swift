@@ -67,6 +67,7 @@ struct RouteFileItems: View {
         guard let root = session.store?.vault.root else { return nil }
         switch route {
         case .note(let path), .canvas(let path), .file(let path), .base(let path, _): return root.appendingPathComponent(path)
+        case .outside(let path): return URL(fileURLWithPath: path)
         case .folder(let folder): return root.appendingPathComponent(folder, isDirectory: true)
         default: return nil
         }

@@ -256,7 +256,7 @@ private struct TabPages: View {
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
-                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, trashed: session.trashed, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -314,6 +314,8 @@ private struct KeptPages: NSViewRepresentable {
     let sideOpen: Bool
     let column: CGFloat?
     let look: MacLook
+    /// `MacSession.trashed`.
+    let trashed: [String]
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
@@ -336,6 +338,25 @@ private struct KeptPages: NSViewRepresentable {
         let stage = SwipeStage()
         /// Builds a page's view (the representable's `root`, as last updated).
         var make: ((KeptPage, PageVisibility) -> AnyView)?
+
+        /// How many of `MacSession.trashed` have had their pages thrown away.
+        private var cleared = 0
+
+        /// A page of a trashed note is never shown again: its editor no longer
+        /// saves, and the next note of that name needs one that does. A day's
+        /// page is built anew, empty. Returns the hosts that go.
+        func clear(_ trashed: [String], isDay: (String) -> Bool) -> [Host] {
+            var gone: [Host] = []
+            for path in trashed.dropFirst(cleared) {
+                let day = isDay(path)
+                let stale = { (key: KeptPage) in key.route.isAbout(path) || (day && key.route.isDaily) }
+                gone += hosts.keys.filter(stale).compactMap { hosts.removeValue(forKey: $0) }
+                recent.removeAll(where: stale)
+                front.removeAll(where: stale)
+            }
+            cleared = trashed.count
+            return gone
+        }
 
         /// The kept host of `key`, built now when there is none.
         func host(_ key: KeptPage) -> Host? {
@@ -389,6 +410,7 @@ private struct KeptPages: NSViewRepresentable {
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
+        for host in hosts.clear(trashed, isDay: { store.daily.date(of: $0) != nil }) { takeOut(host) }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -402,17 +424,8 @@ private struct KeptPages: NSViewRepresentable {
         }
         for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
-        let window = container.window
-        // Keys never go on into a page that is out of sight; the page keeps
-        // what had them for when it comes back.
         for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
-            if host.box.keepKeys() { window?.makeFirstResponder(nil) }
-            host.box.removeFromSuperview()
-            host.visibility.front = false
-            // Find ends with the page it is on; not during this view update.
-            if let find = session.noteFind, find.session?.page === host.visibility {
-                DispatchQueue.main.async { find.close(returnKeys: false) }
-            }
+            takeOut(host)
         }
         let split = tree != nil
         var boxes: [MacPane.ID: PaneBox] = [:]
@@ -431,6 +444,19 @@ private struct KeptPages: NSViewRepresentable {
         let arrived = hosts.front != front
         hosts.front = front
         if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
+    }
+
+    /// A page on screen leaves it. Keys never go on into a page that is out of
+    /// sight; the page keeps what had them for when it comes back.
+    private func takeOut(_ host: Coordinator.Host) {
+        let window = host.box.window
+        if host.box.keepKeys() { window?.makeFirstResponder(nil) }
+        host.box.removeFromSuperview()
+        host.visibility.front = false
+        // Find ends with the page it is on; not during this view update.
+        if let find = session.noteFind, find.session?.page === host.visibility {
+            DispatchQueue.main.async { find.close(returnKeys: false) }
+        }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {

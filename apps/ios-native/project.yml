@@ -137,6 +137,7 @@ targets:
             XPostNote.swift,
             SharedItems.swift,
             ShareInbox.swift,
+            ShareWake.swift,
             ShareTargetList.swift,
             PostSnapshot.swift,
             ShareLook.swift,

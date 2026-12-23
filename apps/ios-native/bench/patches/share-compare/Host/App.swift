@@ -21,5 +21,9 @@ import SwiftUI
         let list: [String: Any] = ["version": 1, "notes": notes, "folders": counts.map { ["path": $0.key, "count": $0.value] }, "newNoteFolder": "notes"]
         try! JSONSerialization.data(withJSONObject: list).write(to: group.appendingPathComponent("share-targets.json"))
     }
-    var body: some Scene { WindowGroup { SharePage() } }
+    var body: some Scene {
+        WindowGroup {
+            if let sheet = ProcessInfo.processInfo.environment["OPEN"] { Opener(sheet: sheet) } else { SharePage() }
+        }
+    }
 }

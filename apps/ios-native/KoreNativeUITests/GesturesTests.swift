@@ -178,14 +178,19 @@ final class GesturesTests: XCTestCase {
         for _ in 0..<8 { app.swipeUp(velocity: .fast) }
         p(2)
         shot("g-row-list-end")
-        let onScreen = app.buttons.allElementsBoundByIndex.first {
+        // A row's title: each text of a note row is a button of its own, and
+        // the other tabs' rows, still built behind, start further right.
+        let title = app.buttons.allElementsBoundByIndex.first {
             let frame = $0.frame
-            return frame.midY > 250 && frame.midY < 650 && frame.width > 250 && frame.height > 40 && frame.height < 200
+            return frame.midY > 300 && frame.midY < 600 && frame.minX > 28 && frame.minX < 44 && frame.height > 17 && frame.height < 24
         }
-        guard let row = onScreen else {
+        guard let title else {
             return XCTFail("no note row on screen: \(app.buttons.debugDescription)")
         }
-        slideLeft(row)
+        let origin = app.coordinate(withNormalizedOffset: .zero), y = title.frame.midY, width = app.frame.width
+        origin.withOffset(CGVector(dx: width * 0.85, dy: y))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * 0.15, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
+        p(0.6)
         XCTAssertTrue(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 5), "the row slid open")
         shot("g-row-swipe-end")
     }

@@ -37,21 +37,12 @@ extension XCTestCase {
     func assertSmooth(_ name: String, limit: Double = MotionLog.frame, back: (() -> Void)? = nil,
                       file: StaticString = #filePath, line: UInt = #line, _ touches: () -> Void) {
         if let back {
-            touches()
-            Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
-            back()
-            Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
+            _ = watched(touches)
+            _ = watched(back)
         }
-        let start = DispatchTime.now().uptimeNanoseconds
-        touches()
-        Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
-        var logs = MotionLog.read(MotionCheck.path, since: start)
-        for _ in 0..<20 where logs.isEmpty {
-            Thread.sleep(forTimeInterval: 0.25)
-            logs = MotionLog.read(MotionCheck.path, since: start)
-        }
+        let logs = watched(touches)
         guard !logs.isEmpty else {
-            return XCTFail("\(name): the app saw no touch. Launch it with MotionCheck.arguments.", file: file, line: line)
+            return XCTFail("\(name): the app wrote no log of it, \(MotionLog.read(MotionCheck.path, since: 0).count) of other motions. Launch it with MotionCheck.arguments.", file: file, line: line)
         }
         let seen = MotionLog.verdict(logs)
         let told = String(format: "%@: %d frames lost at 120 Hz, longest %.1f ms (limit %.1f) %.0f ms after the first touch, answer to the tap %.1f ms",
@@ -59,6 +50,21 @@ extension XCTestCase {
         print("[motion] \(told)")
         for log in logs { tellSlowTurns(log) }
         XCTAssertLessThanOrEqual(seen.longest, limit, told, file: file, line: line)
+    }
+
+    /// What the app did from the first of `touches` until it settled. It
+    /// waits for the app to have written it: naming what ran in a slow turn
+    /// can take the app seconds, which the next motion must not share.
+    private func watched(_ touches: () -> Void) -> [MotionLog] {
+        let start = DispatchTime.now().uptimeNanoseconds
+        touches()
+        Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
+        for _ in 0..<120 {
+            let logs = MotionLog.read(MotionCheck.path, since: start)
+            if !logs.isEmpty { return logs }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return []
     }
 
     /// The six longest turns over a frame, and what ran in each.

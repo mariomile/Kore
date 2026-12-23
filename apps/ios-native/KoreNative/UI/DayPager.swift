@@ -31,13 +31,13 @@ struct DayPager<Page: View>: UIViewControllerRepresentable {
     private func update(_ controller: DayPagerController, _ context: Context) {
         // Each page is hosted on its own: what it reads of the screen around
         // it goes along, again when it changes (the tab bar leaves for the
-        // keyboard, another tab takes the screen). It runs on to the bottom edge, under the bar.
-        let around = DayPagerController.Around(clearance: context.environment.tabBarClearance, active: context.environment.editorTabActive)
+        // keyboard). It runs on to the bottom edge, under the bar.
+        let clearance = context.environment.tabBarClearance, tabFront = context.environment.tabFront
         controller.makePage = { day in
-            AnyView(page(day).environment(\.tabBarClearance, around.clearance).environment(\.editorTabActive, around.active)
+            AnyView(page(day).environment(\.tabBarClearance, clearance).environment(\.tabFront, tabFront)
                 .ignoresSafeArea(.container, edges: .bottom))
         }
-        controller.around = around
+        controller.clearance = clearance
         controller.onHeading = onHeading
         controller.onRest = onRest
     }
@@ -45,11 +45,10 @@ struct DayPager<Page: View>: UIViewControllerRepresentable {
 
 final class DayPagerController: UIViewController, UIScrollViewDelegate {
     var makePage: (Date) -> AnyView = { _ in AnyView(EmptyView()) }
-    /// What the pages read of the screen around them.
-    struct Around: Equatable { var clearance: CGFloat = 0; var active = true }
-    var around = Around() {
+    /// The tab bar's room under the pages, which they read.
+    var clearance: CGFloat = 0 {
         didSet {
-            guard around != oldValue else { return }
+            guard clearance != oldValue else { return }
             for (index, host) in pages { host.rootView = makePage(day(index)) }
         }
     }

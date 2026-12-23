@@ -5,9 +5,6 @@ import UIKit
 import AppKit
 #endif
 
-/// WIP, to be reverted: what happened, and when on the probe's clock.
-func motionMark(_ what: String) { print("[mark] \(DispatchTime.now().uptimeNanoseconds) \(what)") }
-
 /// Writes a MotionLog for everything a touch (on the Mac, a click, a key, the
 /// pointer or the wheel) sets moving, for the flow tests that fail on a lost
 /// frame. On only with `-KoreMotionProbe <file>`; without it nothing is
@@ -26,6 +23,7 @@ enum MotionProbe {
     private static var wokeCPU: UInt64 = 0
     /// The stacks of each stretch over a frame, by its place in the log.
     private static var stacks: [Int: [[UInt]]] = [:]
+    private static let writer = DispatchQueue(label: "kore.motion.writer", qos: .utility)
     /// Where the finger went down, until it moves away from there.
     private static var down: CGPoint?
 
@@ -33,8 +31,6 @@ enum MotionProbe {
         guard let path, !path.isEmpty else { return }
         // The clock restarts with the machine: an older run's times could pass for this one's.
         try? FileManager.default.removeItem(atPath: path)
-        freopen(path + ".changes", "w", stdout)
-        setvbuf(stdout, nil, _IONBF, 0)
         MainThreadWatch.shared.install()
         MainThreadWatch.shared.onStretch = heard
         let sampler = MainThreadSampler()
@@ -102,8 +98,8 @@ enum MotionProbe {
         self.log = nil
         let held = stacks
         stacks = [:]
-        // Off the main thread: another motion may be starting.
-        DispatchQueue.global(qos: .utility).async { [log] in
+        // Off the main thread: another motion may be starting. One at a time: they share a file.
+        writer.async { [log] in
             var log = log
             for (index, stacks) in held { log.stretches[index].ran = MainThreadSampler.summary(stacks) + (log.stretches[index].wall > 30 ? MainThreadSampler.tree(stacks) : []) }
             MotionLog.append(log, to: path)

@@ -67,6 +67,7 @@ extension NoteEditor.Coordinator {
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)
         view.textStorage.endEditing()
+        inkMarks?.shownChanged()
     }
 
     func apply(_ action: FormatBar.Action) {

@@ -330,11 +330,25 @@ struct NoteActions: View {
         Button {
             UIPasteboard.general.string = "[[\(name)]]"
         } label: { Label("Copy Link", image: "Link") }
-        // The note as text, never its `id:` block; the name is the subject (Mail).
-        let text = (try? store.vault.read(note.path)).map { String(NoteText.splitFrontmatter($0).1.drop(while: \.isWhitespace)) } ?? ""
-        ShareLink(item: text, subject: Text(name), preview: SharePreview(name)) {
+        // The name is the subject (Mail).
+        ShareLink(item: SharedNote(vault: store.vault, path: note.path), subject: Text(name), preview: SharePreview(name)) {
             Label("Share", image: "Share")
         }
+    }
+}
+
+/// The note as text, never its `id:` block, read when it is shared: the menu
+/// that offers it is built with every note that opens.
+struct SharedNote: Transferable {
+    let vault: Vault
+    let path: String
+
+    var text: String {
+        (try? vault.read(path)).map { String(NoteText.splitFrontmatter($0).1.drop(while: \.isWhitespace)) } ?? ""
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation { $0.text }
     }
 }
 

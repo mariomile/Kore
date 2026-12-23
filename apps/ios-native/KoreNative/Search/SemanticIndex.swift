@@ -53,29 +53,44 @@ actor SemanticIndex {
     private var triedModel = false
     private var cache = Cache(kind: "", notes: [:])
     private var cacheRoot: URL?
+    /// The vault search by meaning is asked about: its vectors are read by
+    /// the build, or by a search that comes before it.
+    private var root: URL?
     /// Changes to `cache` since it was last written.
     private var unsaved = 0
     private var building = false
     /// A call that came in while a build ran: built right after it.
-    private var pending: (notes: [NoteSummary], root: URL)?
+    private var pending: Job?
+
+    private struct Job {
+        let notes: [NoteSummary], root: URL
+        /// Nobody asked for it: it goes on only while the app is at rest.
+        let atRest: Bool
+    }
 
     /// Embeds the notes that are new or changed since their vector was made,
     /// and forgets the ones gone. Slow the first time (a vault of thousands
     /// takes minutes in the background); later launches touch only changes.
-    func update(_ notes: [NoteSummary], root: URL) async {
+    /// With `atRest` it waits for the main thread to be free, and stops
+    /// while someone types or scrolls.
+    func update(_ notes: [NoteSummary], root: URL, atRest: Bool = false) async {
         guard SemanticPrefs.enabled else { return }
-        guard !building else { pending = (notes, root); return }
+        self.root = root
+        let job = Job(notes: notes, root: root, atRest: atRest)
+        guard !building else { pending = job; return }
         building = true
         defer { building = false }
-        var next: (notes: [NoteSummary], root: URL)? = (notes, root)
+        var next: Job? = job
         while let job = next {
             pending = nil
-            await build(job.notes, root: job.root)
+            await build(job)
             next = pending
         }
     }
 
-    private func build(_ notes: [NoteSummary], root: URL) async {
+    private func build(_ job: Job) async {
+        let notes = job.notes, root = job.root
+        if job.atRest { await MainThreadWatch.shared.quiet() }
         let start = Date()
         guard let model = await prepare() else { return }
         loadCache(root, kind: model.kind)
@@ -88,6 +103,13 @@ actor SemanticIndex {
             if Task.isCancelled { break }
             let stamp = note.modified.timeIntervalSince1970
             if cache.notes[note.path]?.modified == stamp { continue }
+            // Asked for meanwhile, in the settings: that build takes over.
+            if job.atRest, let pending, !pending.atRest { break }
+            if job.atRest, fresh % 10 == 0 {
+                await MainThreadWatch.shared.quiet()
+                // A search on another vault read that one's vectors meanwhile.
+                guard cacheRoot == root else { return }
+            }
             guard let vector = Self.embed(Self.text(of: note), model) else { continue }
             cache.notes[note.path] = Entry(modified: stamp, vector: Self.data(vector))
             fresh += 1
@@ -108,8 +130,9 @@ actor SemanticIndex {
     func search(_ query: String, limit: Int = 8) async -> [String] {
         // Queries line up on this actor while someone types: one a newer
         // keystroke replaced is skipped instead of embedded.
-        guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
-              !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
+        guard !Task.isCancelled, SemanticPrefs.enabled, let root, let model = await prepare(), !Task.isCancelled else { return [] }
+        loadCache(root, kind: model.kind)
+        guard !cache.notes.isEmpty, let q = Self.embed(query, model) else { return [] }
         var best = Self.Best(limit: limit)
         for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size {
             var dot: Float = 0
@@ -157,14 +180,19 @@ actor SemanticIndex {
     private func prepare() async -> Model? {
         if let model { return model }
         guard !triedModel else { return nil }
-        triedModel = true
         if let embedding = NLContextualEmbedding(script: .latin) {
-            if !embedding.hasAvailableAssets { _ = try? await embedding.requestAssets() }
+            if !embedding.hasAvailableAssets {
+                _ = try? await embedding.requestAssets()
+                // A search and the build may both have waited here.
+                if let model { return model }
+            }
+            triedModel = true
             if embedding.hasAvailableAssets, (try? embedding.load()) != nil {
                 model = .contextual(embedding)
                 return model
             }
         }
+        triedModel = true
         // No contextual model on this device (yet): English word meanings.
         if let sentence = NLEmbedding.sentenceEmbedding(for: .english) {
             model = .sentence(sentence)
@@ -215,6 +243,7 @@ actor SemanticIndex {
 
     private func loadCache(_ root: URL, kind: String) {
         guard cacheRoot != root else { return }
+        if unsaved > 0 { saveCache() }
         cacheRoot = root
         cache = Cache(kind: kind, notes: [:])
         unsaved = 0

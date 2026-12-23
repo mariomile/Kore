@@ -14,6 +14,8 @@ final class MainThreadWatch {
     private var observer: CFRunLoopObserver?
     private var woke: UInt64 = 0
     private(set) var longest: Double = 0
+    /// When the main thread last did more than a blink's worth of work.
+    private var busy: UInt64 = 0
     /// Called on the main thread as each stretch starts, and as it ends with
     /// when it started (uptime, ns) and how long it was (ms).
     var onWake: (() -> Void)?
@@ -37,9 +39,25 @@ final class MainThreadWatch {
         onStretch?(woke, ms)
         woke = 0
         longest = max(longest, ms)
+        if ms > Self.blink { busy = now }
         guard ms > SpeedRecorder.stall else { return }
         if onScreen { SpeedRecorder.shared.stalled(ms: ms) }
         print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart()))
+    }
+
+    /// A key, a scroll or an animation takes longer than this; a caret's blink does not.
+    private static let blink: Double = 2
+
+    /// Returns once nobody has kept the main thread busy for `rest`: work
+    /// nobody waits for goes on from there. `limit` ends the wait on a page
+    /// that never rests.
+    func quiet(for rest: Duration = .seconds(1), limit: Duration = .seconds(30)) async {
+        let clock = ContinuousClock(), end = clock.now + limit
+        while !Task.isCancelled, clock.now < end {
+            let idle = Duration.nanoseconds(Int64(DispatchTime.now().uptimeNanoseconds - busy))
+            if idle >= rest { return }
+            try? await Task.sleep(for: rest - idle)
+        }
     }
 
     /// iOS wakes Kore in the background to sync: nobody waits for that work.

@@ -244,10 +244,11 @@ extension NoteEditor.Coordinator {
     /// under (vault v2: the title first). A note with an inline title has
     /// them under that instead, above the text.
     func placeTitleLine() {
-        guard let view = textView as? NoteTextView, view.belowTitle != nil else { return }
+        guard let view = textView as? NoteTextView, let addFields else { return }
         let line = chrome.inlineName == nil ? styler.titleLineRange(in: view.textStorage.string as NSString) : nil
-        if view.titleLine != line { view.titleLine = line }
         if chrome.fieldsBelowTitle != (line != nil) { chrome.fieldsBelowTitle = line != nil }
+        if line != nil, view.belowTitle == nil { addFields() }
+        if view.titleLine != line { view.titleLine = line }
         placeTitleIcon()
     }
 

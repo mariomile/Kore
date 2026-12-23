@@ -7,6 +7,7 @@ import SwiftUI
 struct QuickOpen: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    private static let prompt = "Search notes, or > for commands…"
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var selected = 0
@@ -14,7 +15,6 @@ struct QuickOpen: View {
     /// The search for the last query: cancelled by the next keystroke, so
     /// the semantic index skips queries nobody waits for any more.
     @State private var searching: Task<Void, Never>?
-    @FocusState private var focused: Bool
     /// The panel settles into place as it opens; typing works from the first frame.
     @State private var lifted = false
     /// The selection glides between rows under the arrow keys.
@@ -37,20 +37,20 @@ struct QuickOpen: View {
         }
         .onAppear {
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
-            focused = true; refresh(); selected = resting; withAnimation(MacTokens.smooth) { lifted = true } }
+            refresh(); selected = resting; withAnimation(MacTokens.smooth) { lifted = true } }
         .onChange(of: query) { _, _ in refresh(); selected = resting }
-        .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
-        .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+        // For when a click in the panel took the keys from its field.
+        .onKeyPress(.downArrow) { step(.down); return .handled }
+        .onKeyPress(.upArrow) { step(.up); return .handled }
         .onKeyPress(.escape) { close(); return .handled }
     }
 
     private var panel: some View {
         VStack(spacing: 0) {
-            TextField("Search notes, or > for commands…", text: $query)
-                .textFieldStyle(.plain)
-                .font(MacTokens.font(MacTokens.textBase))
-                .focused($focused)
-                .onSubmit(open)
+            // Takes the keys itself: `@FocusState` left them in the sidebar
+            // when the last click was on a button in the note.
+            KeyField(text: $query, placeholder: Self.prompt, size: MacTokens.textBase, weight: .regular,
+                     accessibilityLabel: Self.prompt, submit: { open() }, cancel: { close() }, keys: { step($0) })
                 .padding(.horizontal, MacTokens.space4)
                 .frame(height: 52)
             Rectangle().fill(MacTokens.border).frame(height: 1)
@@ -227,6 +227,13 @@ struct QuickOpen: View {
             guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
             let shown = Set(results.map(\.path))
             results += paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
+        }
+    }
+
+    private func step(_ key: KeyField.Arrow) {
+        switch key {
+        case .down: selected = min(selected + 1, max(0, rows.count - 1))
+        case .up: selected = max(selected - 1, 0)
         }
     }
 

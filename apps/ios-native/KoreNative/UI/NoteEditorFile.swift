@@ -5,11 +5,7 @@ import UIKit
 extension NoteEditor.Coordinator {
     private func toDisk(_ text: String) -> String { crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text }
 
-    private func fromDisk(_ text: String) -> String { Self.hasCRLF(text) ? text.replacingOccurrences(of: "\r\n", with: "\n") : text }
-
-    /// Looked for as bytes: comparing a long note character by character
-    /// takes ten milliseconds, and almost no note has one.
-    static func hasCRLF(_ text: String) -> Bool { text.utf8.contains(13) && text.contains("\r\n") }
+    private func fromDisk(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
 
     /// The page is going away: a title line that changed names the file.
     func settleTitle() {
@@ -29,7 +25,7 @@ extension NoteEditor.Coordinator {
         base = disk
         // A private note never asks the web about its links (Kore's note pane).
         readPrivacy(disk)
-        crlf = Self.hasCRLF(disk)
+        crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
         seedText = stored.isEmpty ? seedProvider?() : nil
         let text = seedText ?? Self.seeded(stored)

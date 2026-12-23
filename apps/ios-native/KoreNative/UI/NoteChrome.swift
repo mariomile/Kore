@@ -578,7 +578,7 @@ final class NoteTextView: UITextView {
 
     override func layoutSubviews() {
         let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
-        defer { if PerfBench.on { PerfBench.laidOut(ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
+        defer { if PerfBench.on { Perf.shared.record("view_layout", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
@@ -731,9 +731,6 @@ final class NoteTextView: UITextView {
     /// The gliding caret (Settings, Writing): set when the note opens with
     /// Smooth caret animation on. The system caret is then masked out.
     private(set) var smoothCaret: SmoothCaretView?
-    /// While the note takes the keyboard its caret waits: the line it goes to
-    /// opens its Markdown on the way, and its place counts once that is done.
-    private var takingFocus = false
 
     func useSmoothCaret(_ on: Bool) {
         guard on != (smoothCaret != nil) else { return }
@@ -752,7 +749,7 @@ final class NoteTextView: UITextView {
     /// Puts the gliding caret on the selection's caret, or hides it when
     /// there is a range or no focus.
     func updateCaret() {
-        guard !takingFocus, let caret = smoothCaret else { return }
+        guard let caret = smoothCaret else { return }
         guard isFirstResponder, selectedRange.length == 0, let position = selectedTextRange?.start else {
             caret.hide()
             return
@@ -833,8 +830,6 @@ final class NoteTextView: UITextView {
     /// Until when the caret stays where the tap that opened the note for
     /// editing put it.
     private var caretHeld: CFTimeInterval = 0
-    /// Until when UIKit may move it nowhere at all; then, only to the end.
-    private var caretFixed: CFTimeInterval = 0
     /// UIKit's second placement comes as the keyboard finishes coming up: the
     /// hold lasts until just after it, however slow (the first keyboard after
     /// a launch takes 0.7 s and more), and at most 3 s where none comes up.
@@ -857,13 +852,13 @@ final class NoteTextView: UITextView {
     }
 
     /// UIKit places the caret again once the keyboard's focus is taken, up
-    /// to twice, the second time at the end of the note whatever was tapped.
+    /// to twice: where it finds the tap now that the line shows its Markdown
+    /// (another word's end), or at the end of the note. How late depends on
+    /// how slow the keyboard is, so the whole hold refuses both.
     override var selectedTextRange: UITextRange? {
         get { super.selectedTextRange }
         set {
-            let now = CACurrentMediaTime()
-            if let newValue, newValue.isEmpty, now < caretHeld,
-               now < caretFixed || compare(newValue.start, to: endOfDocument) == .orderedSame { return }
+            if let newValue, newValue.isEmpty, CACurrentMediaTime() < caretHeld { return }
             super.selectedTextRange = newValue
         }
     }
@@ -876,7 +871,6 @@ final class NoteTextView: UITextView {
         if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
             super.selectedTextRange = textRange(from: place, to: place)
             caretHeld = CACurrentMediaTime() + 3
-            caretFixed = CACurrentMediaTime() + 0.6
             keyboardShown = keyboardShown ?? NotificationCenter.default.addObserver(
                 forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -889,7 +883,6 @@ final class NoteTextView: UITextView {
         fill?.style(around: selectedRange)
         if let bar = takeBar?(), bar !== inputAccessoryView { inputAccessoryView = bar }
         PerfBench.leave()
-        takingFocus = true
         let became = super.becomeFirstResponder()
         PerfBench.enter()
         defer { PerfBench.leave() }
@@ -904,7 +897,6 @@ final class NoteTextView: UITextView {
             delegate?.textViewDidChangeSelection?(self)
             caretHeld = held
         }
-        takingFocus = false
         updateCaret()
         return became
     }

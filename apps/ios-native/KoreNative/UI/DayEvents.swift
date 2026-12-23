@@ -8,27 +8,20 @@ import SwiftUI
 @Observable
 final class DayCalendar {
     enum Access { case unknown, granted, denied }
-    private(set) var access = Access.unknown
+    private(set) var access: Access
     private(set) var events: [EKEvent] = []
-    /// Made for the first day asked for, not with the screen: loading
-    /// EventKit held up the app's first frame.
-    @ObservationIgnored private var store: EKEventStore?
-    @ObservationIgnored private var started = false
+    @ObservationIgnored private let store = EKEventStore()
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var defaults: NSObjectProtocol?
     /// Whether the last reload showed events: a change in the setting reloads.
     @ObservationIgnored private var shown = CalendarPrefs.enabled
 
-    private func start() {
-        started = true
+    init() {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess: access = .granted
         case .notDetermined: access = .unknown
         default: access = .denied
         }
-        guard access == .granted else { return }
-        let store = EKEventStore()
-        self.store = store
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
         }
@@ -50,8 +43,7 @@ final class DayCalendar {
 
     private func reload() {
         shown = CalendarPrefs.enabled
-        if !started { start() }
-        guard let store, shown else { events = []; return }
+        guard access == .granted, shown else { events = []; return }
         let start = Calendar.current.startOfDay(for: day)
         guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)

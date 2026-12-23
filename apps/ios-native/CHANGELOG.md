@@ -7,6 +7,14 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.49 (2026-12-23)
+
+### Faster
+- Writing in a long table stays quick: a key redraws its own row, not the whole table.
+
+### Fixed
+- A table wider than the screen keeps its columns: the words wrap inside their cell, and the bars no longer show. Tap a cell and you write right there.
+
 ## 0.3.48 (2026-12-23)
 
 ### New

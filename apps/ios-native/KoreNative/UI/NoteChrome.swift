@@ -823,6 +823,11 @@ final class NoteTextView: UITextView {
         caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
+    /// A touch on a table row whose words wrap lands on the words drawn there.
+    override func closestPosition(to point: CGPoint) -> UITextPosition? {
+        placeInCells(at: point) ?? super.closestPosition(to: point)
+    }
+
     /// The caret is the text's height, as WebKit draws it on Tauri: a line
     /// taller than its font (the 1.5 prose line) keeps its extra room above
     /// the glyphs, out of the caret.
@@ -872,7 +877,7 @@ final class NoteTextView: UITextView {
         if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
             (start, end) = handleEdges(for: range, start: start, end: end)
         }
-        return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start)
+        return overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start), for: range)
     }
 
     /// Where a finger last came down on the text itself, and when.

@@ -201,6 +201,8 @@ final class PropertyTextView: NSTextView {
     }
 
     override func resignFirstResponder() -> Bool {
+        // A word being composed is kept as it stands.
+        if hasMarkedText() { unmarkText() }
         // Before the keyboard goes: a selection set after it brings the caret back.
         setSelectedRange(NSRange(location: 0, length: 0))
         guard super.resignFirstResponder() else { return false }

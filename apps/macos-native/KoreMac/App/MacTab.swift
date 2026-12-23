@@ -20,16 +20,17 @@ struct MacPane: Identifiable, Equatable, Codable {
         route = next
     }
 
-    mutating func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(route)
-        route = previous
-    }
+    /// `steps` pages back at once, those between kept ahead; nothing past the first.
+    mutating func goBack(_ steps: Int = 1) { Self.step(steps, from: &back, to: &forward, showing: &route) }
 
-    mutating func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(route)
-        route = next
+    mutating func goForward(_ steps: Int = 1) { Self.step(steps, from: &forward, to: &back, showing: &route) }
+
+    private static func step(_ steps: Int, from: inout [MacRoute], to: inout [MacRoute], showing route: inout MacRoute) {
+        guard steps > 0, steps <= from.count else { return }
+        for _ in 0..<steps {
+            to.append(route)
+            route = from.removeLast()
+        }
     }
 
     /// The page shown and the ones behind and ahead of it.
@@ -100,8 +101,8 @@ struct MacTab: Identifiable, Equatable, Codable {
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
 
     mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
-    mutating func goBack() { panes[focused].goBack() }
-    mutating func goForward() { panes[focused].goForward() }
+    mutating func goBack(_ steps: Int = 1) { panes[focused].goBack(steps) }
+    mutating func goForward(_ steps: Int = 1) { panes[focused].goForward(steps) }
 
     mutating func focus(_ pane: MacPane.ID) {
         if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }

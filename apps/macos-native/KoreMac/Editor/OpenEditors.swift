@@ -19,7 +19,7 @@ extension EditorSession {
     static func save(at path: String) -> Bool {
         var started = false
         for editor in all where editor.place == path {
-            editor.closePostWords()
+            editor.takeInWords()
             if editor.flush() { started = true }
         }
         return started

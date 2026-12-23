@@ -469,16 +469,16 @@ final class MacSession {
     var canGoBack: Bool { !tabs[active].back.isEmpty }
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() {
-        guard let previous = tabs[active].back.last else { return }
+    func goBack(_ steps: Int = 1) {
+        guard steps > 0, let previous = tabs[active].back.dropLast(steps - 1).last else { return }
         ActionSignpost.begin(previous.signpost)
-        tabs[active].goBack()
+        tabs[active].goBack(steps)
     }
 
-    func goForward() {
-        guard let next = tabs[active].forward.last else { return }
+    func goForward(_ steps: Int = 1) {
+        guard steps > 0, let next = tabs[active].forward.dropLast(steps - 1).last else { return }
         ActionSignpost.begin(next.signpost)
-        tabs[active].goForward()
+        tabs[active].goForward(steps)
     }
 
     /// Opens the focused note's (or day's) similar notes in the split beside it.

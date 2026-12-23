@@ -8,7 +8,7 @@ import SwiftUI
 /// day. Folded: the header line alone (Mario 2026-12-20: "se chiuso il
 /// toggle deve nascondere tutto"). Open: each year with its daily's words
 /// and the notes made that year. Nothing when the vault has nothing for the
-/// day. The fold lasts the session (`onThisDayOpen`). The rows fade in
+/// day. The fold lasts the session (`onThisDayOpen`). The rows are uncovered
 /// where they stand, and the page brings them into view (`PageFold`).
 struct OnThisDayCard: View {
     let day: Date
@@ -21,7 +21,7 @@ struct OnThisDayCard: View {
     private var count: Int { found.made.count + found.years.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space4) {
+        VStack(alignment: .leading, spacing: 0) {
             if !found.isEmpty {
                 head
                 if open {
@@ -37,13 +37,13 @@ struct OnThisDayCard: View {
                     }
                 }
                 .padding(.leading, MacTokens.space5)
+                .padding(.top, MacTokens.space4)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("onThisDay.content")
-                .transition(.opacity)
+                .transition(.foldReveal)
                 }
             }
         }
-        .animation(MacTokens.fade, value: open)
         .padding(.top, found.isEmpty ? 0 : MacTokens.space8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: "\(day.timeIntervalSince1970)-\(store.revision)") { found = await store.onThisDay(day) }

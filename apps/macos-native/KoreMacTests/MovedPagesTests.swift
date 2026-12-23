@@ -98,6 +98,27 @@ final class MovedPagesTests: XCTestCase {
         withExtendedLifetime((here, far)) {}
     }
 
+    /// A property's value is typed in a field of its own, not in the text: it
+    /// goes into its note, and into no other, before the page gives way.
+    func testAPropertyBeingTypedGoesWithItsNote() async throws {
+        let store = try store(with: ["Trip.md": "# Trip\n", "Far.md": "# Far\n"])
+        let trip = editor(on: "Trip.md", in: store.vault), far = editor(on: "Far.md", in: store.vault)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        trip.text.addSubview(field)
+        window.contentView = trip.text
+        XCTAssertTrue(window.makeFirstResponder(field))
+        PropertyDraft.open = PropertyDraft(id: UUID(), write: { trip.session.rewrite { $0.contains("city") ? $0 : "---\ncity: Rome\n---\n" + $0 } }, drop: {})
+        defer { PropertyDraft.open = nil }
+
+        _ = await store.settle("Far.md")
+        XCTAssertFalse(trip.text.string.contains("city"), "another note's page leaves the field alone")
+        _ = await store.settle("Trip.md")
+        XCTAssertEqual(try store.vault.read("Trip.md"), "---\ncity: Rome\n---\n# Trip\n")
+        withExtendedLifetime((window, far)) {}
+    }
+
     /// The daily stream stays when one of its days is deleted: that day is
     /// empty and saves again, and the day being typed in keeps its words.
     func testADeletedDayIsEmptyAndSavesAgain() async throws {

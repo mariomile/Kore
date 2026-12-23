@@ -8,6 +8,14 @@ final class BacklinkSortTests: XCTestCase {
                  mentions: mentions, date: Date(timeIntervalSince1970: TimeInterval(day) * 86_400))
     }
 
+    /// A long line that links here is cut between words, never inside a link.
+    func testALongLineIsQuotedFromItsStart() {
+        XCTAssertEqual(Vault.quote("Moor the boats"), "Moor the boats")
+        XCTAssertEqual(Vault.quote("Moor the boats at the quay", limit: 11), "Moor the…")
+        XCTAssertEqual(Vault.quote("Moor the boats, see [[Harbour plan]] first", limit: 28), "Moor the boats, see…")
+        XCTAssertEqual(Vault.quote("See [[Harbour plan]] before the tide", limit: 27), "See [[Harbour plan]]…")
+    }
+
     func testPickFlipsTheActiveFieldAndStartsOthersNaturally() {
         XCTAssertEqual(BacklinkSort.pick("date-desc", .date), "date-asc")
         XCTAssertEqual(BacklinkSort.pick("date-asc", .date), "date-desc")

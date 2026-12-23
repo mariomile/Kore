@@ -521,13 +521,19 @@ private struct TypePage: View {
     }
 }
 
-/// A folder a type keeps its notes in shows that type's collection, as in Kore.
+/// A folder a type keeps its notes in shows that type's collection, as in
+/// Kore, with the folder's files under it: no view of the type holds them.
 private struct FolderPage: View {
     let folder: String
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let type = store.type(homedIn: folder) { CollectionPage(type: type).id(type.key) } else { NotesPage(scope: .folder(folder)) }
+        if let type = store.type(homedIn: folder) {
+            VStack(spacing: 0) {
+                CollectionPage(type: type).id(type.key)
+                FolderFilesBar(folder: folder)
+            }
+        } else { NotesPage(scope: .folder(folder)) }
     }
 }
 

@@ -7,6 +7,14 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.48 (2026-12-23)
+
+### Faster
+- When a sync brings in many notes at once, the list takes them in away from the screen you are using, and long task lists sort faster.
+
+### Fixed
+- A damaged search index is closed before it is rebuilt.
+
 ## 0.3.47 (2026-12-22)
 
 ### New

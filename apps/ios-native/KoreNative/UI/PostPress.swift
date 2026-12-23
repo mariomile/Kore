@@ -31,15 +31,21 @@ final class PostPress {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: work)
     }
 
-    func end(animated: Bool = true) {
+    /// True when the card was drawn pressed.
+    @discardableResult
+    func end(animated: Bool = true) -> Bool {
         start?.cancel()
         start = nil
-        guard let stage, let card else { return }
+        guard let stage, let card else { return false }
         self.stage = nil
         self.card = nil
-        guard animated else { return stage.removeFromSuperview() }
+        guard animated else {
+            stage.removeFromSuperview()
+            return true
+        }
         UIView.animate(withDuration: Tokens.durationBase, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
             card.transform = .identity
         } completion: { _ in stage.removeFromSuperview() }
+        return true
     }
 }

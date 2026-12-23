@@ -1101,6 +1101,7 @@ final class NoteTextView: UITextView {
         }
         updateCaret()
         followOutline()
+        if became, selectedRange.length > 0 { selectionDisplay.cameBack() }
         return became
     }
 

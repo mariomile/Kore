@@ -81,15 +81,21 @@ final class ChatController {
         history.rename(current.id, to: t)
     }
 
-    /// Deletes the open conversation and starts a new one.
-    func deleteCurrent() {
-        let id = current.id
-        newChat()
+    /// Deletes a conversation; the open one leaves its place to a new chat.
+    func delete(_ id: UUID) {
+        if id == current.id {
+            // Stopped before New chat would save it: a deleted chat stays deleted.
+            replyTask?.cancel()
+            streaming = false
+            newChat()
+        }
         history.delete(id)
     }
 
     func open(_ id: UUID) {
-        guard let conversation = history.conversation(id) else { return }
+        // The chat on screen, picked while it answers, goes on answering: the
+        // history doesn't have this reply yet.
+        guard !(streaming && id == current.id), let conversation = history.conversation(id) else { return }
         stop()
         current = conversation
         instructions = ""
@@ -129,12 +135,20 @@ final class ChatController {
         respond(vault: vault, onWrite: onWrite)
     }
 
+    /// Ends the reply here, keeping what it wrote: the composer is free at
+    /// once, and the task it leaves behind touches the chat no more.
     func stop() {
+        guard streaming else { return }
         replyTask?.cancel()
-        replyTask = nil
-        // New chat or Open cancel a reply whose tail no longer touches
-        // `streaming` (it belongs to another conversation): free the composer.
+        endReply()
+    }
+
+    /// The reply is over, by itself or stopped: the chat goes to the history.
+    private func endReply() {
+        if let last = current.messages.indices.last { current.messages[last].thinking?.settle(at: Date()) }
         streaming = false
+        current.updated = Date()
+        history.save(current)
     }
 
     private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
@@ -171,14 +185,20 @@ final class ChatController {
         current.messages.append(ChatMessage(role: .assistant, text: "", onDevice: model.onDevice ? true : nil,
                                             thinking: ChatThinking(startedAt: Date()), sources: sources.isEmpty ? nil : sources))
         let index = current.messages.count - 1
-        let id = current.id
         streaming = true
         replyTask = Task {
             // The model did something since its last words.
             var stepped = false
             do {
                 for try await event in engine.reply(to: asked, tools: tools) {
-                    guard current.id == id, index < current.messages.count else { break }
+                    // The note is written, whatever became of the reply.
+                    if case .wrote(let path) = event {
+                        AIWrites.record(path)
+                        noteChanged(path)
+                        onWrite(path)
+                        continue
+                    }
+                    guard !Task.isCancelled else { continue }
                     // Anything but the summary means the model moved on.
                     if case .reasoning(let delta) = event {
                         stepped = true
@@ -195,23 +215,14 @@ final class ChatController {
                     case .activity(let line):
                         current.messages[index].activity.append(line)
                         stepped = stepped || line.aside != true
-                    case .reasoning: break
-                    case .wrote(let path):
-                        AIWrites.record(path)
-                        noteChanged(path)
-                        onWrite(path)
+                    case .reasoning, .wrote: break
                     }
                 }
-            } catch is CancellationError {
-            } catch let error as URLError where error.code == .cancelled {
             } catch {
-                if current.id == id, index < current.messages.count { current.messages[index].error = error.localizedDescription }
+                if !Task.isCancelled { current.messages[index].error = error.localizedDescription }
             }
-            guard current.id == id else { return }
-            if index < current.messages.count { current.messages[index].thinking?.settle(at: Date()) }
-            streaming = false
-            current.updated = Date()
-            history.save(current)
+            guard !Task.isCancelled else { return }
+            endReply()
             #if canImport(UIKit)
             Haptics.impact(.soft)
             #endif

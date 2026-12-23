@@ -89,23 +89,24 @@ private enum Loop {
     }
 
     /// Runs one tool; a bad input or a failing tool goes back to the model as text.
-    static func run(_ name: String, rawInput: String, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> String {
+    static func run(_ name: String, rawInput: String, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> String {
         let parsed: [String: Any]? = rawInput.isEmpty ? [:] : (try? JSONSerialization.jsonObject(with: Data(rawInput.utf8))) as? [String: Any]
         guard let input = parsed else {
             out.yield(.activity(ToolActivity(tool: name, summary: "The request arrived incomplete, asking again", failed: true)))
             return "INVALID_JSON: the input was not a complete JSON object. Send it again."
         }
-        return await run(name, input: input, tools: tools, out)
+        return try await run(name, input: input, tools: tools, out)
     }
 
-    static func run(_ name: String, input: [String: Any], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> String {
+    /// A reply already stopped starts no other tool.
+    static func run(_ name: String, input: [String: Any], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> String {
+        try Task.checkCancellation()
         let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
             Result { try tools.run(name, input: input) }
         }.value
         switch result {
         case .success(let output):
-            out.yield(.activity(output.activity))
-            output.wrote.forEach { out.yield(.wrote($0)) }
+            out.report(output)
             return output.text
         case .failure(let error):
             out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
@@ -221,7 +222,7 @@ struct ChatCompletionsEngine: ChatEngine {
                 messages.append(["role": "assistant", "content": text.isEmpty ? NSNull() : text,
                                  "tool_calls": ordered.map { ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments.isEmpty ? "{}" : $0.arguments]] }])
                 for call in ordered {
-                    messages.append(["role": "tool", "tool_call_id": call.id, "content": await Loop.run(call.name, rawInput: call.arguments, tools: tools, out)])
+                    messages.append(["role": "tool", "tool_call_id": call.id, "content": try await Loop.run(call.name, rawInput: call.arguments, tools: tools, out)])
                 }
             }
             throw ChatError.tooManySteps
@@ -298,7 +299,7 @@ struct ResponsesEngine: ChatEngine {
                 input.append(contentsOf: items)
                 for call in calls {
                     guard let id = call["call_id"] as? String, let name = call["name"] as? String else { continue }
-                    let output = await Loop.run(name, rawInput: call["arguments"] as? String ?? "", tools: tools, out)
+                    let output = try await Loop.run(name, rawInput: call["arguments"] as? String ?? "", tools: tools, out)
                     input.append(["type": "function_call_output", "call_id": id, "output": output])
                 }
             }
@@ -351,7 +352,7 @@ struct GeminiEngine: ChatEngine {
                 var responses: [[String: Any]] = []
                 for call in calls {
                     guard let name = call["name"] as? String else { continue }
-                    let result = await Loop.run(name, input: call["args"] as? [String: Any] ?? [:], tools: tools, out)
+                    let result = try await Loop.run(name, input: call["args"] as? [String: Any] ?? [:], tools: tools, out)
                     responses.append(["functionResponse": ["name": name, "response": ["result": result]]])
                 }
                 contents.append(["role": "user", "parts": responses])

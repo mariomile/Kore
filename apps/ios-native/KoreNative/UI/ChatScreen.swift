@@ -218,7 +218,7 @@ struct ChatScreen: View {
                     flash("Chat copied")
                 } label: { Label("Copy chat", image: "Copy") }.disabled(!settled)
                 Button(action: saveAsNote) { Label("Save as note", image: "NotePlus") }.disabled(!settled)
-                Button(role: .destructive) { chat.deleteCurrent() } label: { Label("Delete", image: "Trash") }.disabled(!settled)
+                Button(role: .destructive) { chat.delete(chat.current.id) } label: { Label("Delete", image: "Trash") }.disabled(!settled)
             }
         } label: {
             HStack(spacing: Tokens.space1) {
@@ -959,8 +959,8 @@ struct MarkdownText: View {
     private enum Block {
         case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
         /// Kore's read-only reply view also draws these (chat-turn.tsx):
-        /// a horizontal rule, a table, an image, and a `::note{path}` card.
-        case rule, table(ReplyTable), image(URL, String), note(String)
+        /// a horizontal rule, a table, a `::note{path}` card, and pictures.
+        case rule, table(ReplyTable), embed(ReplyEmbed)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -1006,10 +1006,10 @@ struct MarkdownText: View {
                 headFont: .kore(.control, .semibold), headInk: Color(token: Tokens.textSecondary),
                 font: .kore(.control), ink: Color(token: Tokens.text)), inline: Self.inline)
                 .equatable()
-        case .image(let url, let alt):
-            ReplyImage(url: url, alt: alt)
-        case .note(let path):
+        case .embed(.note(let path)):
             ChatNoteCard(path: path)
+        case .embed(.pictures(let pictures)):
+            ReplyPicturesView(pictures: pictures, radius: Tokens.radiusXl, font: .kore(.secondary), ink: Color(token: Tokens.textMuted))
         }
     }
 
@@ -1024,7 +1024,7 @@ struct MarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
             if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
                 flush()
                 if case .table(let table) = reading { blocks.append(.table(table)) }
@@ -1036,17 +1036,11 @@ struct MarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
+            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
-            // A ::note{path} line of its own becomes a card (core note-directives.ts);
-            // an unsafe path stays as text.
-            if let match = line.wholeMatch(of: /::note\{path="([^"]+)"\}/), Self.safeNotePath(String(match.1)) {
-                flush(); blocks.append(.note(String(match.1))); continue
-            }
+            if let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil {
                 flush(); blocks.append(.rule); continue
-            }
-            if let match = line.wholeMatch(of: /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/), let url = URL(string: String(match.2)) {
-                flush(); blocks.append(.image(url, String(match.1))); continue
             }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
@@ -1068,18 +1062,10 @@ struct MarkdownText: View {
         return blocks
     }
 
-    /// A plain vault-relative Markdown path, as core's isSafeNoteDirectivePath.
-    static func safeNotePath(_ path: String) -> Bool {
-        guard !path.isEmpty, path.count <= 512, !path.hasPrefix("/"), !path.contains("\\"),
-              path.range(of: #"^[A-Za-z]:"#, options: .regularExpression) == nil else { return false }
-        let segments = path.components(separatedBy: "/")
-        return !segments.contains { $0.isEmpty || $0 == "." || $0 == ".." } && path.lowercased().hasSuffix(".md")
-    }
-
     /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
     /// `kore-note://` links first.
     static func inline(_ text: String) -> AttributedString {
-        let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
+        let linked = ReplyEmbed.words(text).replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
             let target = String(match.1)
             let label = match.2.map(String.init) ?? target
             let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
@@ -1221,10 +1207,7 @@ private struct ChatDrawer: View {
                 Label(conversation.pinned ? "Unpin" : "Pin", image: conversation.pinned ? "PinOff" : "Pin")
             }
             Button { newTitle = conversation.title; renaming = conversation } label: { Label("Rename", image: "Pencil") }
-            Button(role: .destructive) {
-                if chat.current.id == conversation.id { chat.newChat() }
-                chat.history.delete(conversation.id)
-            } label: { Label("Delete", image: "Trash") }
+            Button(role: .destructive) { chat.delete(conversation.id) } label: { Label("Delete", image: "Trash") }
         }
     }
 }
@@ -1336,33 +1319,6 @@ private struct ChatNoteCard: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Open \(note?.displayTitle ?? path)")
-    }
-}
-
-/// An image in a reply, never drawn larger than it is (a favicon stays a
-/// favicon), with rounded corners.
-private struct ReplyImage: View {
-    let url: URL
-    let alt: String
-    @State private var image: UIImage?
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, 360))
-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
-            } else {
-                RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
-                    .fill(Color(token: Tokens.surface)).frame(height: 160)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityLabel(alt.isEmpty ? "Image" : alt)
-        .task(id: url) {
-            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            image = UIImage(data: data)
-        }
     }
 }
 

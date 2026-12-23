@@ -595,7 +595,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .focusPaneLeft, .focusPaneRight, .focusPaneAbove, .focusPaneBelow:
             if let paneSide { session.focusPane(toward: paneSide) }
         case .pinNote:
-            if let path = session.notePath(of: session.route) { FileActions.togglePin(path, store: store, session: session) }
+            if let path = session.writtenPath(on: session.route) { FileActions.togglePin(path, store: store, session: session) }
         case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
@@ -609,7 +609,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
             case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)
-            default: FileActions.rename(note, store: store, session: session)
+            case .renameNote: FileActions.rename(note, store: store, session: session)
+            default: break
             }
         }
     }

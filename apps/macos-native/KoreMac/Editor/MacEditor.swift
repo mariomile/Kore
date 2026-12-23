@@ -686,6 +686,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
         guard !keepsProperties(range, replacementString) else { return false }
         guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
+        // Any delete key: the lines around the one it empties stay put (BlockGaps).
+        if let view = self.textView, view.isDeleting, replacementString == "", view.changeKeepingLines(range, "") { return false }
         agentMarks.edited(range, replacementString)
         return true
     }

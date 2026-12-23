@@ -41,6 +41,8 @@ words for the person using the app.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
 - Two fingers across a wide board in a note move the board, not the note.
+- VoiceOver keeps its place on a post, a picture, a task's box or a page card in a note.
+- Move up no longer pushes the first line of a note into its hidden properties.
 - Escape closes Settings or a dialog even with the caret in a note, and nothing typed over them lands in the note.
 
 ## 0.2.47 (2026-12-23)

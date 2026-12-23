@@ -208,11 +208,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         // An icon or a cover changes the header's height after SwiftUI lays it
         // out: place the text under it again, or the icon lands on the text.
         host.onResize = { [weak text] in text?.layoutColumn() }
+        host.landsFold = { [weak text] in text?.landFold() ?? false }
         text.header = host
         session.header = host
         let accessory = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView())))
         accessory.sizingOptions = [.intrinsicContentSize]
         accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
+        // A row more than its frame waits for the text to make room: it is
+        // never drawn over the words below.
+        accessory.clipsToBounds = true
+        accessory.landsFold = { [weak text] in text?.landFold() ?? false }
         text.titleAccessory = accessory
         session.titleAccessory = accessory
         text.onTitleGap = { [weak session, weak text] gap in
@@ -225,6 +230,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             let foot = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: footer))
             foot.sizingOptions = [.intrinsicContentSize]
             foot.onResize = { [weak text] in text?.layoutColumn() }
+            foot.landsFold = { [weak text] in text?.landFold() ?? false }
             text.footer = foot
             session.footer = foot
         }
@@ -1106,14 +1112,18 @@ final class PassthroughClipView: PageClipView {
 /// Content laid out at the column's width, so a hosting view's fitting
 /// size is its height at that width, not at its one-line ideal width (a
 /// long property list measured on one line, then wrapped, ran over the text).
+/// It hangs from the host's top: until the host has its new height, SwiftUI
+/// would centre it there, half above its place and half below.
 struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
     let content: Content
-    var body: some View { content.frame(width: column.width, alignment: .topLeading) }
+    var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }
 
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
+    /// Lays the page out at once when this height is a fold's (`PageFold`).
+    var landsFold: (() -> Bool)?
     private var pending = false
 
     override func invalidateIntrinsicContentSize() {
@@ -1126,7 +1136,8 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// a frame that no longer fits the content asks for a new layout too.
     override func layout() {
         super.layout()
-        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
+        guard abs(fittingSize.height - frame.height) > 0.5 else { return }
+        if landsFold?() != true { resizeSoon() }
     }
 
     private func resizeSoon() {

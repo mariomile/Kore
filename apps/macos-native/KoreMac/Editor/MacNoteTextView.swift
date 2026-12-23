@@ -388,6 +388,33 @@ final class MacNoteTextView: NSTextView {
     var textTop: CGFloat { textContainerOrigin.y - openingRoom }
     private var footerHeight: CGFloat = MacTokens.space6
 
+    // MARK: Folds (PageFold.swift)
+
+    /// How the page stood when a section on it began to fold, until it lands.
+    var foldStart: PageFoldStart?
+    let foldMotion = FoldMotion()
+    /// What the header and the properties take over the text.
+    var roomOverText: CGFloat { headerHeight + titleGapAsked }
+    /// Room kept under the footer after a section folds while the page shows
+    /// its end: the line that was clicked stays under the pointer instead of
+    /// the page dropping onto its shorter end. Scrolling up gives it back.
+    private var footerHold: CGFloat = 0
+
+    /// The hold for a page whose content ends at `end`.
+    private func hold(past end: CGFloat) -> CGFloat {
+        guard !embedded, let scroll = enclosingScrollView else { return 0 }
+        let top = foldStart.map(scrollAfter) ?? scroll.contentView.bounds.minY
+        guard top > 0.5 else { return 0 }
+        let room = max(0, top + scroll.contentView.bounds.height - end)
+        return foldStart == nil ? min(footerHold, room) : room
+    }
+
+    private func releaseHold() {
+        guard footerHold > 0, foldStart == nil, let shown = enclosingScrollView?.contentView.bounds,
+              shown.minY <= 0.5 || shown.maxY <= bounds.height - footerHold else { return }
+        layoutColumn()
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         layoutColumn()
@@ -541,6 +568,7 @@ final class MacNoteTextView: NSTextView {
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
         guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+        PageFold.add(self)
         if columnStale { layoutColumn() }
         clip.postsBoundsChangedNotifications = true
         placeEmbedsSoon()
@@ -549,6 +577,7 @@ final class MacNoteTextView: NSTextView {
             MainActor.assumeIsolated {
                 self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
+                self?.releaseHold()
             }
         }
         readingSoon()
@@ -587,6 +616,12 @@ final class MacNoteTextView: NSTextView {
             self.placeEmbeds()
             self.onPlaced?()
         }
+    }
+
+    /// Places the properties and the cards in this same turn.
+    func placeEmbedsNow() {
+        needsTitlePlacement = true
+        placeEmbeds()
     }
 
     /// TextKit's viewport includes its overdraw. A daily stream row instead
@@ -853,6 +888,8 @@ final class MacNoteTextView: NSTextView {
             f.frame = NSRect(x: side, y: headerHeight + textHeight + MacTokens.space6, width: width, height: height)
             return height + 2 * MacTokens.space6
         } ?? MacTokens.space6
+        footerHold = hold(past: headerHeight + textHeight + footerHeight)
+        footerHeight += footerHold
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
         if textContainerInset != inset {
             textContainerInset = inset

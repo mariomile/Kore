@@ -27,6 +27,7 @@ struct NoteProperties: View {
     @State private var emptied: Set<String> = []
     /// The value the keyboard is sent to, and the way back to the note.
     @State private var cursor: PropertyCursor?
+    @State private var keyboardLeads = false
     @State private var home = PropertyHome()
     private var prefs: PropertyPanelPrefs { .shared }
     @Environment(MacSession.self) private var session
@@ -122,13 +123,16 @@ struct NoteProperties: View {
 
     private func keyboard(_ key: String, in order: [String]) -> PropertyKeyboard {
         func send(to key: String) { cursor = PropertyCursor(key: key, asked: (cursor?.asked ?? 0) + 1) }
-        return PropertyKeyboard(asked: cursor?.key == key ? cursor?.asked ?? 0 : 0, take: { send(to: key) }) { step in
+        func move(_ step: PropertyStep) {
+            keyboardLeads = true
             switch PropertyCursor.step(step, from: key, in: order) {
             case .value(let next): send(to: next)
             case .note: home.takeKeyboard()
             case .stay: break
             }
         }
+        return PropertyKeyboard(asked: cursor?.key == key ? cursor?.asked ?? 0 : 0, leads: keyboardLeads,
+                                take: { send(to: key) }, step: move, point: { keyboardLeads = false })
     }
 
     private func row(_ line: PropertyLine, hidden: Bool, root: URL, keyboard: PropertyKeyboard) -> some View {

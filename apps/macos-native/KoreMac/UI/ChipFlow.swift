@@ -55,11 +55,14 @@ enum PropertyRowMetrics {
     /// How far a value's tone reaches before the value.
     static let toneReach: CGFloat = 6
 
-    /// What stands over and under a value's text.
-    static var textInset: CGFloat {
+    /// A line of a value's text.
+    static var textLine: CGFloat {
         let font = MacTokens.scaledInter(MacTokens.textXs)
-        return max(0, (height - ceil(font.ascender - font.descender + font.leading)) / 2)
+        return ceil(font.ascender - font.descender + font.leading)
     }
+
+    /// What stands over and under a value's text.
+    static var textInset: CGFloat { max(0, (height - textLine) / 2) }
 }
 
 extension View {

@@ -144,7 +144,7 @@ private extension View {
     func propertyCard(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
         background(alignment: .bottomLeading) {
             Color.clear.frame(width: MacTokens.space10, height: 1)
-                .popover(isPresented: isPresented, arrowEdge: .bottom, content: content)
+                .popover(isPresented: isPresented, arrowEdge: .bottom) { content().cardKeys { isPresented.wrappedValue = false } }
         }
     }
 }
@@ -362,6 +362,7 @@ struct TagAdder: View {
             ChoicePicker(prompt: "Add a tag…", empty: "No matching tag.",
                          rows: { PickerChoice.tags($0, carried: carried, store: store, add: add) },
                          close: { picking = false })
+                .cardKeys { picking = false }
         }
         .accessibilityLabel("Add tag")
     }

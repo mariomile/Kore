@@ -111,6 +111,19 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         }
     }
 
+    func testTheArrowsWalkTheCalendar() {
+        let note = "Berth flow calendar", app = open("light", note)
+        app.buttons["Until"].firstMatch.click()
+        XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 5), "a click opens the calendar")
+        sleep(1)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        shot(app, "rows-calendar-arrow")
+        holds(note, "until: 20", "the arrow picks the next day")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "Esc closes it")
+        isOn(app, "Until")
+    }
+
     func testTheMouseEditsPicksAndCancelsWithoutMovingARow() {
         let note = "Berth flow mouse", app = open("light", note)
         let add = app.buttons["Add a property"].firstMatch, foot = add.frame.minY

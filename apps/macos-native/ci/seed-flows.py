@@ -210,5 +210,5 @@ fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Dep
 (root / "tags" / "berth.md").write_text("---\nkore: tag\nproperties:\n" + "".join(
     f"  - key: {key}\n    name: {name}\n    type: {kind}\n" + ("    options: [Booked, Moored, Left]\n" if kind == "select" else "")
     for key, name, kind in fields) + "---\n# berth\n")
-for name in ("light", "dark", "mouse"):
+for name in ("light", "dark", "mouse", "calendar"):
     (root / f"Berth flow {name}.md").write_text(f"---\ntags: [berth]\nquay: Dock\nagent:\n---\n# Berth flow {name}\n\nThe berth is ready.\n")

@@ -25,8 +25,13 @@ struct PropertyCursor: Equatable {
 /// (0 while it is elsewhere), and how to bring it here or send it on.
 struct PropertyKeyboard {
     let asked: Int
+    /// The keyboard moved last, not the pointer: a pointer at rest lights
+    /// nothing, or two values would look chosen.
+    let leads: Bool
     let take: () -> Void
     let step: (PropertyStep) -> Void
+    /// The pointer came onto the value.
+    let point: () -> Void
 }
 
 /// The note around the panel: its text view takes the keyboard back.
@@ -187,8 +192,11 @@ struct PropertyValueBox<Content: View>: View {
         content()
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
             .background(PropertyValueKeys(keyboard: keyboard, name: name, press: press) { focused = $0 })
-            .background(PropertyValueTone(hovering: hovering && clickable, picking: picking, focused: focused && !picking))
-            .onPointer { hovering = $0 }
+            .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: focused && !picking))
+            .onPointer { over in
+                hovering = over
+                if over { keyboard.point() }
+            }
             .onChange(of: picking) { _, open in if open { keyboard.take() } }
     }
 }

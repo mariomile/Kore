@@ -29,9 +29,11 @@ import XCTest
 
     // MARK: What is drawn
 
-    /// The panel as drawn at two pixels a point, in points from its top.
+    /// The panel as its screen draws it, in points from its top: at any other
+    /// scale the words SwiftUI keeps as pictures would be drawn enlarged.
     private struct Drawing {
         let map: NSBitmapImageRep
+        let scale: CGFloat
 
         private func pixel(_ x: Int, _ y: Int) -> (Int, Int, Int) {
             let at = map.bitmapData! + y * map.bytesPerRow + x * map.samplesPerPixel
@@ -41,8 +43,8 @@ import XCTest
         /// How far each pixel of the box stands out from the panel's ground.
         private func ink(_ box: CGRect) -> [[Int]] {
             let ground = pixel(map.pixelsWide - 2, 1)
-            return (Int(box.minY * 2)..<min(Int(box.maxY * 2), map.pixelsHigh)).map { y in
-                (Int(box.minX * 2)..<Int(box.maxX * 2)).map { x in
+            return (Int(box.minY * scale)..<min(Int(box.maxY * scale), map.pixelsHigh)).map { y in
+                (Int(box.minX * scale)..<Int(box.maxX * scale)).map { x in
                     let one = pixel(x, y)
                     return abs(one.0 - ground.0) + abs(one.1 - ground.1) + abs(one.2 - ground.2)
                 }
@@ -55,7 +57,7 @@ import XCTest
             let ink = ink(box), full = ink.joined().max() ?? 0
             guard full > 12 else { return nil }
             let rows = ink.indices.filter { ink[$0].contains { $0 * 2 >= full } }
-            return CGFloat(rows.first!) / 2...CGFloat(rows.last! + 1) / 2
+            return CGFloat(rows.first!) / scale...CGFloat(rows.last! + 1) / scale
         }
 
         func pixels(_ box: CGRect) -> [[Int]] { ink(box) }
@@ -65,6 +67,11 @@ import XCTest
     }
 
     private func draw(_ frontmatter: String, dark: Bool, unfolded: Bool = true) async throws -> Drawing {
+        try await drawing(of: panel(frontmatter, dark: dark, unfolded: unfolded))
+    }
+
+    /// The panel in a window of its own, which the test closes.
+    private func panel(_ frontmatter: String, dark: Bool, unfolded: Bool = true) async throws -> NSView {
         try "---\ntags: [quay]\n\(frontmatter)---\n# Log\n".write(to: root.appendingPathComponent("Log.md"), atomically: true, encoding: .utf8)
         let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
         await store.loadOrganization()
@@ -74,7 +81,6 @@ import XCTest
             .frame(width: Self.width, alignment: .topLeading)
             .background(MacTokens.surface)
             .environment(store).environment(session)
-            .environment(\.displayScale, 2)
         let host = NSHostingView(rootView: panel)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = NSRect(origin: .zero, size: NSSize(width: Self.width, height: host.fittingSize.height))
@@ -82,14 +88,19 @@ import XCTest
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
-        defer { window.close() }
+        addTeardownBlock { @MainActor in window.close() }
         try await Task.sleep(for: .milliseconds(400))
-        let map = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * 2), pixelsHigh: Int(host.bounds.height * 2),
+        return host
+    }
+
+    private func drawing(of host: NSView) throws -> Drawing {
+        let scale = try XCTUnwrap(host.window).backingScaleFactor
+        let map = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * scale), pixelsHigh: Int(host.bounds.height * scale),
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         map.size = host.bounds.size
         host.cacheDisplay(in: host.bounds, to: map)
-        return Drawing(map: map)
+        return Drawing(map: map, scale: scale)
     }
 
     /// Row `index` (0 is Tags), its name's words and its value.
@@ -162,6 +173,30 @@ import XCTest
     }
 
     // MARK: The keyboard
+
+    func testTheKeyboardMovesNoWord() async throws {
+        let host = try await panel("a_text: Empty\na_number: 12\n", dark: false)
+        let field = try XCTUnwrap(MacSession.propertyFields(in: host).first), window = try XCTUnwrap(host.window)
+        // The caret waits past the words.
+        let words = CGRect(x: Self.column, y: Self.pitch, width: 30, height: PropertyRowMetrics.height)
+        let resting = try drawing(of: host)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        field.setSelectedRange(NSRange(location: 5, length: 0))
+        try await Task.sleep(for: .milliseconds(300))
+        let held = try drawing(of: host)
+        print("Executed rows keyboard: resting \(String(describing: resting.span(words))) held \(String(describing: held.span(words))) name \(String(describing: held.span(name(1))))")
+        XCTAssertNotNil(held.span(words), "the words are drawn")
+        XCTAssertTrue(held.pixels(words) == resting.pixels(words), "the words stay where they were")
+        XCTAssertEqual(held.span(words)?.upperBound, held.span(name(1))?.upperBound, "on their name's line")
+
+        // A pasted break is a space, and a longer text takes the lines it needs.
+        field.insertText("\n" + Array(repeating: "Moored", count: 40).joined(separator: " "), replacementRange: field.selectedRange())
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(field.string.hasPrefix("Empty Moored Moored"))
+        XCTAssertEqual(field.frame.height, field.height(width: field.frame.width), accuracy: 0.5, "every line is shown")
+        XCTAssertGreaterThan(field.frame.height, 2 * PropertyRowMetrics.textLine)
+        window.makeFirstResponder(nil)
+    }
 
     func testTheKeyboardWalksTheValuesAndGoesBackToTheNote() {
         let order = ["tags", "owner", "due"]

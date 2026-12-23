@@ -23,7 +23,7 @@ struct AppleEngine: ChatEngine {
             let task = Task {
                 do {
                     if let why = Self.unavailableReason { throw ChatError.appleUnavailable(why) }
-                    let report: @Sendable (VaultTools.Output) -> Void = { continuation.report($0) }
+                    let report = ToolReport(out: continuation)
                     let session = LanguageModelSession(
                         tools: [
                             SearchNotesTool(tools: tools, report: report),
@@ -129,9 +129,22 @@ private func brief(_ output: VaultTools.Output, _ limit: Int = 3_000) -> String 
     output.text.count > limit ? String(output.text.prefix(limit)) + "\n[…cut]" : output.text
 }
 
+/// Tells the chat when a tool begins, by Kore's name for it, and what it did.
+private struct ToolReport: Sendable {
+    let out: AsyncThrowingStream<ChatEvent, Error>.Continuation
+
+    func callAsFunction(_ tool: String, notes: [String] = [], run: () throws -> VaultTools.Output) rethrows -> VaultTools.Output {
+        out.yield(.began(tool, notes: notes))
+        defer { out.yield(.ended) }
+        let output = try run()
+        out.report(output)
+        return output
+    }
+}
+
 private struct SearchNotesTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "searchNotes"
     let description = "Search the user's notes by words. Returns titles, paths and previews."
 
@@ -140,15 +153,14 @@ private struct SearchNotesTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = tools.search(arguments.query, limit: 6)
-        report(output)
+        let output = report("search_notes") { tools.search(arguments.query, limit: 6) }
         return brief(output)
     }
 }
 
 private struct ReadNoteTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "readNote"
     let description = "Read one note by its path or title."
 
@@ -157,15 +169,14 @@ private struct ReadNoteTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = try tools.read([arguments.note])
-        report(output)
+        let output = try report("read_notes", notes: [arguments.note]) { try tools.read([arguments.note]) }
         return brief(output, 4_000)
     }
 }
 
 private struct RecentNotesTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "recentNotes"
     let description = "The notes edited most recently."
 
@@ -174,15 +185,14 @@ private struct RecentNotesTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = tools.recent(limit: arguments.limit)
-        report(output)
+        let output = report("list_recent_notes") { tools.recent(limit: arguments.limit) }
         return brief(output)
     }
 }
 
 private struct DailyNotesTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "dailyNotes"
     let description = "Read the user's daily notes for the last days, today first."
 
@@ -191,15 +201,14 @@ private struct DailyNotesTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = tools.daily(days: arguments.days)
-        report(output)
+        let output = report("list_daily_notes") { tools.daily(days: arguments.days) }
         return brief(output)
     }
 }
 
 private struct TasksTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "openTasks"
     let description = "The user's open tasks, today's first."
 
@@ -208,15 +217,14 @@ private struct TasksTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = tools.tasks(limit: arguments.limit)
-        report(output)
+        let output = report("list_tasks") { tools.tasks(limit: arguments.limit) }
         return brief(output)
     }
 }
 
 private struct AddToTodayTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "addToToday"
     let description = "Add a line or a task to today's daily note."
 
@@ -226,15 +234,14 @@ private struct AddToTodayTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = try tools.addToToday(arguments.text, task: arguments.task)
-        report(output)
+        let output = try report("add_to_today") { try tools.addToToday(arguments.text, task: arguments.task) }
         return output.text
     }
 }
 
 private struct SetNoteTypeTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "setNoteType"
     let description = "Give a note a type (a tag such as person or project), or take it off."
 
@@ -245,15 +252,14 @@ private struct SetNoteTypeTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = try tools.setNoteType(path: arguments.note, tag: arguments.type, remove: arguments.remove)
-        report(output)
+        let output = try report("set_note_type", notes: [arguments.note]) { try tools.setNoteType(path: arguments.note, tag: arguments.type, remove: arguments.remove) }
         return output.text
     }
 }
 
 private struct SetTagIconTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "setTypeIcon"
     let description = "Set the icon of a type, as an icon name; empty clears it."
 
@@ -264,15 +270,14 @@ private struct SetTagIconTool: Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let icon = arguments.icon.trimmingCharacters(in: .whitespaces)
-        let output = try tools.setTagIcon(tag: arguments.type, icon: icon.isEmpty ? nil : icon)
-        report(output)
+        let output = try report("set_tag_icon") { try tools.setTagIcon(tag: arguments.type, icon: icon.isEmpty ? nil : icon) }
         return output.text
     }
 }
 
 private struct CompleteTaskTool: Tool {
     let tools: VaultTools
-    let report: @Sendable (VaultTools.Output) -> Void
+    let report: ToolReport
     let name = "completeTask"
     let description = "Tick an open task, given its words."
 
@@ -281,8 +286,7 @@ private struct CompleteTaskTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let output = try tools.completeTask(arguments.text, in: nil)
-        report(output)
+        let output = try report("complete_task") { try tools.completeTask(arguments.text, in: nil) }
         return output.text
     }
 }

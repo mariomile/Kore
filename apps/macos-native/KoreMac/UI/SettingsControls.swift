@@ -99,9 +99,9 @@ struct SettingsButton: View {
             }
             .fixedSize(horizontal: !wide, vertical: false)
             .foregroundStyle(ink)
-            .padding(.horizontal, kind == .link ? 0 : inDialogFoot ? 14 : MacTokens.space3)
+            .padding(.horizontal, kind == .link ? 0 : inDialogFoot ? MacTokens.space4 : MacTokens.space3)
             .frame(maxWidth: wide ? .infinity : nil)
-            .frame(height: wide ? 36 : inDialogFoot ? 32 : MacTokens.rowSingle)
+            .frame(height: wide ? 36 : inDialogFoot ? MacTokens.space8 : MacTokens.rowSingle)
             .background {
                 if kind == .plain { RaisedPill(hovering: hovering) } else { Capsule().fill(tone).toneFade(hovering) }
             }

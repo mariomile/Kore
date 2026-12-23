@@ -78,14 +78,15 @@ extension MenuAction {
 
     /// A tab's menu, the same in the strip and in the sidebar.
     static func tab(_ tab: MacTab, in session: MacSession) -> [MenuAction] {
-        // ⌘W closes the tab in front, so only that one's menu names it.
-        let front = tab.id == session.tabs[session.active].id
+        // ⌘W closes the tab in front, so only that one's menu names it; on
+        // a split tab it closes one pane.
+        let front = tab.id == session.tabs[session.active].id && !tab.isSplit
         return groups(
             [.button("New tab", icon: "Plus", shortcut: KeyboardShortcut("t", modifiers: [.command, .option])) { session.newTab() },
              .button("Duplicate tab", icon: "Layers") { session.newTab(tab.route) }],
             file(of: tab.route, in: session),
             [.button("Close tab", icon: "Close", shortcut: front ? KeyboardShortcut("w") : nil) { session.close(tab.id) },
-             .button("Close other tabs", enabled: session.tabs.count > 1) { session.closeOthers(tab.id) }])
+             .button("Close other tabs", icon: "Close", enabled: session.tabs.count > 1) { session.closeOthers(tab.id) }])
     }
 
     /// A note's menu (note-context-menu), for SwiftUI and AppKit rows alike.
@@ -94,23 +95,27 @@ extension MenuAction {
         if (note.path as NSString).pathExtension.lowercased() != "md" { return attachment(note.path, store: store, session: session) }
         let locked = FileActions.isPrivate(note, store: store)
         let route = MacRoute.note(note.path), url = store.vault.url(for: note.path)
-        return groups(
-            [.button("Open", icon: "ArrowRight") { session.openPath(note.path) }]
-                + open(route, in: session)
-                + [.button("Open in new window", icon: "ExternalLink") { openWindow(note.path) }],
-            [.button(note.pinned ? "Unpin" : "Pin", icon: note.pinned ? "PinOff" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
-             .button("Rename…", icon: "Pencil") { FileActions.rename(note, store: store, session: session) },
-             .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
-             .button(locked ? "Unlock" : "Lock from AI", icon: "Lock") { FileActions.setPrivate(!locked, note, store: store, session: session) }],
-            [.button("Copy link", icon: "Link") { FileActions.copyLink(note) },
-             .submenu("Copy as", icon: "Copy", [
-                 .button("App link", icon: "Link") { FileActions.copyAppLink(note) },
-                 .button("File path", icon: "Copy") { FileActions.copy(url.path) },
-             ]),
-             .button("Attach file…", icon: "Paperclip") { FileActions.attach(to: note, store: store, session: session) },
-             .button("Export as HTML…", icon: "Note") { FileActions.exportHTML(note, store: store) },
-             showInFinder(url)],
-            [.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trash([note], store: store, session: session) }])
+        let opening: [MenuAction] = [.button("Open", icon: "ArrowRight") { session.openPath(note.path) }]
+            + open(route, in: session)
+            + [.button("Open in new window", icon: "ExternalLink") { openWindow(note.path) }]
+        let place: [MenuAction] = [
+            .button(note.pinned ? "Unpin" : "Pin", icon: note.pinned ? "PinOff" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
+            .button("Rename…", icon: "Pencil") { FileActions.rename(note, store: store, session: session) },
+            .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
+            .button(locked ? "Unlock" : "Lock from AI", icon: "Lock") { FileActions.setPrivate(!locked, note, store: store, session: session) },
+        ]
+        let sending: [MenuAction] = [
+            .button("Copy link", icon: "Link") { FileActions.copyLink(note) },
+            .submenu("Copy as", icon: "Copy", [
+                .button("App link", icon: "Link") { FileActions.copyAppLink(note) },
+                .button("File path", icon: "Copy") { FileActions.copy(url.path) },
+            ]),
+            .button("Attach file…", icon: "Paperclip") { FileActions.attach(to: note, store: store, session: session) },
+            .button("Export as HTML…", icon: "Note") { FileActions.exportHTML(note, store: store) },
+            showInFinder(url),
+        ]
+        let trash: [MenuAction] = [.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trash([note], store: store, session: session) }]
+        return groups(opening, place, sending, trash)
     }
 
     /// A file's menu: a PDF, a picture, a page. What only a note can do
@@ -128,32 +133,25 @@ extension MenuAction {
     static func folder(_ folder: String, unfold: MenuAction?, store: VaultStore, session: MacSession) -> [MenuAction] {
         let pinned = store.isPinned(folder: folder)
         let own = !FileActions.isProtected(folder, store: store)
-        return groups(
-            open(.folder(folder), in: session) + [unfold].compactMap(\.self),
-            [.button("New note", icon: "NotePlus") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } },
-             .button("New subfolder…", icon: "FolderPlus") { FileActions.newSubfolder(in: folder, store: store, session: session) }],
-            [.button(pinned ? "Unpin" : "Pin", icon: pinned ? "PinOff" : "Pin") { store.togglePin(VaultPin(kind: .folder, target: folder)) }]
-                + (own ? [
-                    .button("Rename…", icon: "Pencil") { FileActions.renameFolder(folder, store: store, session: session) },
-                    .moveTo(current: (folder as NSString).deletingLastPathComponent, excluding: folder, store: store) { parent in
-                        let name = (folder as NSString).lastPathComponent
-                        FileActions.moveFolder(folder, to: parent.isEmpty ? name : parent + "/" + name, store: store, session: session)
-                    },
-                ] : []),
-            file(of: .folder(folder), in: session),
-            own ? [.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trashFolder(folder, store: store, session: session) }] : [])
-    }
-}
-
-extension MacSession {
-    /// The file or folder a page is kept in.
-    func fileURL(of route: MacRoute) -> URL? {
-        guard let root = store?.vault.root else { return nil }
-        switch route {
-        case .note(let path), .canvas(let path), .file(let path), .base(let path, _): return root.appendingPathComponent(path)
-        case .folder(let folder): return root.appendingPathComponent(folder, isDirectory: true)
-        default: return nil
+        var opening = open(.folder(folder), in: session)
+        if let unfold { opening.append(unfold) }
+        let creating: [MenuAction] = [
+            .button("New note", icon: "NotePlus") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } },
+            .button("New subfolder…", icon: "FolderPlus") { FileActions.newSubfolder(in: folder, store: store, session: session) },
+        ]
+        var place: [MenuAction] = [
+            .button(pinned ? "Unpin" : "Pin", icon: pinned ? "PinOff" : "Pin") { store.togglePin(VaultPin(kind: .folder, target: folder)) },
+        ]
+        var trash: [MenuAction] = []
+        if own {
+            place.append(.button("Rename…", icon: "Pencil") { FileActions.renameFolder(folder, store: store, session: session) })
+            place.append(.moveTo(current: (folder as NSString).deletingLastPathComponent, excluding: folder, store: store) { parent in
+                let name = (folder as NSString).lastPathComponent
+                FileActions.moveFolder(folder, to: parent.isEmpty ? name : parent + "/" + name, store: store, session: session)
+            })
+            trash.append(.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trashFolder(folder, store: store, session: session) })
         }
+        return groups(opening, creating, place, file(of: .folder(folder), in: session), trash)
     }
 }
 

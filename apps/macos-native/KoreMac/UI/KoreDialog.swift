@@ -11,6 +11,13 @@ struct KoreDialogItem: Identifiable {
     let close: () -> Void
     let guardian: KoreDialogGuard
 
+    init(id: UUID, guardian: KoreDialogGuard, close: @escaping () -> Void, content: some View) {
+        self.id = id
+        self.guardian = guardian
+        self.close = close
+        view = AnyView(content.environment(\.koreDismiss, KoreDismiss(action: close)).environment(\.koreDialogGuard, guardian))
+    }
+
     /// The backdrop, Escape: closes unless the dialog holds edits it asks about first.
     func requestClose() {
         if guardian.shouldClose?() ?? true { close() }
@@ -66,9 +73,7 @@ private struct KoreDialogPresenter<D: View>: ViewModifier {
 
     private func sync() {
         if shown {
-            let close = self.close
-            let body = content().environment(\.koreDismiss, KoreDismiss(action: close)).environment(\.koreDialogGuard, guardian)
-            withAnimation(MacTokens.smooth) { session.dialog = KoreDialogItem(id: id, view: AnyView(body), close: close, guardian: guardian) }
+            withAnimation(MacTokens.smooth) { session.dialog = KoreDialogItem(id: id, guardian: guardian, close: close, content: content()) }
         } else if session.dialog?.id == id {
             withAnimation(MacTokens.smooth) { session.dialog = nil }
         }

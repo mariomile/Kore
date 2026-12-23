@@ -94,6 +94,6 @@ extension FileActions {
 
     /// Where what was trashed is found again: Recently deleted is Kore Cloud's page.
     private static func trashName(in session: MacSession) -> String {
-        session.cloud?.connected == true || VersionsDemo.on ? "Recently deleted" : "the vault’s .trash folder"
+        session.hasRecentlyDeleted ? "Recently deleted" : "the vault’s trash folder"
     }
 }

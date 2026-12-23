@@ -69,13 +69,18 @@ struct VersionText: NSViewRepresentable {
 
 // MARK: Recently deleted
 
+extension MacSession {
+    /// Kore Cloud keeps what was deleted, so there is a page to bring it back from.
+    var hasRecentlyDeleted: Bool { cloud?.connected == true || VersionsDemo.on }
+}
+
 /// "Recently deleted" as a trash button in the vault footer, beside
 /// Settings, only with Kore Cloud on.
 struct SidebarTrashButton: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        if session.cloud?.connected == true || VersionsDemo.on {
+        if session.hasRecentlyDeleted {
             StripButton(icon: "Trash", help: "Recently deleted", active: session.route == .trash) { session.go(.trash) }
                 .accessibilityIdentifier("sidebar.trash")
         }

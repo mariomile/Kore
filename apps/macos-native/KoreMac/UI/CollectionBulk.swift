@@ -101,6 +101,8 @@ struct BulkPropertySheet: View {
         _key = State(initialValue: properties.first?.key ?? "")
     }
 
+    @State private var first = FirstPress()
+
     private var property: SchemaProperty? { properties.first { $0.key == key } }
     private var choices: [String]? {
         guard let property else { return nil }
@@ -120,6 +122,7 @@ struct BulkPropertySheet: View {
     var body: some View {
         DialogCard(title: "Set a property on \(count) \(count == 1 ? "note" : "notes")", width: 440) {
             VStack(alignment: .leading, spacing: MacTokens.space3) {
+                DialogText("Writes the value into each note. An empty value clears the property.")
                 pills(properties.map { ($0.key, $0.name) }, selected: key) { key = $0; raw = "" }
                 if let choices {
                     pills(choices.map { ($0, $0 == "true" ? "Checked" : $0 == "false" ? "Unchecked" : $0) }, selected: raw) { raw = raw == $0 ? "" : $0 }
@@ -136,7 +139,7 @@ struct BulkPropertySheet: View {
     }
 
     private func commit() {
-        guard let property, let value else { return }
+        guard let property, let value, first() else { return }
         apply(property, value)
     }
 

@@ -37,8 +37,8 @@ struct VaultSettings: View {
     }
 
     private func askDelete(_ root: URL) {
-        let synced = session.cloud?.connected == true ? " Notes already synced stay in Kore Cloud’s Recently deleted." : ""
-        session.show(ConfirmDialog(title: "Move “\(root.lastPathComponent)” to the Trash?", message: "Every note in it goes with it.\(synced)", ok: "Move to Trash", kind: .danger) {
+        let synced = session.hasRecentlyDeleted ? " Notes already synced stay in Kore Cloud’s Recently deleted." : ""
+        session.show(ConfirmDialog(title: "Move “\(root.lastPathComponent)” to the Trash?", message: "Every note in it goes with it.\(synced)", ok: "Move to Trash", kind: .danger, onReturn: false) {
             NSWorkspace.shared.recycle([root]) { _, _ in }
             close()
         })

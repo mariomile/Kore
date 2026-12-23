@@ -9,6 +9,7 @@ struct QuickOpen: View {
     @Environment(VaultStore.self) private var store
     private static let prompt = "Search notes, or > for commands"
     @State private var query = ""
+    @State private var front = PaletteCommand.FrontNote()
     @State private var results: [NoteSummary] = []
     /// Notes close in meaning, found after the ones that say the words.
     @State private var related: [NoteSummary] = []
@@ -46,6 +47,7 @@ struct QuickOpen: View {
             }
         }
         .onAppear {
+            front = PaletteCommand.FrontNote(in: session)
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
             refresh()
             withAnimation(MacTokens.smooth) { lifted = true }
@@ -88,7 +90,7 @@ struct QuickOpen: View {
                     }
                 }
                 .panelWidth(360)
-                QuickPreview(row: chosen, words: words)
+                QuickPreview(row: chosen, words: words, front: front)
                     .padding(.trailing, MacTokens.space2)
             }
             QuickKeys(verb: chosen?.verb ?? "Open")
@@ -129,7 +131,7 @@ struct QuickOpen: View {
     }
 
     private func row(_ row: Row, chosen: Row?, words: [String]) -> some View {
-        QuickRow(row: row, words: words, selected: row == chosen, selection: selection, remove: remove)
+        QuickRow(row: row, words: words, front: front, selected: row == chosen, selection: selection, remove: remove)
             .onTapGesture { picked = row; open(row) }
     }
 
@@ -400,11 +402,27 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         }
     }
 
+    /// What the note in front is, read once as the palette opens.
+    struct FrontNote: Equatable {
+        var pinned = false
+        var locked = false
+
+        init() {}
+
+        @MainActor init(in session: MacSession) {
+            guard let path = session.notePath(of: session.route), let text = session.currentText(of: path) else { return }
+            pinned = NoteFrontmatter(text).pin.isPinned
+            locked = NoteText.isPrivate(text)
+        }
+    }
+
     /// What it does to the note in front, whose menu says the same.
-    @MainActor func title(in session: MacSession, _ store: VaultStore) -> String {
-        guard self == .pinNote || self == .makePrivate, let path = session.notePath(of: session.route), let note = store.note(at: path) else { return title }
-        if self == .pinNote { return note.pinned ? "Unpin" : title }
-        return FileActions.isPrivate(note, store: store) ? "Unlock" : title
+    func title(on note: FrontNote) -> String {
+        switch self {
+        case .pinNote where note.pinned: "Unpin"
+        case .makePrivate where note.locked: "Unlock"
+        default: title
+        }
     }
 
     /// The side a pane command goes to.

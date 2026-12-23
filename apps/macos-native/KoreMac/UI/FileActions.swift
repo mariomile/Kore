@@ -90,7 +90,7 @@ enum FileActions {
     // MARK: Folders
 
     static func newSubfolder(in parent: String, store: VaultStore, session: MacSession) {
-        session.show(NameDialog(parent.isEmpty ? "New folder" : "New subfolder in \((parent as NSString).lastPathComponent)", ok: "Create") { name in
+        session.show(NameDialog("New subfolder in \((parent as NSString).lastPathComponent)", ok: "Create") { name in
             do {
                 let path = try store.vault.createFolder(name, in: parent)
                 session.go(.folder(path))

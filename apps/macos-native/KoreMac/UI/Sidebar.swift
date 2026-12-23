@@ -595,7 +595,7 @@ private struct VaultFooter: View {
                             }
                         }
                     }
-                    Button("Reveal vault in Finder") {
+                    Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: current)])
                     }
                 }

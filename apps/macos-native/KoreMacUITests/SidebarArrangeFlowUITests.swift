@@ -111,8 +111,8 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         shot(app, "sidebar-pinned-day")
 
         app.buttons["More"].firstMatch.click()
-        let unpin = named(app, "Un-pin")
-        XCTAssertTrue(unpin.waitForExistence(timeout: 5), "the day's menu offers Un-pin")
+        let unpin = named(app, "Unpin")
+        XCTAssertTrue(unpin.waitForExistence(timeout: 5), "the day's menu offers Unpin")
         shot(app, "pinned-day-menu")
         unpin.click()
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "unpinned, it leaves the shelf")

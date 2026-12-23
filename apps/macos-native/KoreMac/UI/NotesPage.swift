@@ -25,7 +25,7 @@ struct NotesPage: View {
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
     /// Folders whose page also lists their subfolders' notes, one per line
-    /// (the iPhone's key; folder-settings-menu.tsx "Include subfolders").
+    /// (the iPhone's key; folder-settings-menu.tsx).
     @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
     @State private var files: [VaultFile]
     /// The vault's files were listed once.
@@ -200,8 +200,7 @@ struct NotesPage: View {
             if case .folder(let folder) = scope, !folder.isEmpty {
                 Menu {
                     Toggle(isOn: Binding(get: { includes(folder) }, set: { setIncludes(folder, $0) })) {
-                        Text("Include subfolders")
-                        Text("Also list the notes inside them")
+                        Text("Show notes in subfolders")
                     }
                 } label: {
                     KoreIcon(name: "Settings", size: 16, spoken: "Folder settings").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)

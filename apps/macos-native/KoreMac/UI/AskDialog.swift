@@ -1,5 +1,20 @@
 import SwiftUI
 
+enum DialogLook {
+    static let titleHeight: CGFloat = 52
+}
+
+/// Lets a dialog's action through once: Return can reach both the field and
+/// the button, and the card still takes a click while it goes away.
+struct FirstPress {
+    private var pressed = false
+
+    mutating func callAsFunction() -> Bool {
+        defer { pressed = true }
+        return !pressed
+    }
+}
+
 /// The one shape of a dialog that asks something: its title, what it needs,
 /// and its buttons at the bottom right, the one to press last. It has a
 /// Cancel, so it has no cross.
@@ -12,12 +27,12 @@ struct DialogCard<Content: View, Foot: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(MacTokens.font(MacTokens.textSm, .semibold))
+                .font(MacTokens.headline)
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, MacTokens.space2)
-                .frame(minHeight: 52)
+                .frame(minHeight: DialogLook.titleHeight)
                 .accessibilityAddTraits(.isHeader)
             content
             HStack(spacing: MacTokens.space2) {
@@ -120,6 +135,7 @@ struct NameDialog: View {
     @Environment(\.koreDismiss) private var dismiss
     @State private var name: String
     @State private var said = ""
+    @State private var first = FirstPress()
 
     init(_ title: String, initial: String = "", placeholder: String = "Name", ok: String, hint: (() async -> String?)? = nil, save: @escaping (String) -> Void) {
         self.title = title
@@ -147,12 +163,8 @@ struct NameDialog: View {
         .task { said = await hint?() ?? "" }
     }
 
-    @State private var saved = false
-
-    /// Once, though Return reaches both the field and the button.
     private func commit() {
-        guard let next, !saved else { return }
-        saved = true
+        guard let next, first() else { return }
         dismiss()
         save(next)
     }
@@ -164,15 +176,32 @@ struct ConfirmDialog: View {
     let message: String
     let ok: String
     var kind = SettingsButton.Kind.primary
+    /// Return says yes. Off where a stray key must not be enough.
+    var onReturn = true
     let act: () -> Void
     @Environment(\.koreDismiss) private var dismiss
+    @State private var first = FirstPress()
+
+    init(title: String, message: String, ok: String, kind: SettingsButton.Kind = .primary, onReturn: Bool = true, act: @escaping () -> Void) {
+        self.title = title
+        self.message = message
+        self.ok = ok
+        self.kind = kind
+        self.onReturn = onReturn
+        self.act = act
+    }
 
     var body: some View {
         DialogCard(title: title) {
             DialogText(message)
         } foot: {
             SettingsButton(title: "Cancel", kind: .soft) { dismiss() }.keyboardShortcut(.cancelAction)
-            SettingsButton(title: ok, kind: kind) { dismiss(); act() }.keyboardShortcut(.defaultAction)
+            SettingsButton(title: ok, kind: kind) {
+                guard first() else { return }
+                dismiss()
+                act()
+            }
+            .keyboardShortcut(onReturn ? .defaultAction : nil)
         }
     }
 }
@@ -180,12 +209,15 @@ struct ConfirmDialog: View {
 extension MacSession {
     /// Shows a dialog from an action, where no view holds its state.
     func show(_ content: some View) {
-        let id = UUID(), guardian = KoreDialogGuard()
-        let close = { [weak self] in
-            guard let self, dialog?.id == id else { return }
+        // Dialogs are drawn over the main window; a note's own window asks there too.
+        if Self.find(PaneArea.self, in: NSApp.keyWindow?.contentView) == nil {
+            NSApp.windows.first { Self.find(PaneArea.self, in: $0.contentView) != nil }?.makeKeyAndOrderFront(nil)
+        }
+        let id = UUID()
+        let close: () -> Void = { [weak self] in
+            guard let self, self.dialog?.id == id else { return }
             withAnimation(MacTokens.smooth) { self.dialog = nil }
         }
-        let body = content.environment(\.koreDismiss, KoreDismiss(action: close)).environment(\.koreDialogGuard, guardian)
-        withAnimation(MacTokens.smooth) { dialog = KoreDialogItem(id: id, view: AnyView(body), close: close, guardian: guardian) }
+        withAnimation(MacTokens.smooth) { dialog = KoreDialogItem(id: id, guardian: KoreDialogGuard(), close: close, content: content) }
     }
 }

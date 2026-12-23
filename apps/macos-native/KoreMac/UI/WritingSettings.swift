@@ -85,7 +85,7 @@ private struct DailyFilesFields: View {
         let problem = DailyLayout.problem(folder: folder, format: format)
         Group {
             LabeledRow("Folder", found) {
-                SettingsTextField(placeholder: "Vault root", text: $folder, mono: true, width: Self.fieldWidth)
+                SettingsTextField(placeholder: "Vault", text: $folder, mono: true, width: Self.fieldWidth)
                     .accessibilityLabel("Daily notes folder")
             }
             LabeledRow("File name", "Today is \(store.daily.path(for: .now))") {
@@ -272,7 +272,7 @@ private struct TemplatesSettings: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 2) {
                     StripButton(icon: "Pencil", help: "Rename \(template.title)", action: rename)
-                    StripButton(icon: "Trash", help: "Delete \(template.title)", action: delete)
+                    StripButton(icon: "Trash", help: "Move \(template.title) to Trash", action: delete)
                 }
                 // The glyph, not its 28 pt circle, stands on the card's margin.
                 .padding(.trailing, -6)

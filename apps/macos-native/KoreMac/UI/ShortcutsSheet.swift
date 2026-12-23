@@ -25,33 +25,36 @@ struct ShortcutsSheet: View {
 
     @State private var words = ""
 
+    private var searching: Bool { !words.trimmingCharacters(in: .whitespaces).isEmpty }
     private var found: [Section] { Self.found(words, in: Self.sections) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Keyboard shortcuts").font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                Text("Keyboard shortcuts").font(MacTokens.headline).foregroundStyle(MacTokens.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 RoundIconButton(icon: "Close", help: "Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            .frame(height: 52)
+            .frame(height: DialogLook.titleHeight)
             .padding(.trailing, -MacTokens.space3)
             DialogField(text: $words, name: "Find a shortcut", placeholder: "Find a shortcut", icon: "Search", opens: true)
-                .padding(.bottom, 14)
+                .padding(.bottom, MacTokens.space3)
             ScrollView {
                 if found.isEmpty {
                     DialogText("No shortcut with these words.").frame(maxWidth: .infinity, alignment: .leading)
+                } else if searching {
+                    column(found)
                 } else {
                     let (left, right) = Self.columns(found)
-                    HStack(alignment: .top, spacing: 40) {
+                    HStack(alignment: .top, spacing: MacTokens.space10) {
                         column(left)
                         column(right)
                     }
                 }
                 Color.clear.frame(height: MacTokens.space8)
             }
-            .frame(height: 480)
+            .frame(maxHeight: 480)
             .mask {
                 VStack(spacing: 0) {
                     Color.black

@@ -77,7 +77,7 @@ struct VaultReplaceSheet: View {
     }
 
     private func labeled(_ label: String, @ViewBuilder field: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
             Text(label).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary).accessibilityHidden(true)
             field()
         }
@@ -99,7 +99,8 @@ struct VaultReplaceSheet: View {
                     if current.notes.isEmpty {
                         DialogText("No matches.")
                     } else {
-                        heading("\(current.liveMatches) \(current.liveMatches == 1 ? "match" : "matches") in \(Self.notes(current.changeable))")
+                        heading(current.changeable == 0 ? "Nothing to replace"
+                                : "\(current.liveMatches) \(current.liveMatches == 1 ? "match" : "matches") in \(Self.notes(current.changeable))")
                             .accessibilityIdentifier("replace.summary")
                         ForEach(current.notes) { ReplaceRow(note: $0) }
                     }
@@ -115,9 +116,9 @@ struct VaultReplaceSheet: View {
         Text(words).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text).frame(minHeight: MacTokens.rowSingle)
     }
 
-    /// Return previews once: with its matches on screen it does nothing.
+    /// Return previews once: with its matches or what it did on screen, it does nothing.
     private func scanIfNew() {
-        guard current == nil else { return }
+        guard outcome == nil, current == nil else { return }
         Task { await scan() }
     }
 

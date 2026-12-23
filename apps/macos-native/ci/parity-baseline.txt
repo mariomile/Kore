@@ -305,6 +305,7 @@ Update published gist | context-sidebar/published-url-section.tsx = "Update priv
 Copy deep link | notes/note-context-menu.tsx = "App link" under Copy as, "Copy app link" elsewhere
 Copy note path | notes/note-context-menu.tsx = "File path" under Copy as, "Copy file path" elsewhere
 Reveal in Finder | pane-error-card.tsx = "Show in Finder", as macOS says it
+Reveal vault in Finder | sidebar/graph-footer.tsx = "Show in Finder", as macOS says it
 Animate the text cursor as it moves while editing. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
 Any other pasted or dropped file also gets a card under Files. | settings/pasted-resources-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
 Backfill assets | settings/describe-assets-field.tsx = “Read them now”, by Images and PDFs already here
@@ -350,3 +351,5 @@ Used when you type a query instead of a URL in the browser address bar. | settin
 Where daily notes live. Empty means the vault root. | settings/daily-notes-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
 Your OS interface font | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
 Undo last replace | vault-replace/vault-replace-dialog.tsx = "Undo", beside what the replace did
+Also list the notes inside them | all-notes/folder-settings-menu.tsx = “Show notes in subfolders” says it all
+Include subfolders | all-notes/folder-settings-menu.tsx = “Show notes in subfolders”

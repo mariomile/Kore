@@ -972,6 +972,16 @@ final class MacSession {
         return writing ?? notePath(of: route)
     }
 
+    /// The file or folder a page is kept in.
+    func fileURL(of route: MacRoute) -> URL? {
+        guard let root = store?.vault.root else { return nil }
+        switch route {
+        case .note(let path), .canvas(let path), .file(let path), .base(let path, _): return root.appendingPathComponent(path)
+        case .folder(let folder): return root.appendingPathComponent(folder, isDirectory: true)
+        default: return nil
+        }
+    }
+
     /// Help > Show Logs: the folder a person takes a file from for a bug report.
     func showLogs() {
         if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }

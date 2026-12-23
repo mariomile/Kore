@@ -54,6 +54,8 @@ private struct PageMenu: View {
     @State private var text = ""
     /// The link was just copied.
     @State private var copied = false
+    /// The work on the private link is taking it away, not updating it.
+    @State private var removing = false
 
     private var path: String? { session.writtenPath(on: route) }
 
@@ -214,9 +216,15 @@ private struct PageMenu: View {
         let sharing = session.sharingNotes.contains(path)
         if let gist = NoteGist.record(in: text) {
             MenuRow(icon: "Globe", title: "Copy private link") { run { FileActions.copy(gist.url) } }
-            MenuRow(icon: "Refresh", title: sharing ? "Updating…" : "Update private link") { share(path, nil, republish: true) }
+            MenuRow(icon: "Refresh", title: sharing && !removing ? "Updating…" : "Update private link") {
+                removing = false
+                share(path, nil, republish: true)
+            }
                 .disabled(sharing)
-            MenuRow(icon: "CloudOff", title: "Remove private link") { share(path, gist) }
+            MenuRow(icon: "CloudOff", title: sharing && removing ? "Removing…" : "Remove private link") {
+                removing = true
+                share(path, gist)
+            }
                 .disabled(sharing)
         } else {
             MenuRow(icon: "Globe", title: sharing ? "Publishing…" : "Share with private link") { share(path, nil) }
@@ -306,6 +314,7 @@ private struct PageMenu: View {
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(published.record, in: $0) }
                     if !republish { FileActions.copy(published.url) }
                 }
+                self.text = session.currentText(of: path) ?? self.text
             } catch {
                 FileActions.fail(error, doing: gist == nil ? "share the note" : "remove the private link")
             }

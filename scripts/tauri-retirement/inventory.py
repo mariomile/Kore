@@ -181,8 +181,12 @@ class Inventory:
         for rel in walk(f'{DESKTOP}/src/editor', '.ts'):
             if re.search(r'use-[a-z-]+-slash-items\.ts$', rel):
                 self.add('slash-items', rel.split('/')[-1][4:-15], rel, 1)
-        for rel in walk(f'{DESKTOP}/src/editor', '-plugin.ts'):
-            self.add('editor-feature', rel.split('/')[-1][:-len('-plugin.ts')], rel, 1)
+        # Every editor file that draws or takes input, one item each: a PDF's card
+        # and a video's player share a plugin, and one answer for both hid a gap.
+        for rel in walk(f'{DESKTOP}/src/editor', ('.ts', '.tsx')):
+            if rel.endswith(('.tsx', '-plugin.ts', '-dom.ts')) or re.search(r'createElement\(|addEventListener\(', read(rel)):
+                name = os.path.splitext(os.path.basename(rel))[0]
+                self.add('editor-feature', name.removesuffix('-plugin'), rel, 1)
 
     def deep_links(self):
         rel = f'{DESKTOP}/src/lib/deep-links/parse.ts'

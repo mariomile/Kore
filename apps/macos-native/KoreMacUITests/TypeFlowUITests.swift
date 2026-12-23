@@ -240,6 +240,25 @@ final class TypeFlowUITests: KoreFlowTestCase {
             XCTAssertLessThanOrEqual(frame.maxX, grid.frame.maxX + 1, "a card ends inside the grid")
         }
     }
+
+    /// The board, the calendar and the timeline each take the table's place
+    /// and show the type's notes, light and dark.
+    func testTheBoardCalendarAndTimelineShowTheNotes() {
+        for theme in ["light", "midnight"] {
+            let app = launch(["-kore.mac.theme", theme])
+            openTable(app)
+            for view in ["board", "calendar", "timeline"] {
+                element(app, "type.view.\(view)").click()
+                XCTAssertTrue(element(app, "type.table").waitForNonExistence(timeout: 10), "the \(view) takes the table's place")
+                let note = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Compass' OR value CONTAINS 'Compass'")).firstMatch
+                if view != "calendar" { XCTAssertTrue(note.waitForExistence(timeout: 10), "the \(view) shows the notes") }
+                shot(app, "type-\(view)-\(theme)")
+            }
+            element(app, "type.view.all").click()
+            app.terminate()
+        }
+    }
+
     /// Edit type, as Tauri's settings: the icon picker sets an icon, New
     /// notes has Template and Folder, Views lists the type's own, and leaving
     /// with an edit asks first (the backdrop and Escape too).

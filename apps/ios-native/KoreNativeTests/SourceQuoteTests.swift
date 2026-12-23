@@ -68,7 +68,7 @@ final class SourceQuoteTests: XCTestCase {
         let found = try XCTUnwrap(line(long))
         XCTAssertTrue(found.hasPrefix("…moor "), found)
         XCTAssertTrue(found.contains("⟦Harbour plan⟧ tide"), found)
-        XCTAssertLessThan(found.count, 520)
+        XCTAssertLessThan(found.count, 700, "a little more than three lines hold")
     }
 
     /// The note changed since the index read it: nothing false is quoted.

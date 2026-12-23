@@ -98,7 +98,7 @@ struct QuotedSource {
             at = NSMaxRange(mark.range)
         }
         words(upTo: NSMaxRange(line))
-        return SourceQuote(offset: isProperty ? nil : first, isDone: isDone, pieces: LineReading.fitted(pieces))
+        return SourceQuote(offset: isProperty ? nil : line.location, isDone: isDone, pieces: LineReading.fitted(pieces))
     }
 
     /// The property a `- item` line belongs to: the nearest key over it.

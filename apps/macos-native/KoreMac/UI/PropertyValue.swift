@@ -72,8 +72,8 @@ struct PropertyValue: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel(line.name)
                 .accessibilityValue(value)
-                .propertyCard(isPresented: $card.isOpen, content: picker)
         }
+        .propertyCard(isPresented: $card.isOpen, content: picker)
     }
 
     private var checked: Bool {

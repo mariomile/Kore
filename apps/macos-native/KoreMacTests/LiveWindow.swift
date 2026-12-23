@@ -42,17 +42,20 @@ import XCTest
     }
 
     static let left = "\u{F702}", right = "\u{F703}", down = "\u{F701}", escape = "\u{1b}"
-    private static let codes: [Character: UInt16] = ["m": 46, "o": 31, "r": 15, "\r": 36, "\u{1b}": 53, "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125]
+    private static let codes: [Character: UInt16] = ["m": 46, "o": 31, "r": 15, "\r": 36, "\u{1b}": 53, "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125, "\u{7f}": 51, " ": 49, "x": 7, "b": 11, "k": 40]
 
     /// Posts `keys` to `window`, or where the system would send them: to the key window.
-    static func type(_ keys: String, in window: NSWindow? = nil) throws {
-        let window = try XCTUnwrap(window ?? NSApp.keyWindow)
-        for key in keys {
-            for kind in [NSEvent.EventType.keyDown, .keyUp] {
-                let event = NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                             windowNumber: window.windowNumber, context: nil, characters: String(key),
-                                             charactersIgnoringModifiers: String(key), isARepeat: false, keyCode: codes[key] ?? 0)
-                NSApp.postEvent(try XCTUnwrap(event), atStart: false)
+    static func type(_ keys: String, in window: NSWindow? = nil, held: Bool = false) throws {
+        for event in try events(keys, in: XCTUnwrap(window ?? NSApp.keyWindow), held: held) { NSApp.postEvent(event, atStart: false) }
+    }
+
+    /// `keys` as pressed and let go in `window`; `held`, as the repeats of a key kept down.
+    static func events(_ keys: String, in window: NSWindow, held: Bool = false) throws -> [NSEvent] {
+        try keys.flatMap { key in
+            try [NSEvent.EventType.keyDown, .keyUp].map { kind in
+                try XCTUnwrap(NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, characters: String(key),
+                                               charactersIgnoringModifiers: String(key), isARepeat: held && kind == .keyDown, keyCode: codes[key] ?? 0))
             }
         }
     }

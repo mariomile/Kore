@@ -1,4 +1,7 @@
+import { noteBasenameKey } from '@kore/core/graph/note-reference'
 import { dateFromDailyPath } from '@kore/core/graph/paths'
+import { parseNote } from '@kore/core/markdown/extract'
+import { foldKey } from '@kore/core/markdown/keys'
 import {
   before,
   deletionPressure,
@@ -7,6 +10,17 @@ import {
   type DeletionPressure,
   type FolderCount,
 } from './cache'
+import {
+  RANK_ALIAS,
+  RANK_FILE_NAME,
+  RANK_TITLE,
+  hasWords,
+  linkStart,
+  longestAscii,
+  type NameClaim,
+  phraseOf,
+  spellsLink,
+} from './link-names'
 import { describeNote } from './note'
 import {
   AFTER_MIGRATIONS,
@@ -363,6 +377,46 @@ export class NoteStore {
     return row === null ? null : toStored(row)
   }
 
+  /**
+   * The live notes `[[name]]` may mean: titled so, with that alias, or in a
+   * file called so. SQLite folds ASCII capitals alone, so it narrows by the
+   * name's longest ASCII run and {@link foldKey} decides. The walk reads paths
+   * and titles, once or twice per rename, never per folder move.
+   */
+  async claims(name: string): Promise<NameClaim[]> {
+    const key = foldKey(name)
+    const run = longestAscii(key)
+    const named = await this.#db
+      .prepare(
+        `SELECT path, title FROM notes
+         WHERE +deleted = 0 AND (instr(lower(path), ?1) > 0 OR instr(lower(title), ?1) > 0)`,
+      )
+      .bind(run)
+      .all<{ path: string; title: string }>()
+    const claims: NameClaim[] = named.results.flatMap(({ path, title }) => [
+      ...(foldKey(title) === key ? [{ path, rank: RANK_TITLE }] : []),
+      ...(noteBasenameKey(path) === key ? [{ path, rank: RANK_FILE_NAME }] : []),
+    ])
+    if (!hasWords(key)) {
+      return claims
+    }
+    const aliased = await this.#db
+      .prepare(
+        `SELECT path, source FROM notes WHERE id IN (
+           SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?1
+         ) AND +deleted = 0`,
+      )
+      .bind(`${phraseOf(key)} AND alias*`)
+      .all<{ path: string; source: string }>()
+    for (const { path, source } of aliased.results) {
+      const { aliases } = parseNote({ path, source }).frontmatter
+      if (aliases.some((alias) => foldKey(alias) === key)) {
+        claims.push({ path, rank: RANK_ALIAS })
+      }
+    }
+    return claims
+  }
+
   /** The daily note for an ISO date, or null. */
   async byDaily(date: string): Promise<StoredNote | null> {
     const row = await this.#db
@@ -437,21 +491,17 @@ export class NoteStore {
   }
 
   /**
-   * Live notes whose source spells `[[<path without .md>`, in any case: every
-   * note that may link to it by path, frontmatter links included. Two index
-   * lookups, never a walk of the vault: the path as an FTS phrase in the body
-   * (`notes_fts`) or the frontmatter (`notes_meta`), then the spelling checked
-   * on each hit, which drops prose that only names the path. A superset, since
-   * the spelling can begin a longer path, so callers confirm each one by parsing it.
+   * Live notes that spell a `[[target]]` link, `target` a path without `.md`
+   * or a name, at most `limit`. A mention in code counts too; the link parser
+   * tells them apart.
    */
-  async mentioning(path: string, limit: number): Promise<StoredNote[]> {
-    const stem = path.replace(/\.md$/, '')
-    if (!/[\p{L}\p{N}]/u.test(stem)) {
+  async mentioning(target: string, limit: number): Promise<StoredNote[]> {
+    if (!hasWords(target)) {
       return []
     }
-    const spelled = `[[${stem}`.toLowerCase()
-    return (await this.containing(stem, limit * 2))
-      .filter((note) => note.source.toLowerCase().includes(spelled))
+    // Narrowed before the limit: many notes hold a common word, few link to it.
+    return (await this.containing(target, limit * 2, linkStart(target)))
+      .filter((note) => spellsLink(note.source, target))
       .slice(0, limit)
   }
 
@@ -459,17 +509,25 @@ export class NoteStore {
    * Live notes whose body (`notes_fts`) or frontmatter (`notes_meta`) holds
    * the words of `phrase` in order: two index lookups, never a walk of the
    * vault. Tokens only, so callers check the exact spelling on each hit.
+   * With `linkedFrom`, only notes with a wiki link that starts so.
    */
-  async containing(phrase: string, limit: number): Promise<StoredNote[]> {
-    const quoted = `"${phrase.replaceAll('"', '""')}"`
+  async containing(
+    phrase: string,
+    limit: number,
+    linkedFrom: string | null = null,
+  ): Promise<StoredNote[]> {
+    const quoted = phraseOf(phrase)
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes WHERE id IN (
            SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1
            UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
-         ) AND +deleted = 0 LIMIT ?3`,
+         ) AND +deleted = 0
+         AND (?4 IS NULL OR instr(lower(source), '[[' || ?4) > 0
+           OR instr(lower(source), '[[ ' || ?4) > 0 OR instr(lower(source), '[[/' || ?4) > 0)
+         LIMIT ?3`,
       )
-      .bind(`text : ${quoted}`, quoted, limit)
+      .bind(`text : ${quoted}`, quoted, limit, linkedFrom)
       .all<NoteRow>()
     return results.map(toStored)
   }

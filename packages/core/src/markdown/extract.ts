@@ -187,7 +187,10 @@ function basename(path: string): string {
 function readWikiLink(body: string, from: number, to: number, offset: number): WikiLink {
   const inner = body.slice(from + 2, to - 2)
   const pipe = inner.indexOf('|')
-  const target = unescapeMarkdownText((pipe === -1 ? inner : inner.slice(0, pipe)).trim())
+  // In a table's cell the bar is written `\|`, and the backslash is no name.
+  const target = unescapeMarkdownText(
+    (pipe === -1 ? inner : inner.slice(0, pipe).replace(/\\$/, '')).trim(),
+  )
   const alias =
     pipe === -1 ? undefined : unescapeMarkdownText(inner.slice(pipe + 1).trim()) || undefined
   return { target, alias, from: from + offset, to: to + offset }

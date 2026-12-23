@@ -93,7 +93,8 @@ import XCTest
     /// Checks the whole column, top to bottom.
     private func expectStacked(_ page: Page, _ step: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let view = page.text, slack: CGFloat = 1
-        let context = "\(step), on \(view.string.debugDescription)"
+        let used = view.textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0
+        let context = "\(step), on \(view.string.debugDescription), TextKit's own height \(used)"
         let header = try XCTUnwrap(view.header), panel = try XCTUnwrap(view.titleAccessory), footer = try XCTUnwrap(view.footer)
         let lines = try lines(view), title = lines.filter(\.isTitle), body = lines.filter { !$0.isTitle }
         let opens = MacMarkdownStyler.titleLine(view.string as NSString) != nil
@@ -298,13 +299,17 @@ import XCTest
             var random = Seeded(state: seed)
             let page = try page(seed % 2 == 0 ? Self.fields + "# Harbour plan\n" : "# Harbour plan", properties: 6, height: seed > 2 ? 420 : 900)
             let view = page.text
+            let failed = testRun?.failureCount ?? 0
             for turn in 1...120 {
                 let step = Self.steps[Int.random(in: 0..<Self.steps.count, using: &random)]
+                let before = view.string.debugDescription, foot = view.footer?.frame.minY ?? 0
                 act(step, on: page, using: &random)
                 wait(step == .properties || step == .links ? 0.2 : 0.04)
-                try expectStacked(page, "seed \(seed), step \(turn), \(step)")
-                if seed % 2 == 0 { XCTAssertTrue(view.string.hasPrefix(Self.fields), "seed \(seed), step \(turn), \(step): the properties are whole") }
-                guard testRun?.failureCount == 0 else { return }
+                let name = "seed \(seed), step \(turn), \(step) of \(before) with the backlinks at \(foot)"
+                try expectStacked(page, name)
+                if seed % 2 == 0 { XCTAssertTrue(view.string.hasPrefix(Self.fields), "\(name): the properties are whole") }
+                // One fault a seed: the steps after it start from a broken page.
+                guard testRun?.failureCount == failed else { break }
             }
         }
     }

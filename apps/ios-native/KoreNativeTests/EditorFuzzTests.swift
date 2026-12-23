@@ -48,6 +48,8 @@ final class EditorFuzzTests: XCTestCase {
         var failures = 0
         let body = Tokens.prose(Tokens.bodySize).lineHeight
         for (n, seed) in seeds.enumerated() {
+            // An exception ends the run with no message of ours: the last seed printed is the one it stopped on.
+            print("fuzz sequence \(n) seed \(seed)")
             var rng = Rng(state: seed)
             let original = rng.pick(Self.fixtures)
             let h = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))

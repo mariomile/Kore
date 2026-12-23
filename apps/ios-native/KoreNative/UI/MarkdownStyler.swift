@@ -30,6 +30,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private var needsRestyleAfterComposing = false
 
     private var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
+    /// Where the text starts under the note's properties; nil without them.
+    var textStart: Int? { blocks.frontmatter.map(NSMaxRange) }
 
     /// What the embeds draw from (an embedded note's words, shown frames, card heights).
     var embeds = EmbedServices()
@@ -193,7 +195,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return p
     }()
 
-    /// Collapsed frontmatter (shown in full when the caret is in it).
+    /// Collapsed lines: the frontmatter, a folded card.
     private lazy var collapsedParagraph: NSParagraphStyle = {
         let p = NSMutableParagraphStyle()
         p.minimumLineHeight = 0.01
@@ -848,14 +850,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 collapse(storage, line)
             } else if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
                 // A card stands for this fence or page.
-            } else if let fm = blocks.frontmatter, NSIntersectionRange(fm, line).length > 0 {
-                let caretInside = caret.map { NSLocationInRange($0, fm) || $0 == NSMaxRange(fm) } ?? false
-                if caretInside {
-                    storage.addAttributes([.font: Tokens.mono(13), .foregroundColor: Tokens.textMuted], range: line)
-                } else {
-                    storage.addAttributes(hidden, range: line)
-                    storage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
-                }
+            } else if let properties = blocks.frontmatter, NSIntersectionRange(properties, line).length > 0 {
+                // Kore shows them as fields, never as raw YAML (the Mac, Tauri).
+                storage.addAttributes(hidden, range: line)
+                storage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
             } else if let fence = blocks.fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
                 colourCode(storage, text, fence: fence, line: line)
@@ -2789,7 +2787,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// What an open task's box alone can't say (`in progress`, `deferred`),
     /// as a small pill after its last word, when the line has room for it.
     private func drawPill(_ state: NoteMarks.TaskState, at point: CGPoint, traits: UITraitCollection) {
-        guard let words = state.pill, let line = textLineFragments.last, line.characterRange.length > 0,
+        guard let words = state.pill, let line = ownLines.last, line.characterRange.length > 0,
               let string = (textElement as? NSTextParagraph)?.attributedString.string as NSString? else { return }
         // The paragraph's newline ends the line: the pill follows the last word.
         var last = line.characterRange.upperBound
@@ -2910,18 +2908,6 @@ final class MarkerFragment: NSTextLayoutFragment {
                 card.fill()
             }
         }
-    }
-}
-
-extension NSTextLayoutFragment {
-    /// The paragraph's own lines. After a note's final newline TextKit hangs
-    /// the empty last line on the last paragraph's fragment, set down by that
-    /// paragraph's room above (a whole picture's, under a picture): a card,
-    /// a rule or a chevron that counts it draws far below its paragraph.
-    var ownLines: ArraySlice<NSTextLineFragment> {
-        let lines = textLineFragments
-        guard lines.count > 1, lines.last?.characterRange.length == 0 else { return lines[...] }
-        return lines.dropLast()
     }
 }
 

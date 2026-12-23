@@ -73,11 +73,7 @@ struct MacNoteEmbedCard: View {
         .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { onHeight($0) }
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else {
-                session.openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
-                return .handled
-            }
-            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            session.openReadLink(url)
             return .handled
         })
         .accessibilityElement(children: .contain)

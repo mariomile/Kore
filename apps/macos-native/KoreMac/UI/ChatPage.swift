@@ -160,11 +160,7 @@ struct ChatMessages: View {
             .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.smooth) { reader.scrollTo("end", anchor: .bottom) } }
         }
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else {
-                session.openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
-                return .handled
-            }
-            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            session.openReadLink(url)
             return .handled
         })
     }
@@ -624,29 +620,14 @@ struct MacMarkdownText: View {
         return blocks
     }
 
-    /// `#tag`, as the editor finds it, and a bare ISO day (both look behind,
-    /// which Swift's Regex can't).
+    /// `#tag`, as the editor finds it (it looks behind, which Swift's Regex can't).
     nonisolated(unsafe) private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#)
-    nonisolated(unsafe) private static let isoDay = try! NSRegularExpression(pattern: #"(?<![\w/\[-])\d{4}-\d{2}-\d{2}(?![\w-])"#)
 
-    /// Inline Markdown, `[[Note]]` and `[[Note|label]]` as `kore-note://` links.
+    /// Inline Markdown, its notes and days as links that open them.
     static func inline(_ text: String) -> AttributedString {
-        let linked = ReplyEmbed.words(text).replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
-            let target = String(match.1)
-            // `[[2026-12-15]]` reads as its date chip, as in the editor.
-            let label = match.2.map(String.init)
-                ?? MacMarkdownStyler.isoDay(target).map(MacMarkdownStyler.chipLabel) ?? target
-            let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
-            return "[\(label)](kore-note://\(encoded))"
-        }
-        // A bare `2026-12-15` reads as Tauri's date chip and opens its day.
-        var dated = linked
-        for match in isoDay.matches(in: linked, range: NSRange(linked.startIndex..., in: linked)).reversed() {
-            guard let range = Range(match.range, in: dated), let day = MacMarkdownStyler.isoDay(String(dated[range])) else { continue }
-            dated.replaceSubrange(range, with: "[\(MacMarkdownStyler.chipLabel(day))](kore-note://\(dated[range]))")
-        }
+        let linked = ReplyLinks.markdown(ReplyEmbed.words(text)) { MacMarkdownStyler.isoDay($0).map(MacMarkdownStyler.chipLabel) }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        var out = (try? AttributedString(markdown: dated, options: options)) ?? AttributedString(text)
+        var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = MacTokens.accent
             out[run.range].underlineStyle = nil

@@ -60,11 +60,15 @@ struct ClaudeCodeEngine: ChatEngine {
 
     // MARK: The run
 
-    private func arguments(root: String, privatePaths: [String], mcp: [McpServer], own: Bool) -> [String] {
+    func arguments(root: String, privatePaths: [String], mcp: [McpServer], own: Bool) -> [String] {
         var args = [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--max-turns", String(Self.maxTurns),
             "--tools", Self.tools.joined(separator: ","),
+            // Nobody answers a headless run's questions, so without this every
+            // Write and Edit is refused. It covers the vault folder alone, and
+            // the deny rules below are read first.
+            "--permission-mode", "acceptEdits",
             "--append-system-prompt", system + "\n\n" + Self.rules,
             "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
         ]

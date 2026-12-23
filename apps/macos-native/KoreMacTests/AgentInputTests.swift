@@ -87,6 +87,16 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
     }
 
+    func testClaudeCodeMayWriteInTheVaultButNotOnAPrivateNote() throws {
+        for own in [false, true] {
+            let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)
+            func value(_ flag: String) throws -> String { arguments[try XCTUnwrap(arguments.firstIndex(of: flag)) + 1] }
+            XCTAssertEqual(try value("--permission-mode"), "acceptEdits")
+            let settings = try value("--settings").replacingOccurrences(of: "\\/", with: "/")
+            XCTAssertTrue(settings.contains("Edit(//v/Secret.md)") && settings.contains("Edit(//v/.kore/**)"))
+        }
+    }
+
     func testPastedFilesAndPicturesAttachButWordsStayWithTheField() {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }

@@ -277,6 +277,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyMarksTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyLinksTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift

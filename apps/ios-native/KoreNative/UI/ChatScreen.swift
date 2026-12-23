@@ -154,8 +154,7 @@ struct ChatScreen: View {
                     if let path { openNote(path) }
                 }
             }
-            if url.scheme == "kore-note" {
-                let target = String(url.absoluteString.dropFirst("kore-note://".count)).removingPercentEncoding ?? ""
+            if let target = ReplyLinks.target(of: url) {
                 openFound { $0.resolve(target) }
                 return .handled
             }
@@ -984,15 +983,9 @@ struct MarkdownText: View {
         return blocks
     }
 
-    /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
-    /// `kore-note://` links first.
+    /// Inline Markdown, its notes and days as links that open them.
     static func inline(_ text: String) -> AttributedString {
-        let linked = ReplyEmbed.words(text).replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
-            let target = String(match.1)
-            let label = match.2.map(String.init) ?? target
-            let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
-            return "[\(label)](kore-note://\(encoded))"
-        }
+        let linked = ReplyLinks.markdown(ReplyEmbed.words(text)) { EditorSyntax.dateChipLabel($0) }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
@@ -1219,8 +1212,7 @@ private struct ChatNoteCard: View {
         let note = store.vault.summary(of: path)
         let folder = (path as NSString).deletingLastPathComponent
         Button {
-            let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? path
-            if let url = URL(string: "kore-note://" + encoded) { openURL(url) }
+            if let url = URL(string: ReplyLinks.address(path)) { openURL(url) }
         } label: {
             HStack(spacing: Tokens.space3) {
                 KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))

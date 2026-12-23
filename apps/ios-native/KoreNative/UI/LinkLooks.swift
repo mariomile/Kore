@@ -62,17 +62,6 @@ enum LinkLooks {
     }
     private static let previewPattern = try! NSRegularExpression(pattern: #"^!\[[^\]\n]*\]\((https?://[^)\s]+)\)(<!--\s*\{"snapshot".*-->)?$"#, options: .caseInsensitive)
 
-    /// The JSON inside a snapshot comment: its kind (`x-post`, `youtube-video`) and data.
-    static func snapshot(_ line: String) -> (kind: String, data: [String: Any])? {
-        guard let start = line.range(of: "<!--"), let end = line.range(of: "-->", options: .backwards), start.upperBound <= end.lowerBound else { return nil }
-        let body = line[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespaces)
-        guard let data = body.data(using: .utf8),
-              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let snapshot = json["snapshot"] as? [String: Any],
-              let kind = snapshot["kind"] as? String, let payload = snapshot["data"] as? [String: Any] else { return nil }
-        return (kind, payload)
-    }
-
     /// `<https://…>`: an address that reads as a plain link.
     static let plain = try! NSRegularExpression(pattern: #"<(https?://[^>\s]+)>"#, options: .caseInsensitive)
     /// `[words](https://…)`, not a picture.

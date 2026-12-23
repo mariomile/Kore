@@ -322,7 +322,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     func dropFile(_ data: Data, named name: String) {
         guard let view = textView else { return }
         let ext = (name as NSString).pathExtension.lowercased()
-        if EditorSyntax.imageExtensions.contains(ext) {
+        if ImageEmbed.extensions.contains(ext) {
             embedImage(data, extension: ext, in: view)
             return
         }

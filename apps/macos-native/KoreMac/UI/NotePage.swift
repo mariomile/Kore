@@ -88,11 +88,9 @@ struct NotePage: View {
             }
             .animation(MacTokens.smooth, value: session.historyPath == path)
             .task(id: "\(path)#\(store.revision)") {
-                let found = await store.backlinks(to: summary)
-                // A newer revision or another note took over while this read
-                // ran: its answer is stale.
+                // Not called once a newer revision or another note took over.
+                await store.backlinks(to: summary) { backlinks = $0 }
                 guard !Task.isCancelled else { return }
-                backlinks = found
                 let named = await store.unlinkedMentions(to: summary)
                 guard !Task.isCancelled else { return }
                 mentions = named

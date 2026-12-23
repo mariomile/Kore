@@ -23,6 +23,9 @@ struct GraphPage: View {
     @State private var size: CGSize = .zero
     @State private var paint = GraphPaint()
     @State private var colors = GraphColors()
+    /// How many notes on the map match what is typed: counted when either
+    /// changes, not on every frame the header shares with the map.
+    @State private var found: Int?
     /// The vault state the map was last laid out for; a kept page shown
     /// again with nothing changed keeps its map as it was.
     @State private var laidOut: String?
@@ -45,6 +48,7 @@ struct GraphPage: View {
             }
             .clipped()
         }
+        .onChange(of: query, count)
         // A page out of sight lays nothing out: hiding it cancels the
         // settling, and showing it again picks up what changed meanwhile.
         .task(id: "\(mapKey)-\(visibility.front)") {
@@ -71,8 +75,7 @@ struct GraphPage: View {
 
     private var query: String { highlight.trimmingCharacters(in: .whitespaces).lowercased() }
 
-    /// How many notes on the map match what is typed.
-    private var found: Int? { query.isEmpty || map == nil ? nil : paint.matches(query) }
+    private func count() { found = query.isEmpty || map == nil ? nil : paint.matches(query) }
 
     // MARK: Layout
 
@@ -107,6 +110,7 @@ struct GraphPage: View {
         tinted.tint(built, with: colors)
         paint = tinted
         map = built
+        count()
         hovered = nil
         view = GraphViewport()
         points = Self.points(start)
@@ -363,8 +367,12 @@ struct GraphPaint {
             let lit = i == spot || emphasis[i] || match(i)
             let recede = (spot != nil && i != spot && !(near?.contains(i) ?? false)) || (searching && !match(i))
             let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-            context.fill(dot, with: .color((lit ? MacTokens.accent : colors[i]).opacity(recede ? 0.3 : 1)))
-            if r > 3 { context.stroke(dot, with: .color(MacTokens.surface), lineWidth: 1) }
+            // Its tag's colour stays, as the legend says; found or pointed at, it is ringed.
+            context.fill(dot, with: .color(colors[i].opacity(recede ? 0.3 : 1)))
+            if lit {
+                context.stroke(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
+                               with: .color(MacTokens.accent), lineWidth: 1.5)
+            } else if r > 3 { context.stroke(dot, with: .color(MacTokens.surface), lineWidth: 1) }
         }
         for i in screen.indices where !isHub(i) { circle(i) }
         for i in screen.indices where isHub(i) { circle(i) }

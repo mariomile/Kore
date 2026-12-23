@@ -96,7 +96,7 @@ private struct CanvasTile: View {
     var body: some View {
         Button { session.go(.canvas(entry.path)) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                let frame = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                let frame = RoundedRectangle(cornerRadius: max(0, MacTokens.radius2xl - 6), style: .continuous)
                 frame
                     .fill(MacTokens.surface)
                     .aspectRatio(16 / 10, contentMode: .fit)

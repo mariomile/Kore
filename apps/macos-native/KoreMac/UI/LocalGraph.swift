@@ -15,11 +15,10 @@ struct LocalGraphPage: View {
     @State private var colors = GraphColors()
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        AboutNotePage(about: AboutNote(lead: "Around", path: path, in: store, count: graph?.count)) {
+            controls
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .padding(.top, MacTokens.space3)
             map
                 .padding(MacTokens.space4)
         }
@@ -31,17 +30,12 @@ struct LocalGraphPage: View {
         }
     }
 
-    /// The title on the corner's row, the controls under it: a split pane
-    /// is narrow, and one row cut every label short.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            AboutNoteTitle(lead: "Around", note: store.note(at: path)?.displayTitle ?? NoteNaming.stem(path), count: graph?.count)
-            HStack(spacing: MacTokens.space3) {
-                SegmentedPicker(Steps.allCases, selected: Binding(get: { String(depth) }, set: { depth = Int($0) ?? 1 })) { $0.label }
-                HeaderSwitch(title: "Tags", on: $tags)
-                Spacer(minLength: 0)
-                SettingsButton(title: "Whole vault", kind: .quiet) { session.go(.graph) }
-            }
+    private var controls: some View {
+        HStack(spacing: MacTokens.space3) {
+            SegmentedPicker(Steps.allCases, selected: Binding(get: { String(depth) }, set: { depth = Int($0) ?? 1 })) { $0.label }
+            HeaderSwitch(title: "Tags", on: $tags)
+            Spacer(minLength: 0)
+            SettingsButton(title: "Whole vault", kind: .quiet) { session.go(.graph) }
         }
     }
 
@@ -83,27 +77,6 @@ struct LocalGraphPage: View {
         // Names are drawn centred under their dots: keep ~80 pt each side.
         let side = max(1, min(size.width - 160, size.height - 36))
         return CGPoint(x: size.width / 2 + (p.x - 0.5) * side, y: size.height / 2 - 6 + (p.y - 0.5) * side)
-    }
-}
-
-/// The title of a pane about one note: "Around “Offline first”", then how
-/// many notes it shows. A long note name gives way, never the count.
-struct AboutNoteTitle: View {
-    let lead: String
-    let note: String
-    let count: String?
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-            Text("\(lead) “\(note)”").font(MacTokens.headline).foregroundStyle(MacTokens.text)
-                .truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
-            if let count {
-                Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit().fixedSize()
-            }
-        }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
     }
 }
 
@@ -157,7 +130,7 @@ struct LocalGraph: Sendable {
                 for tag in noteTags[note] ?? [] {
                     let id = "#" + tag
                     if step[id] == nil {
-                        guard order.count < cap else { hidden += 1; continue }
+                        guard order.count < cap else { continue }
                         step[id] = 1
                         order.append(id)
                     }

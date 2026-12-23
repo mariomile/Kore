@@ -584,7 +584,7 @@ struct FilterField: View {
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacTokens.textXs))
             if let found {
-                Text(found.formatted()).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).monospacedDigit().fixedSize()
+                Text(found.formatted()).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().fixedSize()
             }
         }
         .padding(.horizontal, MacTokens.space3)

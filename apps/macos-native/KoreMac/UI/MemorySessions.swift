@@ -9,12 +9,8 @@ struct MemoryAgentTile: View {
 
     var body: some View {
         ZStack {
-            if disc {
-                Circle().fill(MacTokens.surface)
-                    .overlay(Circle().strokeBorder(MacTokens.border, lineWidth: 1))
-            } else {
-                Circle().fill(MacTokens.surfaceHover)
-            }
+            Circle().fill(disc ? MacTokens.surface : MacTokens.surfaceHover)
+                .strokeBorder(disc ? MacTokens.border : .clear, lineWidth: 1)
             if let mark = MemoryFormat.agentMark(agent) {
                 AgentLogo(mark: mark, size: size * (disc ? 0.66 : 0.5))
             } else {

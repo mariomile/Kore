@@ -126,7 +126,8 @@ private struct BasesAsTabs: View {
                 HStack(spacing: MacTokens.space2) {
                     ForEach(tags, id: \.self) { tag in
                         let type = store.types.first { $0.key == NoteType.fold(tag) }
-                        SettingsButton(title: type?.name ?? "#" + tag, icon: type.map { $0.symbol ?? "Layers" }) { session.go(.tag(tag)) }
+                        SettingsButton(title: type.map { [$0.glyph, $0.name].compactMap(\.self).joined(separator: " ") } ?? "#" + tag,
+                                       icon: type.flatMap { $0.glyph == nil ? $0.symbol ?? "Layers" : nil }) { session.go(.tag(tag)) }
                     }
                 }
                 .padding(.bottom, MacTokens.space1)

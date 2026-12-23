@@ -421,18 +421,24 @@ struct RowPill: View {
     }
 }
 
-/// A collection page's header title: headline, then the count in meta
-/// muted on the same line (§9: "Notes 18 notes", "Tasks 5 open").
+/// A collection page's header title: headline, then the count in meta,
+/// quiet on the same line (§9: "Notes 18 notes", "Tasks 5 open").
 struct PageTitle: View {
     let title: String
     var count: String? = nil
-    init(_ title: String, count: String? = nil) { self.title = title; self.count = count }
+    /// The title is a file's own name, of any length: it shortens in the middle.
+    var shortens = false
+    init(_ title: String, count: String? = nil, shortens: Bool = false) {
+        self.title = title; self.count = count; self.shortens = shortens
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-            // The title never gives way; the count does, first.
-            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text).fixedSize()
-            if let count { Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit().layoutPriority(-1) }
+            // The count gives way first.
+            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: !shortens, vertical: true)
+            if let count { Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().layoutPriority(-1) }
         }
         .lineLimit(1)
     }

@@ -29,7 +29,7 @@ struct FilePage: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: MacTokens.space3) {
-                PageTitle((path as NSString).lastPathComponent, count: place)
+                PageTitle((path as NSString).lastPathComponent, count: place, shortens: true)
                 if kind == .web {
                     HStack(spacing: 4) {
                         KoreIcon(name: "Lock", size: 14)

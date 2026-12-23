@@ -23,7 +23,7 @@ struct GraphColors: Equatable {
     /// The colour a note whose first tag is `tag` shows with, nil for grey.
     func option(_ tag: String?) -> OptionColor? { entries.first { $0.tag == tag }?.color }
 
-    @MainActor func ink(_ tag: String?) -> Color { option(tag).map(MacTokens.optionDot) ?? MacTokens.textMuted }
+    func ink(_ tag: String?) -> Color { option(tag).map(MacTokens.optionDot) ?? MacTokens.textMuted }
 }
 
 /// Each colour with its tag, in the map's bottom corner.
@@ -55,9 +55,8 @@ struct HeaderSwitch: View {
 
     var body: some View {
         Toggle(isOn: $on) { Text(title).font(MacTokens.control).foregroundStyle(MacTokens.text) }
-            .toggleStyle(.switch)
+            .toggleStyle(.kore)
             .controlSize(.mini)
-            .tint(MacTokens.accent)
             .fixedSize()
     }
 }

@@ -52,20 +52,27 @@ struct MemoryPage: View {
     }
 
     private func header(_ config: CyberBrainConfig?, _ overview: MemoryOverview?) -> some View {
-        AdaptiveToolbar(title: "Memory") {
-            HStack(spacing: MacTokens.space3) {
-                PageTitle("Memory")
-                if let overview {
-                    SegmentedPicker(Shown.allCases, selected: Binding(get: { shown(overview).rawValue }, set: { view = Shown(rawValue: $0) }),
-                                    label: \.title, count: { $0 == .sessions ? overview.episodes.count : nil })
-                }
-                Spacer(minLength: MacTokens.space3)
-                if let config { more(config) }
-            }
+        ViewThatFits(in: .horizontal) {
+            headerRow(config, overview, titled: true)
+            headerRow(config, overview, titled: false)
         }
         .padding(.leading, NotesTable.inset)
-        .padding(.trailing, MacTokens.space6)
+        .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .memory))
         .frame(height: MacTokens.pageBar)
+    }
+
+    /// Sessions and Overview always show: a narrow pane, named by its own
+    /// bar, drops the title instead.
+    private func headerRow(_ config: CyberBrainConfig?, _ overview: MemoryOverview?, titled: Bool) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            if titled { PageTitle("Memory") }
+            if let overview {
+                SegmentedPicker(Shown.allCases, selected: Binding(get: { shown(overview).rawValue }, set: { view = Shown(rawValue: $0) }),
+                                label: \.title, count: { $0 == .sessions ? overview.episodes.count : nil })
+            }
+            Spacer(minLength: MacTokens.space3)
+            if let config { more(config) }
+        }
     }
 
     private func more(_ config: CyberBrainConfig) -> some View {

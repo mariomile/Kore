@@ -76,7 +76,7 @@ struct CanvasPage: View {
             .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space4) }
             .overlay(alignment: .bottomLeading) { if document != nil { addBox(geo.size).padding(MacTokens.space4) } }
             .overlay(alignment: .topLeading) {
-                PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path))
+                PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path), shortens: true)
                     .floatingWords(on: MacTokens.surfaceApp)
                     .frame(height: MacTokens.pageBar)
                     .padding(.leading, NotesTable.inset)

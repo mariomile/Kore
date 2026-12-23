@@ -459,6 +459,8 @@ struct MacMarkdownText: View {
     let markdown: String
     /// The body size: the chat's setting, or a preview's own.
     var size = MacAppearance.chatSize
+    /// The running text's ink; headings stay in the full one.
+    var ink = MacTokens.text
     /// Off where a press on the words belongs to what they sit on (a canvas card).
     var selectable = true
     /// The text is still arriving.
@@ -540,7 +542,7 @@ struct MacMarkdownText: View {
                 }
                 .foregroundStyle(tint)
                 if !text.isEmpty {
-                    Text(inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
+                    Text(inline(text)).font(MacTokens.font(size)).foregroundStyle(ink)
                 }
             }
             .padding(.horizontal, MacTokens.space3)
@@ -583,7 +585,7 @@ struct MacMarkdownText: View {
         let sources = sources ? ReplySources(words, isDay: { MacMarkdownStyler.isoDay($0) != nil }, path: path) : ReplySources(words: words)
         return VStack(alignment: .leading, spacing: 3) {
             if !sources.text.isEmpty {
-                Text(inline(sources.text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(lineSpacing)
+                Text(inline(sources.text)).font(MacTokens.font(size)).foregroundStyle(ink).lineSpacing(lineSpacing)
             }
             if !sources.notes.isEmpty, !arriving {
                 ReplySourcesRow(sources: sources, size: size - 1) { ReplyLinks.name($0, title: title) }

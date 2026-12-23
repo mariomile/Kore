@@ -26,7 +26,7 @@ enum MemoryWords {
     /// `today`, `yesterday`, else the short date, inside a sentence.
     private static func day(_ date: Date, now: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) { return "today" }
+        if calendar.isDate(date, inSameDayAs: now) || date > now { return "today" }
         if let before = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: before) { return "yesterday" }
         return DatePrefs.shortDate(date, now: now)
     }

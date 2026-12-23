@@ -137,7 +137,7 @@ struct MemoryPromptsSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(MacTokens.space4)
             }
-            .frame(height: 232)
+            .frame(height: importing ? 232 : 176)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(scheme.sunken))
             .accessibilityIdentifier("memory.promptText")
             HStack(spacing: MacTokens.space2) {
@@ -153,6 +153,10 @@ struct MemoryPromptsSheet: View {
             }
             .environment(\.inDialogFoot, true)
             .padding(.top, MacTokens.space5)
+            .task(id: copied) {
+                guard copied, (try? await Task.sleep(for: .seconds(1.4))) != nil else { return }
+                copied = false
+            }
         }
         .padding(.horizontal, MacTokens.space6)
         .padding(.bottom, MacTokens.space5)

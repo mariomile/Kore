@@ -18,15 +18,12 @@ struct SimilarNotesPage: View {
     static let limit = 6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
-            AboutNoteTitle(lead: "Similar to", note: store.note(at: path)?.displayTitle ?? NoteNaming.stem(path),
-                           count: found.flatMap { $0.isEmpty ? nil : ContextSources.count($0.count) })
+        AboutNotePage(about: AboutNote(lead: "Similar to", path: path, in: store,
+                                       count: found.flatMap { $0.isEmpty ? nil : ContextSources.count($0.count) })) {
             content
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
         }
-        .padding(.leading, NotesTable.inset)
-        .padding(.trailing, MacTokens.space6)
-        .padding(.top, MacTokens.space3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: "\(path)-\(semantic)-\(store.revision)") { await load() }
     }
 

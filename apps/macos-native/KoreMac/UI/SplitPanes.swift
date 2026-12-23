@@ -552,16 +552,22 @@ struct PaneRoot: View {
     let page: KeptPage
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
+    /// The page's own words for its title, when it is about one note.
+    @State private var about: AboutNote?
 
     var body: some View {
         VStack(spacing: 0) {
             if visibility.split {
                 HStack(spacing: MacTokens.space2) {
-                    Text(session.title(of: page.route))
-                        .font(MacTokens.row)
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let about {
+                        AboutNoteTitle(about: about)
+                    } else {
+                        Text(session.title(of: page.route))
+                            .font(MacTokens.row)
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ViewThatFits(in: .horizontal) {
                         PaneCorner(pane: page.pane, route: page.route, split: true)
                         PaneCorner(pane: page.pane, route: page.route, split: true, compact: true)
@@ -577,6 +583,7 @@ struct PaneRoot: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 .overlay(alignment: .topTrailing) { PageCorner(page: page) }
+                .onPreferenceChange(AboutNote.Key.self) { about = $0 }
         }
     }
 }

@@ -87,7 +87,7 @@ struct CanvasCardView: View, Equatable {
                     }
                     if let noteText {
                         // The note as it reads, dates and links included; a press on it is the card's.
-                        MacMarkdownText(markdown: noteText, size: MacTokens.textXs, selectable: false)
+                        MacMarkdownText(markdown: noteText, size: MacTokens.text2xs, ink: MacTokens.textSecondary, selectable: false)
                             .fixedSize(horizontal: false, vertical: true)
                             .allowsHitTesting(false)
                     }
@@ -128,9 +128,14 @@ struct CanvasCardView: View, Equatable {
     /// A note's first lines, without its title. Its headings read as bold
     /// lines: a card is too small for a heading's size.
     nonisolated static func preview(_ text: String, of path: String) -> String {
-        NotePreview.previewBody(text, title: NoteNaming.stem(path))
+        var inCode = false
+        return NotePreview.previewBody(text, title: NoteNaming.stem(path))
             .split(separator: "\n", omittingEmptySubsequences: false).prefix(20)
-            .map { line in line.firstMatch(of: /^#{1,6}\s+(.+)$/).map { "**\($0.1)**" } ?? String(line) }
+            .map { line in
+                if line.hasPrefix("```") { inCode.toggle() }
+                guard !inCode, let heading = line.firstMatch(of: /^#{1,6}\s+(.+)$/) else { return String(line) }
+                return "**\(heading.1.replacing("**", with: ""))**"
+            }
             .joined(separator: "\n")
     }
 

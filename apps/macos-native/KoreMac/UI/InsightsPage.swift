@@ -32,8 +32,8 @@ struct InsightsPage: View {
                     }
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: MacTokens.space12) {
-                            mostLinked.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
-                            mostUsed.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+                            mostLinked.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
+                            mostUsed.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
                         }
                         VStack(alignment: .leading, spacing: 0) { mostLinked; mostUsed }
                     }
@@ -75,7 +75,7 @@ struct InsightsPage: View {
 
     private func total(_ value: Int, _ thing: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value.formatted()).font(MacTokens.font(24, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
+            Text(value.formatted()).font(MacTokens.font(MacTokens.text2xl, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
             Text(value == 1 ? thing : thing + "s").font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
         }
         .lineLimit(1).fixedSize()

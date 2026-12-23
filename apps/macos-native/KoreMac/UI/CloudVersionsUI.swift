@@ -87,65 +87,84 @@ struct SidebarTrashButton: View {
     }
 }
 
-/// Notes deleted on any device that Kore Cloud still keeps, newest first,
-/// each brought back with one click.
+/// Notes deleted on any device that Kore Cloud still keeps, by the day they
+/// went, each brought back with one click.
 struct TrashPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var notes: [CloudKeptVersion] = []
     @State private var devices: [CloudDevice] = []
     @State private var state = LoadState.loading
-    @State private var failure: String?
+    /// Why a note couldn't come back, on its own row.
+    @State private var failures: [CloudKeptVersion.ID: String] = [:]
     private enum LoadState { case loading, loaded, failed }
 
     var body: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: MacTokens.space6) {
-                VStack(alignment: .leading, spacing: MacTokens.space1) {
-                    Text("Recently deleted")
-                        .font(MacTokens.font(MacTokens.textSubject, .semibold))
-                        .foregroundStyle(MacTokens.text)
-                    Text("Notes deleted on any of your devices or by an agent. Kore Cloud keeps them for 12 months.")
-                        .font(MacTokens.font(MacTokens.textSm))
-                        .foregroundStyle(MacTokens.textMuted)
-                }
-                if let failure {
-                    Text(failure).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.destructive)
-                }
-                if notes.isEmpty {
-                    Text(state == .failed ? "Kore Cloud didn’t answer. Try again in a moment."
-                         : state == .loading ? "Loading…" : "Nothing deleted. Notes deleted anywhere show up here.")
-                        .font(MacTokens.font(MacTokens.textSm))
-                        .foregroundStyle(MacTokens.textMuted)
-                } else {
-                    VStack(spacing: 2) {
-                        ForEach(notes) { note in
-                            TrashRow(note: note, detail: detail(note)) { await restore(note) }
-                        }
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                PageTitle("Recently deleted", count: notes.isEmpty ? nil : notes.count.formatted())
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, NotesTable.inset)
+            .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .trash))
+            .frame(height: MacTokens.pageBar)
+            if !notes.isEmpty {
+                list
+            } else {
+                Group {
+                    switch state {
+                    case .loading: ProgressView().controlSize(.small)
+                    case .loaded: EmptyState(icon: "Trash", title: "Nothing deleted", detail: "Notes you delete on any device stay here for 12 months.")
+                    case .failed:
+                        EmptyState(icon: "CloudOff", title: "Kore Cloud didn’t answer", detail: "So Kore can’t show your deleted notes right now.",
+                                   action: ("Try again", { state = .loading; Task { await load() } }))
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, MacTokens.pageBar)
             }
-            .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)
-            .padding(.horizontal, MacTokens.space8)
-            .padding(.vertical, MacTokens.space10)
-            .frame(maxWidth: .infinity)
         }
-        .scrollIndicators(.never)
         .navigationTitle("Recently deleted")
         .task { await load() }
     }
 
-    /// "Projects · deleted on iPhone", "deleted on this Mac", "deleted by Claude".
-    private func detail(_ note: CloudKeptVersion) -> String {
-        let folder = (note.path as NSString).deletingLastPathComponent
-        let me = VersionsDemo.on ? VersionsDemo.me : VersionsSelf(session.cloud?.access)
-        let writer = NoteVersions.writer(author: note.replacedBy, device: note.replacedByDevice, devices: devices, me: me)
-        let how: String = switch writer {
-        case .agent(let name): "deleted by \(name)"
-        case .device: "deleted on \(writer.label.replacingOccurrences(of: "This ", with: "this "))"
-        case .unknown: "deleted"
+    private var list: some View {
+        PageScroll {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text("Kore Cloud keeps deleted notes for 12 months. Restore puts a note back in its folder and opens it. If the name is taken, it comes back with “(restored)” beside it.")
+                    .font(MacTokens.row)
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, MacTokens.space3)
+                    .padding(.bottom, MacTokens.space2)
+                ForEach(NoteVersions.byDay(notes)) { day in
+                    Text(day.label)
+                        .font(MacTokens.meta)
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.top, MacTokens.space5)
+                        .padding(.bottom, MacTokens.space1)
+                    ForEach(day.notes) { note in
+                        TrashRow(note: note, detail: detail(note), failure: failures[note.id]) { await restore(note) }
+                    }
+                }
+            }
+            // The rows' icons stand under the title, their tone reaches out of it.
+            .padding(.leading, NotesTable.inset - MacTokens.space3)
+            .padding(.trailing, MacTokens.space5)
+            .padding(.bottom, MacTokens.space8)
         }
-        return folder.isEmpty ? how.capitalizedFirst : "\(folder) · \(how)"
+        .scrollIndicators(.never)
+    }
+
+    /// "Projects, deleted on your iPhone", "Deleted on this Mac", "Inbox, deleted by Claude".
+    private func detail(_ note: CloudKeptVersion) -> String {
+        let me = VersionsDemo.on ? VersionsDemo.me : VersionsSelf(session.cloud?.access)
+        let how = ["deleted", NoteVersions.deleter(of: note, devices: devices, me: me).phrase].compactMap { $0 }.joined(separator: " ")
+        let folder = (note.path as NSString).deletingLastPathComponent
+        return folder.isEmpty ? how.capitalizedFirst : "\(folder), \(how)"
     }
 
     private func load() async {
@@ -164,11 +183,14 @@ struct TrashPage: View {
 
     /// Back at its own path, or `X (restored).md` beside it if the name is taken; then opened.
     private func restore(_ note: CloudKeptVersion) async {
-        failure = nil
+        failures[note.id] = nil
         guard let client = session.cloud?.client else { return }
         do {
             let kept = note.source != nil ? note : try await client.keptVersion(id: note.id)
-            guard let source = kept.source else { return }
+            guard let source = kept.source else {
+                failures[note.id] = "Couldn’t restore it: Kore Cloud no longer has its text."
+                return
+            }
             for attempt in 0..<NoteVersions.restoreAttempts {
                 let path = NoteVersions.restoredPath(note.path, attempt: attempt)
                 guard !FileManager.default.fileExists(atPath: store.vault.url(for: path).path) else { continue }
@@ -178,9 +200,9 @@ struct TrashPage: View {
                 session.go(.note(path))
                 return
             }
-            failure = "Couldn’t restore \((note.path as NSString).lastPathComponent): every name beside it is taken."
+            failures[note.id] = "Couldn’t restore it: every name beside it is taken."
         } catch {
-            failure = "Couldn’t restore \((note.path as NSString).lastPathComponent): \(error.localizedDescription)"
+            failures[note.id] = "Couldn’t restore it: \(error.localizedDescription)"
         }
     }
 }
@@ -188,56 +210,44 @@ struct TrashPage: View {
 private struct TrashRow: View {
     let note: CloudKeptVersion
     let detail: String
+    let failure: String?
     let restore: () async -> Void
     @State private var hovering = false
     @State private var busy = false
 
+    private var title: String { ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension }
+
     var body: some View {
         HStack(spacing: MacTokens.space3) {
-            KoreIcon(name: "Note", size: 16)
-                .foregroundStyle(MacTokens.textSecondary)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(MacTokens.surfaceHover))
+            KoreIcon(name: "Note", size: 16).foregroundStyle(MacTokens.textSecondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)
-                    .font(MacTokens.font(MacTokens.textSm, .medium))
+                Text(title)
+                    .font(MacTokens.font(MacTokens.textXs, .medium))
                     .foregroundStyle(MacTokens.text)
-                Text(detail)
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textMuted)
+                Text(failure ?? detail)
+                    .font(MacTokens.meta)
+                    .foregroundStyle(failure == nil ? MacTokens.textSecondary : MacTokens.destructive)
+                    .help(failure ?? "")
             }
             .lineLimit(1)
             Spacer(minLength: MacTokens.space2)
-            if hovering || busy {
-                Button {
-                    busy = true
-                    Task { await restore(); busy = false }
-                } label: {
-                    HStack(spacing: 6) {
-                        KoreIcon(name: "Refresh", size: 16)
-                        Text(busy ? "Restoring…" : "Restore").font(MacTokens.font(MacTokens.textSm, .medium))
-                    }
-                    .foregroundStyle(Color(nsColor: MacTokens.ns(.textOnAccent)))
-                    .padding(.horizontal, 14).frame(height: 32)
-                    .background(Capsule().fill(MacTokens.accentFill))
-                }
-                .buttonStyle(KorePress())
-                .disabled(busy)
-                .transition(.opacity)
-            } else {
-                Text(NoteVersions.date(note.replacedAt).map { RelativeDay.recency($0).capitalizedFirst } ?? "")
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .monospacedDigit()
-                    .foregroundStyle(MacTokens.textMuted)
+            Text(NoteVersions.date(note.replacedAt).map(NoteVersions.clock) ?? "")
+                .font(MacTokens.meta)
+                .monospacedDigit()
+                .foregroundStyle(MacTokens.textSecondary)
+            SettingsButton(title: busy ? "Restoring…" : "Restore", kind: .soft, disabled: busy) {
+                busy = true
+                Task { await restore(); busy = false }
             }
+            .accessibilityLabel("Restore \(title)")
         }
-        .padding(.horizontal, MacTokens.space3)
-        .frame(minHeight: 52)
+        .padding(.leading, MacTokens.space3)
+        .padding(.trailing, MacTokens.space2)
+        .frame(height: MacTokens.rowDouble)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-            .fill(hovering ? MacTokens.surfaceHover : .clear))
+            .fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
         .contentShape(Rectangle())
         .onPointer { hovering = $0 }
-        .animation(MacTokens.fade, value: hovering)
     }
 }
 

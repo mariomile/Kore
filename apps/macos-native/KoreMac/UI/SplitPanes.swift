@@ -652,7 +652,7 @@ struct PaneCorner: View {
     /// a page with a title and tools there is taller than a note's.
     static func bar(of route: MacRoute) -> CGFloat {
         switch route {
-        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .graph, .memory, .canvases, .canvas, .base("", _): MacTokens.pageBar
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .graph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
         default: MacTokens.titleBar
         }
     }

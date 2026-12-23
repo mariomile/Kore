@@ -1180,6 +1180,11 @@ final class EditorHandle {
         session?.flush()
     }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
+    /// The keys stop reaching the text: something covers it.
+    func resignFocus() {
+        guard let view = session?.textView, let window = view.window, window.firstResponder === view else { return }
+        window.makeFirstResponder(nil)
+    }
 }
 
 

@@ -226,6 +226,9 @@ final class MacSession {
     var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
 
     static let vaultKey = "kore.mac.vaultPath"
+    /// The vault open last time, by name, when its folder is no longer there:
+    /// the first page says so instead of starting over in silence.
+    private(set) var lostVault: String?
 
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
@@ -242,9 +245,9 @@ final class MacSession {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
-        } else if let path = UserDefaults.standard.string(forKey: Self.vaultKey),
-                  FileManager.default.fileExists(atPath: path) {
-            open(URL(fileURLWithPath: path, isDirectory: true), remember: false)
+        } else if let path = UserDefaults.standard.string(forKey: Self.vaultKey) {
+            let root = URL(fileURLWithPath: path, isDirectory: true)
+            if FileManager.default.fileExists(atPath: path) { open(root, remember: false) } else { lostVault = root.lastPathComponent }
         }
     }
 
@@ -295,6 +298,7 @@ final class MacSession {
         let vaultID = root.standardizedFileURL.path
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
+        lostVault = nil
         // The vault's tabs and splits as the last launch left them (Tauri
         // keeps them: "tabs stay forever"); a first open starts on Today.
         tabsKey = nil

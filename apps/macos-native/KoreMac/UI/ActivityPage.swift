@@ -437,12 +437,8 @@ struct ActivityPage: View {
                     .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
                 if noHistory {
                     EmptyState(icon: "History", title: "Turn on backup to see activity",
-                               detail: "Activity is read from the vault’s backup history: once backup is on, everything you and your agents change is listed here.")
-                    HStack {
-                        Spacer()
-                        SettingsButton(title: "Open backup settings") { session.openSettings(.sync) }
-                        Spacer()
-                    }
+                               detail: "Activity is read from the vault’s backup history: once backup is on, everything you and your agents change is listed here.",
+                               action: ("Open backup settings", { session.openSettings(.sync) }))
                 } else if loaded {
                     content(sittings)
                 }

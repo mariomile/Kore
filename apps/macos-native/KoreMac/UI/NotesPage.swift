@@ -621,18 +621,29 @@ struct LayoutToggle: View {
     }
 }
 
-/// A quiet empty page: one icon, a line, a hint.
+/// A quiet empty page: one icon, what happened, what to do about it, and the
+/// one thing to press when there is one.
 struct EmptyState: View {
     let icon: String
     let title: String
     let detail: String
+    var action: (title: String, run: () -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: MacTokens.space3) {
-            KoreIcon(name: icon, size: 40).foregroundStyle(MacTokens.textMuted)
-            Text(title).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.textSecondary)
-            Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+        VStack(spacing: MacTokens.space1) {
+            KoreIcon(name: icon, size: 24).foregroundStyle(MacTokens.textSecondary)
+                .padding(.bottom, MacTokens.space2)
+            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            Text(detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
+                .lineSpacing(3)
+                .frame(maxWidth: 320)
+            if let action {
+                SettingsButton(title: action.title, kind: .soft, action: action.run)
+                    .padding(.top, MacTokens.space3)
+            }
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
         .padding(.vertical, MacTokens.space12)
     }

@@ -333,6 +333,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/AgentUndoTests.swift
         group: Shared
+      # A note edited on two devices at once, and what Kore Cloud keeps.
+      - path: ../ios-native/KoreNativeTests/ConflictMarkersTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/DeletedNotesTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

@@ -90,7 +90,7 @@ struct ChatPage: View {
                 Button("Copy chat") {
                     NSPasteboard.general.clearContents()
                     let copied = NSPasteboard.general.setString(chat.current.markdown, forType: .string)
-                    session.notify(copied ? "Chat copied" : "Could not copy the chat", failed: !copied)
+                    session.notify(copied ? "Chat copied" : "Couldn’t copy the chat", failed: !copied)
                 }
                 .disabled(chat.isEmpty || chat.streaming)
                 Button("Save as note") {
@@ -98,7 +98,7 @@ struct ChatPage: View {
                         store.noteChangedOnDisk(path)
                         session.go(.note(path))
                     } else {
-                        session.notify("Could not save the chat as a note", failed: true)
+                        session.notify("Couldn’t save the chat as a note", failed: true)
                     }
                 }
                 .disabled(chat.isEmpty)

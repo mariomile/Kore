@@ -65,7 +65,7 @@ struct FilePage: View {
             .frame(height: MacTokens.pageBar)
             Group {
                 if !FileManager.default.fileExists(atPath: url.path) {
-                    EmptyState(icon: "Paperclip", title: "This file isn't in the vault", detail: path)
+                    EmptyState(icon: "Paperclip", title: "This file isn’t in the vault", detail: path)
                 } else {
                     switch kind {
                     case .pdf: PDFViewer(url: url)
@@ -84,7 +84,7 @@ struct FilePage: View {
                                 .padding(MacTokens.space4)
                         }
                     default:
-                        EmptyState(icon: "Paperclip", title: "Kore can't show this file", detail: "Open it in its own app.")
+                        EmptyState(icon: "Paperclip", title: "Kore doesn’t open this kind of file", detail: "Open it in its own app.")
                     }
                 }
             }

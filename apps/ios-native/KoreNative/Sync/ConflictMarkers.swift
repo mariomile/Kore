@@ -92,15 +92,50 @@ enum ConflictMarkers {
         return out.joined(separator: "\n")
     }
 
-    /// The sides of the first complete block, for the buttons' names.
-    static func labels(_ source: String) -> (ours: String, theirs: String)? {
-        for case .conflict(let ours, let theirs) in parse(source) {
-            return ours.label.isEmpty || theirs.label.isEmpty ? nil : (ours.label, theirs.label)
-        }
-        return nil
-    }
-
     static func blockCount(_ source: String) -> Int {
         parse(source).filter { if case .conflict = $0 { true } else { false } }.count
+    }
+
+    // MARK: The page that asks
+
+    /// The note as its page shows it while it waits for an answer: its title,
+    /// then its text with both sides of each place. Properties stay out,
+    /// unless a place is in them.
+    static func page(_ source: String) -> (title: String?, segments: [Segment]) {
+        let (header, body) = NoteMerge.splitHeader(source)
+        var segments = parse(header.contains("<<<<<<< ") ? source : body)
+        guard case .text(let words)? = segments.first else { return (nil, segments) }
+        var rest = words.components(separatedBy: "\n").drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let first = rest.first, first.hasPrefix("# ") else { return (nil, segments) }
+        rest.removeFirst()
+        segments.removeFirst()
+        if rest.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) { segments.insert(.text(rest.joined(separator: "\n")), at: 0) }
+        return (first.dropFirst(2).trimmingCharacters(in: .whitespaces), segments)
+    }
+
+    /// What a side is called: the device its marker names, else its place in
+    /// the pair. "this device" says nothing once the file has travelled.
+    static func name(of side: Side, first: Bool) -> String {
+        let generic = ["", "this device", "other device", "head", "ours", "theirs"]
+        return generic.contains(side.label.lowercased()) ? (first ? "First version" : "Second version") : side.label
+    }
+
+    static func ask(places: Int) -> String {
+        places == 1 ? "1 place differs. You can undo your choice."
+            : "\(places) places differ. Your choice counts for \(places == 2 ? "both" : "all of them"), and you can undo it."
+    }
+
+    static func kept(_ keep: Keep) -> String {
+        switch keep {
+        case .ours: "Kept the first version"
+        case .theirs: "Kept the second version"
+        case .both: "Kept both versions"
+        }
+    }
+
+    /// Undo of an answer: `before` back in place of `fixed`, with what was
+    /// written in the note since.
+    static func putBack(_ before: String, over fixed: String, now: String) -> String {
+        now == fixed ? before : NoteMerge.keepBoth(base: fixed, ours: before, theirs: now, newer: .ours)
     }
 }

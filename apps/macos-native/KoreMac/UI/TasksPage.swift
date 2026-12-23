@@ -91,14 +91,12 @@ struct TasksPage: View {
                 if let adding, adding.row.map({ desk.shows($0) }) != true { newTaskLine }
                 if groups.isEmpty && store.tasks != nil {
                     if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
-                        EmptyState(icon: "SearchOff", title: "No matching tasks", detail: "Try another word or tag, or clear the search.")
+                        EmptyState(icon: "SearchOff", title: "No matches", detail: "Try another word or tag, or clear the search.")
                     } else if view == .done {
                         EmptyState(icon: "Checklist", title: "Nothing done yet", detail: "A checkbox in any note becomes a task here.")
                     } else {
-                        EmptyState(icon: "Checklist", title: "No tasks to show", detail: "A checkbox in any note becomes a task here.")
-                        SettingsButton(title: "Add a task", icon: "Plus") { adding = NewTaskPlace() }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, -MacTokens.space8)
+                        EmptyState(icon: "Checklist", title: "No tasks to show", detail: "A checkbox in any note becomes a task here.",
+                                   action: ("Add a task", { adding = NewTaskPlace() }))
                     }
                 }
                 if layout == "board" {

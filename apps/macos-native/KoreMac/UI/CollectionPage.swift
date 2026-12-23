@@ -155,13 +155,13 @@ struct CollectionPage: View {
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
         let rows = TypeLens.search(viewRows(view, notes: notes, based: based), query, properties: type.properties)
         if notes.isEmpty, base != nil {
-            EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
+            EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base’s filters show up here.")
         } else if notes.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
         } else if rows.isEmpty && loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
-            EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")
+            EmptyState(icon: "SearchOff", title: "No matches", detail: TypeLens.noMatch(in: type.name, query: query))
         } else {
             switch view.view {
             case .board:
@@ -235,7 +235,7 @@ struct CollectionPage: View {
         } else {
             note = store.newNote(of: type, values: values)
         }
-        guard let note else { session.notify("Could not create the note", failed: true); return }
+        guard let note else { session.notify("Couldn’t create the note", failed: true); return }
         if title == nil { session.go(.note(note.path)) }
     }
 }

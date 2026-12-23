@@ -51,7 +51,7 @@ struct CanvasPage: View {
                         .offset(viewport.offset)
                     selection(drawn, in: document, pane: geo.size)
                 } else if failed {
-                    EmptyState(icon: "AlertTriangle", title: "Can't read this canvas", detail: "The file isn't JSON Canvas.")
+                    EmptyState(icon: "AlertTriangle", title: "Couldn’t read this canvas", detail: "The file is damaged or was made by another app. Kore didn’t change it.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

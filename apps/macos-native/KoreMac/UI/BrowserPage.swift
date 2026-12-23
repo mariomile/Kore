@@ -221,7 +221,7 @@ struct BrowserPage: View {
                 StripButton(icon: clipped ? "Check" : "Sym-bookmark", size: 14, help: "Clip to note: saves this page to today’s daily note") {
                     Task {
                         let saved = await browser.clip()
-                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Could not clip the page", failed: !saved)
+                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Couldn’t clip the page", failed: !saved)
                         clipped = saved
                         try? await Task.sleep(for: .seconds(1.5))
                         clipped = false

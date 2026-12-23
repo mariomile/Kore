@@ -29,7 +29,7 @@ struct CanvasesPage: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: MacTokens.space4) {
                     if entries?.isEmpty == true {
-                        EmptyState(icon: "Layers", title: "No canvases yet", detail: "A board for notes, text and arrows. Make the first with + above.")
+                        EmptyState(icon: "Layers", title: "No canvases yet", detail: "A board for notes, text and arrows.", action: ("New canvas", create))
                             .frame(maxWidth: .infinity, minHeight: 360)
                     }
                     grid(current)

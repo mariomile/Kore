@@ -78,17 +78,15 @@ enum BlockModel {
     /// they show as raw YAML. The edit a key makes instead of `range` and
     /// `typed`: a delete or a select-all starts at the text, and words typed
     /// after a closing `---` that ends the file go on their own line. Nil when
-    /// the edit is fine as it is.
-    static func keepingProperties(_ range: NSRange, _ typed: String, in text: NSString) -> (range: NSRange, typed: String)? {
-        guard range.length > 0 || range.location == text.length && text.hasSuffix("---"),
-              let properties = frontmatter(text) else { return nil }
-        let start = NSMaxRange(properties), close = text.lineRange(for: NSRange(location: start - 1, length: 0))
-        // Without a closing line the note only opens with a divider.
-        guard close.location > 0, text.substring(with: close).trimmingCharacters(in: .whitespacesAndNewlines) == "---" else { return nil }
+    /// the edit is fine as it is. `start` is where the editor's text starts
+    /// under them, nil without them.
+    static func keepingProperties(_ range: NSRange, _ typed: String, in text: NSString, start: @autoclosure () -> Int?) -> (range: NSRange, typed: String)? {
+        guard range.length > 0 || (range.location == text.length && text.hasSuffix("---")),
+              let start = start() else { return nil }
         let from = max(range.location, start), end = max(NSMaxRange(range), start)
-        let ownLine = text.character(at: start - 1) != 10 && !typed.isEmpty && !typed.hasPrefix("\n")
-        guard from != range.location || ownLine else { return nil }
-        return (NSRange(location: from, length: end - from), ownLine ? "\n" + typed : typed)
+        let needsNewline = text.character(at: start - 1) != 10 && !typed.isEmpty && !typed.hasPrefix("\n")
+        guard from != range.location || needsNewline else { return nil }
+        return (NSRange(location: from, length: end - from), needsNewline ? "\n" + typed : typed)
     }
 
     /// The frontmatter and the code fences, as the styler finds them: the

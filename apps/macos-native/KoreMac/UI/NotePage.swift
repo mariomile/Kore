@@ -54,7 +54,7 @@ struct NotePage: View {
                       let look = NoteAppearance(session.liveHead)
                       if look != appearance { appearance = look }
                   },
-                  onTitle: { if $0 != opensWithTitle { opensWithTitle = $0 } },
+                  onTitle: { opensWithTitle = $0 },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })

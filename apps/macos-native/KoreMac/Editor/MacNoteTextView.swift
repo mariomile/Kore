@@ -1623,7 +1623,8 @@ final class MacNoteTextView: NSTextView {
         typePasted("\n" + nest + hang, in: sel)
     }
 
-    /// A delete key is being carried out, not an edit of the app's own.
+    /// A delete key is being carried out, not an edit of the app's own: every
+    /// AppKit delete command, back or forward, is named `delete…`.
     private(set) var isDeleting = false
 
     override func doCommand(by selector: Selector) {

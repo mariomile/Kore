@@ -668,7 +668,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// (`BlockModel.keepingProperties`). True when it made the edit itself.
     private func keepsProperties(_ range: NSRange, _ replacement: String?) -> Bool {
         guard let view = textView, view.isDeleting || range.length == 0,
-              let kept = BlockModel.keepingProperties(range, replacement ?? "", in: view.string as NSString) else { return false }
+              let kept = BlockModel.keepingProperties(range, replacement ?? "", in: view.string as NSString, start: styler.frontmatter.map(NSMaxRange)) else { return false }
         if kept.range.length > 0 || !kept.typed.isEmpty {
             view.type(kept.typed, in: kept.range, caret: kept.range.location + (kept.typed as NSString).length)
         }

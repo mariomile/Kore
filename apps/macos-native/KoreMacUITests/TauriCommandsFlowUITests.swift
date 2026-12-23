@@ -68,8 +68,9 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         text.click()
         app.typeKey(.upArrow, modifierFlags: [.command])
         app.typeText("titlekeys ")
-        let title = text.descendants(matching: .staticText).matching(NSPredicate(format: "value == 'Heading flow' OR label == 'Heading flow'")).firstMatch
+        let title = element(app, "note.title")
         XCTAssertTrue(title.waitForExistence(timeout: 10), "the file's name is the title now")
+        XCTAssertEqual(title.value as? String, "Heading flow")
         sleep(1)
         shot(app, "title-over-text")
         // Only the title's own ink: the strip just above it is the bare page.
@@ -220,11 +221,15 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         rest(on: kept)
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "the row under the pointer shows its ×")
         shot(app, "saved-search-hover")
+        let window = app.windows.firstMatch, corner = window.frame.origin, cross = remove.frame
         rest(on: remove)
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "the × stays under the pointer that came for it")
         shot(app, "saved-search-remove")
-        remove.click()
+        // Pressed where the pointer rests. A hidden × takes no click: the row
+        // would, and type its search.
+        window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: cross.midX - corner.x, dy: cross.midY - corner.y)).click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
+        XCTAssertNotEqual(field.value as? String, "is:daily", "the × took the click, not its row")
         app.typeKey(.escape, modifierFlags: [])
         rest(on: words(app, "Archive"))
         shot(app, "sidebar-row-hover")

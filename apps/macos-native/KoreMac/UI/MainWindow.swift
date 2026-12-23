@@ -165,6 +165,10 @@ struct TrafficLights: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         /// `place` is moving them: its own moves are not AppKit's.
         private var placing = false
+        /// On its way into full screen or there: macOS lays the title bar out
+        /// itself then, in a window of its own, and moving it back starts a
+        /// fight neither side ends.
+        private var fullScreen = false
 
         init(lineHeight: CGFloat) {
             self.lineHeight = lineHeight
@@ -178,7 +182,16 @@ struct TrafficLights: NSViewRepresentable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             guard let window else { return }
-            for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification] {
+            fullScreen = window.styleMask.contains(.fullScreen)
+            for (name, value) in [(NSWindow.willEnterFullScreenNotification, true), (NSWindow.didExitFullScreenNotification, false)] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.fullScreen = value
+                        self?.place()
+                    }
+                })
+            }
+            for name in [NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.place() }
                 })
@@ -203,6 +216,7 @@ struct TrafficLights: NSViewRepresentable {
         }
 
         func place() {
+            guard !fullScreen else { return }
             placing = true
             defer { placing = false }
             guard let window, let close = window.standardWindowButton(.closeButton),

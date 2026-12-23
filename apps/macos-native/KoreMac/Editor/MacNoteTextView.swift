@@ -862,6 +862,9 @@ final class MacNoteTextView: NSTextView {
             DispatchQueue.main.async { [weak self] in
                 self?.sizeToFit()
                 self?.textLayoutManager?.textViewportLayoutController.layoutViewport()
+                // The caret stays where the line was until it is asked too.
+                self?.updateInsertionPointStateAndRestartTimer(true)
+                self?.followCaretSoon()
             }
         }
         placeEmbedsSoon()

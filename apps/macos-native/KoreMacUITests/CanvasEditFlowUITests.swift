@@ -11,7 +11,7 @@ final class CanvasEditFlowUITests: KoreFlowTestCase {
 
     private func drag(_ from: XCUIElement, by offset: CGVector) {
         let start = from.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.2, thenDragTo: start.withOffset(offset))
+        drag(from: start, to: start.withOffset(offset))
     }
 
     func testACardsColourShapeSizeArrowsAndGroupNameEditInPlace() {
@@ -47,7 +47,7 @@ final class CanvasEditFlowUITests: KoreFlowTestCase {
         let dot = element(app, "canvas.connect.bottom")
         XCTAssertTrue(dot.waitForExistence(timeout: 10), "the selected card shows its connector dots")
         let target = risks.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        dot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: target)
+        drag(from: dot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), to: target)
         let joined = NSPredicate { _, _ in self.arrows(app) == 3 }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: joined, evaluatedWith: nil)], timeout: 10), .completed,
                        "a dot pulled onto another card draws an arrow")
@@ -73,7 +73,7 @@ final class CanvasEditFlowUITests: KoreFlowTestCase {
         // The group is the board's outermost node: its own origin moves with it.
         let group = element(app, "canvas.node.g1"), start = group.frame.minX
         let grip = group.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.86))
-        grip.press(forDuration: 0.2, thenDragTo: grip.withOffset(CGVector(dx: 100, dy: 0)))
+        drag(from: grip, to: grip.withOffset(CGVector(dx: 100, dy: 0)))
         let moved = NSPredicate { _, _ in abs(group.frame.minX - start - 100) <= 20 }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 10), .completed,
                        "the group follows the pointer (\(start) → \(group.frame.minX))")

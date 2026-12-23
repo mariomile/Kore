@@ -107,7 +107,7 @@ struct MacPageStep: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space2) {
-            MacStepGlyph(icon: line.icon)
+            KoreIcon(name: line.icon, size: 14).foregroundStyle(MacTokens.textMuted)
             words.font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
             Spacer(minLength: MacTokens.space2)
             if line.undone == true {

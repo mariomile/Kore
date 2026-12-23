@@ -208,7 +208,7 @@ private struct DeleteVaultSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space5) {
                     Text("This moves the vault’s folder, \(name), and everything inside it to the trash. Type the name to confirm.")
                         .font(.kore(.control))

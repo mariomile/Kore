@@ -175,7 +175,8 @@ enum KoreCloudSetup {
         let worker = try await installable(over: owner)
         _ = try await provision(Cloudflare(token: token), bundle: worker.code, accountId: owner.accountId, workerName: owner.workerName,
                                 layout: layoutJSON(vault), ownerKey: owner.ownerKey, replaceKey: false) { _ in }
-        var kept = owner
+        // Read again: a new key may have been made during the upload.
+        var kept = KoreAppCloud.owner().flatMap { $0.url == owner.url ? $0 : nil } ?? owner
         kept.token = token
         KoreAppCloud.save(kept)
         try await waitForWorker(owner.url, version: worker.version)

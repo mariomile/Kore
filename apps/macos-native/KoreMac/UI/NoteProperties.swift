@@ -36,7 +36,7 @@ struct NoteProperties: View {
         let shown = unfolded ? lines : fold.shown
         let typed = shown.filter(\.typed)
         let loose = shown.filter { !$0.typed }
-        Group {
+        ZStack(alignment: .topLeading) {
             if tags.isEmpty, lines.isEmpty, !holdsRoom, !adding {
                 Color.clear.frame(height: 0)
             } else if tags.isEmpty, lines.isEmpty {
@@ -53,10 +53,11 @@ struct NoteProperties: View {
                 // The whole panel folded to one quiet line (••• > Hide
                 // properties, or its own toggle): the note reads as text.
                 GhostAction(icon: "ChevronDown", title: Self.count(lines.count + (tags.isEmpty ? 0 : 1)), turned: true) {
-                    prefs.toggleFold(path)
+                    PageFold.perform { prefs.toggleFold(path) }
                 }
                 .accessibilityLabel("Show properties")
                 .padding(.bottom, MacTokens.space2)
+                .transition(.opacity)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     PropertyRowView(icon: "Hash", name: "Tags", menu: []) {
@@ -69,19 +70,23 @@ struct NoteProperties: View {
                         addButton(types: types)
                         if let label = fold.label {
                             GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : label, turned: !unfolded) {
-                                unfoldedOn = unfolded ? nil : path
+                                PageFold.perform { unfoldedOn = unfolded ? nil : path }
                             }
                         }
-                        GhostAction(icon: "EyeClosed", title: "Hide properties") { prefs.toggleFold(path) }
+                        GhostAction(icon: "EyeClosed", title: "Hide properties") { PageFold.perform { prefs.toggleFold(path) } }
                     }
                     .padding(.top, MacTokens.space1)
                 }
                 .padding(.bottom, MacTokens.space2)
+                // The last line rides with the text below it, on its spring.
+                .animation(MacTokens.reduceMotion ? nil : MacTokens.smooth, value: unfolded)
+                .transition(.opacity)
             }
         }
-        // The panel sits in the editor's header, whose height the text below
-        // follows at once: a fold that animated inside it would slide rows
-        // over the text. Folds land in one frame.
+        // The panel's height is the page's to move (`PageFold`): in here the
+        // rows and the folded line only fade into each other, and nothing
+        // around the panel animates it.
+        .animation(MacTokens.smooth, value: prefs.isFolded(path))
         .transaction { $0.animation = nil }
         // Tauri or another device may have hidden a field meanwhile.
         .onChange(of: store.revision) { prefs.reload(root) }
@@ -89,7 +94,7 @@ struct NoteProperties: View {
         .onChange(of: session.addingPropertyOn, initial: true) { _, on in
             guard on == path else { return }
             session.addingPropertyOn = nil
-            if prefs.isFolded(path) { prefs.toggleFold(path) }
+            if prefs.isFolded(path) { PageFold.perform { prefs.toggleFold(path) } }
             adding = true
         }
     }
@@ -131,7 +136,7 @@ struct NoteProperties: View {
 
     /// One change to the note's text: through the open editor, or the file.
     private func rewrite(_ change: @escaping (String) -> String?) {
-        if session.livePath == path, let handle = session.liveHandle {
+        if let handle = session.liveEditor(of: path) {
             handle.rewrite { change($0) ?? $0 }
             return
         }
@@ -350,7 +355,7 @@ private struct PropertyValue: View {
                                  rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in
                                      set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
                                  } },
-                                 close: { picking = false })
+                                 close: { picking = false }, width: ChoicePicker.width(showing: choices))
                 }
         case "date":
             Button { picking = true } label: { dateFace }
@@ -451,7 +456,7 @@ private struct RelationField: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Add a note to \(line.name)")
                 .popover(isPresented: $picking, arrowEdge: .bottom) {
-                    NoteLinkPicker(type: line.target) { note in
+                    NotePicker(prompt: "Link a note", type: line.target) { note in
                         picking = false
                         let link = "[[\(Self.name(of: note))]]"
                         guard !links.contains(link) else { return }
@@ -500,36 +505,6 @@ private struct NoteChip: View {
         .padding(.leading, 6).padding(.trailing, 4).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
         .onPointer { hovering = $0 }
-    }
-}
-
-/// The notes a relation can point at: a filter field over the vault (or the
-/// field's type), most recent first.
-private struct NoteLinkPicker: View {
-    let type: String?
-    let pick: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var query = ""
-
-    var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let pool = type.flatMap { $0.isEmpty ? nil : store.notes(ofType: $0) } ?? store.notes
-        let notes = q.isEmpty
-            ? Array(pool.sorted { $0.modified > $1.modified }.prefix(8))
-            : Array(pool.filter { $0.matches(q) }.prefix(8))
-        VStack(alignment: .leading, spacing: 2) {
-            FilterField(text: $query, placeholder: "Link a note", width: 248)
-                .padding(.bottom, MacTokens.space1)
-            ForEach(notes) { note in
-                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
-            }
-            if notes.isEmpty {
-                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
-            }
-        }
-        .padding(MacTokens.space3)
-        .frame(width: 272)
     }
 }
 
@@ -689,8 +664,7 @@ private struct AddPropertyForm: View {
                     .disabled(NoteField.key(for: name).isEmpty)
             }
         }
-        .padding(MacTokens.space3)
-        .frame(width: 280)
+        .popoverCard(width: 280)
         .onAppear { focused = true }
     }
 
@@ -837,7 +811,7 @@ struct PickRow: View {
             HStack {
                 Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted) }
+                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1) }
             }
             .frame(minHeight: MacTokens.rowSingle)
             .contentShape(Rectangle())

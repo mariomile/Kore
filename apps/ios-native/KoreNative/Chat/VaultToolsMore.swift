@@ -201,7 +201,7 @@ extension VaultTools {
         let next = remove ? NoteText.removingTag(text, tag: tag) : NoteText.joining(text, tag: tag, fields: vault.startingFields(for: tag))
         guard let next, next != text else {
             let already = remove ? "\(title(path)) is not a #\(tag)." : "\(title(path)) is already a #\(tag)."
-            return Output(text: already, activity: ToolActivity(tool: "set_note_type", summary: already, paths: [path]))
+            return Output(text: already, activity: ToolActivity(tool: "set_note_type", summary: already, paths: [path], changes: []))
         }
         _ = try vault.save(next, to: path, base: text)
         let summary = remove ? "Took #\(tag) off \(title(path))" : "Made \(title(path)) a #\(tag)"

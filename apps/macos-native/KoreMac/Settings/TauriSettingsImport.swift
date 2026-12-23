@@ -67,7 +67,7 @@ enum TauriSettingsImport {
         report.prompts = TauriAISettings.prompts(doc)
         report.tools = tools(doc)
         report.automations = automations(doc)
-        TauriAISettings.chat(doc, defaults, agentCLIs: [ClaudeCodeEngine.id, CodexEngine.id])
+        TauriAISettings.chat(doc, defaults, agentCLIs: [ClaudeCodeEngine.id, CodexEngine.id, CursorEngine.id])
         return report
     }
 
@@ -99,6 +99,7 @@ enum TauriSettingsImport {
 
     private static let flags: [(String, String)] = [
         ("editorSpellCheck", MacAppearance.spellKey),
+        ("editorSmoothCaretAnimation", MacSmoothCaret.key),
         ("editorDefaultBullet", MacAppearance.defaultBulletKey),
         ("editorBulletAfterHeading", MacAppearance.bulletAfterHeadingKey),
         ("editorFullWidth", MacAppearance.fullWidthKey),

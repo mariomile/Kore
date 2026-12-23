@@ -146,7 +146,7 @@ struct TodayView: View {
             } else {
                 ForEach(entry.tasks.prefix(2)) { task in
                     Button(intent: TickTaskIntent(task)) {
-                        Label { Text(task.text).lineLimit(1) } icon: { KoreIcon(name: "Circle", size: 12) }
+                        Label { Text(task.shownText).lineLimit(1) } icon: { KoreIcon(name: "Circle", size: 12) }
                             .font(.system(size: 13))
                     }
                     .buttonStyle(.plain)
@@ -200,7 +200,7 @@ struct TaskButton: View {
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Circle", size: 16)
                     .foregroundStyle(Color(token: Tokens.textMuted))
-                Text(task.text)
+                Text(task.shownText)
                     .font(.inter(13))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)

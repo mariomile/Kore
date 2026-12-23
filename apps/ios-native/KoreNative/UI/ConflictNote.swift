@@ -17,7 +17,7 @@ struct ConflictNoteView: View {
         let labels = ConflictMarkers.labels(text)
         let many = ConflictMarkers.blockCount(text) > 1
         let named = labels.map { $0.ours != "this device" } ?? false
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space3) {
                 notice(labels: named ? labels : nil, many: many)
                 ForEach(Array(ConflictMarkers.parse(text).enumerated()), id: \.offset) { _, segment in

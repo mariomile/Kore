@@ -112,6 +112,53 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         XCTAssertFalse(waitForFile("Moveflow/Moveflow.md") { !$0.contains("keyflow") }.contains("keyflow"), "and takes both out of the project")
     }
 
+    /// `[[` and `#` in a task's own field offer the vault's notes and tags:
+    /// ↓ and Return belong to the card while it is open, to the rows after.
+    /// ⇧⌘E opens the filters.
+    func testATaskLinksANoteAndATagWhileItIsTyped() {
+        let app = launch(["-kore.mac.tasksView", "all"])
+        menu(app, "Tasks")
+        app.buttons["Search tasks"].firstMatch.click()
+        let search = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Search or #tag…'")).firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "the search field opens")
+        search.click()
+        search.typeText("linkflow")
+        let task = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'linkflowchart' OR label CONTAINS 'linkflowchart'")).firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 30), "the Tasks page lists the seeded task")
+        task.click()
+        XCTAssertTrue(app.textFields["tasks.words"].firstMatch.waitForExistence(timeout: 10), "a click opens the row's words")
+
+        app.typeText(" [[Harbor")
+        let note = app.staticTexts.matching(NSPredicate(format: "value == 'Harbor flow' OR label == 'Harbor flow'")).firstMatch
+        print("[e2e] note card read: \(note.waitForExistence(timeout: 5))")
+        shot(app, "task-link-card")
+        app.typeText("\r")
+        sleep(1)
+        app.typeText(" #linkflowt")
+        let tag = app.staticTexts.matching(NSPredicate(format: "value == 'linkflowtag' OR label == 'linkflowtag'")).firstMatch
+        print("[e2e] tag card read: \(tag.waitForExistence(timeout: 5))")
+        shot(app, "task-tag-card")
+        app.typeText("\r")
+        sleep(1)
+        app.typeKey(.downArrow, modifierFlags: [])
+        let line = "- [ ] Read the linkflowchart [[Harbor flow]] #linkflowtag\n- [ ] File the linkflowmemo\n"
+        let text = waitForFile("Linkflow errands.md") { $0.contains(line) }
+        XCTAssertTrue(text.contains(line), "the row keeps the link and the tag: \(text)")
+
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let archived = app.menuItems["Show archived tasks"].firstMatch
+        XCTAssertTrue(archived.waitForExistence(timeout: 10), "⇧⌘E opens the filters from the field")
+        shot(app, "task-filters")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(archived.waitForNonExistence(timeout: 10), "Esc closes them")
+        app.buttons["tasks.filters"].firstMatch.click()
+        XCTAssertTrue(archived.waitForExistence(timeout: 10), "a click opens the same menu")
+        archived.click()
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.menuItems["Clear filters"].firstMatch.waitForExistence(timeout: 10), "the choice was kept")
+        app.menuItems["Clear filters"].firstMatch.click()
+    }
+
     /// A reply that read the note beside the chat shows "1 note" over it,
     /// opens to the note, and the header's Notes in this chat lists it.
     func testAChatReplyShowsTheNotesItRead() {
@@ -152,5 +199,38 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let panes = app.descendants(matching: .any).matching(identifier: "page.scroll")
         print("[e2e] similar split: panes \(panes.count)")
         shot(app, "similar-notes-split")
+    }
+
+    /// Lock from AI on a day locks that day, not the note open before it
+    /// (0.2.46 locked the other note, and AI could still read the day).
+    func testLockingADayLocksThatDay() throws {
+        let app = launch()
+        XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")
+        quickOpen(app, "Lighthouseflow")
+        XCTAssertTrue(element(app, "unlinked.header").waitForExistence(timeout: 30) || element(app, "note.title").waitForExistence(timeout: 5), "another note opens")
+        menu(app, "Today")
+        XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "back on the day")
+        let days = try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("daily").path)
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd"
+        let day = "daily/\(stamp.string(from: Date())).md"
+        XCTAssertTrue(days.contains(String(day.dropFirst(6))), "today's file is in \(days)")
+        let other = waitForFile("Lighthouseflow.md") { !$0.isEmpty }
+
+        pageAction(app, "Lock from AI")
+        XCTAssertTrue(waitForFile(day) { $0.contains("private: true") }.contains("private: true"), "the day is locked")
+        XCTAssertEqual(waitForFile("Lighthouseflow.md") { $0 != other }, other, "the note open before is as it was")
+        shot(app, "day-locked")
+        pageAction(app, "Unlock")
+        XCTAssertFalse(waitForFile(day) { !$0.contains("private: true") }.contains("private: true"), "and unlocked again")
+    }
+
+    /// One row of the page's ••• menu.
+    private func pageAction(_ app: XCUIApplication, _ title: String) {
+        app.buttons["More"].firstMatch.click()
+        let row = app.popovers.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", title, title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the page's menu has \(title)")
+        row.click()
     }
 }

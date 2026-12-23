@@ -114,6 +114,8 @@ final class MacSession {
     var renamingTag: RenamingTag?
     /// Replace in vault, open with its starting text.
     var replacing: VaultReplaceRequest?
+    /// Find in the open note, nil while its bar is closed: one per window (Tauri).
+    var noteFind: NoteFind?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
     /// Words a new chat opens with in its composer, unsent (Suggest with AI); the composer takes them.
@@ -158,14 +160,19 @@ final class MacSession {
 
     /// A keystroke in `path`: only the text changes. The path is set when it
     /// differs, so views that read it alone do not redraw on every key.
-    func setLive(_ path: String, _ text: String, _ handle: EditorHandle? = nil) {
+    func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
         let head = MacSession.head(of: text)
         if liveHead != head { liveHead = head }
         let blank = MacWeekHeader.isBlank(text)
         if liveBlank != blank { liveBlank = blank }
-        if let handle { liveHandle = handle }
+        liveHandle = handle
+    }
+    /// The open editor of the note at `path`, when it is the live one: a
+    /// change made through any other would land in another note.
+    func liveEditor(of path: String) -> EditorHandle? {
+        livePath == path && liveHandle?.session?.path == path ? liveHandle : nil
     }
     /// The frontmatter block of `text` with its fences, "" when it has none.
     static func head(of text: String) -> String {
@@ -188,15 +195,29 @@ final class MacSession {
     var backlinksOpen = false
     var onThisDayOpen = false
 
-    /// The sidebar's width, dragged at its edge (Tauri's sidebar-resize-handle:
-    /// 200 to 800; double-click resets).
-    var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {
-        didSet { UserDefaults.standard.set(sidebarWidth, forKey: "kore.mac.sidebarWidth") }
+    /// The sidebar's width now, as its edge is dragged (`SidebarDrag`).
+    private(set) var sidebarWidth = MacSession.keptSidebarWidth
+    /// The width it opens at: the one its edge was last let go at.
+    private static var keptSidebarWidth: CGFloat {
+        get { UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth }
+        set { UserDefaults.standard.set(newValue, forKey: "kore.mac.sidebarWidth") }
+    }
+
+    /// The edge is at `width`: a closed sidebar opens there.
+    func pullSidebar(to width: CGFloat) {
+        if !showsSidebar { showsSidebar = true }
+        if sidebarWidth != width { sidebarWidth = width }
+    }
+
+    /// The edge was let go. A drag that closed the sidebar keeps the width from before it.
+    func keepSidebarWidth() {
+        if showsSidebar { Self.keptSidebarWidth = sidebarWidth }
     }
 
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar")
+            if showsSidebar, !oldValue { sidebarWidth = Self.keptSidebarWidth }
             if showsSidebar != oldValue { ActionSignpost.begin(showsSidebar ? "sidebarOpen" : "sidebarClose") }
         }
     }
@@ -213,7 +234,8 @@ final class MacSession {
 
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
-        HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host]
+        HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host, CursorEngine.host]
+        Task { await AIStore.shared.findHosts() }
         // Deletions go to Kore Cloud as Tauri sends them: only a mass deletion
         // (100 notes, or 20 that are a quarter of the vault) waits for a yes
         // (Mario 2026-12-15, "allineala a Tauri").
@@ -510,18 +532,28 @@ final class MacSession {
         Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
     }
 
-    /// Edit > Find: in the note that has the keys, itself or its find bar,
-    /// else in the focused pane's note.
-    func find(_ action: NSTextFinder.Action) {
+    enum FindStep { case open, next, previous }
+
+    /// Edit > Find: in the note that has the keys, else the one Find's bar is
+    /// on, else the focused pane's. Next and Previous with the bar closed
+    /// open it on the words looked for last.
+    func find(_ step: FindStep) {
         guard !isCovered else { return }
         let window = NSApp.mainWindow
+        // A note's own window has no panes: all of it is the page.
+        let page: NSView? = Self.find(PaneArea.self, in: window?.contentView)?.focusedBox ?? window?.contentView
         let held = (window?.firstResponder as? NSView)?.enclosingScrollView?.documentView as? MacNoteTextView
-        guard let text = held ?? Self.find(MacNoteTextView.self, in: Self.find(PaneArea.self, in: window?.contentView)?.focusedBox) else { return NSSound.beep() }
-        if held == nil { window?.makeFirstResponder(text) }
-        if action == .nextMatch, text.session?.openNextMatch(NSPasteboard(name: .find).string(forType: .string) ?? "") == true { return }
-        let item = NSMenuItem()
-        item.tag = action.rawValue
-        text.performTextFinderAction(item)
+        let searched = noteFind?.session?.textView.flatMap { text in page.map(text.isDescendant(of:)) == true ? text : nil }
+        guard let editor = (held ?? searched ?? Self.find(MacNoteTextView.self, in: page))?.session else { return NSSound.beep() }
+        if noteFind?.session !== editor {
+            noteFind?.close(returnKeys: false)
+            noteFind = NoteFind(editor)
+        }
+        switch step {
+        case .open: noteFind?.focusRequest += 1
+        case .next: noteFind?.step(forward: true)
+        case .previous: noteFind?.step(forward: false)
+        }
     }
 
     /// `next` in one pane of the tab in front, which takes the focus.
@@ -686,6 +718,9 @@ final class MacSession {
     }
 
     private(set) var notice: Notice?
+
+    /// The AI app asking to use the notes, while its dialog is open.
+    var approving: ApprovalLink?
 
     /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
     func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
@@ -909,6 +944,13 @@ final class MacSession {
     /// is one route whichever day is being written.
     @ObservationIgnored var streamPath: String?
 
+    /// The note a page's actions are about: on the continuous daily page the
+    /// day being written, anywhere else the page's own.
+    func writtenPath(on route: MacRoute) -> String? {
+        let writing = route.isDaily && DailyLayoutPref.current == .stream ? streamPath : nil
+        return writing ?? notePath(of: route)
+    }
+
     /// Help > Show Logs: the folder a person takes a file from for a bug report.
     func showLogs() {
         if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
@@ -918,12 +960,7 @@ final class MacSession {
     /// send, naming the note in front. A private note's never does; its text is
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
-        // The continuous page only: any other route is its own note.
-        let writing: String? = switch route {
-        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
-        default: nil
-        }
-        guard let path = writing ?? notePath(of: route) else { return }
+        guard let path = writtenPath(on: route) else { return }
         guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
         guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
         chatDraft = "Summarize [[\(linkName(of: path))]]"
@@ -954,7 +991,7 @@ final class MacSession {
     }()
 
     // MARK: URLs (korenativemac://open?path=…, //today, //all, //tasks, and Kore's
-    // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=)
+    // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=; Kore Cloud's sign-in page opens korenative://approve?url=&id=)
 
     func handle(_ url: URL) {
         if KoreLink.owns(url) { return open(KoreLink.parse(url)) }
@@ -970,6 +1007,8 @@ final class MacSession {
         case "memory": go(.memory)
         case "insights": go(.insights)
         case "activity": go(.activity)
+        // Kore Cloud's sign-in page asks to let an AI app in.
+        case "approve": if let link = ApprovalLink(url) { approving = link }
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

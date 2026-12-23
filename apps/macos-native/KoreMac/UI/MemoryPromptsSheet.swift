@@ -145,8 +145,7 @@ struct MemoryPromptsSheet: View {
                 .accessibilityIdentifier("memory.copyPrompt")
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 560)
+        .dialogCard(width: 560)
     }
 
     private func pill(_ title: String, _ lit: Bool, _ action: @escaping () -> Void) -> some View {

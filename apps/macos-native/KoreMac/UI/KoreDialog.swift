@@ -127,6 +127,8 @@ struct KoreDialogLayer: View {
                 .contentShape(Rectangle())
                 .onTapGesture { item.requestClose() }
             item.view
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("kore.dialog")
                 .modifier(KoreDialogSurface())
                 .padding(32)
                 .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.95)

@@ -29,7 +29,7 @@ struct QuickOpen: View {
                     .onTapGesture { close() }
                 // max-w-4xl, h-[min(60vh,36rem)], pt-[12vh]; zoom-in-95 slide-in-from-top-2.
                 panel
-                    .frame(width: min(896, geo.size.width - 64), height: min(576, geo.size.height * 0.6))
+                    .panelWidth(min(896, geo.size.width - 64)).frame(height: min(576, geo.size.height * 0.6))
                     .scaleEffect(lifted ? 1 : 0.95, anchor: .top)
                     .offset(y: lifted ? 0 : -8)
                     .padding(.top, geo.size.height * 0.12)
@@ -57,7 +57,7 @@ struct QuickOpen: View {
             Rectangle().fill(MacTokens.border).frame(height: 1)
             HStack(spacing: 0) {
                 list
-                    .frame(width: 360)
+                    .panelWidth(360)
                 Rectangle().fill(MacTokens.border).frame(width: 1)
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -353,7 +353,8 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        // SwiftUI's own hover never fired on these rows on macOS 27.3, with the pointer resting on one.
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -636,7 +637,7 @@ struct NotePreview: View {
     @State private var markdown: String = ""
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 Text(note.displayTitle)
                     .font(MacTokens.font(MacTokens.text2xl, .bold))
@@ -684,7 +685,7 @@ struct NotePreview: View {
                 comment = nil
             }
             if let preview = LinkLooks.preview(line) {
-                lines += web || LinkLooks.snapshot(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
+                lines += web || EmbedSnapshot.parse(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
                 continue
             }
             (line, comment) = Self.uncommented(line)

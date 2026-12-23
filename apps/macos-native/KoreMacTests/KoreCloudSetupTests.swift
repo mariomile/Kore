@@ -1,15 +1,15 @@
 import XCTest
 @testable import Kore_Native
 
-/// Cloudflare and GitHub's raw files as the tests see them: every request
-/// to either stops here, so none leaves the machine.
+/// Cloudflare, GitHub's raw files and a Kore Cloud as the tests see them:
+/// every request to them stops here, so none leaves the machine.
 private final class FakeHosts: URLProtocol {
     nonisolated(unsafe) static var calls: [(line: String, body: Data)] = []
     /// The answer to "METHOD /path"; nil is a 404.
     nonisolated(unsafe) static var answers: [String: Data] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool {
-        ["api.cloudflare.com", "raw.githubusercontent.com"].contains(request.url?.host)
+        ["api.cloudflare.com", "raw.githubusercontent.com", "kore-cloud.test"].contains(request.url?.host)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -141,6 +141,34 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertEqual(writes.map(\.line), ["PUT \(script)", "PUT \(script)/schedules", "POST \(script)/subdomain"])
         let cron = try JSONSerialization.jsonObject(with: writes[1].body) as? [[String: String]]
         XCTAssertEqual(cron, [["cron": "*/15 * * * *"]])
+    }
+
+    private let owner = KoreAppCloud.Owner(url: "https://kore-cloud.test", ownerKey: "old", accountId: "a1", workerName: "kore-cloud", vaultRoot: "/Vaults/Brain", token: nil)
+    private let secrets = "PUT /client/v4/accounts/a1/workers/scripts/kore-cloud/secrets"
+
+    func testANewKeyIsTheOneCloudflareWasGiven() async throws {
+        FakeHosts.answers = [secrets: Data(#"{"success":true,"result":{}}"#.utf8), "GET /devices": Data("{}".utf8)]
+        var kept: [KoreAppCloud.Owner] = []
+        let made = try await KoreCloudSetup.replaceKey(owner, token: " t ", keep: { kept.append($0) }).owner
+        XCTAssertEqual(FakeHosts.calls.map(\.line), [secrets, "GET /devices"])
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: FakeHosts.calls[0].body) as? [String: String])
+        XCTAssertEqual(sent, ["name": "KORE_OWNER_KEY", "type": "secret_text", "text": made.ownerKey])
+        XCTAssertNotEqual(made.ownerKey, "old")
+        XCTAssertEqual(kept.map(\.ownerKey), [made.ownerKey])
+        XCTAssertEqual(kept.map(\.token), ["t"])
+    }
+
+    /// Cloudflare refused: the old key stays. Its answer got lost, but Kore
+    /// Cloud takes the new key: the new one is kept.
+    func testTheKeyKeptIsTheOneKoreCloudTakes() async throws {
+        var kept: [KoreAppCloud.Owner] = []
+        do {
+            _ = try await KoreCloudSetup.replaceKey(owner, token: "t", keep: { kept.append($0) })
+            XCTFail("Cloudflare refused")
+        } catch { XCTAssertTrue(kept.isEmpty) }
+        FakeHosts.answers = ["GET /devices": Data("{}".utf8)]
+        let made = try await KoreCloudSetup.replaceKey(owner, token: "t", keep: { kept.append($0) }).owner
+        XCTAssertEqual(kept.map(\.ownerKey), [made.ownerKey])
     }
 
     func testOwnerKeyIs32BytesBase64URL() {

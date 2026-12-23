@@ -92,11 +92,19 @@ enum MacTokens {
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
     }
     static let border = Color(nsColor: borderNS)
+    /// `--rule`: a `---` line's hairline, the theme's ink at 16%.
+    static let ruleNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.16) }
     /// `--border-strong`: the outline rail's dashes away from the section being read.
     static let borderStrongNS = NSColor(name: nil) { a in
         a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(0xFFFFFF, 0.14) : c(0x121317, 0.13)
     }
     static let borderStrong = Color(nsColor: borderStrongNS)
+
+    /// Find's matches in a note, and the one it is on with its letters'
+    /// ink (Meowdown's `--meowdown-find-match`, `-active`).
+    static let foundNS = dynamic(c(0xF1E09B, 0.55), c(0x81712D, 0.45))
+    static let foundActiveNS = dynamic(c(0xFFC84B), c(0xC58D04))
+    static let onFoundNS = c(0x17181C)
 
     /// The folder card's inks (colors.css `--folder-*`): the surface mixed
     /// toward the text, the light block darkening toward the back and the
@@ -149,17 +157,25 @@ enum MacTokens {
         fontLock.lock(); swiftFonts.removeAll(); fontLock.unlock()
     }
 
-    static func interItalic(_ size: CGFloat) -> NSFont {
-        NSFont(name: "InterVariableItalic-TextItalic", size: size)
+    /// Regular, or semibold for italic words inside bold ones.
+    static func interItalic(_ size: CGFloat, heavy: Bool = false) -> NSFont {
+        NSFont(name: heavy ? "InterVariableItalic-TextSemiBoldItalic" : "InterVariableItalic-TextItalic", size: size)
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
     }
 
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
+    /// Settings > Appearance > Text size > Interface steps every cut.
+    private static func scaled(_ size: CGFloat) -> CGFloat {
+        (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
+    }
+
+    /// The cut `font(_:_:)` draws, to measure its words before they show.
+    static func scaledInter(_ size: CGFloat, _ weight: Weight = .regular) -> NSFont { inter(scaled(size), weight) }
+
     /// SwiftUI's view of the same cuts.
     static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
-        // Settings > Appearance > Text size > Interface steps every cut.
-        let size = (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
+        let size = scaled(size)
         let key = FontKey(size: size, weight: weight)
         fontLock.lock()
         if let cached = swiftFonts[key] { fontLock.unlock(); return cached }
@@ -431,7 +447,7 @@ extension View {
     /// lines up with the words however many lines they wrap to. Without it
     /// a glyph's bottom sits on the baseline and it rides high.
     func onFirstTextLine(_ textSize: CGFloat) -> some View {
-        let cap = MacTokens.inter((textSize * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)).capHeight
+        let cap = MacTokens.scaledInter(textSize).capHeight
         return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
     }
 }

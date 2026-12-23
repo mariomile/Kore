@@ -12,6 +12,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
     @AppStorage(MacAppearance.defaultBulletKey) private var defaultBullet = true
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
+    @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     @AppStorage(QuickEntry.enabledKey) private var quickEntry = true
     @AppStorage(DailyLayoutPref.key) private var dailyLayout = DailyLayoutPref.page.rawValue
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
@@ -41,6 +42,7 @@ struct WritingSettings: View {
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", "Pressing Return at the end of a heading starts a new bullet.", isOn: $bulletAfterHeading)
+            SettingsSwitch("Smooth caret animation", "Animate the text cursor as it moves while editing.", isOn: $smoothCaret)
             SettingsSwitch("Quick Entry", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
             if quickEntry {
                 LabeledRow("Quick Entry shortcut", "Click the shortcut, then press the key combination you want to use anywhere.") {
@@ -350,17 +352,7 @@ struct SettingsMenu: View {
                 Button(label) { selection = value }
             }
         } label: {
-            HStack {
-                Text(options.first { $0.0 == selection }?.1 ?? selection)
-                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: 4)
-                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: width, height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
-            .contentShape(Rectangle())
+            SettingsMenuLabel(text: options.first { $0.0 == selection }?.1 ?? selection, width: width) {}
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -369,12 +361,34 @@ struct SettingsMenu: View {
     }
 }
 
-/// Tauri's settings input: a bordered field on the page surface.
+/// What a Settings menu shows closed: the pick, after its mark when it has one.
+struct SettingsMenuLabel<Mark: View>: View {
+    let text: String
+    let width: CGFloat
+    @ViewBuilder let mark: Mark
+
+    var body: some View {
+        HStack {
+            mark
+            Text(text)
+                .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Spacer(minLength: 4)
+            KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 32)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+        .contentShape(Rectangle())
+    }
+}
+
+/// Tauri's settings input: a bordered field on the page surface. Without a width it fills the room it is in.
 struct SettingsTextField: View {
     let placeholder: String
     @Binding var text: String
     var mono = false
-    var width: CGFloat = 240
+    var width: CGFloat? = 240
     var secure = false
 
     var body: some View {

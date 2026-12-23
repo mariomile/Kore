@@ -51,7 +51,7 @@ struct MacTypeEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: MacTokens.space5) {
                     identity
                     if let binding { bindingBanner(binding) }
@@ -71,7 +71,7 @@ struct MacTypeEditor: View {
             footer
         }
         // As tall as the window allows, up to 680: the footer never falls off a small window.
-        .frame(width: 600)
+        .panelWidth(600)
         .frame(minHeight: 360, maxHeight: 680)
         .background(MacTokens.surface)
         .onAppear {
@@ -599,7 +599,7 @@ private struct TypeIconPopover: View {
         let shown = TagSymbols.all.filter { query.trimmingCharacters(in: .whitespaces).isEmpty || $0.name.contains(query.trimmingCharacters(in: .whitespaces).lowercased()) || $0.hint.lowercased().contains(query.trimmingCharacters(in: .whitespaces).lowercased()) }
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search icons", width: current == nil ? 312 : 196)
+                FilterField(text: $query, placeholder: "Search icons", width: nil)
                 if current != nil {
                     Button { pick(nil) } label: {
                         Text("Remove icon").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.destructive)
@@ -623,8 +623,8 @@ private struct TypeIconPopover: View {
             }
             .frame(height: 260)
         }
-        .padding(MacTokens.space3)
-        .frame(width: 336)
+        // Eight cells and their gaps, between the insets.
+        .popoverCard(width: 316 + 2 * MacTokens.space3)
         .accessibilityIdentifier("type-icon-picker")
     }
 }
@@ -668,8 +668,8 @@ private struct TypeFolderPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            FilterField(text: $query, placeholder: "Find or create a folder…", width: 296)
-            ScrollView {
+            FilterField(text: $query, placeholder: "Find or create a folder…", width: nil)
+            PageScroll {
                 VStack(alignment: .leading, spacing: 2) {
                     if needle.isEmpty {
                         FolderChoiceRow(title: "Default folder", detail: "Like any new note \u{00B7} vault root", checked: base == nil) { choose(nil) }
@@ -693,8 +693,7 @@ private struct TypeFolderPopover: View {
             }
             .frame(height: 300)
         }
-        .padding(MacTokens.space3)
-        .frame(width: 320)
+        .popoverCard(width: 320)
         .accessibilityIdentifier("type-folder-picker")
     }
 

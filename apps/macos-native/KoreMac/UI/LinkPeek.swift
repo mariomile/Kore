@@ -78,7 +78,7 @@ final class LinkPeek {
     static func opening(_ source: String) -> String {
         let body = NoteMarks.reading(String(NoteText.splitFrontmatter(source).1))
         let lines = body.split(separator: "\n", omittingEmptySubsequences: true)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { InlineEmbeds.reading(String($0)).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let kept = (lines.first?.hasPrefix("# ") == true ? Array(lines.dropFirst()) : lines).prefix(8)
         return kept.map(plain).joined(separator: "\n")

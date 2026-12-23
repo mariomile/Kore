@@ -259,7 +259,7 @@ struct NoteEditorScreen: View {
         chrome.reloadSchemas(force: true)
     }
 
-    private var pinned: Bool { store.note(at: note.path)?.pinned ?? note.pinned }
+    private var pinned: Bool { store.isPinned(note: note.path) ?? note.pinned }
 
     /// Renames or moves the file, then shows the note again at its new path.
     private func fileAction(_ label: String, _ run: @escaping () async throws -> NoteSummary) {

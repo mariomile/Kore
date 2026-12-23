@@ -193,7 +193,7 @@ struct NotesHomeList: View, Equatable {
     @State private var dragging: String?
 
     var body: some View {
-        let pinnedNotes = store.notes.pinnedInOrder
+        let pinnedNotes = store.pinned
         let pins = store.shownPins
         let empty = pins.isEmpty && pinnedNotes.isEmpty
         VStack(alignment: .leading, spacing: 0) {
@@ -222,9 +222,12 @@ struct NotesHomeList: View, Equatable {
                         .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
                 }
                 ForEach(pinnedNotes) { note in
-                    PlaceRow(icon: "Note", title: note.displayTitle, editing: editing, unpin: {
+                    let day = store.dailyDate(of: note.path)
+                    PlaceRow(icon: day == nil ? "Note" : "Sun", title: day.map { DatePrefs.dayLabel($0) } ?? note.displayTitle, editing: editing, unpin: {
                         Task { await store.setPinned(false, note: note) }
-                    }) { openNote(note) }
+                    }) {
+                        if let day { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { openNote(note) }
+                    }
                 }
                 if editing || empty {
                     PlaceRow(icon: "Plus", title: "Add folder or type", accent: true, chevron: false) { adding = true }

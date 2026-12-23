@@ -24,7 +24,7 @@ struct InlineField: View {
                 .propertyTextFace()
                 // Over and under the words, still the field.
                 .background(Color.clear.contentShape(Rectangle()).onTapGesture(perform: edit))
-                .background(PropertyValueTone(hovering: hovering, active: focused))
+                .background(PropertyValueTone(hovering: hovering && !focused))
                 .onPointer { hovering = $0 }
                 .onChange(of: keyboard.asked) { _, asked in if asked > 0 { focused = true } }
         } else {

@@ -21,9 +21,9 @@ struct PropertyValue: View {
             // No fixed size: a long list wraps inside the value column. A
             // fixed-size row grew past the page and pushed every other row
             // off its leading edge (an episode's `runs:`).
-            picker(value: items.joined(separator: ", ")) { pills } card: {
+            picker(value: line.items.joined(separator: ", ")) { pills } card: {
                 ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
-                             rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in
+                             rows: { PickerChoice.options($0, all: choices, picked: line.items, colors: line.colors, multi: multi) { next in
                                  set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
                              } },
                              close: { picking = false }, width: ChoicePicker.width(showing: choices))
@@ -38,7 +38,7 @@ struct PropertyValue: View {
                 switch key {
                 case .left: rate(rating - 1)
                 case .right: rate(rating + 1)
-                case .digit(let n): rate(n)
+                case .digit(let stars): rate(stars)
                 case .clear: rate(0)
                 case .open: break
                 }
@@ -92,8 +92,6 @@ struct PropertyValue: View {
         set(line.key, .bool(!checked))
     }
 
-    private var items: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
-
     private var rating: Int {
         if case .number(let n) = line.value { return Int(max(0, min(5, n))) }
         return Int(line.value?.text ?? "") ?? 0
@@ -109,12 +107,12 @@ struct PropertyValue: View {
     /// The type's options; a loose field offers the values it holds.
     private var choices: [String] {
         var all = line.options
-        for item in items where !all.contains(item) { all.append(item) }
+        for item in line.items where !all.contains(item) { all.append(item) }
         return all
     }
 
     @ViewBuilder private var pills: some View {
-        let picked = items
+        let picked = line.items
         if picked.isEmpty { PropertyEmpty().propertyTextFace() } else {
             ChipFlow(spacing: MacTokens.space1, line: PropertyRowMetrics.chipLine) {
                 ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors, fits: true) }
@@ -162,7 +160,7 @@ private struct RelationField: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
-    private var links: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
+    private var links: [String] { line.items }
     private var many: Bool { line.type == "relations" || links.count > 1 }
 
     var body: some View {
@@ -351,8 +349,8 @@ struct TagAdder: View {
             }
             .foregroundStyle(hovering || picking ? MacTokens.text : MacTokens.textMuted)
             .padding(.horizontal, label == nil ? 0 : MacTokens.space1)
-            .frame(minWidth: 24, minHeight: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering || picking ? MacTokens.surfaceHover : .clear))
+            .frame(minWidth: MacTokens.space6, minHeight: MacTokens.space6)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(hovering || picking ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())
             // Its hit area is taller than the chips' line, its room is not.
             .padding(.vertical, -(MacTokens.space6 - PropertyRowMetrics.chipLine) / 2)

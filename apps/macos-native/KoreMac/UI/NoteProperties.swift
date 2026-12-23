@@ -219,6 +219,9 @@ struct PropertyLine: Identifiable, Equatable {
 
     static let readOnly: Set<String> = ["rollup", "reverse", "formula", "created", "updated"]
 
+    /// What it holds, one by one: its options or its links.
+    var items: [String] { value?.items.filter { !$0.isEmpty } ?? [] }
+
     /// Nothing to read. Checkboxes never count: unchecked is an answer.
     var isEmpty: Bool {
         guard type != "checkbox" else { return false }

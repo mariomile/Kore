@@ -61,6 +61,7 @@ struct PropertyValueKeys: NSViewRepresentable {
     let keyboard: PropertyKeyboard
     let name: String
     let press: (Key) -> Void
+    /// Whether the keyboard is on the value and in use.
     let focus: (Bool) -> Void
 
     /// A row drawn again is not sent the keyboard again.
@@ -105,7 +106,8 @@ struct PropertyValueKeys: NSViewRepresentable {
         override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 
         override func becomeFirstResponder() -> Bool {
-            focus(true)
+            // Reached with a key it shows its ring, with the pointer it does not.
+            focus(NSApp.currentEvent?.type == .keyDown)
             scrollToVisible(bounds)
             return true
         }
@@ -117,6 +119,7 @@ struct PropertyValueKeys: NSViewRepresentable {
 
         override func keyDown(with event: NSEvent) {
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return }
+            focus(true)
             switch event.specialKey {
             case .tab?: step(event.modifierFlags.contains(.shift) ? .previous : .next)
             case .backTab?, .upArrow?: step(.previous)
@@ -146,16 +149,21 @@ extension PropertyValueKeys.Catcher: NSUserInterfaceValidations {
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool { false }
 }
 
-/// The value column of a row: its tone under the pointer, under the keyboard
-/// and while its picker is open. The tone reaches past the value's edge, so
-/// the value itself stays on the column, and never changes the row's size.
+/// The value column of a row: its tone under the pointer and while its picker
+/// is open, and the accent ring of a control under the keyboard (docs/design.md,
+/// Focus). Both reach past the value's edge, so the value itself stays on the
+/// column, and never change the row's size.
 struct PropertyValueTone: View {
     let hovering: Bool
-    let active: Bool
+    var picking = false
+    var focused = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
-            .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .fill(picking ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .overlay {
+                if focused { RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2) }
+            }
             .padding(.leading, -PropertyRowMetrics.toneReach)
     }
 }
@@ -179,7 +187,7 @@ struct PropertyValueBox<Content: View>: View {
         content()
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
             .background(PropertyValueKeys(keyboard: keyboard, name: name, press: press) { focused = $0 })
-            .background(PropertyValueTone(hovering: hovering && clickable, active: picking || focused))
+            .background(PropertyValueTone(hovering: hovering && clickable, picking: picking, focused: focused && !picking))
             .onPointer { hovering = $0 }
             .onChange(of: picking) { _, open in if open { keyboard.take() } }
     }

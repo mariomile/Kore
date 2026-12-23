@@ -227,7 +227,7 @@ struct SidebarLists {
         let notes = store.notes
         let lists = SidebarLists(
             version: store.notesVersion,
-            pinned: notes.pinnedInOrder,
+            pinned: store.pinned,
             folders: MacFolderTree.index(notes),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })

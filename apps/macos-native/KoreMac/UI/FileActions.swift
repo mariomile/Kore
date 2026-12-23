@@ -257,13 +257,18 @@ extension FileActions {
     /// A pinned note dropped on another's place: every pinned note takes its
     /// place as its `pinned:` number (reorderPinnedNotes).
     static func movePinned(_ path: String, onto target: String, store: VaultStore, session: MacSession) {
-        var order = store.notes.pinnedInOrder.map(\.path)
+        var order = store.pinned.map(\.path)
         guard path != target, let from = order.firstIndex(of: path), let to = order.firstIndex(of: target) else { return }
         order.insert(order.remove(at: from), at: to)
         store.showPinOrder(order)
         for (place, path) in order.enumerated() {
             edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: String(place)) }
         }
+    }
+
+    /// Pins the note or the day at `path`, or unpins it, as its text says now (toggleNotePinned).
+    static func togglePin(_ path: String, store: VaultStore, session: MacSession) {
+        edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: NoteFrontmatter($0).pin.isPinned ? nil : "true") }
     }
 
     /// Takes a note off the Pinned shelf, whatever its row said (unpinNote).

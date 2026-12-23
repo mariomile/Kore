@@ -425,10 +425,10 @@ enum PaletteCommand: String, CaseIterable, Hashable {
     }
 
     /// Whether it does something on the page in front: a pane command needs a
-    /// pane over there, a note one a note (a day's counts for the summary).
+    /// pane over there, a note one a note (a day's counts for the summary and the pin).
     @MainActor func applies(in session: MacSession) -> Bool {
         if let paneSide { return session.hasPane(toward: paneSide) }
-        if self == .summarizeNote { return session.notePath(of: session.route) != nil }
+        if self == .summarizeNote || self == .pinNote { return session.notePath(of: session.route) != nil }
         guard needsNote else { return true }
         if case .note = session.route { return true }
         return false
@@ -436,7 +436,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
 
     /// Commands about the note in front: only offered on a note.
     var needsNote: Bool {
-        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
+        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote].contains(self)
     }
 
     /// The shortcut, as the menus bind it.
@@ -601,7 +601,9 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .showLogs: session.showLogs()
         case .focusPaneLeft, .focusPaneRight, .focusPaneAbove, .focusPaneBelow:
             if let paneSide { session.focusPane(toward: paneSide) }
-        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
+        case .pinNote:
+            if let path = session.writtenPath(on: session.route) { FileActions.togglePin(path, store: store, session: session) }
+        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
             case .copyLink:
@@ -615,7 +617,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)
             case .renameNote: FileActions.rename(note, store: store, session: session)
-            default: Task { await store.setPinned(!note.pinned, note: note) }
+            default: break
             }
         }
     }

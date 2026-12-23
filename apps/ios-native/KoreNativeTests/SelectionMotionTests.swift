@@ -247,6 +247,23 @@ final class SelectionMotionTests: XCTestCase {
         XCTAssertNil(view.foldTail)
     }
 
+    /// Done while the keyboard is still on its way down: the block stays where
+    /// the finger found it.
+    func testDoneWhileTheKeyboardLeavesKeepsTheBlock() throws {
+        let (view, selector, held) = try openPage()
+        view.becomeFirstResponder()
+        view.selectedRange = NSRange(location: held, length: 0)
+        EditorHarness.spin(1)
+        let place = { view.convert(self.caret(held, in: view), to: nil).minY }
+        let start = place()
+        selector.select(held)
+        EditorHarness.spin(0.05)
+        selector.clear()
+        XCTAssertEqual(place(), start, accuracy: 1, "at once")
+        EditorHarness.spin(1.2)
+        XCTAssertEqual(place(), start, accuracy: 1, "and at rest")
+    }
+
     /// Done, and at once another block: that one stays under the finger, not
     /// the one let go.
     func testANewBlockRightAfterDoneIsTheOneThatStays() throws {

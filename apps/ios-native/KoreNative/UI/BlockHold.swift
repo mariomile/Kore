@@ -50,6 +50,10 @@ final class BlockHold: NSObject {
         room = 0
     }
 
+    /// Brings the block back from a move of this very frame (the keyboard on
+    /// its way down), before its place is read again.
+    func catchUp() { _ = correct() }
+
     @objc private func tick() { _ = correct() }
 
     /// Brings the block back to its place; false when it was there.

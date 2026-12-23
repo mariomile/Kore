@@ -502,6 +502,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         narrowed = on
         // Held since before the keyboard moved, or from here: never by the
         // block of a selection that just ended.
+        if !on { hold.catchUp() }
         if !keyboardLeaves, let start = anchor(in: view) { hold.keep(start, in: view) }
         var motion: RewrapMotion?
         UIView.performWithoutAnimation {

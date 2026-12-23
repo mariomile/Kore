@@ -1,67 +1,105 @@
 import Foundation
 
-/// Rename, move and delete: the note menu's file actions. Links are by file
-/// name in Kore and Obsidian, so a rename rewrites `[[Old]]` to `[[New]]`
-/// across the vault; a move keeps the name and needs no rewrite.
+/// Rename, move and delete: the note menu's file actions. The links to a note
+/// go with it (`LinkFollow`).
 extension Vault {
     enum FileError: LocalizedError {
-        case taken(String), badName, unsaved
+        case taken(String), badName, unsaved, unread
         var errorDescription: String? {
             switch self {
             case .taken(let name): "A note called \(name) is already there. Rename one of them first."
             case .badName: "That name can't be used for a note."
             case .unsaved: "Its last edits could not be saved yet, so it stays where it is."
+            case .unread: "Your notes are still being read, so its links can't follow yet. Try again in a moment."
             }
         }
     }
 
-    /// Renames the file to `title` (same folder) and rewrites links to it.
-    /// Returns the new path and the notes whose links changed.
-    func rename(_ path: String, to title: String) throws -> (path: String, relinked: [String]) {
+    /// Renames the file to `title` (same folder). Returns the new path and the
+    /// notes and canvases whose links changed. `oldTitle` is the title the
+    /// note had, when that is what changed.
+    func rename(_ path: String, to title: String, oldTitle: String? = nil) throws -> (path: String, relinked: [String]) {
         // Characters that break a file name or a [[wiki link]] become "-".
         let name = String(title.trimmingCharacters(in: .whitespacesAndNewlines)
             .map { "/:|#[]^\\".contains($0) ? "-" : $0 })
         guard !name.isEmpty, !name.hasPrefix(".") else { throw FileError.badName }
         let folder = (path as NSString).deletingLastPathComponent
         let next = (folder.isEmpty ? "" : folder + "/") + name + ".md"
-        guard next != path else { return (path, []) }
-        // A case-only rename is the same file on APFS: allowed.
-        if next.lowercased() != path.lowercased(), FileManager.default.fileExists(atPath: url(for: next).path) { throw FileError.taken(name) }
-        let old = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        if next.lowercased() == path.lowercased() {
-            // Case-only: APFS sees the same file, so go through a temporary name.
-            let temp = url(for: next).deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).md")
-            try FileManager.default.moveItem(at: url(for: path), to: temp)
-            try FileManager.default.moveItem(at: temp, to: url(for: next))
-        } else {
-            try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
+        let old = TextRules.stem(path)
+        var isRetitled = false
+        var relinked: [String] = []
+        do {
+            if next != path {
+                relinked = try relocate(path, to: next, taken: name) {
+                    // The note's own `# Title` follows when it matched the old name.
+                    try? rewrite(next) { text in
+                        let titled = TitleLine.renamed(text, from: old, to: name)
+                        isRetitled = titled != text
+                        return titled
+                    }
+                }
+            }
+        } catch {
+            if isRetitled { try? rewrite(path) { TitleLine.renamed($0, from: name, to: old) } }
+            throw error
         }
-        // The note's own `# Title` follows when it matched the old name.
-        if let text = try? read(next), text.hasPrefix("# \(old)\n") || text == "# \(old)" {
-            try? ("# \(name)" + text.dropFirst(2 + old.count)).write(to: url(for: next), atomically: true, encoding: .utf8)
-        }
-        Vault.wrote(url(for: path))
-        Vault.wrote(url(for: next))
-        return (next, rewriteLinks(to: old, inFolder: folder, as: name, bare: true))
+        // The file has its new name by now, whether or not these can follow.
+        if let oldTitle { relinked += ((try? followTitle(of: next, from: oldTitle)) ?? []).filter { !relinked.contains($0) } }
+        return (next, relinked)
     }
 
-    /// Moves the note into `folder` ("" is the vault's root), keeping its name.
-    /// Bare `[[Name]]` links keep working; `[[OldFolder/Name]]` ones follow.
-    func move(_ path: String, toFolder folder: String) throws -> String {
+    /// The links that named the note at `path` by its title follow a title
+    /// that changed from `old`. Returns the notes whose links changed.
+    func followTitle(of path: String, from old: String) throws -> [String] {
+        try LinkFollow.turn.withLock { try LinkFollow(in: self, note: path, titledBefore: old).finish() }
+    }
+
+    /// Moves the note, or a file, into `folder` ("" is the vault's root),
+    /// keeping its name. Returns its new path and the notes and canvases
+    /// whose links changed, its own included.
+    func move(_ path: String, toFolder folder: String) throws -> (path: String, relinked: [String]) {
         let clean = folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         guard !clean.contains("..") else { throw FileError.badName }
         let file = (path as NSString).lastPathComponent
         let next = (clean.isEmpty ? "" : clean + "/") + file
-        guard next != path else { return path }
-        guard !FileManager.default.fileExists(atPath: url(for: next).path) else { throw FileError.taken((file as NSString).deletingPathExtension) }
-        try FileManager.default.createDirectory(at: url(for: next).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
+        guard next != path else { return (path, []) }
+        return (next, try relocate(path, to: next, taken: (file as NSString).deletingPathExtension))
+    }
+
+    /// Takes a note, a file or a folder from `path` to `next`, and every link
+    /// with it. `settled` runs once it is there, before the links are read
+    /// again. Nothing moves when the links to it cannot be told.
+    func relocate(_ path: String, to next: String, taken name: String, settled: () -> Void = {}) throws -> [String] {
+        LinkFollow.turn.lock()
+        defer { LinkFollow.turn.unlock() }
+        let follow = try LinkFollow(in: self, from: path, to: next)
+        try moveItem(path, to: next, taken: name)
+        settled()
+        // Said before any link is rewritten: sync has to see the whole move,
+        // or the old paths read as notes deleted.
         Vault.wrote(url(for: path))
         Vault.wrote(url(for: next))
-        let stem = (file as NSString).deletingPathExtension
-        let from = (path as NSString).deletingLastPathComponent
-        if !from.isEmpty, VaultPath.isNote(path) { _ = rewriteLinks(to: stem, inFolder: from, as: (clean.isEmpty ? "" : clean + "/") + stem, bare: false) }
-        return next
+        do { return try follow.finish() } catch {
+            // No link was written yet, so it goes back to where they lead.
+            try moveItem(next, to: path, taken: name)
+            Vault.wrote(url(for: next))
+            Vault.wrote(url(for: path))
+            throw error
+        }
+    }
+
+    private func moveItem(_ path: String, to next: String, taken name: String) throws {
+        let files = FileManager.default, old = url(for: path), new = url(for: next)
+        if next.lowercased() == path.lowercased() {
+            // Case-only: APFS sees the same file, so go through a temporary name.
+            let temp = new.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)" + (VaultPath.isNote(next) ? ".md" : ""))
+            try files.moveItem(at: old, to: temp)
+            try files.moveItem(at: temp, to: new)
+        } else {
+            guard !files.fileExists(atPath: new.path) else { throw FileError.taken(name) }
+            try files.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.moveItem(at: old, to: new)
+        }
     }
 
     /// Moves the note to the vault's `.trash/` (Obsidian's "move to vault
@@ -100,38 +138,5 @@ extension Vault {
             found.append(relative)
         }
         return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
-    /// Rewrites `[[old]]`, `[[old|…]]` and `[[old#…]]` to the new name in
-    /// every note, and `[[folder/old]]` only for this note's own folder. When
-    /// another note also has the old name, bare links may mean that one, so
-    /// only the folder-qualified links are rewritten. Returns the paths it
-    /// changed.
-    /// `bare`: also rewrite unqualified `[[old]]` (a rename; a move keeps
-    /// them valid). `replacement` replaces the folder prefix and name of a
-    /// qualified link, and the name of a bare one.
-    private func rewriteLinks(to old: String, inFolder folder: String, as replacement: String, bare: Bool) -> [String] {
-        let escaped = NSRegularExpression.escapedPattern(for: old)
-        guard let pattern = try? NSRegularExpression(pattern: #"\[\[((?:[^\]|#]*/)?)"# + escaped + #"(?=[\]|#])"#, options: .caseInsensitive) else { return [] }
-        let paths = markdownPaths().map(\.path)
-        let ambiguous = paths.contains { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension.caseInsensitiveCompare(old) == .orderedSame }
-        let ownPrefix = folder.isEmpty ? "" : folder + "/"
-        var changed: [String] = []
-        for path in paths {
-            guard let text = try? read(path), text.range(of: old, options: .caseInsensitive) != nil else { continue }
-            let ns = text as NSString
-            var next = text
-            for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
-                let prefix = ns.substring(with: match.range(at: 1))
-                let mine = prefix.isEmpty ? bare && !ambiguous : prefix.caseInsensitiveCompare(ownPrefix) == .orderedSame
-                guard mine, let range = Range(match.range, in: next) else { continue }
-                // A rename keeps the link's folder; a move swaps it.
-                let target = prefix.isEmpty || bare ? prefix + replacement : replacement
-                next.replaceSubrange(range, with: "[[" + target)
-            }
-            guard next != text else { continue }
-            if (try? save(next, to: path, base: text)) != nil { changed.append(path) }
-        }
-        return changed
     }
 }

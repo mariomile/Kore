@@ -106,15 +106,22 @@ struct NoteEditorScreen: View {
         } else {
             NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
                 store.didSave(path: note.path, text: text)
-            }, onTitleSettled: { title in
+            }, onTitleSettled: { title, old in
                 // The page was left with a new title line: the file takes it.
                 let vault = store.vault, note = note
-                guard !NoteTemplates.isTemplate(note.path, in: vault),
-                      let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
+                guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
+                let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
                           let folder = (note.path as NSString).deletingLastPathComponent
                           return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
-                      }) else { return }
-                Task { _ = try? await store.rename(note, to: stem) }
+                      })
+                Task {
+                    if let stem {
+                        _ = try? await store.rename(note, to: stem, oldTitle: old)
+                    } else {
+                        // A note with no title went by its file's name.
+                        await store.followTitle(of: note.path, from: old ?? NoteNaming.stem(note.path))
+                    }
+                }
             })
         }
     }
@@ -317,7 +324,7 @@ struct NoteEditor: UIViewRepresentable {
     var seed: (() -> String?)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
     /// The note page was left with a changed title line (the words).
-    var onTitleSettled: ((String) -> Void)? = nil
+    var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         let c = Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
@@ -768,7 +775,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The title line's words when the note opened, and what to do with
         /// a different one when the page is left.
         var titleAtOpen: String?
-        var onTitleSettled: ((String) -> Void)?
+        var onTitleSettled: ((_ title: String, _ old: String?) -> Void)?
 
         /// A file change that arrived while a word was being composed,
         /// applied once it is committed.

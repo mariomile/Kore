@@ -529,7 +529,7 @@ final class BlockSelectionTests: XCTestCase {
                     var run = NSRange()
                     let mark = h.view.textStorage.attribute(.koreLink, at: 7, effectiveRange: &run) as? String
                     let rects = h.view.position(from: h.view.beginningOfDocument, offset: run.location).flatMap { start in h.view.position(from: start, offset: run.length).flatMap { h.view.textRange(from: start, to: $0) } }.map { h.view.selectionRects(for: $0).map(\.rect) } ?? []
-                    print("LINKTRACE page=\(page) wait=\(wait) at=\(offset)+\(dx) point=\(point) near=\(near) mark=\(mark ?? "none") run=\(run) rects=\(rects) typing=\(h.view.isFirstResponder) caret=\(h.coordinator.styler.caret ?? -1) link=\(h.coordinator.link(at: point, in: h.view) ?? "none")")
+                    print("LINKTRACE error: none, page=\(page) wait=\(wait) at=\(offset)+\(dx) point=\(point) near=\(near) mark=\(mark ?? "none") run=\(run) rects=\(rects) typing=\(h.view.isFirstResponder) caret=\(h.coordinator.styler.caret ?? -1) link=\(h.coordinator.link(at: point, in: h.view) ?? "none")")
                 }
             }
             h.tearDown()

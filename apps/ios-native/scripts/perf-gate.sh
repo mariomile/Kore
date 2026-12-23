@@ -13,7 +13,9 @@
 # CPU; a tap into a note until its caret shows, first keyboard and later
 # ones, with the share of Kore's own code; then, on a Daily full of saved posts (bench/make-days-vault.py), the
 # frames missed swiping between days, scrolling and typing in one: none may
-# be. Fails when a median is over its budget in bench/perf-budgets.json.
+# be. Words begun right under a saved post have a budget of their own: the
+# keyboard draws its keys again there. Fails when a median is over its budget
+# in bench/perf-budgets.json.
 # Over budget once, it measures the last build that passed the gate, then this
 # one again, and keeps the better median. Still over, it measures that last
 # build a second time: a timing over budget there too, and at most 5% slower
@@ -293,11 +295,12 @@ measure() { # measure <out.json>
   wait_for launch_to_list 40 0 || { echo "perf: Daily did not launch" >&2; exit 1; }
   sleep 8
   for i in 1 2 3; do
-    for what in "days&n=12" "scroll&secs=4" "type&n=60"; do
+    for what in "days&n=12" "scroll&secs=4" "type&n=60" "type&n=60&under=post"; do
       b=$(size)
+      name=""; case "$what" in *under=post) name="post_" ;; esac
       link "korenative://bench?do=$what"
       wait_for "bench_done" 30 "$b" || say "daily $what: no result"
-      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/\1 \4/p' >> "$work/daily.txt"
+      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/'"$name"'\1 \4/p' >> "$work/daily.txt"
       sleep 1.5
     done
   done
@@ -356,6 +359,7 @@ m = {
     "dailySwipeDropped": med(daily.get("days_dropped", [])),
     "dailyScrollDropped": med(daily.get("scroll_dropped", [])),
     "dailyTypeDropped": med(daily.get("type_dropped", [])),
+    "dailyPostTypeDropped": med(daily.get("post_type_dropped", [])),
     "memoryIdleMb": float(open(f"{work}/mem-idle.txt").read() or 0) or None,
     "memoryPeakMb": float(peak) if peak else None,
     "memoryTablePeakMb": max((float(line) for line in open(f"{work}/mem-table.txt") if line.strip()), default=None),

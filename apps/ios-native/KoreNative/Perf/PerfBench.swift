@@ -70,7 +70,8 @@ enum PerfBench {
     }
     private static var stamped: Set<String> = []
 
-    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
+    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60` (`&under=post`
+    /// for the line under a saved post), `do=days&n=10`, `do=focus`.
     /// `do=save`, `do=tick` and `do=burst` are `StoreBench`'s.
     static func run(_ items: [URLQueryItem], store: VaultStore) {
         guard on else { return }
@@ -79,7 +80,7 @@ enum PerfBench {
         case "scroll":
             ScrollDriver(seconds: Double(value("secs") ?? "") ?? 4).start()
         case "type":
-            TypeDriver(count: Int(value("n") ?? "") ?? 60).start()
+            TypeDriver(count: Int(value("n") ?? "") ?? 60, underPost: value("under") == "post").start()
         case "days":
             DayDriver(count: Int(value("n") ?? "") ?? 10).start()
         case "focus":
@@ -331,6 +332,7 @@ private final class DayDriver: NSObject {
 @MainActor
 private final class TypeDriver: NSObject {
     private let count: Int
+    private let underPost: Bool
     private var link: CADisplayLink?
     private var me: TypeDriver?
     private weak var view: UITextView?
@@ -338,7 +340,10 @@ private final class TypeDriver: NSObject {
     private var sent = 0
     private let words = Array("the quick brown fox jumps over the lazy dog ")
 
-    init(count: Int) { self.count = count }
+    init(count: Int, underPost: Bool) {
+        self.count = count
+        self.underPost = underPost
+    }
 
     func start() {
         guard let view = PerfBench.mainScroller() as? UITextView else { print("[kore-native] bench_error no_editor"); return }
@@ -350,10 +355,7 @@ private final class TypeDriver: NSObject {
         let asked = CACurrentMediaTime()
         view.becomeFirstResponder()
         let focused = CACurrentMediaTime()
-        // Into the middle of the note, at the start of a line.
-        let text = view.textStorage.string as NSString
-        let middle = text.lineRange(for: NSRange(location: text.length / 2, length: 0)).location
-        view.selectedRange = NSRange(location: middle, length: 0)
+        view.selectedRange = NSRange(location: caret(in: view.textStorage.string as NSString), length: 0)
         view.scrollRangeToVisible(view.selectedRange)
         let jumped = CACurrentMediaTime()
         // Two frames to settle the caret's scroll before the clock starts.
@@ -364,6 +366,18 @@ private final class TypeDriver: NSObject {
             MainThreadWatch.shared.reset()
             link = benchLink(self, #selector(tick))
         } }
+    }
+
+    /// The middle of the note, at the start of a line. A saved post there takes
+    /// no key: the caret goes to the end of the first line of words after the
+    /// posts or, to type under one, where the editor itself puts it.
+    private func caret(in text: NSString) -> Int {
+        var line = text.lineRange(for: NSRange(location: text.length / 2, length: 0))
+        guard !underPost, PostBlock.at(line.location, in: text) != nil else { return line.location }
+        while NSMaxRange(line) < text.length, PostBlock.at(line.location, in: text) != nil || BlockGaps.isBlank(text, line) {
+            line = text.lineRange(for: NSRange(location: NSMaxRange(line), length: 0))
+        }
+        return NSMaxRange(line) - 1
     }
 
     @objc private func tick(_ link: CADisplayLink) {

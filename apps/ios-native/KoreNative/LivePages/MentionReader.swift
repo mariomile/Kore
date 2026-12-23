@@ -42,7 +42,7 @@ final class MentionReader {
     /// The days each of `wanted` is mentioned on, by its place in the list.
     /// `hidden` are notes the page is not told of; `scope` picks those it may
     /// be told from.
-    func mentions(of wanted: [LivePageDoor.Row], hidden: [LivePageDoor.Row], in scope: (sql: String, values: [SQLite.Value]), since: String, until: String) throws -> [Int: [Mention]] {
+    func mentions(of wanted: [LivePageDoor.Row], hidden: [LivePageDoor.Row], in scope: (sql: String, values: [SQLite.Value]), since: String, until: String, unsettled: ([String]) -> Set<String>) throws -> [Int: [Mention]] {
         let dated = try index.standing("""
             SELECT id, path, title, day, daily, mtime, size FROM (
               SELECT n.id AS id, n.path AS path, n.title AS title, \(Self.day) AS day, n.daily_date IS NOT NULL AS daily, n.mtime AS mtime, n.size AS size
@@ -52,7 +52,7 @@ final class MentionReader {
             Dated(id: $0.int(0), path: $0.text(1), title: $0.text(2), day: $0.text(3), isDaily: $0.bool(4), stamp: "\($0.int(5))/\($0.int(6))")
         }
         guard !dated.isEmpty, !wanted.isEmpty else { return [:] }
-        let unsettled = index.unsettled
+        let unsettled = unsettled(dated.map(\.path))
 
         // The hidden come after the wanted: found, so that a first name two
         // share is nobody's, and dropped before anything leaves `read`.

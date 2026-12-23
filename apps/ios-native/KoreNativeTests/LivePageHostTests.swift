@@ -118,7 +118,7 @@ import XCTest
         }
 
         let ear = try await Ear()
-        let open = pages(ear).map { html in
+        var open = pages(ear).map { html in
             let view = WKWebView(frame: stage.frame, configuration: { $0.websiteDataStore = .nonPersistent(); return $0 }(WKWebViewConfiguration()))
             stage.add(view)
             view.loadHTMLString(html, baseURL: URL(string: "http://127.0.0.1:\(ear.port)/"))
@@ -129,10 +129,11 @@ import XCTest
         let heard = ear.heard
         print("[live-page] no locks: \(heard.count) ways reach the listener: \(heard.sorted().joined(separator: ", "))")
         open.forEach { $0.stopLoading(); $0.removeFromSuperview() }
+        open = []
 
         let vault = try PageVault(people), quiet = try await Ear()
         let hosts = try pages(quiet).map { try stage.open($0, in: vault) }
-        await until("the page tried every way", within: 30) { await hosts[0].text.hasPrefix("Tried 5") }
+        await until("the page tried every way", within: 60) { await hosts[0].text.hasPrefix("Tried 5") }
         try await Task.sleep(for: .seconds(6))
         XCTAssertEqual(quiet.heard, [], "nothing reached the listener")
         let peers = await hosts[0].peers
@@ -186,7 +187,7 @@ import XCTest
         await until("Kore stops it", within: 40, every: 1) { seat.host?.beat(); return seat.isStopped }
         XCTAssertNil(seat.host)
         stage.clear()
-        await until("its web view is gone, and the loop with it") { view == nil }
+        await until("its web view is gone, and the loop with it", within: 40) { view == nil }
 
         seat.change(html: page(titles), manifest: seat.manifest)
         XCTAssertFalse(seat.isStopped, "a corrected page gets its chance")

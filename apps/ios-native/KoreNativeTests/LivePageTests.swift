@@ -327,6 +327,24 @@ final class LivePageDoorTests: XCTestCase {
         XCTAssertEqual(try mentions(vault, door).mapValues { $0.map(\.text) }, ["Ada Ferri": ["Ada Ferri wrote first."], "Ada Conti": ["Ada Conti called."]])
     }
 
+    /// Kore marks a note as written more than once for one save: an answer in
+    /// between is given again, or its row would be missing with nothing left
+    /// to bring it back.
+    func testANoteBeingSavedIsNeverMissing() throws {
+        let vault = try PageVault(["People/Ada.md": PageVault.person("Ada") + "\n- [ ] Call Ada\n"])
+        let door = vault.door(), saving = DispatchGroup(), saved = NSLock()
+        XCTAssertTrue(saved.try())
+        DispatchQueue.global().async(group: saving) {
+            while !saved.try() { vault.index.wrote(["People/Ada.md"]); usleep(3000) }
+        }
+        defer { saved.unlock(); saving.wait() }
+        for _ in 0..<300 {
+            XCTAssertEqual(try door.notes(.init(which: .type("person"))).items.count, 1)
+            XCTAssertEqual(try door.tasks(.init(which: .type("person"))).items.count, 1)
+            XCTAssertNoThrow(try door.opens("People/Ada.md"))
+        }
+    }
+
     func testStampsFollowOnlyTheNotesInReach() throws {
         let vault = try PageVault(["People/Ada Ferri.md": PageVault.person("Ada Ferri"), "Other/A.md": "# A\n"])
         let door = vault.door(types: ["person"], daily: false)

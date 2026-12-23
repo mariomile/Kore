@@ -142,22 +142,21 @@ struct NoteEditorScreen: View {
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
-        // Selected blocks: how many and Done, in the place of the folder and ⋯.
+        // Where the note lives (Tauri's two nearest folders, #863), then its
+        // title and section, centred in the bar; while blocks are selected, how many.
+        ToolbarItem(placement: .principal) {
+            NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome)
+        }
+        // And Done in the place of ⋯.
         if blocks.active {
-            ToolbarItem(placement: .principal) { BlockSelectionCount() }
             ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
         } else {
             noteItems
         }
     }
 
-    /// The note's own items: where it lives, and its actions.
+    /// The note's own actions.
     @ToolbarContentBuilder private var noteItems: some ToolbarContent {
-            // Where the note lives (Tauri's two nearest folders, #863), then
-            // its title and section, centred in the bar.
-            ToolbarItem(placement: .principal) {
-                NoteBarTitle(title: note.displayTitle, folder: note.folder, chrome: chrome)
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
                 // here are in its menu with the note's actions.

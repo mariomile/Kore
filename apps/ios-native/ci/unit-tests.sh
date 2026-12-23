@@ -14,7 +14,7 @@ run() {
   local red=0
   # These pair with a server on this Mac over plain http, which only a Debug app takes.
   [ "${CONFIGURATION:-Debug}" = Debug ] || set -- "$@" -skip-testing:KoreNativeTests/PairingFlowTests
-  xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration "${CONFIGURATION:-Debug}" \
+  TEST_RUNNER_KoreShotsDir="$PWD/shots" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration "${CONFIGURATION:-Debug}" \
     -destination "id=$DEVICE" -derivedDataPath build "$@" > part.log 2>&1 || red=1
   cat part.log >> unit.log
   grep -E "error:|Test Case .* (failed|skipped)|Executed|\*\* TEST" part.log || true

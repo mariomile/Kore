@@ -698,21 +698,23 @@ final class KoreCloudSync {
 
     /// Tells the lists and an open editor what sync wrote, and only that: a
     /// big batch is read off the main thread and lands in the list at once.
-    private func show(_ disk: (changed: [String], removed: [String])) async {
+    private func show(_ disk: (changed: [String], removed: [Departure])) async {
         guard !disk.changed.isEmpty || !disk.removed.isEmpty else { return }
+        let removed = disk.removed.map(\.path)
         let batch = disk.changed.count + disk.removed.count > 50
         // Before `applying`: what the person saves while this reads is theirs to send.
-        if batch { await store.notesChangedOnDisk(disk.changed, removed: disk.removed) }
+        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) }
         applying = true
         defer { applying = false }
         if !batch {
-            for path in disk.removed { store.noteRemovedOnDisk(path) }
+            for path in removed { store.noteRemovedOnDisk(path) }
         }
         // The app updates the list from this, and an open editor showing the
         // note reloads it (when nothing typed there waits to be saved).
         for path in disk.changed {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: batch ? ["listed": true] : nil)
         }
+        store.onTakenAway?(disk.removed)
     }
 
     private func schedulePoll() {

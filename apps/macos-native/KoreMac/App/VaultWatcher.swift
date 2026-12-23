@@ -104,14 +104,19 @@ final class VaultWatcher {
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
+            // The list read again no longer has what the batch took away.
+            let listed = store.notes.map(\.path)
             Task {
                 await store.load()
-                await reconcile(force: true)
+                await reconcile(force: true, listed: listed)
                 Routines.shared.events.localChange()
             }
             return
         }
-        Task { await announce(changed: changed, removed: removed) }
+        Task {
+            await announce(changed: changed, removed: removed)
+            store.onTakenAway?(removed.map { Departure(path: $0) })
+        }
     }
 
     /// The list, the editor showing a note and every other reader hear a
@@ -141,8 +146,9 @@ final class VaultWatcher {
     /// What changed on disk since the list was read, when asked (the vault's
     /// folder came back, a wake from sleep). At launch the index has already
     /// caught up with the disk as it listed the notes. Only file dates are
-    /// read (no text) and off the main thread.
-    func reconcile(force: Bool = false) async {
+    /// read (no text) and off the main thread. `listed`: the notes there were
+    /// before the list was read again.
+    func reconcile(force: Bool = false, listed: [String] = []) async {
         guard force else { return }
         let known = Dictionary(store.notes.map { ($0.path, $0.modified) }, uniquingKeysWith: { a, _ in a })
         let rootURL = store.vault.root
@@ -168,5 +174,8 @@ final class VaultWatcher {
         } as [String])
         print("[kore-native] reconcile changed=\(changed.count) removed=\(removed.count)")
         await announce(changed: changed, removed: removed)
+        // Also the open notes: the list leaves the days out.
+        let gone = removed.union(listed).union(EditorSession.openPaths).filter { disk[$0] == nil }
+        store.onTakenAway?(gone.map { Departure(path: $0) })
     }
 }

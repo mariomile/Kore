@@ -363,6 +363,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// was typed is saved, and nothing writes to the old path after. The
     /// path that took it, so a failed action can give it back.
     private var retiredBy: String?
+    /// Where the note is now, once it moved (`place`).
+    private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
@@ -387,6 +389,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         slash = MacSlashController(vault: vault)
         links = MacLinkCompleter(vault: vault)
         super.init()
+        Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
@@ -399,7 +402,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // path again. The store waits for that save (NoteWrites).
         retireWatch = NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, let taken = note.object as? String, self.path == taken || self.path.hasPrefix(taken + "/") else { return }
+                guard let self, let taken = note.object as? String, VaultPath.holds(taken, self.place) else { return }
                 if note.userInfo?["revive"] as? Bool == true {
                     // The action failed and the file stayed: save again, with what was typed meanwhile.
                     guard self.retiredBy == taken else { return }
@@ -800,15 +803,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Writes now if anything is unsaved. The text this write puts on disk is
     /// the next write's base straight away, so writes in a row never read as
-    /// a conflict with each other.
-    func flush() {
+    /// a conflict with each other. False when nothing is written.
+    @discardableResult
+    func flush() -> Bool {
         pending?.cancel()
         pending = nil
-        guard retiredBy == nil, dirty, let text = textView?.string else { return }
+        guard retiredBy == nil, dirty, let text = textView?.string else { return false }
         dirty = false
         // A daily note with nothing typed stays unwritten.
-        if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
-        let (vault, path, was, saved, chain) = (vault, path, base, onSaved, chain)
+        if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return false }
+        let (vault, path, was, chain) = (vault, place, base, chain)
+        // The list and the page at the note's new path hear of it as of any write.
+        let saved = movedTo == nil ? onSaved : { _ in NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
         base = text
         saving += 1
         // A rename, move or delete waits for this write before it takes the file.
@@ -856,6 +862,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 }
             }
         }
+        return true
     }
 
     /// The other side of a clash and the text both started from, while the
@@ -994,20 +1001,44 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func closePostWords() { textView?.postWords?.finish() }
 
     /// Quitting writes what every open note still holds, and waits for it.
-    static func saveAll(in windows: [NSWindow]) {
-        func save(_ view: NSView) {
-            if let session = (view as? MacNoteTextView)?.session {
-                session.closePostWords()
-                session.flush()
-            }
-            view.subviews.forEach(save)
+    static func saveAll() {
+        for editor in all {
+            editor.closePostWords()
+            editor.flush()
         }
-        windows.compactMap(\.contentView).forEach(save)
         saves.sync {}
     }
 
+    // MARK: The note moves or goes
+
+    /// Where the note is: its path, or where it moved. Its last words typed
+    /// here go there, until this page gives way to one of the new path.
+    var place: String { movedTo ?? path }
+
+    /// Words typed here that are not on their way to disk yet.
+    var hasWords: Bool { retiredBy == nil && (dirty || textView?.postWords != nil) }
+
+    /// The note is a file, or was one when last looked at.
+    var hasFile: Bool { modified != nil }
+
+    /// The note left its path: for `new`, with the words typed here meanwhile,
+    /// or for good. The page of a `day` stays, empty again.
+    func noteLeft(for new: String?, day: Bool) {
+        closePostWords()
+        if let new {
+            movedTo = new
+            retiredBy = nil
+            flush()
+        }
+        guard day else { return }
+        pending?.cancel()
+        pending = nil
+        (movedTo, retiredBy, dirty) = (nil, nil, false)
+        load()
+    }
+
     private func checkDisk() {
-        guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
+        guard movedTo == nil, !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
         // Words of a post open for editing go into the note first: its save merges them.
         closePostWords()
         guard !dirty else { return }

@@ -519,6 +519,7 @@ struct MacTypeEditor: View {
                 let next = try vault.move(from, toFolder: (target.path as NSString).deletingLastPathComponent)
                 store.noteRemovedOnDisk(from)
                 store.noteChangedOnDisk(next)
+                session.follow(from: from, to: next)
             }
             Task { await store.reloadTypes() }
             original = draft

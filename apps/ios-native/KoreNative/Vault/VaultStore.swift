@@ -84,6 +84,10 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
+    /// Notes another device or app took from their paths: the Mac's open
+    /// pages follow the ones that moved.
+    @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
+
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
@@ -522,10 +526,7 @@ final class VaultStore {
     }
 
     func place(of path: String, since: Int) -> String {
-        fileMoves.dropFirst(since).reduce(path) { at, move in
-            if at == move.from { return move.to }
-            return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
-        }
+        fileMoves.dropFirst(since).reduce(path) { VaultPath.moved($0, from: $1.from, to: $1.to) }
     }
 
     /// The private links on their way to or from GitHub, one per note: kept

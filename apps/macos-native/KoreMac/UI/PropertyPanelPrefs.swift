@@ -59,9 +59,7 @@ final class PropertyPanelPrefs {
     }
 
     nonisolated static func folded(_ paths: Set<String>, movedFrom old: String, to new: String) -> Set<String> {
-        Set(paths.map { path in
-            path == old ? new : path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path
-        })
+        Set(paths.map { VaultPath.moved($0, from: old, to: new) })
     }
 
     private func keepFolded() {

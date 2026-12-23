@@ -90,6 +90,7 @@ struct TagRenameSheet: View {
         let vault = store.vault
         let done = await Task.detached(priority: .userInitiated) { vault.applyTagRename(plan) }.value
         await settle(plan.writes.map(\.path) + plan.baseWrites.map(\.path) + plan.moves.flatMap { [$0.from, $0.to] })
+        for move in done.log.moves { session.follow(from: move.from, to: move.to) }
         log = done.log
         outcome = done.outcome
         busy = false
@@ -103,6 +104,7 @@ struct TagRenameSheet: View {
         let vault = store.vault
         outcome = await Task.detached(priority: .userInitiated) { vault.undoTagRename(log) }.value
         await settle(log.writes.map(\.path) + log.baseWrites.map(\.path) + log.moves.flatMap { [$0.from, $0.to] })
+        for move in log.moves where store.exists(move.from) { session.follow(from: move.to, to: move.from) }
         self.log = nil
         busy = false
         if case .tag = session.route { session.go(.tag(tag)) }

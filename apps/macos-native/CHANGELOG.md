@@ -7,6 +7,13 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.51 (2026-12-24)
+
+> Pages follow a note you move or rename
+
+### Fixed
+- **[Note] Pages follow their note:** rename or move a note or a folder and every tab, split and Back lead to it in its new place, and keep saving there. A note deleted on another device or by another app closes its page and Kore says so; words you had just typed are saved first.
+
 ## 0.2.49 (2026-12-23)
 
 > Safer notes: Trash, Undo and renamed notes

@@ -1,0 +1,438 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Kore_Native
+
+/// A note's page is one column: header, title, properties, text, footer.
+/// Whatever is typed, each stands under the one before it, none is drawn
+/// over another, and the page scrolls to the end of the last. Driven on the
+/// real editor, as the keyboard does.
+@MainActor final class NotePageStackTests: XCTestCase {
+    @Observable final class Rows {
+        var count: Int
+        init(_ count: Int) { self.count = count }
+    }
+
+    private struct Section: View {
+        let rows: Rows
+        var body: some View {
+            VStack(spacing: 0) {
+                ForEach(0..<rows.count, id: \.self) { _ in Color.clear.frame(height: 28) }
+            }
+        }
+    }
+
+    private struct Page {
+        let window: NSWindow
+        let text: MacNoteTextView
+        let properties: Rows
+        let links: Rows
+        let root: URL
+    }
+
+    private var pages: [Page] = []
+
+    override func tearDown() async throws {
+        for page in pages {
+            page.window.close()
+            try? FileManager.default.removeItem(at: page.root)
+        }
+        pages = []
+        UserDefaults.standard.removeObject(forKey: MacAppearance.bulletAfterHeadingKey)
+    }
+
+    private func wait(_ seconds: TimeInterval = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    /// `text` in the editor as a note's page hosts it, the caret at its end.
+    private func page(_ text: String, properties: Int = 9, links: Int = 4, height: CGFloat = 700) throws -> Page {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-stack-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let vault = Vault(root: root)
+        try text.write(to: vault.url(for: "Made up.md"), atomically: true, encoding: .utf8)
+        let (fields, linked) = (Rows(properties), Rows(links))
+        let editor = MacEditor(path: "Made up.md", vault: vault, header: Color.clear.frame(height: 24),
+                               footer: AnyView(Section(rows: linked)), titleAccessory: AnyView(Section(rows: fields)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: height), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: editor)
+        window.orderFrontRegardless()
+        wait(0.4)
+        func find(_ view: NSView) -> MacNoteTextView? { (view as? MacNoteTextView) ?? view.subviews.lazy.compactMap(find).first }
+        let view = try XCTUnwrap(window.contentView.flatMap(find))
+        let page = Page(window: window, text: view, properties: fields, links: linked, root: root)
+        pages.append(page)
+        XCTAssertEqual(view.string, text)
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        wait(0.3)
+        return page
+    }
+
+    /// Each drawn line of the note on the page: its place, and whether it is the title's.
+    private func lines(_ view: MacNoteTextView) throws -> [(rect: NSRect, isTitle: Bool)] {
+        let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
+        let text = view.string as NSString
+        let title = MacMarkdownStyler.titleLine(text)
+        let hidden = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
+        var found: [(NSRect, Bool)] = []
+        manager.enumerateTextLayoutFragments(from: content.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            for line in fragment.textLineFragments {
+                let isEmptyLast = line.characterRange.length == 0 && fragment.textLineFragments.count > 1
+                // The frontmatter is not drawn; the empty line hung on its end is.
+                if start < hidden, !isEmptyLast { continue }
+                let rect = line.typographicBounds.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
+                                                           dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
+                found.append((rect, start == title?.location && !isEmptyLast))
+            }
+            return true
+        }
+        return found
+    }
+
+    /// Checks the whole column, top to bottom.
+    private func expectStacked(_ page: Page, _ step: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let view = page.text, slack: CGFloat = 1
+        let used = view.textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0
+        let context = "\(step), on \(view.string.debugDescription), TextKit's own height \(used)"
+        let header = try XCTUnwrap(view.header), panel = try XCTUnwrap(view.titleAccessory), footer = try XCTUnwrap(view.footer)
+        let lines = try lines(view), title = lines.filter(\.isTitle), body = lines.filter { !$0.isTitle }
+        let opens = MacMarkdownStyler.titleLine(view.string as NSString) != nil
+        XCTAssertEqual(panel.isHidden, !opens || page.properties.count == 0, "the properties show under a title: \(context)", file: file, line: line)
+
+        if let yaml = MacMarkdownStyler.frontmatterRange(view.string as NSString), let storage = view.textStorage, NSMaxRange(yaml) > 0 {
+            storage.enumerateAttribute(.foregroundColor, in: yaml) { ink, range, _ in
+                XCTAssertEqual(ink as? NSColor, .clear, "the YAML is never drawn: \(range), \(context)", file: file, line: line)
+            }
+        }
+        var above = header.frame.maxY
+        if opens {
+            XCTAssertGreaterThanOrEqual(title.first?.rect.minY ?? 0, above - slack, "the title is under the header: \(context)", file: file, line: line)
+            above = title.last?.rect.maxY ?? above
+            if !panel.isHidden {
+                XCTAssertEqual(panel.frame.height, CGFloat(page.properties.count) * 28, accuracy: slack, "every row has its room: \(context)", file: file, line: line)
+                XCTAssertEqual(panel.frame.minY, above + MacTokens.space4, accuracy: slack, "the properties are right under the title: \(context)", file: file, line: line)
+                XCTAssertEqual(panel.frame.minY, panel.frame.minY.rounded(), "the rows stand on whole points: \(context)", file: file, line: line)
+                above = panel.frame.maxY
+            }
+        }
+        // Blank lines may stand over a title; the text under it never rises.
+        let under = body.filter { $0.rect.minY >= (title.first?.rect.minY ?? 0) }
+        if let first = under.map(\.rect.minY).min() {
+            XCTAssertGreaterThanOrEqual(first, above - slack, "the text is under the properties: \(context)", file: file, line: line)
+        }
+        above = max(above, under.map(\.rect.maxY).max() ?? 0)
+        XCTAssertGreaterThanOrEqual(footer.frame.minY, above + MacTokens.space6 - slack, "the backlinks are under the text: \(context)", file: file, line: line)
+        XCTAssertLessThanOrEqual(footer.frame.minY, above + MacTokens.space6 + 16, "the backlinks follow the text: \(context)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - slack, "the page scrolls to its end: \(context)", file: file, line: line)
+    }
+
+    private static let fields = "---\nstatus: active\nowner: Lina\n---\n"
+
+    /// A title with its properties and nothing written yet, with and without
+    /// the newline a file ends with.
+    func testANoteWithNoTextKeepsItsOrder() throws {
+        for text in ["# Harbour plan", "# Harbour plan\n", "# Harbour plan\n\n", "# Harbour plan\n- ", "\n\n# Harbour plan", "  \n# Harbour plan\n",
+                     "# A plan for the harbour with a name long enough to take two whole lines of the page at this width, and then some\n",
+                     Self.fields + "# Harbour plan", Self.fields + "# Harbour plan\n", Self.fields, "Only words", "# "] {
+            for rows in [0, 9, 30] {
+                try expectStacked(try page(text, properties: rows), "opened with \(rows) rows")
+            }
+        }
+    }
+
+    func testReturnUnderTheTitleMakesRoomAndBackspaceTakesItBack() throws {
+        UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
+        let page = try page(Self.fields + "# Harbour plan"), view = page.text
+        for count in 1...4 {
+            view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            wait()
+            try expectStacked(page, "Return \(count)")
+        }
+        for count in 1...4 {
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            wait()
+            try expectStacked(page, "Backspace \(count)")
+        }
+        XCTAssertEqual(view.string, Self.fields + "# Harbour plan")
+    }
+
+    /// Lines that go all at once bring the backlinks back up with them.
+    func testUndoingAPasteBringsTheBacklinksBack() throws {
+        let page = try page("# Harbour plan", properties: 6, height: 900), view = page.text
+        let place = try XCTUnwrap(view.footer).frame.minY
+        view.insertText("\n\n# Second name\n\n- a\n- b\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+        wait()
+        try expectStacked(page, "pasted")
+        view.undoManager?.undo()
+        wait()
+        XCTAssertEqual(view.string, "# Harbour plan")
+        try expectStacked(page, "undone")
+        XCTAssertEqual(try XCTUnwrap(view.footer).frame.minY, place, accuracy: 1)
+    }
+
+    func testPropertiesAddedToAnEmptyNotePushTheBacklinksDown() throws {
+        let page = try page("# Harbour plan", properties: 2)
+        for rows in [3, 12, 30, 1, 0, 5] {
+            page.properties.count = rows
+            wait(0.3)
+            try expectStacked(page, "\(rows) rows")
+        }
+    }
+
+    /// The fold lands the page in the turn of the click, also when the view
+    /// is taller than its text and the backlinks are long.
+    func testFoldingThePropertiesOfAnEmptyNote() throws {
+        for (properties, links) in [(12, 4), (12, 40)] {
+            let page = try page(Self.fields + "# Harbour plan\n", properties: properties, links: links)
+            for rows in [1, properties, 1, properties] {
+                PageFold.perform { page.properties.count = rows }
+                wait(0.8)
+                try expectStacked(page, "folded to \(rows) rows over \(links) links")
+            }
+        }
+    }
+
+    /// Fields shown and hidden over one empty bullet, with Return, undo and
+    /// the arrows between, then the backlinks opened: the page is in order in
+    /// the turn of each click, and stays so.
+    func testFoldingBetweenKeysOverAnEmptyBullet() throws {
+        let page = try page(Self.fields + "# Harbour plan\n- ", properties: 1, links: 3), view = page.text
+        func fold(_ rows: Rows, to count: Int, _ step: String) throws {
+            PageFold.perform { rows.count = count }
+            try expectStacked(page, step)
+            wait(0.8)
+            try expectStacked(page, step + ", settled")
+        }
+        func press(_ keys: Selector...) throws {
+            for key in keys {
+                view.doCommand(by: key)
+                wait()
+                try expectStacked(page, "\(key)")
+            }
+        }
+        func undo() throws {
+            view.undoManager?.undo()
+            wait()
+            try expectStacked(page, "undo")
+        }
+        try fold(page.properties, to: 8, "shown")
+        try fold(page.properties, to: 1, "hidden")
+        try press(#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertNewline(_:)))
+        try undo()
+        try press(#selector(NSResponder.moveToRightEndOfLine(_:)), #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveLeft(_:)),
+                  #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)))
+        try undo()
+        // A guess taken from the spelling bar rewrites a word of the title,
+        // the caret far from it.
+        let word = (view.string as NSString).range(of: "Harbour")
+        view.insertText("Harbor", replacementRange: word)
+        wait()
+        try expectStacked(page, "a word of the title corrected")
+        try undo()
+        XCTAssertTrue(view.string.hasPrefix(Self.fields + "# Harbour plan"))
+        try fold(page.properties, to: 8, "shown again")
+        try fold(page.links, to: 7, "backlinks opened")
+        try fold(page.properties, to: 1, "hidden again")
+        try fold(page.links, to: 3, "backlinks closed")
+    }
+
+    func testTransposingTheFirstLetterLeavesTheProperties() throws {
+        let page = try page(Self.fields + "Words"), view = page.text
+        view.setSelectedRange(NSRange(location: (Self.fields as NSString).length, length: 0))
+        view.doCommand(by: #selector(NSResponder.transpose(_:)))
+        XCTAssertEqual(view.string, Self.fields + "Words")
+    }
+
+    /// Move up stops at the title and at the properties: over the closing
+    /// fence the line became a property, gone from the page.
+    func testMovingALineUpStopsUnderThePropertiesAndTheTitle() throws {
+        for head in [Self.fields, Self.fields + "# Harbour plan\n"] {
+            let page = try page(head + "Words\nMore"), view = page.text
+            XCTAssertEqual(view.onMoveBlock?(true), true)
+            XCTAssertEqual(view.string, head + "More\nWords")
+            XCTAssertEqual(view.onMoveBlock?(true), false)
+            XCTAssertEqual(view.string, head + "More\nWords")
+            wait()
+            try expectStacked(page, "moved up")
+        }
+    }
+
+    /// Deleting back from the title stops at the text's start: past it, the
+    /// closing fence would go and the note's YAML would show as text.
+    func testDeletingNeverReachesTheFrontmatter() throws {
+        let deletes: [Selector] = [#selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteWordBackward(_:)),
+                                   #selector(NSResponder.deleteToBeginningOfLine(_:)), #selector(NSResponder.deleteToBeginningOfParagraph(_:))]
+        for text in ["# Harbour plan", "\n\nWords", "- one"] {
+            for delete in deletes {
+                let page = try page(Self.fields + text), view = page.text
+                for _ in 0..<20 { view.doCommand(by: delete); wait(0.01) }
+                XCTAssertTrue(view.string.hasPrefix(Self.fields), "\(delete) on \(text.debugDescription): \(view.string.debugDescription)")
+                if delete == deletes[0] { XCTAssertEqual(view.string, Self.fields) }
+                try expectStacked(page, "\(delete)")
+            }
+        }
+    }
+
+    /// A file may end at its closing fence: the first word goes under it.
+    func testTypingInAFileThatEndsAtItsClosingFence() throws {
+        let page = try page("---\nstatus: active\n---"), view = page.text
+        for letter in ["H", "i"] { view.insertText(letter, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        wait()
+        XCTAssertEqual(view.string, "---\nstatus: active\n---\nHi")
+        try expectStacked(page, "typed")
+    }
+
+    /// The page hears of a title that comes or goes in the turn it is laid
+    /// out for it, by the rule the editor draws it with.
+    func testThePageHearsOfTheTitle() throws {
+        let page = try page("Words"), view = page.text
+        var heard: [Bool] = []
+        view.onTitle = { heard.append($0) }
+        view.type("  \n# Harbour plan\n", in: NSRange(location: 0, length: 0), caret: 0)
+        wait()
+        XCTAssertEqual(heard, [true])
+        try expectStacked(page, "titled")
+        view.type("", in: NSRange(location: 0, length: 18), caret: 0)
+        wait()
+        XCTAssertEqual(heard, [true, false])
+        try expectStacked(page, "untitled")
+    }
+
+    /// Everything selected and typed over, the caret first on the page: the
+    /// fields stay out of sight and the page starts at its top.
+    func testTheYAMLStaysOutOfSightWithTheCaretRightUnderIt() throws {
+        let page = try page(Self.fields + "# Harbour plan\n\nWords"), view = page.text
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        wait()
+        try expectStacked(page, "the caret at the top")
+        view.selectAll(nil)
+        view.insertText("# Second name", replacementRange: NSRange(location: NSNotFound, length: 0))
+        wait()
+        try expectStacked(page, "typed over")
+        let title = try XCTUnwrap(try lines(view).first(where: \.isTitle))
+        XCTAssertLessThan(title.rect.minY, view.textContainerOrigin.y + 12, "nothing stands over the title")
+    }
+
+    /// The end of a note many pages long, where TextKit only guesses the
+    /// height of what it has not laid out.
+    func testTheBacklinksFollowTheEndOfALongNote() throws {
+        let words = (1...160).map { "Line \($0) of the harbour log, long enough to wrap onto a second line of the page at this width, tide after tide." }.joined(separator: "\n\n")
+        let page = try page(Self.fields + "# Harbour log\n" + words, properties: 9, links: 3, height: 600), view = page.text
+        /// Read off what is on screen: laying the whole note out would hide the fault.
+        func expectEnd(_ step: String, line: UInt = #line) throws {
+            let manager = try XCTUnwrap(view.textLayoutManager), footer = try XCTUnwrap(view.footer)
+            var end: CGFloat = 0
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { last in
+                end = last.layoutFragmentFrame.minY + (last.textLineFragments.last?.typographicBounds.maxY ?? 0)
+                return false
+            }
+            end += view.textContainerOrigin.y + MacTokens.space6
+            XCTAssertEqual(footer.frame.minY, end, accuracy: 8, "\(step): the backlinks are right under the last line", line: line)
+            XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - 1, "\(step): the page scrolls to its end", line: line)
+            print("[e2e] long note, \(step): \(Int(view.frame.height - footer.frame.maxY)) pt under the backlinks")
+        }
+        func toEnd() { view.scrollToEndOfDocument(nil); wait(0.4); view.scrollToEndOfDocument(nil); wait(0.4) }
+        toEnd()
+        try expectEnd("opened")
+        for rows in [1, 9, 0] {
+            page.properties.count = rows
+            wait(0.4)
+            toEnd()
+            try expectEnd("\(rows) properties")
+        }
+        for key in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.moveUp(_:))] {
+            view.doCommand(by: key)
+            wait(0.2)
+            try expectEnd("\(key)")
+        }
+        view.undoManager?.undo()
+        wait(0.2)
+        try expectEnd("undone")
+    }
+
+    /// What a key costs with the page laid out under it, on a page that fits
+    /// the window and at the end of a long one.
+    func testAKeyIsLaidOutWithinAFrame() throws {
+        let line = "A line of the harbour log, long enough to wrap onto a second line of the page at this width, tide after tide."
+        for count in [6, 400] {
+            let page = try page(Self.fields + "# Harbour log\n" + Array(repeating: line, count: count).joined(separator: "\n\n"), height: 900), view = page.text
+            view.scrollToEndOfDocument(nil)
+            wait(0.5)
+            var spent: [Double] = []
+            for letter in "the tide turned and the boats came home before the rain" {
+                let start = CFAbsoluteTimeGetCurrent()
+                view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0))
+                view.layoutSubtreeIfNeeded()
+                spent.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                wait(0.02)
+            }
+            spent.sort()
+            let middle = spent[spent.count / 2], slow = spent[spent.count * 9 / 10]
+            print("[e2e] a key over \(count) paragraphs: median \(middle) ms, nine in ten under \(slow) ms")
+            XCTAssertLessThan(middle, 16, "\(count) paragraphs")
+        }
+    }
+
+    /// Hundreds of keys in no order a person would think of.
+    func testTheOrderHoldsWhateverIsTyped() throws {
+        for seed in UInt64(1)...4 {
+            var random = Seeded(state: seed)
+            let page = try page(seed % 2 == 0 ? Self.fields + "# Harbour plan\n" : "# Harbour plan", properties: 6, height: seed > 2 ? 420 : 900)
+            let view = page.text
+            let failed = testRun?.failureCount ?? 0
+            for turn in 1...120 {
+                let step = Self.steps[Int.random(in: 0..<Self.steps.count, using: &random)]
+                let before = view.string.debugDescription, foot = view.footer?.frame.minY ?? 0
+                act(step, on: page, using: &random)
+                wait(step == .properties || step == .links ? 0.2 : 0.04)
+                let name = "seed \(seed), step \(turn), \(step) of \(before) with the backlinks at \(foot)"
+                try expectStacked(page, name)
+                if seed % 2 == 0 { XCTAssertTrue(view.string.hasPrefix(Self.fields), "\(name): the properties are whole") }
+                // One fault a seed: the steps after it start from a broken page.
+                guard testRun?.failureCount == failed else { break }
+            }
+        }
+    }
+
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var mixed = state
+            mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+            return mixed ^ (mixed >> 31)
+        }
+    }
+
+    private enum Step { case word, newline, backspace, wordBack, lineBack, forward, moveUp, moveDown, caret, top, select, selectAll, paste, undo, redo, properties, links }
+    private static let steps: [Step] = [.word, .word, .newline, .newline, .newline, .backspace, .backspace, .backspace, .wordBack, .lineBack, .forward, .moveUp, .moveUp, .moveDown,
+                                        .caret, .caret, .top, .select, .selectAll, .paste, .undo, .undo, .redo, .properties, .links]
+
+    private func act(_ step: Step, on page: Page, using random: inout Seeded) {
+        let view = page.text, length = (view.string as NSString).length
+        func press(_ selector: Selector) { view.doCommand(by: selector) }
+        func insert(_ text: String) { view.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        switch step {
+        case .word: insert(["tide", "# ", "- ", " ", "> ", "a long run of words that wraps onto a second line of the page once it is typed a few times over "].randomElement(using: &random)!)
+        case .newline: press(#selector(NSResponder.insertNewline(_:)))
+        case .backspace: press(#selector(NSResponder.deleteBackward(_:)))
+        case .wordBack: press(#selector(NSResponder.deleteWordBackward(_:)))
+        case .lineBack: press(#selector(NSResponder.deleteToBeginningOfLine(_:)))
+        case .forward: press(#selector(NSResponder.deleteForward(_:)))
+        case .moveUp, .moveDown: _ = view.onMoveBlock?(step == .moveUp)
+        case .caret: view.setSelectedRange(NSRange(location: Int.random(in: 0...length, using: &random), length: 0))
+        case .top: view.setSelectedRange(NSRange(location: 0, length: 0))
+        case .select:
+            let start = Int.random(in: 0...length, using: &random)
+            view.setSelectedRange(NSRange(location: start, length: Int.random(in: 0...(length - start), using: &random)))
+        case .selectAll: view.selectAll(nil)
+        case .paste: insert(["one\ntwo\n\nthree\n", "\n\n\n", "# Second name\n\n- a\n- b\n"].randomElement(using: &random)!)
+        case .undo: view.undoManager?.undo()
+        case .redo: view.undoManager?.redo()
+        case .properties: page.properties.count = Int.random(in: 0...14, using: &random)
+        case .links: page.links.count = Int.random(in: 0...10, using: &random)
+        }
+    }
+}

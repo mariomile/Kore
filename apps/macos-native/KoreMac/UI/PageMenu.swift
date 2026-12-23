@@ -147,10 +147,8 @@ private struct PageMenu: View {
                 NotificationCenter.default.post(name: .koreFocusMode, object: nil)
             }
         }
-        if isNote {
-            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) {
-                run { FileActions.edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: pinned ? nil : "true") } }
-            }
+        MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) {
+            run { FileActions.togglePin(path, store: store, session: session) }
         }
         MenuRow(icon: "Lock", title: locked ? "Unlock" : "Lock from AI", active: locked) {
             run { FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "private", value: locked ? nil : .bool(true)) } }
@@ -181,7 +179,7 @@ private struct PageMenu: View {
         }
         if isNote, let note {
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { Task { _ = try? await store.trash(note) } }
+                run { FileActions.trash([note], store: store, session: session) }
             }
         }
     }

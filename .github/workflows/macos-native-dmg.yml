@@ -215,6 +215,7 @@ jobs:
       - name: Appcast
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOLD: ${{ contains(github.event.head_commit.message, '[hold]') && '1' || '' }}
         run: |
           set -euo pipefail
           # The feed the installed apps check (SUFeedURL in project.yml): one
@@ -248,6 +249,14 @@ jobs:
           </rss>
           XML
           cat appcast.xml
+          # "[hold]" beside "[dmg]": a signed build to check by hand first. Its
+          # feed waits on its own release, where no installed app looks;
+          # ci/offer-update.sh puts that same file in the real one.
+          if [ -n "$HOLD" ]; then
+            gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=appcast.xml" --jq .browser_download_url
+            exit 0
+          fi
           feed=native-mac-updates
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$feed" --jq .id 2>/dev/null || true)
           # A 404 prints its JSON body: only a number is a release id.

@@ -1006,11 +1006,7 @@ private struct CollectionRow: View {
         case "date":
             DateCell(value: value, property: property) { write(row.note, property.key, $0) }
         case "text", "number", "url", "email", "phone":
-            InlineField(text: value?.text ?? "", numeric: property.type == "number", list: false) { typed in
-                let words = typed.trimmingCharacters(in: .whitespaces)
-                if words.isEmpty { write(row.note, property.key, nil); return }
-                write(row.note, property.key, property.type == "number" ? Double(words).map { .number($0) } ?? .string(words) : .string(words))
-            }
+            InlineField(text: value?.text ?? "", numeric: property.type == "number", label: property.name) { write(row.note, property.key, $0) }
             .font(MacTokens.row)
             .lineLimit(1)
         default:
@@ -1034,7 +1030,7 @@ private struct DateCell: View {
             .popover(isPresented: $picks, arrowEdge: .bottom) {
                 DateField(day: NoteProperties.isoDay.date(from: value?.text ?? ""),
                           pick: { write(.string(NoteProperties.isoDay.string(from: $0))) },
-                          clear: { write(nil); picks = false })
+                          clear: { write(nil) }, close: { picks = false })
             }
     }
 }

@@ -198,6 +198,55 @@ import XCTest
         window.makeFirstResponder(nil)
     }
 
+    /// On the real page: a value typed until it takes more lines pushes the
+    /// text and the backlinks down, and takes them back up as it is emptied.
+    func testAValueThatWrapsMovesThePageUnderIt() async throws {
+        let text = "---\ntags: [quay]\na_text: Empty\n---\n# Log\n\nThe berth is ready.\n"
+        try text.write(to: root.appendingPathComponent("Log.md"), atomically: true, encoding: .utf8)
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.loadOrganization()
+        let session = MacSession.current ?? MacSession()
+        let editor = MacEditor(path: "Log.md", vault: store.vault, header: Color.clear.frame(height: 24),
+                               footer: AnyView(Color.clear.frame(height: 60)),
+                               titleAccessory: AnyView(NoteProperties(path: "Log.md", text: text).environment(store).environment(session)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: editor)
+        window.orderFrontRegardless()
+        addTeardownBlock { @MainActor in window.close() }
+        try await Task.sleep(for: .milliseconds(700))
+        let page = try XCTUnwrap(MacSession.textView(in: window.contentView) as? MacNoteTextView)
+        let panel = try XCTUnwrap(page.titleAccessory), footer = try XCTUnwrap(page.footer)
+        let field = try XCTUnwrap(MacSession.propertyFields(in: panel).first)
+        let body = (page.string as NSString).range(of: "The berth")
+        let resting = (panel: panel.frame.height, footer: footer.frame.minY)
+
+        func check(_ step: String) throws {
+            let line = try XCTUnwrap(page.firstRectForLine(body))
+            print("Executed rows page \(step): field \(field.frame.height) panel \(panel.frame) text \(line.minY) backlinks \(footer.frame.minY)")
+            XCTAssertEqual(field.frame.height, field.height(width: field.frame.width), accuracy: 0.5, "\(step): the value shows every line")
+            XCTAssertEqual(panel.frame.height - resting.panel, field.frame.height - PropertyRowMetrics.height, accuracy: 1, "\(step): the panel grew by its lines")
+            XCTAssertGreaterThanOrEqual(line.minY, panel.frame.maxY - 1, "\(step): the text is under the properties")
+            XCTAssertGreaterThanOrEqual(footer.frame.minY, line.maxY - 1, "\(step): the backlinks are under the text")
+        }
+        XCTAssertTrue(window.makeFirstResponder(field))
+        field.setSelectedRange(NSRange(location: 5, length: 0))
+        try check("at rest")
+        var heights: Set<CGFloat> = [field.frame.height]
+        for word in 1...40 {
+            field.insertText(" Moored", replacementRange: field.selectedRange())
+            try await Task.sleep(for: .milliseconds(30))
+            // Read only as a line comes, to keep the log short.
+            if heights.insert(field.frame.height).inserted { try check("word \(word)") }
+        }
+        XCTAssertGreaterThanOrEqual(heights.count, 3, "it took more lines")
+        field.insertText("Empty", replacementRange: NSRange(location: 0, length: (field.string as NSString).length))
+        try await Task.sleep(for: .milliseconds(200))
+        try check("back to a word")
+        XCTAssertEqual(footer.frame.minY, resting.footer, accuracy: 1, "the page is where it was")
+        window.makeFirstResponder(nil)
+    }
+
     func testTheKeyboardWalksTheValuesAndGoesBackToTheNote() {
         let order = ["tags", "owner", "due"]
         XCTAssertEqual(PropertyCursor.step(.next, from: "tags", in: order), .value("owner"))

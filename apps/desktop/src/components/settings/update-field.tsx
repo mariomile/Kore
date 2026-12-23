@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { APP_NAME } from '@/lib/app-name'
 import { Download, Refresh } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useUpdate } from '@/providers/update-provider'
@@ -46,7 +47,7 @@ export function UpdateField(): ReactElement {
   return (
     <SettingsField
       legend="Updates"
-      description="Kore checks for new versions on launch and every few hours."
+      description={`${APP_NAME} checks for new versions on launch and every few hours.`}
     >
       <div className="mt-3 flex items-center gap-3">
         <Button
@@ -67,7 +68,7 @@ export function UpdateField(): ReactElement {
         ) : null}
         {state.phase === 'ready' ? (
           <span role="status" className="text-xs text-text-muted">
-            Kore {state.version} is installed and opens on next launch.
+            {APP_NAME} {state.version} is installed and opens on next launch.
           </span>
         ) : null}
         {state.phase === 'error' ? (

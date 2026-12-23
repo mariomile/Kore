@@ -1,5 +1,6 @@
 import { useId, type ReactElement, type ReactNode } from 'react'
 import type { ConnectorId } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { ExternalLink, Refresh } from '@/components/icons'
 import { InlineAlert } from '@/components/inline-alert'
 import { Button } from '@/components/ui/button'
@@ -158,7 +159,10 @@ function ConnectedRows({
         </div>
       </div>
 
-      <Row label="Frequency" description="How often new items are fetched while Kore is open.">
+      <Row
+        label="Frequency"
+        description={`How often new items are fetched while ${APP_NAME} is open.`}
+      >
         <Select
           value={fields.frequency}
           items={SYNC_EVERY_OPTIONS.map((option) => ({ value: option.key, label: option.label }))}

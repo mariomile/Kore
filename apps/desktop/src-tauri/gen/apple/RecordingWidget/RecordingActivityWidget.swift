@@ -18,7 +18,7 @@ struct RecordingActivityWidget: Widget {
         VStack(alignment: .leading, spacing: 2) {
           Text("Recording")
             .font(.headline)
-          Text("Kore")
+          Text("Kore T")
             .font(.caption)
             .foregroundStyle(.secondary)
         }

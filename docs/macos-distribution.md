@@ -130,7 +130,7 @@ git push --force origin origin/master:release/dmg
 ```
 
 `tauri-action` in that workflow creates the `v<version>` tag and the
-`Kore v<version>` release, uploads the DMG, the updater artifacts, and
+`Kore T v<version>` release, uploads the DMG, the updater artifacts, and
 `latest.json`, and publishes it in one shot. `releases/latest` moves only when
 every asset is in place, which is what the in-app updater reads.
 

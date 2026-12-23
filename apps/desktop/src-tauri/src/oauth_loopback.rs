@@ -28,9 +28,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport \
-content=\"width=device-width\"><title>Kore</title><body style=\"font:16px -apple-system,\
+content=\"width=device-width\"><title>Kore T</title><body style=\"font:16px -apple-system,\
 system-ui,sans-serif;display:grid;place-items:center;height:90vh;margin:0\">\
-<p>Signed in. You can return to Kore.</p></body>";
+<p>Signed in. You can return to Kore T.</p></body>";
 
 fn pending() -> &'static Mutex<HashMap<u16, Receiver<String>>> {
     static PENDING: OnceLock<Mutex<HashMap<u16, Receiver<String>>>> = OnceLock::new();

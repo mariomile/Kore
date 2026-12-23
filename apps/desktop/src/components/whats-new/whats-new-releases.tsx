@@ -5,6 +5,7 @@ import {
   type ChangelogRelease,
   type DateFormat,
 } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { Bolt, Check, Sparkles, Spinner, type Icon } from '@/components/icons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { loadChangelog } from '@/lib/changelog'
@@ -89,7 +90,7 @@ export function WhatsNewReleases({
       <EmptyState
         icon={Sparkles}
         title="No release notes yet"
-        description="Changes show up here with the next version of Kore."
+        description={`Changes show up here with the next version of ${APP_NAME}.`}
       />
     )
   }
@@ -173,7 +174,7 @@ function ReleaseCard({
 }): ReactElement {
   return (
     <article
-      aria-label={`Kore ${release.version}`}
+      aria-label={`${APP_NAME} ${release.version}`}
       className="flex flex-col gap-4 rounded-2xl bg-surface-sunken px-4 py-3.5"
     >
       <header className="flex items-baseline gap-2">

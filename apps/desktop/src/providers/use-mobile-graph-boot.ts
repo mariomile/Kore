@@ -13,6 +13,7 @@ import {
   type MobileStorageInfo,
   type MobileStorageKind,
 } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { invalidateGithubAuth } from '@/lib/github-auth-state'
 import { takeWarmMobileStorage } from '@/lib/mobile-boot-warm'
 import { SETTINGS_QUERY_KEY, useSettings } from '@/providers/settings-provider'
@@ -289,7 +290,7 @@ export function useMobileGraphBoot(options: MobileGraphBootOptions): MobileGraph
           // silently start a second graph — park on an honest error until
           // iCloud is back.
           onParked(
-            'Your notes are stored in iCloud Drive, but iCloud isn’t available on this device. Sign in to iCloud in Settings, then reopen Kore.',
+            `Your notes are stored in iCloud Drive, but iCloud isn’t available on this device. Sign in to iCloud in Settings, then reopen ${APP_NAME}.`,
           )
           return
         }

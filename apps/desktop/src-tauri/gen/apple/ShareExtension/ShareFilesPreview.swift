@@ -34,7 +34,7 @@ struct FilesPreview: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             if leftOut > 0 {
-                Text("Kore saves the first \(CaptureInbox.maxFiles) of \(CaptureInbox.maxFiles + leftOut).")
+                Text("Kore T saves the first \(CaptureInbox.maxFiles) of \(CaptureInbox.maxFiles + leftOut).")
                     .font(.footnote)
                     .foregroundColor(KoreColor.muted)
                     .frame(maxWidth: .infinity)

@@ -3,7 +3,7 @@
   "app": {
     "windows": [
       {
-        "title": "Kore",
+        "title": "Kore T",
         "width": 1300,
         "height": 650,
         "titleBarStyle": "Overlay",
@@ -20,8 +20,10 @@
     "macOS": {
       "minimumSystemVersion": "11.0",
       "entitlements": "Entitlements.plist",
+      "infoPlist": "Info.name.plist",
       "files": {
-        "embedded.provisionprofile": "Reflect.provisionprofile"
+        "embedded.provisionprofile": "Reflect.provisionprofile",
+        "Resources/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings"
       }
     }
   }

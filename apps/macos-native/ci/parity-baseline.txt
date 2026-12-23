@@ -114,7 +114,6 @@ Loading insights | insights/insights-screen.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
 No issues. | memory/memory-screen.tsx
-Close find | note-find-bar.tsx
 Opening note | note-pane.tsx
 Close all | note-tabs-context-menu.tsx
 Close others | note-tabs-context-menu.tsx

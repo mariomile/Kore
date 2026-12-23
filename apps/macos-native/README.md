@@ -5,7 +5,7 @@ the editor, for macOS 27. It is the Mac sibling of `apps/ios-native` (Kore
 Native for iPhone). The Tauri Mac app is the spec: same vault, same
 features, the UX renewed only where native does better (the system's
 sidebar and inspector panes with Liquid Glass, real menus and shortcuts,
-Finder, the find bar, the system text engine).
+Finder, the system text engine).
 
 ## What it shares
 

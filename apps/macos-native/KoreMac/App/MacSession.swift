@@ -114,6 +114,8 @@ final class MacSession {
     var renamingTag: RenamingTag?
     /// Replace in vault, open with its starting text.
     var replacing: VaultReplaceRequest?
+    /// Find in the open note, nil while its bar is closed: one per window (Tauri).
+    var noteFind: NoteFind?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
     /// Words a new chat opens with in its composer, unsent (Suggest with AI); the composer takes them.
@@ -524,18 +526,28 @@ final class MacSession {
         Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
     }
 
-    /// Edit > Find: in the note that has the keys, itself or its find bar,
-    /// else in the focused pane's note.
-    func find(_ action: NSTextFinder.Action) {
+    enum FindStep { case open, next, previous }
+
+    /// Edit > Find: in the note that has the keys, else the one Find's bar is
+    /// on, else the focused pane's. Next and Previous with the bar closed
+    /// open it on the words looked for last.
+    func find(_ step: FindStep) {
         guard !isCovered else { return }
         let window = NSApp.mainWindow
+        // A note's own window has no panes: all of it is the page.
+        let page: NSView? = Self.find(PaneArea.self, in: window?.contentView)?.focusedBox ?? window?.contentView
         let held = (window?.firstResponder as? NSView)?.enclosingScrollView?.documentView as? MacNoteTextView
-        guard let text = held ?? Self.find(MacNoteTextView.self, in: Self.find(PaneArea.self, in: window?.contentView)?.focusedBox) else { return NSSound.beep() }
-        if held == nil { window?.makeFirstResponder(text) }
-        if action == .nextMatch, text.session?.openNextMatch(NSPasteboard(name: .find).string(forType: .string) ?? "") == true { return }
-        let item = NSMenuItem()
-        item.tag = action.rawValue
-        text.performTextFinderAction(item)
+        let searched = noteFind?.session?.textView.flatMap { text in page.map(text.isDescendant(of:)) == true ? text : nil }
+        guard let editor = (held ?? searched ?? Self.find(MacNoteTextView.self, in: page))?.session else { return NSSound.beep() }
+        if noteFind?.session !== editor {
+            noteFind?.close(returnKeys: false)
+            noteFind = NoteFind(editor)
+        }
+        switch step {
+        case .open: noteFind?.focusRequest += 1
+        case .next: noteFind?.step(forward: true)
+        case .previous: noteFind?.step(forward: false)
+        }
     }
 
     /// `next` in one pane of the tab in front, which takes the focus.

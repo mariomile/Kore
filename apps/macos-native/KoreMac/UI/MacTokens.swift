@@ -100,6 +100,12 @@ enum MacTokens {
     }
     static let borderStrong = Color(nsColor: borderStrongNS)
 
+    /// Find's matches in a note, and the one it is on with its letters'
+    /// ink (Meowdown's `--meowdown-find-match`, `-active`).
+    static let foundNS = dynamic(c(0xF1E09B, 0.55), c(0x81712D, 0.45))
+    static let foundActiveNS = dynamic(c(0xFFC84B), c(0xC58D04))
+    static let onFoundNS = c(0x17181C)
+
     /// The folder card's inks (colors.css `--folder-*`): the surface mixed
     /// toward the text, the light block darkening toward the back and the
     /// dark one lifting toward the front.

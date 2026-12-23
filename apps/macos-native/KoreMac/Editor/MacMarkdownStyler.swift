@@ -32,6 +32,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Blocks stand as live cards; false where no view lays them (an earlier
     /// version), so they read as typed.
     var drawsCards = true
+    /// The end of a long note took its style, a beat after the note opened or
+    /// changed whole: what its lines hide is known only now.
+    var onTailStyled: (() -> Void)?
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
@@ -73,7 +76,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private(set) var fences: [NSRange] = []
     private(set) var frontmatter: NSRange?
     /// Where the unstyled rest of the note starts, while slices remain.
-    private var tail: Int?
+    private(set) var tail: Int?
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
     /// Kept tabs retain their editing session. Invalidate any queued slice
@@ -355,7 +358,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         style(storage, in: NSRange(location: from, length: end - from))
         storage.endEditing()
         tail = end < (storage.string as NSString).length ? end : nil
-        if tail != nil { scheduleTail(run) }
+        if tail != nil { scheduleTail(run) } else { onTailStyled?() }
+    }
+
+    /// Styles the rest of the note now as far as `location`: what is about to
+    /// be shown there, and where it sits, can't wait for its slice.
+    func styleTail(through location: Int) {
+        while let from = tail, from <= location {
+            styleTail(tailRun)
+            guard tail != from else { return }
+        }
+    }
+
+    /// The folded heading's or bullet's section that hides the line at
+    /// `location`. Zoomed into a folded bullet, what is under it shows: the
+    /// zoom is that bullet's page (block-zoom.css).
+    func fold(hiding location: Int, in text: NSString) -> NSRange? {
+        guard !foldRanges.isEmpty else { return nil }
+        let zoomRoot = zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) }
+        return foldRanges.first { NSLocationInRange(location, $0) && $0.location != zoomRoot }
     }
 
     /// The caret moved: restyle the line it left and the one it entered.
@@ -1097,10 +1118,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let zoom, !NSLocationInRange(line.location, zoom) { return hideLine(s, line) }
 
         // Under a folded heading or bullet: the section stays in the file,
-        // out of sight. Zoomed into a folded bullet, what is under it shows:
-        // the zoom is that bullet's page (block-zoom.css).
-        let zoomRoot = zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) }
-        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location && $0.location != zoomRoot }) { return hideLine(s, line) }
+        // out of sight.
+        if fold(hiding: line.location, in: text) != nil { return hideLine(s, line) }
 
         // A page inside the note is one card, whatever the syntax setting:
         // its lines are read by opening it (page-block-plugin).

@@ -74,11 +74,10 @@ struct KoreCommands: Commands {
             Divider()
         }
         CommandGroup(after: .textEditing) {
-            // SwiftUI's Edit menu comes without Find, and the text view's find
-            // bar opens from the menu alone.
-            Button("Find in Note…") { session.find(.showFindInterface) }.keyboardShortcut("f")
-            Button("Find Next") { session.find(.nextMatch) }.keyboardShortcut("g")
-            Button("Find Previous") { session.find(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
+            // SwiftUI's Edit menu comes without Find.
+            Button("Find in Note…") { session.find(.open) }.keyboardShortcut("f")
+            Button("Find Next") { session.find(.next) }.keyboardShortcut("g")
+            Button("Find Previous") { session.find(.previous) }.keyboardShortcut("g", modifiers: [.command, .shift])
             Divider()
             // No shortcut, as Tauri: the one command that rewrites prose in
             // every note stays out of reach of a mistyped chord.

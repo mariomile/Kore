@@ -45,6 +45,13 @@ extension EditorSession {
         zoom(into: BlockZoomPath.zoomRange(in: (textView?.string ?? "") as NSString, at: page.line.location) ?? page.block, focus: focus)
     }
 
+    /// Opens the closed page that hides the text at `location`, if one does.
+    func openPage(hiding location: Int, focus: Bool = false) {
+        let text = (textView?.string ?? "") as NSString
+        guard let page = PageBlocks.hiding(location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) else { return }
+        zoom(into: page, focus: focus)
+    }
+
     /// The page on `line` made an ordinary bullet, for a change of kind that
     /// a page cannot carry. The line as it is after.
     func unmarkPage(_ line: NSRange) -> NSRange {
@@ -103,29 +110,6 @@ extension EditorSession {
         let line = BlockModel.line(at: at, in: text)
         let first = styler.zoomedItem(in: text).map { $0.root == line ? $0.title(in: text).location : line.location + $0.lead(of: line, in: text) }
         return NSRange(location: max(at, first ?? at), length: 0)
-    }
-
-    /// Find's next match, when a closed page hides it: the page opens on it.
-    /// AppKit's Find counts such a match and never goes to it, as the text has
-    /// no place on screen. False when the match is in sight, for Find itself.
-    func openNextMatch(_ words: String) -> Bool {
-        guard let view = textView, !words.isEmpty, !styler.pages.isEmpty else { return false }
-        let text = view.string as NSString
-        let from = NSMaxRange(view.selectedRange())
-        var match = text.range(of: words, options: .caseInsensitive, range: NSRange(location: from, length: text.length - from))
-        if match.location == NSNotFound { match = text.range(of: words, options: .caseInsensitive) }
-        guard match.location != NSNotFound, let page = page(hiding: match, in: text) else { return false }
-        zoom(into: page, focus: false)
-        view.setSelectedRange(match)
-        view.scrollRangeToVisible(match)
-        view.showFindIndicator(for: match)
-        return true
-    }
-
-    private func page(hiding range: NSRange, in text: NSString) -> PageBlocks.Page? {
-        guard let page = PageBlocks.hiding(range.location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom),
-              range.length < page.block.length, NSMaxRange(range) <= NSMaxRange(page.block) else { return nil }
-        return page
     }
 
     // MARK: Writing in an open page

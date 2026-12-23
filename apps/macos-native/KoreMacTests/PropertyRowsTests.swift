@@ -62,6 +62,13 @@ import XCTest
 
         func pixels(_ box: CGRect) -> [[Int]] { ink(box) }
 
+        /// How far from the box's left edge its first word or glyph starts.
+        func start(_ box: CGRect) -> CGFloat? {
+            let ink = ink(box), full = ink.joined().max() ?? 0
+            guard full > 12 else { return nil }
+            return ink.compactMap { row in row.firstIndex { $0 * 2 >= full } }.min().map { CGFloat($0) / scale }
+        }
+
         /// How strong its strongest pixel is: a word's colour in one number.
         func strength(_ box: CGRect) -> Int { ink(box).joined().max() ?? 0 }
     }
@@ -71,13 +78,15 @@ import XCTest
     }
 
     /// The panel in a window of its own, which the test closes.
-    private func panel(_ frontmatter: String, dark: Bool, unfolded: Bool = true) async throws -> NSView {
-        try "---\ntags: [quay]\n\(frontmatter)---\n# Log\n".write(to: root.appendingPathComponent("Log.md"), atomically: true, encoding: .utf8)
+    private func panel(_ frontmatter: String, tags: String = "tags: [quay]\n", dark: Bool, unfolded: Bool = true) async throws -> NSView {
+        try "---\n\(tags)\(frontmatter)---\n# Log\n".write(to: root.appendingPathComponent("Log.md"), atomically: true, encoding: .utf8)
         let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
         await store.loadOrganization()
-        XCTAssertEqual(store.types(of: "Log.md").first?.properties.count, (Self.kinds + Self.glyphs).count, "the note has its type's fields")
+        if !tags.isEmpty {
+            XCTAssertEqual(store.types(of: "Log.md").first?.properties.count, (Self.kinds + Self.glyphs).count, "the note has its type's fields")
+        }
         let session = MacSession.current ?? MacSession()
-        let panel = NoteProperties(path: "Log.md", text: "---\ntags: [quay]\n\(frontmatter)---\n", unfolded: unfolded)
+        let panel = NoteProperties(path: "Log.md", text: "---\n\(tags)\(frontmatter)---\n", unfolded: unfolded)
             .frame(width: Self.width, alignment: .topLeading)
             .background(MacTokens.surface)
             .environment(store).environment(session)
@@ -170,6 +179,18 @@ import XCTest
         let drawing = try await draw("a_text: \(long)\n", dark: false, unfolded: false)
         XCTAssertEqual(drawing.span(value(1)).map(\.lowerBound), drawing.span(name(1)).map(\.lowerBound), "the first line is beside the name")
         XCTAssertNotNil(drawing.span(CGRect(x: Self.column, y: Self.pitch + PropertyRowMetrics.height, width: 60, height: 12)), "the text goes on under it")
+    }
+
+    func testAddTagStartsWhereTheValuesStart() async throws {
+        for dark in [false, true] {
+            let drawing = try drawing(of: await panel("Empty: Empty\n", tags: "", dark: dark))
+            func start(_ row: Int) -> CGFloat? {
+                drawing.start(CGRect(x: Self.column - 6, y: CGFloat(row) * Self.pitch, width: 60, height: PropertyRowMetrics.height)).map { $0 - 6 }
+            }
+            let plus = try XCTUnwrap(start(0)), words = try XCTUnwrap(start(1))
+            print("Executed rows add tag \(dark ? "dark" : "light"): plus \(plus) words \(words)")
+            XCTAssertEqual(plus, words, accuracy: 1, "the plus is on the values' edge")
+        }
     }
 
     // MARK: The keyboard

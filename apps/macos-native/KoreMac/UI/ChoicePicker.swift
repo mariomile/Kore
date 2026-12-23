@@ -109,7 +109,7 @@ struct ChoicePicker: View {
     }
 }
 
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     /// What a row holds besides its option's badge: the insets, the check and the gaps
     /// around the spacer (its own least length and the stack's two).
     static let besideBadge = 2 * MacTokens.space3 + 3 * MacTokens.space2 + checkSize

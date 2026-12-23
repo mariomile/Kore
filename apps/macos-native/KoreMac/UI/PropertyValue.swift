@@ -27,11 +27,12 @@ struct PropertyValue: View {
                                  set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
                              } },
                              close: { picking = false }, width: ChoicePicker.width(showing: choices))
+                    .cardKeys { picking = false }
             }
         case "date":
             picker(value: day.map(Self.words) ?? "") { dateFace } card: {
-                DateField(day: day, pick: { set(line.key, .string(NoteProperties.isoDay.string(from: $0))) }, focuses: true,
-                          clear: { set(line.key, nil); picking = false })
+                DateField(day: day, pick: { set(line.key, .string(NoteProperties.isoDay.string(from: $0))) },
+                          clear: { set(line.key, emptied) }, close: { picking = false })
             }
         case "rating":
             PropertyValueBox(name: line.name, keyboard: keyboard, clickable: false) { key in
@@ -144,7 +145,7 @@ private extension View {
     func propertyCard(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
         background(alignment: .bottomLeading) {
             Color.clear.frame(width: MacTokens.space10, height: 1)
-                .popover(isPresented: isPresented, arrowEdge: .bottom) { content().cardKeys { isPresented.wrappedValue = false } }
+                .popover(isPresented: isPresented, arrowEdge: .bottom, content: content)
         }
     }
 }
@@ -194,6 +195,7 @@ private struct RelationField: View {
             ChoicePicker(prompt: "Link a note", empty: "No notes found",
                          rows: { PickerChoice.notes($0, type: line.target, links: links, many: many, store: store, set: write) },
                          close: { picking = false })
+                .cardKeys { picking = false }
         }
     }
 
@@ -312,6 +314,8 @@ struct TagsValue: View {
             ChipFlow(spacing: MacTokens.space1, line: PropertyRowMetrics.chipLine) {
                 ForEach(tags, id: \.self) { tag in TagChip(tag: tag) { remove(tag) } }
                 TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, picking: $picking, add: add)
+                    // Its "+" stands where a value starts, its tone reaches before it.
+                    .padding(.leading, tags.isEmpty ? -PropertyRowMetrics.toneReach : 0)
             }
             .propertyChipRow()
         }
@@ -348,7 +352,7 @@ struct TagAdder: View {
                 if let label { Text(label).font(MacTokens.row) }
             }
             .foregroundStyle(hovering || picking ? MacTokens.text : MacTokens.textMuted)
-            .padding(.horizontal, label == nil ? 0 : MacTokens.space1)
+            .padding(.horizontal, label == nil ? 0 : PropertyRowMetrics.toneReach)
             .frame(minWidth: MacTokens.space6, minHeight: MacTokens.space6)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(hovering || picking ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())

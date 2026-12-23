@@ -276,7 +276,6 @@ Add task | tasks/task-quick-add.tsx
 Call Anna tomorrow at 3pm p1 #Project | tasks/task-quick-add.tsx
 Understood | tasks/task-quick-add.tsx
 Priority: none → ! → !! | tasks/task-row.tsx
-Clear date | tasks/task-schedule-calendar.tsx
 Add a task in plain words (Q) | tasks/tasks-screen.tsx
 Couldn’t load tasks. | tasks/tasks-screen.tsx
 Cycle the selection | tasks/tasks-screen.tsx

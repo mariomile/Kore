@@ -110,6 +110,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
 
             let other = element(app, "connect-Any other app")
             XCTAssertTrue(other.waitForExistence(timeout: 5))
+            reveal(app, other)
             other.click()
             let newKey = element(app, "make-new-key")
             XCTAssertTrue(newKey.waitForExistence(timeout: 10), "this Mac made the Cloud")

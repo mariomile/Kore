@@ -126,7 +126,7 @@ import XCTest
         above = max(above, under.map(\.rect.maxY).max() ?? 0)
         XCTAssertGreaterThanOrEqual(footer.frame.minY, above + MacTokens.space6 - slack, "the backlinks are under the text: \(context)", file: file, line: line)
         XCTAssertLessThanOrEqual(footer.frame.minY, above + MacTokens.space6 + 16, "the backlinks follow the text: \(context)", file: file, line: line)
-        XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - slack, "the page scrolls to its end: \(context)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY + MacTokens.space6 - slack, "the page scrolls to its end: \(context)", file: file, line: line)
     }
 
     private static let fields = "---\nstatus: active\nowner: Lina\n---\n"

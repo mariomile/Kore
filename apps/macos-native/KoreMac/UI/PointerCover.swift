@@ -52,9 +52,6 @@ struct PointerSense: NSViewRepresentable {
             }
         }
 
-        /// Without it a view is visible past its own edges, and every row's
-        /// area was the whole list: all of them heard the pointer on one.
-        override var clipsToBounds: Bool { get { true } set {} }
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         /// Nor does it stand between VoiceOver and the buttons of its row.
@@ -70,7 +67,7 @@ struct PointerSense: NSViewRepresentable {
             guard over else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.over, let window = self.window else { return }
-                if !self.visibleRect.contains(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { self.over = false }
+                if !self.holds(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { self.over = false }
             }
         }
 
@@ -86,8 +83,13 @@ struct PointerSense: NSViewRepresentable {
             guard NSApp.isActive, let window,
                   NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
             else { return false }
-            return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+            return holds(convert(window.mouseLocationOutsideOfEventStream, from: nil))
         }
+
+        /// Inside this view's own edges and on screen. AppKit counts a view as
+        /// visible past its edges, so a row's area is as large as its list and
+        /// every row there hears the pointer on one of them.
+        func holds(_ point: NSPoint) -> Bool { bounds.contains(point) && visibleRect.contains(point) }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -95,8 +97,9 @@ struct PointerSense: NSViewRepresentable {
         }
 
         private func follow(_ event: NSEvent) {
-            over = lands(event)
-            if over { move?(convert(event.locationInWindow, from: nil)) }
+            let point = convert(event.locationInWindow, from: nil)
+            over = holds(point) && lands(event)
+            if over { move?(point) }
         }
 
         /// The pointer is on this page, not on a card laid over the window.

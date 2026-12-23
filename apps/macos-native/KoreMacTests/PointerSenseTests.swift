@@ -2,8 +2,7 @@ import AppKit
 import XCTest
 @testable import Kore_Native
 
-/// The pointer lights the row it is on, never its neighbours: each row's area
-/// ends at its own edges, also where a scroll view cuts it.
+/// The pointer lights the row it is on, never its neighbours.
 @MainActor final class PointerSenseTests: XCTestCase {
     func testARowHearsThePointerOnlyInsideItself() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
@@ -14,6 +13,11 @@ import XCTest
             list.addSubview(row)
             return row
         }
-        for row in rows { XCTAssertEqual(row.visibleRect, row.bounds) }
+        for (index, row) in rows.enumerated() {
+            for (other, _) in rows.enumerated() {
+                let point = row.convert(NSPoint(x: 150, y: CGFloat(other) * 40 + 16), from: list)
+                XCTAssertEqual(row.holds(point), index == other, "row \(index), pointer on \(other)")
+            }
+        }
     }
 }

@@ -423,13 +423,14 @@ final class EditorUIRowsBTests: XCTestCase {
         let text = "|a|b|\n|---|---|\n|wide|x|\n|y|z|" as NSString
         var layout = EditorSyntax.TableLayout()
         var calls = 0, offset = 0
+        let page = EditorSyntax.TablePage(width: 50, pad: 0, margin: 0) { raw, _ in
+            calls += 1
+            return CGFloat(raw.count)
+        }
         while offset < text.length {
             let line = text.lineRange(for: NSRange(location: offset, length: 0))
             let active = text.substring(with: line).contains("wide")
-            XCTAssertTrue(layout.advance(text, line, active: active, width: 50, pad: 0) { raw, _ in
-                calls += 1
-                return CGFloat(raw.count)
-            })
+            XCTAssertTrue(layout.advance(text, line, active: active, on: page))
             offset = NSMaxRange(line)
         }
         XCTAssertEqual(calls, 6)

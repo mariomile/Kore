@@ -20,7 +20,6 @@ struct NoteEditorScreen: View {
     @State private var confirmDelete = false
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
-    @State private var blocks = BlockSelectionModel.shared
     /// The page's middle, across the window.
     @State private var middle: CGFloat?
     @State private var showAbout = false
@@ -150,73 +149,70 @@ struct NoteEditorScreen: View {
         ToolbarItem(placement: .principal) {
             NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
         }
-        // And Done in the place of ⋯.
-        if blocks.active {
-            ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
-        } else {
-            noteItems
+        // And Done in the place of ⋯: one item whose content changes, so that
+        // the bar isn't built again under the finger.
+        ToolbarItem(placement: .topBarTrailing) {
+            WhileSelecting { BlockSelectionDone() } otherwise: { noteMenu }
         }
     }
 
     /// The note's own actions.
-    @ToolbarContentBuilder private var noteItems: some ToolbarContent {
-            ToolbarItem(placement: .topBarTrailing) {
-                // One button, as on Tauri: the outline and the notes linking
-                // here are in its menu with the note's actions.
-                Menu {
-                    if !NoteTemplates.isTemplate(note.path, in: store.vault) {
-                        Button { showAbout = true } label: { Label("About this note", image: "Info") }
-                        Divider()
-                    }
-                    if chrome.hasOutline {
-                        Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
-                    }
-                    Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
-                    // As Tauri's iPhone: the page goes quiet, the keyboard
-                    // stays down, and the pill reads "Focus" until you type.
-                    Button {
-                        withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
-                    } label: { Label("Focus mode", image: "Locate") }
-                    if cloud.connected || VersionsDemo.on {
-                        Button { showVersions = true } label: { Label("Versions", image: "History") }
-                    }
-                    Button { showBacklinks = true } label: {
-                        Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
-                    }
-                    Divider()
-                    // Pin, Rename and Move share one row, and the note's
-                    // shape (type, tag, properties, icon, cover) sits one
-                    // level down, so every action fits on screen at once.
-                    ControlGroup {
-                        Button {
-                            Task { await store.setPinned(!pinned, note: note) }
-                        } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
-                        Button {
-                            newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                            renaming = true
-                        } label: { Label("Rename", image: "Pencil") }
-                        Button { moving = true } label: { Label("Move", image: "FolderMove") }
-                    }
-                    .controlGroupStyle(.compactMenu)
-                    Menu {
-                        Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
-                        Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
-                        Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
-                        NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
-                    } label: { Label("Type, tags and look", image: "Sliders") }
-                    NoteChromeMenuItems.Lock(model: chrome)
-                    NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
-                    NoteChromeMenuItems.ExportHTML(model: chrome)
-                    if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
-                    NoteActions(note: note)
-                    Divider()
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
-                } label: {
-                    KoreIcon(name: "MoreHorizontal")
-                        .foregroundStyle(Color(token: Tokens.text))
-                }
-                .accessibilityLabel("Note actions")
+    private var noteMenu: some View {
+        // One button, as on Tauri: the outline and the notes linking
+        // here are in its menu with the note's actions.
+        Menu {
+            if !NoteTemplates.isTemplate(note.path, in: store.vault) {
+                Button { showAbout = true } label: { Label("About this note", image: "Info") }
+                Divider()
             }
+            if chrome.hasOutline {
+                Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
+            }
+            Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
+            // As Tauri's iPhone: the page goes quiet, the keyboard
+            // stays down, and the pill reads "Focus" until you type.
+            Button {
+                withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
+            } label: { Label("Focus mode", image: "Locate") }
+            if cloud.connected || VersionsDemo.on {
+                Button { showVersions = true } label: { Label("Versions", image: "History") }
+            }
+            Button { showBacklinks = true } label: {
+                Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
+            }
+            Divider()
+            // Pin, Rename and Move share one row, and the note's
+            // shape (type, tag, properties, icon, cover) sits one
+            // level down, so every action fits on screen at once.
+            ControlGroup {
+                Button {
+                    Task { await store.setPinned(!pinned, note: note) }
+                } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
+                Button {
+                    newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                    renaming = true
+                } label: { Label("Rename", image: "Pencil") }
+                Button { moving = true } label: { Label("Move", image: "FolderMove") }
+            }
+            .controlGroupStyle(.compactMenu)
+            Menu {
+                Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
+                Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
+                Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
+                NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
+            } label: { Label("Type, tags and look", image: "Sliders") }
+            NoteChromeMenuItems.Lock(model: chrome)
+            NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
+            NoteChromeMenuItems.ExportHTML(model: chrome)
+            if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
+            NoteActions(note: note)
+            Divider()
+            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
+        } label: {
+            KoreIcon(name: "MoreHorizontal")
+                .foregroundStyle(Color(token: Tokens.text))
+        }
+        .accessibilityLabel("Note actions")
     }
 
     /// What the page's header, footer and sheets need to reach the vault and the stack.

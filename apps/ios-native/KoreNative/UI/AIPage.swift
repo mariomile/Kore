@@ -64,6 +64,7 @@ struct AIGroup: View {
     @State private var activeSlug = AgentProfiles.activeSlug
     @State private var naming = false
     @State private var newName = ""
+    @AppStorage(ChatSettings.instructionsKey) private var instructions = ""
 
     var body: some View {
         Group {
@@ -194,10 +195,12 @@ struct AIGroup: View {
     // MARK: How it works
 
     @ViewBuilder private var howItWorks: some View {
+        // Read here: a row isn't drawn again when its own sheet closes.
+        let custom = !instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         Section {
             LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: KoreLayout.rowSingle)
             SheetRow {
-                row(bare: true, label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
+                row(bare: true, label: "Instructions", value: custom ? "Custom" : "Default", chevron: true)
             } sheet: { SystemPromptSheet() }
             .accessibilityIdentifier("ai-system-prompt")
         } header: { SectionTitle(text: "How it works") } footer: {

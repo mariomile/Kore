@@ -3,6 +3,7 @@ import { rewritePathLinksForMove } from '@kore/core/indexing/rename'
 import type { Caller } from './caller'
 import type { Refuse } from './cyber-brain-tools'
 import { MAX_SOURCE_BYTES, byteLength } from './note'
+import { sameFile } from './spelling'
 import type { NoteStore, StoredNote, WriteRequest } from './store'
 
 /**
@@ -80,6 +81,9 @@ export async function moveNote(
   }
   if (from === to) {
     refuse('`from` and `to` are the same path.')
+  }
+  if (sameFile(from, to)) {
+    refuse('`from` and `to` differ only in capitals, which is one file on a Mac.')
   }
   const note = await store.get(from)
   if (note === null) {

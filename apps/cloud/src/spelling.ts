@@ -40,6 +40,16 @@ export async function onePerNote<Write extends { path: string }>(
   )
 }
 
+/**
+ * Whether two paths are one file on a Mac, whose file system ignores
+ * capitals. Apps land a move as a new file, then the old path to the trash,
+ * which would take the only file there is.
+ */
+export function sameFile(path: string, other: string): boolean {
+  const onMac = (spelled: string): string => spelled.normalize('NFC').toLowerCase()
+  return onMac(path) === onMac(other)
+}
+
 /** The tables that name a note by its path: its history, and what each connector wrote. */
 const TABLES_BY_PATH = ['note_versions', 'x_posts', 'readwise_books', 'granola_meetings'] as const
 

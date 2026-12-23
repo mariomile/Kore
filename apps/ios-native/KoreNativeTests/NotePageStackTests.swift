@@ -259,6 +259,9 @@ final class NotePageStackTests: XCTestCase {
                 try expectStacked(harness, step)
                 return (harness.caretRect.midY, try XCTUnwrap(harness.view.footer).frame.minY)
             }
+            // The end is on screen before the keys, as under a finger.
+            harness.view.revealCaret()
+            settle(harness, 0.4)
             if leave.isEmpty { harness.backspace() } else { harness.ret() }
             let first = try place("out of \(block.debugDescription)")
             harness.ret()

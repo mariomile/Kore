@@ -7,7 +7,7 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
-## 0.2.49 (2026-12-23)
+## 0.2.50 (2026-12-23)
 
 > Your notes hold together, whatever you type or open
 
@@ -15,7 +15,7 @@ words for the person using the app.
 - **[Note] Everything in its place:** title, properties, text and backlinks keep their order and never cover each other, with empty lines, with properties shown or hidden, with backlinks open.
 - **[List] Properties on one line, under the keyboard too:** every row has the same height with its value beside its name. Tab and the arrows go from value to value, Return opens a picker, Esc puts back what was there.
 - **[Pencil] Titles stay as you wrote them:** macOS no longer swaps a name in the title for its own guess when you click or use the arrows. Its guesses are still one right-click away.
-- Deleting back from the start of a note never reaches its hidden properties.
+- Deleting back from the start of a note never reaches its hidden properties, and their raw text no longer shows over the title when you type right under it.
 
 ## 0.2.48 (2026-12-23)
 

@@ -802,7 +802,9 @@ final class MacNoteTextView: NSTextView {
     private func wordsEnd(ofLineAt location: Int) -> CGFloat? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: location) else { return nil }
-        manager.ensureLayout(for: NSTextRange(location: start))
+        // From the top: a line keeps its old place until those above it are laid out.
+        let end = content.location(start, offsetBy: 1) ?? start
+        if let above = NSTextRange(location: content.documentRange.location, end: end) { manager.ensureLayout(for: above) }
         guard let fragment = manager.textLayoutFragment(for: start) else { return nil }
         return fragment.layoutFragmentFrame.minY + (fragment.ownLines.last?.typographicBounds.maxY ?? 0)
     }
@@ -864,39 +866,52 @@ final class MacNoteTextView: NSTextView {
     /// The least height the view takes: the page it sits in.
     private var floorHeight: CGFloat { max(minSize.height, enclosingScrollView?.contentSize.height ?? 0) }
 
-    /// The text's own height, the empty line after a final newline included.
-    /// Never read off the view: it is held at its page's height, and AppKit
-    /// may resize it long after the text moved. A text that fits its page is
-    /// walked from the top, cheap and right in the turn of an edit; a longer
-    /// one gives the height TextKit has for it, which `watchTextHeight` follows.
+    /// Longer than any text that fits a page: TextKit's height can read short
+    /// for a moment in a long note, which is never laid out whole for it.
+    private static let pageLength = 8_000
+
+    /// Where the text ends, the empty line after a final newline included.
+    /// Never read off the view, which AppKit may resize long after the text
+    /// moved. Read off the lines themselves wherever the end is on the page
+    /// or near it, laid out first: TextKit keeps the old places of the lines
+    /// under an edit until then, and can go on giving a height the text no
+    /// longer has. Further up a long note, that height is the best there is.
     private func laidOutTextHeight() -> CGFloat {
         guard let manager = textLayoutManager else { return 0 }
-        guard textFitsPage else { return manager.usageBoundsForTextContainer.maxY }
-        isMeasuring = true
-        defer { isMeasuring = false }
-        var height: CGFloat?
-        manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+        let used = manager.usageBoundsForTextContainer.maxY, document = manager.documentRange
+        let isShort = used <= floorHeight && (textStorage?.length ?? 0) <= Self.pageLength
+        let shown = manager.textViewportLayoutController.viewportRange.flatMap { $0.endLocation.compare(document.endLocation) == .orderedSame ? $0 : nil }
+        guard let lines = isShort ? document : shown else {
+            if let end = lastEnd, abs(end.used - used) < 0.5 { return end.height }
+            return used
+        }
+        manager.ensureLayout(for: lines)
+        var end: CGFloat?
+        manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame
             let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            height = max(height ?? 0, frame.maxY, frame.minY + words)
+            end = max(end ?? 0, frame.maxY, frame.minY + words)
             return true
         }
-        return height ?? manager.usageBoundsForTextContainer.maxY
+        guard let height = end else { return used }
+        lastEnd = (height, manager.usageBoundsForTextContainer.maxY)
+        return height
     }
 
-    private var textFitsPage: Bool { (textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0) <= floorHeight }
-
-    private var isMeasuring = false
-    private var usage: NSKeyValueObservation?
-    private var usedHeight: CGFloat = 0
+    /// The end last read off the lines, and TextKit's height then: it holds
+    /// while that does, so the backlinks keep their place once the last line
+    /// is scrolled away above them.
+    private var lastEnd: (height: CGFloat, used: CGFloat)?
+    /// The text's height the column was last laid out for.
+    private var columnTextHeight: CGFloat = 0
     /// The height the view was last asked to take for its text.
     private var fittedHeight: CGFloat = 0
+    private var usage: NSKeyValueObservation?
+    private var usedHeight: CGFloat = 0
 
-    /// The view's size does not tell when the text's height moves (see
-    /// `laidOutTextHeight`), so what TextKit says it used is the one word
-    /// that reaches here for every change of it: an undo, a line styled
-    /// again, the empty last line taking the caret's attributes. What our own
-    /// measuring moves is kept, but is not news.
+    /// An undo, a line styled again or a title that made room moves the
+    /// text's end with no key and no new size of the view: TextKit's own word
+    /// of it asks for the column.
     private func watchTextHeight() {
         guard usage == nil else { return }
         usage = textLayoutManager?.observe(\.usageBoundsForTextContainer) { [weak self] manager, _ in
@@ -905,7 +920,7 @@ final class MacNoteTextView: NSTextView {
                 let height = manager.usageBoundsForTextContainer.maxY
                 guard abs(height - self.usedHeight) > 0.5 else { return }
                 self.usedHeight = height
-                if !self.isMeasuring { self.layoutColumnSoon() }
+                self.layoutColumnSoon()
             }
         }
     }
@@ -930,21 +945,21 @@ final class MacNoteTextView: NSTextView {
     }
 
     private func layoutQueuedColumn() {
-        if columnQueued { layoutColumn() }
+        guard columnQueued else { return }
+        columnQueued = false
+        layoutColumn()
     }
 
+    /// Each pass ends with the column under the text it just laid out: not
+    /// every move of the last line is announced (the empty one takes the
+    /// caret's height a pass later).
     override func layout() {
         super.layout()
+        if abs(laidOutTextHeight() - columnTextHeight) > 0.5 { columnQueued = true }
         layoutQueuedColumn()
     }
 
-    override func didChangeText() {
-        super.didChangeText()
-        if textFitsPage { layoutColumnSoon() }
-    }
-
     func layoutColumn() {
-        columnQueued = false
         guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
         columnStale = false
         // Full width (Settings > Writing) stretches the text to a small edge margin.
@@ -952,6 +967,7 @@ final class MacNoteTextView: NSTextView {
         let width = max(0, bounds.width - 2 * side)
         onColumnWidth?(width)
         let textHeight = laidOutTextHeight()
+        columnTextHeight = textHeight
         headerHeight = (zoomBar ?? header).map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6

@@ -100,6 +100,11 @@ import XCTest
         let opens = MacMarkdownStyler.titleLine(view.string as NSString) != nil
         XCTAssertEqual(panel.isHidden, !opens || page.properties.count == 0, "the properties show under a title: \(context)", file: file, line: line)
 
+        if let yaml = MacMarkdownStyler.frontmatterRange(view.string as NSString), let storage = view.textStorage, NSMaxRange(yaml) > 0 {
+            storage.enumerateAttribute(.foregroundColor, in: yaml) { ink, range, _ in
+                XCTAssertEqual(ink as? NSColor, .clear, "the YAML is never drawn: \(range), \(context)", file: file, line: line)
+            }
+        }
         var above = header.frame.maxY
         if opens {
             XCTAssertGreaterThanOrEqual(title.first?.rect.minY ?? 0, above - slack, "the title is under the header: \(context)", file: file, line: line)
@@ -291,6 +296,81 @@ import XCTest
         wait()
         XCTAssertEqual(heard, [true, false])
         try expectStacked(page, "untitled")
+    }
+
+    /// Everything selected and typed over, the caret first on the page: the
+    /// fields stay out of sight and the page starts at its top.
+    func testTheYAMLStaysOutOfSightWithTheCaretRightUnderIt() throws {
+        let page = try page(Self.fields + "# Harbour plan\n\nWords"), view = page.text
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        wait()
+        try expectStacked(page, "the caret at the top")
+        view.selectAll(nil)
+        view.insertText("# Second name", replacementRange: NSRange(location: NSNotFound, length: 0))
+        wait()
+        try expectStacked(page, "typed over")
+        let title = try XCTUnwrap(try lines(view).first(where: \.isTitle))
+        XCTAssertLessThan(title.rect.minY, view.textContainerOrigin.y + 12, "nothing stands over the title")
+    }
+
+    /// The end of a note many pages long, where TextKit only guesses the
+    /// height of what it has not laid out.
+    func testTheBacklinksFollowTheEndOfALongNote() throws {
+        let words = (1...160).map { "Line \($0) of the harbour log, long enough to wrap onto a second line of the page at this width, tide after tide." }.joined(separator: "\n\n")
+        let page = try page(Self.fields + "# Harbour log\n" + words, properties: 9, links: 3, height: 600), view = page.text
+        /// Read off what is on screen: laying the whole note out would hide the fault.
+        func expectEnd(_ step: String, line: UInt = #line) throws {
+            let manager = try XCTUnwrap(view.textLayoutManager), footer = try XCTUnwrap(view.footer)
+            var end: CGFloat = 0
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { last in
+                end = last.layoutFragmentFrame.minY + (last.textLineFragments.last?.typographicBounds.maxY ?? 0)
+                return false
+            }
+            end += view.textContainerOrigin.y + MacTokens.space6
+            XCTAssertEqual(footer.frame.minY, end, accuracy: 8, "\(step): the backlinks are right under the last line", line: line)
+            XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - 1, "\(step): the page scrolls to its end", line: line)
+            print("[e2e] long note, \(step): \(Int(view.frame.height - footer.frame.maxY)) pt under the backlinks")
+        }
+        func toEnd() { view.scrollToEndOfDocument(nil); wait(0.4); view.scrollToEndOfDocument(nil); wait(0.4) }
+        toEnd()
+        try expectEnd("opened")
+        for rows in [1, 9, 0] {
+            page.properties.count = rows
+            wait(0.4)
+            toEnd()
+            try expectEnd("\(rows) properties")
+        }
+        for key in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.moveUp(_:))] {
+            view.doCommand(by: key)
+            wait(0.2)
+            try expectEnd("\(key)")
+        }
+        view.undoManager?.undo()
+        wait(0.2)
+        try expectEnd("undone")
+    }
+
+    /// What a key costs with the page laid out under it, on a page that fits
+    /// the window and at the end of a long one.
+    func testAKeyIsLaidOutWithinAFrame() throws {
+        let line = "A line of the harbour log, long enough to wrap onto a second line of the page at this width, tide after tide."
+        for count in [6, 400] {
+            let page = try page(Self.fields + "# Harbour log\n" + Array(repeating: line, count: count).joined(separator: "\n\n"), height: 900), view = page.text
+            view.scrollToEndOfDocument(nil)
+            wait(0.5)
+            var spent: [Double] = []
+            for letter in "the tide turned and the boats came home before the rain" {
+                let start = CFAbsoluteTimeGetCurrent()
+                view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0))
+                view.layoutSubtreeIfNeeded()
+                spent.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                wait(0.02)
+            }
+            spent.sort()
+            let middle = spent[spent.count / 2], slow = spent[spent.count * 9 / 10]
+            print("[e2e] a key over \(count) paragraphs: median \(middle) ms, nine in ten under \(slow) ms")
+            XCTAssertLessThan(middle, 16, "\(count) paragraphs")
+        }
     }
 
     /// Hundreds of keys in no order a person would think of.

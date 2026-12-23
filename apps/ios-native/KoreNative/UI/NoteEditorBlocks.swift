@@ -23,15 +23,10 @@ extension NoteEditor.Coordinator: BlockEditing {
 
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {
         guard let view = textView else { return location }
-        return freely {
-            view.selectedRange = NSRange(location: location, length: 0)
-            apply(action)
-            let text = view.textStorage.string as NSString
-            let caret = view.selectedRange.location
-            // The block moved is a post, and the caret can't stay in it.
-            if view.isFirstResponder, let post = PostBlock.at(caret, in: text) { view.selectedRange = post.range }
-            return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0)).location
-        }
+        view.selectedRange = NSRange(location: location, length: 0)
+        apply(action)
+        let text = view.textStorage.string as NSString
+        return text.lineRange(for: NSRange(location: min(view.selectedRange.location, max(0, text.length - 1)), length: 0)).location
     }
 
     func makePage(at location: Int) {

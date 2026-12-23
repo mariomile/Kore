@@ -37,15 +37,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the Markdown never changes). Moves with edits.
     private(set) var zoom: NSRange?
 
-    /// The post whose words are open for editing (`PostWords`), and the room
-    /// each run of them keeps for its field. Moves with edits.
-    var openWords: OpenWords?
-    struct OpenWords {
-        /// The start of the post's byline.
-        var post: Int
-        var fields: [(range: NSRange, height: CGFloat)]
-    }
-
     /// Where embedded pictures come from; nil draws embeds as their syntax.
     var images: EditorImages?
     /// The Type field above shows the note's tags as chips, so a leading or
@@ -459,10 +450,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if NSMaxRange(line) <= editedRange.location { return line }
                 return line.location >= end ? NSRange(location: line.location + delta, length: line.length) : nil
             }
-        }
-        if let open = openWords {
-            openWords?.post = open.post >= editedRange.location ? open.post + delta : open.post
-            openWords?.fields = open.fields.map { (Blocks.moved($0.range, at: editedRange.location, by: delta), $0.height) }
         }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
@@ -908,10 +895,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A line of an X post card: no bullet, the byline's links quiet beside
     /// the name, the post's words as plain text (not a quote), all inside
     /// the card's padding.
-    private func styleCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ card: EditorSyntax.XCard, active: Bool) {
-        // The post itself is closed: only the person's own words under it open.
-        let active = active && line.location > NSMaxRange(card.post)
-        let open = openWords.flatMap { $0.post == card.post.location ? $0 : nil }
+    private func styleCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ card: (item: NSRange, first: Bool, last: Bool), active: Bool) {
         // Under a parent item the card starts where that item's words do.
         let head = text.substring(with: text.lineRange(for: NSRange(location: card.item.location, length: 0)))
         let inset = CGFloat(Self.depth(head, NSRange(location: 0, length: head.prefix { $0 == " " || $0 == "\t" }.count))) * listStep
@@ -927,19 +911,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: Self.postMargin, dimmed: open != nil), range: line)
-        if let field = open?.fields.first(where: { NSIntersectionRange($0.range, line).length > 0 }) {
-            // Its field lies over the run's first line, as tall as the field;
-            // the lines after it fold away.
-            let height = line.location == field.range.location ? field.height : 0.01
-            p.lineHeightMultiple = 0
-            p.minimumLineHeight = height
-            p.maximumLineHeight = height
-            if !card.last { p.paragraphSpacing = 0 }
-            s.addAttributes(hidden, range: line)
-            s.addAttribute(.paragraphStyle, value: p, range: line)
-            return
-        }
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: Self.postMargin), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -947,8 +919,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let lineText = text.substring(with: content)
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
-        if card.first, let byline = XByline(lineText) {
-            byline.isEditing = open != nil
+        if card.first, !active, let byline = XByline(lineText) {
             p.minimumLineHeight = XByline.height
             p.maximumLineHeight = XByline.height
             s.addAttribute(.paragraphStyle, value: p, range: line)
@@ -2352,12 +2323,10 @@ final class CardPart: NSObject {
     let inset: CGFloat
     /// The room above the card's first line that stays outside the card.
     let marginAbove: CGFloat
-    /// Its pictures step back: the words around them are being edited.
-    let dimmed: Bool
     /// A card with a ground of its own, not a table's grid.
     var filled: Bool { !grid }
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], cells: TableCells? = nil, inset: CGFloat = 0, marginAbove: CGFloat = 0, dimmed: Bool = false) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], cells: TableCells? = nil, inset: CGFloat = 0, marginAbove: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2368,7 +2337,6 @@ final class CardPart: NSObject {
         self.cells = cells
         self.inset = inset
         self.marginAbove = marginAbove
-        self.dimmed = dimmed
     }
 }
 
@@ -2890,7 +2858,6 @@ final class MarkerFragment: NSTextLayoutFragment {
             let card = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: min(Tokens.radiusXl, frame.height / 4))
             if let image = store?.image(source, filling: frame.size) {
                 UIGraphicsGetCurrentContext()?.saveGState()
-                if self.card?.dimmed == true { UIGraphicsGetCurrentContext()?.setAlpha(0.45) }
                 card.addClip()
                 // Filled, not squeezed: a face cropped to its tile.
                 let scale = max(frame.width / image.size.width, frame.height / image.size.height)

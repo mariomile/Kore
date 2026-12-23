@@ -19,7 +19,6 @@ words for the person using the app: what they can now do, what works better.
 
 ### New
 - While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
-- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
 - What you share is finished with Kore closed: the page's title, text and pictures are in the note when you open it.
 - Pulling down for search draws the search field out of the row at the top, and search opens right under your finger. Cancel puts it back.
 
@@ -30,8 +29,6 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
 - A quote is set in and grey, without the line at its left, as on the Mac.
-- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
-- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
 - Sharing from an app that is busy no longer opens on "Couldn't save".
 - Pulling down for search no longer moves or shakes the note.
 - Hiding or showing a note's properties moves the text smoothly with them: the rows never show over the words.

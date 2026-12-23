@@ -201,6 +201,8 @@ private struct PullPan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         /// The vertical scroller under the finger, none over a header.
         private weak var scroller: UIScrollView?
+        /// When the finger last moved.
+        var moved: TimeInterval = 0
 
         /// Keeps the page at its top while a pull runs, and lets it bounce again after.
         func holdPage(_ hold: Bool) { scroller?.bouncesVertically = !hold }
@@ -253,11 +255,14 @@ private struct PullPan: UIGestureRecognizerRepresentable {
                 recognizer.isEnabled = false
                 recognizer.isEnabled = isEnabled
             } else {
+                context.coordinator.moved = CACurrentMediaTime()
                 changed(recognizer.translation(in: recognizer.view).y)
             }
         case .ended, .cancelled, .failed:
             context.coordinator.holdPage(false)
-            ended(recognizer.state == .ended ? recognizer.velocity(in: recognizer.view).y : nil)
+            // A finger that rested before it lifted throws nothing.
+            let rested = CACurrentMediaTime() - context.coordinator.moved > 0.1
+            ended(recognizer.state == .ended ? (rested ? 0 : recognizer.velocity(in: recognizer.view).y) : nil)
         default: break
         }
     }

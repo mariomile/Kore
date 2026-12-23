@@ -14,11 +14,13 @@ import SwiftUI
     static func add(_ page: MacNoteTextView) { pages.add(page) }
 
     /// Runs `change`, which folds or unfolds a section. Every page on screen
-    /// takes part: two panes on one note share its folds.
+    /// takes part: two panes on one note share its folds. What stands under
+    /// the section in its own view travels on the page's spring.
     static func perform(_ change: () -> Void) {
+        ActionSignpost.begin("pageFold")
         let shown = pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !$0.embedded }
         for page in shown { page.beginFold() }
-        change()
+        withAnimation(MacTokens.smooth, change)
         for page in shown {
             page.drawSections()
             page.landFold()

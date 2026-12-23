@@ -34,12 +34,19 @@ struct CollectionCellEditor: View {
         switch property.type {
         case "date":
             DateField(day: NoteProperties.isoDay.date(from: String((value?.text ?? "").prefix(10))),
-                      pick: { set(.string(NoteProperties.isoDay.string(from: $0))); close() },
-                      clear: { set(nil); close() })
+                      pick: { set(.string(NoteProperties.isoDay.string(from: $0))) },
+                      clear: { set(nil) }, close: close)
         case "rating":
             ChoicePicker(prompt: "Pick a rating…", empty: "No such rating.", rows: ratings, close: close)
+                .cardKeys(close: close)
         case "relation", "relations", "person":
-            ChoicePicker(prompt: "Link a note…", empty: "No notes match.", rows: links, close: close)
+            let held = self.held, many = property.type == "relations" || held.count > 1
+            ChoicePicker(prompt: "Link a note", empty: "No notes found",
+                         rows: { PickerChoice.notes($0, type: property.target, links: held, many: many, store: store) { next in
+                             set(next.isEmpty ? nil : many ? .list(next) : .string(next[0]))
+                         } },
+                         close: close)
+                .cardKeys(close: close)
         default:
             let multi = property.type == "multiselect"
             ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
@@ -47,6 +54,7 @@ struct CollectionCellEditor: View {
                              set(next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
                          } },
                          close: close, width: ChoicePicker.width(showing: property.options))
+                .cardKeys(close: close)
         }
     }
 
@@ -56,26 +64,6 @@ struct CollectionCellEditor: View {
             PickerChoice(id: "\(count)", title: TypeLens.stars(count), face: .icon("Star"), picked: count == now) { set(.number(Double(count))) }
         }
         return stars + (now > 0 && query.isEmpty ? [Self.clear { set(nil) }] : [])
-    }
-
-    /// The notes the relation holds, then the latest ones it could: of the
-    /// field's own type when it names one.
-    private func links(_ query: String) -> [PickerChoice] {
-        let many = property.type == "relations" || held.count > 1
-        let holds = Set(held.map(RelationLink.target))
-        let pool = property.target.flatMap { $0.isEmpty ? nil : store.notes(ofType: $0) } ?? store.notes
-        let notes = pool.filter { query.isEmpty || $0.matches(query) }.sorted { $0.modified > $1.modified }
-        let (linked, others) = (notes.filter { holds.contains(RelationLink.name(of: $0)) }, notes.filter { !holds.contains(RelationLink.name(of: $0)) })
-        let rows = (linked + others.prefix(12)).map { note in
-            let name = RelationLink.name(of: note), on = holds.contains(name)
-            return PickerChoice(id: note.path, title: note.displayTitle, face: .icon("Note"), trailing: note.folder.isEmpty ? nil : note.folder,
-                                picked: on, keepsOpen: many) {
-                let rest = held.filter { RelationLink.target($0) != name }
-                let next = on ? rest : (many ? rest : []) + ["[[\(name)]]"]
-                set(next.isEmpty ? nil : many ? .list(next) : .string(next[0]))
-            }
-        }
-        return rows + (!held.isEmpty && query.isEmpty ? [Self.clear { set(nil) }] : [])
     }
 
     private static func clear(_ run: @escaping () -> Void) -> PickerChoice {

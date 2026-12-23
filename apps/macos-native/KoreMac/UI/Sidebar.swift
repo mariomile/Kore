@@ -52,6 +52,11 @@ struct Sidebar: View {
             // list scrolls above them and fades into that edge, so a row
             // half out of view reads as more to scroll, never as cut.
             .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .overlay(alignment: .top) {
+                SidebarDayDrop()
+                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.top, MacTokens.space1)
+            }
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {

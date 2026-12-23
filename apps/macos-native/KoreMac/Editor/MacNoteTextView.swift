@@ -1277,6 +1277,12 @@ final class MacNoteTextView: NSTextView {
         setSelectedRange(NSRange(location: caret, length: 0))
     }
 
+    /// A `PostBlock` or `BlockGaps` edit; one that only moves the caret writes nothing.
+    func apply(_ edit: PostBlock.Edit) {
+        if edit.range.length == 0, edit.text.isEmpty { return setSelectedRange(NSRange(location: edit.caret, length: 0)) }
+        type(edit.text, in: edit.range, caret: edit.caret)
+    }
+
     // MARK: Paste
 
     /// Saves a pasted file's bytes into the vault's attachments (data, file
@@ -1334,7 +1340,7 @@ final class MacNoteTextView: NSTextView {
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection))
-        if !changeAtPost(selection, "") { type("", in: selection, caret: selection.location) }
+        if !changeAtPost(selection, ""), !changeKeepingLines(selection, "") { type("", in: selection, caret: selection.location) }
     }
 
     /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
@@ -1497,7 +1503,8 @@ final class MacNoteTextView: NSTextView {
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string
         if let typed, changeAtPost(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, typed) { flushComposition(); return }
         if let typed, typeBesidePictures(typed, replacementRange: replacementRange) { flushComposition(); return }
-        super.insertText(string, replacementRange: replacementRange)
+        let isKept = typed.map { changeKeepingLines(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, $0) } ?? false
+        if !isKept { super.insertText(string, replacementRange: replacementRange) }
         flushComposition()
         guard typed == " " || typed == "\t", !hasMarkedText() else { return }
         applyTypingRule(TypingRules.afterSpace)
@@ -1593,7 +1600,7 @@ final class MacNoteTextView: NSTextView {
         if splitZoomedTitle() { return }
         let text = storage.string as NSString
         let sel = selectedRange()
-        let (line, content, raw, nest) = shownLine(at: sel.location)
+        let (_, content, raw, nest) = shownLine(at: sel.location)
         // Return at the end of a heading starts a bullet (Settings > Writing).
         if MacAppearance.bulletAfterHeading, sel.length == 0, sel.location == NSMaxRange(content),
            raw.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
@@ -1606,35 +1613,25 @@ final class MacNoteTextView: NSTextView {
             insertText(next, replacementRange: sel)
             return
         }
-        // An emptied line between two blocks takes a second newline, so the
-        // empty line it leaves shows once the caret goes (BlockGaps).
-        let emptied = (BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : "") + nest
-        /// The line emptied of its marker, the caret on what is left.
-        func empty() { type(emptied, in: MacMarkdownStyler.trimmingNewline(line, text), caret: line.location + emptied.utf16.count) }
         // A quote or a callout goes on; an empty quote line ends it.
         if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
             let marker = String(raw[quote])
             if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
-                empty()
+                removeMarker(content)
             } else {
                 let lead = marker.hasSuffix(" ") ? marker : marker + " "
                 insertText("\n" + nest + lead, replacementRange: sel)
             }
             return
         }
-        guard let item = ListItem.parse(raw) else {
-            // Between two blocks Return writes the empty line it shows.
-            let at = sel.location == content.location ? line.location : sel.location
-            if sel.length == 0, BlockGaps.returnWritesTwo(at: at, in: text) { return insertText("\n\n" + nest, replacementRange: sel) }
-            return plainNewline(sender, nest: nest)
-        }
+        guard let item = ListItem.parse(raw) else { return sel.length == 0 ? returnKeepingLines() : plainNewline(sender, nest: nest) }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {
             // An empty nested item steps out a level; at the top, Return ends the list.
             if item.depth > 0, let unit = Self.indentUnit(raw) {
                 type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
             } else {
-                empty()
+                removeMarker(content)
             }
             return
         }
@@ -1665,7 +1662,7 @@ final class MacNoteTextView: NSTextView {
     /// The line at `location` as it reads: `content` and its text `raw` leave
     /// out the whitespace an open page hides (and the newline); `nest` is that
     /// whitespace, what a new line on the page starts with.
-    private func shownLine(at location: Int) -> (line: NSRange, content: NSRange, raw: String, nest: String) {
+    func shownLine(at location: Int) -> (line: NSRange, content: NSRange, raw: String, nest: String) {
         let text = string as NSString
         let line = text.paragraphRange(for: NSRange(location: location, length: 0))
         let item = styler?.zoomedItem(in: text)
@@ -1723,6 +1720,14 @@ final class MacNoteTextView: NSTextView {
     /// AppKit delete command, back or forward, is named `delete…`.
     private(set) var isDeleting = false
 
+    /// Runs an edit the app makes in place of the delete key being carried out.
+    func asOwnEdit(_ edit: () -> Void) {
+        let wasDeleting = isDeleting
+        isDeleting = false
+        defer { isDeleting = wasDeleting }
+        edit()
+    }
+
     override func doCommand(by selector: Selector) {
         isDeleting = NSStringFromSelector(selector).hasPrefix("delete")
         defer { isDeleting = false }
@@ -1758,6 +1763,7 @@ final class MacNoteTextView: NSTextView {
         let (line, content, raw, _) = shownLine(at: caret)
         let offset = caret - content.location
         let inCode = inFence?(caret) == true
+        if offset == 0, !inCode, deleteBreak(above: line, lead: content.location - line.location) { return }
         if offset == 0, let edit = ZoomedItem.joined(line, lead: content.location - line.location, code: inCode, in: text) {
             return type(edit.replacement, in: edit.range, caret: edit.caret)
         }
@@ -1767,13 +1773,13 @@ final class MacNoteTextView: NSTextView {
                 type("", in: NSRange(location: content.location, length: unit), caret: caret - unit)
             } else {
                 let indent = (String(raw.prefix { $0 == " " || $0 == "\t" }) as NSString).length
-                type("", in: NSRange(location: content.location + indent, length: item.markerLength - indent), caret: content.location + indent)
+                removeMarker(NSRange(location: content.location + indent, length: item.markerLength - indent))
             }
             return
         }
         if let block = raw.range(of: #"^(#{1,6} |(> ?)+)"#, options: .regularExpression),
            offset == (String(raw[block]) as NSString).length {
-            type("", in: NSRange(location: content.location, length: offset), caret: content.location)
+            removeMarker(NSRange(location: content.location, length: offset))
             return
         }
         super.deleteBackward(sender)

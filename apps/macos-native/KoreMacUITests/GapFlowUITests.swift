@@ -37,4 +37,27 @@ final class GapFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text.contains("[[X posts]]\n\n\n- **Sahil"), "the empty line is kept: \(text.debugDescription)")
         shot(app, "gaps-space-before-card")
     }
+
+    /// Out of a list and a line further down: a word typed there stays there,
+    /// and so does the caret once it is deleted. The places are read off the
+    /// pictures; NotePageStackTests measures them.
+    func testAWordAfterAnEmptyLineStaysThere() {
+        let app = launch()
+        quickOpen(app, "Gaps sample")
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note opens")
+        sleep(1)
+        var text: String { (editor.value as? String) ?? "" }
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
+        editor.typeText("- Harbour")
+        for _ in 1...3 { editor.typeKey(.return, modifierFlags: []) }
+        XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "out of the list and a line further: \(text.debugDescription)")
+        shot(app, "gaps-steps-1-empty-line")
+        editor.typeText("Tide")
+        XCTAssertTrue(text.hasSuffix("- Harbour\n\n\nTide"), "the word is on the caret's line: \(text.debugDescription)")
+        shot(app, "gaps-steps-2-word")
+        for _ in 1...4 { editor.typeKey(.delete, modifierFlags: []) }
+        XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "deleted, the lines are as before: \(text.debugDescription)")
+        shot(app, "gaps-steps-3-deleted")
+    }
 }

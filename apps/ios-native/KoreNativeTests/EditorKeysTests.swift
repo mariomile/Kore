@@ -152,7 +152,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("RET-17", "1. a|", "1. a\n2. |") { $0.ret() },
             EditorCase("RET-18", "1. a|\n2. b", "1. a\n2. |\n3. b") { $0.ret() },
             EditorCase("RET-19", "1. |a", "1. \n2. |a") { $0.ret() },
-            EditorCase("RET-20", "1. a\n2. |", "1. a\n|") { $0.ret() },
+            EditorCase("RET-20", "1. a\n2. |", "1. a\n\n|") { $0.ret() },
             EditorCase("RET-21", "1. a\n\t1. |", "1. a\n2. |") { $0.ret() },
             EditorCase("RET-22", "1) a|", "1) a\n|") { $0.ret() },
             EditorCase("RET-23", "## Plan|", "## Plan\n- |") { $0.ret() },
@@ -171,7 +171,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("RET-29", "> a|", "> a\n> |") { $0.ret() },
             EditorCase("RET-30", "> |", "|") { $0.ret() },
             EditorCase("RET-31", "> [!note] Title|", "> [!note] Title\n> |") { $0.ret() },
-            EditorCase("RET-32", "> [!note]\n> |", "> [!note]\n|") { $0.ret() },
+            EditorCase("RET-32", "> [!note]\n> |", "> [!note]\n\n|") { $0.ret() },
             EditorCase("RET-33", "```swift|", "```swift\n|") { $0.ret() },
             EditorCase("RET-34", "```\nlet a = 1|", "```\nlet a = 1\n|") { $0.ret() },
             EditorCase("RET-34-list", "```\n- x|", "```\n- x\n|") { $0.ret() },
@@ -431,7 +431,9 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("TYP-15 [x] starts a ticked one", "|", "- [x] a|") { $0.type("[x] a") },
             EditorCase("TYP-15 in a bullet", "- |", "- [ ] |") { $0.type("[] ") },
             EditorCase("TYP-16 + starts a circle task", "|", "+ [ ] a|") { $0.type("+ a") },
-            EditorCase("RET-35 a third Return leaves the code", "```\na|\n```\nb", "```\na\n```\n|\nb") { $0.ret(); $0.ret(); $0.ret() },
+            EditorCase("TYP-16 under a list the circle task joins it", "- a\n|", "- a\n+ [ ] b|") { $0.type("+ b") },
+            EditorCase("TYP-15 [] under a list joins it", "- a\n|", "- a\n- [ ] b|") { $0.type("[] b") },
+            EditorCase("RET-35 a third Return leaves the code", "```\na|\n```\nb", "```\na\n```\n\n|\nb") { $0.ret(); $0.ret(); $0.ret() },
             EditorCase("RET-35 two stay in it", "```\na|\n```\nb", "```\na\n\n|\n```\nb") { $0.ret(); $0.ret() },
         ])
     }

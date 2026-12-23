@@ -42,7 +42,7 @@ final class NotePageStackTests: XCTestCase {
                 let isEmptyLast = line.characterRange.length == 0 && fragment.textLineFragments.count > 1
                 if start < hidden, !isEmptyLast { continue }
                 var rect = line.typographicBounds
-                if isEmptyLast, let place = NoteTextView.trailingLineTop(fragment) { rect.origin.y = place }
+                if isEmptyLast, let place = fragment.emptyLastLine(height: MarkdownStyler.lineHeight) { (rect.origin.y, rect.size.height) = (place.minY, place.maxY - place.minY) }
                 rect.origin.y += top
                 if start == title?.location, !isEmptyLast { found.title.append(rect) } else { found.text.append(rect) }
             }
@@ -240,6 +240,48 @@ final class NotePageStackTests: XCTestCase {
             press()
             settle(harness, 0.2)
             try expectEnd(step)
+        }
+    }
+
+    /// Out of a list, Return, a letter jumped one line up and
+    /// its deletion one line down. The caret's line and the footer stay where
+    /// they are, Undo goes back through the same places, and the note opens
+    /// again as it was left.
+    func testALetterAfterTwoReturnsMovesNothing() throws {
+        let long = (1...30).map { "- item \($0)\n" }.joined()
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools.\n"
+        for (block, leave) in [("- last\n- ", "\n"), ("- last\n- ", ""), ("- [ ] last\n- [ ] ", "\n"), ("1. last\n2. ", "\n"), ("Words", "\n"), ("> quote\n> ", "\n"),
+                               ("## ", "\n"), (post, "\n")] {
+            let harness = page("# Harbour plan\n" + long + block)
+            defer { harness.tearDown() }
+            func place(_ step: String) throws -> (caret: CGFloat, footer: CGFloat) {
+                settle(harness, 0.1)
+                try expectStacked(harness, step)
+                return (harness.caretRect.midY, try XCTUnwrap(harness.view.footer).frame.minY)
+            }
+            if leave.isEmpty { harness.backspace() } else { harness.ret() }
+            let first = try place("out of \(block.debugDescription)")
+            harness.ret()
+            let empty = try place("the empty line")
+            XCTAssertGreaterThan(empty.caret - first.caret, Tokens.prose(Tokens.bodySize).lineHeight / 2, "Return is one line down: \(harness.marked.suffix(20).debugDescription)")
+            harness.type("M")
+            let typed = try place("a letter"), text = harness.text
+            XCTAssertEqual(typed.caret, empty.caret, accuracy: 2, "the letter is where the caret was: \(harness.marked.suffix(20).debugDescription)")
+            XCTAssertEqual(typed.footer, empty.footer, accuracy: 2, "what is under the note stays: \(harness.marked.suffix(20).debugDescription)")
+            harness.backspace()
+            let deleted = try place("the letter deleted")
+            XCTAssertEqual(deleted.caret, empty.caret, accuracy: 2, "and so does the caret: \(harness.marked.suffix(20).debugDescription)")
+            XCTAssertEqual(deleted.footer, empty.footer, accuracy: 2)
+            // UIKit can take the letter and its deletion back as one step.
+            harness.undo()
+            XCTAssertEqual(try place("undone").caret, typed.caret, accuracy: 2, "Undo stays on the line")
+            if harness.text != text { harness.type("M") }
+            XCTAssertEqual(harness.text, text)
+            harness.save()
+            harness.reopen()
+            XCTAssertEqual(harness.text, text, "the file is the note")
+            harness.caret((text as NSString).length)
+            XCTAssertEqual(try place("opened again").caret, typed.caret, accuracy: 2)
         }
     }
 

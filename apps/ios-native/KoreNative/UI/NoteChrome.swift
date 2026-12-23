@@ -529,9 +529,9 @@ final class NoteTextView: UITextView {
         return end
     }
 
-    /// A paragraph's height, its misplaced empty last line put right.
+    /// A paragraph's height, the note's empty last line under it included.
     static func bottom(of fragment: NSTextLayoutFragment) -> CGFloat {
-        trailingLineTop(fragment).map { $0 + Tokens.prose(Tokens.bodySize).lineHeight } ?? fragment.layoutFragmentFrame.height
+        fragment.emptyLastLine(height: MarkdownStyler.lineHeight)?.maxY ?? fragment.layoutFragmentFrame.height
     }
 
     override var contentOffset: CGPoint {
@@ -986,15 +986,14 @@ final class NoteTextView: UITextView {
         let offset = self.offset(from: beginningOfDocument, to: position)
         // The empty line after the final newline: TextKit draws it with the
         // last paragraph's look (a list's indent, or a collapsed blank line's
-        // 2 pt), but what is typed there is plain text (the typing attributes
+        // height), but what is typed there is plain text (the typing attributes
         // are the body's). The caret stands where that text will: the body's
-        // height at the paragraph keyline.
+        // height at the paragraph keyline, on the line's foot.
         if offset == textStorage.length, offset > 0, (textStorage.string as NSString).character(at: offset - 1) == 10 {
             // The body face itself: the typing attributes can still hold a
             // collapsed blank line's 2 pt font until the selection settles.
-            let body = Tokens.prose(Tokens.bodySize)
-            let height = body.lineHeight
-            let top = trailingLineTop() ?? (rect.height < height - 1 ? rect.minY : rect.maxY - height)
+            let height = Tokens.prose(Tokens.bodySize).lineHeight
+            let top = (emptyLastLineBottom() ?? rect.maxY) - height
             return CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: top, width: rect.width, height: height)
         }
         let font: UIFont? = textStorage.length == 0 ? typingAttributes[.font] as? UIFont
@@ -1129,29 +1128,15 @@ final class NoteTextView: UITextView {
         return resigned
     }
 
-    /// The empty line after the final newline, when TextKit set it a whole
-    /// picture's room below the note: it repeats the last paragraph's room
-    /// above (an image paragraph's), which left a picture-tall gap before
-    /// the footer. Where it belongs instead, in the fragment: right under
-    /// the last line and the room its paragraph keeps after it (a card's
-    /// padding: the line is below the card, not in it).
-    static func trailingLineTop(_ fragment: NSTextLayoutFragment) -> CGFloat? {
-        guard let extra = fragment.textLineFragments.last, extra.characterRange.length == 0, let last = fragment.ownLines.last, last !== extra else { return nil }
-        let paragraph = (fragment.textElement as? NSTextParagraph)?.attributedString
-        let after = paragraph.flatMap { $0.length > 0 ? ($0.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing : nil } ?? 0
-        let above = last.typographicBounds.maxY + after
-        return extra.typographicBounds.minY > above + 1 ? above : nil
-    }
-
-    /// The final empty line's top in view coordinates, when it was set too low.
-    private func trailingLineTop() -> CGFloat? {
+    /// The final empty line's bottom in view coordinates.
+    private func emptyLastLineBottom() -> CGFloat? {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
-        var top: CGFloat?
+        var bottom: CGFloat?
         layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresExtraLineFragment]) { fragment in
-            top = Self.trailingLineTop(fragment).map { fragment.layoutFragmentFrame.minY + $0 + textContainerInset.top }
+            bottom = fragment.emptyLastLine(height: MarkdownStyler.lineHeight).map { fragment.layoutFragmentFrame.minY + $0.maxY + textContainerInset.top }
             return false
         }
-        return top
+        return bottom
     }
 
     // MARK: Going to a place

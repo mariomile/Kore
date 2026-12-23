@@ -71,6 +71,42 @@ final class BlockGapTests: XCTestCase {
         shot("gaps-space-before-card")
     }
 
+    /// Out of a list with Backspace, an empty line, a word:
+    /// the word stays on the line the caret was on, and so does the caret once
+    /// it is deleted. NotePageStackTests measures the lines; here the real
+    /// keyboard, the file and the pictures.
+    func testAWordAfterAnEmptyLineStaysThere() throws {
+        let steps = path.replacingOccurrences(of: "Gaps.md", with: "Steps.md")
+        try "# Steps\n\n- Water the basil\n- Call the harbour".write(toFile: steps, atomically: true, encoding: .utf8)
+        func holds(_ end: String) -> Bool {
+            for _ in 0..<30 {
+                if (try? String(contentsOfFile: steps, encoding: .utf8))?.hasSuffix(end) == true { return true }
+                p(0.3)
+            }
+            return false
+        }
+        app.open(URL(string: "korenative://open?path=Steps.md")!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'harbour'")).firstMatch.waitForExistence(timeout: 5))
+        p(1.5)
+        tap(200, firstRow + 34)
+        app.typeKey(.rightArrow, modifierFlags: .command)
+        app.typeText("\n")
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        app.typeText("\n")
+        p(0.8)
+        shot("gaps-steps-empty")
+        app.typeText("M")
+        XCTAssertTrue(holds("harbour\n\n\nM"), "one empty line, then the word")
+        shot("gaps-steps-letter")
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        p(0.8)
+        shot("gaps-steps-deleted")
+        app.typeText("Marina")
+        XCTAssertTrue(holds("harbour\n\n\nMarina"), "typed again in the same place")
+    }
+
     func testReturnUnderThePostStartsALine() {
         // The note ends with the post: a tap on the empty page under it asks
         // for a line there.

@@ -158,22 +158,31 @@ final class KeyboardCornersTests: XCTestCase {
 
     // MARK: Colours
 
-    /// Reads the screen's two edges from above the suggestions bar, which the
-    /// keyboard's own frame leaves out, down to the foot.
+    /// Reads the screen's two edges and compares them with the page further up.
+    /// The page is alone at the foot of the screen. At the top corner the
+    /// keyboard's own side follows it, darker in light and lighter in dark, so
+    /// there only what goes past the page towards white (black in dark) is the
+    /// system showing through; the bright rim of the keyboard takes a few points.
     private func checkCorners(_ screen: String, line: UInt = #line) {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "\(screen): the keyboard", line: line)
         Thread.sleep(forTimeInterval: 1)
-        let image = XCUIScreen.main.screenshot().image, top = keyboard.frame.minY
+        let image = XCUIScreen.main.screenshot().image, top = Int(keyboard.frame.minY)
         if let folder = env["KORE_SHOTS"] {
             try? image.pngData()?.write(to: URL(fileURLWithPath: "\(folder)/corners-\(screen)-\(scheme).png"))
         }
+        let tolerance = 4, rim = 8
         for (side, x) in [("left", 0.7), ("right", app.frame.width - 0.7)] {
-            let edge = column(of: image, x: x)
-            let page = edge[Int(top) - 100]
-            let strips = Array(Int(top) - 70...Int(top) + 10) + Array(edge.count - 8..<edge.count - 1)
-            let off = strips.filter { y in zip(edge[y], page).contains { abs($0 - $1) > 6 } }
-            guard let first = off.first else { continue }
-            XCTFail("\(screen), \(side) edge: \(edge[first]) at \(first) pt beside a page of \(page), \(off.count) of \(strips.count) points off", line: line)
+            let edge = column(of: image, x: x), page = edge[120..<top - 70]
+            let darkest = (0..<3).map { channel in page.map { $0[channel] }.min()! - tolerance }
+            let lightest = (0..<3).map { channel in page.map { $0[channel] }.max()! + tolerance }
+            let tooDark = { (dot: [Int]) in zip(dot, darkest).contains { $0 < $1 } }
+            let tooLight = { (dot: [Int]) in zip(dot, lightest).contains { $0 > $1 } }
+
+            // The suggestions bar sits above what the keyboard's frame says.
+            let corner = edge[top - 70...top + 10].filter(scheme == "dark" ? tooDark : tooLight)
+            XCTAssertLessThanOrEqual(corner.count, rim, "\(screen), \(side) top corner: \(corner.first ?? []) beside a page of \(darkest) to \(lightest)", line: line)
+            let foot = edge.suffix(8).dropLast().first { tooDark($0) || tooLight($0) }
+            XCTAssertNil(foot, "\(screen), \(side) foot, beside a page of \(darkest) to \(lightest)", line: line)
         }
     }
 

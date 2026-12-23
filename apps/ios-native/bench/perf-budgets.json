@@ -150,6 +150,11 @@
       "unit": "MB",
       "budget": 103.5
     },
+    "memoryTablePeakMb": {
+      "label": "Memory, peak in a table of 600 rows",
+      "unit": "MB",
+      "budget": 129
+    },
     "cpuIdlePct": {
       "label": "CPU, 10 s idle after launch",
       "unit": "%",

@@ -337,7 +337,7 @@ struct CollectionEmbedView: View {
                     .frame(width: TypeTablePlot.titleWidth, height: height, alignment: .leading)
                     .gridLine(.trailing)
                 ForEach(plot.columns) { column in
-                    TypeValue(row: row, property: column.property, finished: plot.finished.contains(row.id))
+                    TypeValue(row: row, property: column.property, finished: plot.finished.contains(row.id), colors: column.colors)
                         .padding(.horizontal, TypeTablePlot.cellPadding)
                         .frame(width: column.width, height: height, alignment: column.trailing ? .trailing : .leading)
                         .clipped()

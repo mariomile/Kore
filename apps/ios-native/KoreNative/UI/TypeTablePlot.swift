@@ -24,6 +24,8 @@ struct TypeTablePlot {
     struct Column: Identifiable, Equatable {
         let property: SchemaProperty
         let width: CGFloat
+        /// The options' colours, once for every row.
+        let colors: [String: String]
         var id: String { property.key }
         var trailing: Bool { property.type == "number" }
     }
@@ -58,7 +60,7 @@ struct TypeTablePlot {
     /// for a list, which lays itself out.
     @MainActor init(rows: [TypeRow], properties: [SchemaProperty], lens: SavedView, hidden: Set<String>, folded: Set<String>, frozen: String, widths: [String: CGFloat]?) {
         let lines = TypeTableModel.lines(rows, lens: lens, properties: properties, folded: folded)
-        let columns = TypeTableModel.columns(properties, hidden: hidden, lens: lens).map { Column(property: $0, width: widths?[$0.key] ?? Self.narrowest) }
+        let columns = TypeTableModel.columns(properties, hidden: hidden, lens: lens).map { Column(property: $0, width: widths?[$0.key] ?? Self.narrowest, colors: $0.shownColors) }
         let staying = columns.firstIndex { $0.id == frozen }.map { $0 + 1 } ?? 0
         let heights: [String: CGFloat] = widths == nil ? [:] : Dictionary(rows.map { ($0.id, Self.height($0)) }, uniquingKeysWith: { first, _ in first })
         self.properties = properties

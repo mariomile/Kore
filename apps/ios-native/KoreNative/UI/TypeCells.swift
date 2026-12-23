@@ -9,6 +9,8 @@ struct TypeValue: View {
     /// The note is over, so its dates are history and never late.
     let finished: Bool
     var role = KoreTokensGen.Role.control
+    /// The options' colours, when the caller worked them out for all its rows.
+    var colors: [String: String]?
 
     var body: some View {
         let value = TypeLens.value(row, property)
@@ -19,8 +21,9 @@ struct TypeValue: View {
             KoreIcon(name: checked ? "CheckCircle" : "Circle", size: 20)
                 .foregroundStyle(Color(token: checked ? Tokens.accent : Tokens.textMuted))
         case "select", "status", "multiselect":
+            let colors = colors ?? property.shownColors
             HStack(spacing: Tokens.space1) {
-                ForEach(items, id: \.self) { OptionBadge(option: $0, colors: property.shownColors) }
+                ForEach(items, id: \.self) { OptionBadge(option: $0, colors: colors) }
             }
         default:
             Text(TypeLens.words(value, property.type))

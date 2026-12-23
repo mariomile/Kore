@@ -235,7 +235,7 @@ private struct TypeTableRow: View, Equatable {
 
     @ViewBuilder private func cell(_ column: TypeTablePlot.Column, finished: Bool) -> some View {
         let property = column.property
-        let face = TypeValue(row: row, property: property, finished: finished)
+        let face = TypeValue(row: row, property: property, finished: finished, colors: column.colors)
             .padding(.horizontal, TypeTablePlot.cellPadding)
             .frame(width: column.width, height: height, alignment: column.trailing ? .trailing : .leading)
             .clipped()

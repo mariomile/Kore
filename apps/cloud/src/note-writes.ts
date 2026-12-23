@@ -27,7 +27,8 @@ export async function resolveNote(store: NoteStore, reference: string): Promise<
   }
   for (const path of ref.endsWith('.md') ? [ref] : [`${ref}.md`]) {
     if (isNotePath(path)) {
-      const note = await store.get(path)
+      // An agent may hold the path of a copy that `retireCopies` took away.
+      const note = (await store.get(path)) ?? (await store.get(path.normalize('NFC')))
       if (note !== null) {
         return note
       }

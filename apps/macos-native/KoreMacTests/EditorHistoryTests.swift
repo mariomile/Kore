@@ -33,8 +33,14 @@ import XCTest
         return EditorSession(path: name, vault: vault)
     }
 
-    /// The end of the event an edit was made in, where its undo group closes.
-    private func turn() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    /// The end of the event an edit was made in, where its undo group closes:
+    /// a whole test runs inside one event, so it is closed here.
+    private func turn() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        for manager in [window.undoManager, one.history.manager, two.history.manager].compactMap({ $0 }) {
+            while manager.groupingLevel > 0 { manager.endUndoGrouping() }
+        }
+    }
 
     private func type(_ words: String, in session: EditorSession) throws {
         let view = try XCTUnwrap(session.textView)

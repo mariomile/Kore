@@ -1,8 +1,8 @@
 import XCTest
 
 /// Undo with two notes side by side on the real app: ⌘Z changes the note
-/// with the caret, opening another note forgets nothing, and a task ticked
-/// in the other note comes back too.
+/// with the caret, opening another note forgets nothing, and a task's box
+/// clicked in the other note comes back too.
 final class EditorHistoryFlowUITests: KoreFlowTestCase {
     private func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
         app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
@@ -37,13 +37,13 @@ final class EditorHistoryFlowUITests: KoreFlowTestCase {
         app.typeText("\rcopperword")
         reads(two, "CONTAINS", "copperword", "typed in the second note")
 
-        // A task ticked in the first note while the caret is in the second.
+        // A box clicked in the first note while the caret is in the second.
         let box = app.checkBoxes["Task Historyflow task"]
         XCTAssertTrue(box.waitForExistence(timeout: 10), "the task's box shows")
         point(app, box.frame).click()
-        reads(one, "CONTAINS", "- [x] Historyflow task", "the click ticks it")
+        reads(one, "CONTAINS", "- [ ] Historyflow task", "the click unticks it")
         app.typeKey("z", modifierFlags: .command)
-        reads(one, "CONTAINS", "- [ ] Historyflow task", "Undo unticks it")
+        reads(one, "CONTAINS", "- [x] Historyflow task", "Undo ticks it again")
         shot(app, "history-task-back")
 
         // Opening the second note left the first one's Undo as it was.

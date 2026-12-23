@@ -231,7 +231,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
         XCTAssertNotEqual(field.value as? String, "is:daily", "the × took the click, not its row")
         app.typeKey(.escape, modifierFlags: [])
-        rest(on: words(app, "Archive"))
+        rest(on: element(app, "sidebar.folder.Archive"))
         shot(app, "sidebar-row-hover")
     }
 

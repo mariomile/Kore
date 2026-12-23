@@ -25,6 +25,9 @@ words for the person using the app.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
 - Two fingers across a wide board in a note move the board, not the note.
+- In Settings, what scrolls no longer shows through the page's title.
+- The small video player's Close button no longer covers YouTube's settings.
+- An automation's event menu shows its longest option whole.
 
 ## 0.2.46 (2026-12-23)
 

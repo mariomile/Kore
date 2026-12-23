@@ -546,7 +546,7 @@ extension MacSession {
         }
         try? await Task.sleep(for: .milliseconds(400))
         guard let editor = window.firstResponder as? PropertyTextView else {
-            print("[kore-mac] property_edit fail focus=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")"); return
+            print("[kore-mac] property_edit fail focus=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") key=\(window.isKeyWindow) active=\(NSApp.isActive)"); return
         }
         editor.moveToEndOfDocument(nil)
         editor.insertText(" edited", replacementRange: editor.selectedRange())

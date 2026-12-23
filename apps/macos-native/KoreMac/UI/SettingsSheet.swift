@@ -96,8 +96,8 @@ struct SettingsSheet: View {
         }
         .allowsHitTesting(session.showsSettings)
         .background {
-            // Escape puts Settings away wherever the focus is.
-            Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
+            // Escape puts Settings away wherever the focus is, once no dialog lies over it.
+            Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).disabled(session.dialog != nil).opacity(0).allowsHitTesting(false)
         }
     }
 

@@ -2,6 +2,9 @@ import { wikiNoteReference } from '../graph/note-reference'
 import { foldGraphPath } from '../graph/paths'
 import { parseNote } from './extract'
 import { foldKey } from './keys'
+import type { WikiLink } from './model'
+
+const MARKDOWN_EXTENSION_RE = /\.md$/i
 
 /**
  * The source-level half of a retitle (Plan 07b): given one note that links to a
@@ -41,14 +44,52 @@ export function wikiTargetNameKey(target: string): string {
 
 /**
  * What a repointed target keeps of its old spelling: an explicit `.md`
- * extension and the `#fragment`, byte for byte, so `[[Old.md#Goals]]` becomes
- * `[[New.md#Goals]]` the way Obsidian rewrites it.
+ * extension (once, where `to` spells its own) and the `#fragment`, byte for
+ * byte, so `[[Old.md#Goals]]` becomes `[[New.md#Goals]]` the way Obsidian
+ * rewrites it. So does the backslash of a table cell's `\|`.
  */
-function retainedTargetSuffix(targetRaw: string): string {
+function repointedTarget(targetRaw: string, to: string): string {
   const hash = targetRaw.indexOf('#')
-  const name = (hash === -1 ? targetRaw : targetRaw.slice(0, hash)).trimEnd()
-  const extension = /\.md$/i.test(name) ? name.slice(-3) : ''
-  return hash === -1 ? extension : `${extension}${targetRaw.slice(hash)}`
+  const bar = targetRaw.endsWith('\\') ? '\\' : ''
+  const name = (hash === -1 ? targetRaw : targetRaw.slice(0, hash)).replace(/\\$/, '').trimEnd()
+  const extension = MARKDOWN_EXTENSION_RE.test(name) && !to.endsWith('.md') ? name.slice(-3) : ''
+  return `${to}${extension}${hash === -1 ? bar : targetRaw.slice(hash)}`
+}
+
+/** What one link says next; a half left out keeps its own bytes. */
+export interface WikiLinkRespelling {
+  /** The note it names, without `#fragment`. */
+  to?: string
+  display?: string
+}
+
+/**
+ * Rewrite the wiki links of one source that `respell` answers for. Which ones,
+ * and that the new target can be written, is the caller's to decide.
+ * Byte-preserving: a link that says the same after is not re-serialized.
+ */
+export function respellWikiLinks(
+  source: string,
+  respell: (link: WikiLink) => WikiLinkRespelling | null,
+): string {
+  const splices: Splice[] = []
+  for (const link of parseNote({ path: '', source }).wikiLinks) {
+    const next = respell(link)
+    if (next === null) {
+      continue
+    }
+    // The parser's own span math (`readWikiLink`): `[[` + inner + `]]`.
+    const inner = source.slice(link.from + 2, link.to - 2)
+    const pipe = inner.indexOf('|')
+    const targetRaw = pipe === -1 ? inner : inner.slice(0, pipe)
+    const target = next.to === undefined ? targetRaw : repointedTarget(targetRaw, next.to)
+    // A bare `[[target]]` has no display, so it never gains one.
+    const nextInner = pipe === -1 ? target : `${target}|${next.display ?? inner.slice(pipe + 1)}`
+    if (nextInner !== inner) {
+      splices.push({ from: link.from, to: link.to, text: `[[${nextInner}]]` })
+    }
+  }
+  return applySplices(source, splices)
 }
 
 /** Which links one source's retitle touches, and how. The caller decides each. */
@@ -88,35 +129,16 @@ export function retitleWikiLinks(source: string, options: WikiLinkRetitleOptions
   if (repoint !== null && /[[\]|\r\n]/.test(repoint.to)) {
     throw new Error(`invalid wiki-link target (cannot contain [ ] | or a newline): ${repoint.to}`)
   }
-  const splices: Splice[] = []
-  for (const link of parseNote({ path: '', source }).wikiLinks) {
-    // The parser's own span math (`readWikiLink`): `[[` + inner + `]]`.
-    const inner = source.slice(link.from + 2, link.to - 2)
-    const pipe = inner.indexOf('|')
-    const targetRaw = pipe === -1 ? inner : inner.slice(0, pipe)
-    const displayRaw = pipe === -1 ? null : inner.slice(pipe + 1)
-
+  return respellWikiLinks(source, (link) => {
     const targetKey = wikiTargetNameKey(link.target)
-    const nextTarget =
-      repoint !== null && targetKey === repoint.fromKey
-        ? `${repoint.to}${retainedTargetSuffix(targetRaw)}`
-        : targetRaw
-    // A bare `[[target]]` has no display to mirror the old title, so it never
-    // gains one: `link.alias` is undefined and can't equal `display.from`.
-    const nextDisplay =
+    const isRepointed = repoint !== null && targetKey === repoint.fromKey
+    const mirrors =
       display !== null && subjectTargetKeys.has(targetKey) && link.alias === display.from
-        ? display.to
-        : displayRaw
-    if (nextTarget === targetRaw && nextDisplay === displayRaw) {
-      continue
+    return {
+      ...(isRepointed ? { to: repoint.to } : {}),
+      ...(mirrors ? { display: display.to } : {}),
     }
-    splices.push({
-      from: link.from,
-      to: link.to,
-      text: nextDisplay === null ? `[[${nextTarget}]]` : `[[${nextTarget}|${nextDisplay}]]`,
-    })
-  }
-  return applySplices(source, splices)
+  })
 }
 
 /** How one source's path links move with a renamed file. */
@@ -146,29 +168,9 @@ export function repointPathWikiLinks(source: string, options: PathWikiLinkRepoin
   if ((reduced?.kind !== 'path' && reduced?.kind !== 'pathOrKey') || reduced.path !== `${to}.md`) {
     throw new Error(`invalid wiki-link path target: ${to}`)
   }
-  const splices: Splice[] = []
-  for (const link of parseNote({ path: '', source }).wikiLinks) {
-    const inner = source.slice(link.from + 2, link.to - 2)
-    const pipe = inner.indexOf('|')
-    const targetRaw = pipe === -1 ? inner : inner.slice(0, pipe)
-    const displayRaw = pipe === -1 ? null : inner.slice(pipe + 1)
-
-    const reference = wikiNoteReference(targetRaw)
-    if (
-      (reference?.kind !== 'path' && reference?.kind !== 'pathOrKey') ||
-      foldGraphPath(reference.path) !== fromPathKey
-    ) {
-      continue
-    }
-    const nextTarget = `${to}${retainedTargetSuffix(targetRaw)}`
-    if (nextTarget === targetRaw) {
-      continue
-    }
-    splices.push({
-      from: link.from,
-      to: link.to,
-      text: displayRaw === null ? `[[${nextTarget}]]` : `[[${nextTarget}|${displayRaw}]]`,
-    })
-  }
-  return applySplices(source, splices)
+  return respellWikiLinks(source, ({ target }) => {
+    const reference = wikiNoteReference(target)
+    const isPath = reference?.kind === 'path' || reference?.kind === 'pathOrKey'
+    return isPath && foldGraphPath(reference.path) === fromPathKey ? { to } : null
+  })
 }

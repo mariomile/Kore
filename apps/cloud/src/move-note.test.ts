@@ -77,6 +77,167 @@ describe('move_note', () => {
     expect(await store.trash(10)).toEqual([])
   })
 
+  it('takes links by name along when the file gets another name', async () => {
+    await seed({
+      'work/Old plan.md': '# Old plan\n\nback to [[Old plan#Goals]]\n',
+      'a.md':
+        '---\nup: "[[Old plan]]"\n---\n# A\n\n[[old plan|Old plan]] [[Old plan.md#Goals|mine]] ![[work/Old plan]] [[Old plans]]\n\n`[[Old plan]]`\n\n| a |\n| - |\n| [[Old plan\\|x]] |\n',
+      'planning.md': '# Planning\n\nOld plan, [[Old plans]]\n',
+    })
+    const moved = await move('work/Old plan.md', 'work/New plan.md')
+    expect(moved.value).toMatchObject({ rewritten: ['a.md'], failed: [] })
+    expect((await store.get('a.md'))?.source).toBe(
+      '---\nup: "[[New plan]]"\n---\n# A\n\n[[New plan|New plan]] [[New plan.md#Goals|mine]] ![[work/New plan]] [[Old plans]]\n\n`[[Old plan]]`\n\n| a |\n| - |\n| [[New plan\\|x]] |\n',
+    )
+    expect((await store.get('work/New plan.md'))?.source).toBe(
+      '# Old plan\n\nback to [[New plan#Goals]]\n',
+    )
+  })
+
+  it('leaves a name two notes have, and says so', async () => {
+    await seed({
+      'a/Plan.md': '# Plan\n',
+      'b/Plan.md': '# Plan\n',
+      'l.md': '# L\n\n[[Plan]] [[a/Plan]]\n',
+    })
+    const moved = await move('a/Plan.md', 'a/Roadmap.md')
+    expect(moved.value).toMatchObject({
+      rewritten: ['l.md'],
+      failed: [{ path: 'l.md', reason: expect.stringContaining('b/Plan.md') }],
+    })
+    expect((await store.get('l.md'))?.source).toBe('# L\n\n[[Plan]] [[a/Roadmap]]\n')
+  })
+
+  it('writes the path where another note has the new name', async () => {
+    await seed({
+      'a/Old.md': '# Old\n',
+      'b/New.md': '# New\n',
+      'l.md': '# L\n\n[[Old]] [[New]]\n',
+    })
+    expect((await move('a/Old.md', 'a/New.md')).error).toBe(false)
+    expect((await store.get('l.md'))?.source).toBe('# L\n\n[[a/New]] [[New]]\n')
+  })
+
+  it('leaves links by a title that stays', async () => {
+    await seed({ 'notes/plan.md': '# Plan\n', 'l.md': '# L\n\n[[Plan]]\n' })
+    expect((await move('notes/plan.md', 'notes/road-map.md')).value).toMatchObject({
+      rewritten: [],
+      failed: [],
+    })
+    expect((await store.get('l.md'))?.source).toBe('# L\n\n[[Plan]]\n')
+  })
+
+  it("names a note at the vault's top by its name", async () => {
+    await seed({ 'a/x.md': '# X\n', 'l.md': '# L\n\n[[a/x|the x]]\n' })
+    expect((await move('a/x.md', 'x.md')).value).toMatchObject({ rewritten: ['l.md'], failed: [] })
+    expect((await store.get('l.md'))?.source).toBe('# L\n\n[[x|the x]]\n')
+  })
+
+  /** Moves in a vault of `files`; what `l.md` says after, and the paths that failed. */
+  async function linkAfter(files: Record<string, string>, from: string, to: string) {
+    await seed(files)
+    const moved = await move(from, to)
+    expect(moved.error).toBe(false)
+    const failed = (moved.value as { failed: { path: string }[] }).failed.map(({ path }) => path)
+    return { link: (await store.get('l.md'))?.source, failed }
+  }
+
+  it.each<[string, Record<string, string>, string[], string]>([
+    [
+      'a dot in the new name',
+      { 'a/Plan.md': '# P\n', 'l.md': '[[a/Plan]] [[Plan]]' },
+      ['a/Plan.md', 'b/Release 1.2.md'],
+      '[[b/Release 1.2.md]] [[Release 1.2]]',
+    ],
+    [
+      'a dotted name that only moves',
+      { 'a/Dr. Who.md': '# W\n', 'l.md': '[[a/Dr. Who.md|w]] [[Dr. Who]]' },
+      ['a/Dr. Who.md', 'b/Dr. Who.md'],
+      '[[b/Dr. Who.md|w]] [[Dr. Who]]',
+    ],
+    [
+      'the vault top, where another note has the name',
+      { 'a/x.md': '# A\n', 'b/x.md': '# B\n', 'l.md': '[[a/x]] [[x]]' },
+      ['a/x.md', 'x.md'],
+      '[[/x]] [[x]]',
+    ],
+    [
+      'a title that has the old name',
+      { 'Plan.md': '# Budget\n', 'b/z.md': '# Plan\n', 'l.md': '[[Plan]] [[/Plan]]' },
+      ['Plan.md', 'Roadmap.md'],
+      '[[Plan]] [[Roadmap]]',
+    ],
+    [
+      'an alias that has the old name',
+      { 'a/Plan.md': '# B\n', 'z.md': '---\naliases: [Plan]\n---\n# Z\n', 'l.md': '[[Plan]]' },
+      ['a/Plan.md', 'a/Roadmap.md'],
+      '[[Plan]]',
+    ],
+    [
+      'an alias that has the new name',
+      { 'a/Plan.md': '# Plan\n', 'z.md': '---\naliases:\n  - Roadmap\n---\n', 'l.md': '[[Plan]]' },
+      ['a/Plan.md', 'a/Roadmap.md'],
+      '[[a/Roadmap]]',
+    ],
+    [
+      'spellings of one name',
+      {
+        'a/my_plàn.md': '# P\n',
+        'l.md': '[[ my_plàn ]] [[/a/my_plàn]] [[my\\_plàn]] [[MY_PLÀN]] [[my_pla\u{300}n#Goals]]',
+      },
+      ['a/my_plàn.md', 'a/New.md'],
+      '[[New]] [[a/New]] [[New]] [[New]] [[New#Goals]]',
+    ],
+  ])('links follow: %s', async (_case, files, [from = '', to = ''], expected) => {
+    expect(await linkAfter(files, from, to)).toEqual({
+      link: expected,
+      failed: [],
+    })
+  })
+
+  it.each<[string, Record<string, string>, string[]]>([
+    [
+      'capitals and accents share a name',
+      { 'a/Café.md': '# A\n', 'b/CAFÉ.md': '# B\n', 'l.md': '[[Café]]' },
+      ['a/Café.md', 'a/Bar.md'],
+    ],
+    [
+      'a note at the top shares its name',
+      { 'Plan.md': '# A\n', 'b/Plan.md': '# B\n', 'l.md': '[[Plan]]' },
+      ['Plan.md', 'Roadmap.md'],
+    ],
+    [
+      'the new name would end the property',
+      { 'a/Plan.md': '# A\n', 'l.md': "---\nup: '[[Plan]]'\nstatus: on\n---\n" },
+      ['a/Plan.md', "a/Mario's plan.md"],
+    ],
+  ])(
+    'a link that may be wrong stays and is named: %s',
+    async (_case, files, [from = '', to = '']) => {
+      expect(await linkAfter(files, from, to)).toEqual({
+        link: files['l.md'],
+        failed: ['l.md'],
+      })
+    },
+  )
+
+  it('names the moved note itself when its own link may mean another', async () => {
+    const files = { 'a/Plan.md': '# A\n\n[[Plan#Goals]]\n', 'b/Plan.md': '# B\n', 'l.md': 'x' }
+    expect((await linkAfter(files, 'a/Plan.md', 'a/Bar.md')).failed).toEqual(['a/Bar.md'])
+  })
+
+  it('finds the one link among hundreds of notes with the same word', async () => {
+    const prose = Array.from({ length: 220 }, (_, index) => [`p${index}.md`, 'the plan is fine'])
+    const files = { ...Object.fromEntries(prose), 'a/Plan.md': '# P\n', 'l.md': '[[Plan]]' }
+    expect((await linkAfter(files, 'a/Plan.md', 'a/Bar.md')).link).toBe('[[Bar]]')
+  })
+
+  it('refuses a name no link can spell', async () => {
+    await seed({ 'a/Plan.md': '# P\n', 'l.md': '[[Plan]]' })
+    expect((await move('a/Plan.md', 'C# notes.md')).error).toBe(true)
+    expect(await store.get('a/Plan.md')).not.toBeNull()
+  })
+
   it('refuses a destination that exists and a source that does not, moving nothing', async () => {
     await seed({ 'a/x.md': '# X\n', 'b/x.md': '# Other X\n' })
     const taken = await move('a/x.md', 'b/x.md')
@@ -194,13 +355,13 @@ describe('move_note', () => {
       source: '---\nup: "[[hub/deep]]"\nstatus: live\n---\n# Up\n',
       baseVersion: up?.version ?? 0,
     })
-    expect((await store.mentioning('hub/deep.md', 10)).map(({ path }) => path)).toEqual(['up.md'])
+    expect((await store.mentioning('hub/deep', 10)).map(({ path }) => path)).toEqual(['up.md'])
     fake.sqlite.prepare(`INSERT INTO notes_meta(notes_meta) VALUES ('integrity-check')`).run()
 
     const moved = await move('hub/deep.md', 'archive/deep.md')
     expect(moved.value).toMatchObject({ rewritten: ['up.md'], failed: [] })
     expect((await store.get('up.md'))?.source).toContain('up: "[[archive/deep]]"')
-    expect(await store.mentioning('hub/deep.md', 10)).toEqual([])
+    expect(await store.mentioning('hub/deep', 10)).toEqual([])
     fake.sqlite.prepare(`INSERT INTO notes_meta(notes_meta) VALUES ('integrity-check')`).run()
   })
 
@@ -212,7 +373,7 @@ describe('move_note', () => {
        DROP TRIGGER notes_meta_ai; DROP TRIGGER notes_meta_ad; DROP TRIGGER notes_meta_au;`,
     )
     await store.ensureSchema()
-    expect((await store.mentioning('hub/deep.md', 10)).map(({ path }) => path)).toEqual(['up.md'])
+    expect((await store.mentioning('hub/deep', 10)).map(({ path }) => path)).toEqual(['up.md'])
     // A second isolate's schema run does not index it twice.
     await store.ensureSchema()
     const rows = fake.sqlite

@@ -1,0 +1,195 @@
+import AppKit
+import SwiftUI
+
+/// Where a key pressed on a property's value sends the keyboard.
+enum PropertyStep { case next, previous, leave }
+
+/// The value the keyboard is sent to. `asked` counts, so sending it twice to
+/// one value asks twice.
+struct PropertyCursor: Equatable {
+    let key: String
+    let asked: Int
+
+    enum Target: Equatable { case value(String), note, stay }
+
+    /// Past the last value the keyboard goes on to the note's text; before
+    /// the first there is nowhere to go.
+    static func step(_ step: PropertyStep, from key: String, in order: [String]) -> Target {
+        guard step != .leave, let at = order.firstIndex(of: key) else { return .note }
+        let next = at + (step == .next ? 1 : -1)
+        return next < 0 ? .stay : next < order.count ? .value(order[next]) : .note
+    }
+}
+
+/// One value's side of the panel's keyboard: the last time it was sent here
+/// (0 while it is elsewhere), and how to send it on.
+struct PropertyKeyboard {
+    let asked: Int
+    let step: (PropertyStep) -> Void
+}
+
+/// The note around the panel: its text view takes the keyboard back.
+@MainActor final class PropertyHome {
+    fileprivate weak var view: NSView?
+
+    func takeKeyboard() { view?.giveKeyboardToNote() }
+}
+
+private extension NSView {
+    /// To the text view this one sits in; to no view where there is none.
+    func giveKeyboardToNote() {
+        var above = superview
+        while let one = above, !(one is NSTextView) { above = one.superview }
+        window?.makeFirstResponder(above)
+    }
+}
+
+struct PropertyHomeView: NSViewRepresentable {
+    let home: PropertyHome
+
+    func makeNSView(context: Context) -> NSView { PassView() }
+    func updateNSView(_ view: NSView, context: Context) { home.view = view }
+
+    private final class PassView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// A value that is not typed in place, under the keyboard: Return or Space
+/// opens it, Tab and the arrows pass it. AppKit holds the keyboard here
+/// because the panel sits inside the note's text view: a key or a menu
+/// command (Paste, Delete) this view let through would edit the note.
+struct PropertyValueKeys: NSViewRepresentable {
+    enum Key: Equatable { case open, clear, left, right, digit(Int) }
+
+    let keyboard: PropertyKeyboard
+    let name: String
+    let press: (Key) -> Void
+    let focus: (Bool) -> Void
+
+    /// A row drawn again is not sent the keyboard again.
+    func makeNSView(context: Context) -> Catcher { Catcher(asked: keyboard.asked) }
+
+    func updateNSView(_ view: Catcher, context: Context) {
+        view.step = keyboard.step
+        view.press = press
+        view.focus = focus
+        view.setAccessibilityLabel(name)
+        view.asked = keyboard.asked
+    }
+
+    final class Catcher: NSView {
+        var step: (PropertyStep) -> Void = { _ in }
+        var press: (Key) -> Void = { _ in }
+        var focus: (Bool) -> Void = { _ in }
+        var asked: Int {
+            didSet {
+                guard asked != oldValue, asked > 0 else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.window?.makeFirstResponder(self)
+                }
+            }
+        }
+
+        init(asked: Int) {
+            self.asked = asked
+            super.init(frame: .zero)
+            setAccessibilityRole(.group)
+            setAccessibilityIdentifier("property.focused")
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
+
+        /// VoiceOver reads the value the keyboard is on.
+        override func isAccessibilityElement() -> Bool { window?.firstResponder === self }
+        override var acceptsFirstResponder: Bool { true }
+        override var focusRingType: NSFocusRingType { get { .none } set {} }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
+
+        override func becomeFirstResponder() -> Bool {
+            focus(true)
+            scrollToVisible(bounds)
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            focus(false)
+            return true
+        }
+
+        /// A row can go while the keyboard is on it: its last value cleared, it
+        /// folds with the empty ones.
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            if newWindow == nil, let window, window.firstResponder === self { giveKeyboardToNote() }
+        }
+
+        override func keyDown(with event: NSEvent) {
+            guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return }
+            switch event.specialKey {
+            case .tab?: step(event.modifierFlags.contains(.shift) ? .previous : .next)
+            case .backTab?, .upArrow?: step(.previous)
+            case .downArrow?: step(.next)
+            case .leftArrow?: press(.left)
+            case .rightArrow?: press(.right)
+            case .carriageReturn?, .enter?: press(.open)
+            case .delete?, .backspace?, .deleteForward?: press(.clear)
+            default:
+                if event.keyCode == 53 { step(.leave) }
+                else if event.characters == " " { press(.open) }
+                else if let digit = event.characters.flatMap({ Int($0) }) { press(.digit(digit)) }
+            }
+        }
+
+        // The Edit menu's commands stop here, greyed out.
+        @objc func cut(_ sender: Any?) {}
+        @objc func copy(_ sender: Any?) {}
+        @objc func paste(_ sender: Any?) {}
+        @objc func pasteAsPlainText(_ sender: Any?) {}
+        @objc func delete(_ sender: Any?) {}
+        override func selectAll(_ sender: Any?) {}
+    }
+}
+
+extension PropertyValueKeys.Catcher: NSUserInterfaceValidations {
+    func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool { false }
+}
+
+/// The value column of a row: its tone under the pointer, under the keyboard
+/// and while its picker is open. The tone reaches past the value's edge, so
+/// the value itself stays on the column, and never changes the row's size.
+struct PropertyValueTone: View {
+    let hovering: Bool
+    let active: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
+            .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .padding(.leading, -PropertyRowMetrics.toneReach)
+    }
+}
+
+/// A picked value (a date, an option, a relation, stars): one box the pointer
+/// and the keyboard both act on.
+struct PropertyValueBox<Content: View>: View {
+    let name: String
+    let keyboard: PropertyKeyboard
+    /// Its picker is open.
+    var picking = false
+    /// The whole box answers a click.
+    var clickable = true
+    let press: (PropertyValueKeys.Key) -> Void
+    @ViewBuilder let content: () -> Content
+    @State private var hovering = false
+    @State private var focused = false
+
+    var body: some View {
+        content()
+            .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
+            .background(PropertyValueKeys(keyboard: keyboard, name: name, press: press) { focused = $0 })
+            .background(PropertyValueTone(hovering: hovering && clickable, active: picking || focused))
+            .onPointer { hovering = $0 }
+    }
+}

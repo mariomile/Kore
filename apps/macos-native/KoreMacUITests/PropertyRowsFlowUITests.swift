@@ -1,0 +1,150 @@
+import XCTest
+
+/// A note's properties under the mouse and the keyboard, on the real app, in
+/// light and dark: going from value to value, typing, picking and leaving,
+/// with every row staying where it was.
+final class PropertyRowsFlowUITests: KoreFlowTestCase {
+    private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
+
+    private func holds(_ note: String, _ words: String, _ why: String) {
+        let file = "\(vault)/\(note).md"
+        func text() -> String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
+        for _ in 0..<40 where !text().contains(words) { usleep(250_000) }
+        XCTAssertTrue(text().contains(words), "\(why): \(text().prefix(400))")
+    }
+
+    /// The value the keyboard is on, when it is not one typed in place.
+    private func isOn(_ app: XCUIApplication, _ name: String) {
+        let on = element(app, "property.focused")
+        XCTAssertTrue(on.waitForExistence(timeout: 5), "the keyboard is on \(name)")
+        XCTAssertEqual(on.label, name)
+    }
+
+    private func open(_ theme: String) -> (XCUIApplication, String) {
+        let app = launch(["-kore.mac.theme", theme]), note = "Berth flow \(theme)"
+        quickOpen(app, note)
+        let fold = app.buttons["6 empty"].firstMatch
+        XCTAssertTrue(fold.waitForExistence(timeout: 30), "the empty fields fold")
+        fold.click()
+        XCTAssertTrue(app.buttons["Show less"].firstMatch.waitForExistence(timeout: 5), "they open")
+        return (app, note)
+    }
+
+    func testTheKeyboardGoesThroughEveryValue() {
+        for theme in ["light", "dark"] {
+            let (app, note) = open(theme)
+            let add = app.buttons["Add a property"].firstMatch, foot = add.frame.minY
+            func still(_ step: String) {
+                shot(app, "rows-\(theme)-\(step)")
+                XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "\(step): no row changed its height")
+            }
+            still("open")
+
+            // Text: typed, and written as Tab leaves it.
+            let holder = app.textFields["Holder"].firstMatch
+            holder.click()
+            app.typeText("North quay")
+            still("typing")
+            app.typeKey(.tab, modifierFlags: [])
+            holds(note, "holder: North quay", "Tab writes the text")
+
+            // Number: a typo writes nothing.
+            app.typeText("deep")
+            app.typeKey(.tab, modifierFlags: [])
+            isOn(app, "Until")
+            still("date-focused")
+            app.typeKey(.tab, modifierFlags: .shift)
+            app.typeText("12")
+            app.typeKey(.downArrow, modifierFlags: [])
+            holds(note, "depth: 12", "the arrow writes the number")
+            isOn(app, "Until")
+
+            // Date: Return opens the calendar, Esc closes it, the keyboard stays.
+            app.typeKey(.return, modifierFlags: [])
+            XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 5), "Return opens the calendar")
+            still("calendar")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "Esc closes it")
+            isOn(app, "Until")
+
+            // Select, by the first letters.
+            app.typeKey(.downArrow, modifierFlags: [])
+            isOn(app, "Stage")
+            app.typeKey(.return, modifierFlags: [])
+            XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "Return opens the options")
+            app.typeText("moor\r")
+            holds(note, "stage: Moored", "Return picks the option")
+            still("option-picked")
+            isOn(app, "Stage")
+
+            // Relations: two notes in one go, then the last one out again.
+            app.typeKey(.tab, modifierFlags: [])
+            isOn(app, "Papers")
+            app.typeKey(.return, modifierFlags: [])
+            XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "Return opens the notes")
+            app.typeText("tide tab")
+            app.typeText("\r")
+            holds(note, "[[Tide table]]", "Return links the note")
+            app.typeText("crane rot")
+            app.typeText("\r")
+            holds(note, "[[Crane rota]]", "the picker stays open for another")
+            shot(app, "rows-\(theme)-relations")
+            app.typeKey(.escape, modifierFlags: [])
+            still("relations-linked")
+            isOn(app, "Papers")
+            app.typeKey(.delete, modifierFlags: [])
+            XCTAssertTrue(app.buttons["Crane rota"].firstMatch.waitForNonExistence(timeout: 5), "Delete drops the last note")
+
+            // A yes or no, then the note's text.
+            app.typeKey(.tab, modifierFlags: [])
+            isOn(app, "Insured")
+            app.typeText(" ")
+            holds(note, "insured: true", "Space ticks it")
+            app.typeKey(.tab, modifierFlags: [])
+            app.typeText("harbour bot")
+            app.typeKey(.tab, modifierFlags: [])
+            holds(note, "agent: harbour bot", "the note's own field is the last one")
+            app.typeKey(.downArrow, modifierFlags: .command)
+            app.typeText("Typed after")
+            holds(note, "The berth is ready.\nTyped after", "past the last value the keyboard is back in the note's text")
+            app.terminate()
+        }
+    }
+
+    func testTheMouseEditsPicksAndCancelsWithoutMovingARow() {
+        let (app, note) = open("light")
+        let add = app.buttons["Add a property"].firstMatch, foot = add.frame.minY
+        let quay = app.textFields["Quay"].firstMatch
+
+        // A click past the words is still a click on the value.
+        quay.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+        app.typeText(" east")
+        shot(app, "rows-mouse-typing")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(quay.value as? String, "Dock", "Esc puts the words back")
+        XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "typing moved no row")
+
+        // A click on another value writes the one being typed.
+        quay.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+        app.typeText(" west")
+        app.buttons["Stage"].firstMatch.click()
+        holds(note, "quay: Dock west", "leaving for another value writes it")
+        XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "and opens the other one")
+        app.typeKey(.escape, modifierFlags: [])
+
+        // The × of a tag shows over its chip and moves nothing.
+        let tag = app.textViews.firstMatch.staticTexts["berth"].firstMatch, place = tag.frame
+        tag.hover()
+        sleep(1)
+        shot(app, "rows-mouse-tag-hover")
+        XCTAssertEqual(tag.frame, place, "the chip keeps its size under the pointer")
+        XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "hovering moved no row")
+        app.buttons["Stage"].firstMatch.hover()
+        shot(app, "rows-mouse-value-hover")
+        app.buttons["Add a note to Papers"].firstMatch.click()
+        XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "a click on Empty opens the notes")
+        shot(app, "rows-mouse-relation")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "picking moved no row")
+    }
+}

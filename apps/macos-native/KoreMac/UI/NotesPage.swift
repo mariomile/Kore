@@ -406,6 +406,8 @@ struct TagChips: View {
     var max = 2
     /// A type column's chips: neutral tone, never a colour (§11 type chips).
     var neutral = false
+    /// A × stands over the chip's end.
+    var removing = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -415,6 +417,7 @@ struct TagChips: View {
                     .font(MacTokens.meta)
                     .foregroundStyle(neutral ? MacTokens.textSecondary : MacTokens.optionInk(color))
                     .lineLimit(1)
+                    .chipEnd(fading: removing)
                     .padding(.horizontal, MacTokens.space2)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(neutral ? MacTokens.surfaceHover : MacTokens.optionWash(color)))

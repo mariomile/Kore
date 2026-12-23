@@ -26,6 +26,8 @@ extension NoteTextView {
         guard !rows.isEmpty, let manager = textLayoutManager else { return rects }
         let text = textStorage.string as NSString
         var rects = rects
+        // The folded lines, down the page as the rows are.
+        var folded = rects.indices.filter { rects[$0].rect.height < 1 }.sorted { rects[$0].rect.midY < rects[$1].rect.midY }[...]
         for row in rows {
             let paragraph = text.paragraphRange(for: NSRange(location: row, length: 0))
             guard let place = manager.location(manager.documentRange.location, offsetBy: paragraph.location),
@@ -37,8 +39,9 @@ extension NoteTextView {
                 return words.isEmpty ? rects : words.enumerated().map { DrawnSelectionRect($1, isFirst: $0 == 0, isLast: $0 == words.count - 1) }
             }
             guard let grid = fragment.gridFrame?.offsetBy(dx: corner.x, dy: corner.y) else { continue }
-            if let folded = rects.firstIndex(where: { $0.rect.height < 1 && $0.rect.midY >= grid.minY && $0.rect.midY <= grid.maxY }) {
-                rects[folded] = MovedSelectionRect(rects[folded], frame: grid)
+            folded = folded.drop { rects[$0].rect.midY <= grid.minY }
+            if let own = folded.first, rects[own].rect.midY < grid.maxY {
+                rects[own] = MovedSelectionRect(rects[own], frame: grid)
             } else {
                 rects.append(DrawnSelectionRect(grid))
             }

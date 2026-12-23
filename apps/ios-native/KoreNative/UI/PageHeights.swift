@@ -169,14 +169,8 @@ final class ParagraphRuler {
         var around = range
         if range.location > 0 { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < ns.length { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
-        page.set(text.attributedSubstring(from: around), width: width, padding: padding)
-        var heights: [CGFloat] = []
-        let start = range.location - around.location, content = page.content
-        page.layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { fragment in
-            let at = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            if at >= start { heights.append(NoteTextView.bottom(of: fragment)) }
-            return heights.count < count
-        }
-        return heights
+        return page.paragraphs(of: text.attributedSubstring(from: around), width: width, padding: padding)
+            .filter { $0.start >= range.location - around.location }.prefix(count)
+            .map { NoteTextView.bottom(of: $0.fragment) }
     }
 }

@@ -11,8 +11,8 @@ typealias TextHost = NSTextView
 /// Sets styled paragraphs away from the page, with the text system the page
 /// itself draws with, so they come out as they do on it.
 final class ParagraphSetter {
-    let content = NSTextContentStorage()
-    let layout = NSTextLayoutManager()
+    private let content = NSTextContentStorage()
+    private let layout = NSTextLayoutManager()
     private let container = NSTextContainer(size: .zero)
     /// The page's own fragments: a card that opens the note keeps its room.
     private let fragments = HostLayout()
@@ -23,21 +23,21 @@ final class ParagraphSetter {
         layout.textContainer = container
     }
 
-    func set(_ text: NSAttributedString, width: CGFloat, padding: CGFloat) {
+    /// The paragraphs of `text` set at `width`, each with where it starts,
+    /// until the setter is asked again. `host` lends what they draw its
+    /// pictures and appearance.
+    func paragraphs(of text: NSAttributedString, width: CGFloat, padding: CGFloat = 0, host: TextHost? = nil) -> [(start: Int, fragment: NSTextLayoutFragment)] {
+        fragments.host = host
         container.size = CGSize(width: width, height: 0)
         container.lineFragmentPadding = padding
         content.attributedString = text
         layout.ensureLayout(for: content.documentRange)
-    }
-
-    /// The paragraphs of `text` set at `width`, until the setter is asked again.
-    /// `host` lends what they draw its pictures and appearance.
-    func lines(of text: NSAttributedString, width: CGFloat, host: TextHost? = nil) -> [NSTextLayoutFragment] {
-        fragments.host = host
-        set(text, width: width, padding: 0)
-        var lines: [NSTextLayoutFragment] = []
-        layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { lines.append($0); return true }
-        return lines
+        var found: [(Int, NSTextLayoutFragment)] = []
+        layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { fragment in
+            found.append((content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), fragment))
+            return true
+        }
+        return found
     }
 }
 
@@ -65,19 +65,28 @@ final class TableCells: NSObject {
     /// heights are kept: a long table holds no text system for each cell.
     private static let page = ParagraphSetter()
 
-    /// `least` is one line of text, for a row with no words.
-    init(_ cells: [Cell], least: CGFloat) {
-        self.cells = cells
-        height = cells.reduce(least) { tallest, cell in
+    /// The `cells` of the row `content` of `text`, as they are styled now, in
+    /// the columns of `table`. `least` is one line of text, for a row with no
+    /// words; `prepare` makes a cell's words, at a range of the row, a
+    /// paragraph of their own.
+    init(_ cells: [NSRange], of content: NSRange, in text: NSAttributedString, table: EditorSyntax.TableLayout, least: CGFloat,
+         prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
+        self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
+            let range = Self.words(of: cell, in: text.string as NSString, from: content.location)
+            let words = NSMutableAttributedString(attributedString: text.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
+            prepare(words, range)
+            return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
+        }
+        height = self.cells.reduce(least) { tallest, cell in
             guard cell.text.length > 0 else { return tallest }
-            return max(tallest, Self.page.lines(of: cell.text, width: cell.width).map(\.layoutFragmentFrame.maxY).max() ?? 0)
+            return max(tallest, Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0)
         }.rounded(.up)
     }
 
     /// Where the words of `cell` stand in its row, the spaces around them
     /// left out; an empty cell's place is after its first space. `row` is
     /// where the row starts in `text`.
-    static func words(of cell: NSRange, in text: NSString, from row: Int) -> NSRange {
+    private static func words(of cell: NSRange, in text: NSString, from row: Int) -> NSRange {
         let blank = CharacterSet(charactersIn: " \t"), own = NSRange(location: row + cell.location, length: cell.length)
         let first = text.rangeOfCharacter(from: blank.inverted, range: own)
         guard first.location != NSNotFound else { return NSRange(location: cell.location + min(1, cell.length), length: 0) }
@@ -85,13 +94,34 @@ final class TableCells: NSObject {
         return NSRange(location: first.location - row, length: NSMaxRange(last) - first.location)
     }
 
-    /// `origin` is the text column's left edge at the cells' top.
-    func draw(at origin: CGPoint, host: TextHost?, in context: CGContext) {
+    /// How far a tag's pill reaches out of its words.
+    private static let overhang: CGFloat = 8
+
+    /// The colour the page lays over `row`'s words for now (Focus mode's
+    /// muted ink): it knows only the folded line.
+    func ink(over row: NSTextLayoutFragment) -> Any? {
+        var ink: Any?
+        row.textLayoutManager?.enumerateRenderingAttributes(from: row.rangeInElement.location, reverse: false) { _, attributes, range in
+            if range.contains(row.rangeInElement.location) { ink = attributes[.foregroundColor] }
+            return false
+        }
+        return ink
+    }
+
+    /// `origin` is the text column's left edge at the cells' top; `ink`, a
+    /// colour every word takes instead of its own.
+    func draw(at origin: CGPoint, ink: Any? = nil, host: TextHost?, in context: CGContext) {
         for cell in cells where cell.text.length > 0 {
             context.saveGState()
             // A picture wider than its column stays in it; a tag's pill reaches a little out.
-            context.clip(to: CGRect(x: origin.x + cell.left - Tokens.space2, y: origin.y - Tokens.space2, width: cell.width + 2 * Tokens.space2, height: height + 2 * Tokens.space2))
-            for fragment in Self.page.lines(of: cell.text, width: cell.width, host: host) {
+            context.clip(to: CGRect(x: origin.x + cell.left, y: origin.y, width: cell.width, height: height).insetBy(dx: -Self.overhang, dy: -Self.overhang))
+            var text = cell.text
+            if let ink {
+                let inked = NSMutableAttributedString(attributedString: text)
+                inked.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: inked.length))
+                text = inked
+            }
+            for (_, fragment) in Self.page.paragraphs(of: text, width: cell.width, host: host) {
                 let frame = fragment.layoutFragmentFrame
                 fragment.draw(at: CGPoint(x: origin.x + cell.left + frame.minX, y: origin.y + frame.minY), in: context)
             }
@@ -134,6 +164,14 @@ final class TableCells: NSObject {
         }
     }
 
+    /// What is drawn at `point`, from the cells' top-left, and the point in it.
+    func fragment(at point: CGPoint) -> (fragment: NSTextLayoutFragment, point: CGPoint)? {
+        guard let cell = cells.first(where: { point.x >= $0.left && point.x < $0.left + $0.width }), cell.text.length > 0 else { return nil }
+        let inside = CGPoint(x: point.x - cell.left, y: point.y)
+        return Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment).first { $0.layoutFragmentFrame.contains(inside) }
+            .map { ($0, CGPoint(x: inside.x - $0.layoutFragmentFrame.minX, y: inside.y - $0.layoutFragmentFrame.minY)) }
+    }
+
     private struct Row {
         let line: NSTextLineFragment
         /// From the cell's top-left.
@@ -144,7 +182,7 @@ final class TableCells: NSObject {
     }
 
     private static func rows(of cell: Cell) -> [Row] {
-        page.lines(of: cell.text, width: cell.width).flatMap { fragment in
+        page.paragraphs(of: cell.text, width: cell.width).flatMap { _, fragment in
             let origin = fragment.layoutFragmentFrame.origin
             return fragment.textLineFragments.map { Row(line: $0, bounds: $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)) }
         }

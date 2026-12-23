@@ -16,7 +16,7 @@ words for the person using the app.
 - **[Bot] Let an AI app in with one click:** Kore shows its number, you click the same one, done.
 - **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match.
 - **[Chat] A quieter AI chat:** choose which models the menu shows, how hard each one thinks, and the default for new chats.
-- A saved X post is one closed block: you select it, move it or delete it whole, and Edit text in its menu changes the words.
+- X posts are closed blocks: a click opens the post on X, a click on a photo shows it full screen, and its grip or a right click moves it, copies its words or edits them.
 - Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
 
 ### Fixed

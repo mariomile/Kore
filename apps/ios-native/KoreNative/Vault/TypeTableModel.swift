@@ -19,6 +19,14 @@ enum TypeLine: Identifiable {
     }
 }
 
+/// The notes under one group's head, none when it is folded.
+struct TypeStretch: Identifiable {
+    let lane: BoardLane?
+    let folded: Bool
+    var rows: [TypeRow] = []
+    var id: String { lane?.id ?? "" }
+}
+
 enum TypeTableModel {
     /// The field the view groups its rows by, when the type still has it.
     static func groupField(_ lens: SavedView, _ properties: [SchemaProperty]) -> SchemaProperty? {
@@ -39,6 +47,19 @@ enum TypeTableModel {
         return TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }.flatMap { lane -> [TypeLine] in
             let shut = folded.contains(lane.id)
             return [.group(lane, folded: shut)] + (shut ? [] : lane.rows.map(TypeLine.note))
+        }
+    }
+
+    /// Those lines as stretches of notes, each under its group's head; one
+    /// without a head when nothing groups them.
+    static func stretches(_ lines: [TypeLine]) -> [TypeStretch] {
+        lines.reduce(into: []) { stretches, line in
+            switch line {
+            case .group(let lane, let folded): stretches.append(TypeStretch(lane: lane, folded: folded))
+            case .note(let row):
+                if stretches.isEmpty { stretches.append(TypeStretch(lane: nil, folded: false)) }
+                stretches[stretches.count - 1].rows.append(row)
+            }
         }
     }
 
@@ -102,49 +123,80 @@ enum TypeTableModel {
 // MARK: Dates
 
 /// How a day reads in a table: "Today", "Thu", "8 Jan", the year only when
-/// the day is far enough to need it.
+/// the day is far enough to need it. Plain arithmetic, because a table says
+/// hundreds of days before it opens and a date formatter is too slow for that.
 enum DayWords {
-    static func label(_ day: Date, today: Date = Date(), calendar: Calendar = .current) -> String {
-        let distance = distance(day, today: today, calendar: calendar)
+    /// A stored value (`YYYY-MM-DD`, a time after it aside) in words, in
+    /// English like the rest of the app; anything else reads as it is written.
+    static func label(stored text: String, today: Date = Date()) -> String {
+        guard let day = CivilDay(stored: text) else { return text }
+        let today = CivilDay(today)
+        let distance = day.number - today.number
         switch distance {
         case 0: return "Today"
         case 1: return "Tomorrow"
         case -1: return "Yesterday"
-        case 2...6: return format("EEE", day, calendar)
+        // The first of January 1970 was a Thursday.
+        case 2...6: return weekdays[((day.number + 4) % 7 + 7) % 7]
         default:
-            let sameYear = calendar.component(.year, from: day) == calendar.component(.year, from: today)
-            return format(sameYear || abs(distance) <= 180 ? "d MMM" : "d MMM yyyy", day, calendar)
+            let short = "\(day.day) \(months[day.month - 1])"
+            return day.year == today.year || abs(distance) <= 180 ? short : "\(short) \(day.year)"
         }
     }
 
-    /// The same for a stored value (`YYYY-MM-DD`, a time after it aside);
-    /// anything else reads as it is written.
-    static func label(stored text: String, today: Date = Date()) -> String {
-        TypeLens.day(text).flatMap(TypeLens.dayFormat.date(from:)).map { label($0, today: today) } ?? text
+    static func isPast(stored text: String, today: Date = Date()) -> Bool {
+        CivilDay(stored: text).map { $0.number < CivilDay(today).number } ?? false
     }
 
-    static func isPast(stored text: String, today: Date = Date(), calendar: Calendar = .current) -> Bool {
-        guard let day = TypeLens.day(text).flatMap(TypeLens.dayFormat.date(from:)) else { return false }
-        return distance(day, today: today, calendar: calendar) < 0
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+}
+
+/// A day of the calendar, with no hour and no time zone.
+struct CivilDay: Equatable {
+    let year: Int, month: Int, day: Int
+
+    /// The day `text` starts with, `YYYY-MM-DD`; nil when that is no day.
+    init?(stored text: String) {
+        var numbers = [0, 0, 0], field = 0, read = 0
+        for byte in text.utf8.prefix(10) {
+            if read == 4 || read == 7 {
+                guard byte == UInt8(ascii: "-") else { return nil }
+                field += 1
+            } else {
+                guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return nil }
+                numbers[field] = numbers[field] * 10 + Int(byte - UInt8(ascii: "0"))
+            }
+            read += 1
+        }
+        guard read == 10, numbers[0] > 0, (1...12).contains(numbers[1]), numbers[2] >= 1, numbers[2] <= Self.length(ofMonth: numbers[1], numbers[0]) else { return nil }
+        (year, month, day) = (numbers[0], numbers[1], numbers[2])
     }
 
-    private static func distance(_ day: Date, today: Date, calendar: Calendar) -> Int {
-        calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: day)).day ?? 0
+    /// The day `date` falls on here.
+    init(_ date: Date) {
+        var calendar = Self.gregorian
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        (year, month, day) = (parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 
-    private static let formatters = NSCache<NSString, DateFormatter>()
+    /// Days since the first of January 1970. Years are counted from March, so
+    /// a leap day is the last of its year.
+    var number: Int {
+        let year = month > 2 ? year : year - 1
+        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        return 365 * year + year / 4 - year / 100 + year / 400 + dayOfYear - 719_468
+    }
 
-    /// In English like the rest of the app, whatever the device speaks.
-    private static func format(_ pattern: String, _ day: Date, _ calendar: Calendar) -> String {
-        let key = (pattern + calendar.timeZone.identifier) as NSString
-        if let kept = formatters.object(forKey: key) { return kept.string(from: day) }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = pattern
-        formatters.setObject(formatter, forKey: key)
-        return formatter.string(from: day)
+    private static let gregorian = Calendar(identifier: .gregorian)
+
+    private static func length(ofMonth month: Int, _ year: Int) -> Int {
+        switch month {
+        case 2: year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
     }
 }
 

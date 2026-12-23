@@ -3,41 +3,29 @@ import SwiftUI
 /// A type's notes as a table (Tauri's `CollectionTable` on the phone): Title
 /// stays while the fields slide sideways under it, the header stays while the
 /// rows go up. Both live inside the sideways scroll, so a drag that starts on
-/// them moves the table too. Only the lines near the screen are built.
+/// them moves the table too. Nothing here is drawn again while it scrolls: the
+/// notes themselves are `TypeTableRows`.
 struct TypeTableGrid: View {
     let plot: TypeTablePlot
     let lens: SavedView
     let commands: TypeViewCommands
     let actions: TypeRowActions
     @Environment(VaultStore.self) private var store
-    /// The lines to draw. By small steps: the rows a scroll brings in are
-    /// spread over its frames, one or two in each.
-    @State private var near = 0..<24
     @State private var paneWidth: CGFloat = 0
 
-    nonisolated private static let step = 2
-    /// Lines ready beyond the screen's edges, in points.
-    nonisolated private static let reach: CGFloat = 400
-
     var body: some View {
-        let drawn = near.clamped(to: 0..<plot.lines.count)
-        let tops = plot.window.tops
         ScrollView(.horizontal, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 TypeTableHeader(plot: plot, lens: lens, commands: commands)
-                    .pinnedToTop(within: plot.window.height)
+                    .pinnedToTop(within: plot.height)
                     .zIndex(1)
-                Color.clear.frame(height: tops[drawn.lowerBound])
-                ForEach(plot.lines[drawn]) { line in
-                    switch line {
-                    case .group(let lane, let folded):
-                        groupHead(lane, folded: folded)
-                    case .note(let row):
-                        TypeTableRow(row: row, plot: plot, height: height(of: row), actions: actions, store: store)
-                            .equatable()
+                ForEach(plot.stretches) { stretch in
+                    if let lane = stretch.lane { groupHead(lane, folded: stretch.folded) }
+                    if let window = plot.windows[stretch.id], !stretch.rows.isEmpty {
+                        TypeTableRows(rows: stretch.rows, window: window, plot: plot, actions: actions, store: store)
+                            .frame(width: max(paneWidth, plot.width), height: window.height)
                     }
                 }
-                Color.clear.frame(height: plot.window.height - tops[drawn.upperBound])
                 if plot.grouping == nil {
                     NewTypeRow(add: actions.addTitled)
                         .frame(width: max(paneWidth, 1), alignment: .leading)
@@ -52,16 +40,6 @@ struct TypeTableGrid: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(ColumnSnap(stops: plot.stops))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
-        .onGeometryChange(for: Range<Int>.self) { [window = plot.window] proxy in
-            guard let screen = proxy.bounds(of: .scrollView(axis: .vertical)) else { return 0..<24 }
-            let top = screen.minY - TypeTablePlot.headerHeight
-            let lines = window.lines(from: top - Self.reach, to: top + screen.height + Self.reach)
-            return lines.lowerBound / Self.step * Self.step ..< (lines.upperBound / Self.step + 1) * Self.step
-        } action: { near = $0 }
-    }
-
-    private func height(of row: TypeRow) -> CGFloat {
-        plot.heights[row.id] ?? TypeTablePlot.rowHeight
     }
 
     private func groupHead(_ lane: BoardLane, folded: Bool) -> some View {
@@ -184,82 +162,7 @@ private struct TypeTableHeader: View {
     }
 }
 
-// MARK: Rows
-
-/// One note: its title, up to three lines, then a cell per field.
-private struct TypeTableRow: View, Equatable {
-    let row: TypeRow
-    let plot: TypeTablePlot
-    let height: CGFloat
-    let actions: TypeRowActions
-    let store: VaultStore
-
-    nonisolated static func == (one: TypeTableRow, other: TypeTableRow) -> Bool {
-        one.row.note == other.row.note && one.row.values == other.row.values && one.height == other.height
-            && one.plot.pinned == other.plot.pinned && one.plot.sliding == other.plot.sliding && one.plot.titleStays == other.plot.titleStays
-    }
-
-    var body: some View {
-        let finished = plot.finished.contains(row.id)
-        HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                title
-                ForEach(plot.pinned) { cell($0, finished: finished) }
-            }
-            .background(Color(token: Tokens.surfaceApp))
-            .pinnedToLeading(plot.titleStays)
-            ForEach(plot.sliding) { cell($0, finished: finished) }
-        }
-        .frame(height: height)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .gridLine(.bottom)
-    }
-
-    private var title: some View {
-        Button { actions.open(row.note) } label: {
-            Text(row.note.displayTitle)
-                .font(.kore(.control, .medium))
-                .foregroundStyle(Color(token: Tokens.text))
-                .multilineTextAlignment(.leading)
-                .lineLimit(3)
-                .padding(.leading, Tokens.space4)
-                .padding(.trailing, TypeTablePlot.cellPadding)
-                .frame(width: TypeTablePlot.titleWidth, height: height, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(CellPressStyle())
-        .typeRowMenu(row, plot: plot, actions: actions, store: store)
-        .accessibilityLabel(row.note.displayTitle)
-        .gridLine(.trailing, shown: !plot.columns.isEmpty)
-    }
-
-    @ViewBuilder private func cell(_ column: TypeTablePlot.Column, finished: Bool) -> some View {
-        let property = column.property
-        let face = TypeValue(row: row, property: property, finished: finished, colors: column.colors)
-            .padding(.horizontal, TypeTablePlot.cellPadding)
-            .frame(width: column.width, height: height, alignment: column.trailing ? .trailing : .leading)
-            .clipped()
-            .contentShape(Rectangle())
-        Group {
-            if ["select", "status"].contains(property.type), !actions.isReadOnly(property) {
-                // A held finger opens this menu too: the note's own is inside it.
-                Menu {
-                    TypeOptionMenu(row: row, property: property, actions: actions)
-                    Menu { TypeRowMenu(row: row, properties: plot.properties, actions: actions) } label: { Label("Note", image: "Note") }
-                } label: { face }
-                    .buttonStyle(CellPressStyle())
-            } else {
-                Button { actions.tap(row.note, property) } label: { face }
-                    .buttonStyle(CellPressStyle())
-                    .typeRowMenu(row, plot: plot, actions: actions, store: store)
-            }
-        }
-        .accessibilityLabel("\(row.note.displayTitle), \(property.name)")
-        .accessibilityValue(row.values[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") } ?? "")
-        .accessibilityIdentifier("cell-\(row.note.displayTitle)-\(property.key)")
-        .gridLine(.trailing, shown: column != plot.columns.last)
-    }
-}
+// MARK: Under the notes
 
 /// What the columns of numbers add up to, under the last note.
 private struct TypeTotalsRow: View {

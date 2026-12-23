@@ -29,16 +29,17 @@ struct TypeValue: View {
             Text(TypeLens.words(value, property.type))
                 .font(.kore(role))
                 .monospacedDigit()
-                .foregroundStyle(Color(token: isLate(value) ? Tokens.destructive : ink))
+                .foregroundStyle(Color(token: isLate(value) ? Tokens.destructive : Self.ink(property)))
                 .lineLimit(1)
         }
     }
 
-    private var ink: UIColor { ["text", "url", "email", "phone", "files"].contains(property.type) ? Tokens.textSecondary : Tokens.text }
+    /// What reads beside the title is quieter than what is looked up.
+    static func ink(_ property: SchemaProperty) -> UIColor { ["text", "url", "email", "phone", "files"].contains(property.type) ? Tokens.textSecondary : Tokens.text }
 
     private func isLate(_ value: FrontmatterValue?) -> Bool {
-        guard let value, !finished, TypeTableModel.isDeadline(property) else { return false }
-        return DayWords.isPast(stored: value.text)
+        guard let value, !finished, property.type == "date", DayWords.isPast(stored: value.text) else { return false }
+        return TypeTableModel.isDeadline(property)
     }
 }
 
@@ -60,6 +61,8 @@ struct OptionLabel: View {
 
     /// The wash on each side of the word.
     static let padding: CGFloat = 7
+    /// And above and under it.
+    static let rise: CGFloat = 2
 
     var body: some View {
         Text(text)
@@ -67,7 +70,7 @@ struct OptionLabel: View {
             .foregroundStyle(Color(token: Tokens.optionInk(color)))
             .lineLimit(1)
             .padding(.horizontal, Self.padding)
-            .padding(.vertical, 2)
+            .padding(.vertical, Self.rise)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous).fill(Color(token: Tokens.optionWash(color))))
     }
 }

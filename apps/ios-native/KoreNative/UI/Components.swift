@@ -343,13 +343,9 @@ struct NoteActions: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        Button {
-            UIPasteboard.general.string = "[[\(name)]]"
-        } label: { Label("Copy Link", image: "Link") }
-        // The note as text, never its `id:` block; the name is the subject (Mail).
-        let text = (try? store.vault.read(note.path)).map { String(NoteText.splitFrontmatter($0).1.drop(while: \.isWhitespace)) } ?? ""
-        ShareLink(item: text, subject: Text(name), preview: SharePreview(name)) {
+        let name = NoteShare.name(note)
+        Button { NoteShare.copyLink(note) } label: { Label("Copy Link", image: "Link") }
+        ShareLink(item: NoteShare.text(note, in: store.vault), subject: Text(name), preview: SharePreview(name)) {
             Label("Share", image: "Share")
         }
     }

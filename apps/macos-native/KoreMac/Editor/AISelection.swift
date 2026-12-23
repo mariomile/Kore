@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 enum AISelection {
     private static var popover: NSPopover?
+    private static let privacy = "Its content is never sent to an AI."
 
     static func show(in view: MacNoteTextView, vault: Vault) {
         let text = view.string as NSString
@@ -26,7 +27,7 @@ enum AISelection {
         guard !NoteText.isPrivate(view.string) else {
             let alert = NSAlert()
             alert.messageText = "This note is private"
-            alert.informativeText = "Its content is never sent to an AI."
+            alert.informativeText = privacy
             alert.runModal()
             return
         }
@@ -96,7 +97,7 @@ enum AISelection {
     /// card opened, so every run asks again.
     private static func answer(_ pick: Pick, by choice: ChatModelChoice) -> AsyncThrowingStream<String, Error> {
         guard let view = pick.view, !NoteText.isPrivate(view.string) else {
-            return AsyncThrowingStream { $0.finish(throwing: LLM.Failure(message: "This note is private. Its content is never sent to an AI.")) }
+            return AsyncThrowingStream { $0.finish(throwing: LLM.Failure(message: "This note is private. \(privacy)")) }
         }
         let system = LLMWire.transformSystemPrompt
         let prompt = AIBuiltIns.render(pick.prompt.body, selection: pick.selection)
@@ -107,8 +108,9 @@ enum AISelection {
         if let host = choice.host {
             return text(from: host.engine(system: system + " Do not use any tools.", model: choice.model, effort: ChatSettings.effort))
         }
-        if let config = choice.config { return LLM.stream(config, system: system, prompt: prompt) }
-        return AppleEngine.stream(system: system, prompt: prompt)
+        if choice.onDevice { return AppleEngine.stream(system: system, prompt: prompt) }
+        guard let config = choice.config else { return AsyncThrowingStream { $0.finish(throwing: ChatError.noKey) } }
+        return LLM.stream(config, system: system, prompt: prompt)
     }
 
     private static func apply(_ pick: Pick, _ result: String, replace: Bool) {
@@ -173,6 +175,8 @@ final class AIResultModel {
         }
     }
 
+    func cancel() { task?.cancel() }
+
     deinit { task?.cancel() }
 }
 
@@ -216,6 +220,8 @@ private struct AIResultCard: View {
             }
         }
         .popoverCard(width: 420)
+        // Discard, a choice or a click outside: the model stops there.
+        .onDisappear { model.cancel() }
     }
 }
 

@@ -28,11 +28,12 @@ final class AISelectionFlowUITests: KoreFlowTestCase {
         expectReady(replace)
         shot(app, "ai-retry-answer-\(theme)")
 
-        let retry = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", "Retry with another model", "Retry with another model")).firstMatch
+        let retry = element(app, "ai-retry-model")
         XCTAssertTrue(retry.waitForExistence(timeout: 5), "the arrow beside Retry")
-        pick(app, "Sonnet 5.6", from: retry)
-        XCTAssertTrue(named(app, "Retry with another model, now Sonnet 5.6").waitForExistence(timeout: 5), "the picked model answers")
+        // Whichever is the default here, the other one is picked.
+        let other = named(app, "Retry with another model, now Sonnet 5.6").exists ? "Opus 5.6" : "Sonnet 5.6"
+        pick(app, other, from: retry)
+        XCTAssertTrue(named(app, "Retry with another model, now \(other)").waitForExistence(timeout: 5), "the picked model answers")
         expectReady(replace)
         shot(app, "ai-retry-other-model-\(theme)")
 

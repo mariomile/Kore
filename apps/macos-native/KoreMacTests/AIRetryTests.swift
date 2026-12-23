@@ -66,4 +66,15 @@ final class AIRetryTests: XCTestCase {
         try await wait("the new run ends") { !model.working }
         XCTAssertEqual(model.error, "No API key")
     }
+
+    func testClosingTheCardStopsTheModel() async throws {
+        let model = card()
+        model.start()
+        var stopped = false
+        runs[0].onTermination = { _ in Task { @MainActor in stopped = true } }
+        runs[0].yield("Still")
+        try await wait("the model starts") { model.text == "Still" }
+        model.cancel()
+        try await wait("the model stops") { stopped }
+    }
 }

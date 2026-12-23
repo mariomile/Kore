@@ -143,6 +143,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 }
             }
         }
+        text.agentViews = { [weak session] in session?.agentMarks.views ?? [] }
+        text.onPointer = { [weak session] point in session?.agentMarks.pointer(at: point) }
         text.onPlaced = { [weak session] in
             session?.agentMarks.place()
             session?.find?.paint()
@@ -942,28 +944,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
 
-    /// Washes the lines an agent wrote, off the main thread.
+    /// Reads who wrote each line, off the main thread, while the setting asks.
     func refreshInk() {
-        guard let text = textView?.string, !text.isEmpty else { return }
-        let (path, root, showAll) = (path, vault.root, LineAuthors.showAll)
-        let inked = MainActor.assumeIsolated { AgentInk.shared.runs(touching: path) }
+        guard LineAuthors.showAll, let text = textView?.string, !text.isEmpty else {
+            return MainActor.assumeIsolated { agentMarks.signed([]) }
+        }
+        let (path, root) = (path, vault.root)
+        let inked = MainActor.assumeIsolated { agentMarks.inkedRanges }
         Self.blames.async {
-            let lines = LineAuthors.lines(of: path, content: text, root: root, showAll: showAll, inked: inked)
+            let blocks = LineAuthors.blocks(LineAuthors.lines(of: path, content: text, root: root), in: text, but: inked)
             DispatchQueue.main.async { [weak self] in
-                guard let self, let view = self.textView, let storage = view.textStorage, view.string == text else { return }
-                let had = !self.styler.overlays.isEmpty
-                guard had || !lines.isEmpty else { return }
-                let ns = text as NSString
-                var starts: [Int] = [0]
-                ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byParagraphs, .substringNotRequired]) { _, _, enclosing, _ in
-                    starts.append(NSMaxRange(enclosing))
-                }
-                self.styler.overlays = lines.compactMap { line in
-                    guard line.index + 1 < starts.count else { return nil }
-                    let range = NSRange(location: starts[line.index], length: starts[line.index + 1] - starts[line.index])
-                    return (range, [.backgroundColor: LineAuthors.wash(line), .toolTip: "Written by \(line.agent)"])
-                }
-                self.styler.restyleAll(storage)
+                guard let self, self.textView?.string == text else { return }
+                MainActor.assumeIsolated { self.agentMarks.signed(blocks) }
             }
         }
     }

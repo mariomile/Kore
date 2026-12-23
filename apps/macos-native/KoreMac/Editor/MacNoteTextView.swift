@@ -516,12 +516,14 @@ final class MacNoteTextView: NSTextView {
         var views: [NSView] = [titleAccessory, zoomBar, header, footer].compactMap { $0 }
         views += postWords?.views ?? []
         views += embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
-        return views + agentViews
+        return views + (agentViews?() ?? [])
     }
     /// What agents wrote or show here, laid over the text (MacAgentMarks).
-    var agentViews: [NSView] = []
+    var agentViews: (() -> [NSView])?
     /// Told once the text is laid out and its cards are placed.
     var onPlaced: (() -> Void)?
+    /// Told where the pointer is on the text, nil once it is not.
+    var onPointer: ((NSPoint?) -> Void)?
 
     // MARK: Pointer
 
@@ -964,14 +966,13 @@ final class MacNoteTextView: NSTextView {
 
     override func mouseMoved(with event: NSEvent) {
         guard updatePointer(event) else {
-            hideGrip()
-            hoverPost(at: nil)
-            endHover()
+            pointerLeft()
             return
         }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
         hoverPost(at: point)
+        onPointer?(point)
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
         guard target != hovered else { return }
@@ -991,8 +992,13 @@ final class MacNoteTextView: NSTextView {
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
+        pointerLeft()
+    }
+
+    private func pointerLeft() {
         hideGrip()
         hoverPost(at: nil)
+        onPointer?(nil)
         endHover()
     }
 

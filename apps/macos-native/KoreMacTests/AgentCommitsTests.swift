@@ -143,7 +143,7 @@ final class AgentCommitsTests: XCTestCase {
 
     // MARK: On the page
 
-    func testAStretchEndsAtTheRunsLastLineInARow() {
+    func testAStretchIsTheRunsLinesInARow() {
         let start = "---\nup: x\n---\nmine\nend\n", half = "---\nup: x\nstate: new\n---\none\n\n---\ntwo\nmine\nend\n"
         let run = sitting([pulled("Plan.md", agent: "Claude", why: "First", at: 1, before: start, after: half),
                            pulled("Plan.md", agent: "Claude", why: "Second", at: 2, before: half,
@@ -152,7 +152,31 @@ final class AgentCommitsTests: XCTestCase {
         let found = AgentInk.stretches(of: [run], in: "Plan.md", text: text)
         XCTAssertEqual(found.map(\.line), ["two", "three"], "not in the properties, and a rule does not part them")
         XCTAssertEqual(found.map(\.whys), [["First"], ["Second"]], "each says why these lines")
-        XCTAssertEqual(found.map { (text as NSString).substring(with: $0.range) }, ["two", "three"])
+        XCTAssertEqual(found.map { (text as NSString).substring(with: $0.first) }, ["one", "three"], "the mark goes after the first line")
+        XCTAssertEqual(found.map { (text as NSString).substring(with: $0.range) }, ["one\n\n---\ntwo", "three"])
+    }
+
+    func testALineTwoRunsWroteIsTheLaterOnes() {
+        let first = sitting([pulled("Plan.md", agent: "Codex", at: 1, before: "mine\n", after: "mine\na\nb\nc\n")])
+        let later = sitting([pulled("Plan.md", agent: "Claude", at: 2, before: "mine\na\nx\nc\n", after: "mine\na\nb\nc\n")])
+        let text = "mine\na\nb\nc\n"
+        let found = AgentInk.stretches(of: [later, first], in: "Plan.md", text: text)
+        XCTAssertEqual(found.map(\.run.agent), ["Claude", "Codex", "Codex"])
+        XCTAssertEqual(found.map { (text as NSString).substring(with: $0.range) }, ["b", "a", "c"])
+    }
+
+    func testAnAgentsLinesInARowAreOneBlock() {
+        func line(_ index: Int, _ agent: String, _ at: Int64 = 5) -> LineAuthors.Line { .init(index: index, agent: agent, atMs: at) }
+        let text = "a\nb\n\nc\nmine\nd\ne\n"
+        let blocks = LineAuthors.blocks([line(0, "Claude"), line(1, "Claude", 9), line(3, "Claude"), line(5, "Claude"), line(6, "Codex")], in: text)
+        XCTAssertEqual(blocks.map(\.agent), ["Claude", "Claude", "Codex"])
+        XCTAssertEqual(blocks.map(\.atMs), [9, 5, 5], "as of its latest line")
+        XCTAssertEqual(blocks.map { (text as NSString).substring(with: $0.first) }, ["a", "d", "e"])
+        XCTAssertEqual(blocks.map { (text as NSString).substring(with: $0.range) }, ["a\nb\n\nc", "d", "e"], "a blank line does not part them")
+
+        let filed = "---\ntags: x\n---\n# T\na\n"
+        let below = LineAuthors.blocks((0..<5).map { line($0, "Claude") }, in: filed, but: [(filed as NSString).range(of: "a\n", options: .backwards)])
+        XCTAssertEqual(below.map { (filed as NSString).substring(with: $0.range) }, ["# T"], "neither the properties nor what a run still inked wrote")
     }
 
     func testAPagesRowsSayWhoWorkedOnItThisWeekAndWhy() {

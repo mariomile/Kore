@@ -1,11 +1,10 @@
-import AppKit
+import Foundation
 
-/// Who wrote each line (Tauri's line-author-shading, Plan 33 A3), from the
-/// vault's Git history: `git blame` over the text as shown, then each
-/// commit's `Kore-Agent` trailer. An agent's lines get a light wash in that
-/// agent's own hue: while its run is inked (AgentInk: a day, until kept), or
-/// always with Settings > Writing > Show who wrote each line. The owner's
-/// lines stay plain.
+/// Who wrote each line (Tauri's line-author-shading, Plan 33 A3) with
+/// Settings > Writing > Show who wrote each line, from the vault's Git
+/// history: `git blame` over the text as shown, then each commit's
+/// `Kore-Agent` trailer. Lines in a row by one agent wear one mark
+/// (MacAgentMarks). Without the setting AgentInk alone says who, for a day.
 enum LineAuthors {
     static let showAllKey = "kore.mac.lineAuthors"
     static var showAll: Bool { UserDefaults.standard.bool(forKey: showAllKey) }
@@ -13,14 +12,50 @@ enum LineAuthors {
     struct Line: Sendable {
         let index: Int
         let agent: String
-        let host: Bool
+        let atMs: Int64
     }
 
-    /// The lines of `content` an agent last wrote, in one of its `inked` runs
-    /// or, with `showAll`, whenever (the Kore host's too); empty without Git,
-    /// a repository, or any such line.
-    static func lines(of path: String, content: String, root: URL, showAll: Bool, inked: [AgentRun]) -> [Line] {
-        guard showAll || !inked.isEmpty, NoteGit.available, FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) else { return [] }
+    /// Lines in a row one agent wrote, those with no word in them keeping
+    /// them together: where the first is and where they all are.
+    struct Block: Equatable, Sendable {
+        let agent: String
+        /// When the latest of them was written.
+        var atMs: Int64
+        var first: NSRange
+        var range: NSRange
+    }
+
+    static func blocks(_ lines: [Line], in text: String, but inked: [NSRange] = []) -> [Block] {
+        guard !lines.isEmpty else { return [] }
+        let whole = text as NSString, by = Dictionary(lines.map { ($0.index, $0) }, uniquingKeysWith: { first, _ in first })
+        var found: [Block] = []
+        var open = false
+        // Its properties are not lines of the page.
+        let body = NoteFrontmatter(text).bodyOffset
+        var location = 0, index = 0
+        while location < whole.length {
+            let (range, next) = AgentActivity.line(at: location, in: whole)
+            if range.location >= body, AgentActivity.hasWords(whole.substring(with: range)) {
+                let line = inked.contains { NSLocationInRange(range.location, $0) } ? nil : by[index]
+                if let line {
+                    if open, let last = found.last, last.agent == line.agent {
+                        found[found.count - 1].range = NSUnionRange(last.range, range)
+                        found[found.count - 1].atMs = max(last.atMs, line.atMs)
+                    } else {
+                        found.append(Block(agent: line.agent, atMs: line.atMs, first: range, range: range))
+                    }
+                }
+                open = line != nil
+            }
+            (location, index) = (next, index + 1)
+        }
+        return found
+    }
+
+    /// The lines of `content` an agent (or the Kore host) last wrote; empty
+    /// without Git, a repository, or any such line.
+    static func lines(of path: String, content: String, root: URL) -> [Line] {
+        guard NoteGit.available, FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) else { return [] }
         let shown = FileManager.default.temporaryDirectory.appendingPathComponent("kore-blame-\(UUID().uuidString).md")
         guard (try? content.write(to: shown, atomically: true, encoding: .utf8)) != nil else { return [] }
         defer { try? FileManager.default.removeItem(at: shown) }
@@ -44,39 +79,20 @@ enum LineAuthors {
                 time = t
             }
         }
-        // A commit's time is in whole seconds.
-        func isInked(_ time: TimeInterval, by agent: String? = nil) -> Bool {
-            let ms = Int64(time) * 1000
-            return inked.contains { $0.startMs < ms + 1000 && ms <= $0.endMs && (agent == nil || AgentIdentity($0.agent).name == agent) }
-        }
-        let wanted = Set(byLine.filter { $0.1 != String(repeating: "0", count: 40) && (showAll || isInked($0.2)) }.map(\.1))
+        let wanted = Set(byLine.map(\.1)).subtracting([String(repeating: "0", count: 40)])
         guard !wanted.isEmpty,
               let log = NoteGit.git(["log", "--no-walk", "--format=%H%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1e"] + Array(wanted), in: root)
         else { return [] }
-        var writers: [String: (String, Bool)] = [:]
+        var writers: [String: String] = [:]
         for record in log.split(separator: "\u{1e}") {
             let fields = record.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
             guard fields.count >= 2 else { continue }
             let agent = fields.count > 2 ? fields[2].trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            if !agent.isEmpty { writers[fields[0]] = (agent, false) }
-            else if fields[1] == "Kore host", showAll { writers[fields[0]] = ("Kore host", true) }
+            if !agent.isEmpty { writers[fields[0]] = agent }
+            else if fields[1] == "Kore host" { writers[fields[0]] = "Kore host" }
         }
         return byLine.compactMap { index, commit, time in
-            guard let (agent, host) = writers[commit], showAll || isInked(time, by: agent) else { return nil }
-            return Line(index: index, agent: agent, host: host)
+            writers[commit].map { Line(index: index, agent: $0, atMs: Int64(time) * 1000) }
         }
-    }
-
-    /// A hue per agent name, stable across sessions (agentHue).
-    static func hue(_ name: String) -> CGFloat {
-        var hash: UInt32 = 0
-        for unit in name.lowercased().utf16 { hash = hash &* 31 &+ UInt32(unit) }
-        return CGFloat(hash % 360) / 360
-    }
-
-    /// The wash under an agent's lines: its hue at 65 % saturation, 8 % strong.
-    static func wash(_ line: Line) -> NSColor {
-        let base = line.host ? MacTokens.ns(.textMuted) : NSColor(hue: hue(line.agent), saturation: 0.65, brightness: 0.82, alpha: 1)
-        return base.withAlphaComponent(0.1)
     }
 }

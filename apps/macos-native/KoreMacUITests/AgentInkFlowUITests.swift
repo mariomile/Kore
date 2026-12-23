@@ -1,8 +1,9 @@
 import XCTest
 
 /// What agents wrote lately, read from the vault's Git history on the real
-/// app (ci/seed-flows.py commits it as the backup does): the mark after their
-/// lines says when and why, and the page's ••• who worked on it this week.
+/// app (ci/seed-flows.py commits it as the backup does): one mark on their lines
+/// says when and why, a pointer resting on any of them who wrote it, and the
+/// page's ••• who worked on it this week.
 final class AgentInkFlowUITests: KoreFlowTestCase {
     private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
     private func file(_ name: String) -> String { (try? String(contentsOfFile: "\(vault)/Agentweek flow/\(name).md", encoding: .utf8)) ?? "" }
@@ -14,7 +15,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
     private func openMark(_ app: XCUIApplication, in name: String) -> XCUIElement {
         quickOpen(app, name)
         let mark = element(app, "agent.mark")
-        XCTAssertTrue(mark.waitForExistence(timeout: 20), "the agent's mark follows its last line")
+        XCTAssertTrue(mark.waitForExistence(timeout: 20), "the agent's lines wear its mark")
         for _ in 0..<5 where !element(app, "agent.mark.undo").exists {
             rest(on: mark)
             _ = element(app, "agent.mark.undo").waitForExistence(timeout: 2)
@@ -58,6 +59,54 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
         element(app, "agent.mark.keep").click()
         XCTAssertTrue(mark.waitForNonExistence(timeout: 5), "kept, the mark goes")
         XCTAssertEqual(file("Agentwhy flow"), before, "and the note stays as it was")
+    }
+
+    /// The pointer resting on a line an agent wrote names it at the line's end,
+    /// for a line without the mark too; on the owner's line nothing shows.
+    func testAPointerOnALineSaysWhoWroteIt() {
+        let app = launch(["-kore.mac.theme", "light"])
+        quickOpen(app, "Agentwhy flow")
+        let mark = element(app, "agent.mark")
+        XCTAssertTrue(mark.waitForExistence(timeout: 20), "the agent's lines wear its mark")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "agent.mark").count, 1, "one mark for both lines")
+        shot(app, "agent-lines-light")
+        func point(at rows: CGFloat) {
+            let line = mark.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -40, dy: rows * 28))
+            line.withOffset(CGVector(dx: -8, dy: 0)).hover()
+            line.hover()
+        }
+        let name = element(app, "agent.line")
+        for _ in 0..<5 where !name.exists {
+            point(at: 1)
+            _ = name.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(name.exists, "the line under the mark says who wrote it")
+        XCTAssertTrue(words(name).contains("Claude · "), "who and when: \(words(name))")
+        XCTAssertGreaterThan(name.frame.midY, mark.frame.maxY - 4, "at the end of its own line")
+        shot(app, "agent-line-hover-light")
+        point(at: 0)
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "so does the marked line")
+        XCTAssertLessThan(abs(name.frame.midY - mark.frame.midY), 6, "beside its mark")
+        point(at: -1)
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5), "the owner's line names nobody")
+    }
+
+    /// With Show who wrote each line, kept lines keep a mark: who and when only.
+    func testLinesKeepTheirMarkWithTheSetting() {
+        let app = launch(["-kore.mac.theme", "dark", "-kore.mac.lineAuthors", "YES"])
+        _ = openMark(app, in: "Agentlist flow")
+        element(app, "agent.mark.keep").click()
+        XCTAssertTrue(element(app, "agent.mark.keep").waitForNonExistence(timeout: 5), "kept")
+        app.textViews.firstMatch.hover()
+        let mark = element(app, "agent.mark")
+        XCTAssertTrue(mark.waitForExistence(timeout: 10), "the lines still say who wrote them")
+        for _ in 0..<5 where !element(app, "agent.mark.words").exists {
+            rest(on: mark)
+            _ = element(app, "agent.mark.words").waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(words(element(app, "agent.mark.words")).contains("Codex · "), "who and when")
+        XCTAssertFalse(element(app, "agent.mark.undo").exists, "and nothing to undo any more")
+        shot(app, "agent-signed-dark")
     }
 
     func testAFolderListsItsAgentsInTheDark() {

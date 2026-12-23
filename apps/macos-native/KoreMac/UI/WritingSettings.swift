@@ -38,7 +38,7 @@ struct WritingSettings: View {
                 OptionCards(DailyLayoutPref.allCases, selected: $dailyLayout, label: \.label, detail: \.detail)
             }
             SettingsSwitch("Full-width notes", "Stretch note text across the window with a small edge margin.", isOn: $fullWidth)
-            SettingsSwitch("Show who wrote each line", "Tint what each agent last wrote in its own color. Without it, an agent’s lines stay tinted for a day after it writes.", isOn: $lineAuthors)
+            SettingsSwitch("Show who wrote each line", "A small mark says which agent last wrote a passage. Without it, the mark leaves a day after the agent writes.", isOn: $lineAuthors)
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", "Pressing Return at the end of a heading starts a new bullet.", isOn: $bulletAfterHeading)

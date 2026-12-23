@@ -84,6 +84,12 @@ Kore-Why: Logged the call
   `NoteUndo` (his line alone where both changed one; a note it cannot take apart is
   left as it is), and says how many of his lines stayed.
 - **Why** shows the reasons the run's writes gave, joined with ` · `.
+- **The mark** (Kore Native): lines in a row by one agent wear one, its logo in
+  the text's quiet ink after the first of them, with no colour behind the
+  words. On the Mac a pointer resting on any of those lines reads who and when;
+  on the mark it opens Keep, Undo and Why, and only the lines Undo takes back
+  stay lit. Once a run is no longer inked the mark goes, or, with Show who wrote each line,
+  stays and says only who and when.
 - Kore Native for Mac reads both: this history (`AgentCommits.week`) and the
   change feed below. A commit of writes it pulled itself is not counted again
   (`AgentInk.merged`). It commits an agent's notes two seconds after a write,

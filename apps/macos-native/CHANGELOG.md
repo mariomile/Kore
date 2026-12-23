@@ -26,12 +26,16 @@ words for the person using the app.
 
 > Safer notes: Trash, Undo and renamed notes
 
+### New
+- Pinned daily notes show in Pinned with your other pinned notes, and a day's ••• menu can pin or un-pin it.
+
 ### Fixed
 - **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file comes back with Undo, to the page you were on.
 - **[Undo] Undo and Redo are saved at once:** before, the file kept the undone change until the next key, and closing the note first lost the undo.
 - **[Notes] A change of capitals in a note's name:** synced from another device, it no longer moves the note to the Trash.
 - A note's card shows its picture right after Kore opens too.
 - Editing the words of an X post no longer shows a grey patch behind its name.
+- Search (⌘K) takes what you type right away, also after a click in the note.
 
 ## 0.2.48 (2026-12-23)
 

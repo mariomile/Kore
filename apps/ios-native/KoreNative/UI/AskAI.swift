@@ -90,7 +90,7 @@ struct AskAISheet: View {
             Group {
                 if run.prompt == nil { picker } else { preview }
             }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle(run.prompt?.label ?? "Ask AI")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

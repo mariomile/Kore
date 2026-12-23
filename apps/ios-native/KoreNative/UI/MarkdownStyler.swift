@@ -2054,7 +2054,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     block = EmbedBlock(.file(name), width: contentWidth)
                 }
             case .pdf?:
-                block = EmbedBlock(.pdf(title: VaultMedia.pdfName(file), file: file, stage: images?.pdfUndrawable(file) != true), width: contentWidth)
+                block = EmbedBlock(.pdf(title: VaultMedia.pdfName(name), file: file, stage: images?.pdfUndrawable(file) != true), width: contentWidth)
             case nil:
                 block = EmbedBlock(.file(name), width: contentWidth)
             }

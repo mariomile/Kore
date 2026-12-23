@@ -140,7 +140,7 @@ final class SavedPostTests: XCTestCase {
         defer { h.tearDown() }
         let before = h.text
         h.caret((before as NSString).range(of: "After").location)
-        h.backspace(2)
+        h.backspace()
         h.view.layoutIfNeeded()
         XCTAssertEqual(h.view.selectedRange, second.range)
         let ring = try XCTUnwrap(h.view.subviews.first { $0.accessibilityIdentifier == "selected-post" }, "the ring")

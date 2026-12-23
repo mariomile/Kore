@@ -65,7 +65,7 @@ struct ChatScreen: View {
             }
             .animation(.koreFade, value: addOpen)
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .overlay(alignment: .bottom) {
                 if let toast {
                     GlassToast(text: toast, icon: "CheckCircle").padding(.bottom, 120)
@@ -493,8 +493,8 @@ struct ChatScreen: View {
         .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         // Pulled down into the keys, the composer takes them along. A shorter
         // drag stays the field's, to scroll a long draft.
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { drag in
-            if composing, drag.translation.height > abs(drag.translation.width), drag.location.y > composerHeight { composing = false }
+        .gesture(ComposerPull(isEnabled: composing) { finger in
+            if finger.y > composerHeight { composing = false }
         })
         .overlay(alignment: .bottomLeading) {
             // Stands on top of the composer, growing upward.

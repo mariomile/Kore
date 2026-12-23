@@ -635,6 +635,9 @@ final class NoteTextView: UITextView {
     /// A post's words open for editing in its card.
     var postWords: PostWords?
     private var postRing: UIView?
+    var wearsPostRing: Bool { postRing != nil }
+    /// While the post is lifted: the ring is no part of the block in hand.
+    var hidesPostRing = false { didSet { postRing?.isHidden = hidesPostRing } }
 
     /// The selected post wears the ring a selected picture has on the Mac, in
     /// place of UIKit's tint and handles.
@@ -665,6 +668,7 @@ final class NoteTextView: UITextView {
         ring.layer.borderColor = Tokens.accent.resolvedColor(with: traitCollection).cgColor
         let frame = card.insetBy(dx: -2, dy: -2)
         if ring.frame != frame { ring.frame = frame }
+        ring.isHidden = hidesPostRing
         selectionDisplay.maskSelection(true)
     }
 

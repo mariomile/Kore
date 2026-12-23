@@ -204,7 +204,6 @@ struct KoreNativeApp: App {
                     }) {
                         GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
-                        .coverSurface()
                     }
                     .sheet(item: $pairLink) { link in
                         NavigationStack { SyncPage(link: link.url) }

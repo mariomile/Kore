@@ -97,6 +97,8 @@ final class AIFlowTests: XCTestCase {
         field.typeText("Be concise.")
         shot("system-prompt")
         app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Save closes the sheet")
+        reveal(app.buttons["ai-system-prompt"])
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'ai-system-prompt' AND label CONTAINS 'Custom'")).firstMatch.waitForExistence(timeout: 25), "the Instructions row reads Custom")
 
         // Audio memos options.

@@ -94,7 +94,7 @@ struct NoteCoverSheet: View {
                 }
                 .padding(Tokens.space4)
             }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -485,6 +485,13 @@ extension View {
         modifier(KeyboardRoom()).containerBackground(Color(token: Tokens.surfaceApp), for: .navigation)
     }
 
+    /// The colour a page or sheet stands on, down behind the keyboard: only the
+    /// content makes room for the keys. A plain `background` stops at their
+    /// edge, and the system's black or white shows beside their round corners.
+    func surfaceBackground(_ token: UIColor = Tokens.surfaceApp) -> some View {
+        background(Color(token: token).ignoresSafeArea())
+    }
+
     /// The same behind a full-screen cover, which has no page of a stack to
     /// paint: without it, black shows beside the keyboard's round corners.
     func coverSurface() -> some View {

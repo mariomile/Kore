@@ -11,6 +11,9 @@ words for the person using the app: what they can now do, what works better.
 
 ### New
 - A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
+- The AI chat is quieter: answers, sources and changed notes read as part of the page, with fewer cards.
+- Pick how much effort a model puts in, right from the chat's model menu.
+- Settings, AI chooses the model new chats start on and which models the menu shows. Opus 5.6 and Sonnet 5.6 are in.
 
 ### Faster
 - Writing in a long table stays quick: a key redraws its own row, not the whole table.
@@ -19,6 +22,9 @@ words for the person using the app: what they can now do, what works better.
 - A table wider than the screen keeps its columns: the words wrap inside their cell, and the bars no longer show. Tap a cell and you write right there.
 - Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
 - Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
+- A table in an answer is a real table, with its columns aligned, also while the answer arrives.
+- What the AI says after looking something up starts its own paragraph.
+- In the chat, the page stays in place while you type, and a tap, a scroll or a pull on the message field puts the keyboard away.
 
 ## 0.3.48 (2026-12-23)
 

@@ -164,6 +164,7 @@ struct KoreNativeApp: App {
                         .environment(store)
                         .environment(cloud)
                         .environment(github)
+                        .coverSurface()
                         .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                     }
                     .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
@@ -202,6 +203,7 @@ struct KoreNativeApp: App {
                     }) {
                         GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
+                        .coverSurface()
                     }
                     .sheet(item: $pairLink) { link in
                         NavigationStack { SyncPage(link: link.url) }

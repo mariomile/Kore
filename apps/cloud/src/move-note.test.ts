@@ -188,6 +188,12 @@ describe('move_note', () => {
       ['a/my_plàn.md', 'a/New.md'],
       '[[New]] [[a/New]] [[New]] [[New]] [[New#Goals]]',
     ],
+    [
+      'spaces around the name',
+      { 'a/Plan.md': '# P\n', 'l.md': '[[   Plan  ]] [[  /a/Plan]]' },
+      ['a/Plan.md', 'a/New.md'],
+      '[[New]] [[a/New]]',
+    ],
   ])('links follow: %s', async (_case, files, [from = '', to = ''], expected) => {
     expect(await linkAfter(files, from, to)).toEqual({
       link: expected,
@@ -211,6 +217,11 @@ describe('move_note', () => {
       { 'a/Plan.md': '# A\n', 'l.md': "---\nup: '[[Plan]]'\nstatus: on\n---\n" },
       ['a/Plan.md', "a/Mario's plan.md"],
     ],
+    [
+      'the new name would end a property with an apostrophe before the link',
+      { 'a/Plan.md': '# A\n', 'l.md': '---\nup: "Mario\'s [[Plan]]"\n---\n' },
+      ['a/Plan.md', 'a/The "big" plan.md'],
+    ],
   ])(
     'a link that may be wrong stays and is named: %s',
     async (_case, files, [from = '', to = '']) => {
@@ -232,6 +243,27 @@ describe('move_note', () => {
       files[`a${index}.md`] = 'the plan is fine'
     }
     expect((await linkAfter(files, 'a/Plan.md', 'a/Bar.md')).link).toBe('[[Bar]]')
+  })
+
+  it('finds the one link to a name in another script among hundreds that say it', async () => {
+    const files: Record<string, string> = { 'a/План.md': '# P\n' }
+    for (let index = 0; index < 220; index += 1) {
+      files[`a${index}.md`] = 'план [[Other]]'
+    }
+    files['l.md'] = '[[План]]'
+    expect((await linkAfter(files, 'a/План.md', 'a/Bar.md')).link).toBe('[[Bar]]')
+  })
+
+  it("spends no rewrite on links by name when a note at the vault's top only moves", async () => {
+    const files: Record<string, string> = { 'Plan.md': '# P\n' }
+    for (let index = 0; index <= MAX_LINK_REWRITES; index += 1) {
+      files[`a${index}.md`] = '[[Plan]]'
+    }
+    files['l.md'] = '[[/Plan]]'
+    expect(await linkAfter(files, 'Plan.md', 'b/Plan.md')).toEqual({
+      link: '[[b/Plan]]',
+      failed: [],
+    })
   })
 
   it('refuses a name no link can spell', async () => {

@@ -258,9 +258,34 @@ struct ChatScreen: View {
 
     // MARK: Empty state
 
+    /// It scrolls: with the keyboard up it can be taller than the room left,
+    /// and a page that can't shrink pushes the header under the status bar
+    /// and the composer behind the keys. The mark and the greeting step aside
+    /// while typing, so the suggestions fit.
     private var greeting: some View {
+        GeometryReader { room in
+            ScrollView {
+                VStack(spacing: Tokens.space4) {
+                    Spacer(minLength: 0)
+                    if !composing {
+                        hello.transition(.opacity)
+                        Spacer(minLength: 0)
+                        Spacer(minLength: 0)
+                    }
+                    suggestions
+                }
+                .frame(maxWidth: .infinity, minHeight: room.size.height)
+                .contentShape(Rectangle())
+                .onTapGesture { composing = false }
+                .animation(.koreFade, value: composing)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.immediately)
+        }
+    }
+
+    private var hello: some View {
         VStack(spacing: Tokens.space4) {
-            Spacer()
             // The transparent mark, inverted in light (the desktop boot screen's): no tile, no border.
             Image("MarkKore")
                 .resizable()
@@ -278,13 +303,7 @@ struct ChatScreen: View {
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
             .padding(.horizontal, Tokens.space5)
-            Spacer()
-            Spacer()
-            suggestions
         }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture { composing = false }
     }
 
     /// The empty transcript's lists, as Kore's (mobile/chat-suggestions.tsx):

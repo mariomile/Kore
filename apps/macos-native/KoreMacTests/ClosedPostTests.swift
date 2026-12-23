@@ -70,6 +70,18 @@ import XCTest
         XCTAssertEqual(view.selectedRange(), NSRange(location: NSMaxRange(range(Self.grace, in: view)) + 1, length: 0), "down, over both")
     }
 
+    /// VoiceOver and the flows find a post where its card is.
+    func testAPostIsFoundWhereItsCardIs() throws {
+        let view = try editor()
+        let posts = (view.accessibilityChildren() ?? []).compactMap { $0 as? MacPostBylineElement }
+        XCTAssertEqual(posts.count, 2)
+        for (element, words) in zip(posts, ["First", "Second"]) {
+            let post = try XCTUnwrap(PostBlock.at(range(words, in: view).location, in: view.string as NSString))
+            let card = try XCTUnwrap(view.postCard(post)), window = try XCTUnwrap(view.window)
+            XCTAssertEqual(element.accessibilityFrame(), window.convertToScreen(view.convert(card, to: nil)))
+        }
+    }
+
     func testBackspaceSelectsThenDeletes() throws {
         let view = try editor("Above\n\n\(Self.ada)\nBelow\n")
         view.setSelectedRange(range("Below", in: view))

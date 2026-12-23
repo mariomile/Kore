@@ -242,7 +242,12 @@ extension MacNoteTextView {
     }
 
     /// Shows where a drop at `target` (a line start) lands; nil hides it.
+    /// The trackpad knocks at each new place (Tauri's block-drag-haptics.tsx).
     func showDrop(at target: Int?) {
+        if target != shownDrop {
+            shownDrop = target
+            if target != nil { MacAppearance.knock(.alignment) }
+        }
         guard let target, let storage = textStorage else { dropLine.removeFromSuperview(); return }
         let text = storage.string as NSString
         let y: CGFloat
@@ -300,6 +305,18 @@ extension EditorSession {
         for edit in BlockOps.renumbered(around: location, in: storage.string as NSString).reversed() {
             replace(edit.range, with: edit.number)
         }
+    }
+
+    /// Takes `block` out of the note; the list it leaves counts on. Returns
+    /// where the caret goes in its place.
+    @discardableResult
+    func takeOut(_ block: NSRange) -> Int {
+        guard let storage = textView?.textStorage else { return block.location }
+        let gone = BlockOps.removal(of: block, in: storage.string as NSString)
+        guard replace(gone, with: "") else { return block.location }
+        let caret = BlockGaps.caret(afterRemovalAt: gone.location, in: storage.string as NSString)
+        if storage.length > 0 { renumber(around: min(caret, storage.length - 1)) }
+        return caret
     }
 
     /// Runs `change` as one undo step with the caret on `line`, a card's
@@ -546,17 +563,16 @@ extension EditorSession {
         guard let view = textView else { return }
         let text = view.string as NSString
         guard line.location < text.length, let block = styler.gripBlock(at: text.lineRange(for: NSRange(location: line.location, length: 0)), in: text) else {
-            view.gripDragging = false; view.showDrop(at: nil); return
+            endDrag(in: view); return
         }
         guard let point else {
             let target = dropTarget
-            view.gripDragging = false
-            view.showDrop(at: nil)
-            dropTarget = nil
+            endDrag(in: view)
             guard let target, let move = BlockOps.relocate([block], to: target, in: text), let landed = move.starts.first,
                   editStaysInZoom(move.edit.range) else { return }
             onBlock(line) { view, _ in
                 guard self.replace(move.edit.range, with: move.edit.replacement) else { return }
+                MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
                 view.setSelectedRange(NSRange(location: landed, length: 0))
                 self.renumber(around: landed)
                 // The list the block left counts on too.
@@ -565,10 +581,25 @@ extension EditorSession {
             }
             return
         }
-        view.gripDragging = true
+        if !view.gripDragging {
+            view.gripDragging = true
+            wakeDays()
+        }
         view.autoscrollDrag(event)
         dropTarget = dropLocation(for: point, moving: block)
         view.showDrop(at: dropTarget)
+    }
+
+    /// A block is carried: the calendars on screen take it (MacDayDrop).
+    func wakeDays() {
+        MainActor.assumeIsolated { MacDayDrop.shared.begin(from: vault.naming.daily.date(of: path)) }
+    }
+
+    func endDrag(in view: MacNoteTextView) {
+        view.gripDragging = false
+        view.showDrop(at: nil)
+        dropTarget = nil
+        MainActor.assumeIsolated { _ = MacDayDrop.shared.end() }
     }
 
     /// The line start a drop at `point` lands on: before the block level

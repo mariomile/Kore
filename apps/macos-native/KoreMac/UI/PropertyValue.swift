@@ -4,8 +4,8 @@ import SwiftUI
 struct PropertyValue: View {
     let line: PropertyLine
     let keyboard: PropertyKeyboard
-    let set: (String, FrontmatterValue?) -> Void
-    @State private var picking = false
+    let set: (FrontmatterValue?) -> Void
+    @State private var card = PropertyCard()
 
     var body: some View {
         switch line.type {
@@ -24,15 +24,15 @@ struct PropertyValue: View {
             picker(value: line.items.joined(separator: ", ")) { pills } card: {
                 ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
                              rows: { PickerChoice.options($0, all: choices, picked: line.items, colors: line.colors, multi: multi) { next in
-                                 set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
+                                 set(next.isEmpty ? line.emptied : multi ? .list(next) : .string(next[0]))
                              } },
-                             close: { picking = false }, width: ChoicePicker.width(showing: choices))
-                    .cardKeys { picking = false }
+                             close: { card.isOpen = false }, width: ChoicePicker.width(showing: choices))
+                    .cardKeys { card.isOpen = false }
             }
         case "date":
-            picker(value: day.map(Self.words) ?? "") { dateFace } card: {
-                DateField(day: day, pick: { set(line.key, .string(NoteProperties.isoDay.string(from: $0))) },
-                          clear: { set(line.key, emptied) }, close: { picking = false })
+            picker(value: day.map(Self.words) ?? line.value?.text ?? "") { dateFace } card: {
+                DateField(day: day, pick: { set(.string(NoteProperties.isoDay.string(from: $0))) },
+                          clear: { set(line.emptied) }, close: { card.isOpen = false })
             }
         case "rating":
             PropertyValueBox(name: line.name, keyboard: keyboard, clickable: false) { key in
@@ -53,32 +53,28 @@ struct PropertyValue: View {
             .propertyTextFace()
         default:
             InlineField(text: line.value?.text ?? "", numeric: line.type == "number", label: line.name, keyboard: keyboard) { value in
-                set(line.key, value ?? emptied)
+                set(value ?? line.emptied)
             }
         }
     }
 
     /// A value picked from a card under it: a click or Return opens the card.
-    private func picker(value: String, @ViewBuilder face: () -> some View, @ViewBuilder card: @escaping () -> some View) -> some View {
+    private func picker(value: String, @ViewBuilder face: () -> some View, @ViewBuilder card picker: @escaping () -> some View) -> some View {
         let face = face()
-        return PropertyValueBox(name: line.name, keyboard: keyboard, picking: picking) { key in
+        return PropertyValueBox(name: line.name, keyboard: keyboard, card: card) { key in
             switch key {
-            case .open: picking = true
-            case .clear: if !line.isEmpty { set(line.key, emptied) }
+            case .open: card.isOpen = true
+            case .clear: if !line.isEmpty { set(line.emptied) }
             default: break
             }
         } content: {
-            Button { picking = true } label: { face.contentShape(Rectangle()) }
+            Button { card.isOpen = true } label: { face.contentShape(Rectangle()) }
                 .buttonStyle(.korePlain)
                 .accessibilityLabel(line.name)
                 .accessibilityValue(value)
-                .propertyCard(isPresented: $picking, content: card)
+                .propertyCard(isPresented: $card.isOpen, content: picker)
         }
     }
-
-    /// What an emptied field keeps: nothing when its type declares it, its
-    /// bare key when only the note does, so the row stays to type in again.
-    private var emptied: FrontmatterValue? { line.typed ? nil : .string("") }
 
     private var checked: Bool {
         switch line.value {
@@ -90,7 +86,7 @@ struct PropertyValue: View {
 
     private func toggle() {
         keyboard.take()
-        set(line.key, .bool(!checked))
+        set(.bool(!checked))
     }
 
     private var rating: Int {
@@ -102,7 +98,7 @@ struct PropertyValue: View {
         keyboard.take()
         let stars = max(0, min(5, stars))
         guard stars != rating else { return }
-        set(line.key, stars == 0 ? nil : .number(Double(stars)))
+        set(stars == 0 ? line.emptied : .number(Double(stars)))
     }
 
     /// The type's options; a loose field offers the values it holds.
@@ -128,7 +124,14 @@ struct PropertyValue: View {
 
     private var dateFace: some View {
         Group {
-            if let day { Text(Self.words(day)).foregroundStyle(MacTokens.text) } else { PropertyEmpty() }
+            if let day {
+                Text(Self.words(day)).foregroundStyle(MacTokens.text)
+            } else if let written = line.value?.text, !line.isEmpty {
+                // Not a day Kore can read: as it is written, never "Empty".
+                Text(written).foregroundStyle(MacTokens.text)
+            } else {
+                PropertyEmpty()
+            }
         }
         .propertyTextFace()
     }
@@ -156,8 +159,8 @@ private extension View {
 private struct RelationField: View {
     let line: PropertyLine
     let keyboard: PropertyKeyboard
-    let set: (String, FrontmatterValue?) -> Void
-    @State private var picking = false
+    let set: (FrontmatterValue?) -> Void
+    @State private var card = PropertyCard()
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
@@ -166,9 +169,9 @@ private struct RelationField: View {
 
     var body: some View {
         let links = self.links
-        PropertyValueBox(name: line.name, keyboard: keyboard, picking: picking) { key in
+        PropertyValueBox(name: line.name, keyboard: keyboard, card: card) { key in
             switch key {
-            case .open: picking = true
+            case .open: card.isOpen = true
             case .clear: write(Array(links.dropLast()))
             default: break
             }
@@ -191,23 +194,23 @@ private struct RelationField: View {
                 .background { adder { Color.clear.contentShape(Rectangle()) } }
             }
         }
-        .propertyCard(isPresented: $picking) {
+        .propertyCard(isPresented: $card.isOpen) {
             ChoicePicker(prompt: "Link a note", empty: "No notes found",
                          rows: { PickerChoice.notes($0, type: line.target, links: links, many: many, store: store, set: write) },
-                         close: { picking = false })
-                .cardKeys { picking = false }
+                         close: { card.isOpen = false })
+                .cardKeys { card.isOpen = false }
         }
     }
 
     private func adder(@ViewBuilder face: () -> some View) -> some View {
-        Button(action: { picking = true }, label: face)
+        Button(action: { card.isOpen = true }, label: face)
             .buttonStyle(.korePlain)
             .accessibilityLabel(links.isEmpty || many ? "Add a note to \(line.name)" : "Change \(line.name)")
     }
 
     private func write(_ links: [String]) {
         guard links != self.links else { return }
-        set(line.key, links.isEmpty ? nil : many ? .list(links) : .string(links[0]))
+        set(links.isEmpty ? line.emptied : many ? .list(links) : .string(links[0]))
     }
 }
 
@@ -301,19 +304,19 @@ struct TagsValue: View {
     let keyboard: PropertyKeyboard
     let add: (String) -> Void
     let remove: (String) -> Void
-    @State private var picking = false
+    @State private var card = PropertyCard()
 
     var body: some View {
-        PropertyValueBox(name: "Tags", keyboard: keyboard, picking: picking, clickable: false) { key in
+        PropertyValueBox(name: "Tags", keyboard: keyboard, card: card, clickable: false) { key in
             switch key {
-            case .open: picking = true
+            case .open: card.isOpen = true
             case .clear: if let last = tags.last { remove(last) }
             default: break
             }
         } content: {
             ChipFlow(spacing: MacTokens.space1, line: PropertyRowMetrics.chipLine) {
                 ForEach(tags, id: \.self) { tag in TagChip(tag: tag) { remove(tag) } }
-                TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, picking: $picking, add: add)
+                TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, picking: $card.isOpen, add: add)
                     // Its "+" stands where a value starts, its tone reaches before it.
                     .padding(.leading, tags.isEmpty ? -PropertyRowMetrics.toneReach : 0)
             }

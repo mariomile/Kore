@@ -52,6 +52,9 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
 # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
 (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
+# A note with a backlink to click before a search (SearchFlowUITests).
+(root / "Keysflow harbor.md").write_text("# Keysflow harbor\n\nA short note.\n")
+(root / "Keysflow source.md").write_text("# Keysflow source\n\nSee [[Keysflow harbor]].\n")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
@@ -164,6 +167,8 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # Pinned notes in the vault's own order (SidebarArrangeFlowUITests), beside the bare-pinned Recipes.
 (root / "Knowledge" / "Pin flow alpha.md").write_text("---\npinned: 1\n---\n# Pin flow alpha\n")
 (root / "Knowledge" / "Pin flow beta.md").write_text("---\npinned: 0\n---\n# Pin flow beta\n")
+# A pinned day, after the numbered notes and before Recipes (a day's title sorts as its date).
+(root / "daily" / "2026-02-03.md").write_text("---\npinned: true\n---\nThe day we chose Lisbon.\n")
 # Pages inside a note (PageFlowUITests): one page with lines in it, a note to make pages in, a note to move a line to.
 (root / "Page flow.md").write_text("# Page flow\n\nThe plan for the spring.\n\n- Trip plan ^page-tr1p01\n  - Book the flights\n  - [ ] Renew the insurance\n  - [x] Pick the dates\n  - Lisbon first, then Porto by train\n  - Pack light\n  - Call the hotel\n- Shopping list\n  - Sunscreen\n\nEverything else can wait.\n")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
@@ -185,6 +190,15 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci"))
 import card_files
 card_files.write(root / "Card flow")
+# The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
+# drop on a day, and a file in the folder the project type keeps its notes in.
+(daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
+(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\n#tagclick\n\nAfter it.\n")
+for theme in ("light", "dark"):
+    (root / f"Link look {theme}.md").write_text(f"# Link look {theme}\n\nBefore the {theme} link.\n\n[Example site](https://example.com/look)\n\nAfter it.\n")
+(root / "Day drop flow.md").write_text("# Day drop flow\n\n- [ ] Daydrop task\n\t- Daydrop child\n\nDaydrop stays.\n")
+(root / "Projects").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Projects" / "Files flow brief.pdf")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.

@@ -81,6 +81,11 @@ struct Bench {
             await media()
             return
         }
+        // `-KoreBenchProfile YES`: only where the slow actions spend their time.
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") {
+            await profileActions()
+            return
+        }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }
@@ -147,11 +152,12 @@ struct Bench {
     /// done and undone six times under `sample`.
     private func profileActions() async {
         let session = session
-        let pairs: [(String, () -> Void, () -> Void)] = [
+        var pairs: [(String, () -> Void, () -> Void)] = [
             ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
             // A fresh tab each time: the page's first build, as the timed round sees it.
             ("page all notes first", { session.newTab(.allNotes) }, { session.closeActiveTab() }),
             ("page tasks first", { session.newTab(.tasks) }, { session.closeActiveTab() }),
+            ("page graph first", { session.newTab(.graph) }, { session.closeActiveTab() }),
             ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
             ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
             ("month", { session.showsMonth = true }, { session.showsMonth = false }),
@@ -161,7 +167,11 @@ struct Bench {
                 UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
                 MacAppearance.accentChanged()
             }, { session.showsSettings = false }),
+            ("split right", { session.split(.right) }, { session.closePane(session.tabs[session.active].focus) }),
         ]
+        if let collectionKey {
+            pairs.append(("collection first", { session.newTab(.type(collectionKey)) }, { session.closeActiveTab() }))
+        }
         session.go(.today); await settle()
         for (label, there, back) in pairs {
             let sampler = Self.startSample(seconds: 4)
@@ -672,7 +682,10 @@ struct Bench {
     private static func finish(_ sampler: (Process, URL)) async -> String {
         let process = sampler.0
         await Task.detached { process.waitUntilExit() }.value
-        return (try? String(contentsOf: sampler.1, encoding: .utf8)) ?? ""
+        // Read leniently: `sample` can cut a symbol inside a character, and a
+        // strict read of such a file gives nothing.
+        guard let data = try? Data(contentsOf: sampler.1) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func sample(seconds: Int) async -> String { await finish(startSample(seconds: seconds)) }
@@ -683,7 +696,9 @@ struct Bench {
     private static func printMain(_ text: String, label: String, minimum: Int = 20) {
         print("[kore-sample] ==== \(label)")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { print("[kore-sample] no main thread"); return }
+        // A main thread seen on more than one queue is headed
+        // "Main Thread   DispatchQueue_<multiple>", without the queue's name.
+        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") || $0.contains(": Main Thread") }) else { print("[kore-sample] no main thread in \(text.utf8.count) bytes"); return }
         let noise = ["LayoutEngineBox", "UnaryLayout", "LayoutProxy", "_PaddingLayout", "_FlexFrameLayout", "_FrameLayout", "StackLayout",
                      "ViewLayoutEngine", "deduplicated", "protocol witness", "load address", "LayoutEngine.", "closure #1 in closure #1"]
         var shown = 0

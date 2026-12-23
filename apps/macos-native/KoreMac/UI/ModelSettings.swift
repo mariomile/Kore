@@ -67,12 +67,7 @@ private struct DefaultModelMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(sections) { section in
-                Section("\(section.title) · \(section.via)") {
-                    ForEach(section.models) { item in option(item.label, item.choice) }
-                }
-            }
-            Section("On this Mac") { option("Apple Intelligence", .apple) }
+            ModelOptions(sections: sections, shown: \.models, picked: standard, pick: pick)
         } label: {
             SettingsMenuLabel(text: standard.macName, width: 220) {
                 if standard.onDevice {
@@ -89,8 +84,27 @@ private struct DefaultModelMenu: View {
         .accessibilityLabel("Default model: \(standard.macName)")
         .accessibilityIdentifier("model-default")
     }
+}
+
+/// A native menu's models: each engine's under its name, then the on-device
+/// one, the picked one marked.
+struct ModelOptions: View {
+    let sections: [ModelMenuSection]
+    /// Which of a section's models: every one, or only the chat menu's.
+    let shown: KeyPath<ModelMenuSection, [ModelMenuItem]>
+    let picked: ChatModelChoice
+    let pick: (ChatModelChoice) -> Void
+
+    var body: some View {
+        ForEach(sections.filter { !$0[keyPath: shown].isEmpty }) { section in
+            Section("\(section.title) · \(section.via)") {
+                ForEach(section[keyPath: shown]) { item in option(item.label, item.choice) }
+            }
+        }
+        Section("On this Mac") { option("Apple Intelligence", .apple) }
+    }
 
     private func option(_ label: String, _ choice: ChatModelChoice) -> some View {
-        Toggle(label, isOn: Binding(get: { choice == standard }, set: { _ in pick(choice) }))
+        Toggle(label, isOn: Binding(get: { choice == picked }, set: { _ in pick(choice) }))
     }
 }

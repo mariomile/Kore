@@ -31,6 +31,16 @@ import XCTest
 
     static func name(_ thing: Any?) -> String { thing.map { String(describing: Swift.type(of: $0)) } ?? "none" }
 
+    /// Posts a click at `point` of `view`.
+    static func click(_ view: NSView, at point: NSPoint) throws {
+        let window = try XCTUnwrap(view.window), place = view.convert(point, to: nil)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: kind, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            NSApp.postEvent(try XCTUnwrap(event), atStart: false)
+        }
+    }
+
     static let left = "\u{F702}", right = "\u{F703}", down = "\u{F701}", escape = "\u{1b}"
     private static let codes: [Character: UInt16] = ["m": 46, "o": 31, "r": 15, "\r": 36, "\u{1b}": 53, "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125]
 

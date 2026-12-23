@@ -248,7 +248,6 @@ Retry install | settings/update-field.tsx
 You're up to date. | settings/update-field.tsx
 Retry update install | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
-Move to a day | sidebar/sidebar-day-drop.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
 Already in the list | tags/options-list-editor.tsx

@@ -102,7 +102,7 @@ struct KeyField: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, NSTextFieldDelegate {
+    @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: KeyField
 
         /// The note editor's suggestion card, over the field's own editor.

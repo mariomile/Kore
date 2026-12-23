@@ -1,5 +1,5 @@
 import XCTest
-@testable import KoreMac
+@testable import Kore_Native
 
 /// Find in a note: which words it finds, and where an arrow goes from the caret.
 final class NoteMatchesTests: XCTestCase {

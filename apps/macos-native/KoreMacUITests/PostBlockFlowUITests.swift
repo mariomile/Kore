@@ -38,6 +38,14 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "post-selected")
         XCTAssertEqual(posts.element(boundBy: 1).value as? String, "selected", "a right click selects it")
+        // Another app in front: the selected post keeps its look.
+        let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+        finder.activate()
+        sleep(1)
+        shot(app, "post-selected-behind")
+        expectSameFill(app, posts, "behind another app")
+        app.activate()
+        sleep(1)
         editor.typeKey(.delete, modifierFlags: [])
         sleep(1)
         XCTAssertFalse(text.contains("Flow Two"), "Backspace deletes the selected post: \(text.debugDescription)")
@@ -52,16 +60,7 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(words.waitForExistence(timeout: 5), "its words are a field")
         words.typeText(" And more.")
         shot(app, "post-words")
-        let map = app.windows.firstMatch.screenshot().image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }
-        let window = app.windows.firstMatch.frame
-        /// How light a card is in its byline, between the name and the day.
-        func light(_ index: Int) -> CGFloat? {
-            guard let map else { return nil }
-            let card = posts.element(boundBy: index).frame, scale = CGFloat(map.pixelsWide) / window.width
-            return map.colorAt(x: Int((card.midX - window.minX) * scale), y: Int((card.minY + 24 - window.minY) * scale))?
-                .usingColorSpace(.sRGB)?.brightnessComponent
-        }
-        XCTAssertEqual(light(0) ?? 0, light(1) ?? 1, accuracy: 0.02, "no highlight shows through the card")
+        expectSameFill(app, posts, "while its words are open")
         let done = app.buttons["post-words-done"].firstMatch
         XCTAssertTrue(done.exists, "Done closes it")
         done.click()
@@ -71,6 +70,7 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
 
         // A click between the two posts makes a line there.
         let upper = posts.element(boundBy: 0).frame, lower = posts.element(boundBy: 1).frame
+        let window = app.windows.firstMatch.frame
         let spot = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: upper.midX - window.minX, dy: lower.minY - window.minY))
         spot.click()
@@ -78,5 +78,20 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
         sleep(1)
         XCTAssertTrue(text.contains("more.\n\nBetween them\n- **Flow Two**"), "a line between the posts: \(text.debugDescription)")
         shot(app, "post-between")
+    }
+
+    /// Both cards are as light in their byline, between the name and the day:
+    /// no text highlight shows through the one that is selected.
+    private func expectSameFill(_ app: XCUIApplication, _ posts: XCUIElementQuery, _ when: String) {
+        let window = app.windows.firstMatch, frame = window.frame
+        guard let map = window.screenshot().image.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) }) else { return XCTFail("no picture") }
+        let scale = CGFloat(map.pixelsWide) / frame.width
+        let light = (0..<2).map { index -> CGFloat in
+            let card = posts.element(boundBy: index).frame
+            return map.colorAt(x: Int((card.midX - frame.minX) * scale), y: Int((card.minY + 24 - frame.minY) * scale))?
+                .usingColorSpace(.sRGB)?.brightnessComponent ?? -1
+        }
+        XCTAssertGreaterThan(light[0], 0)
+        XCTAssertEqual(light[0], light[1], accuracy: 0.02, "no highlight shows through the card \(when)")
     }
 }

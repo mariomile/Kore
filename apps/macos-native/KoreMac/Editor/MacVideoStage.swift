@@ -23,16 +23,10 @@ final class MacVideoStage: NSView, WKNavigationDelegate, WKUIDelegate {
     private let state: MacVideoState
     private let web: WKWebView
     private var bar: NSView!
-    private var close: NSView!
     private var clock: Timer?
 
     var seconds: Int { state.seconds }
-    var docked = false {
-        didSet {
-            state.docked = docked
-            close.isHidden = !docked
-        }
-    }
+    var docked = false { didSet { state.docked = docked } }
 
     init(id: String, start: Int) {
         state = MacVideoState(seconds: start)
@@ -50,10 +44,8 @@ final class MacVideoStage: NSView, WKNavigationDelegate, WKUIDelegate {
         web.navigationDelegate = self
         web.uiDelegate = self
         web.setAccessibilityLabel("YouTube video")
-        bar = NSHostingView(rootView: MacVideoBar(state: state) { [weak self] in self?.onSave() })
-        close = NSHostingView(rootView: MacVideoClose { [weak self] in self?.onClose() })
-        close.isHidden = true
-        [web, bar, close].forEach(addSubview)
+        bar = NSHostingView(rootView: MacVideoBar(state: state, save: { [weak self] in self?.onSave() }, close: { [weak self] in self?.onClose() }))
+        [web, bar].forEach(addSubview)
         web.loadHTMLString(WebEmbedPage.video(id: id, start: start), baseURL: WebEmbedPage.videoOrigin)
         let clock = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(clock, forMode: .common)
@@ -71,8 +63,6 @@ final class MacVideoStage: NSView, WKNavigationDelegate, WKUIDelegate {
         super.layout()
         web.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - Self.barHeight))
         bar.frame = CGRect(x: 0, y: web.frame.maxY, width: bounds.width, height: Self.barHeight)
-        let side = MacTokens.space8
-        close.frame = CGRect(x: bounds.width - side - MacTokens.space2, y: MacTokens.space2, width: side, height: side)
     }
 
     func seek(_ seconds: Int) {
@@ -109,36 +99,27 @@ final class MacVideoStage: NSView, WKNavigationDelegate, WKUIDelegate {
     }
 }
 
-/// "Playing in the note · 7:05"; docked, the time and "+ Save moment".
+/// "Playing in the note · 7:05"; docked, the time, "+ Save moment" and Close,
+/// which over the picture would cover YouTube's own controls.
 private struct MacVideoBar: View {
     let state: MacVideoState
     let save: () -> Void
+    let close: () -> Void
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             if !state.docked { Text("Playing in the note ·") }
             Text(LinkLooks.clock(state.seconds)).monospacedDigit().accessibilityIdentifier("video.clock")
             Spacer(minLength: 0)
-            if state.docked { MacSaveMomentPill(save: save) }
+            if state.docked {
+                MacSaveMomentPill(save: save)
+                RoundIconButton(icon: "Close", help: "Close player", action: close)
+            }
         }
         .font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, MacTokens.space3).padding(.trailing, MacTokens.space1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MacTokens.surfaceHover)
-    }
-}
-
-private struct MacVideoClose: View {
-    let close: () -> Void
-
-    var body: some View {
-        Button(action: close) {
-            KoreIcon(name: "Close", size: 16).foregroundStyle(MacTokens.onScrim)
-                .frame(width: MacTokens.space8, height: MacTokens.space8)
-                .background(Circle().fill(MacTokens.scrim.opacity(0.55))).contentShape(Circle())
-        }
-        .buttonStyle(KorePress())
-        .accessibilityLabel("Close player")
     }
 }
 

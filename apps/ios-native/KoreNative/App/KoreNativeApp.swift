@@ -12,11 +12,8 @@ struct KoreNativeApp: App {
     @State private var approvalLink: ApprovalLink?
     /// What the old iPhone app left for this one, on offer until it is in.
     @State private var oldKore: TauriMove?
-    /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
-    @State private var allPath = NavigationPath()
-    /// Heterogeneous: Settings pushes onto Daily beside its notes.
-    @State private var dailyPath = NavigationPath()
-    @State private var tasksPath = NavigationPath()
+    /// The tab on screen and what each has open: never read in this body.
+    @State private var tabs = OpenTabs()
     @State private var reportedLaunch = false
     /// Timings sheet, for the bench harness: `korenative://perf`.
     @State private var showPerf = false
@@ -41,15 +38,10 @@ struct KoreNativeApp: App {
     @State private var newTaskAsked = false
     /// A task captured with text: its edit sheet opens once the capture sheet is gone.
     @State private var capturedTask: TaskItem?
-    @State private var dayJump: DayJump?
-    @State private var tab = AppTab.daily
-    /// The tabs not on screen are built once the notes are loaded, so the
-    /// first frame draws only the one you see.
+    /// The notes are loaded: the tabs not on screen are built (`TabPages`).
     @State private var otherTabsBuilt = false
     /// The vault whose launch passes ran: the foreground runs them again only after that.
     @State private var launchedGeneration: Int?
-    /// Bumped by New, Daily: brings the Daily tab back to today.
-    @State private var toToday = 0
     /// The calendar day the app was last in front on (wake to today).
     @State private var lastSeenDay = Calendar.current.startOfDay(for: .now)
     @State private var inbox = IntentInbox.shared
@@ -59,8 +51,6 @@ struct KoreNativeApp: App {
     @State private var blocks = BlockSelectionModel.shared
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
-
-    @State private var fronts = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, TabFront()) })
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -146,16 +136,12 @@ struct KoreNativeApp: App {
                         if let task = capturedTask { capturedTask = nil; inbox.editTask = task }
                     }) {
                         CaptureSheet(daily: {
-                            tab = .daily
-                            dailyPath = NavigationPath()
-                            toToday += 1
+                            tabs.openToday()
                         }, tasks: {
-                            tab = .tasks
-                            tasksPath = NavigationPath()
+                            tabs.open(.tasks)
                             newTaskAsked = true
                         }, note: openNewNote, open: openNote(at:), created: { task in
-                            tab = .tasks
-                            tasksPath = NavigationPath()
+                            tabs.open(.tasks)
                             capturedTask = task
                         })
                     }
@@ -302,16 +288,8 @@ struct KoreNativeApp: App {
             // Another vault opened: back to Daily, nothing of the old one left open.
             .onChange(of: session.generation) { old, _ in
                 guard old > 0 else { return }
-                tab = .daily
-                allPath = NavigationPath()
-                dailyPath = NavigationPath()
-                tasksPath = NavigationPath()
+                tabs.reset()
             }
-            // A new screen or tab always starts with the bar in place.
-            .onChange(of: tab) { bar.show() }
-            .onChange(of: allPath.count) { bar.show() }
-            .onChange(of: dailyPath.count) { bar.show() }
-            .onChange(of: tasksPath.count) { bar.show() }
             .task { while await NetworkReturn.wait() { fillSourceNotes() } }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
@@ -405,22 +383,18 @@ struct KoreNativeApp: App {
             }
             .onChange(of: inbox.search) { _, words in
                 guard words != nil else { return }
-                tab = .all
-                allPath = NavigationPath()
+                tabs.open(.all)
             }
             // A date link or chip tapped in a note: that day in Daily.
             .onChange(of: inbox.day) { _, day in
                 guard let day else { return }
                 inbox.day = nil
-                tab = .daily
-                dailyPath = NavigationPath()
-                dayJump = DayJump(day: day)
+                tabs.open(day: day)
             }
             // A #tag tapped in a note, as Tauri's use-tag-navigation.
             .onChange(of: inbox.tag) { _, tag in
                 guard tag != nil else { return }
-                tab = .all
-                allPath = NavigationPath()
+                tabs.open(.all)
             }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
@@ -450,47 +424,33 @@ struct KoreNativeApp: App {
             }
             .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
                 guard let day = note.object as? Date else { return }
-                tab = .daily
-                dailyPath = NavigationPath()
-                dayJump = DayJump(day: day)
+                tabs.open(day: day)
             }
             // A tag chip: All notes, filtered by it.
             .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
                 guard let tag = note.object as? String else { return }
-                tab = .all
-                allPath = NavigationPath([NoteListScreen.Place(tags: [tag])])
+                tabs.open(.all, NavigationPath([NoteListScreen.Place(tags: [tag])]))
             }
             // A breadcrumb segment in a note's bar: that folder's page,
             // pushed over the note on Notes, from another tab on Notes.
             .onReceive(NotificationCenter.default.publisher(for: .koreOpenFolder)) { note in
                 guard let folder = note.object as? String else { return }
-                if tab != .all {
-                    tab = .all
-                    allPath = NavigationPath()
-                }
-                allPath.append(NoteListScreen.Place(folder: folder))
+                if tabs.tab != .all { tabs.open(.all) }
+                tabs.all.append(NoteListScreen.Place(folder: folder))
             }
             // A type pill's "Open all": that type's page on Notes.
             .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { note in
                 guard let key = note.object as? String else { return }
-                tab = .all
-                allPath = NavigationPath([NoteListScreen.Place(typeKey: key)])
+                tabs.open(.all, NavigationPath([NoteListScreen.Place(typeKey: key)]))
             }
     }
 
     private var stacks: some View {
-        ZStack {
-            stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
-            if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
-            if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
-        }
-        .onChange(of: scenePhase == .background ? nil : tab, initial: true) { _, shown in
-            for (item, front) in fronts { front.isFront = item == shown }
-        }
+        TabPages(tabs: tabs, keyboard: keyboard, othersBuilt: otherTabsBuilt, search: OpenSearchAction { search("") }).equatable()
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
+        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
@@ -509,9 +469,7 @@ struct KoreNativeApp: App {
                 let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
                     : DatePrefs.mobileDayTitle(day)
                 return QuickItem(id: day.ISO8601Format(), title: title, icon: "CalendarDays") {
-                    tab = .daily
-                    dailyPath = NavigationPath()
-                    dayJump = DayJump(day: day)
+                    tabs.open(day: day)
                 }
             }
         case .all:
@@ -567,56 +525,22 @@ struct KoreNativeApp: App {
         withTransaction(transaction) { showSearch = shown }
     }
 
-    /// One tab's navigation stack: on screen only while its tab is, alive always.
-    private func stack(_ item: AppTab, path: Binding<NavigationPath>, @ViewBuilder root: () -> some View) -> some View {
-        NavigationStack(path: path) {
-            root().background(SwipeBack().frame(width: 0, height: 0))
-                .pageSurface()
-                .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
-        }
-            .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
-            .environment(\.tabFront, fronts[item])
-            .opacity(tab == item ? 1 : 0)
-            .allowsHitTesting(tab == item)
-            .accessibilityHidden(tab != item)
-    }
-
-    /// The Notes tab's stack, whose path holds notes and pages alike.
-    private func notesStack(@ViewBuilder root: () -> some View) -> some View {
-        NavigationStack(path: $allPath) {
-            root().background(SwipeBack().frame(width: 0, height: 0))
-                .pageSurface()
-                .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
-        }
-            .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
-            .environment(\.tabFront, fronts[.all])
-            .opacity(tab == .all ? 1 : 0)
-            .allowsHitTesting(tab == .all)
-            .accessibilityHidden(tab != .all)
-    }
-
     /// Tapping the tab you are on goes back to its first screen.
     /// Tauri's double tap on a tab: Daily lands on today with the caret at
     /// its end, Notes opens All notes searching, Tasks focuses its search.
     private func doubleTap(_ item: AppTab) {
         switch item {
         case .daily:
-            tab = .daily
-            dailyPath = NavigationPath()
-            toToday += 1
+            tabs.openToday()
             let path = store.daily.path(for: .now)
             // After the pager settles on today and its editor is built.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                 NotificationCenter.default.post(name: .koreWriteAtEnd, object: path)
             }
         case .all:
-            tab = .all
-            allPath = NavigationPath([NoteListScreen.Place(focusSearch: true)])
+            tabs.open(.all, NavigationPath([NoteListScreen.Place(focusSearch: true)]))
         case .tasks:
-            tab = .tasks
-            tasksPath = NavigationPath()
+            tabs.open(.tasks)
             NotificationCenter.default.post(name: .koreFocusTaskSearch, object: nil)
         }
     }
@@ -627,9 +551,7 @@ struct KoreNativeApp: App {
         let today = Calendar.current.startOfDay(for: .now)
         defer { lastSeenDay = today }
         guard today > lastSeenDay else { return }
-        tab = .daily
-        dailyPath = NavigationPath()
-        toToday += 1
+        tabs.openToday()
     }
 
     /// Agents' `open_note` requests, from the vault's activity log: the note
@@ -654,9 +576,7 @@ struct KoreNativeApp: App {
         guard KoreLink.owns(url) else { return false }
         switch KoreLink.parse(url) {
         case .daily(let day):
-            tab = .daily
-            dailyPath = NavigationPath()
-            dayJump = DayJump(day: day)
+            tabs.open(day: day)
         case .search(let query):
             search(query)
         case .note(let target):
@@ -682,35 +602,22 @@ struct KoreNativeApp: App {
         return true
     }
 
-    /// An empty path is left alone: written again, even the same, it draws
-    /// the whole app again.
+    /// The open tab tapped again: its first screen. Notes, already there, goes home.
     private func popToRoot(_ item: AppTab) {
-        switch item {
-        case .daily: if !dailyPath.isEmpty { dailyPath = NavigationPath() }
-        case .all:
-            if allPath.isEmpty {
-                NotificationCenter.default.post(name: .koreNotesHome, object: nil)
-            } else {
-                allPath = NavigationPath()
-            }
-        case .tasks: if !tasksPath.isEmpty { tasksPath = NavigationPath() }
-        }
+        if !tabs.popToRoot(item), item == .all { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
     }
 
     /// Opens a note by its vault path on the All notes tab, as a tap would.
     private func openNote(at target: String) {
         guard let note = store.note(at: target) ?? store.vault.summary(of: target) else { return }
-        tab = .all
-        allPath = NavigationPath()
         Perf.shared.begin("note_open")
-        allPath.append(note)
+        tabs.open(.all, NavigationPath([note]))
     }
 
     private func openNewNote() {
         inbox.newNote = false
         guard let note = store.newNote() else { return }
-        tab = .all
-        allPath = NavigationPath([note])
+        tabs.open(.all, NavigationPath([note]))
     }
 
     /// Offers what the old iPhone app handed over, when there is any and it
@@ -748,24 +655,18 @@ struct KoreNativeApp: App {
             openNote(at: target)
         case "today":
             Perf.shared.begin("today_open")
-            tab = .daily
+            tabs.tab = .daily
         case "settings":
-            tab = .daily
-            dailyPath = NavigationPath([SettingsRoute()])
+            tabs.open(.daily, NavigationPath([SettingsRoute()]))
         case "tasks":
             Perf.shared.begin("tasks_open")
-            tab = .tasks
+            tabs.tab = .tasks
         case "all":
-            tab = .all
-            allPath = NavigationPath()
+            tabs.open(.all)
         case "canvases":
-            tab = .all
-            allPath = NavigationPath()
-            allPath.append(FileRoute.canvases)
+            tabs.open(.all, NavigationPath([FileRoute.canvases]))
         case "deleted":
-            tab = .all
-            allPath = NavigationPath()
-            allPath.append(FileRoute.recentlyDeleted)
+            tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
         case "chat":
             chatDraft = nil
             showChat = true

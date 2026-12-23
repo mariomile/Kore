@@ -7,13 +7,21 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.48 (2026-12-23)
+
+### New
+- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
+
+### Fixed
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
+- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
+
 ## 0.3.47 (2026-12-22)
 
 ### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
 - Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
 - Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.
-- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
 - Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
 
 ### Faster
@@ -25,8 +33,6 @@ words for the person using the app: what they can now do, what works better.
 - The cursor stays where you tapped while the keyboard comes up, however slow it is.
 - Holding a tab, or sliding along the tab bar, shows its menu only while your finger is down: letting go always closes it. Let go on a row to open it.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
-- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
-- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
 - Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
 - Swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
 

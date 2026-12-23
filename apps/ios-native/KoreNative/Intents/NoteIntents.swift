@@ -114,7 +114,7 @@ struct CompleteTaskIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         _ = try Vault.resolve().toggleTask(task.item, onlyComplete: true)
         noteChanged(task.notePath)
-        return .result(dialog: "Done: \(task.item.label)")
+        return .result(dialog: "Done: \(task.text)")
     }
 }
 

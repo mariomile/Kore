@@ -3,20 +3,19 @@ import XCTest
 
 // A task that holds a post, a video or a picture: lists show its words and
 // one short line for each, never the Markdown and the snapshot it is stored as.
-final class TaskEmbedsTests: XCTestCase {
+final class InlineEmbedsTests: XCTestCase {
     private let post = #"![](https://x.com/ada/status/1868000000000000001?s=46)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000001","author":{"name":"Ada Lovelace","handle":"ada"},"body":[{"type":"text","text":"Notes on the engine\n\nPart (one)"}],"media":[{"type":"video","poster":"https://pbs.twimg.com/a.jpg","width":1678}]}}} -->"#
     private let video = #"![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)<!-- {"snapshot":{"kind":"youtube-video","data":{"title":"A tour of the engine","author_name":"Ada"}}} -->"#
 
     private func task(_ content: String) -> TaskItem {
         let raw = "[ ] " + content
-        return TaskItem(notePath: "Plan.md", offset: 2, raw: raw, text: TaskText.readable("indexed", raw: raw), noteTitle: "Plan", noteModified: .distantPast)
+        return TaskItem(notePath: "Plan.md", offset: 2, raw: raw, text: "indexed", noteTitle: "Plan", noteModified: .distantPast)
     }
 
     func testAPostIsItsAuthorAndWords() {
         let item = task("Build a bar like \(post)")
         XCTAssertEqual(item.words, "Build a bar like")
-        XCTAssertEqual(item.embeds, [TaskEmbed(kind: .post, label: "Ada Lovelace · Notes on the engine Part (one)")])
-        XCTAssertEqual(item.text, "Build a bar like Ada Lovelace · Notes on the engine Part (one)", "search, widgets and agents read the post too")
+        XCTAssertEqual(item.embeds, [InlineEmbed(kind: .post, label: "Ada Lovelace · Notes on the engine Part (one)")])
         XCTAssertEqual(item.label, "Build a bar like")
     }
 
@@ -29,15 +28,17 @@ final class TaskEmbedsTests: XCTestCase {
     func testPicturesLeaveTheWords() {
         let item = task("Remove this column ![[Pasted image 20260712181836.png]], give the buttons room.")
         XCTAssertEqual(item.words, "Remove this column, give the buttons room.")
-        XCTAssertEqual(item.embeds, [TaskEmbed(kind: .picture, label: "Image")])
+        XCTAssertEqual(item.embeds, [InlineEmbed(kind: .picture, label: "Image")])
         XCTAssertEqual(task("Search![[assets/new flow.png|300]] ![Old one](assets/a%20b.jpg)").embeds.map(\.label), ["new flow", "Old one"])
+        XCTAssertEqual(task("Fix ![](<assets/my shot.png>)").embeds.map(\.label), ["my shot"])
+        XCTAssertEqual(task("Type `![](a.png)` there").words, "Type ![](a.png) there", "code stays as written")
     }
 
     func testOtherEmbedsReadAsTheirName() {
         XCTAssertEqual(task("![[flow-memo.m4a|Call to transcribe]] today").words, "Call to transcribe today")
         XCTAssertEqual(task("Read ![[Project Atlas v1.2]]").words, "Read Project Atlas v1.2")
         XCTAssertEqual(task("Plain [link](https://a.b) and [[Ada|her]]").words, "Plain link and her")
-        XCTAssertEqual(task("Plain").text, "indexed", "a task without embeds keeps the index's text")
+        XCTAssertEqual(task("Plain").shownText, "indexed", "a task without embeds shows the index's text")
     }
 
     func testEditingHidesTheSnapshotAndSavingKeepsIt() throws {
@@ -61,5 +62,24 @@ final class TaskEmbedsTests: XCTestCase {
     func testAUsersOwnCommentIsEditable() {
         XCTAssertEqual(task("Call Ada <!-- after lunch -->").editableWords, "Call Ada <!-- after lunch -->")
         XCTAssertEqual(task("Call Ada <!-- after lunch -->").words, "Call Ada")
+    }
+
+    func testASnapshotStaysOnItsOwnEmbed() {
+        let bare = "![](https://x.com/ada/status/1868000000000000001?s=46)"
+        let both = "\(bare) then \(post)"
+        XCTAssertEqual(InlineEmbeds.restoringSnapshots(in: "\(bare) then \(bare)", from: both), both)
+        XCTAssertEqual(InlineEmbeds.restoringSnapshots(in: bare, from: both), post, "one of the two went")
+        let cleaned = InlineEmbeds.restoringSnapshots(in: "![](https://x.com/ada/status/1868000000000000001)", from: post)
+        XCTAssertTrue(cleaned.hasSuffix("-->"), "the same post under a shorter address")
+        XCTAssertEqual(InlineEmbeds.restoringSnapshots(in: "![](https://x.com/bo/status/2)", from: post), "![](https://x.com/bo/status/2)", "another post")
+    }
+
+    func testAQuotedLineReadsWithoutStoredData() {
+        XCTAssertEqual(InlineEmbeds.reading("- [ ] See [[Ada]] \(post), ![[shot.png]] and ![[Plan]] <!-- mine -->"),
+                       "- [ ] See [[Ada]] Ada Lovelace · Notes on the engine Part (one), and ![[Plan]] ")
+        let line = "- Ask Atlas \(video) today"
+        let hit = UnlinkedMentions.occurrence(of: "Atlas", in: line)
+        XCTAssertEqual(hit.map { UnlinkedMentions.snippet(around: $0, in: line).text }, "- Ask Atlas A tour of the engine today")
+        XCTAssertNil(UnlinkedMentions.occurrence(of: "tour of the engine", in: line), "a link is never written into the stored data")
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 enum EmbedSnapshot {
     /// All its words, a quoted post's included: what the index searches.
     static func words(_ comment: String) -> String? {
-        guard let (kind, data) = read(comment) else { return nil }
+        guard let (kind, data) = parse(comment) else { return nil }
         switch kind {
         case "x-post": return (post(data) + post(data["quote"] as? [String: Any] ?? [:])).joined(separator: " ")
         case "youtube-video": return [data["title"], data["author_name"]].compactMap(text).joined(separator: " ")
@@ -15,7 +15,7 @@ enum EmbedSnapshot {
 
     /// It on one line: `Ada Lovelace · The post's words`, or a video's title.
     static func title(_ comment: String) -> String? {
-        guard let (kind, data) = read(comment) else { return nil }
+        guard let (kind, data) = parse(comment) else { return nil }
         switch kind {
         case "x-post":
             let author = data["author"] as? [String: Any]
@@ -26,15 +26,15 @@ enum EmbedSnapshot {
         }
     }
 
-    /// The comment is a stored snapshot, not one the user wrote.
-    static func holds(_ comment: String) -> Bool { read(comment) != nil }
-
-    private static func read(_ comment: String) -> (kind: String, data: [String: Any])? {
-        guard comment.utf8.starts(with: "<!--".utf8), comment.hasSuffix("-->"), comment.utf8.count >= 7,
-              let magic = (try? JSONSerialization.jsonObject(with: Data(comment.dropFirst(4).dropLast(3).utf8))) as? [String: Any],
-              let snapshot = magic["snapshot"] as? [String: Any], let kind = snapshot["kind"] as? String,
-              let data = snapshot["data"] as? [String: Any] else { return nil }
-        return (kind, data)
+    /// The JSON inside a snapshot comment: its kind (`x-post`, `youtube-video`) and data.
+    static func parse(_ line: String) -> (kind: String, data: [String: Any])? {
+        guard let start = line.range(of: "<!--"), let end = line.range(of: "-->", options: .backwards), start.upperBound <= end.lowerBound else { return nil }
+        let body = line[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespaces)
+        guard let data = body.data(using: .utf8),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let snapshot = json["snapshot"] as? [String: Any],
+              let kind = snapshot["kind"] as? String, let payload = snapshot["data"] as? [String: Any] else { return nil }
+        return (kind, payload)
     }
 
     private static func oneLine(_ text: String) -> String { TextRules.string(TextRules.collapse(Array(text.utf16))) }

@@ -384,7 +384,7 @@ extension Vault {
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
         let typed = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
-        let rebuilt = TaskEmbeds.restoringSnapshots(in: typed, from: task.raw)
+        let rebuilt = InlineEmbeds.restoringSnapshots(in: typed, from: task.raw)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
         let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
@@ -427,7 +427,7 @@ extension TaskItem {
     /// The words to edit: Markdown kept; marker, priority, due stamp and an
     /// embed's stored snapshot left out (`updateTask` puts the snapshot back).
     var editableWords: String {
-        TaskDates.settingDue(nil, in: TaskEmbeds.hidingSnapshots(in: String(raw.dropFirst(3)))).trimmingCharacters(in: .whitespaces)
+        TaskDates.settingDue(nil, in: InlineEmbeds.hidingSnapshots(in: String(raw.dropFirst(3)))).trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"^!{1,2}(?:[ \t]+|$)"#, with: "", options: .regularExpression)
     }
 

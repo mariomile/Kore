@@ -190,7 +190,7 @@ struct TasksScreen: View, Equatable {
         }
         .overlay(alignment: .bottom) {
             if let undoable {
-                GlassToast(text: "\(undoable.checked ? "Reopened" : "Done"): \(undoable.label)", icon: undoable.checked ? "Circle" : "CheckCircle",
+                GlassToast(text: "\(undoable.checked ? "Reopened" : "Done"): \(undoable.shownText)", icon: undoable.checked ? "Circle" : "CheckCircle",
                            action: ("Undo", { undo(undoable) }))
                     .id(undoable.id)
             }
@@ -479,7 +479,7 @@ struct TaskRow: View {
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
                             .lineLimit(3)
                     }
-                    ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1) }
+                    ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, ticked: ticked) }
                     if task.due != nil || task.priority > 0 || task.repeatRule != nil {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
@@ -520,7 +520,8 @@ struct TaskRow: View {
 
 /// A post, video or picture in a task, on one line under its words.
 private struct TaskEmbedLine: View {
-    let embed: TaskEmbed
+    let embed: InlineEmbed
+    let ticked: Bool
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
@@ -532,7 +533,7 @@ private struct TaskEmbedLine: View {
             Text(embed.label).lineLimit(1)
         }
         .font(.kore(.secondary))
-        .foregroundStyle(Color(token: Tokens.textSecondary))
+        .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.textSecondary))
         .accessibilityElement(children: .combine)
     }
 }

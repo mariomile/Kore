@@ -95,8 +95,9 @@ final class TrashFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(waitForFile(name, inFolder: false), "the file left its folder")
 
         app.menuBars.menuBarItems["Edit"].firstMatch.click()
-        let undo = app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Undo'")).firstMatch
-        XCTAssertEqual(undo.title, "Undo Move to Trash")
+        // The menu names the step as it opens: a first look can still read "Undo".
+        let undo = app.menuBars.menuItems.matching(NSPredicate(format: "title == 'Undo Move to Trash'")).firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "the Edit menu names what Undo takes back")
         undo.click()
         XCTAssertTrue(waitForFile(name, inFolder: true), "Undo puts the file back")
         XCTAssertTrue(row.waitForExistence(timeout: 5), "and its card")

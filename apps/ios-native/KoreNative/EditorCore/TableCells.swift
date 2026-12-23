@@ -97,29 +97,37 @@ final class TableCells: NSObject {
     /// How far a tag's pill reaches out of its words.
     private static let overhang: CGFloat = 8
 
-    /// The colour the page lays over `row`'s words for now (Focus mode's
-    /// muted ink): it knows only the folded line.
-    func ink(over row: NSTextLayoutFragment) -> Any? {
-        var ink: Any?
-        row.textLayoutManager?.enumerateRenderingAttributes(from: row.rangeInElement.location, reverse: false) { _, attributes, range in
-            if range.contains(row.rangeInElement.location) { ink = attributes[.foregroundColor] }
-            return false
+    /// What the page lays over `row`'s words for now (Focus mode's muted ink,
+    /// Find's matches) and where, from the row's start: it knows only the
+    /// folded line.
+    func lent(to row: NSTextLayoutFragment) -> [(range: NSRange, attributes: [NSAttributedString.Key: Any])] {
+        guard let layout = row.textLayoutManager, let content = layout.textContentManager else { return [] }
+        let start = row.rangeInElement.location
+        let length = content.offset(from: start, to: row.rangeInElement.endLocation)
+        var lent: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
+        layout.enumerateRenderingAttributes(from: start, reverse: false) { _, attributes, range in
+            let from = max(0, content.offset(from: start, to: range.location))
+            let to = min(length, content.offset(from: start, to: range.endLocation))
+            if from < to, !attributes.isEmpty { lent.append((NSRange(location: from, length: to - from), attributes)) }
+            return to < length
         }
-        return ink
+        return lent
     }
 
-    /// `origin` is the text column's left edge at the cells' top; `ink`, a
-    /// colour every word takes instead of its own.
-    func draw(at origin: CGPoint, ink: Any? = nil, host: TextHost?, in context: CGContext) {
+    /// `origin` is the text column's left edge at the cells' top; `lent`,
+    /// what the page lays over the words for now.
+    func draw(at origin: CGPoint, lent: [(range: NSRange, attributes: [NSAttributedString.Key: Any])], host: TextHost?, in context: CGContext) {
         for cell in cells where cell.text.length > 0 {
             context.saveGState()
             // A picture wider than its column stays in it; a tag's pill reaches a little out.
             context.clip(to: CGRect(x: origin.x + cell.left, y: origin.y, width: cell.width, height: height).insetBy(dx: -Self.overhang, dy: -Self.overhang))
             var text = cell.text
-            if let ink {
-                let inked = NSMutableAttributedString(attributedString: text)
-                inked.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: inked.length))
-                text = inked
+            for (range, attributes) in lent {
+                let inside = NSIntersectionRange(range, cell.range)
+                guard inside.length > 0 else { continue }
+                let laid = NSMutableAttributedString(attributedString: text)
+                laid.addAttributes(attributes, range: NSRange(location: inside.location - cell.range.location, length: inside.length))
+                text = laid
             }
             for (_, fragment) in Self.page.paragraphs(of: text, width: cell.width, host: host) {
                 let frame = fragment.layoutFragmentFrame

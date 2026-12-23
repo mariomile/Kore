@@ -2623,7 +2623,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             UIGraphicsPushContext(context)
             drawCard(card, at: point)
             if let cells = card.cells, let origin = cellsOrigin {
-                cells.draw(at: CGPoint(x: point.x + origin.x, y: point.y + origin.y), ink: cells.ink(over: self), host: host, in: context)
+                cells.draw(at: CGPoint(x: point.x + origin.x, y: point.y + origin.y), lent: cells.lent(to: self), host: host, in: context)
             }
             UIGraphicsPopContext()
         }

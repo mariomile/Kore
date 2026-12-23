@@ -89,14 +89,17 @@ final class SelectionMotionTests: XCTestCase {
     }
 
     /// What is on screen before `act`, then every frame until all is at rest.
-    /// With `KoreShotsDir` set, the pictures are kept there as `name`.
-    private func film(_ name: String, _ act: () -> Void) throws -> [Frame] {
+    /// `each` runs after every one of them. With `KoreShotsDir` set, the
+    /// pictures are kept there as `name`.
+    @discardableResult
+    private func film(_ name: String, _ act: () -> Void, each: () -> Void = {}) throws -> [Frame] {
         var pictures = [picture()]
         act()
         let end = Date().addingTimeInterval(1)
         while Date() < end {
             EditorHarness.spin(0.008)
             pictures.append(picture())
+            each()
         }
         if let dir = ProcessInfo.processInfo.environment["KoreShotsDir"], !dir.isEmpty {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -245,7 +248,9 @@ final class SelectionMotionTests: XCTestCase {
     }
 
     /// The note's last block, picked while writing in it: the room it needed
-    /// under it goes with the selection, and the page ends where it did.
+    /// under it goes with the selection, and the page ends where it did. The
+    /// lines above may still get their new heights after that, off the screen:
+    /// the offset moves with them, and what is read must not.
     func testDoneOnTheLastBlockGivesTheRoomBack() throws {
         let (view, selector, _) = try openPage()
         let end = (view.text as NSString).length, last = (view.text as NSString).range(of: "Short line", options: .backwards).location
@@ -254,12 +259,16 @@ final class SelectionMotionTests: XCTestCase {
         EditorHarness.spin(1)
         selector.select(last)
         EditorHarness.spin(1.2)
-        selector.clear()
+        let place = { view.convert(self.caret(last, in: view), to: nil).minY }
         let foot = { view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height }
-        XCTAssertLessThanOrEqual(view.contentOffset.y, foot() + 1, "inside the page at once")
-        let landed = view.contentOffset.y
-        EditorHarness.spin(1.2)
-        XCTAssertEqual(view.contentOffset.y, landed, accuracy: 1, "and it stays there")
+        var landed: CGFloat = 0, seen: [CGFloat] = []
+        try film("last-done", {
+            selector.clear()
+            landed = place()
+            XCTAssertLessThanOrEqual(view.contentOffset.y, foot() + 1, "inside the page at once")
+        }, each: { seen.append(place()) })
+        XCTAssertEqual(seen.map { abs($0 - landed) > 1 ? $0 : landed }, seen.map { _ in landed }, "the last line stays where it landed")
+        XCTAssertLessThanOrEqual(view.contentOffset.y, foot() + 1, "and the page ends there")
         XCTAssertEqual(moving(view.layer), 0)
         XCTAssertNil(view.foldTail)
     }

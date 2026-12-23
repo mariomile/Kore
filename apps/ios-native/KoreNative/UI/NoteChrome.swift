@@ -897,6 +897,7 @@ final class NoteTextView: UITextView {
     /// card counting from edge to edge. UIKit gives some of it (the last
     /// points under an X post's card) to the note's end or to the next card.
     override func closestPosition(to point: CGPoint) -> UITextPosition? {
+        if let cell = placeInCells(at: point) { return cell }
         let position = super.closestPosition(to: point)
         guard let position, let near = nearestRow(to: point.y) else { return position }
         let answer = offset(from: beginningOfDocument, to: position)
@@ -999,7 +1000,7 @@ final class NoteTextView: UITextView {
         if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
             (start, end) = handleEdges(for: range, start: start, end: end)
         }
-        return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start)
+        return overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start), for: range)
     }
 
     /// Where a finger last came down on the text itself, and when.

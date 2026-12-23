@@ -157,20 +157,9 @@ struct PageHeights {
     }
 }
 
-/// Measures styled paragraphs away from the page, with the text system the
-/// page itself draws with, so the heights are the ones it will have.
+/// Measures the page's paragraphs away from it: the heights are the ones it will have.
 final class ParagraphRuler {
-    private let content = NSTextContentStorage()
-    private let layout = NSTextLayoutManager()
-    private let container = NSTextContainer(size: .zero)
-    /// The page's own fragments: a card that opens the note keeps its room.
-    private let fragments = EditorLayout()
-
-    init() {
-        layout.delegate = fragments
-        content.addTextLayoutManager(layout)
-        layout.textContainer = container
-    }
+    private let page = ParagraphSetter()
 
     /// The heights of the `count` paragraphs in `range` of `text`.
     func heights(of range: NSRange, count: Int, in text: NSTextStorage, width: CGFloat, padding: CGFloat) -> [CGFloat] {
@@ -180,13 +169,10 @@ final class ParagraphRuler {
         var around = range
         if range.location > 0 { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < ns.length { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
-        container.size = CGSize(width: width, height: 0)
-        container.lineFragmentPadding = padding
-        content.attributedString = text.attributedSubstring(from: around)
-        layout.ensureLayout(for: content.documentRange)
+        page.set(text.attributedSubstring(from: around), width: width, padding: padding)
         var heights: [CGFloat] = []
-        let start = range.location - around.location
-        layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { fragment in
+        let start = range.location - around.location, content = page.content
+        page.layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { fragment in
             let at = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
             if at >= start { heights.append(NoteTextView.bottom(of: fragment)) }
             return heights.count < count

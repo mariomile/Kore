@@ -7,6 +7,15 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.49 (2026-12-23)
+
+> Your notes hold together, whatever you type or open
+
+### Fixed
+- **[FileText] Everything in its place:** title, properties, text and backlinks keep their order and never cover each other, with empty lines, with properties shown or hidden, with backlinks open.
+- **[Edit] Titles stay as you wrote them:** macOS no longer swaps a name in the title for its own guess when you click or use the arrows. Its guesses are still one right-click away.
+- Deleting back from the start of a note never reaches its hidden properties.
+
 ## 0.2.48 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click
@@ -20,13 +29,12 @@ words for the person using the app.
 - Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
 
 ### Fixed
-- The title, properties, text and backlinks of a note keep their order whatever you type: empty lines under the title no longer push the properties down over the backlinks.
-- Deleting back from the start of a note never reaches its hidden properties, and moving a line up stops under them and under the title: it could end up among the properties, gone from the page.
 - Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
 - Tables in a chat answer draw as tables, and each step keeps its own paragraph.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
 - Two fingers across a wide board in a note move the board, not the note.
+- Move up no longer pushes the first line of a note into its hidden properties.
 - Escape closes Settings or a dialog even with the caret in a note, and nothing typed over them lands in the note.
 
 ## 0.2.47 (2026-12-23)

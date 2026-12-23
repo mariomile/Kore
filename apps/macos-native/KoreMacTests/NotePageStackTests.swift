@@ -186,6 +186,42 @@ import XCTest
         }
     }
 
+    /// Fields shown and hidden over one empty bullet, with Return, undo and
+    /// the arrows between, then the backlinks opened: the page is in order in
+    /// the turn of each click, and stays so.
+    func testFoldingBetweenKeysOverAnEmptyBullet() throws {
+        let page = try page(Self.fields + "# Harbour plan\n- ", properties: 1, links: 3), view = page.text
+        func fold(_ rows: Rows, to count: Int, _ step: String) throws {
+            PageFold.perform { rows.count = count }
+            try expectStacked(page, step)
+            wait(0.8)
+            try expectStacked(page, step + ", settled")
+        }
+        func press(_ keys: Selector...) throws {
+            for key in keys {
+                view.doCommand(by: key)
+                wait()
+                try expectStacked(page, "\(key)")
+            }
+        }
+        func undo() throws {
+            view.undoManager?.undo()
+            wait()
+            try expectStacked(page, "undo")
+        }
+        try fold(page.properties, to: 6, "shown")
+        try fold(page.properties, to: 1, "hidden")
+        try press(#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertNewline(_:)))
+        try undo()
+        try press(#selector(NSResponder.moveToRightEndOfLine(_:)), #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveLeft(_:)),
+                  #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)))
+        try undo()
+        try fold(page.properties, to: 6, "shown again")
+        try fold(page.links, to: 7, "backlinks opened")
+        try fold(page.properties, to: 1, "hidden again")
+        try fold(page.links, to: 3, "backlinks closed")
+    }
+
     func testTransposingTheFirstLetterLeavesTheProperties() throws {
         let page = try page(Self.fields + "Words"), view = page.text
         view.setSelectedRange(NSRange(location: (Self.fields as NSString).length, length: 0))

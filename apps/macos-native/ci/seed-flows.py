@@ -84,6 +84,14 @@ runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i 
 (root / "Harbour plan.md").write_text("---\nstatus: active\nowner: Lina\narea: Harbour\ndue: 2031-03-04\n---\n# Harbour plan\n")
 for title in ("Tide table", "Crane rota"):
     (root / f"{title}.md").write_text(f"# {title}\n\nGoes with [[Harbour plan]].\n")
+# Eight properties, four of them empty, over one empty bullet and two backlinks, in a
+# note named by a word no dictionary has (NoteFieldsFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    (root / f"Harbur log {theme}.md").write_text(
+        "---\ntags: [quay]\ndescription: Berths and who holds them\nstatus: backlog\ncategory: other\n"
+        f"email:\nphone:\ncompany:\nmet:\n---\n# Harbur log {theme}\n- ")
+    for title in ("Buoy list", "Winch list"):
+        (root / f"{title} {theme}.md").write_text(f"# {title} {theme}\n\nKept with [[Harbur log {theme}]].\n")
 # Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
 (root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.

@@ -130,6 +130,78 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// Properties shown and hidden over one empty bullet, with Return, undo
+    /// and the arrows between, then the backlinks opened: everything keeps its
+    /// order, and a title with a word no dictionary has stays as it was.
+    func testShowingPropertiesBetweenKeysKeepsThePageInOrder() throws {
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        for theme in ["light", "dark"] {
+            let speed = vault.deletingLastPathComponent().appendingPathComponent("speed-\(UUID().uuidString).json")
+            let app = launch(["-kore.mac.theme", theme, "-KoreSpeedFile", speed.path]), title = "Harbur log \(theme)"
+            quickOpen(app, title)
+            let editor = app.textViews.firstMatch
+            let show = app.buttons["Show properties"].firstMatch, hide = app.buttons["Hide properties"].firstMatch
+            let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Incoming backlinks (2)'")).firstMatch
+            XCTAssertTrue(links.waitForExistence(timeout: 30), "the two backlinks show")
+            if hide.exists { hide.click() }
+            XCTAssertTrue(show.waitForExistence(timeout: 5), "the properties are one line")
+            sleep(1)
+            let place = show.frame.minY
+            func check(_ step: String) {
+                sleep(1)
+                shot(app, "folds-\(theme)-\(step)")
+                let isOpen = hide.exists, last = isOpen ? hide : show
+                // The first field, under the tags' row.
+                let first = isOpen ? named(app, "description") : show
+                XCTAssertTrue((editor.value as? String ?? "").contains("\n# \(title)\n"), "\(step): the title is as it was: \(String(describing: editor.value))")
+                XCTAssertEqual(first.frame.minY, place + (isOpen ? 32 : 0), accuracy: 12, "\(step): the properties are right under the title")
+                XCTAssertGreaterThan(links.frame.minY, last.frame.maxY, "\(step): the backlinks are under the properties")
+            }
+            func press(_ keys: (XCUIKeyboardKey, XCUIElement.KeyModifierFlags)...) { for (key, flags) in keys { app.typeKey(key, modifierFlags: flags) } }
+            func clickText() { show.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 40, dy: 28)).click() }
+
+            check("opened")
+            clickText()
+            press((.downArrow, .command))
+            show.click()
+            check("shown")
+            hide.click()
+            check("hidden")
+            clickText()
+            press((.downArrow, .command), (.return, []), (.downArrow, []), (.upArrow, []), (.return, []))
+            check("returns")
+            app.typeKey("z", modifierFlags: .command)
+            press((.rightArrow, .command), (.return, []))
+            check("undone")
+            // Into the title's own word, where macOS opened its guesses.
+            press((.upArrow, .command), (.rightArrow, []), (.rightArrow, []), (.rightArrow, []), (.rightArrow, []), (.rightArrow, []))
+            sleep(2)
+            check("in-the-title")
+            press((.downArrow, []))
+            clickText()
+            check("out-of-the-title")
+            show.click()
+            check("shown-again")
+            links.click()
+            check("backlinks-open")
+            app.buttons["4 empty"].firstMatch.click()
+            check("empty-shown")
+            app.typeText("\r")
+            check("empty-shown-return")
+            app.buttons["Show less"].firstMatch.click()
+            check("empty-folded")
+            links.click()
+            check("backlinks-closed")
+            hide.click()
+            check("hidden-again")
+            app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Quit'")).firstMatch.click()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Kore quits")
+            let log = try String(contentsOf: speed, encoding: .utf8)
+            print("[e2e] folds \(theme): \(log)")
+            XCTAssertTrue(log.contains("\"action\":\"fold\""), "each fold was timed")
+        }
+    }
+
     /// The drawn title takes the keyboard: typed, Enter renames the note
     /// (its own seeded note, so the other flows keep theirs).
     func testTheDrawnTitleIsEditable() {

@@ -16,6 +16,7 @@ import SwiftUI
     /// Runs `change`, which folds or unfolds a section. Every page on screen
     /// takes part: two panes on one note share its folds.
     static func perform(_ change: () -> Void) {
+        ActionSignpost.begin("pageFold")
         let shown = pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !$0.embedded }
         for page in shown { page.beginFold() }
         change()

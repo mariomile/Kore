@@ -1343,6 +1343,7 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testKeysMoveAndDuplicateABlockWithItsChildren",
           "apps/macos-native/KoreMacUITests/BulletFoldFlowUITests.swift#testABulletFoldsAndOpens",
+          "apps/macos-native/KoreMacUITests/PageFlowUITests.swift#testFindStepsBothWaysIntoThePagesThatHoldTheMatches",
           "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks"
         ]
       },
@@ -2201,9 +2202,9 @@
       "app-command:browser.open": "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage",
       "app-command:capture.quick": "apps/macos-native/KoreMac/App/QuickEntry.swift#class QuickEntry",
       "app-command:note.openInNewWindow": "apps/macos-native/KoreMac/UI/NotesPage.swift#openWindow(id: \"note\"",
-      "app-command:note.find": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
-      "app-command:note.findNext": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
-      "app-command:note.findPrevious": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
+      "app-command:note.find": "apps/macos-native/KoreMac/App/MacSession.swift#func find(_ step: FindStep)",
+      "app-command:note.findNext": "apps/macos-native/KoreMac/App/MacSession.swift#func find(_ step: FindStep)",
+      "app-command:note.findPrevious": "apps/macos-native/KoreMac/App/MacSession.swift#func find(_ step: FindStep)",
       "app-command:nav.insights": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Insights\")",
       "app-command:nav.memory": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Memory\")",
       "app-command:nav.activity": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Activity\")",

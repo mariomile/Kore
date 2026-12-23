@@ -255,7 +255,7 @@ extension MacNoteTextView {
                   let page = styler.pages.first(where: { $0.line.location == start }) else { return true }
             let origin = fragment.layoutFragmentFrame.origin
             let rect = box.offsetBy(dx: origin.x + self.textContainerOrigin.x, dy: origin.y + self.textContainerOrigin.y)
-            let element = MacPageElement()
+            let element = self.pageElements.next { MacPageElement() }
             element.open = { [weak self] in self?.session?.openPage(at: start) }
             element.setAccessibilityRole(.link)
             element.setAccessibilityLabel("Open " + card.title)

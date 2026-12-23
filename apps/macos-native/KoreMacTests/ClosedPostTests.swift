@@ -62,6 +62,15 @@ import XCTest
         view.mouseUp(with: try event(.leftMouseUp, NSPoint(x: point.x, y: point.y + distance)))
     }
 
+    /// Asked again, the text names the same posts: VoiceOver sits on one of them.
+    func testAPostStaysTheSameElement() throws {
+        let view = try editor()
+        let posts = { (view.accessibilityChildren() ?? []).compactMap { $0 as? MacPostBylineElement } }
+        let first = posts(), again = posts()
+        XCTAssertEqual(first.map { $0.accessibilityLabel() }, ["X post by Ada @ada", "X post by Grace @grace"])
+        XCTAssertTrue(zip(first, again).allSatisfy { $0 === $1 } && first.count == again.count)
+    }
+
     func testTheCaretPassesOverPosts() throws {
         let view = try editor()
         view.setSelectedRange(NSRange(location: NSMaxRange(range(Self.grace, in: view)) - 4, length: 0))

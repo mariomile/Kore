@@ -411,6 +411,15 @@ final class MacNoteTextView: NSTextView {
     /// How the page stood when a section on it began to fold, until it lands.
     var foldStart: PageFoldStart?
     let foldMotion = FoldMotion()
+    /// How far past the window's foot the text is laid out and drawn while a
+    /// section that opened pushes its lines out there.
+    var foldReach: CGFloat = 0
+
+    override func viewportBounds(for controller: NSTextViewportLayoutController) -> CGRect {
+        var bounds = super.viewportBounds(for: controller)
+        bounds.size.height += foldReach
+        return bounds
+    }
     /// What the header and the properties take over the text.
     var roomOverText: CGFloat { headerHeight + titleGapAsked }
     /// Room kept under the footer after a section folds while the page shows

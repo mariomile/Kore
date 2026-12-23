@@ -224,7 +224,10 @@ jobs:
           agent=$!
           # The Chrome host of CaptureFlowUITests saves a page once the test types its word.
           python3 ci/flow-capture.py run "$PWD/ci-vault" &
-          capture=$!; trap 'kill $agent $capture 2>/dev/null || true' EXIT
+          capture=$!
+          # Cursor, once CursorFlowUITests adds Kore to its config.
+          python3 ci/flow-cursor.py run "$PWD/ci-vault" &
+          cursor=$!; trap 'kill $agent $capture $cursor 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \

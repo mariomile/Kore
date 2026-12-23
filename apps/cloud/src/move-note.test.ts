@@ -227,8 +227,10 @@ describe('move_note', () => {
   })
 
   it('finds the one link among hundreds of notes with the same word', async () => {
-    const prose = Array.from({ length: 220 }, (_, index) => [`p${index}.md`, 'the plan is fine'])
-    const files = { ...Object.fromEntries(prose), 'a/Plan.md': '# P\n', 'l.md': '[[Plan]]' }
+    const files: Record<string, string> = { 'a/Plan.md': '# P\n', 'l.md': '[[Plan]]' }
+    for (let index = 0; index < 220; index += 1) {
+      files[`a${index}.md`] = 'the plan is fine'
+    }
     expect((await linkAfter(files, 'a/Plan.md', 'a/Bar.md')).link).toBe('[[Bar]]')
   })
 

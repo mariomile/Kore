@@ -18,6 +18,7 @@ words for the person using the app: what they can now do, what works better.
 - A type's table and list are redrawn: sort, filter or hide a field from its column, and change a status in place.
 
 ### Faster
+- A type's table with hundreds of notes scrolls much more smoothly.
 - Writing in a long table stays quick: a key redraws its own row, not the whole table.
 
 ### Fixed

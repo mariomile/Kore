@@ -13,6 +13,8 @@ notes = {
     f"daily/{iso(day(-1))}.md": f"- [ ] Call the bank\n- [ ] Read [[Designing Data-Intensive Applications]]\n",
     f"daily/{iso(day(-3))}.md": f"- [ ] Renew the passport [[{iso(day(-2))}]]\n",
     "Projects/Project Atlas.md": f"---\ntags: [project]\n---\n# Project Atlas\n\nA new onboarding for small teams. #project #atlas\n\n## Next\n- [ ] Write the pricing page [[{iso(day(1))}]]\n- [ ] Interview five customers [[{iso(day(4))}]]\n\nOwner: [[Ada Lovelace]]\n",
+    "Input/Videos/Workshop tour.md": "# Workshop tour\n\nA walk through the shed.\n",
+    "Input/Clippings/Basil.md": "# Basil\n\nPinch the tops, keep it warm.\n",
     "Projects/Garden.md": "# Garden\n\nRaised beds by the south wall. Tomatoes, basil, chard. #home\n\n- [ ] Order the soil\n",
     "People/Ada Lovelace.md": "---\ntags: [person]\n---\n# Ada Lovelace\n\n- Type: #person\n\nLeads design on [[Project Atlas]]. Likes short meetings.\n",
     "People/Grace Hopper.md": "---\ntags: [person]\n---\n# Grace Hopper\n\n- Type: #person\n\nMentor. Monthly call.\n",

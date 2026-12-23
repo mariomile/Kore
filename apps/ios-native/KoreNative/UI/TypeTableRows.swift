@@ -137,12 +137,6 @@ final class TypeRowsView: UIView, UIContextMenuInteractionDelegate {
         return view
     }
 
-    /// The notes in reading order, each with its title first.
-    override var accessibilityElements: [Any]? {
-        get { shown.sorted { $0.key < $1.key }.flatMap { $0.value.cells } }
-        set {}
-    }
-
     // MARK: Touches
 
     private func row(at point: CGPoint) -> TypeRowView? {
@@ -247,6 +241,8 @@ final class TypeRowView: UIView {
 
     init() {
         super.init(frame: .zero)
+        // VoiceOver reads a whole note before the next one.
+        shouldGroupAccessibilityChildren = true
         staying.backgroundColor = Tokens.surfaceApp
         staying.addSubview(title)
         line.backgroundColor = Tokens.border

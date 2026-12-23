@@ -161,6 +161,23 @@ final class LongNoteTests: XCTestCase {
         assertStyledWhole(h, "typed early")
     }
 
+    /// The first words under a saved post, typed on it or on the line below,
+    /// are styled with their neighbours: no key after them pays for the page.
+    func testWordsUnderAPostLeaveNothingForTheNextKey() throws {
+        let post = "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post.\n  > ### A heading\n"
+        for selected in [true, false] {
+            let h = EditorHarness(raw: "A line above.\n\n" + post + "\n" + post + "\n- [ ] A task\n", selection: NSRange(location: 3, length: 0))
+            defer { h.tearDown() }
+            let first = try XCTUnwrap(PostBlock.at((h.text as NSString).range(of: "- **Ada").location, in: h.text as NSString))
+            if selected { h.select(first.range) } else { h.caret(NSMaxRange(first.range) + 1) }
+            h.type("H")
+            XCTAssertFalse(h.coordinator.styler.needsFullRestyle, "the next key styles its line alone")
+            h.type("i there")
+            XCTAssertTrue(h.text.contains("\nHi there\n"), h.text)
+            assertStyledWhole(h, selected ? "typed on the post" : "typed under it")
+        }
+    }
+
     func testUndoAfterTypingEarly() {
         let h = open()
         defer { h.tearDown() }

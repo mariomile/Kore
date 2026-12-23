@@ -143,8 +143,13 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Incoming backlinks (2)'")).firstMatch
             XCTAssertTrue(links.waitForExistence(timeout: 30), "the two backlinks show")
             let titles = app.buttons.matching(NSPredicate(format: "label IN %@ OR title IN %@", ["Buoy list \(theme)", "Winch list \(theme)"], ["Buoy list \(theme)", "Winch list \(theme)"]))
-            func sources() -> Int { titles.allElementsBoundByIndex.filter { $0.frame.minY > links.frame.minY }.count }
-            XCTAssertEqual(sources(), 0, "folded, the backlinks are their header line alone")
+            // On the page, under the header: the sidebar lists the same notes.
+            func sources(_ count: Int, _ why: String) {
+                let place = links.frame
+                let found = titles.allElementsBoundByIndex.map { $0.frame }.filter { $0.minY > place.minY && $0.minX > place.minX - 40 }
+                XCTAssertEqual(found.count, count, "\(why): header \(place), titles \(found)")
+            }
+            sources(0, "folded, the backlinks are their header line alone")
             if hide.exists { hide.click() }
             XCTAssertTrue(show.waitForExistence(timeout: 5), "the properties are one line")
             sleep(1)
@@ -186,7 +191,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             check("shown-again")
             links.click()
             check("backlinks-open")
-            XCTAssertEqual(sources(), 2, "open, each note that links here")
+            sources(2, "open, each note that links here")
             app.buttons["4 empty"].firstMatch.click()
             check("empty-shown")
             app.typeText("\r")
@@ -195,10 +200,10 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             check("empty-folded")
             links.click()
             check("backlinks-closed")
-            XCTAssertEqual(sources(), 0, "closed again, no title is left behind")
+            sources(0, "closed again, no title is left behind")
             for _ in 1...5 { links.click() }
             check("backlinks-clicked-fast")
-            XCTAssertEqual(sources(), 2, "five clicks in a row leave it open")
+            sources(2, "five clicks in a row leave it open")
             links.click()
             hide.click()
             check("hidden-again")

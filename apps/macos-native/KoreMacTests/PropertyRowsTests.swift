@@ -59,6 +59,9 @@ import XCTest
         }
 
         func pixels(_ box: CGRect) -> [[Int]] { ink(box) }
+
+        /// How strong its strongest pixel is: a word's colour in one number.
+        func strength(_ box: CGRect) -> Int { ink(box).joined().max() ?? 0 }
     }
 
     private func draw(_ frontmatter: String, dark: Bool, unfolded: Bool = true) async throws -> Drawing {
@@ -105,10 +108,10 @@ import XCTest
             for (index, kind) in (Self.kinds + Self.glyphs + ["loose"]).enumerated() where !Self.glyphs.contains(kind) {
                 let names = try XCTUnwrap(drawing.span(name(index + 1)), "\(kind): its name is where the pitch puts it")
                 let words = try XCTUnwrap(drawing.span(value(index + 1)), "\(kind): its value is where the pitch puts it")
-                print("Executed rows \(dark ? "dark" : "light") \(kind): name \(names) value \(words)")
+                print("Executed rows \(dark ? "dark" : "light") \(kind): name \(names) value \(words) strength \(drawing.strength(value(index + 1)))")
                 XCTAssertEqual(words.lowerBound, names.lowerBound, accuracy: 0.01, "\(kind): the value starts on its name's line")
                 XCTAssertEqual(words.upperBound, names.upperBound, accuracy: 0.01, "\(kind): the value ends on its name's line")
-                XCTAssertEqual(drawing.pixels(value(index + 1)), first, "\(kind): “Empty” is drawn as in every other row")
+                XCTAssertTrue(drawing.pixels(value(index + 1)) == first, "\(kind): “Empty” is drawn as in every other row")
             }
         }
     }

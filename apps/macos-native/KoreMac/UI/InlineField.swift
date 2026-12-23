@@ -33,8 +33,12 @@ struct InlineField: View {
     }
 
     private func field(wraps: Bool) -> some View {
-        TextField("Empty", text: $draft, prompt: Text("Empty").foregroundStyle(MacTokens.textMuted), axis: wraps ? .vertical : .horizontal)
+        TextField("", text: $draft, axis: wraps ? .vertical : .horizontal)
             .textFieldStyle(.plain)
+            // Not the field's own prompt: AppKit draws that one in its own grey.
+            .overlay(alignment: .leading) {
+                if draft.isEmpty { PropertyEmpty().allowsHitTesting(false).accessibilityHidden(true) }
+            }
             .lineLimit(wraps ? 12 : 1)
             .foregroundStyle(MacTokens.text)
             .monospacedDigit()

@@ -7,7 +7,7 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
-## 0.2.45 (2026-12-22)
+## 0.2.45 (2026-12-23)
 
 > Pages inside your notes, as cards you open in place
 
@@ -35,7 +35,7 @@ words for the person using the app.
 - With a split open, a note picked in the palette opens in the pane you were in, not in the one under your click.
 - Restoring a backup says where the vault went.
 - VoiceOver reads the menus that show only an icon.
-- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names.
+- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names, the × of a saved search.
 - The palette keeps saved searches in sight, above the recent notes.
 
 ## 0.2.44 (2026-12-22)

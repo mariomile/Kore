@@ -31,7 +31,7 @@ extension View {
     }
 }
 
-private struct PointerSense: NSViewRepresentable {
+struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?
 
@@ -52,8 +52,13 @@ private struct PointerSense: NSViewRepresentable {
             }
         }
 
+        /// Without it a view is visible past its own edges, and every row's
+        /// area was the whole list: all of them heard the pointer on one.
+        override var clipsToBounds: Bool { get { true } set {} }
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        /// Nor does it stand between VoiceOver and the buttons of its row.
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -71,7 +76,18 @@ private struct PointerSense: NSViewRepresentable {
 
         override func mouseEntered(with event: NSEvent) { follow(event) }
         override func mouseMoved(with event: NSEvent) { follow(event) }
-        override func mouseExited(with event: NSEvent) { over = false }
+        override func mouseExited(with event: NSEvent) {
+            over = over && rests
+        }
+
+        /// Still under the pointer: a layout can take the area away and send an
+        /// exit while the pointer rests on it, which shut a row's × as it was reached.
+        private var rests: Bool {
+            guard NSApp.isActive, let window,
+                  NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+            else { return false }
+            return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

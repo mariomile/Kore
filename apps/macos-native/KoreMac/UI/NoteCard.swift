@@ -112,10 +112,9 @@ private struct CardBlock: View {
         case let .paragraph(text):
             line(text)
         case let .quote(text):
+            // Set in, as in the note.
             line(text)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 10)
-                .background(tile)
+                .padding(.leading, MacTokens.space3)
         case let .bullet(text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)

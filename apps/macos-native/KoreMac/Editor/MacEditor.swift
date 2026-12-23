@@ -136,6 +136,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
                 case .media(let file, let kind, let name):
                     return MacMediaCard(file: file, kind: kind, name: name, onHeight: keep)
+                case .pdf(let file, let embed):
+                    return NSHostingView(rootView: MacPDFCard(file: CardFile(at: file), title: VaultMedia.pdfName(embed.name), actions: actions, onHeight: keep) {
+                        _ = MacSession.current?.openFile(embed.path)
+                    })
                 case .video(let preview):
                     return MacVideoCard(preview: preview, onHeight: keep) { [weak text, weak block] seconds in
                         if let block { text?.saveMoment(seconds, of: block) }

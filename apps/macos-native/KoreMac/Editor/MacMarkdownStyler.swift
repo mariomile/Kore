@@ -622,7 +622,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// lines showing the same thing are equal, and each has a card of its own.
     private enum LineEmbed: Equatable {
         case note(EmbedSyntax.NoteEmbed)
-        /// A video or audio file in the vault, as its line names it.
+        /// A video, audio or PDF file in the vault, as its line names it.
         case media(EmbedSyntax.FileEmbed, VaultMedia.Kind)
         /// A YouTube Preview, by the video's id.
         case video(String)
@@ -632,7 +632,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let words = MacMarkdownStyler.words(of: raw)
             if let embed = EmbedSyntax.noteEmbed(raw) {
                 self = .note(embed)
-            } else if let file = EmbedSyntax.fileEmbed(words), let kind = VaultMedia.kind(file.path), kind != .pdf {
+            } else if let file = EmbedSyntax.fileEmbed(words), let kind = VaultMedia.kind(file.path) {
                 self = .media(file, kind)
             } else if let url = LinkLooks.preview(words)?.url, let id = LinkIDs.youtube(url) {
                 self = .video(id)
@@ -685,13 +685,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return block
     }
 
-    /// The card that plays a line's file or video, made once and kept.
+    /// The card of a line's file or video, made once and kept.
     private func player(_ embed: LineEmbed, _ words: String, width: CGFloat, twin: Int, in text: NSString) -> MacEmbedBlock? {
         switch embed {
         case .note:
             return nil
         case .media(let file, let kind):
             guard let url = imageURL?(file.path) else { return nil }
+            if kind == .pdf { return card(.pdf(url, file), file.path + "|" + file.name, twin: twin) { MacPDFCard.height } }
             return card(.media(url, kind, name: file.name), file.path + "|" + file.name, twin: twin) { MacMediaCard.startHeight(kind, width: width) }
         case .video(let id):
             guard let url = LinkLooks.preview(words)?.url, let video = VideoSnapshot.of(line: words, url: url, remote: previewsAllowed) else { return nil }

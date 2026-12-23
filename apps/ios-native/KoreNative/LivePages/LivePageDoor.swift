@@ -20,6 +20,9 @@ final class LivePageDoor: @unchecked Sendable {
     /// One question at a time: a page that asks a hundred gets them in turn.
     private let turn = NSLock()
     private let reader: MentionReader
+    /// The answer being given leaves a note out (`unsettled(of:)`), and how
+    /// many went out so. On `turn`.
+    private var isBehind = false, sentBehind = 0
     /// Set while a page an agent wrote is tried: hears what it asked, and may
     /// answer as an empty vault would.
     let rehearsal: LivePageRehearsal?
@@ -201,7 +204,7 @@ final class LivePageDoor: @unchecked Sendable {
         try answering {
             guard Self.isDay(question.since), Self.isDay(question.until) else { throw Refusal.malformed("since and until are days, written 2026-12-31") }
             let (wanted, hidden) = try notes(which: question.of)
-            let found = try reader.mentions(of: wanted, hidden: hidden, in: try scopeSQL(), since: question.since, until: question.until)
+            let found = try reader.mentions(of: wanted, hidden: hidden, in: try scopeSQL(), since: question.since, until: question.until, unsettled: unsettled(of:))
             let kept = wanted.indices.filter { (found[$0]?.count ?? 0) >= max(1, question.days) }
             let (values, missing) = try properties(question.properties, of: question.of, for: kept.map { wanted[$0].path })
             return try page(of: kept, question.limit, question.after, missing) { place in
@@ -238,12 +241,12 @@ final class LivePageDoor: @unchecked Sendable {
     }
 
     private func tasks(where sql: String, _ values: [SQLite.Value]) throws -> [IndexedTask] {
-        let unsettled = index.unsettled
-        return try index.standing("""
+        let found = try index.standing("""
             SELECT n.path, n.title, t.raw, t.checked, t.marker_offset FROM tasks t JOIN notes n ON n.path = t.note_path
             WHERE \(Self.visible) AND \(sql) ORDER BY n.title_key, n.path, t.marker_offset
             """, values) { IndexedTask(note: $0.text(0), title: $0.text(1), raw: $0.text(2), done: $0.bool(3), at: Int($0.int(4))) }
-            .filter { !unsettled.contains($0.note) }
+        let unsettled = unsettled(of: found.map(\.note))
+        return found.filter { !unsettled.contains($0.note) }
     }
 
     // MARK: Changes (LivePageDoorActs)
@@ -259,17 +262,18 @@ final class LivePageDoor: @unchecked Sendable {
         try answering {
             let (inScope, values) = try scopeSQL()
             let found = try index.standing("SELECT n.path FROM notes n WHERE \(Self.visible) AND \(inScope) AND n.path = ?", values + [.path(id)]) { $0.text(0) }
-            guard let path = found.first, !index.unsettled.contains(path) else { throw Refusal.outside("this note") }
+            guard let path = found.first, unsettled(of: found).isEmpty else { throw Refusal.outside("this note") }
             return path
         }
     }
 
-    /// Changes when a note the page may read does, and only then.
+    /// Changes when a note the page may read does, or one was left out of an
+    /// answer: the page asks again.
     func stamp() throws -> String {
         try answering {
             let (inScope, values) = try scopeSQL()
             return try index.standing("SELECT count(*), total(n.mtime), total(n.id) FROM notes n WHERE \(Self.visible) AND \(inScope)", values) {
-                "\($0.int(0)) \($0.int(1)) \($0.int(2)) \(index.isReadingNotes)"
+                "\($0.int(0)) \($0.int(1)) \($0.int(2)) \(sentBehind) \(index.isReadingNotes)"
             }.first ?? ""
         }
     }
@@ -287,10 +291,29 @@ final class LivePageDoor: @unchecked Sendable {
     func answering<T>(_ answer: () throws -> T) throws -> T {
         turn.lock()
         defer { turn.unlock() }
-        do { return try answer() } catch let refusal as Refusal { throw refusal } catch {
+        do {
+            // A note saved in the middle of an answer is read, and the answer
+            // given again. Not while many are read: that takes its time.
+            for _ in 1..<5 {
+                isBehind = false
+                let given = Result { try answer() }
+                if !isBehind || index.isReadingNotes { return try given.get() }
+            }
+            isBehind = false
+            defer { if isBehind { sentBehind += 1 } }
+            return try answer()
+        } catch let refusal as Refusal { throw refusal } catch {
             print("[kore-native] live_page_ask_failed \(error)")
             throw Refusal.unavailable
         }
+    }
+
+    /// Those of `notes`, just read from the index, that were written since. An
+    /// answer goes without: they may be private by now.
+    private func unsettled(of notes: [String]) -> Set<String> {
+        let unsettled = index.unsettled.intersection(notes)
+        if !unsettled.isEmpty { isBehind = true }
+        return unsettled
     }
 
     /// One answer of at most `limit` out of `all`, and where the rest starts.
@@ -391,8 +414,7 @@ final class LivePageDoor: @unchecked Sendable {
         let rows = try index.standing("SELECT n.path, n.title, (\(Self.visible)) FROM notes n WHERE n.kind IN ('note', 'daily') AND \(sql) ORDER BY n.title_key, n.path", values) {
             (row: Row(path: $0.text(0), title: $0.text(1)), isShown: $0.bool(2))
         }
-        // Written since it was read, while many are: it may be private by now.
-        let unsettled = index.unsettled
+        let unsettled = unsettled(of: rows.map(\.row.path))
         let isShown = { (row: Row, isVisible: Bool) in isVisible && !unsettled.contains(row.path) }
         return (rows.filter { isShown($0.row, $0.isShown) }.map(\.row), rows.filter { !isShown($0.row, $0.isShown) }.map(\.row))
     }

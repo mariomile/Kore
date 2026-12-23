@@ -172,8 +172,16 @@ final class VaultIndex: @unchecked Sendable {
             // A page is waiting: not at the queue's own background pace.
             queue.async(qos: .userInitiated, flags: .enforceQoS) {
                 let isCurrent = self.state.withLockUnchecked { $0.isCurrent }
-                done.resume(returning: isCurrent || (try? self.catchUp()) != nil)
+                done.resume(returning: isCurrent || (try? self.catchUpOrStartOver()) != nil)
             }
+        }
+    }
+
+    /// `repairing`, for work already on `queue`.
+    private func catchUpOrStartOver() throws {
+        do { try catchUp() } catch let error as SQLite.Failure where error.isDamage {
+            startOver()
+            try catchUp()
         }
     }
 

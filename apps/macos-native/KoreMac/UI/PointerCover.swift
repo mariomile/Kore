@@ -77,7 +77,6 @@ struct PointerSense: NSViewRepresentable {
         override func mouseEntered(with event: NSEvent) { follow(event) }
         override func mouseMoved(with event: NSEvent) { follow(event) }
         override func mouseExited(with event: NSEvent) {
-            print("[kore-mac] pointer exit at \(convert(event.locationInWindow, from: nil)) now \(window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero) in \(visibleRect) over \(over) rests \(rests)")
             over = over && rests
         }
 

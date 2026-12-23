@@ -164,16 +164,6 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
-    /// TEMPORARY: the pointer lines of the app's log.
-    private func pointerLog(_ mark: String) {
-        print("[e2e] == \(mark)")
-        guard let home = getpwuid(getuid()) else { return }
-        let folder = URL(fileURLWithPath: String(cString: home.pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
-        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
-        let text = (try? String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)) ?? ""
-        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(45) { print("[e2e] \(line)") }
-    }
-
     func testASearchIsSavedRecalledAndRemoved() {
         let app = launch()
         var field = search(app)
@@ -187,7 +177,6 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         for _ in 0..<20 where !(save.exists && save.frame.maxY < foot) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
         sleep(1)
-        print("[e2e] save row \(save.frame) in \(app.windows.firstMatch.frame)")
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")
         XCTAssertEqual(field.value as? String, "is:daily", "the search stays open on it")
@@ -202,22 +191,11 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
 
         field = search(app)
         let kept = words(app, "is:daily"), remove = app.buttons["Remove saved search “is:daily”"].firstMatch
-        print("[e2e] saved row \(kept.frame)")
         rest(on: kept)
-        let shows = remove.waitForExistence(timeout: 5)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "the row under the pointer shows its ×")
         shot(app, "saved-search-hover")
-        pointerLog("first rest, × \(shows)")
-        if !shows {
-            print("[e2e] saved row \(kept.frame)")
-            rest(on: kept)
-            pointerLog("second rest, × \(remove.waitForExistence(timeout: 5))")
-            shot(app, "saved-search-hover-again")
-            print("[e2e] rows " + app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is:daily' OR value CONTAINS 'is:daily' OR title CONTAINS 'is:daily'")).allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | "))
-        }
-        XCTAssertTrue(shows, "the row under the pointer shows its ×")
-        print("[e2e] × \(remove.frame)")
         rest(on: remove)
-        pointerLog("rest on the ×, it shows \(remove.waitForExistence(timeout: 5))")
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "the × stays under the pointer that came for it")
         shot(app, "saved-search-remove")
         remove.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")

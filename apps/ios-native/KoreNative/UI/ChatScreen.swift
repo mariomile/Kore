@@ -351,7 +351,7 @@ struct ChatScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(chat.current.messages) { message in
-                        MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                        MessageView(message: message, progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                                     openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
                                     undo: { note in undo(note, in: message) },
                                     saveReply: { saveReply(message.id) })
@@ -485,9 +485,7 @@ struct ChatScreen: View {
         .padding(Tokens.space3)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Tokens.radius2xl))
         .glassEffectID("composer", in: addGlass)
-        .overlay {
-            if thinking { ThinkingGlow(cornerRadius: Tokens.radius2xl).transition(.opacity) }
-        }
+        .composerGlow(chat.streaming, tones: Appearance.glow, radius: Tokens.radius2xl)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
         // Glass takes no touch of its own: the pull starts from the gaps too.
         .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
@@ -508,16 +506,9 @@ struct ChatScreen: View {
         .wrappedInGlassContainer(spacing: Tokens.space3)
         .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
-        .animation(.easeInOut(duration: 0.45), value: thinking)
         .animation(.koreSnappy, value: chat.attached)
         .animation(.koreSnappy, value: chat.attachedImages)
         .animation(.koreSnappy, value: chat.attachedFiles)
-    }
-
-    /// Waiting for the first words of a reply.
-    private var thinking: Bool {
-        guard chat.streaming, let last = chat.current.messages.last else { return false }
-        return last.role == .assistant && last.text.isEmpty
     }
 
     private var plusButton: some View {
@@ -634,10 +625,7 @@ struct ChatScreen: View {
     private var sendButton: some View {
         let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
         return Button {
-            if steering {
-                chat.stop()
-                send(draft)
-            } else if chat.streaming { chat.stop() } else { send(draft) }
+            if chat.streaming, !steering { chat.stop() } else { send(draft) }
         } label: {
             KoreIcon(name: chat.streaming && !steering ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
@@ -660,6 +648,9 @@ struct ChatScreen: View {
 
     private func send(_ text: String) {
         dictation.stop()
+        // New words steer: they stop the reply that is on its way.
+        if steering { chat.stop() }
+        guard !chat.streaming else { return }
         chat.send(text, vault: store.vault, onWrite: wrote)
         draft = ""
     }
@@ -708,11 +699,14 @@ private extension View {
 
 private struct MessageView: View {
     let message: ChatMessage
-    let streaming: Bool
+    /// What the AI does now; nil once the answer has ended.
+    let progress: ChatProgress?
     let openNote: (String) -> Void
     let retry: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
     let saveReply: () -> Void
+
+    private var streaming: Bool { progress != nil }
 
     var body: some View {
         if message.role == .user {
@@ -747,11 +741,9 @@ private struct MessageView: View {
                 if let paths = message.sources, !paths.isEmpty {
                     ChatContextSources(paths: paths, openNote: openNote)
                 }
-                if let thinking = message.thinking {
-                    ChatThinkingLine(thinking: thinking, live: streaming)
+                ChatStatusLine(message: message, progress: progress, style: status) { line in
+                    if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
-                let steps = ActivityRuns.steps(message.activity)
-                if !steps.isEmpty { ActivityFold(lines: steps, working: streaming, openNote: openNote) }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
                     if !streaming {
@@ -769,14 +761,13 @@ private struct MessageView: View {
                             .accessibilityIdentifier("chat-save-reply")
                         }
                     }
-                } else if streaming, message.thinking == nil {
-                    ThinkingDots()
                 }
-                let changed = ActivityRuns.changed(message.activity)
+                // With their Undo, so once the answer has ended.
+                let changed = streaming ? [] : ActivityRuns.changed(message.activity)
                 if !changed.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(changed) { note in
-                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: streaming ? nil : { undo(note) })
+                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: { undo(note) })
                         }
                     }
                 }
@@ -800,63 +791,12 @@ private struct MessageView: View {
         }
     }
 
-    /// The user's words without the attached-notes line the model reads.
-    private static func userText(_ text: String) -> String {
-        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
-        let names = text[range.upperBound...].dropLast()
-            .components(separatedBy: ", ")
-            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
-        let words = String(text[..<range.lowerBound])
-        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
-    }
-}
-
-/// What the reply read and looked up: open while it works, then one line
-/// ("Read Roadmap and Q4 Plan"); a tap opens or folds it.
-private struct ActivityFold: View {
-    let lines: [ToolActivity]
-    let working: Bool
-    let openNote: (String) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var toggled: Bool?
-
-    private var open: Bool { toggled ?? working }
-
-    private var title: String {
-        if working { return "Working" }
-        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
-        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
+    private var status: ChatStatusStyle {
+        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted),
+                        icon: 18, target: KoreLayout.target)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            Button {
-                withAnimation(.koreSnappy) { toggled = !open }
-            } label: {
-                HStack(spacing: Tokens.space2) {
-                    if working { ProgressView().controlSize(.mini) }
-                    Text(title).font(.kore(.secondary)).lineLimit(1)
-                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
-                }
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(minHeight: KoreLayout.target)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("chat-activity-fold")
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-            if open {
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    ForEach(lines) { line in
-                        if line.failed { FailedToolRow(line: line) } else { step(line) }
-                    }
-                }
-                .accessibilityLabel("Tool activity")
-                .transition(.opacity)
-            }
-        }
-    }
-
+    /// A step that worked; one about a single note opens it.
     private func step(_ line: ToolActivity) -> some View {
         Button {
             if let path = line.paths.first { openNote(path) }
@@ -871,6 +811,15 @@ private struct ActivityFold: View {
         }
         .buttonStyle(.plain)
         .disabled(line.paths.count != 1)
+    }
+    /// The user's words without the attached-notes line the model reads.
+    private static func userText(_ text: String) -> String {
+        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
+        let names = text[range.upperBound...].dropLast()
+            .components(separatedBy: ", ")
+            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
+        let words = String(text[..<range.lowerBound])
+        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
     }
 }
 
@@ -911,26 +860,6 @@ struct FailedToolRow: View {
                     .transition(.opacity)
             }
         }
-    }
-}
-
-/// Three dots that breathe while the first words are on their way.
-private struct ThinkingDots: View {
-    @State private var on = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<3) { i in
-                Circle()
-                    .fill(Color(token: Tokens.textMuted))
-                    .frame(width: 7, height: 7)
-                    .opacity(on ? 1 : 0.3)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
-            }
-        }
-        .frame(minHeight: KoreLayout.glyphSlot)
-        .onAppear { on = true }
-        .accessibilityLabel("Thinking")
     }
 }
 

@@ -97,6 +97,8 @@ struct AnthropicEngine: ChatEngine {
             out.yield(.activity(ToolActivity(tool: name, summary: "The request arrived incomplete, asking again", failed: true)))
             return ["type": "tool_result", "tool_use_id": id, "content": "INVALID_JSON: the input was not a complete JSON object. Send it again.", "is_error": true]
         }
+        out.yield(.began(name, input: input))
+        defer { out.yield(.ended) }
         let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
             Result { try tools.run(name, input: input) }
         }.value
@@ -155,6 +157,8 @@ struct AnthropicEngine: ChatEngine {
             case "content_block_start":
                 guard let index = event["index"] as? Int, let block = event["content_block"] as? [String: Any] else { continue }
                 blocks[index] = block
+                // A long note takes seconds to write into the call.
+                if block["type"] as? String == "tool_use", let name = block["name"] as? String { out.yield(.began(name, notes: [])) }
             case "content_block_delta":
                 guard let index = event["index"] as? Int, let delta = event["delta"] as? [String: Any] else { continue }
                 switch delta["type"] as? String {

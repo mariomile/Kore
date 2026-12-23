@@ -9,6 +9,8 @@ final class ChatController {
     let history = ChatHistory()
     private(set) var current = Conversation(title: "New chat")
     private(set) var streaming = false
+    /// What the AI is doing while a reply is on its way.
+    private(set) var progress = ChatProgress()
     /// The model that answers this chat: the one picked in it, else the
     /// default from Settings. A pick stays in its chat.
     var model: ChatModelChoice {
@@ -186,6 +188,7 @@ final class ChatController {
                                             thinking: ChatThinking(startedAt: Date()), sources: sources.isEmpty ? nil : sources))
         let index = current.messages.count - 1
         streaming = true
+        progress = ChatProgress()
         replyTask = Task {
             // The model did something since its last words.
             var stepped = false
@@ -199,6 +202,9 @@ final class ChatController {
                         continue
                     }
                     guard !Task.isCancelled else { continue }
+                    var next = progress
+                    next.take(event)
+                    if next != progress { progress = next }
                     // Anything but the summary means the model moved on.
                     if case .reasoning(let delta) = event {
                         stepped = true
@@ -215,7 +221,7 @@ final class ChatController {
                     case .activity(let line):
                         current.messages[index].activity.append(line)
                         stepped = stepped || line.aside != true
-                    case .reasoning, .wrote: break
+                    case .began, .ended, .reasoning, .wrote: break
                     }
                 }
             } catch {

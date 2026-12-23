@@ -7,6 +7,17 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.48 (2026-12-23)
+
+### New
+- What you share is finished with Kore closed: the page's title, text and pictures are in the note when you open it.
+
+### Faster
+- The share sheet saves as soon as you tap Save, shows it on the button and closes right after.
+
+### Fixed
+- Sharing from an app that is busy no longer opens on "Couldn't save".
+
 ## 0.3.47 (2026-12-22)
 
 ### New

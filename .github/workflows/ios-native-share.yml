@@ -24,7 +24,7 @@ on:
         default: xcode-27
 
 concurrency:
-  group: ios-native-share-${{ github.ref }}
+  group: ios-native-share-${{ github.ref }}-${{ inputs.parts }}
   cancel-in-progress: true
 
 permissions:

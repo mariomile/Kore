@@ -864,13 +864,14 @@ final class MacNoteTextView: NSTextView {
     /// The least height the view takes: the page it sits in.
     private var floorHeight: CGFloat { max(minSize.height, enclosingScrollView?.contentSize.height ?? 0) }
 
-    /// The text's laid-out height, the empty line after a final newline
-    /// included. Only asked for a note shorter than its page, so walking all
-    /// of it is cheap. Read off every fragment from the top: the usage bounds
-    /// follow a viewport layout later, and a walk back from the end can still
-    /// meet the lines an undo took away, or miss that empty line.
-    private func laidOutTextHeight() -> CGFloat? {
-        guard let manager = textLayoutManager else { return nil }
+    /// The text's own height, the empty line after a final newline included.
+    /// Never read off the view: it is held at its page's height, and AppKit
+    /// may resize it long after the text moved. A text that fits its page is
+    /// walked from the top, cheap and right in the turn of an edit; a longer
+    /// one gives the height TextKit has for it, which `watchTextHeight` follows.
+    private func laidOutTextHeight() -> CGFloat {
+        guard let manager = textLayoutManager else { return 0 }
+        guard textFitsPage else { return manager.usageBoundsForTextContainer.maxY }
         isMeasuring = true
         defer { isMeasuring = false }
         var height: CGFloat?
@@ -880,17 +881,22 @@ final class MacNoteTextView: NSTextView {
             height = max(height ?? 0, frame.maxY, frame.minY + words)
             return true
         }
-        return height
+        return height ?? manager.usageBoundsForTextContainer.maxY
     }
+
+    private var textFitsPage: Bool { (textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0) <= floorHeight }
 
     private var isMeasuring = false
     private var usage: NSKeyValueObservation?
     private var usedHeight: CGFloat = 0
+    /// The height the view was last asked to take for its text.
+    private var fittedHeight: CGFloat = 0
 
-    /// A short note's view keeps its size, so what TextKit says it used is
-    /// the one word that reaches here for every change of the text's height:
-    /// an undo, a line styled again, the empty last line taking the caret's
-    /// attributes. What our own measuring moves is kept, but is not news.
+    /// The view's size does not tell when the text's height moves (see
+    /// `laidOutTextHeight`), so what TextKit says it used is the one word
+    /// that reaches here for every change of it: an undo, a line styled
+    /// again, the empty last line taking the caret's attributes. What our own
+    /// measuring moves is kept, but is not news.
     private func watchTextHeight() {
         guard usage == nil else { return }
         usage = textLayoutManager?.observe(\.usageBoundsForTextContainer) { [weak self] manager, _ in
@@ -899,13 +905,10 @@ final class MacNoteTextView: NSTextView {
                 let height = manager.usageBoundsForTextContainer.maxY
                 guard abs(height - self.usedHeight) > 0.5 else { return }
                 self.usedHeight = height
-                if self.isShort, !self.isMeasuring { self.layoutColumnSoon() }
+                if !self.isMeasuring { self.layoutColumnSoon() }
             }
         }
     }
-
-    /// The view is held at its page's height, taller than its text.
-    private var isShort: Bool { bounds.height <= floorHeight + 1 }
 
     /// A layout asked for while the page was hidden (a day stepped away
     /// from, a tab in the back) waits for the page to show again: skipping
@@ -914,12 +917,11 @@ final class MacNoteTextView: NSTextView {
 
     private var columnQueued = false
 
-    /// The text's height may have moved without the view's size moving (a
-    /// short note is held at its page's height: a fold, a new line): the
-    /// footer is placed again once the text is laid out, so it never covers
-    /// the lines that came back. In the next layout pass, so the text and
-    /// what stands under it reach the screen in the same frame, or in the
-    /// next turn for a window that lays nothing out.
+    /// The text's height may have moved (a fold, a new line): the footer is
+    /// placed again once the text is laid out, so it never covers the lines
+    /// that came back. In the next layout pass, so the text and what stands
+    /// under it reach the screen in the same frame, or in the next turn for a
+    /// window that lays nothing out.
     func layoutColumnSoon() {
         guard !columnQueued else { return }
         columnQueued = true
@@ -928,9 +930,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     private func layoutQueuedColumn() {
-        guard columnQueued else { return }
-        columnQueued = false
-        layoutColumn()
+        if columnQueued { layoutColumn() }
     }
 
     override func layout() {
@@ -940,24 +940,18 @@ final class MacNoteTextView: NSTextView {
 
     override func didChangeText() {
         super.didChangeText()
-        if isShort { layoutColumnSoon() }
+        if textFitsPage { layoutColumnSoon() }
     }
 
     func layoutColumn() {
+        columnQueued = false
         guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
         columnStale = false
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)
         onColumnWidth?(width)
-        // The text's own height, from the inset in place now (view = text + 2 × inset).
-        // A short note's view is held at the page's height, so that sum also
-        // counts the empty page under the text: hanging the footer there put
-        // it at the window's foot, and opening it grew it past the view's
-        // end, where the page could not scroll to it. Then the laid-out
-        // text gives the height.
-        var textHeight = max(0, bounds.height - 2 * textContainerInset.height)
-        if isShort, let laidOut = laidOutTextHeight() { textHeight = laidOut }
+        let textHeight = laidOutTextHeight()
         headerHeight = (zoomBar ?? header).map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6
@@ -993,6 +987,13 @@ final class MacNoteTextView: NSTextView {
                 self?.updateInsertionPointStateAndRestartTimer(true)
                 self?.followCaretSoon()
             }
+        }
+        // AppKit can leave the view at its old height when the text alone
+        // moved: the page would end before the footer does, or long after it.
+        let height = max(floorHeight, textHeight + 2 * inset.height)
+        if abs(height - fittedHeight) > 0.5 {
+            fittedHeight = height
+            if abs(height - bounds.height) > 1 { DispatchQueue.main.async { [weak self] in self?.sizeToFit() } }
         }
         placeEmbedsSoon()
     }

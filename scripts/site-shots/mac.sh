@@ -9,6 +9,8 @@ mkdir -p shots tools
 clang -fobjc-arc -framework Foundation -framework CoreGraphics "$here/display.m" -o tools/display
 swiftc -O "$here/drive.swift" -o tools/drive
 defaults write -g AppleShowScrollBars -string WhenScrolling
+# The clips film the screen, where the Dock would cover the foot of the window.
+defaults write com.apple.dock autohide -bool true; killall Dock
 tools/display > display.log 2>&1 & screen=$!
 sleep 6; cat display.log
 tools/drive $$ trusted || { echo "::error::This Mac lets no script press keys"; exit 1; }

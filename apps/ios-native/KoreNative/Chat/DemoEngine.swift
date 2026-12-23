@@ -55,6 +55,18 @@ struct DemoEngine: ChatEngine {
     That's the whole plan.
     """
 
+    /// The answer to a question that asks for sources: notes named after the
+    /// words, by title, by path and by file name, and one inside a sentence.
+    private static let sources = """
+    Two things moved this week.
+
+    - **New oven.** The trial runs in two shops until Friday. [[2026-12-21-0930-one-oven-for-two-shops]] [Project Atlas.md](Projects/Project Atlas.md)
+    - **Mills.** The price is in [[Writing well|the price list]] and it holds.
+    - **Classes.** The first one is full. [[Oven notes 2026-12-21]], [[Garden]], [[Recipes]], [[Ada Lovelace]], [[Ideas for the weekend]]
+
+    That's the week.
+    """
+
     private static let wrote = ["Projects/Project Atlas.md", "Projects/Garden.md", "Knowledge/Writing well.md", "Inbox/Recipes.md", "Inbox/Ideas for the weekend.md", "People/Ada Lovelace.md"]
 
     /// Harness only, `-KoreDemoTools YES`: runs the memory and collection tools
@@ -106,7 +118,9 @@ struct DemoEngine: ChatEngine {
                     var chunk = ""
                     let question = history.last { $0.role == .user }?.text ?? ""
                     let asksTable = question.localizedCaseInsensitiveContains("table")
-                    let answer = asksTable ? Self.tables : question.localizedCaseInsensitiveContains("card") ? Self.embeds : Self.answer
+                    let answer = asksTable ? Self.tables
+                        : question.localizedCaseInsensitiveContains("card") ? Self.embeds
+                        : question.localizedCaseInsensitiveContains("sources") ? Self.sources : Self.answer
                     // Time for a test to go to another app and come back.
                     if question.localizedCaseInsensitiveContains("slowly") {
                         for _ in 0..<15 {

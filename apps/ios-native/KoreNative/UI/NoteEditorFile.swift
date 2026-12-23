@@ -12,8 +12,9 @@ extension NoteEditor.Coordinator {
         guard let onTitleSettled, !retired, chrome.inlineName == nil, vault.naming.daily.date(of: path) == nil,
               let text = textView?.textStorage.string, let title = TitleRename.title(of: text),
               NoteNaming.fold(title) != NoteNaming.fold(titleAtOpen ?? "") else { return }
+        let old = titleAtOpen
         // After the save in flight: the queue is serial.
-        io.async { DispatchQueue.main.async { onTitleSettled(title) } }
+        io.async { DispatchQueue.main.async { onTitleSettled(title, old) } }
     }
 
     @discardableResult

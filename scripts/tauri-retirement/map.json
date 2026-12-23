@@ -1680,6 +1680,9 @@
         "code": ["apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs"],
         "tests": [
           "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPageHidesComesBackAndStaysHiddenAfterARelaunch",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testPagesMoveByMenuAndByDragAndStayMoved",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testShelvesMoveByMenuAndByDragHideAndStaySo",
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows"

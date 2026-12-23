@@ -107,16 +107,32 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(lines().dropFirst(still).contains { $0.contains("scroll_tick") && $0.contains("tracking=1") }, "the probe sees a scroll")
     }
 
+    /// Gives today a note whose second line, under the finger at `heldLine`,
+    /// is a task, and puts the day's own note back after the test: where a
+    /// vault's lines sit is not the tests' to guess. Returns the note's file.
+    private func seedToday() throws -> String {
+        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.formatted(.iso8601.year().month().day()) + ".md"
+        let own = try? String(contentsOfFile: file, encoding: .utf8)
+        addTeardownBlock {
+            if let own { try? own.write(toFile: file, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: file) }
+        }
+        try "## Morning\n- [ ] Send the Atlas brief\n- [ ] Book the dentist\n- [ ] Water the plants\n\n## Notes\nThe launch moved to Friday.\n"
+            .write(toFile: file, atomically: true, encoding: .utf8)
+        return file
+    }
+
+    /// The middle of the line under a day's opening heading.
+    private let heldLine: CGFloat = 316
+
     /// Holding a block and dragging it down moves the block: it never pulls
     /// global search open (device feedback on 0.2.8).
-    func testBlockDragDownDoesNotOpenSearch() {
+    func testBlockDragDownDoesNotOpenSearch() throws {
+        let file = try seedToday()
         launch()
-        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.formatted(.iso8601.year().month().day()) + ".md"
-        let before = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
-        XCTAssertTrue(before.contains("Send the Atlas brief"), "today's note has the task to drag")
+        shot("daily-drag-seeded")
         // Past the line's end: a hold there lifts the block (a hold on a
         // word opens the link lens instead).
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 340, dy: 316))
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 340, dy: heldLine))
         // Down and a little sideways: neither search nor the next day.
         let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 360, dy: 420))
         start.press(forDuration: 0.7, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
@@ -134,9 +150,10 @@ final class DailyHeaderTests: XCTestCase {
 
     /// Holding a word opens the link lens; sliding down onto it never pulls
     /// global search open (the lens sits below the word).
-    func testWordHoldSlidingDownDoesNotOpenSearch() {
+    func testWordHoldSlidingDownDoesNotOpenSearch() throws {
+        _ = try seedToday()
         launch()
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: 316))
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: heldLine))
         let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: 400))
         start.press(forDuration: 0.7, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         p(1.2)

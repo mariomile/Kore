@@ -18,6 +18,17 @@ words for the person using the app.
 - **[Link] Incoming backlinks open and close in one movement:** closed, only their line stays: no titles left behind, no empty space under it. On this day and Unlinked mentions move the same way.
 - Deleting back from the start of a note never reaches its hidden properties, and their raw text no longer shows over the title when you type right under it.
 
+## 0.2.49 (2026-12-23)
+
+> Safer notes: Trash, Undo and renamed notes
+
+### Fixed
+- **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file comes back with Undo, to the page you were on.
+- **[Undo] Undo and Redo are saved at once:** before, the file kept the undone change until the next key, and closing the note first lost the undo.
+- **[Notes] A change of capitals in a note's name:** synced from another device, it no longer moves the note to the Trash.
+- A note's card shows its picture right after Kore opens too.
+- Editing the words of an X post no longer shows a grey patch behind its name.
+
 ## 0.2.48 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click

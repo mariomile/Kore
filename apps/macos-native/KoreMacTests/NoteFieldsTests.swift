@@ -77,8 +77,15 @@ import XCTest
         XCTAssertEqual(MacSession.head(of: "---\nnever closed"), "")
     }
 
-    func testBlankUntilTheFirstWords() {
-        for text in ["", "- ", "# Week 51\n\n- [ ] \n", "---\na: b\n---\n\n"] { XCTAssertTrue(MacWeekHeader.isBlank(text), text) }
-        for text in ["words", "- one", "# Week 51\n\n- \n- two"] { XCTAssertFalse(MacWeekHeader.isBlank(text), text) }
+    /// The prompt goes at the first letter, and the starting bullet alone is
+    /// still an empty note.
+    func testThePromptShowsUntilTheFirstLetter() {
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        XCTAssertFalse(view.asksPrompt, "a note that asks nothing")
+        view.prompt = "What matters this week?"
+        for (text, asks) in [("", true), ("- ", true), ("a", false), ("# ", false), ("- a", false)] {
+            view.string = text
+            XCTAssertEqual(view.asksPrompt, asks, text)
+        }
     }
 }

@@ -8,14 +8,13 @@ import SwiftUI
 struct DailyPage: View {
     let day: Date
     @Environment(MacSession.self) private var session
-    @Environment(\.pageVisibility) private var visibility
     @Environment(VaultStore.self) private var store
     @State private var handle = EditorHandle()
 
     var body: some View {
         let path = store.daily.path(for: day)
         MacEditor(path: path, vault: store.vault, focus: Calendar.current.isDateInToday(day),
-                  placeholder: "What's on your mind?",
+                  placeholder: "What’s on your mind?",
                   header: DayHeader(day: day).environment(session).environment(store),
                   footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
@@ -26,9 +25,7 @@ struct DailyPage: View {
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-                DatePill(day: day) { session.showsMonth = true }
-                    .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, visibility.split ? MacTokens.space5 : PaneCorner.room)
+                CornerLine { DatePill(day: day) { session.showsMonth = true } }
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
@@ -115,6 +112,7 @@ struct DatePill: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
+        let isToday = Calendar.current.isDateInToday(day)
         HStack(spacing: 6) {
             Button(action: openMonth) {
                 KoreIcon(name: "Calendar", size: 16)
@@ -124,8 +122,8 @@ struct DatePill: View {
             }
             .buttonStyle(.korePlain)
             .iconHelp("Month view · pinch in")
-            PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
-                       labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },
+            PeriodPill(label: isToday ? "Today" : day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
+                       labelHelp: "Jump to today  ⌘D", labelDisabled: isToday, onLabel: { session.go(.today) },
                        previousHelp: "Previous day  ⌥⌘←", nextHelp: "Next day  ⌥⌘→",
                        onPrevious: { step(-1) }, onNext: { step(1) })
         }

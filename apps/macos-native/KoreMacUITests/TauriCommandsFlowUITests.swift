@@ -104,7 +104,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
     func testTheAudioMemoStartsAndStopsFromTheMenuAndThePalette() {
         let app = launch(["-KoreDemoMic", "YES"])
         menu(app, "Record Audio Memo")
-        let stop = app.buttons["Stop and save"].firstMatch
+        let stop = app.buttons["memo.save"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 10), "the recording panel opens")
         shot(app, "memo-recording")
         menu(app, "Stop and Save Audio Memo")

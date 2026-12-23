@@ -193,16 +193,23 @@ struct MemoryPage: View {
     }
 }
 
-/// An agent's logo on a soft tile (AgentTile).
+/// An agent's logo on a soft tile (AgentTile), or on a disc of the page's
+/// surface, so two side by side overlap cleanly on a card's tone.
 struct MemoryAgentTile: View {
     let agent: String
     var size: CGFloat = 32
+    var disc = false
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(MacTokens.surfaceActive)
+            if disc {
+                Circle().fill(MacTokens.surface)
+                    .overlay(Circle().strokeBorder(MacTokens.border, lineWidth: 1))
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(MacTokens.surfaceActive)
+            }
             if let mark = MemoryFormat.agentMark(agent) {
-                AgentLogo(mark: mark, size: size * 0.5)
+                AgentLogo(mark: mark, size: size * (disc ? 0.66 : 0.5))
             } else {
                 KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(MacTokens.textSecondary)
             }

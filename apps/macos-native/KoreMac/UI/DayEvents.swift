@@ -105,7 +105,10 @@ struct DayEventPills: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if calendar.asks || !events.isEmpty { pills.padding(.bottom, MacTokens.space3) }
+            if calendar.asks || !events.isEmpty {
+                // What is on now moves with the clock.
+                TimelineView(.everyMinute) { clock in pills(at: clock.date) }.padding(.bottom, MacTokens.space2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: "\(day.timeIntervalSince1970)-\(calendar.revision)") { events = calendar.events(on: day) }
@@ -119,26 +122,22 @@ struct DayEventPills: View {
     }
 
     /// One row: a busy day scrolls sideways rather than pushing the note down.
-    private var pills: some View {
+    private func pills(at now: Date) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: MacTokens.space2) {
                 if calendar.asks {
-                    EventPill(icon: "Calendar", time: nil, title: "Connect calendar", now: false, help: "Show your calendar's meetings here") {
+                    EventPill(icon: "Calendar", time: nil, title: "Connect calendar", moment: .ahead, help: "Show your calendar's meetings here") {
                         Task { await calendar.requestAccess() }
                     }
                 }
                 ForEach(events, id: \.self) { event in
                     EventPill(icon: nil, time: DateDisplay.time(event.startDate), title: AddMeetingSheet.title(event) ?? "Untitled event",
-                              now: Self.isNow(event), help: "Open the meeting note") { open(event) }
+                              moment: DayMoment(start: event.startDate, end: event.endDate, at: now), help: "Open the meeting note") { open(event) }
                 }
             }
         }
         .scrollIndicators(.never)
         .scrollClipDisabled()
-    }
-
-    static func isNow(_ event: EKEvent, at now: Date = Date()) -> Bool {
-        event.startDate <= now && now < event.endDate
     }
 
     /// The meeting's note when the vault has one by its title, else the sheet.
@@ -156,12 +155,13 @@ struct DayEventPills: View {
     }
 }
 
-/// One meeting: a 28 pt capsule, the time muted before the title.
+/// One meeting: a 28 pt capsule, the time quieter than the title; over, both
+/// go quiet, and the one on now is the only accent.
 private struct EventPill: View {
     let icon: String?
     let time: String?
     let title: String
-    let now: Bool
+    let moment: DayMoment
     let help: String
     let action: () -> Void
     @State private var hovering = false
@@ -169,28 +169,36 @@ private struct EventPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon { KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted) }
+                if let icon { KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textSecondary) }
                 if let time {
                     Text(time).monospacedDigit()
-                        .foregroundStyle(now ? MacTokens.accentSoftText : MacTokens.textMuted)
+                        .foregroundStyle(moment == .now ? MacTokens.accentSoftText : MacTokens.textSecondary)
                 }
                 Text(title).lineLimit(1)
-                    .foregroundStyle(now ? MacTokens.accentSoftText : MacTokens.text)
+                    .foregroundStyle(titleInk)
             }
-            .font(MacTokens.font(MacTokens.textXs, .medium))
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Capsule().fill(now ? MacTokens.accentSoft : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+            .font(MacTokens.font(MacTokens.textXs, moment == .now ? .medium : .regular))
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: MacTokens.rowSingle)
+            .background(Capsule().fill(moment == .now ? MacTokens.accentSoft : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
             .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
         .help(help)
         .onPointer { hovering = $0 }
     }
+
+    private var titleInk: Color {
+        switch moment {
+        case .past: MacTokens.textSecondary
+        case .now: MacTokens.accentSoftText
+        case .ahead: MacTokens.text
+        }
+    }
 }
 
-/// The add-meeting sheet (add-meeting-dialog.tsx): the meeting's name and
-/// who was there, both editable, then "Add to daily note".
+/// The add-meeting sheet (add-meeting-dialog.tsx): the meeting's name as its
+/// title, who was there, both editable, then "Add to daily note".
 struct AddMeetingSheet: View {
     let day: Date
     let event: EKEvent
@@ -199,11 +207,13 @@ struct AddMeetingSheet: View {
     @State private var name: String
     @State private var people: [String]
     @State private var newPerson = ""
-    /// Create backlinked note: on for a recurring event, whose shared note
+    /// A note for the meeting too: on for a recurring event, whose shared note
     /// is where its notes pile up (add-meeting-dialog.tsx).
     @State private var backlink: Bool
     @State private var saving = false
     @State private var failed = false
+    @State private var nameHovered = false
+    @FocusState private var nameFocused: Bool
 
     init(day: Date, event: EKEvent, done: @escaping (String?) -> Void) {
         self.day = day
@@ -221,59 +231,85 @@ struct AddMeetingSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space4) {
-            VStack(alignment: .leading, spacing: MacTokens.space1) {
-                Text("Add event").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-                Text("\(DateDisplay.time(event.startDate)) · goes under Meetings in the daily note, with a note for each person.")
-                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            field("Meeting") {
-                TextField("Meeting name", text: $name).textFieldStyle(.plain)
-            }
-            field("Attendees") {
-                VStack(alignment: .leading, spacing: MacTokens.space2) {
-                    if !people.isEmpty {
-                        FlowChips(items: people) { person in people.removeAll { $0 == person } }
+        VStack(alignment: .leading, spacing: 0) {
+            // The name reads as the title; its field shows under the pointer
+            // and the caret, its words on the dialog's own edge.
+            TextField("Meeting name", text: $name)
+                .textFieldStyle(.plain)
+                .font(MacTokens.font(MacTokens.textXl, .semibold))
+                .kerning(-0.02 * MacTokens.textXl)
+                .foregroundStyle(MacTokens.text)
+                .focused($nameFocused)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+                    .fill(nameHovered || nameFocused ? MacTokens.surfaceHover : .clear))
+                .padding(.horizontal, -MacTokens.space2)
+                .onPointer { nameHovered = $0 }
+            Text("\(Self.when(event.startDate, on: day)). Goes under Meetings in the daily note.")
+                .font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, MacTokens.space1)
+                .padding(.bottom, MacTokens.space4)
+            row("User") {
+                ChipFlow {
+                    ForEach(people, id: \.self) { person in
+                        PersonChip(name: person) { people.removeAll { $0 == person } }
                     }
                     TextField("Add a person", text: $newPerson).textFieldStyle(.plain)
-                        .onSubmit {
-                            let person = newPerson.trimmingCharacters(in: .whitespaces)
-                            if !person.isEmpty, !people.contains(where: { $0.caseInsensitiveCompare(person) == .orderedSame }) { people.append(person) }
-                            newPerson = ""
-                        }
+                        .frame(width: 120, height: 26)
+                        .onSubmit(addPerson)
                 }
             }
-            HStack {
-                Text("Create backlinked note").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
-                Spacer()
-                Toggle("Create backlinked note", isOn: $backlink)
-                    .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+            row("Note") {
+                HStack {
+                    Text("Make a note for the meeting too")
+                    Spacer()
+                    SettingsKnob("Make a note for the meeting too", isOn: $backlink)
+                }
             }
+            Text("Each person always gets a note.")
+                .font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                .padding(.leading, MacTokens.sidebarIcon + Self.iconGap)
             if failed {
-                Text("Couldn’t write the daily note.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                Text("Couldn’t write the daily note.").font(MacTokens.control).foregroundStyle(MacTokens.destructive)
+                    .padding(.top, MacTokens.space3)
             }
-            HStack {
+            HStack(spacing: MacTokens.space2) {
                 Spacer()
-                Button("Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
-                Button(saving ? "Adding…" : "Add to daily note", action: submit)
+                PillAction("Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
+                PillAction(saving ? "Adding…" : "Add to daily note", .accent, action: submit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
+            .padding(.top, MacTokens.space5)
         }
-        .dialogCard(width: 440)
+        .dialogCard(width: 420)
         .background(MacTokens.surface)
     }
 
-    private func field<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
-            content()
-                .font(MacTokens.font(MacTokens.textSm))
-                .padding(.horizontal, MacTokens.space3)
-                .padding(.vertical, MacTokens.space2)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
+    private static let iconGap: CGFloat = 10
+
+    /// "Today at 5:30pm", or the day by its date.
+    static func when(_ start: Date, on day: Date) -> String {
+        let date = Calendar.current.isDateInToday(day)
+            ? "Today" : day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(Locale(identifier: "en_US")))
+        return "\(date) at \(DateDisplay.time(start))"
+    }
+
+    private func row<Content: View>(_ icon: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: Self.iconGap) {
+            KoreIcon(name: icon).foregroundStyle(MacTokens.textSecondary)
+            content().font(MacTokens.control).foregroundStyle(MacTokens.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(minHeight: 40)
+    }
+
+    private func addPerson() {
+        let person = newPerson.trimmingCharacters(in: .whitespaces)
+        if !person.isEmpty, !people.contains(where: { $0.caseInsensitiveCompare(person) == .orderedSame }) { people.append(person) }
+        newPerson = ""
     }
 
     private func submit() {
@@ -299,30 +335,21 @@ struct AddMeetingSheet: View {
     }
 }
 
-/// Removable pills, wrapping onto new lines.
-private struct FlowChips: View {
-    let items: [String]
-    let remove: (String) -> Void
+/// Someone who was there, with the cross that takes them off the list.
+private struct PersonChip: View {
+    let name: String
+    let remove: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chips }
-            VStack(alignment: .leading, spacing: 6) { chips }
+        HStack(spacing: MacTokens.space1) {
+            Text(name).lineLimit(1)
+            Button(action: remove) { KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textSecondary) }
+                .buttonStyle(.korePlain)
+                .iconHelp("Remove \(name)")
         }
-    }
-
-    @ViewBuilder private var chips: some View {
-        ForEach(items, id: \.self) { item in
-            HStack(spacing: 4) {
-                Text(item).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
-                Button { remove(item) } label: { KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted) }
-                    .buttonStyle(.korePlain)
-                    .iconHelp("Remove \(item)")
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 6)
-            .frame(height: 24)
-            .background(Capsule().fill(MacTokens.surface))
-        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .frame(height: 26)
+        .background(Capsule().fill(MacTokens.surfaceHover))
     }
 }

@@ -325,6 +325,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
+      # The day: what it holds, and undoing what an agent did.
+      - path: ../ios-native/KoreNativeTests/DayDigestTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/AgentUndoTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

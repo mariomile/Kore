@@ -1,5 +1,6 @@
 # Tauri strings the Native Mac has no counterpart for yet (parity-scan.py).
 # Delete a line when its piece lands on the Mac. Never add one to get green.
+Add event | context-sidebar/add-meeting-dialog.tsx = the meeting's own name titles the dialog, "Add to daily note" its button
 Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
 These changes are already undone. | activity/undo-sitting-dialog.tsx
@@ -25,7 +26,6 @@ Every note has a type. | all-notes/all-notes-screen.tsx
 No matching files. | all-notes/all-notes-screen.tsx
 Grid view | all-notes/all-notes-view-controls.tsx
 List view | all-notes/all-notes-view-controls.tsx
-Add filter | all-notes/collection-filter-menu.tsx
 Filter by property | all-notes/collection-filter-menu.tsx
 Filter operator | all-notes/collection-filter-menu.tsx
 Filter property | all-notes/collection-filter-menu.tsx
@@ -88,7 +88,6 @@ Toggle context panel | context-sidebar/context-sidebar.tsx
 Couldn’t load the local graph. | context-sidebar/local-graph-section.tsx
 Open in Graph | context-sidebar/local-graph-section.tsx
 No versions yet. They appear once Kore syncs your edits. | context-sidebar/note-history-section.tsx
-Nothing written yet. | context-sidebar/note-peek.tsx
 It moves to your system Trash, where you can restore it. | context-sidebar/note-trash-action.tsx
 Trash note | context-sidebar/note-trash-action.tsx
 Back to details | context-sidebar/page-ask.tsx

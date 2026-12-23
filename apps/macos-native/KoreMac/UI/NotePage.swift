@@ -21,7 +21,9 @@ struct NotePage: View {
     @State private var outline = OutlineText()
 
     var body: some View {
+        let week = IsoWeek(path: path)
         MacEditor(path: path, vault: store.vault, focus: false,
+                  placeholder: week?.prompt() ?? "",
                   header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle,
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
@@ -76,6 +78,10 @@ struct NotePage: View {
             .overlay(alignment: .trailing) {
                 OutlineFromText(outline: outline, path: path, title: summary.title)
                     .padding(.trailing, MacTokens.space1)
+            }
+            // A band of its own: the week's text never scrolls under its pill.
+            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
+                if let week { WeekPill(week: week) }
             }
             // ••• > Version history covers the editor, which stays mounted
             // under it: nothing typed is lost.
@@ -218,7 +224,7 @@ struct NoteHeader: View {
                 if appearance.icon != nil { iconView }
             }
             if let week = IsoWeek(path: path) {
-                // A weekly note's subject: the week, its days, ‹ This week ›.
+                // A weekly note's subject: the week and its days.
                 MacWeekHeader(week: week)
             } else if let title {
                 NoteTitleField(path: path, title: title)

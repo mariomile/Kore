@@ -16,7 +16,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     let path: String
     let vault: Vault
     var focus = false
-    var placeholder = "Start writing…"
+    /// What an empty note asks, in quiet words where its text will start.
+    var placeholder = ""
     let header: Header
     /// Drawn under the text (a note's incoming backlinks).
     var footer: AnyView? = nil
@@ -177,6 +178,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
+        text.prompt = placeholder
+        text.promptAttributes = { [weak session] in session?.styler.baseAttributes ?? [:] }
         text.onLink = { target in session.onLink(target) }
         text.onTag = { [weak session] tag, point in session?.clickTag(tag, at: point) }
         text.onHover = { [weak text] hover, rect in

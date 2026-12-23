@@ -310,7 +310,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
 }
 
 /// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
-/// pill opens Add event, and Add to daily note writes it under Meetings.
+/// pill opens the add dialog, and Add to daily note writes it under Meetings.
 final class EventFlowUITests: KoreFlowTestCase {
     func testAnEventPillAddsTheMeetingToTheDaily() {
         let app = launch(["-KoreDemoEvents"])
@@ -318,12 +318,13 @@ final class EventFlowUITests: KoreFlowTestCase {
         let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
         XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
         pill.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
-        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
-        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
+        let add = app.buttons["Add to daily note"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "a meeting with no note opens the add dialog")
+        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Make a note for the meeting too'")).firstMatch
+        XCTAssertTrue(backlink.exists, "the dialog offers a note for the meeting")
         shot(app, "add-event")
-        app.buttons["Add to daily note"].firstMatch.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
+        add.click()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10), "the dialog closes once written")
         // On disk first (the vault the app writes), then in the open editor.
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])

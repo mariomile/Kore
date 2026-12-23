@@ -3,9 +3,10 @@ import SwiftUI
 
 /// "While you were away" over today's daily (Tauri's agent-ink/away-card.tsx,
 /// the iPhone's AwayCard): what agents did since you last wrote, one
-/// sentence per agent, then See changes (Activity), Keep (the ink goes) and
-/// Undo (one agent's work, a pick when several worked). Nothing when no
-/// agent worked since.
+/// sentence per agent, on one line with See changes (Activity) first, then
+/// Keep (the ink goes) and Undo (one agent's work, a pick when several
+/// worked). In a narrow pane the buttons go under the words. Nothing when
+/// no agent worked since.
 struct MacAwayCard: View {
     @State private var ink = AgentInk.shared
     @State private var undoing = false
@@ -16,47 +17,63 @@ struct MacAwayCard: View {
         let away = ink.away
         if !away.isEmpty {
             let agents = Self.byAgent(away)
-            VStack(alignment: .leading, spacing: MacTokens.space2) {
-                HStack(spacing: MacTokens.space2) {
-                    HStack(spacing: -4) {
-                        ForEach(agents.map { $0.agent }, id: \.self) { MemoryAgentTile(agent: $0.lowercased(), size: 18) }
-                    }
-                    Text("While you were away · since \(Self.since(away))")
-                        .font(MacTokens.meta)
-                        .foregroundStyle(MacTokens.textMuted)
-                        .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: MacTokens.space3) {
+                    words(away, agents)
+                    Spacer(minLength: 0)
+                    actions(away, agents)
                 }
-                Text(AgentInk.summary(away).joined(separator: " "))
-                    .font(MacTokens.row)
-                    .foregroundStyle(MacTokens.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("away.summary")
-                HStack(spacing: 6) {
-                    SettingsButton(title: "See changes", icon: "History") { session.go(.activity) }
-                    SettingsButton(title: "Keep", icon: "CheckCircle") {
-                        withAnimation(MacTokens.snappy) { ink.keep(away.map(\.id)) }
-                    }
-                    SettingsButton(title: "Undo", icon: "Undo") {
-                        if agents.count == 1 { undo(agents[0]) } else { undoing = true }
-                    }
-                    .popover(isPresented: $undoing, arrowEdge: .bottom) {
-                        ChoicePicker(prompt: "Undo whose changes?", empty: "No agent.", rows: { query in
-                            agents.filter { query.isEmpty || $0.agent.localizedStandardContains(query) }.map { entry in
-                                PickerChoice(id: entry.agent, title: entry.agent, face: .icon("Undo"),
-                                             trailing: "\(entry.runs.count) run\(entry.runs.count == 1 ? "" : "s")") { undo(entry) }
-                            }
-                        }, close: { undoing = false }, width: 240)
-                    }
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    words(away, agents)
+                    actions(away, agents)
                 }
-                .padding(.top, MacTokens.space1)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(MacTokens.space4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, MacTokens.space3)
+            .padding(.leading, MacTokens.space4)
+            .padding(.trailing, MacTokens.space3)
             .background(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous).fill(MacTokens.surfaceHover))
             .padding(.bottom, MacTokens.space5)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("away.card")
             .transition(.opacity)
+        }
+    }
+
+    private func words(_ away: [AgentRun], _ agents: [(agent: String, runs: [AgentRun])]) -> some View {
+        HStack(spacing: MacTokens.space2) {
+            HStack(spacing: -MacTokens.space1) {
+                ForEach(agents.map { $0.agent }, id: \.self) { MemoryAgentTile(agent: $0.lowercased(), size: 24, disc: true).accessibilityLabel($0) }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(AgentInk.summary(away).joined(separator: " "))
+                    .font(MacTokens.row)
+                    .foregroundStyle(MacTokens.text)
+                    .accessibilityIdentifier("away.summary")
+                Text("Since \(Self.since(away)), while you were away")
+                    .font(MacTokens.meta)
+                    .foregroundStyle(MacTokens.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func actions(_ away: [AgentRun], _ agents: [(agent: String, runs: [AgentRun])]) -> some View {
+        HStack(spacing: 2) {
+            PillAction("See changes", .filled) { session.go(.activity) }
+                .padding(.trailing, 2)
+            PillAction("Keep") { withAnimation(MacTokens.snappy) { ink.keep(away.map(\.id)) } }
+            PillAction("Undo") {
+                if agents.count == 1 { undo(agents[0]) } else { undoing = true }
+            }
+            .popover(isPresented: $undoing, arrowEdge: .bottom) {
+                ChoicePicker(prompt: "Undo whose changes?", empty: "No agent.", rows: { query in
+                    agents.filter { query.isEmpty || $0.agent.localizedStandardContains(query) }.map { entry in
+                        PickerChoice(id: entry.agent, title: entry.agent, face: .icon("Undo"),
+                                     trailing: "\(entry.runs.count) run\(entry.runs.count == 1 ? "" : "s")") { undo(entry) }
+                    }
+                }, close: { undoing = false }, width: 240)
+            }
         }
     }
 
@@ -94,7 +111,7 @@ struct MacAwayCard: View {
         return order.map { ($0, runs[$0] ?? []) }
     }
 
-    /// "9:41", or "yesterday 9:41" for a run that started before today.
+    /// "7:55am", or "yesterday 7:55am" for a run that started before today.
     static func since(_ runs: [AgentRun]) -> String {
         let start = Date(timeIntervalSince1970: Double(runs.map(\.startMs).min() ?? 0) / 1000)
         let time = DatePrefs.time(start)

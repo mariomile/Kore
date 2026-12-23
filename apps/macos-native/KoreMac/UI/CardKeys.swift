@@ -92,6 +92,8 @@ private struct CardKeys: NSViewRepresentable {
                 close()
                 return true
             }
+            // The Return that opened the card, held a moment too long, picks nothing.
+            if event.isARepeat, event.specialKey == .carriageReturn || event.specialKey == .enter { return true }
             if press(event) { return true }
             // Pressed before the card had the keys: it is typed in the card, not on the row under it.
             guard target !== window, flags.isDisjoint(with: [.command, .control]) else { return false }

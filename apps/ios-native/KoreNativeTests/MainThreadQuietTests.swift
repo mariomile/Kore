@@ -9,7 +9,7 @@ final class MainThreadQuietTests: XCTestCase {
         watch.install()
         // The stretch after this wake up is the busy one.
         try? await Task.sleep(for: .milliseconds(20))
-        Thread.sleep(forTimeInterval: 0.05)
+        Thread.sleep(forTimeInterval: 0.03)
         try? await Task.sleep(for: .milliseconds(1))
         let began = ContinuousClock.now
         await watch.quiet(for: .milliseconds(400), limit: .seconds(10))

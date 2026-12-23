@@ -24,8 +24,8 @@ final class MainThreadWatch {
     func install() {
         guard observer == nil else { return }
         let activities = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
-        observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, Int.max) { _, activity in
-            MainActor.assumeIsolated { MainThreadWatch.shared.heard(activity) }
+        observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, Int.max) { [weak self] _, activity in
+            MainActor.assumeIsolated { self?.heard(activity) }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         woke = DispatchTime.now().uptimeNanoseconds
@@ -54,7 +54,10 @@ final class MainThreadWatch {
     func quiet(for rest: Duration = .seconds(1), limit: Duration = .seconds(30)) async {
         let clock = ContinuousClock(), end = clock.now + limit
         while !Task.isCancelled, clock.now < end {
-            let idle = Duration.nanoseconds(Int64(DispatchTime.now().uptimeNanoseconds - busy))
+            let now = DispatchTime.now().uptimeNanoseconds
+            // Asked from inside a long stretch: it counts before it ends.
+            if woke > 0, Double(now - woke) / 1_000_000 > Self.blink { busy = now }
+            let idle = Duration.nanoseconds(Int64(now - busy))
             if idle >= rest { return }
             try? await Task.sleep(for: rest - idle)
         }

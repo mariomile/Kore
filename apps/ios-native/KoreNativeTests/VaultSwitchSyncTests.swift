@@ -135,6 +135,24 @@ final class VaultSwitchSyncTests: XCTestCase {
         XCTAssertEqual(live.count, 4600)
     }
 
+    /// A vault started before the app was called Kore holds the older welcome
+    /// note: untouched it goes too, with one word added it stays.
+    func testTheEarlierWelcomeNoteCountsAsUntouched() throws {
+        let earlier = """
+        # Welcome to Kore Native
+
+        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+
+        - [ ] Open a note, type, and go back
+        - [x] Every change is saved to the vault on disk
+        - Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac
+
+        > Speed first: the list, the editor and the save are all native.
+        """
+        XCTAssertEqual(try vault("Earlier", notes: ["Welcome.md": earlier]).removeUntouchedStarterNotes(), ["Welcome.md"])
+        XCTAssertEqual(try vault("Edited", notes: ["Welcome.md": earlier + "\nMine"]).removeUntouchedStarterNotes(), [])
+    }
+
     /// Kore Cloud never syncs a vault in iCloud Drive (Mario, 2026-12-13): an
     /// install paired with one pauses on the move to this iPhone, a vault here syncs.
     @MainActor

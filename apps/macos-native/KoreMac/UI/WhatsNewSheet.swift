@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What's new (Captoo's, Mario 2026-12-18): one release at a time, centred.
-/// Its picture on the accent gradient, "Kore Native X" with its date and
+/// Its picture on the accent gradient, "Kore X" with its date and
 /// headline, three or four items with an icon, then Restart to update while
 /// that version waits (Got it otherwise), and the way to the previous and
 /// next versions and every release on GitHub.

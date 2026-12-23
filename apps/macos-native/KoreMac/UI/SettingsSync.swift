@@ -407,8 +407,8 @@ private struct KoreCloudSection: View {
                     }
                 }
                 if koreHasCloud {
-                    // Kore set Kore Cloud up on this Mac: join it in one click.
-                    SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore T, the older app, set up on this Mac, as a device of its own. macOS asks once whether Kore may read its key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
+                    // Kore T set Kore Cloud up on this Mac: join it in one click.
+                    SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore T, the older app, set up on this Mac, as a device of its own. macOS asks once whether Kore may read Kore T’s key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
                         SettingsButton(title: joining ? "Connecting…" : "Connect to Kore Cloud", icon: "Cloud", kind: .primary, disabled: joining) { joinKore() }
                     }
                 }

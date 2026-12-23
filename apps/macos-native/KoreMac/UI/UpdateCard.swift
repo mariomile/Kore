@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The update card at the foot of the sidebar (Captoo's, Mario 2026-12-18):
-/// the release's picture, "Kore Native X" with the accent dot and its
+/// the release's picture, "Kore X" with the accent dot and its
 /// headline. It shows once a downloaded version waits for a restart, and
 /// after the restart until What's new has been opened. A click opens What's
 /// new; the × on hover puts it away for that version.

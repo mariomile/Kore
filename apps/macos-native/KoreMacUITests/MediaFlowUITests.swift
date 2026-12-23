@@ -109,6 +109,7 @@ final class MediaFlowUITests: KoreFlowTestCase {
         let moments = { self.body(app).components(separatedBy: "](https://youtu.be/\(self.videoID)?t=").count - 1 }
         XCTAssertEqual(moments(), 2)
         let save = app.buttons.matching(NSPredicate(format: "label == 'Save this moment to the note'")).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertEqual(close.frame.midY, save?.frame.midY ?? 0, accuracy: 2, "Close sits in the bar, never over YouTube's own controls")
         save?.click()
         let saved = expectation(for: NSPredicate { _, _ in moments() == 3 }, evaluatedWith: app)
         wait(for: [saved], timeout: 10)

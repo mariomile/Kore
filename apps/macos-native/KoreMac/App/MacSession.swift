@@ -158,14 +158,19 @@ final class MacSession {
 
     /// A keystroke in `path`: only the text changes. The path is set when it
     /// differs, so views that read it alone do not redraw on every key.
-    func setLive(_ path: String, _ text: String, _ handle: EditorHandle? = nil) {
+    func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
         let head = MacSession.head(of: text)
         if liveHead != head { liveHead = head }
         let blank = MacWeekHeader.isBlank(text)
         if liveBlank != blank { liveBlank = blank }
-        if let handle { liveHandle = handle }
+        liveHandle = handle
+    }
+    /// The open editor of the note at `path`, when it is the live one: a
+    /// change made through any other would land in another note.
+    func liveEditor(of path: String) -> EditorHandle? {
+        livePath == path && liveHandle?.session?.path == path ? liveHandle : nil
     }
     /// The frontmatter block of `text` with its fences, "" when it has none.
     static func head(of text: String) -> String {
@@ -900,6 +905,13 @@ final class MacSession {
     /// is one route whichever day is being written.
     @ObservationIgnored var streamPath: String?
 
+    /// The note a page's actions are about: on the continuous daily page the
+    /// day being written, anywhere else the page's own.
+    func writtenPath(on route: MacRoute) -> String? {
+        let writing = route.isDaily && DailyLayoutPref.current == .stream ? streamPath : nil
+        return writing ?? notePath(of: route)
+    }
+
     /// Help > Show Logs: the folder a person takes a file from for a bug report.
     func showLogs() {
         if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
@@ -909,12 +921,7 @@ final class MacSession {
     /// send, naming the note in front. A private note's never does; its text is
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
-        // The continuous page only: any other route is its own note.
-        let writing: String? = switch route {
-        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
-        default: nil
-        }
-        guard let path = writing ?? notePath(of: route) else { return }
+        guard let path = writtenPath(on: route) else { return }
         guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
         guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
         chatDraft = "Summarize [[\(linkName(of: path))]]"

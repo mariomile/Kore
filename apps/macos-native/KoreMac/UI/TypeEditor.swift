@@ -510,7 +510,7 @@ struct MacTypeEditor: View {
                 session.go(.type(suggestion.key))
                 DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
             } catch {
-                failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
+                failure = "Couldn’t move the type to #\(suggestion.key): \(error.localizedDescription)"
             }
         }
     }

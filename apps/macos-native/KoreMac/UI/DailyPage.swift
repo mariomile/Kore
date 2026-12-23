@@ -29,6 +29,7 @@ struct DailyPage: View {
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
+            .modifier(AsksWhichVersion(path: path, title: DayHeader.label(day), handle: handle))
             .overlay { MonthOverlay(day: day) }
             .overlay {
                 if session.historyPath == path {

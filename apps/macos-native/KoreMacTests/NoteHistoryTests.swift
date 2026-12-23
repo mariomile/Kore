@@ -31,4 +31,11 @@ final class NoteHistoryTests: XCTestCase {
         XCTAssertEqual(git("a", minutesAgo: 1).summary, "+1 line, from the backup")
         XCTAssertEqual(git("a", minutesAgo: 1, agent: "Claude").phrase, "by Claude")
     }
+
+    func testTheVaultALaunchStartsIn() {
+        XCTAssertEqual(LastVault(arguments: [], remembered: "/Users/ada/Notes") { _ in true }, .open(URL(fileURLWithPath: "/Users/ada/Notes", isDirectory: true)))
+        XCTAssertEqual(LastVault(arguments: [], remembered: "/Users/ada/Notes") { _ in false }, .lost("Notes"))
+        XCTAssertEqual(LastVault(arguments: ["-KoreVaultPath", "/tmp/v"], remembered: "/Users/ada/Notes") { _ in false }, .open(URL(fileURLWithPath: "/tmp/v", isDirectory: true)))
+        XCTAssertEqual(LastVault(arguments: [], remembered: nil), .none)
+    }
 }

@@ -226,8 +226,7 @@ final class MacSession {
     var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
 
     static let vaultKey = "kore.mac.vaultPath"
-    /// The vault open last time, by name, when its folder is no longer there:
-    /// the first page says so instead of starting over in silence.
+    /// The name of the vault open last time while its folder is missing (`LastVault`).
     private(set) var lostVault: String?
 
     init() {
@@ -242,12 +241,10 @@ final class MacSession {
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
         justUpdated = WhatsNew.announce() != nil
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
-            open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
-        } else if let path = UserDefaults.standard.string(forKey: Self.vaultKey) {
-            let root = URL(fileURLWithPath: path, isDirectory: true)
-            if FileManager.default.fileExists(atPath: path) { open(root, remember: false) } else { lostVault = root.lastPathComponent }
+        switch LastVault(arguments: ProcessInfo.processInfo.arguments, remembered: UserDefaults.standard.string(forKey: Self.vaultKey)) {
+        case .open(let root): open(root, remember: false)
+        case .lost(let name): lostVault = name
+        case .none: break
         }
     }
 

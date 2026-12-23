@@ -83,11 +83,7 @@ struct NotePage: View {
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 if let week { WeekPill(week: week) }
             }
-            // The two versions of a note edited on two devices cover it the
-            // same way: the answer is one more edit.
-            .overlay {
-                if store.conflicts.contains(where: { $0.path == path }) { ConflictNotePage(path: path, handle: handle) }
-            }
+            .modifier(AsksWhichVersion(path: path, title: summary.displayTitle, handle: handle))
             // ••• > Version history covers the editor, which stays mounted
             // under it: nothing typed is lost.
             .overlay {

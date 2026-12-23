@@ -1185,6 +1185,11 @@ final class EditorHandle {
         guard let view = session?.textView, let window = view.window, window.firstResponder === view else { return }
         window.makeFirstResponder(nil)
     }
+    /// The keys go back to the text: what covered it is gone.
+    func focus() {
+        guard let view = session?.textView else { return }
+        view.window?.makeFirstResponder(view)
+    }
 }
 
 

@@ -8,133 +8,6 @@ import SwiftUI
 // right one list of the note as it is now, Kore Cloud's versions and the
 // vault's Git history, by day, each with who wrote it. Esc goes back.
 
-/// One version in the list: the note as it is now, or one kept by Kore Cloud or by Git.
-struct HistoryItem: Identifiable, Sendable {
-    let id: String
-    let date: Date
-    /// "Claude", "Mario".
-    let who: String
-    let agent: Bool
-    let summary: String
-    /// The app or agent that wrote it, as Kore Cloud knows it; Git only has a name.
-    var writer: VersionWriter? = nil
-    /// Its text when known up front; Git's is read on demand.
-    var text: String? = nil
-    /// Git's commit, read on demand.
-    var commit: String? = nil
-    /// Kore Cloud's ISO time, for the reason a restore gives.
-    var writtenAt: String? = nil
-
-    static let nowID = "now"
-    var isNow: Bool { id == Self.nowID }
-}
-
-enum HistoryFilter: String, CaseIterable, Identifiable {
-    case all = "All", mine = "Yours", agents = "Agents"
-    var id: String { rawValue }
-
-    /// The note as it is now stays: the others are read against it.
-    func keeps(_ item: HistoryItem) -> Bool {
-        switch self {
-        case .all: true
-        case .mine: item.isNow || !item.agent
-        case .agents: item.isNow || item.agent
-        }
-    }
-}
-
-/// A note's versions, newest first, and whether Kore Cloud left some out by
-/// not answering.
-struct NoteHistory: Sendable {
-    let items: [HistoryItem]
-    let cloudFailed: Bool
-
-    /// The note as it is now, over what is kept.
-    init(now: String, kept: [HistoryItem], cloudFailed: Bool, at date: Date = Date()) {
-        items = [HistoryItem(id: HistoryItem.nowID, date: date, who: HistoryItem.owner, agent: false, summary: "The note as it is now", text: now)]
-            + kept.sorted { $0.date > $1.date }
-        self.cloudFailed = cloudFailed
-    }
-
-    /// Nothing is kept yet, for all anyone knows.
-    var isEmpty: Bool { items.count == 1 && !cloudFailed }
-}
-
-extension HistoryItem {
-    /// The person's own name for their own edits: the Mac account's first name.
-    static let owner: String = NSFullUserName().split(separator: " ").first.map(String.init) ?? "You"
-
-    /// The note as it is now, Kore Cloud's kept versions and the vault's Git
-    /// history. Without an answer from Kore Cloud the others still show.
-    @MainActor
-    static func load(path: String, store: VaultStore, cloud: KoreCloudSync?) async -> NoteHistory {
-        let root = store.vault.root
-        let now = (try? store.vault.read(path)) ?? ""
-        async let git = Task.detached(priority: .userInitiated) { NoteGit.history(of: path, in: root, limit: 50) }.value
-        var kept: [HistoryItem] = [], failed = false
-        do {
-            kept = try await cloudTimeline(path: path, current: now, cloud: cloud).filter { !$0.isCurrent }.map(Self.init(cloud:))
-        } catch { failed = true }
-        return NoteHistory(now: now, kept: kept + (await git).map(Self.init(git:)), cloudFailed: failed)
-    }
-
-    /// Who wrote the note's current text, and when: Kore Cloud's live
-    /// version, else the newest commit; nil with neither.
-    @MainActor
-    static func lastEdit(path: String, store: VaultStore, cloud: KoreCloudSync?) async -> HistoryItem? {
-        let now = (try? store.vault.read(path)) ?? ""
-        if let current = try? await cloudTimeline(path: path, current: now, cloud: cloud).first { return HistoryItem(cloud: current) }
-        let root = store.vault.root
-        return await Task.detached(priority: .utility) { NoteGit.history(of: path, in: root, limit: 1) }.value.first.map(Self.init(git:))
-    }
-
-    /// Kore Cloud's timeline of the note, its current text first; empty with Kore Cloud off.
-    @MainActor
-    private static func cloudTimeline(path: String, current: String, cloud: KoreCloudSync?) async throws -> [NoteVersionEntry] {
-        if VersionsDemo.on {
-            return NoteVersions.timeline(history: VersionsDemo.history(path: path, current: current), current: current,
-                                         devices: VersionsDemo.devices, me: VersionsDemo.me)
-        }
-        guard let cloud, let client = cloud.client else { return [] }
-        async let history = client.history(path: path)
-        async let devices = client.devices()
-        let found = try await history
-        let known = (try? await devices)?.devices ?? []
-        let me = VersionsSelf(cloud.access)
-        return await Task.detached(priority: .userInitiated) {
-            NoteVersions.timeline(history: found, current: current, devices: known, me: me)
-        }.value
-    }
-
-    init(cloud entry: NoteVersionEntry) {
-        var agent: String?
-        if case .agent(let name) = entry.writer { agent = name }
-        self.init(id: "cloud:" + entry.id, date: entry.date, who: agent ?? Self.owner, agent: agent != nil, summary: entry.summary,
-                  writer: entry.writer, text: entry.source, writtenAt: entry.writtenAt)
-    }
-
-    init(git version: NoteVersion) {
-        self.init(id: "git:" + version.commit, date: version.date, who: version.agent ?? (version.author.isEmpty ? Self.owner : version.author),
-                  agent: version.agent != nil, summary: version.summary + ", from the backup", commit: version.commit)
-    }
-
-    /// Its row's name: "Now", "This Mac", "iPhone", "Claude".
-    var title: String { isNow ? "Now" : writer?.label ?? who }
-
-    /// Who and where in the bar: "on your iPhone", "by Claude"; nil when Kore Cloud never knew.
-    var phrase: String? { isNow ? summary : writer.map(\.phrase) ?? "by \(who)" }
-
-    /// The device it was written on; a clock when only its time is known.
-    var icon: String {
-        if isNow { return "Sym-laptop" }
-        guard case .device(_, let kind, _) = writer else { return "History" }
-        return kind == "iphone" ? "Sym-smartphone" : kind == "ipad" ? "Sym-tablet" : "Sym-laptop"
-    }
-
-    /// "Today, 11:02am", "Yesterday, 6:47pm", "Dec 9, 10:05am".
-    var moment: String { "\(NoteVersions.dayLabel(date)), \(NoteVersions.clock(date))" }
-}
-
 /// The history over the note's page; the editor stays mounted under it, so
 /// nothing typed is lost.
 struct VersionHistoryView: View {
@@ -222,7 +95,7 @@ struct VersionHistoryView: View {
     }
 
     private var noteTitle: String {
-        store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        store.note(at: path)?.displayTitle ?? NoteNaming.stem(path)
     }
 
     /// Private now, or in a version read here.
@@ -272,7 +145,7 @@ struct VersionHistoryView: View {
                     }
                     if history?.cloudFailed == true {
                         VStack(alignment: .leading, spacing: MacTokens.space3) {
-                            Text("Kore Cloud didn’t answer. Only versions from the backup are here.")
+                            Text(history?.kept.isEmpty == true ? "Kore Cloud didn’t answer." : "Kore Cloud didn’t answer. Only versions from the backup are here.")
                                 .font(MacTokens.row)
                                 .foregroundStyle(MacTokens.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -286,7 +159,7 @@ struct VersionHistoryView: View {
                 .padding(.bottom, MacTokens.space3)
             }
             .scrollIndicators(.never)
-            if history?.items.contains(where: { $0.writer != nil }) == true {
+            if history?.items.contains(where: { $0.isFromCloud }) == true {
                 Text("Kore Cloud keeps versions for 12 months.")
                     .font(MacTokens.meta)
                     .foregroundStyle(MacTokens.textSecondary)

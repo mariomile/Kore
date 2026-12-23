@@ -5,7 +5,7 @@ import Foundation
 /// the Mac or another tool leaves them in the file. Pure text, so the note
 /// view can show both sides and resolve by splicing the raw file.
 enum ConflictMarkers {
-    enum Keep { case ours, theirs, both }
+    enum Keep: Sendable { case ours, theirs, both }
 
     struct Side: Equatable {
         var label: String
@@ -17,83 +17,100 @@ enum ConflictMarkers {
         case conflict(ours: Side, theirs: Side)
     }
 
-    private enum Section { case text, ours, theirs }
-
-    private static func lines(_ source: String) -> [(raw: String, line: String)] {
-        source.components(separatedBy: "\n").map { raw in (raw, raw.hasSuffix("\r") ? String(raw.dropLast()) : raw) }
-    }
-
     /// Whether the text holds a complete block outside fenced code.
     static func present(in source: String) -> Bool {
         source.contains("<<<<<<< ") && NoteMerge.hasConflictMarkers(source)
     }
 
-    /// Plain text and complete blocks in file order. An unterminated block
-    /// flows back into the text verbatim, marker lines included.
+    /// Plain text and complete blocks in file order. Fenced examples and a
+    /// block with no end are text, marker lines included.
     static func parse(_ source: String) -> [Segment] {
-        var segments: [Segment] = []
-        var text: [String] = []
-        var pending: [String] = []
-        var ours: [String] = []
-        var theirs: [String] = []
-        var oursLabel = ""
-        var section = Section.text
-        func flush() {
-            if !text.isEmpty { segments.append(.text(text.joined(separator: "\n"))); text = [] }
+        pieces(source).map { piece in
+            guard let place = piece.place else { return .text(piece.lines.joined(separator: "\n")) }
+            return .conflict(ours: Side(label: place.oursLabel, text: place.ours.joined(separator: "\n")),
+                             theirs: Side(label: place.theirsLabel, text: place.theirs.joined(separator: "\n")))
         }
-        for (raw, line) in lines(source) {
-            switch section {
-            case .text:
-                if line.hasPrefix("<<<<<<< ") {
-                    section = .ours
-                    oursLabel = String(line.dropFirst(8)).trimmingCharacters(in: .whitespaces)
-                    pending = [raw]; ours = []; theirs = []
-                } else {
-                    text.append(raw)
-                }
-            case .ours:
-                pending.append(raw)
-                if line == "=======" { section = .theirs } else { ours.append(raw) }
-            case .theirs:
-                if line.hasPrefix(">>>>>>> ") {
-                    flush()
-                    segments.append(.conflict(
-                        ours: Side(label: oursLabel, text: ours.joined(separator: "\n")),
-                        theirs: Side(label: String(line.dropFirst(8)).trimmingCharacters(in: .whitespaces), text: theirs.joined(separator: "\n"))))
-                    section = .text
-                    pending = []
-                } else {
-                    pending.append(raw)
-                    theirs.append(raw)
-                }
-            }
-        }
-        if section != .text { text += pending }
-        flush()
-        return segments
     }
 
-    /// Every block resolved by keeping one side, or both (ours first). Text
-    /// outside the blocks is untouched; an unterminated block keeps what
-    /// was selected.
+    /// Every place resolved by keeping one side, or both (ours first). What
+    /// `parse` calls text stays byte for byte. Both sides of a place in the
+    /// properties can name one property twice, which breaks them all: there
+    /// the first side stays alone.
     static func resolve(_ source: String, keep: Keep) -> String {
-        var out: [String] = []
-        var section = Section.text
-        for (raw, line) in lines(source) {
-            switch section {
-            case .text:
-                if line.hasPrefix("<<<<<<< ") { section = .ours } else { out.append(raw) }
-            case .ours:
-                if line == "=======" { section = .theirs } else if keep != .theirs { out.append(raw) }
-            case .theirs:
-                if line.hasPrefix(">>>>>>> ") { section = .text } else if keep != .ours { out.append(raw) }
+        let pieces = pieces(source)
+        let resolved = splice(pieces) { _ in keep }
+        guard keep == .both, NoteMerge.headerIsBroken(NoteMerge.splitHeader(resolved).0) else { return resolved }
+        let headerLines = NoteMerge.lines(NoteMerge.splitHeader(source).0).count - 1
+        return splice(pieces) { $0 < headerLines ? .ours : .both }
+    }
+
+    private struct Place {
+        var oursLabel = "", theirsLabel = ""
+        var ours: [String] = [], theirs: [String] = []
+    }
+
+    /// A run of whole lines, and the place they are when they are one.
+    private struct Piece {
+        var start: Int
+        var lines: [String]
+        var place: Place?
+    }
+
+    private static func splice(_ pieces: [Piece], keep: (_ line: Int) -> Keep) -> String {
+        pieces.flatMap { piece -> [String] in
+            guard let place = piece.place else { return piece.lines }
+            return switch keep(piece.start) {
+            case .ours: place.ours
+            case .theirs: place.theirs
+            case .both: place.ours + place.theirs
+            }
+        }.joined(separator: "\n")
+    }
+
+    private static func pieces(_ source: String) -> [Piece] {
+        var pieces: [Piece] = []
+        /// The lines since the last whole place, and where in them a block opened.
+        var run: [String] = []
+        var open: (at: Int, place: Place, inTheirs: Bool)?
+        var fenced = false
+        for (index, raw) in NoteMerge.lines(source).enumerated() {
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            let label = line.dropFirst(8).trimmingCharacters(in: .whitespaces)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let fence = trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
+            if fence { fenced.toggle() }
+            let marks = !fence && !fenced
+            run.append(raw)
+            if marks, line.hasPrefix("<<<<<<< ") {
+                open = (run.count - 1, Place(oursLabel: label), false)
+            } else if var block = open {
+                if marks, !block.inTheirs, line == "=======" {
+                    block.inTheirs = true
+                    open = block
+                } else if marks, block.inTheirs, line.hasPrefix(">>>>>>> ") {
+                    block.place.theirsLabel = label
+                    let start = index + 1 - run.count
+                    if block.at > 0 { pieces.append(Piece(start: start, lines: Array(run[..<block.at]))) }
+                    pieces.append(Piece(start: start + block.at, lines: Array(run[block.at...]), place: block.place))
+                    run = []
+                    open = nil
+                } else {
+                    if block.inTheirs { block.place.theirs.append(raw) } else { block.place.ours.append(raw) }
+                    open = block
+                }
             }
         }
-        return out.joined(separator: "\n")
+        if !run.isEmpty { pieces.append(Piece(start: NoteMerge.lines(source).count - run.count, lines: run)) }
+        return pieces
     }
 
     static func blockCount(_ source: String) -> Int {
-        parse(source).filter { if case .conflict = $0 { true } else { false } }.count
+        places(source).count
+    }
+
+    /// The places alone: the question a page asks.
+    static func places(_ source: String) -> [Segment] {
+        parse(source).filter { if case .conflict = $0 { true } else { false } }
     }
 
     // MARK: The page that asks
@@ -102,6 +119,7 @@ enum ConflictMarkers {
     /// then its text with both sides of each place. Properties stay out,
     /// unless a place is in them.
     static func page(_ source: String) -> (title: String?, segments: [Segment]) {
+        let source = source.replacingOccurrences(of: "\r\n", with: "\n")
         let (header, body) = NoteMerge.splitHeader(source)
         var segments = parse(header.contains("<<<<<<< ") ? source : body)
         guard case .text(let words)? = segments.first else { return (nil, segments) }
@@ -113,11 +131,13 @@ enum ConflictMarkers {
         return (first.dropFirst(2).trimmingCharacters(in: .whitespaces), segments)
     }
 
-    /// What a side is called: the device its marker names, else its place in
-    /// the pair. "this device" says nothing once the file has travelled.
+    /// What a side is called: its place in the pair, the word its button
+    /// uses, then the device its marker names. "this device" says nothing
+    /// once the file has travelled.
     static func name(of side: Side, first: Bool) -> String {
+        let place = first ? "First version" : "Second version"
         let generic = ["", "this device", "other device", "head", "ours", "theirs"]
-        return generic.contains(side.label.lowercased()) ? (first ? "First version" : "Second version") : side.label
+        return generic.contains(side.label.lowercased()) ? place : "\(place), \(side.label)"
     }
 
     static func ask(places: Int) -> String {
@@ -136,6 +156,45 @@ enum ConflictMarkers {
     /// Undo of an answer: `before` back in place of `fixed`, with what was
     /// written in the note since.
     static func putBack(_ before: String, over fixed: String, now: String) -> String {
-        now == fixed ? before : NoteMerge.keepBoth(base: fixed, ours: before, theirs: now, newer: .ours)
+        NoteMerge.lineMerge(base: fixed, ours: before, theirs: now, newer: .ours)
     }
+}
+
+/// A choice made on a note's two versions, which Undo can take back.
+struct ConflictAnswer: Equatable, Identifiable, Sendable {
+    let id = UUID()
+    let keep: ConflictMarkers.Keep
+    let before: String
+    /// The note as the choice left it.
+    let after: String
+
+    /// `text` answered, or nil when it no longer asks what the person was
+    /// `shown`: an answer never settles a place nobody saw.
+    init?(_ keep: ConflictMarkers.Keep, in text: String, shown: String) {
+        let lf = { (text: String) in text.replacingOccurrences(of: "\r\n", with: "\n") }
+        let places = ConflictMarkers.places(lf(text))
+        guard !places.isEmpty, places == ConflictMarkers.places(lf(shown)) else { return nil }
+        self.keep = keep
+        before = text
+        after = ConflictMarkers.resolve(text, keep: keep)
+    }
+
+    /// Both versions back in `now`, the note as it is by then.
+    func undone(in now: String) -> String { ConflictMarkers.putBack(before, over: after, now: now) }
+}
+
+extension Vault {
+    /// Settles the note's file from what it holds now; nil when it changed
+    /// under the question.
+    func answer(_ keep: ConflictMarkers.Keep, in path: String, shown: String) throws -> ConflictAnswer? {
+        var answer: ConflictAnswer?
+        try rewrite(path) { now in
+            answer = ConflictAnswer(keep, in: now, shown: shown)
+            return answer?.after ?? now
+        }
+        return answer
+    }
+
+    /// Takes an answer back in the note's file.
+    func undo(_ answer: ConflictAnswer, in path: String) throws { try rewrite(path, answer.undone) }
 }

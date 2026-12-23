@@ -184,7 +184,10 @@ struct TrashPage: View {
     /// Back at its own path, or `X (restored).md` beside it if the name is taken; then opened.
     private func restore(_ note: CloudKeptVersion) async {
         failures[note.id] = nil
-        guard let client = session.cloud?.client else { return }
+        guard let client = session.cloud?.client else {
+            failures[note.id] = "Couldn’t restore it: Kore Cloud isn’t connected."
+            return
+        }
         do {
             let kept = note.source != nil ? note : try await client.keptVersion(id: note.id)
             guard let source = kept.source else {
@@ -215,7 +218,7 @@ private struct TrashRow: View {
     @State private var hovering = false
     @State private var busy = false
 
-    private var title: String { ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension }
+    private var title: String { NoteNaming.stem(note.path) }
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
@@ -235,7 +238,7 @@ private struct TrashRow: View {
                 .font(MacTokens.meta)
                 .monospacedDigit()
                 .foregroundStyle(MacTokens.textSecondary)
-            SettingsButton(title: busy ? "Restoring…" : "Restore", kind: .soft, disabled: busy) {
+            SettingsButton(title: "Restore", kind: .soft, working: busy) {
                 busy = true
                 Task { await restore(); busy = false }
             }

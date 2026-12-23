@@ -80,6 +80,7 @@ struct DailyStream: View {
                       onFocus: { session.streamPath = path },
                       embedded: true)
                 .id(path)
+                .modifier(AsksWhichVersion(path: path, title: DayHeader.label(day), handle: handle, host: .stream))
                 .frame(maxWidth: .infinity)
         }
     }

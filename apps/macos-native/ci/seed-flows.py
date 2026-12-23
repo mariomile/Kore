@@ -176,6 +176,15 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci"))
 import card_files
 card_files.write(root / "Card flow")
+# The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
+# drop on a day, and a file in the folder the project type keeps its notes in.
+(daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
+(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\n#tagclick\n\nAfter it.\n")
+for theme in ("light", "dark"):
+    (root / f"Link look {theme}.md").write_text(f"# Link look {theme}\n\nBefore the {theme} link.\n\n[Example site](https://example.com/look)\n\nAfter it.\n")
+(root / "Day drop flow.md").write_text("# Day drop flow\n\n- [ ] Daydrop task\n\t- Daydrop child\n\nDaydrop stays.\n")
+(root / "Projects").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Projects" / "Files flow brief.pdf")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.

@@ -24,12 +24,12 @@ extension EditorSession {
     /// The grip's drag left the note: the block goes on as a system drag.
     func dragBlockOut(from grip: BlockGrip, event: NSEvent) {
         guard let view = textView else { return }
-        view.gripDragging = false
-        view.showDrop(at: nil)
-        dropTarget = nil
+        endDrag(in: view)
         let text = view.string as NSString
         let line = text.lineRange(for: NSRange(location: min(grip.line.location, max(0, text.length - 1)), length: 0))
         guard let block = styler.gripBlock(at: line, in: text) else { return }
+        // The days, or another note, take it from here.
+        wakeDays()
         let markdown = text.substring(with: block)
         let item = NSPasteboardItem()
         item.setString(markdown, forType: .koreBlock)
@@ -40,17 +40,20 @@ extension EditorSession {
         grip.dragSource = path
         grip.landedIn = nil
         grip.onDragOutEnded = { [weak self, weak grip] operation in
-            // Moved: the block leaves this note, unless ⌥ asked for a copy.
-            guard let self, !operation.isEmpty, !NSEvent.modifierFlags.contains(.option),
-                  let view = self.textView else { return }
+            let day = MainActor.assumeIsolated { MacDayDrop.shared.end() }
+            let copying = NSEvent.modifierFlags.contains(.option)
+            guard let self, !operation.isEmpty, let view = self.textView else { return }
             let now = view.string as NSString
-            guard NSMaxRange(block) <= now.length, now.substring(with: block) == markdown else { return }
+            guard NSMaxRange(block) <= now.length, now.substring(with: block) == markdown else {
+                if day != nil { MainActor.assumeIsolated { MacSession.current?.notify("The note changed while moving. Try again.", failed: true) } }
+                return
+            }
+            if let day { return self.drop(block, on: day, copying: copying) }
+            // Moved: the block leaves this note, unless ⌥ asked for a copy.
+            guard !copying else { return }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
-            let gone = BlockOps.removal(of: block, in: now)
-            if self.replace(gone, with: ""), (view.string as NSString).length > 0 {
-                self.renumber(around: min(gone.location, (view.string as NSString).length - 1))
-            }
+            self.takeOut(block)
             // Into another note: links to the block's ids follow it there.
             guard let target = grip?.landedIn, target != self.path else { return }
             let links = BlockMoveLinks.moved(Self.blockIds(in: markdown), from: self.path, to: target, in: self.vault, waiting: false)
@@ -118,6 +121,7 @@ extension MacNoteTextView {
         guard let target = blockDrop(for: sender),
               let dragged = sender.draggingPasteboard.string(forType: .koreBlock) else { return nil }
         showDrop(at: nil)
+        MacAppearance.knock(.alignment)
         var piece = onLandBlock?(dragged, sender) ?? dragged
         let text = string as NSString
         if !piece.hasSuffix("\n") { piece += "\n" }

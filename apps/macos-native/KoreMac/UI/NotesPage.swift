@@ -240,9 +240,9 @@ struct NotesPage: View {
         return "\(total.formatted()) \(noun)"
     }
 
-    /// The list layout's rows. All notes lists its files as rows of their own.
+    /// The list layout's rows, the files among the notes as rows of their own.
     private var rows: [NoteSummary] {
-        guard scope == .all else { return notes }
+        guard !shownFiles.isEmpty else { return notes }
         return cards.map { card in
             switch card {
             case .note(let note): note
@@ -326,7 +326,10 @@ struct NotesTable: View {
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
-                              NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
+                              // A file listed among the notes has a file's menu.
+                              NSMenu((note.path as NSString).pathExtension.lowercased() == "md"
+                                  ? NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) })
+                                  : FileMenu.actions(note.path, store: store, session: session))
                           })
         }
         .environment(\.notesGrid, grid)

@@ -126,6 +126,8 @@ const USED = [
   'SwapHorizontal',
   'Maximize',
   'PopOut',
+  'Eye',
+  'EyeClosed',
 ]
 
 /**

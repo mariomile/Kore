@@ -312,7 +312,7 @@ private struct EpisodeDetail: View {
     }
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 Text(episode.title)
                     .font(.kore(.title)).foregroundStyle(Color(token: Tokens.text))

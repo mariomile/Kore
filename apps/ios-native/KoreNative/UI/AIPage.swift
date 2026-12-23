@@ -35,6 +35,21 @@ struct AIPage: View {
     }
 }
 
+/// The page over a chat, with its own way out.
+struct AISettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            AIPage().toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Close", image: "Close") }
+                }
+            }
+        }
+    }
+}
+
 /// One of the three AI groups of the page, so Settings search can show it in
 /// place: who answers with the personalities and how it works (`ai`), the
 /// prompts, and the voice memos.
@@ -49,12 +64,14 @@ struct AIGroup: View {
     @State private var activeSlug = AgentProfiles.activeSlug
     @State private var naming = false
     @State private var newName = ""
+    @AppStorage(ChatSettings.instructionsKey) private var instructions = ""
 
     var body: some View {
         Group {
             switch part {
             case .answers:
-                models
+                ModelSettings(store: store)
+                connections
                 personalities
                 howItWorks
             case .prompts: prompts
@@ -64,13 +81,13 @@ struct AIGroup: View {
         }
     }
 
-    // MARK: Models
+    // MARK: Connections
 
-    @ViewBuilder private var models: some View {
+    @ViewBuilder private var connections: some View {
         Section {
             ForEach(store.providers) { config in
                 SheetRow {
-                    row(logo: config.info.logo, label: config.label, value: config.credential(isDefault: config.id == store.defaultProvider?.id), chevron: true)
+                    row(logo: config.info.logo, label: config.label, value: config.credential, chevron: true)
                 } sheet: { ProviderActionsSheet(config: config) }
                 .accessibilityIdentifier("ai-provider-\(config.provider.rawValue)")
             }
@@ -178,10 +195,12 @@ struct AIGroup: View {
     // MARK: How it works
 
     @ViewBuilder private var howItWorks: some View {
+        // Read here: a row isn't drawn again when its own sheet closes.
+        let custom = !instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         Section {
             LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: KoreLayout.rowSingle)
             SheetRow {
-                row(bare: true, label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
+                row(bare: true, label: "Instructions", value: custom ? "Custom" : "Default", chevron: true)
             } sheet: { SystemPromptSheet() }
             .accessibilityIdentifier("ai-system-prompt")
         } header: { SectionTitle(text: "How it works") } footer: {
@@ -396,7 +415,7 @@ private struct AddProviderSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text(chatgpt
                          ? "Your ChatGPT sign-in is stored in this device’s keychain, never in your vault, and never leaves this iPhone."
@@ -416,7 +435,7 @@ private struct AddProviderSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: Tokens.space1) {
-                        FieldLabel(text: "Default model")
+                        FieldLabel(text: "Model")
                         if compatible {
                             TextField("", text: $model)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -424,7 +443,7 @@ private struct AddProviderSheet: View {
                                 .onChange(of: model) { unverified = false }
                         } else {
                             Menu {
-                                Picker("Default model", selection: $model) {
+                                Picker("Model", selection: $model) {
                                     ForEach(info.models) { Text($0.label).tag($0.id) }
                                 }
                             } label: {
@@ -464,7 +483,7 @@ private struct AddProviderSheet: View {
 
                     consent
 
-                    Toggle("Use as the default provider", isOn: $isDefault)
+                    Toggle("Use as the default model", isOn: $isDefault)
                         .font(.kore(.control))
                         .frame(minHeight: KoreLayout.rowSingle)
 
@@ -482,7 +501,7 @@ private struct AddProviderSheet: View {
                 .padding(.bottom, Tokens.space6)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Add AI provider")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -578,18 +597,6 @@ private struct ProviderActionsSheet: View {
     @State private var store = AIStore.shared
     @State private var removing = false
 
-    /// The entry as it is now (the model may have changed since the sheet opened).
-    private var current: AIProviderConfig { store.provider(config.id) ?? config }
-    private var isDefault: Bool { store.defaultProvider?.id == config.id }
-
-    private var models: [AIModelOption] {
-        var list = store.models(for: current)
-        if !list.contains(where: { $0.id == current.model }) {
-            list.insert(AIModelOption(id: current.model, label: AICatalog.modelLabel(current.provider, current.model), contextWindow: 0), at: 0)
-        }
-        return list
-    }
-
     private var title: String {
         AICatalog.requiresKey(config.provider) || !config.keyHint.isEmpty ? "\(config.label) ·····\(config.keyHint)" : "\(config.label) · No API key"
     }
@@ -598,33 +605,6 @@ private struct ProviderActionsSheet: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(models) { option in
-                        Button {
-                            store.setDefaultModel(config.id, option.id)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Text(option.label).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Spacer()
-                                if option.id == current.model { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-                            }
-                            .frame(minHeight: KoreLayout.rowSingle)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                } header: { SectionTitle(text: "Default model") }
-                .listRowSeparator(.hidden)
-                Section {
-                    Button {
-                        store.makeDefault(config.id)
-                        dismiss()
-                    } label: {
-                        Text(isDefault ? "Default provider" : "Use as default")
-                            .font(.kore(.row))
-                            .foregroundStyle(Color(token: isDefault ? Tokens.textMuted : Tokens.text))
-                            .frame(minHeight: KoreLayout.rowSingle)
-                    }
-                    .disabled(isDefault)
                     Button(role: .destructive) {
                         removing = true
                         Task {
@@ -649,7 +629,7 @@ private struct ProviderActionsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])
     }
 }
 
@@ -665,7 +645,7 @@ private struct SystemPromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text("Additional instructions sent with every AI chat (up to \(Self.maxLength.formatted()) characters). Kore’s note-search, citation, and privacy rules still apply.")
                         .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
@@ -695,7 +675,7 @@ private struct SystemPromptSheet: View {
                 }
                 .padding(.horizontal, Tokens.space4)
             }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("System prompt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -732,7 +712,7 @@ private struct PromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text("The prompt runs on the text you select in a note. Use {{selectedText}} where the selection should appear.")
                         .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
@@ -790,7 +770,7 @@ private struct PromptSheet: View {
                 .padding(.horizontal, Tokens.space4)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle(prompt == nil ? "Add prompt" : "Edit prompt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

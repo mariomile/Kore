@@ -491,6 +491,31 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertNil(word(on("three")), "blocks are selected: the hold carries them")
     }
 
+    /// A hold on a link with a note is the link's preview, every time: the
+    /// block steps aside, and neither press waits for the other in a circle.
+    func testAHeldNoteLinkIsNeverItsBlocks() throws {
+        let text = "one [[Atlas]] three [[Nowhere]]\nlast"
+        let h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0)) {
+            $0 == "Atlas" ? NoteSummary(path: "notes/Atlas.md", title: "Atlas", preview: "", modified: .now, folder: "notes") : nil
+        }
+        defer { h.tearDown() }
+        let blocks = try XCTUnwrap(h.coordinator.blockDrag)
+        let on = { (needle: String) in
+            let rect = self.caret(h, self.at(h, needle) + 2)
+            return CGPoint(x: rect.minX + 3, y: rect.midY)
+        }
+        XCTAssertEqual(h.coordinator.link(at: on("Atlas"), in: h.view), "Atlas", "the finger is on the link")
+        XCTAssertEqual(h.coordinator.link(at: on("Nowhere"), in: h.view), "Nowhere", "and on the one with no note")
+        XCTAssertEqual(blocks.skip?(on("Atlas")), true, "the link previews its note")
+        XCTAssertEqual(blocks.skip?(on("Nowhere")), false, "nothing to preview: the block's menu")
+        XCTAssertEqual(blocks.skip?(on("three")), false, "a word is its block's")
+        let presses = (h.view.gestureRecognizers ?? []).filter { $0 is UILongPressGestureRecognizer }
+        let press = try XCTUnwrap(presses.first { $0.delegate === blocks })
+        let hold = try XCTUnwrap(presses.first { $0.delegate === h.coordinator })
+        XCTAssertTrue(blocks.gestureRecognizer(press, shouldBeRequiredToFailBy: hold), "the link's hold waits for the block's")
+        XCTAssertFalse(h.coordinator.gestureRecognizer(hold, shouldBeRequiredToFailBy: press), "the block's never waits for the link's")
+    }
+
     /// The hold menu takes taps the moment the finger lets go, while the
     /// lifted card is still settling: the hold must not select a second time.
     func testAnActionTakenAsTheCardSettlesLeavesOnlyItsBlockSelected() {

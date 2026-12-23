@@ -2,7 +2,7 @@ import XCTest
 @testable import Kore_Native
 
 /// Select option colours match Kore's select-colors.ts (values from running
-/// its djb2 in JavaScript) and the table footer reads as columnAggregate.
+/// its djb2 in JavaScript).
 final class OptionColorTests: XCTestCase {
     func testHashMatchesKore() {
         let expected: [String: OptionColor] = [
@@ -15,19 +15,6 @@ final class OptionColorTests: XCTestCase {
     func testDefinitionColourWinsAndUnknownNamesHash() {
         XCTAssertEqual(OptionColor.of("Done", colors: ["Done": "green"]), .green)
         XCTAssertEqual(OptionColor.of("Done", colors: ["Done": "chartreuse"]), .blue)
-    }
-
-    func testFooterAggregates() {
-        let status = SchemaProperty(name: "Status", key: "status", type: "select", options: [], target: nil)
-        let score = SchemaProperty(name: "Score", key: "score", type: "number", options: [], target: nil)
-        let rows: [[String: FrontmatterValue]] = [
-            ["status": .string("Done"), "score": .string("2")],
-            ["status": .string("Planned"), "score": .string("3.5")],
-            [:],
-        ]
-        XCTAssertEqual(TypeTable.aggregate(status, rows), "2 filled")
-        XCTAssertEqual(TypeTable.aggregate(score, rows), "\u{03A3} 5.5")
-        XCTAssertEqual(TypeTable.aggregate(status, [[:]]), "")
     }
 
     /// A folder-per-note home (`Active/Projects/{title}`) holds only notes

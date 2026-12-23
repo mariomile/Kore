@@ -551,7 +551,10 @@ struct NoteEditor: UIViewRepresentable {
         c.blockDrag?.didLand = { [weak view] in view?.hidesPostRing = false }
         view.onTouch = { [weak c, weak view] point in
             guard let c, let view else { return }
-            guard let point else { return c.postPress.end() }
+            guard let point else {
+                c.postPress.end()
+                return
+            }
             c.pressPost(at: point, in: view)
         }
         view.selectedPost = { [weak c, weak view] in
@@ -578,7 +581,7 @@ struct NoteEditor: UIViewRepresentable {
             // A post is one block, its links too.
             if c.post(at: point, in: view) != nil { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
+            return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil

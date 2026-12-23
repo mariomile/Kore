@@ -38,7 +38,7 @@ struct TypeArranged: View {
                 if let fields = TypeTimelineLayout.fields(type.properties) {
                     TypeTimeline(type: type, rows: rows, fields: fields, open: open)
                 }
-            case .grid, .table:
+            case .grid, .table, .list:
                 TypeGallery(type: shownType, rows: rows, searching: !TypeSearch.words(query).isEmpty || !lens.filters.isEmpty, open: open)
             }
         }
@@ -112,11 +112,9 @@ struct CardChips: View {
             }
             guard !cell.text.isEmpty else { continue }
             var text = cell.text
-            if property.type == "date", TypeCalendarLayout.isCalendarDate(text), let day = TypeLens.dayFormat.date(from: text) {
-                text = Self.shortDay.string(from: day)
-            }
+            if property.type == "date" { text = DayWords.label(stored: text) }
             let colored = property.type == "select" || property.type == "status"
-            chips.append(Chip(id: property.key, text: text, checked: false, color: colored ? OptionColor.of(cell.text, colors: property.colors) : nil))
+            chips.append(Chip(id: property.key, text: text, checked: false, color: colored ? OptionColor.of(cell.text, colors: property.shownColors) : nil))
         }
         return chips
     }

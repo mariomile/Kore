@@ -41,7 +41,11 @@ extension NoteEditor.Coordinator {
     func textWidthChanged(_ width: CGFloat) {
         guard abs(width - styler.contentWidth) > 0.5 else { return }
         styler.contentWidth = width
-        DispatchQueue.main.async { [weak self] in self?.restyleEmbeds() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let view = textView else { return }
+            styler.restyleTables(view.textStorage)
+            restyleEmbeds()
+        }
     }
 
     /// The picture drawn under `point`, by its source as written.
@@ -206,7 +210,7 @@ extension NoteEditor.Coordinator {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let placed: [() -> Void] = urls.map { url in
                 let name = url.lastPathComponent
-                if EditorSyntax.imageExtensions.contains(url.pathExtension.lowercased()), let data = try? Data(contentsOf: url) {
+                if ImageEmbed.extensions.contains(url.pathExtension.lowercased()), let data = try? Data(contentsOf: url) {
                     try? FileManager.default.removeItem(at: url)
                     return { self?.dropFile(data, named: name) }
                 }

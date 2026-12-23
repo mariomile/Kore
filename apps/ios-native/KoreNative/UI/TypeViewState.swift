@@ -1,4 +1,5 @@
-import SwiftUI
+import Foundation
+import Observation
 
 /// A type page's views and the one it shows (Tauri's
 /// use-collection-view-settings on the phone). A type with saved views shows
@@ -47,7 +48,7 @@ final class TypeViewState {
                          tableGroup: defaults.string(forKey: k("tableGroup")))
         activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
         hidden = defaults.stringArray(forKey: k("hidden")) ?? []
-        frozen = defaults.string(forKey: k("freeze")) ?? ""
+        frozen = defaults.string(forKey: k("freeze")) ?? Self.frozenTitle
         widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
     }
 
@@ -178,7 +179,7 @@ final class TypeViewState {
 extension SavedView {
     /// Lights the options button: a filter, a sort, or a table's grouping.
     var narrowed: Bool {
-        !filters.isEmpty || !sorts.isEmpty || (tableGroup != nil && (view == .table || view == .timeline))
+        !filters.isEmpty || !sorts.isEmpty || (tableGroup != nil && [.table, .list, .timeline].contains(view))
     }
 }
 

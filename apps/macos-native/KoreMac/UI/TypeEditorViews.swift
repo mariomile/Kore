@@ -92,7 +92,8 @@ private struct TypeEditorViewRow: View {
                     SettingIconButton("Trash", "Remove view", action: remove)
                 }
                 .focused($acting)
-                .opacity(hovering || naming || acting ? 1 : 0)
+                // Not 0, which takes them away from VoiceOver too.
+                .opacity(hovering || naming || acting ? 1 : 0.001)
             }
             Menu {
                 ForEach(choices, id: \.self) { layout in

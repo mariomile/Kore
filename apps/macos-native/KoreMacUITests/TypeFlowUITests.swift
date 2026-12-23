@@ -356,6 +356,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
         app.terminate()
         let dark = launch(["-kore.mac.theme", "midnight"])
         openProjects(dark)
+        XCTAssertTrue(named(dark, "More").waitForExistence(timeout: 20), "the type page has its More menu")
         pick(dark, "Edit the type", from: named(dark, "More"))
         showViews(dark)
         element(dark, "type-view-row-2").hover()

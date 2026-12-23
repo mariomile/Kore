@@ -12,6 +12,7 @@ import {
   writeNativeHandoff,
   type CloudSyncStatus,
   type GraphInfo,
+  type SettledCloudSync,
 } from '@kore/core'
 import { appendResourceSource } from '@/lib/resource-sources'
 import { startCloudSync } from '@/lib/start-cloud-sync'
@@ -62,8 +63,14 @@ export async function packForNative(
 
   const synced = await catchUpWithKoreCloud(graph, signal)
   signal.throwIfAborted()
-  if (synced !== null && synced.status.state !== 'idle') {
-    return blocked(waitingFor(synced.status))
+  if (synced !== null) {
+    const { notes, attachments } = synced
+    // An attachment Kore Cloud could not take travels itself (it is not in
+    // `held`), so only a question about deletions waits for the user.
+    const waiting = attachments.state === 'paused' ? attachments : notes
+    if (waiting.state !== 'idle') {
+      return blocked(waitingFor(waiting))
+    }
   }
   const vaults = handoffVaults(
     await mobileStorage(),
@@ -93,7 +100,7 @@ export async function packForNative(
 async function catchUpWithKoreCloud(
   graph: GraphInfo,
   signal: AbortSignal,
-): Promise<{ status: CloudSyncStatus; held: string[] } | null> {
+): Promise<SettledCloudSync | null> {
   const access = await loadKoreCloudAccessForVault(graph.root)
   if (access === null || !koreCloudCanSyncPhoneVault(access.vaultRoot)) {
     return null

@@ -18,7 +18,7 @@ import { KoreCloud } from './client'
 import { publishVaultLayout } from './layout-publisher'
 import { gitAgentWritesRecord } from '../sync/commands'
 import type { Fetch } from './cloudflare'
-import { isSyncedFilePath } from './file-rules'
+import { isSyncedFilePath, otherSpellings } from './file-rules'
 import {
   createFileSync,
   type CloudFileDisk,
@@ -76,6 +76,13 @@ export interface VaultCloudSyncOptions {
   publishLayout: boolean
 }
 
+/** Where a finished round left this vault. */
+export interface SettledCloudSync {
+  notes: CloudSyncStatus
+  attachments: CloudSyncStatus
+  held: string[]
+}
+
 export interface VaultCloudSync {
   confirmDeletions(): Promise<void>
   /**
@@ -90,10 +97,10 @@ export interface VaultCloudSync {
    */
   noteReason(path: string, why: string): void
   /**
-   * Once the first full round is over, how the last one ended and the files Kore
-   * Cloud holds as they are here ({@link filesInKoreCloud}).
+   * Once the first full round is over, how each engine's last one ended and the
+   * files Kore Cloud holds as they are here ({@link filesInKoreCloud}).
    */
-  settled(): Promise<{ status: CloudSyncStatus; held: string[] }>
+  settled(): Promise<SettledCloudSync>
   stop(): void
 }
 
@@ -139,29 +146,45 @@ function vaultFiles(generation: number, mtimes: Map<string, number>): CloudSyncF
   }
 }
 
-/** The file engine's disk side for one vault session; stats come from listings and the watcher. */
+/**
+ * The file engine's disk side for one vault session; stats come from listings
+ * and the watcher. The first question lists the disk, so a pull that runs
+ * before any scan still sees the files that are here.
+ */
 function vaultAttachments(
   generation: number,
   stats: Map<string, { modifiedMs: number; size: number }>,
 ): CloudFileDisk {
-  return {
-    async list() {
-      const files = (await listAttachments(generation)).filter((file) =>
-        isSyncedFilePath(file.path),
-      )
-      for (const file of files) {
-        if (file.placeholder !== true) {
-          stats.set(file.path, { modifiedMs: file.modifiedMs, size: file.size })
-        }
+  let listed: Promise<unknown> | null = null
+  async function seen(): Promise<typeof stats> {
+    listed ??= list().catch((cause: unknown) => {
+      listed = null
+      throw cause
+    })
+    await listed
+    return stats
+  }
+  async function list(): ReturnType<CloudFileDisk['list']> {
+    const files = (await listAttachments(generation)).filter((file) => isSyncedFilePath(file.path))
+    for (const file of files) {
+      if (file.placeholder !== true) {
+        stats.set(file.path, { modifiedMs: file.modifiedMs, size: file.size })
       }
-      return files.map(({ path, modifiedMs, size, placeholder }) => ({
-        path,
-        modifiedMs,
-        size,
-        placeholder: placeholder === true,
-      }))
+    }
+    return files.map(({ path, modifiedMs, size, placeholder }) => ({
+      path,
+      modifiedMs,
+      size,
+      placeholder: placeholder === true,
+    }))
+  }
+  return {
+    list,
+    stat: async (path) => (await seen()).get(path) ?? null,
+    async spelledOtherwise(path) {
+      const files = await seen()
+      return !files.has(path) && otherSpellings(path).some((other) => files.has(other))
     },
-    stat: (path) => stats.get(path) ?? null,
     async read(path) {
       try {
         return hasBinaryIpc()
@@ -175,7 +198,7 @@ function vaultAttachments(
       }
     },
     async write(path, bytes) {
-      if (stats.has(path)) {
+      if ((await seen()).has(path)) {
         // The replaced bytes go to the trash; the streamed write never overwrites.
         await deleteNote(path, generation)
       }
@@ -348,7 +371,8 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     async settled() {
       await firstRound
       return {
-        status: combinedStatus(noteOutcome, fileOutcome),
+        notes: noteOutcome,
+        attachments: fileOutcome,
         held: await filesInKoreCloud(options.generation, {
           notes: options.state,
           files: options.fileState,

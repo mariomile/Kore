@@ -31,7 +31,7 @@ words for the person using the app: what they can now do, what works better.
 - Holding a tab, or sliding along the tab bar, shows its menu only while your finger is down: letting go always closes it. Let go on a row to open it.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 - Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
-- Swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
+- On a type's page, swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
 - The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
 - A quote is set in and grey, without the line at its left, as on the Mac.
 - Sharing from an app that is busy no longer opens on "Couldn't save".

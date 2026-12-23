@@ -122,7 +122,7 @@ final class DailyHeaderTests: XCTestCase {
     }
 
     /// The middle of the line under a day's opening heading.
-    private let heldLine: CGFloat = 316
+    private let heldLine: CGFloat = 300
 
     /// Holding a block and dragging it down moves the block: it never pulls
     /// global search open (device feedback on 0.2.8).
@@ -157,8 +157,10 @@ final class DailyHeaderTests: XCTestCase {
 
     /// The same on a link, whose hold is not a block's.
     func testLinkHoldSlidingDownDoesNotOpenSearch() throws {
-        _ = try seedToday(held: "Coffee with [[Ada Lovelace]] about [[Project Atlas]].")
+        let file = try seedToday(held: "Coffee with [[Ada Lovelace]] about [[Project Atlas]].")
+        let before = try String(contentsOfFile: file, encoding: .utf8)
         assertHoldAndSlideKeepsSearchClosed("daily-hold-link")
+        XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), before, "the finger held a block, not the link")
     }
 
     private func assertHoldAndSlideKeepsSearchClosed(_ tag: String) {

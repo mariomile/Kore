@@ -319,6 +319,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

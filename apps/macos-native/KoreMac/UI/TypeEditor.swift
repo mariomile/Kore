@@ -37,6 +37,8 @@ struct MacTypeEditor: View {
     @State private var pickingFolder = false
     /// The property just removed, and where it stood, for Undo.
     @State private var removed: (property: TypeProperty, index: Int)?
+    /// What the type's notes hold beyond its saved fields, nil until read.
+    @State private var found: [FoundProperty]?
     @State private var noteCount: Int?
     @State private var templates: [NoteTemplates.Entry] = []
     @State private var folders: [String] = []
@@ -60,6 +62,7 @@ struct MacTypeEditor: View {
                     if draft.needsConversion { conversionNotice }
                     properties
                     if draft.properties.isEmpty { starters }
+                    if let found, !isNew { TypeFoundSection(type: typeName(folded), found: draft.open(found, types: store.types)) { addProperty($0.property) } }
                     newNotes
                     TypeEditorViews(draft: $draft, edit: $viewsEdit)
                     buildsOn
@@ -435,6 +438,7 @@ struct MacTypeEditor: View {
         guard !isNew else { return }
         memberFolders = await Task.detached(priority: .userInitiated) { vault.memberFolders(ofType: tag, among: paths) }.value
         noteCount = await store.notes(tagged: own).count
+        found = await store.foundProperties(ofType: own, declared: [])
         binding = TypeTagSuggestion.find(for: own, uses: await store.tags(), defined: store.types.map(\.key))
     }
 

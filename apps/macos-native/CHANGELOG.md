@@ -7,6 +7,14 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.52 (2026-12-24)
+
+> A note shows what its type is made of
+
+### New
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one quiet line, "3 not in Person". Open it to add a field to every note of the type, or take it out of this one, each with Undo.
+- Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+
 ## 0.2.51 (2026-12-24)
 
 > Kore Native is now just Kore

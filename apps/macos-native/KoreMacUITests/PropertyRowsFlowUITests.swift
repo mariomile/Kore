@@ -34,10 +34,12 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
     private func open(_ theme: String, _ note: String) -> XCUIApplication {
         let app = launch(["-kore.mac.theme", theme])
         quickOpen(app, note)
-        let fold = app.buttons["6 empty"].firstMatch
+        let fold = app.buttons["5 empty"].firstMatch
         XCTAssertTrue(fold.waitForExistence(timeout: 30), "the empty fields fold")
         fold.click()
-        XCTAssertTrue(app.buttons["Show less"].firstMatch.waitForExistence(timeout: 5), "they open")
+        XCTAssertTrue(app.textFields["Holder"].firstMatch.waitForExistence(timeout: 5), "they open")
+        app.buttons["1 not in Berth"].firstMatch.click()
+        XCTAssertTrue(app.textFields["agent"].firstMatch.waitForExistence(timeout: 5), "so does the note's own field")
         return app
     }
 
@@ -50,6 +52,13 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
                 XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "\(step): no row changed its height")
             }
             still("open")
+
+            // A yes or no.
+            app.textFields["Quay"].firstMatch.click()
+            app.typeKey(.tab, modifierFlags: [])
+            isOn(app, "Insured")
+            app.typeText(" ")
+            holds(note, "insured: true", "Space ticks it")
 
             // Text: typed, and written as Tab leaves it.
             let holder = app.textFields["Holder"].firstMatch
@@ -105,11 +114,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
             lacks(note, "[[Crane rota]]", "Delete drops the last note")
             holds(note, "[[Tide table]]", "and leaves the first")
 
-            // A yes or no, then the note's text.
-            app.typeKey(.tab, modifierFlags: [])
-            isOn(app, "Insured")
-            app.typeText(" ")
-            holds(note, "insured: true", "Space ticks it")
+            // The note's own field, then the note's text.
             app.typeKey(.tab, modifierFlags: [])
             app.typeText("harbour bot")
             app.typeKey(.tab, modifierFlags: [])
@@ -196,7 +201,8 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         app.buttons["Stage"].firstMatch.click()
         card(app, "a click opens the options").typeText("left\r")
         holds(note, "stage: Left", "the option is picked")
-        app.buttons["Show less"].firstMatch.click()
+        app.buttons["5 empty"].firstMatch.click()
+        XCTAssertTrue(app.buttons["4 empty"].firstMatch.waitForExistence(timeout: 5), "folded, the filled one joins the open ones")
         app.buttons["Stage"].firstMatch.click()
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "Esc closes them")
@@ -206,7 +212,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         isOn(app, "Stage")
         shot(app, "rows-mouse-emptied")
         holds(note, "# Berth flow mouse\n\nThe berth is ready.\n", "the note's text is as it was")
-        app.buttons["5 empty"].firstMatch.click()
+        app.buttons["4 empty"].firstMatch.click()
 
         // A card that opens under a pointer at rest: the keys still pick its first row.
         app.buttons["Stage"].firstMatch.click()

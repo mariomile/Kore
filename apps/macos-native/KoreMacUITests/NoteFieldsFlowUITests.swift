@@ -49,7 +49,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
     }
 
     /// A field's name menu hides it from every note: it folds with the empty
-    /// one behind "2 more", and Show in notes brings it back.
+    /// one behind "2 empty or hidden", and Show in notes brings it back.
     func testAFieldHidesFromNotesAndShowsAgain() {
         let app = launch()
         _ = open(app)
@@ -57,14 +57,13 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         let owner = named(app, "owner")
         XCTAssertTrue(owner.waitForExistence(timeout: 10), "the owner field shows")
         pick(app, "Hide in notes", from: owner)
-        let more = app.buttons["2 more"].firstMatch
+        let more = app.buttons["2 empty or hidden"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "the hidden field folds with the empty one")
         shot(app, "fields-hidden")
         more.click()
         let shown = named(app, "owner")
         XCTAssertTrue(shown.waitForExistence(timeout: 5), "unfolded, the hidden field shows")
         pick(app, "Show in notes", from: shown)
-        app.buttons["Show less"].firstMatch.click()
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "shown again, only the empty field folds")
     }
 
@@ -202,7 +201,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             check("empty-shown")
             app.typeText("\r")
             check("empty-shown-return")
-            app.buttons["Show less"].firstMatch.click()
+            app.buttons["4 empty"].firstMatch.click()
             check("empty-folded")
             links.click()
             check("backlinks-closed")

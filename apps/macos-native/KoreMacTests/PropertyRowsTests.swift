@@ -132,16 +132,18 @@ import XCTest
 
     func testEveryEmptyValueIsOnItsNamesLineInOneGrey() async throws {
         for dark in [false, true] {
-            // The last field is the note's own, beside its type's.
+            // Tags, the checkbox (an answer even unticked), the line that
+            // opens the rest, then the empty fields and last the note's own.
             let drawing = try await draw("Empty:\n", dark: dark)
-            let first = drawing.pixels(value(1))
-            for (index, kind) in (Self.kinds + Self.glyphs + ["loose"]).enumerated() where !Self.glyphs.contains(kind) {
-                let names = try XCTUnwrap(drawing.span(name(index + 1)), "\(kind): its name is where the pitch puts it")
-                let words = try XCTUnwrap(drawing.span(value(index + 1)), "\(kind): its value is where the pitch puts it")
-                print("Executed rows \(dark ? "dark" : "light") \(kind): name \(names) value \(words) strength \(drawing.strength(value(index + 1)))")
+            let first = drawing.pixels(value(3))
+            for (index, kind) in (Self.kinds + ["rating", "loose"]).enumerated() where !Self.glyphs.contains(kind) {
+                let row = index + 3
+                let names = try XCTUnwrap(drawing.span(name(row)), "\(kind): its name is where the pitch puts it")
+                let words = try XCTUnwrap(drawing.span(value(row)), "\(kind): its value is where the pitch puts it")
+                print("Executed rows \(dark ? "dark" : "light") \(kind): name \(names) value \(words) strength \(drawing.strength(value(row)))")
                 XCTAssertEqual(words.lowerBound, names.lowerBound, accuracy: 0.01, "\(kind): the value starts on its name's line")
                 XCTAssertEqual(words.upperBound, names.upperBound, accuracy: 0.01, "\(kind): the value ends on its name's line")
-                XCTAssertTrue(drawing.pixels(value(index + 1)) == first, "\(kind): “Empty” is drawn as in every other row")
+                XCTAssertTrue(drawing.pixels(value(row)) == first, "\(kind): “Empty” is drawn as in every other row")
             }
         }
     }
@@ -204,8 +206,8 @@ import XCTest
     }
 
     func testALongNameEndsBeforeItsValue() async throws {
-        let drawing = try await draw("a_text: Empty\nthe_harbour_master_on_duty_tonight: Empty\n", dark: false, unfolded: false)
-        let row = 3 // under Tags, a_text and the checkbox, which shows even when empty
+        let drawing = try drawing(of: await panel("Empty: Empty\nthe_harbour_master_on_duty_tonight: Empty\n", tags: "", dark: false))
+        let row = 2 // under Tags and the short name, in a note with no type
         XCTAssertNotNil(drawing.span(name(row)), "the name is drawn")
         XCTAssertNil(drawing.span(CGRect(x: Self.column - 13, y: CGFloat(row) * Self.pitch, width: 13, height: PropertyRowMetrics.height)), "nothing of it reaches its value")
         XCTAssertTrue(drawing.pixels(value(row)) == drawing.pixels(value(1)), "the value is drawn as beside a short name")
@@ -213,8 +215,9 @@ import XCTest
 
     func testADateKoreCannotReadShowsAsWritten() async throws {
         let empty = try await draw("", dark: false), written = try await draw("a_date: Empty\n", dark: false)
-        let row = (Self.kinds.firstIndex(of: "date") ?? 0) + 1
-        XCTAssertGreaterThan(written.strength(value(row)), empty.strength(value(row)) + 100, "in the text's ink, not in the grey of nothing")
+        // Filled, it stands under Tags; empty, among the others under the line that opens them.
+        let row = (Self.kinds.firstIndex(of: "date") ?? 0) + 3
+        XCTAssertGreaterThan(written.strength(value(1)), empty.strength(value(row)) + 100, "in the text's ink, not in the grey of nothing")
     }
 
     /// A card that opens above its value has its arrow under the list.

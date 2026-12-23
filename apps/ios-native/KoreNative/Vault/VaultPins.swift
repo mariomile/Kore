@@ -93,7 +93,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
 // MARK: Types and pins on the store
 
 extension VaultStore {
-    /// Reads the types, every note's member tags and the pins.
+    /// Reads the types, every note's member tags, the pins and the hidden fields.
     func loadOrganization() async {
         let vault = self.vault
         let (types, tags, pins) = await Task.detached(priority: .userInitiated) {
@@ -102,6 +102,8 @@ extension VaultStore {
         self.types = types
         noteTags = tags
         self.pins = pins
+        // Read now, not with the rest: a field hidden meanwhile stays hidden.
+        reloadHiddenFields()
     }
 
     func type(_ key: String) -> NoteType? { types.first { $0.key == key } }

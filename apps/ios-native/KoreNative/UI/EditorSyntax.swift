@@ -343,12 +343,15 @@ enum EditorSyntax {
             if [walks?.post?.item, walks?.noPost].contains(where: { $0.map { NSLocationInRange(above.location, $0) } ?? false }) { break }
             head = above
         }
+        // A post that ends above `line` keeps its own lines out of `noPost`.
+        var clear = head.location
         for byline in bylines.reversed() {
-            guard let found = xPost(text, byline), line.location < NSMaxRange(found.item) else { continue }
+            guard let found = xPost(text, byline) else { continue }
+            guard line.location < NSMaxRange(found.item) else { clear = max(clear, NSMaxRange(found.item)); continue }
             walks?.post = found
             return cardPart(of: found, line)
         }
-        walks?.noPost = NSRange(location: head.location, length: max(0, NSMaxRange(line) - head.location))
+        walks?.noPost = NSRange(location: clear, length: max(0, NSMaxRange(line) - clear))
         return nil
     }
 

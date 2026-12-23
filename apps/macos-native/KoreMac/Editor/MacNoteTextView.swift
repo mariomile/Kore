@@ -573,6 +573,7 @@ final class MacNoteTextView: NSTextView {
     private var placing = false
     private var needsTitlePlacement = false
     private var scrollWatch: NSObjectProtocol?
+    private(set) var undoWatch: UndoWatch?
 
     override func viewDidHide() {
         super.viewDidHide()
@@ -591,6 +592,7 @@ final class MacNoteTextView: NSTextView {
         followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
+        if undoWatch == nil { undoWatch = UndoWatch(self) }
         guard window != nil, let clip = enclosingScrollView?.contentView else { return }
         PageFold.add(self)
         if columnStale { layoutColumn() }
@@ -890,6 +892,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func didChangeText() {
+        undoWatch?.told()
         super.didChangeText()
         if bounds.height <= floorHeight + 1 { layoutColumnSoon() }
     }

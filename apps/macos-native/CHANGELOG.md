@@ -20,6 +20,7 @@ words for the person using the app.
 
 ### Fixed
 - The folder where a type keeps its notes lists its PDFs, pictures and other files too, and so does every folder's list.
+- Undo and Redo in a note are saved at once. Before, the file kept the undone change until the next key, and closing the note first lost the Undo.
 - A large preview of a web page shows its picture.
 
 ## 0.2.48 (2026-12-23)

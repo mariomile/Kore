@@ -34,7 +34,7 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
             let app = launch(["-kore.mac.theme", theme])
             XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
             quickOpen(app, "Link look \(theme)")
-            let note = editor(app, holding: "Before the link")
+            let note = editor(app, holding: "Before the \(theme) link")
             let link = start(of: "Example", app, in: note)
             link.rightClick()
             choose(app, "Card", typed: "card", shot: "link-look-menu-\(theme)")

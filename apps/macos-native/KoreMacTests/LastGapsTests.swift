@@ -79,23 +79,8 @@ final class LastGapsTests: XCTestCase {
         try "Already here.\n".write(to: vault.url(for: daily), atomically: true, encoding: .utf8)
         try "Pay the rent\n\nStays.\n".write(to: vault.url(for: "Source.md"), atomically: true, encoding: .utf8)
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
         let source = EditorSession(path: "Source.md", vault: vault), beside = EditorSession(path: daily, vault: vault)
-        let views = [source, beside].enumerated().map { index, session in
-            let view = MacNoteTextView(usingTextLayoutManager: true)
-            view.frame = NSRect(x: index * 400, y: 0, width: 400, height: 400)
-            view.allowsUndo = true
-            view.delegate = session
-            session.textView = view
-            view.textLayoutManager?.delegate = session.layout
-            session.layout.host = view
-            view.textStorage?.delegate = session.styler
-            window.contentView?.addSubview(view)
-            session.load()
-            return view
-        }
-        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
+        let editors = NoteEditors([source, beside]), views = editors.views
         settle()
 
         source.drop((views[0].string as NSString).range(of: "Pay the rent\n"), on: day, copying: false)
@@ -107,7 +92,34 @@ final class LastGapsTests: XCTestCase {
         XCTAssertTrue(views[0].string.contains("Pay the rent"), "Undo brings it back")
         XCTAssertFalse(views[1].string.contains("Pay the rent"), "and takes it out of the day")
         XCTAssertFalse(try vault.read(daily).contains("Pay the rent"))
-        [source, beside].forEach { $0.stopWatching() }
+        XCTAssertEqual(try vault.read("Source.md"), "Pay the rent\n\nStays.\n", "on disk too")
+        editors.close()
+    }
+
+    /// AppKit says nothing of an undo: the note is saved all the same, with no
+    /// key after it.
+    func testUndoAndRedoReachTheFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("undo-save-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "One\n".write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
+        let session = EditorSession(path: "Note.md", vault: vault)
+        let editors = NoteEditors([session]), view = editors.views[0]
+        settle()
+
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        view.insertText(" more", replacementRange: view.selectedRange())
+        settle()
+        XCTAssertEqual(try vault.read("Note.md"), "One more\n")
+        view.undoManager?.undo()
+        settle()
+        XCTAssertEqual(view.string, "One\n")
+        XCTAssertEqual(try vault.read("Note.md"), "One\n", "the undo is saved")
+        view.undoManager?.redo()
+        settle()
+        XCTAssertEqual(try vault.read("Note.md"), "One more\n", "and so is the redo")
+        editors.close()
     }
 
     /// A title already taken got a numbered file: the link opens that one and
@@ -119,5 +131,38 @@ final class LastGapsTests: XCTestCase {
         // A second tag stays in the title, which a link can't be written with.
         let food = TagLineConversion.convert(line: "Lunch #meeting #food", tag: "meeting")
         XCTAssertEqual(food.link(to: "notes/Lunch food.md").line, "[[Lunch food|Lunch #food]] #meeting")
+    }
+
+    /// A save's delay, the save, and its answer.
+    private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
+}
+
+/// Notes open side by side in one window, as splits are: they share its undo.
+@MainActor
+private final class NoteEditors {
+    let views: [MacNoteTextView]
+    private let sessions: [EditorSession]
+    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+
+    init(_ sessions: [EditorSession]) {
+        self.sessions = sessions
+        views = sessions.map { _ in MacNoteTextView(usingTextLayoutManager: true) }
+        window.isReleasedWhenClosed = false
+        for (index, (session, view)) in zip(sessions, views).enumerated() {
+            view.frame = NSRect(x: index * 400, y: 0, width: 400, height: 400)
+            view.allowsUndo = true
+            view.delegate = session
+            session.textView = view
+            view.textLayoutManager?.delegate = session.layout
+            session.layout.host = view
+            view.textStorage?.delegate = session.styler
+            window.contentView?.addSubview(view)
+            session.load()
+        }
+    }
+
+    func close() {
+        sessions.forEach { $0.stopWatching() }
+        window.close()
     }
 }

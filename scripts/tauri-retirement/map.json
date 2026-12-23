@@ -1,5 +1,5 @@
 {
-  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why (thread building it)' or 'na: why'. A gap closes when its fix has shipped with a test on the real app. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
+  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why (thread building it)' or 'na: why'. A gap closes when its fix has shipped with a test on the real app. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs with a UI flow among them, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
   "capabilities": {
     "vault-open": {
       "title": "Open, create, switch and forget a vault",
@@ -319,7 +319,7 @@
           "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
           "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/devices/pair"
         ],
-        "why": "no Mac flow test syncs against a Worker yet"
+        "untested": "a sync with a real Worker: the flow stops at the pairing field on the clean Mac"
       },
       "ios": {
         "status": "covered",
@@ -479,9 +479,7 @@
       "title": "Vault backup archive (notes + chats + index) and restore",
       "area": "Sync",
       "mac": {
-        "status": "progress",
-        "why": "waits for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriManifest"],
         "tests": [
           "apps/macos-native/KoreMacUITests/BackupRestoreFlowUITests.swift#testAKoreAppBackupRestoresAsANewVaultWithItsChat",
@@ -1166,11 +1164,10 @@
       "title": "Tauri chat history (chat_* tables) carried into Native",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "a Tauri backup's chats come back; waits for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriDatabase"],
         "tests": [
+          "apps/macos-native/KoreMacUITests/BackupRestoreFlowUITests.swift#testAKoreAppBackupRestoresAsANewVaultWithItsChat",
           "apps/macos-native/KoreMacTests/VaultBackupTests.swift#testAKoreAppBackupRestoresNotesChatsAndPausedAutomations"
         ]
       },
@@ -1232,9 +1229,7 @@
       "title": "Connectors (Granola, Readwise, X) and their settings",
       "area": "Integrations",
       "mac": {
-        "status": "progress",
-        "why": "waits for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8Bh8JJMwY31yYCeLDEyjxYb",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"],
         "tests": [
           "apps/macos-native/KoreMacUITests/RetirementFlowUITests.swift#testAConnectorRunWritesItsNote"
@@ -1957,9 +1952,7 @@
       "title": "Carry Tauri settings.json, workspace layout and app state into Native",
       "area": "Migration",
       "mac": {
-        "status": "progress",
-        "why": "waits for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/Settings/TauriSettingsImport.swift#enum TauriSettingsImport"
         ],
@@ -2440,7 +2433,7 @@
       "setting:collectionTableGroups": "apps/ios-native/KoreNative/UI/TypeViewState.swift#tableGroup",
       "setting:collectionColumns": "apps/ios-native/KoreNative/UI/TypeViewState.swift#Hidden",
       "setting:collectionViewModes": "apps/ios-native/KoreNative/UI/TypeViewState.swift#layout",
-      "setting:collectionSavedViews": "apps/ios-native/KoreNative/UI/TypeTable.swift#vault.savedViews",
+      "setting:collectionSavedViews": "apps/ios-native/KoreNative/UI/TypeCollection.swift#vault.savedViews",
       "setting:collectionActiveViewId": "apps/ios-native/KoreNative/UI/TypeViewState.swift#\"activeView\"",
       "setting:taskFilters": "apps/ios-native/KoreNative/UI/TasksScreen.swift#\"kore.tasks.filters\"",
       "setting:taskView": "apps/ios-native/KoreNative/UI/TasksScreen.swift#\"kore.tasks.view\"",

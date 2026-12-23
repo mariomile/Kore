@@ -241,7 +241,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
         }
     }
     /// Edit type, as Tauri's settings: the icon picker sets an icon, New
-    /// notes has Template and Folder, Views says what is ready, and leaving
+    /// notes has Template and Folder, Views lists the type's own, and leaving
     /// with an edit asks first (the backdrop and Escape too).
     func testTypeEditorPicksAnIconAndAsksBeforeDiscarding() {
         let app = launch()
@@ -254,7 +254,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "type-editor-count").waitForExistence(timeout: 10), "the header counts the type's notes")
         XCTAssertTrue(element(app, "type-template").exists, "New notes has Template")
         XCTAssertTrue(element(app, "type-folder").exists, "New notes has Folder")
-        XCTAssertTrue(element(app, "type-view-board").exists, "Views lists Board")
+        XCTAssertTrue(element(app, "type-view-row-0").exists, "Views lists the type's views")
         shot(app, "type-editor")
 
         element(app, "type-icon").click()
@@ -279,5 +279,59 @@ final class TypeFlowUITests: KoreFlowTestCase {
         shot(app, "type-discard")
         discard.click()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Discard closes the editor")
+    }
+
+    /// Edit type, Views: the type's own views, one out and back, one more of
+    /// a layout it has, a name typed over; Save writes them and the tabs follow.
+    func testTheTypesViewsAreAddedNamedAndRemoved() throws {
+        let note = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "").appending(path: "tags/project.md")
+        let before = try String(contentsOf: note, encoding: .utf8)
+        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
+        let app = launch()
+        openProjects(app)
+        let more = named(app, "More")
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
+        pick(app, "Edit the type", from: more)
+        let editor = element(app, "type-editor")
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
+        editor.scroll(byDeltaX: 0, deltaY: -900)
+        let name = { (place: Int) in app.textFields["type-view-name-\(place)"].firstMatch }
+        XCTAssertTrue(name(4).waitForExistence(timeout: 5), "five views, one row each")
+        XCTAssertEqual((0..<5).map { name($0).value as? String }, ["All projects", "By status", "Calendar", "Timeline", "Grid"])
+        XCTAssertFalse(app.staticTexts["Ready"].exists)
+        shot(app, "type-views")
+
+        let calendar = element(app, "type-view-row-2")
+        calendar.hover()
+        sleep(1)
+        shot(app, "type-views-hover")
+        calendar.buttons["Remove view"].firstMatch.click()
+        XCTAssertTrue(name(4).waitForNonExistence(timeout: 5), "the view is out")
+        let add = element(app, "type-view-add-calendar")
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "its layout can be added again")
+        shot(app, "type-views-removed")
+        app.buttons["Undo"].firstMatch.click()
+        XCTAssertTrue(name(4).waitForExistence(timeout: 5), "Undo brings it back")
+        XCTAssertEqual(name(2).value as? String, "Calendar", "in its place")
+        XCTAssertFalse(add.exists)
+
+        element(app, "type-view-row-3").hover()
+        element(app, "type-view-row-3").buttons["Remove view"].firstMatch.click()
+        XCTAssertTrue(name(4).waitForNonExistence(timeout: 5))
+        pick(app, "Grid", from: element(app, "type-view-another"))
+        XCTAssertTrue(name(4).waitForExistence(timeout: 5), "another Grid is added")
+        XCTAssertEqual(name(4).value as? String, "Grid 2")
+        name(0).click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Everything")
+        shot(app, "type-views-changed")
+        element(app, "type-save").click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 10), "Save closes the editor")
+
+        let written = try String(contentsOf: note, encoding: .utf8)
+        let names = written.components(separatedBy: "\nviews:").last?.components(separatedBy: "\n").filter { $0.hasPrefix("    name: ") }.map { $0.dropFirst(10) } ?? []
+        XCTAssertEqual(names, ["Everything", "By status", "Calendar", "Grid", "Grid 2"], written)
+        XCTAssertTrue(app.staticTexts["Grid 2"].firstMatch.waitForExistence(timeout: 10), "the tabs follow")
+        shot(app, "type-views-tabs")
     }
 }

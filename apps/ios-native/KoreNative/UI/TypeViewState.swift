@@ -36,19 +36,25 @@ final class TypeViewState {
         self.write = write
         self.saved = saved
         let k = { (name: String) in "kore.type.\(name).\(type.key)" }
-        let layout = defaults.string(forKey: k("view")).flatMap(SavedView.Layout.init(rawValue:)) ?? (type.key == "image" ? .grid : .table)
+        live = Self.live(of: type.key, defaults: defaults)
+        activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
+        hidden = defaults.stringArray(forKey: k("hidden")) ?? []
+        frozen = defaults.string(forKey: k("freeze")) ?? Self.frozenTitle
+        widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
+    }
+
+    /// The one view a type without saved views shows on this device.
+    static func live(of typeKey: String, defaults: UserDefaults = .standard) -> SavedView {
+        let k = { (name: String) in "kore.type.\(name).\(typeKey)" }
+        let layout = defaults.string(forKey: k("view")).flatMap(SavedView.Layout.init(rawValue:)) ?? (typeKey == "image" ? .grid : .table)
         let sorts = (defaults.stringArray(forKey: k("sorts")) ?? []).compactMap { item -> ViewSort? in
             let parts = item.split(separator: ":", maxSplits: 1).map(String.init)
             guard parts.count == 2, parts[0] == "asc" || parts[0] == "desc" else { return nil }
             return ViewSort(key: parts[1], ascending: parts[0] == "asc")
         }
-        live = SavedView(id: SavedView.liveID, name: layout.label, view: layout, sorts: sorts,
+        return SavedView(id: SavedView.liveID, name: layout.label, view: layout, sorts: sorts,
                          group: defaults.string(forKey: k("group")).flatMap { $0.isEmpty ? nil : $0 },
                          tableGroup: defaults.string(forKey: k("tableGroup")))
-        activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
-        hidden = defaults.stringArray(forKey: k("hidden")) ?? []
-        frozen = defaults.string(forKey: k("freeze")) ?? Self.frozenTitle
-        widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
     }
 
     private func key(_ name: String) -> String { "kore.type.\(name).\(typeKey)" }

@@ -29,7 +29,13 @@ import XCTest
 
     // MARK: What is drawn
 
-    /// The panel as its screen draws it, in points from its top: at any other
+    /// Two pixels a point on any screen: on a test Mac with one, a thin "+"
+    /// fades below what is counted as ink, and the words fall on whole points.
+    private final class SharpWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
+    /// The panel as its window draws it, in points from its top: at any other
     /// scale the words SwiftUI keeps as pictures would be drawn enlarged.
     private struct Drawing {
         let map: NSBitmapImageRep
@@ -97,7 +103,7 @@ import XCTest
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: host.fittingSize.height))
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = SharpWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()

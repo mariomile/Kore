@@ -146,8 +146,8 @@ extension MacNoteTextView {
     // MARK: The selected post
 
     /// The caret never stands in a post and a selection takes it whole, but
-    /// while a word is composed, Find shows a match, or a block verb runs.
-    var closesPosts: Bool { !hasMarkedText() && session?.caretRulesOff != true && !isFinding }
+    /// while a word is composed or a block verb runs.
+    var closesPosts: Bool { !hasMarkedText() && session?.caretRulesOff != true }
 
     /// The post the selection is.
     var selectedPost: PostBlock.Post? { PostBlock.selected(selectedRange(), in: string as NSString) }

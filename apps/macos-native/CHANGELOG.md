@@ -12,7 +12,7 @@ words for the person using the app.
 > Move to Trash closes the note at once, with Undo
 
 ### Fixed
-- **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file has Undo, from the notice or ⌘Z.
+- **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file comes back with Undo, to the page you were on.
 
 ## 0.2.48 (2026-12-23)
 

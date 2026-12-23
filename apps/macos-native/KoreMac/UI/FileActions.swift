@@ -238,6 +238,8 @@ extension FileActions {
         do {
             // A day not written yet starts empty (its first action makes it).
             let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+            // Any other missing note was trashed meanwhile, and stays there.
+            guard !missing || store.daily.date(of: path) != nil else { return false }
             let text = missing ? "" : try vault.read(path)
             let next = change(text)
             guard next != text else { return false }

@@ -714,7 +714,6 @@ final class MacSession {
     /// Undo: the tabs as they stood `before`, unless they changed since they
     /// were left as `after`. False when they had.
     func comeBack(to before: OpenTabs, from after: OpenTabs) -> Bool {
-        notice = nil
         guard openTabs == after else { return false }
         show(before)
         return true
@@ -765,14 +764,21 @@ final class MacSession {
     var approving: ApprovalLink?
 
     /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
-    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
+    @discardableResult
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) -> Notice.ID {
         if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
-            if self?.notice?.id == notice.id { self?.notice = nil }
+            self?.forgetNotice(notice.id)
         }
+        return notice.id
+    }
+
+    /// What the notice told of is past; a newer notice stays.
+    func forgetNotice(_ id: Notice.ID) {
+        if notice?.id == id { notice = nil }
     }
 
     /// The notice's Undo: it goes, and what it told of is taken back.

@@ -1,5 +1,5 @@
 import type { CloudFileApi, CloudFileChange, CloudFileWrite, CloudFileWriteResult } from './client'
-import { MAX_FILE_BYTES, fileHash, isSyncedFilePath } from './file-rules'
+import { MAX_FILE_BYTES, fileHash, isSyncedFilePath, otherSpellings } from './file-rules'
 import { createPathSync, type CloudSyncStatus, type PathSync } from './path-sync'
 import { memoryCloudPathState, type CloudPathState } from './sync-state'
 
@@ -50,10 +50,9 @@ export interface CloudFileDisk {
   /** Mtime and size, or null when it does not exist. */
   stat(path: string): Promise<{ modifiedMs: number; size: number } | null>
   /**
-   * Whether the file at `path` is on this disk under the other Unicode
-   * spelling of its name. Kore Cloud may hold both spellings, but iOS and
-   * macOS keep one file for them: that file syncs under the name it has here,
-   * and the other spelling is left alone in both places.
+   * Whether the file at `path` is on this disk only under another of its
+   * {@link otherSpellings}: it syncs under the name it has here, and the other
+   * one is left alone until that name is deleted.
    */
   spelledOtherwise(path: string): Promise<boolean>
   read(path: string): Promise<Uint8Array<ArrayBuffer> | null>
@@ -116,6 +115,17 @@ export function createFileSync(options: FileSyncOptions): FileSync {
 
       async function download(path: string, hash: string): Promise<void> {
         await disk.write(path, await cloud.downloadBlob(hash))
+      }
+
+      /** With `path` gone from this disk, the file Kore Cloud keeps under another spelling takes its place. */
+      async function bringOtherSpelling(path: string): Promise<void> {
+        for (const other of otherSpellings(path)) {
+          const kept = (await known()).get(other)
+          if (kept !== undefined && (await disk.stat(other)) === null) {
+            await download(other, kept.hash)
+            await remember(other, { ...kept, modifiedMs: 0 })
+          }
+        }
       }
 
       return {
@@ -221,7 +231,9 @@ export function createFileSync(options: FileSyncOptions): FileSync {
         },
 
         async apply(change) {
+          const theirs = { version: change.version, hash: change.hash ?? '', size: change.size }
           if (await disk.spelledOtherwise(change.path)) {
+            await remember(change.path, change.hash === null ? null : { ...theirs, modifiedMs: 0 })
             return
           }
           const base = (await known()).get(change.path)
@@ -231,13 +243,13 @@ export function createFileSync(options: FileSyncOptions): FileSync {
           const exists = (await disk.stat(change.path)) !== null
           const joining = base === undefined && options.role === 'device'
           const clean = exists && base !== undefined && (await untouched(change.path, base))
-          const theirs = { version: change.version, hash: change.hash ?? '', size: change.size }
           if (change.hash === null) {
             if (!exists || clean || joining) {
               if (exists) {
                 await disk.remove(change.path)
               }
               await remember(change.path, null)
+              await bringOtherSpelling(change.path)
             } else {
               // Changed here since (or never synced): it stays, and the push recreates it there.
               await remember(change.path, { ...theirs, modifiedMs: 0 })

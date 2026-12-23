@@ -18,7 +18,7 @@ import { KoreCloud } from './client'
 import { publishVaultLayout } from './layout-publisher'
 import { gitAgentWritesRecord } from '../sync/commands'
 import type { Fetch } from './cloudflare'
-import { isSyncedFilePath } from './file-rules'
+import { isSyncedFilePath, otherSpellings } from './file-rules'
 import {
   createFileSync,
   type CloudFileDisk,
@@ -183,10 +183,7 @@ function vaultAttachments(
     stat: async (path) => (await seen()).get(path) ?? null,
     async spelledOtherwise(path) {
       const files = await seen()
-      return (
-        !files.has(path) &&
-        (['NFC', 'NFD'] as const).some((form) => files.has(path.normalize(form)))
-      )
+      return !files.has(path) && otherSpellings(path).some((other) => files.has(other))
     },
     async read(path) {
       try {

@@ -191,6 +191,17 @@ it('leaves alone a file Kore Cloud also keeps under the other spelling of its ac
   expect(pushed).toEqual([])
 })
 
+it('follows a rename that only respells the accents', async () => {
+  const composed = 'assets/caffè.pdf'.normalize('NFC')
+  const decomposed = composed.normalize('NFD')
+  const disk = phone({ [decomposed]: 'v1' })
+  const { fetcher, pushed } = await koreCloud({ [composed]: 'v2', [decomposed]: null })
+  await firstRound(fetcher, { [decomposed]: { text: 'v1', modifiedMs: 1 } })
+  expect(disk.read(composed)).toBe('v2')
+  expect(disk.trash).toEqual([`${decomposed}:v1`])
+  expect(pushed).toEqual([])
+})
+
 it('says in words why a file could not be saved', async () => {
   phone({})
   const { fetcher } = await koreCloud({ 'assets/plan.pdf': 'v1' })

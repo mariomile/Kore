@@ -43,6 +43,49 @@ final class TypeEditorTests: XCTestCase {
         (try? String(contentsOfFile: vault + "/tags/person.md", encoding: .utf8)) ?? ""
     }
 
+    /// The Icon sheet closes with the X on the right and changes nothing;
+    /// Remove icon stands under the search, away from it, only while the
+    /// type has an icon.
+    func testTheIconSheetClosesOnTheRightAndRemovesUnderTheSearch() {
+        row("Person").tap()
+        p(1.2)
+        app.buttons["Person settings"].firstMatch.tap()
+        p(0.6)
+        app.buttons["Edit Person type"].firstMatch.tap()
+        XCTAssertTrue(id("type-icon").waitForExistence(timeout: 4))
+        id("type-icon").tap()
+        let remove = id("type-icon-remove"), search = app.textFields["Search icons"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "Person has an icon to remove")
+        p(0.8)
+        shot("type-icon-set")
+        let bar = app.navigationBars["Icon"], close = bar.buttons["Close"]
+        XCTAssertFalse(bar.buttons["Remove icon"].exists, "the X is alone in the bar")
+        XCTAssertGreaterThan(close.frame.minX, bar.frame.midX, "the X is on the right")
+        XCTAssertGreaterThan(remove.frame.minY, search.frame.maxY, "Remove icon is under the search")
+        XCTAssertGreaterThanOrEqual(remove.frame.height, 44)
+
+        close.tap()
+        p(0.8)
+        id("type-icon").tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "closing kept the icon")
+        remove.tap()
+        p(0.8)
+        id("type-icon").tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        XCTAssertFalse(remove.exists, "nothing left to remove")
+        p(0.8)
+        shot("type-icon-none")
+        app.navigationBars["Icon"].buttons["Close"].tap()
+        p(0.8)
+
+        let before = definition
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Discard"].firstMatch.tap()
+        p(1)
+        XCTAssertEqual(definition, before, "nothing written")
+    }
+
     func testAddARelationWhoseTargetListsOnlyTypes() {
         XCTAssertTrue(row("Person").waitForExistence(timeout: 4))
         row("Person").tap()
@@ -100,49 +143,6 @@ final class TypeEditorTests: XCTestCase {
         p(0.8)
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Discard"].firstMatch.waitForExistence(timeout: 3), "edits are not dropped silently")
-        app.buttons["Discard"].firstMatch.tap()
-        p(1)
-        XCTAssertEqual(definition, before, "nothing written")
-    }
-
-    /// The Icon sheet closes with the X on the right and changes nothing;
-    /// Remove icon stands under the search, away from it, only while the
-    /// type has an icon.
-    func testTheIconSheetClosesOnTheRightAndRemovesUnderTheSearch() {
-        row("Person").tap()
-        p(1.2)
-        app.buttons["Person settings"].firstMatch.tap()
-        p(0.6)
-        app.buttons["Edit Person type"].firstMatch.tap()
-        XCTAssertTrue(id("type-icon").waitForExistence(timeout: 4))
-        id("type-icon").tap()
-        let remove = id("type-icon-remove"), search = app.textFields["Search icons"].firstMatch
-        XCTAssertTrue(remove.waitForExistence(timeout: 4), "Person has an icon to remove")
-        p(0.8)
-        shot("type-icon-set")
-        let bar = app.navigationBars["Icon"], close = bar.buttons["Close"]
-        XCTAssertFalse(bar.buttons["Remove icon"].exists, "the X is alone in the bar")
-        XCTAssertGreaterThan(close.frame.minX, bar.frame.midX, "the X is on the right")
-        XCTAssertGreaterThan(remove.frame.minY, search.frame.maxY, "Remove icon is under the search")
-        XCTAssertGreaterThanOrEqual(remove.frame.height, 44)
-
-        close.tap()
-        p(0.8)
-        id("type-icon").tap()
-        XCTAssertTrue(remove.waitForExistence(timeout: 4), "closing kept the icon")
-        remove.tap()
-        p(0.8)
-        id("type-icon").tap()
-        XCTAssertTrue(search.waitForExistence(timeout: 4))
-        XCTAssertFalse(remove.exists, "nothing left to remove")
-        p(0.8)
-        shot("type-icon-none")
-        app.navigationBars["Icon"].buttons["Close"].tap()
-        p(0.8)
-
-        let before = definition
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Discard"].firstMatch.waitForExistence(timeout: 3))
         app.buttons["Discard"].firstMatch.tap()
         p(1)
         XCTAssertEqual(definition, before, "nothing written")

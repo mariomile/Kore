@@ -26,6 +26,8 @@ struct KeyField: NSViewRepresentable {
     var selectsAll = true
     /// ↑ and ↓, for a picker's lit row.
     var keys: ((Arrow) -> Void)? = nil
+    /// The vault whose notes and tags `[[`, `@` and `#` suggest, as in a note.
+    var suggests: VaultStore? = nil
 
     enum Arrow { case up, down }
 
@@ -42,6 +44,7 @@ struct KeyField: NSViewRepresentable {
         field.cell?.wraps = wraps
         field.identifier = id.map { NSUserInterfaceItemIdentifier($0) }
         field.delegate = context.coordinator
+        field.suggesting = { [weak coordinator = context.coordinator] in coordinator?.links?.isOpen ?? false }
         field.setAccessibilityLabel(accessibilityLabel)
         style(field)
         return field
@@ -52,6 +55,8 @@ struct KeyField: NSViewRepresentable {
         if field.stringValue != text { field.stringValue = text }
         style(field)
     }
+
+    static func dismantleNSView(_ field: Field, coordinator: Coordinator) { coordinator.links?.hide() }
 
     private func style(_ field: NSTextField) {
         let font = MacTokens.scaledInter(size, weight)
@@ -67,6 +72,8 @@ struct KeyField: NSViewRepresentable {
     final class Field: NSTextField {
         private var asked = false
         var selectsAll = true
+        /// The suggestion card is open over this field.
+        var suggesting: () -> Bool = { false }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -83,14 +90,43 @@ struct KeyField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: KeyField
 
+        /// The note editor's suggestion card, over the field's own editor.
+        private(set) var links: MacLinkCompleter?
+
         init(_ parent: KeyField) { self.parent = parent }
+
+        private func suggest(in field: NSTextField) {
+            guard let store = parent.suggests, let editor = field.currentEditor() as? NSTextView else { return }
+            if links == nil {
+                let links = MacLinkCompleter(vault: store.vault)
+                links.onCreated = { [weak store] in store?.noteChangedOnDisk($0) }
+                self.links = links
+            }
+            if links?.textView !== editor {
+                links?.textView = editor
+                NotificationCenter.default.addObserver(self, selector: #selector(caretMoved(_:)), name: NSTextView.didChangeSelectionNotification, object: editor)
+            }
+            links?.update()
+        }
+
+        @objc private func caretMoved(_ note: Notification) { links?.update() }
+
+        /// The window lends one editor to all its fields: this one is done with it.
+        private func stopSuggesting() {
+            guard let links, let editor = links.textView else { return }
+            NotificationCenter.default.removeObserver(self, name: NSTextView.didChangeSelectionNotification, object: editor)
+            links.textView = nil
+            links.hide()
+        }
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
             parent.text = field.stringValue
+            suggest(in: field)
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if links?.handle(selector) == true { return true }
             switch selector {
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
             case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
@@ -100,6 +136,9 @@ struct KeyField: NSViewRepresentable {
             }
         }
 
-        func controlTextDidEndEditing(_ note: Notification) { parent.leave() }
+        func controlTextDidEndEditing(_ note: Notification) {
+            stopSuggesting()
+            parent.leave()
+        }
     }
 }

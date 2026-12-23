@@ -392,7 +392,10 @@ extension Vault {
     /// Adds a new open task as the last line of `path`, creating the note
     /// (a day's daily) when there is none.
     func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
-        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
+        // With no day picked, one linked in the words stays the due date.
+        let linked = due == nil ? TaskDates.dueStamp(words) : nil
+        let day = due ?? linked.flatMap { TaskDates.iso.date(from: $0.date) }
+        try append(Self.taskLine(marker: "- [ ]", words: words, due: day, time: time ?? linked?.time, priority: priority), to: path)
     }
 }
 

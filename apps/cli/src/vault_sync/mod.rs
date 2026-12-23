@@ -39,6 +39,7 @@ use std::sync::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 
 use crate::error::CliError;
+use crate::mcp::task_tools::only_reads;
 use crate::mcp::{RunOutput, Runner};
 
 mod deletions;
@@ -100,6 +101,9 @@ fn is_read(args: &[String]) -> bool {
     let Some(subcommand) = args.first() else {
         return true;
     };
+    if subcommand == "task" {
+        return args.last().is_some_and(|tool| only_reads(tool));
+    }
     READS.contains(&subcommand.as_str()) && !args.iter().any(|arg| arg == "--init")
 }
 

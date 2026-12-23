@@ -1,13 +1,9 @@
 import { noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
-import { isOpenTask, readSharedTasks, type SharedTask } from '@kore/core/tasks/shared-task'
-import type { TaskEdit, TaskVault } from '@kore/core/tasks/task-vault'
+import { TASKS_NOTE, type TaskEdit, type TaskVault } from '@kore/core/tasks/task-vault'
 import type { Caller } from './caller'
 import { newNoteSource } from './edits'
-import { ToolError, logWrite, resolveNote, rewrite } from './note-writes'
+import { logWrite, resolveNote, rewrite } from './note-writes'
 import type { NoteStore } from './store'
-
-/** The note for tasks that belong to no project. */
-const TASKS_NOTE = 'Tasks'
 
 /** Kore Cloud's notes as the shared task tools read and write them, for one caller. */
 export function taskVault(store: NoteStore, caller: Caller): TaskVault {
@@ -56,25 +52,5 @@ export function taskVault(store: NoteStore, caller: Caller): TaskVault {
       )
       return result
     },
-  }
-}
-
-/**
- * Refuse a free edit that would close, or lose from the list, a task only the
- * user may close: agents finish those with complete_task, the user approves in Kore.
- */
-export function refuseApproval(before: string, after: string): void {
-  const waiting = (task: SharedTask) => task.needsApproval && isOpenTask(task)
-  const left = readSharedTasks(after).filter(waiting)
-  const closed = readSharedTasks(before)
-    .filter(waiting)
-    .find(
-      (task) =>
-        !left.some(({ id, text }) => (task.id === null ? text === task.text : id === task.id)),
-    )
-  if (closed !== undefined) {
-    throw new ToolError(
-      `Only the user can close "${closed.text}" (#approve). Use complete_task to send it for their ok, or update_task to change it.`,
-    )
   }
 }

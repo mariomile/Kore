@@ -36,6 +36,7 @@ mod prompts;
 mod receipt;
 pub use batch::serve_session;
 pub mod propose;
+pub(crate) mod task_tools;
 mod tools;
 use kit::{kit_tools, KIT_INSTRUCTIONS, KIT_TOOL_NAMES};
 use prompts::{prompt_definition, PROMPTS};
@@ -55,7 +56,11 @@ passage whose exact current text you pass (edit_note), so nothing overwrites a c
 you have not read. Every note is also a resource \
 at kore://note/<path>, a link that opens it in the Kore app. Call vault_guide first: \
 it returns the vault's own agent contract (its rules, including where memory and new \
-notes go) and a map of its folders. To keep a durable fact for every agent that \
+notes go) and a map of its folders. The user and their agents share one task list, \
+unless the contract names another place for tasks: look at list_tasks (assignee \"me\") when \
+you start, claim_task before you work on one, update_task when you stop halfway or hand it \
+over, complete_task with what came out of it, and create_task for anything left to do. \
+To keep a durable fact for every agent that \
 uses this vault, call remember: it signs the fact with your name and the date, and keeps \
 the old value when a fact changes.";
 
@@ -431,15 +436,11 @@ impl<R: Runner> Server<R> {
 
     fn available(&self, caller: &Caller) -> Vec<Tool> {
         let writes = !self.read_only && caller.access.sees_writes();
-        let mut all: Vec<Tool> = if self.memory_kit.is_some() {
-            tools()
-                .into_iter()
-                .filter(|tool| tool.name != "remember")
-                .chain(kit_tools())
-                .collect()
-        } else {
-            tools()
-        };
+        let mut all = tools();
+        if self.memory_kit.is_some() {
+            all.retain(|tool| tool.name != "remember");
+            all.extend(kit_tools());
+        }
         if self.batch.is_some() {
             all.push(batch::commit_tool());
         }
@@ -848,6 +849,25 @@ mod tests {
         };
         assert!(offers_why("append_to_note"));
         assert!(!offers_why("search"));
+    }
+
+    #[test]
+    fn a_task_tool_hands_its_arguments_to_the_core_as_they_came() {
+        let recorder = Recorder::default();
+        let server = Server::new(&recorder, false);
+        let arguments = json!({ "task": "8i2p95", "why": "They asked" });
+        call(&server, "claim_task", arguments.clone());
+        call(&server, "list_tasks", json!({ "assignee": "me" }));
+        let calls = recorder.calls.borrow();
+        assert_eq!(calls[0].0, ["task", "--why=They asked", "--", "claim_task"]);
+        let stdin = calls[0].1.as_deref().unwrap();
+        assert_eq!(serde_json::from_str::<Value>(stdin).unwrap(), arguments);
+        assert_eq!(calls[1].0, ["task", "--", "list_tasks"]);
+
+        let reader = Server::new(&recorder, true);
+        let names = tool_names(&reader);
+        assert!(names.iter().any(|name| name == "list_tasks"));
+        assert!(!names.iter().any(|name| name == "claim_task"));
     }
 
     #[test]

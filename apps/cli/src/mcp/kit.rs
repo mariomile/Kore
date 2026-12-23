@@ -59,7 +59,7 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "remember",
             description: "Keep one durable memory the way the vault's kit does: a fact line `- fact [source: …; since: …]` in the note it belongs to (or the agent inbox, when the vault queues writes), with a run record and a commit. Give `source` (where it came from: a meeting, a chat, a document) for anything but a lesson; give `replaces` with the old line when a fact changes.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "text": kit_text("The memory, one line, in the vault's language"),
                 "kind": { "type": "string", "enum": ["fact", "block", "observation", "lesson"], "description": "fact (default), block (identity: NOW, USER or SOUL), observation, or lesson (yours)" },
                 "source": kit_text("Where it came from"),
@@ -68,8 +68,8 @@ pub(super) fn kit_tools() -> Vec<Tool> {
                 "since": kit_text("YYYY-MM-DD the fact holds from (default today)"),
                 "now": { "type": "boolean", "description": "The user asked to write it now, even when the vault queues writes" }
             }),
-            required: &["text"],
-            build: |args| {
+            required: vec!["text"],
+            build: |_, args| {
                 Ok(Invocation::new("brain")
                     .subcommand("remember")
                     .option("kind", Some(string_arg(args, "kind")?.unwrap_or_else(|| "fact".to_string())))
@@ -85,14 +85,14 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "forget",
             description: "Forget a topic or fact with the vault's kit: records an exclusion in System/memory/exclusions.md so no agent or import re-adds it. Pass `target` to also archive matching lines from that specific non-private note into System/archive/ (unscoped vault-wide scans are disabled to protect private notes).",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "text": kit_text("Topic or phrase to forget and exclude"),
                 "target": kit_text("Optional non-private note path whose matching lines should also be archived; omit to only record the exclusion"),
                 "reason": kit_text("Optional short reason for forgetting"),
                 "no_exclude": { "type": "boolean", "description": "Only valid with `target`: archive matching lines without adding an exclusion entry" }
             }),
-            required: &["text"],
-            build: |args| {
+            required: vec!["text"],
+            build: |_, args| {
                 let target = string_arg(args, "target")?
                     .map(|value| value.trim().to_string())
                     .filter(|value| !value.is_empty());
@@ -114,7 +114,7 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "open_loop",
             description: "Open a loop (something someone owes or must come back to) with the vault's kit: it gets an id, lands in the loop list and today's daily note, with a run record and a commit. Dates are YYYY-MM-DD.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "title": kit_text("What has to happen, one line"),
                 "owner": kit_text("Who owes it (default the user)"),
                 "due": kit_text("YYYY-MM-DD it is due"),
@@ -123,8 +123,8 @@ pub(super) fn kit_tools() -> Vec<Tool> {
                 "context": kit_text("The note or meeting it comes from"),
                 "status": { "type": "string", "enum": ["open", "waiting-user"] }
             }),
-            required: &["title"],
-            build: |args| {
+            required: vec!["title"],
+            build: |_, args| {
                 Ok(Invocation::new("brain")
                     .subcommand("loop")
                     .subcommand("open")
@@ -141,15 +141,15 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "update_loop",
             description: "Update an open loop by its id: where it stands, its status, when to resurface it, or who owns it.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "id": kit_text("The loop's id"),
                 "state": kit_text("Where it stands now"),
                 "status": { "type": "string", "enum": ["open", "waiting-user", "closed"] },
                 "resurface": kit_text("YYYY-MM-DD to bring it back up"),
                 "owner": kit_text("Who owes it now")
             }),
-            required: &["id"],
-            build: |args| {
+            required: vec!["id"],
+            build: |_, args| {
                 Ok(Invocation::new("brain")
                     .subcommand("loop")
                     .subcommand("update")
@@ -164,12 +164,12 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "close_loop",
             description: "Close a loop by its id with how it ended.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "id": kit_text("The loop's id"),
                 "outcome": kit_text("How it ended, one line")
             }),
-            required: &["id", "outcome"],
-            build: |args| {
+            required: vec!["id", "outcome"],
+            build: |_, args| {
                 Ok(Invocation::new("brain")
                     .subcommand("loop")
                     .subcommand("close")
@@ -181,7 +181,7 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "record_decision",
             description: "Record a decision the user made as its own decision note, the vault's kit format, with a run record and a commit. Only for a decision the user actually took, not a hypothesis.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "title": kit_text("Short title"),
                 "description": kit_text("One line: what was decided about (defaults to the decision itself)"),
                 "decision": kit_text("What was decided"),
@@ -189,8 +189,8 @@ pub(super) fn kit_tools() -> Vec<Tool> {
                 "options": kit_text("The options considered"),
                 "tradeoffs": kit_text("What it costs, what it buys")
             }),
-            required: &["title", "decision"],
-            build: |args| {
+            required: vec!["title", "decision"],
+            build: |_, args| {
                 let decision = required_string(args, "decision")?;
                 let description = match string_arg(args, "description")? {
                     Some(text) if !text.trim().is_empty() => text,
@@ -211,7 +211,7 @@ pub(super) fn kit_tools() -> Vec<Tool> {
             name: "log_episode",
             description: "End a working session with one episode, the vault's kit format: a note saying what you did and what you learned, linked to the notes it touched, with each learned fact written to the note it belongs in (as `remember` would), and `next`: what is left to do, which the next agent sees first. One per session, as the last step, not one per change. Never put transcripts or secrets in it.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "title": kit_text("What the session was about, a few words"),
                 "summary": kit_text("What you did and agreed, one to three sentences"),
                 "facts": { "type": "array", "items": { "type": "string" }, "description": "What you learned, one fact each as `fact -> Note.md` (the note it belongs in), or `fact -> ?` when you don't know the note" },
@@ -219,8 +219,8 @@ pub(super) fn kit_tools() -> Vec<Tool> {
                 "touched": { "type": "array", "items": { "type": "string" }, "description": "Notes you read or changed (paths)" },
                 "started": kit_text("When the session started, ISO time (default: since your last episode today)")
             }),
-            required: &["title", "summary"],
-            build: |args| {
+            required: vec!["title", "summary"],
+            build: |_, args| {
                 let mut invocation = Invocation::new("brain")
                     .subcommand("episode")
                     .option("title", Some(required_string(args, "title")?))

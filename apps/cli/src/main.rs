@@ -247,6 +247,13 @@ enum Command {
         #[arg(long)]
         undo: bool,
     },
+    /// Run one of the task tools the user's agents share (JSON arguments on
+    /// stdin, JSON result): list_tasks, read_task, create_task, claim_task,
+    /// update_task, complete_task
+    Task {
+        /// The tool's name
+        tool: String,
+    },
     /// Append a markdown block to a note (after one blank line)
     Append {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
@@ -756,6 +763,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             in_note,
             undo,
         } => commands::done::run(&graph, cli.json, text, in_note.as_deref(), *undo),
+        Command::Task { tool } => commands::task::run(&graph, tool),
         Command::Append { note, text, stdin } => {
             commands::append::run(&graph, cli.json, note, text.as_deref(), *stdin)
         }

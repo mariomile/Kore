@@ -108,6 +108,9 @@ describe('proposals', () => {
       'set_properties',
       'tag_note',
       'untag_note',
+      'create_task',
+      'claim_task',
+      'update_task',
       'complete_task',
       'remember',
     ]

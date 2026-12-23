@@ -16,6 +16,9 @@ export const USER = 'user'
 /** The word that names the calling agent as an assignee. */
 export const ME = 'me'
 
+/** The title of the note for tasks that belong to no project. */
+export const TASKS_NOTE = 'Tasks'
+
 /** A note as the tools read it. */
 export interface TaskNote {
   readonly path: string
@@ -210,4 +213,24 @@ export function openTasksOf(notes: readonly TaskNote[], agent: string): TaskView
     .filter(({ task }) => isOpenTask(task) && holds(task, slug))
     .sort(byUrgency)
     .map(describeTask)
+}
+
+/**
+ * Refuse a free edit that would close, or lose from the list, a task only the
+ * user may close: agents finish those with complete_task, the user approves in Kore.
+ */
+export function refuseApproval(before: string, after: string): void {
+  const waiting = (task: SharedTask) => task.needsApproval && isOpenTask(task)
+  const left = readSharedTasks(after).filter(waiting)
+  const closed = readSharedTasks(before)
+    .filter(waiting)
+    .find(
+      (task) =>
+        !left.some(({ id, text }) => (task.id === null ? text === task.text : id === task.id)),
+    )
+  if (closed !== undefined) {
+    throw new TaskToolError(
+      `Only the user can close "${closed.text}" (#approve). Use complete_task to send it for their ok, or update_task to change it.`,
+    )
+  }
 }

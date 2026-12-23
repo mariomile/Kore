@@ -3,6 +3,8 @@
 
 use serde_json::{json, Map, Value};
 
+use super::task_tools::task_tools;
+
 /// What a tool does to the vault, which decides its MCP annotations and
 /// whether `--read-only` keeps it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,9 +24,10 @@ pub(super) struct Tool {
     pub(super) description: &'static str,
     pub(super) effect: Effect,
     /// JSON Schema `properties` and `required` for the input.
-    pub(super) properties: fn() -> Value,
-    pub(super) required: &'static [&'static str],
-    pub(super) build: fn(&Map<String, Value>) -> Result<Invocation, String>,
+    pub(super) properties: Value,
+    pub(super) required: Vec<&'static str>,
+    /// Called with the tool itself, which the task tools share one of.
+    pub(super) build: fn(&Tool, &Map<String, Value>) -> Result<Invocation, String>,
 }
 
 /// argv (from the subcommand on) plus optional stdin.
@@ -205,27 +208,32 @@ pub(super) fn no_properties() -> Value {
     json!({})
 }
 
+/// Every tool but the memory kit's: the notes', then the shared tasks'.
 pub(super) fn tools() -> Vec<Tool> {
+    note_tools().into_iter().chain(task_tools()).collect()
+}
+
+fn note_tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "vault_guide",
             description: "Start here, once per session, before reading or writing. Returns the vault's agent contract (the user's rules for every agent: where memory, decisions and new notes go, what not to touch; null when the vault has none) and a map of its folders with note counts and where daily notes live. Follow the contract over your own defaults.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("guide")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("guide")),
         },
         Tool {
             name: "search",
             description: "Search every note by words and by meaning (hybrid, like the Kore app's own AI chat): a question in plain language (\"what do I know about X\", \"notes on pricing decisions\") finds notes that discuss it even without the exact words. Returns paths, titles, snippets and, for meaning matches, the heading above the passage; `mode` in the result says whether meaning search ran (it needs semantic search turned on in the app). The query also takes Kore's search operators, which filter both kinds of match: #tag or tag:#tag (nested tags included), -#tag, \"exact phrase\", -word, path:CRM/, file:name, [key] or [key:value], is:daily, is:pinned, links:Note, linked-from:Note, updated:>YYYY-MM-DD. Filters alone list matching notes newest first. Notes written since the app last indexed are read from disk, come first and carry `fresh: true`, so a search right after a write finds it; `stale: true` means the answer may still miss recent changes (an operator query, or a long backlog). The memory run log and transit (System/runs/, System/memory/inbox/) are left out unless path: names them.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "query": { "type": "string", "description": "A question or search terms, plus any operators, e.g. tag:#type/person who works on pricing" },
                 "limit": limit_schema(20),
                 "mode": { "type": "string", "enum": ["hybrid", "lexical", "semantic"], "description": "hybrid (default): words and meaning; lexical: exact words only; semantic: meaning only" }
             }),
-            required: &["query"],
-            build: |args| {
+            required: vec!["query"],
+            build: |_, args| {
                 let query = required_string(args, "query")?;
                 let mode = match string_arg(args, "mode")?.as_deref() {
                     None => None,
@@ -242,13 +250,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "read_note",
             description: "Read one note's Markdown content, with its path, title and daily date. A long note comes a page at a time: when the result has `nextLine`, call again with `from_line` set to it for the rest.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "max_tokens": max_tokens_schema(READ_TOKENS),
                 "from_line": { "type": "integer", "minimum": 1, "description": "The line to start at (1-based), from a previous nextLine" }
             }),
-            required: &["note"],
-            build: |args| {
+            required: vec!["note"],
+            build: |_, args| {
                 Ok(Invocation::new("show")
                     .option("max-tokens", Some(max_tokens_arg(args, READ_TOKENS)?))
                     .option("from-line", positive_arg(args, "from_line")?)
@@ -259,13 +267,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "read_notes",
             description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read. Each note is cut at `max_tokens`; one with `nextLine` reads on with read_note.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "notes": { "type": "array", "items": note_schema(), "maxItems": 50 },
                 "frontmatter_only": { "type": "boolean" },
                 "max_tokens": max_tokens_schema(READ_MANY_TOKENS)
             }),
-            required: &["notes"],
-            build: |args| {
+            required: vec!["notes"],
+            build: |_, args| {
                 let notes = string_list(args, "notes")?;
                 if notes.is_empty() {
                     return Err("`notes` is required".to_string());
@@ -280,20 +288,20 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "today",
             description: "Read today's daily note. Fails when it does not exist yet; capture creates it.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("today")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("today")),
         },
         Tool {
             name: "backlinks",
             description: "List the notes that link to a note. Each one names its relations (the frontmatter keys it links under, e.g. a person whose `company:` is this note) and gives up to 3 mentions: the paragraph, list item or frontmatter line each link sits in, to quote as the source. Pass relation to keep only notes linking under that key.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "relation": { "type": "string", "description": "Only notes linking under this frontmatter key, case-insensitive (e.g. company, author, up)" }
             }),
-            required: &["note"],
-            build: |args| {
+            required: vec!["note"],
+            build: |_, args| {
                 Ok(Invocation::new("backlinks")
                     .option("relation", string_arg(args, "relation")?)
                     .positionals(&[required_string(args, "note")?]))
@@ -303,12 +311,12 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "links",
             description: "List the wiki links a note makes, each resolved to its target note when it exists and naming its relations: the frontmatter keys it is the value of (company, author, up…); a link with no relations is a mention in the body. Pass relation to keep only links under that key.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "relation": { "type": "string", "description": "Only links made under this frontmatter key, case-insensitive (e.g. company, author, up)" }
             }),
-            required: &["note"],
-            build: |args| {
+            required: vec!["note"],
+            build: |_, args| {
                 Ok(Invocation::new("links")
                     .option("relation", string_arg(args, "relation")?)
                     .positionals(&[required_string(args, "note")?]))
@@ -318,21 +326,21 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "note_properties",
             description: "A note's frontmatter properties (typed by its tags' schemas), aliases and tags.",
             effect: Effect::Read,
-            properties: || json!({ "note": note_schema() }),
-            required: &["note"],
-            build: |args| Ok(Invocation::new("properties").positionals(&[required_string(args, "note")?])),
+            properties: json!({ "note": note_schema() }),
+            required: vec!["note"],
+            build: |_, args| Ok(Invocation::new("properties").positionals(&[required_string(args, "note")?])),
         },
         Tool {
             name: "list_notes",
             description: "List notes newest first with their tags, optionally only one tag or one kind (daily or note).",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "tag": { "type": "string", "description": "Only notes with this tag, without the #" },
                 "kind": { "type": "string", "enum": ["daily", "note"] },
                 "limit": limit_schema(50)
             }),
-            required: &[],
-            build: |args| {
+            required: vec![],
+            build: |_, args| {
                 Ok(Invocation::new("list")
                     .option("tag", string_arg(args, "tag")?)
                     .option("kind", string_arg(args, "kind")?)
@@ -343,30 +351,30 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "recent_notes",
             description: "The most recently updated notes, newest first.",
             effect: Effect::Read,
-            properties: || json!({ "limit": limit_schema(20) }),
-            required: &[],
-            build: |args| Ok(Invocation::new("recent").option("limit", limit_arg(args)?)),
+            properties: json!({ "limit": limit_schema(20) }),
+            required: vec![],
+            build: |_, args| Ok(Invocation::new("recent").option("limit", limit_arg(args)?)),
         },
         Tool {
             name: "list_tags",
             description: "Every tag with its note count and whether it is a typed collection.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("tags")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("tags")),
         },
         Tool {
             name: "collection",
             description: "A typed tag's notes as rows with their property values, like a database view.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "tag": { "type": "string", "description": "The tag, without the #" },
                 "sort": { "type": "string", "description": "Property key to sort by" },
                 "desc": { "type": "boolean", "description": "Sort descending" },
                 "limit": limit_schema(100)
             }),
-            required: &["tag"],
-            build: |args| {
+            required: vec!["tag"],
+            build: |_, args| {
                 let sort = string_arg(args, "sort")?;
                 let desc = sort.is_some() && bool_arg(args, "desc")?;
                 Ok(Invocation::new("collection")
@@ -377,30 +385,18 @@ pub(super) fn tools() -> Vec<Tool> {
             },
         },
         Tool {
-            name: "list_tasks",
-            description: "The graph's open tasks with their notes and due dates; `all` includes completed ones.",
-            effect: Effect::Read,
-            properties: || json!({ "all": { "type": "boolean" }, "limit": limit_schema(200) }),
-            required: &[],
-            build: |args| {
-                Ok(Invocation::new("tasks")
-                    .flag("all", bool_arg(args, "all")?)
-                    .option("limit", limit_arg(args)?))
-            },
-        },
-        Tool {
             name: "graph_info",
             description: "The notes folder at a glance: its root, note counts, and whether the index is current.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("info")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("info")),
         },
         Tool {
             name: "grep_notes",
             description: "Every line, in the notes, that contains an exact text, with its path and line number. Use it when you need all occurrences (open tasks naming a person, every mention of an amount) rather than the top-ranked notes `search` returns. Narrow it with `path` (a folder such as `CRM` or a glob such as `CRM/**/*.md`) and `exclude`. The memory kit's run log and transit (`excluded` in the answer) are left out unless `path` names them. A page ends at `nextCursor`: pass it as `cursor` for the next one.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "text": { "type": "string", "description": "Matched literally, not as a pattern" },
                 "ignore_case": { "type": "boolean" },
                 "path": { "type": "array", "items": { "type": "string" }, "description": "Only notes under these folders or matching these globs" },
@@ -408,8 +404,8 @@ pub(super) fn tools() -> Vec<Tool> {
                 "cursor": { "type": "string", "description": "nextCursor of the previous page" },
                 "limit": limit_schema(GREP_LIMIT)
             }),
-            required: &["text"],
-            build: |args| {
+            required: vec!["text"],
+            build: |_, args| {
                 let mut invocation = Invocation::new("grep")
                     .flag("ignore-case", bool_arg(args, "ignore_case")?)
                     .option("limit", Some(limit_arg(args)?.unwrap_or_else(|| GREP_LIMIT.to_string())))
@@ -427,13 +423,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "path_between_notes",
             description: "How two notes are connected: the shortest chain of wiki links between them, followed in either direction, each step saying whether it links to or is linked from the previous note. found is false when no chain exists within max_hops.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "from": note_schema(),
                 "to": note_schema(),
                 "max_hops": { "type": "integer", "minimum": 1, "description": "Give up beyond this many links (default 6)" }
             }),
-            required: &["from", "to"],
-            build: |args| {
+            required: vec!["from", "to"],
+            build: |_, args| {
                 let max_hops = match args.get("max_hops") {
                     None | Some(Value::Null) => None,
                     Some(value) => match value.as_u64() {
@@ -450,12 +446,12 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "check_coverage",
             description: "Before answering a question from the vault, check what the vault holds on it: each content word with how many notes contain it, the words no note contains (missing), the best-matching notes with the words they hold, their tags, dates and the relations around them, and a verdict: covered, partial or none. When the verdict is partial or none, say what the vault does not cover instead of guessing. Matches words, not meaning: also try search for paraphrases.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "question": { "type": "string", "description": "The question or topic, in plain words" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Maximum notes (default 10)" }
             }),
-            required: &["question"],
-            build: |args| {
+            required: vec!["question"],
+            build: |_, args| {
                 Ok(Invocation::new("coverage")
                     .option("limit", limit_arg(args)?)
                     .positionals(&[required_string(args, "question")?]))
@@ -465,15 +461,15 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "note_neighborhood",
             description: "The notes around a note in one call, up to two links away, following links in both directions: each with its depth, tags and the edges (with their relation, e.g. company, author) that tie it in. Named relations rank first. Use it to gather context before answering about a person, project or company. Daily notes appear as neighbors but are not expanded. truncated is true when more notes matched than limit.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "depth": { "type": "integer", "minimum": 1, "maximum": 2, "description": "1 = direct neighbors (default), 2 = also their neighbors" },
                 "relation": { "type": "string", "description": "Walk only edges under this frontmatter key (e.g. company, project)" },
                 "tag": { "type": "string", "description": "Return only notes carrying this tag or a child of it (e.g. type/person)" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum notes (default 40)" }
             }),
-            required: &["note"],
-            build: |args| {
+            required: vec!["note"],
+            build: |_, args| {
                 let depth = match args.get("depth") {
                     None | Some(Value::Null) => None,
                     Some(value) => match value.as_u64() {
@@ -493,7 +489,7 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "graph_lint",
             description: "The vault's graph health in one call: broken wiki links (targets no note answers to, with their sources), orphan notes (no links in or out), unlinked mentions (a note's title written in another note's text without a link), and inconsistent relations (a relation whose inverse key the vault uses is missing on the other side, or a typed relation pointing at a note of the wrong type). Reports only; it changes nothing. Propose the fixes to the user before editing notes.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "checks": {
                     "type": "array",
                     "items": { "type": "string", "enum": ["broken", "orphans", "unlinked", "relations"] },
@@ -501,8 +497,8 @@ pub(super) fn tools() -> Vec<Tool> {
                 },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum items per check (default 50)" }
             }),
-            required: &[],
-            build: |args| {
+            required: vec![],
+            build: |_, args| {
                 let checks = match args.get("checks") {
                     None | Some(Value::Null) => None,
                     Some(Value::Array(items)) => {
@@ -533,13 +529,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "draw_canvas",
             description: "Draw a folder as a canvas board (a .canvas file, JSON Canvas, opened by Kore and Obsidian): the folder's own notes as a grid of note cards, each subfolder a labelled group of its notes, and an arrow for every wiki link between two notes on the board. Writes <folder>/<folder name>.canvas (or out) and never replaces an existing board. Use it when the user wants to see a project or area at a glance; for a hand-made layout, write the .canvas yourself (see the kore-canvas skill).",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "folder": { "type": "string", "description": "Graph-relative folder, e.g. Projects/Studio" },
                 "out": { "type": "string", "description": "Graph-relative .canvas path to write instead of the default" },
                 "limit": { "type": "integer", "minimum": 1, "description": "Maximum notes on the board (default 120)" }
             }),
-            required: &["folder"],
-            build: |args| {
+            required: vec!["folder"],
+            build: |_, args| {
                 Ok(Invocation::new("canvas")
                     .option("out", string_arg(args, "out")?)
                     .option("limit", limit_arg(args)?)
@@ -550,41 +546,41 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "explain_note",
             description: "One note's place in the graph in a single call: title, aliases, tags, typed properties, word count, its headings, the notes it links to and the notes linking to it, each with its named relations and the backlinks' context. Cheaper than read_note plus links plus backlinks when you need to understand a note before using it.",
             effect: Effect::Read,
-            properties: || json!({ "note": note_schema() }),
-            required: &["note"],
-            build: |args| Ok(Invocation::new("explain").positionals(&[required_string(args, "note")?])),
+            properties: json!({ "note": note_schema() }),
+            required: vec!["note"],
+            build: |_, args| Ok(Invocation::new("explain").positionals(&[required_string(args, "note")?])),
         },
         Tool {
             name: "list_skills",
             description: "The procedures the user taught their agents, kept in the vault under agents/skills/: each skill's name and its description of when to use it. When a task matches a description, call load_skill and follow it.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("skills")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("skills")),
         },
         Tool {
             name: "load_skill",
             description: "The full text of one vault skill, by the name list_skills gives (or its title). Follow its steps for the rest of the task.",
             effect: Effect::Read,
-            properties: || json!({ "name": { "type": "string" } }),
-            required: &["name"],
-            build: |args| Ok(Invocation::new("skills").positionals(&[required_string(args, "name")?])),
+            properties: json!({ "name": { "type": "string" } }),
+            required: vec!["name"],
+            build: |_, args| Ok(Invocation::new("skills").positionals(&[required_string(args, "name")?])),
         },
         Tool {
             name: "library_sources",
             description: "The user's Library: folders outside the vault that Kore reads but never writes, usually the homes of their other agents (~/.claude, ~/.codex, ~/.agents…), each with its Markdown file count. Use it to find what the user's agents already know: their rules (CLAUDE.md, AGENTS.md), skills and memory files. Only on this machine.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("library").subcommand("sources")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("library").subcommand("sources")),
         },
         Tool {
             name: "library_files",
             description: "The Markdown files in one Library folder (or all of them), as `<folder>/<path>` for library_read.",
             effect: Effect::Read,
-            properties: || json!({ "source": { "type": "string", "description": "A folder name from library_sources; omit for every folder" } }),
-            required: &[],
-            build: |args| {
+            properties: json!({ "source": { "type": "string", "description": "A folder name from library_sources; omit for every folder" } }),
+            required: vec![],
+            build: |_, args| {
                 let invocation = Invocation::new("library").subcommand("files");
                 Ok(match string_arg(args, "source")? {
                     Some(source) => invocation.positionals(&[source]),
@@ -596,14 +592,14 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "library_grep",
             description: "Every line containing an exact text across the Library's Markdown files, with file and line number. Use it to find which agent rule or skill already covers something.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "text": { "type": "string", "description": "Matched literally" },
                 "source": { "type": "string", "description": "Only this folder" },
                 "ignore_case": { "type": "boolean" },
                 "limit": limit_schema(200)
             }),
-            required: &["text"],
-            build: |args| {
+            required: vec!["text"],
+            build: |_, args| {
                 Ok(Invocation::new("library")
                     .subcommand("grep")
                     .flag("ignore-case", bool_arg(args, "ignore_case")?)
@@ -616,9 +612,9 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "library_read",
             description: "The full text of one Library file, by the `<folder>/<path>` library_files or library_grep gave (e.g. claude/CLAUDE.md). Read-only: to change it, ask the user.",
             effect: Effect::Read,
-            properties: || json!({ "path": { "type": "string" } }),
-            required: &["path"],
-            build: |args| {
+            properties: json!({ "path": { "type": "string" } }),
+            required: vec!["path"],
+            build: |_, args| {
                 Ok(Invocation::new("library")
                     .subcommand("read")
                     .positionals(&[required_string(args, "path")?]))
@@ -628,15 +624,15 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "active_note",
             description: "The note the user has open in the Kore app right now, and the other note tabs open beside it. Use it when the user says \"this note\" or \"what I'm looking at\". Fails when the app has not shared its state for this vault.",
             effect: Effect::Read,
-            properties: no_properties,
-            required: &[],
-            build: |_| Ok(Invocation::new("active")),
+            properties: no_properties(),
+            required: vec![],
+            build: |_, _| Ok(Invocation::new("active")),
         },
         Tool {
             name: "open_note",
             description: "Show the user a note in the Kore app, as you: it opens in a tab (never over the user's typing) and each `highlight` passage is lit and scrolled into view, with your avatar beside it. Use it after you write or find something the user should see (\"I added the plan here\"). Each passage must be exact text from the note (read_note first); the note's Markdown is fine. Nothing changes in the vault.",
             effect: Effect::Read,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "highlight": {
                     "type": "array",
@@ -644,8 +640,8 @@ pub(super) fn tools() -> Vec<Tool> {
                     "description": "Passages to highlight, each copied verbatim from the note (a line or a few; whitespace may differ)"
                 }
             }),
-            required: &["note"],
-            build: |args| {
+            required: vec!["note"],
+            build: |_, args| {
                 let mut invocation = Invocation::new("open").flag("show", true);
                 for passage in string_list(args, "highlight")? {
                     invocation = invocation.option("highlight", Some(passage));
@@ -657,13 +653,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "capture",
             description: "Append one bullet (or an open task) to today's daily note, creating it if needed, or to another note with `to`.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "text": { "type": "string", "description": "One line; line breaks collapse to spaces" },
                 "task": { "type": "boolean", "description": "Add an open task instead of a bullet" },
                 "to": note_schema()
             }),
-            required: &["text"],
-            build: |args| {
+            required: vec!["text"],
+            build: |_, args| {
                 Ok(Invocation::new("capture")
                     .flag("task", bool_arg(args, "task")?)
                     .option("to", string_arg(args, "to")?)
@@ -674,9 +670,9 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "append_to_note",
             description: "Append a Markdown block to the end of an existing note, after one blank line.",
             effect: Effect::Add,
-            properties: || json!({ "note": note_schema(), "markdown": { "type": "string" } }),
-            required: &["note", "markdown"],
-            build: |args| {
+            properties: json!({ "note": note_schema(), "markdown": { "type": "string" } }),
+            required: vec!["note", "markdown"],
+            build: |_, args| {
                 let mut invocation = Invocation::new("append")
                     .flag("stdin", true)
                     .positionals(&[required_string(args, "note")?]);
@@ -688,13 +684,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "edit_note",
             description: "Replace one exact passage of a note's body with new text (or append, when oldText is empty). read_note first and copy oldText verbatim, whitespace included, with enough surrounding words to occur exactly once. Nothing is written when oldText is missing or repeated, so an edit never overwrites a change made since you read the note (by the user or another agent): re-read and retry. Frontmatter is out of reach (use set_properties); private notes are refused.",
             effect: Effect::Replace,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "oldText": { "type": "string", "description": "The exact current text to replace, unique in the note's body. Empty string: append newText at the end." },
                 "newText": { "type": "string", "description": "The replacement Markdown (or the text to append)." }
             }),
-            required: &["note", "oldText", "newText"],
-            build: |args| {
+            required: vec!["note", "oldText", "newText"],
+            build: |_, args| {
                 let note = required_string(args, "note")?;
                 let old_text = string_arg(args, "oldText")?.ok_or("`oldText` is required")?;
                 let new_text = string_arg(args, "newText")?.ok_or("`newText` is required")?;
@@ -708,7 +704,7 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "create_note",
             description: "Create a new note with a title, optional Markdown body, tags and properties. It goes in `notes/` (or a tag type's home folder), or in `folder` when you pass one (created as needed). If a note already has that file path, the new one gets a number suffix (`-2`, `-3`…) instead of replacing it.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "title": { "type": "string" },
                 "body": { "type": "string", "description": "Markdown placed under the title" },
                 "tags": { "type": "array", "items": { "type": "string" }, "description": "A tag whose type has a home folder places the note there" },
@@ -718,8 +714,8 @@ pub(super) fn tools() -> Vec<Tool> {
                     "description": "Vault-relative folder for the note instead of `notes/`, such as `projects/acme`. No `..`, leading `/`, backslash, or hidden (dot) segment"
                 }
             }),
-            required: &["title"],
-            build: |args| {
+            required: vec!["title"],
+            build: |_, args| {
                 let mut invocation =
                     Invocation::new("new").option("folder", note_folder_arg(args)?);
                 for tag in string_list(args, "tags")? {
@@ -740,13 +736,13 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "set_properties",
             description: "Set or remove frontmatter properties on a note, typed by its tags' schemas (relations by note title).",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "note": note_schema(),
                 "set": { "type": "object", "description": "Values by key; lists as arrays" },
                 "unset": { "type": "array", "items": { "type": "string" }, "description": "Keys to remove" }
             }),
-            required: &["note"],
-            build: |args| {
+            required: vec!["note"],
+            build: |_, args| {
                 let pairs = assignments(args, "set")?;
                 let unset = string_list(args, "unset")?;
                 if pairs.is_empty() && unset.is_empty() {
@@ -765,9 +761,9 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "tag_note",
             description: "Add a #tag to a note as a trailing tag line.",
             effect: Effect::Add,
-            properties: || json!({ "note": note_schema(), "tag": { "type": "string" } }),
-            required: &["note", "tag"],
-            build: |args| {
+            properties: json!({ "note": note_schema(), "tag": { "type": "string" } }),
+            required: vec!["note", "tag"],
+            build: |_, args| {
                 Ok(Invocation::new("tag").positionals(&[required_string(args, "note")?, required_string(args, "tag")?]))
             },
         },
@@ -775,42 +771,25 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "untag_note",
             description: "Remove a note's trailing #tag line (tags inside prose are left alone).",
             effect: Effect::Add,
-            properties: || json!({ "note": note_schema(), "tag": { "type": "string" } }),
-            required: &["note", "tag"],
-            build: |args| {
+            properties: json!({ "note": note_schema(), "tag": { "type": "string" } }),
+            required: vec!["note", "tag"],
+            build: |_, args| {
                 Ok(Invocation::new("untag").positionals(&[required_string(args, "note")?, required_string(args, "tag")?]))
-            },
-        },
-        Tool {
-            name: "complete_task",
-            description: "Tick a task off by its text (exact, or a unique part of it); `undo` reopens it.",
-            effect: Effect::Add,
-            properties: || json!({
-                "text": { "type": "string" },
-                "in": note_schema(),
-                "undo": { "type": "boolean" }
-            }),
-            required: &["text"],
-            build: |args| {
-                Ok(Invocation::new("done")
-                    .option("in", string_arg(args, "in")?)
-                    .flag("undo", bool_arg(args, "undo")?)
-                    .positionals(&[required_string(args, "text")?]))
             },
         },
         Tool {
             name: "remember",
             description: "Keep one durable fact for every agent that uses this vault: a signed bullet with a confidence tag, your name and today's date, in today's daily note or in `note` (follow the vault guide on where facts go). Give `previously` when the fact replaces an older value.",
             effect: Effect::Add,
-            properties: || json!({
+            properties: json!({
                 "fact": { "type": "string", "description": "One line, in the vault's language" },
                 "note": note_schema(),
                 "confidence": { "type": "string", "enum": CONFIDENCES, "description": "Default likely" },
                 "previously": { "type": "string", "description": "The value this fact replaces" },
                 "agent": { "type": "string", "description": "Your name; used only when the server does not already know who you are" }
             }),
-            required: &["fact"],
-            build: |args| {
+            required: vec!["fact"],
+            build: |_, args| {
                 let line = remembered_line(
                     &required_string(args, "fact")?,
                     string_arg(args, "confidence")?.as_deref(),
@@ -864,7 +843,7 @@ pub(super) fn remembered_line(
 pub(super) const WHY: &str = "why";
 
 pub(super) fn tool_definition(tool: &Tool) -> Value {
-    let mut properties = (tool.properties)();
+    let mut properties = tool.properties.clone();
     if tool.effect != Effect::Read {
         if let Some(properties) = properties.as_object_mut() {
             properties.insert(
@@ -905,9 +884,9 @@ pub(super) fn invocation_for(
         (Some(agent), "remember") => {
             let mut signed = args.clone();
             signed.insert("agent".to_string(), Value::String(agent.to_string()));
-            (tool.build)(&signed)
+            (tool.build)(tool, &signed)
         }
-        _ => (tool.build)(args),
+        _ => (tool.build)(tool, args),
     }?;
     Ok(if tool.effect == Effect::Read {
         invocation

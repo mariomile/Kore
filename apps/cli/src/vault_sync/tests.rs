@@ -352,6 +352,8 @@ fn subcommands_are_reads_only_when_listed() {
     assert!(!is_read(&args(&["guide", "--init"])));
     assert!(!is_read(&args(&["capture", "x"])));
     assert!(!is_read(&args(&["edit", "x"])));
+    assert!(is_read(&args(&["task", "--", "list_tasks"])));
+    assert!(!is_read(&args(&["task", "--", "claim_task"])));
 }
 
 /// The Mac's clone gains `count` more notes, pushed, and the host takes them in.

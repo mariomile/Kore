@@ -16,6 +16,7 @@
 use crate::commands::open_index_for_resolution;
 use crate::commands::output::{print_json, EditJson};
 use crate::commands::resolve_existing;
+use crate::commands::task::check_agent_edit;
 use crate::error::CliError;
 use crate::graph::Graph;
 use crate::write::{line_ending, update_note};
@@ -83,7 +84,9 @@ pub fn run(
         if crate::note_file::parse_note_meta(&rel_path, source).private {
             return Err(CliError::Private(format!("note is private: {rel_path}")));
         }
-        apply_edit(source, old_text, new_text)
+        let next = apply_edit(source, old_text, new_text)?;
+        check_agent_edit(&graph.root, source, &next)?;
+        Ok(next)
     })?;
     let absolute = graph.root.join(&rel_path);
     if json {

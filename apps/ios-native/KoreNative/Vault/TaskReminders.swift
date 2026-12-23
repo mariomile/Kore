@@ -68,7 +68,7 @@ enum TaskReminders {
         for item in due.prefix(limit) {
             let content = UNMutableNotificationContent()
             content.title = "Task due"
-            content.body = body(words: item.task.words, time: item.time)
+            content.body = body(words: item.task.label, time: item.time)
             content.sound = .default
             let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: item.fire)
             let request = UNNotificationRequest(
@@ -91,7 +91,7 @@ enum TaskReminders {
         guard !open.isEmpty else { return }
         let content = UNMutableNotificationContent()
         content.title = open.count == 1 ? "1 task due" : "\(open.count) tasks due"
-        content.body = open.prefix(3).map { $0.words.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
+        content.body = open.prefix(3).map { $0.label.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
         content.sound = .default
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         try? await center.add(UNNotificationRequest(identifier: prefix + "summary", content: content,

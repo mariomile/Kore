@@ -232,7 +232,7 @@ struct KoreSegmented<Value: Hashable>: View {
                     }
                     .font(.kore(.control, selection == option.value ? .medium : .regular))
                     .foregroundStyle(Color(token: selection == option.value ? Tokens.text : Tokens.textSecondary))
-                    .padding(.horizontal, option.title == nil ? Tokens.space3 : Tokens.space4)
+                    .padding(.horizontal, fullWidth ? Tokens.space1 : option.title == nil ? Tokens.space3 : Tokens.space4)
                     .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 36)
                     .background {
                         if selection == option.value {

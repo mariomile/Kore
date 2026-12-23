@@ -21,7 +21,7 @@ struct UnlinkedMentionsPanel: View {
             Color.clear.frame(height: 1)
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space3) {
-                Button { open.toggle() } label: {
+                Button { PageFold.perform { open.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
                             .rotationEffect(.degrees(open ? 0 : -90))

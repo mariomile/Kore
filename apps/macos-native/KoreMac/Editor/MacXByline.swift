@@ -59,11 +59,12 @@ final class MacXByline: NSObject {
     let pill: String?
     /// The face on disk (`assets/x-avatar-<handle>.jpg`).
     let avatar: URL?
-    /// The post on X: a click on the byline opens it.
+    /// The post on X.
     let post: URL?
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
+    private static let mark: CGFloat = 14
 
     init(_ parts: EditorSyntax.XBylineParts, avatar: URL?) {
         name = parts.name
@@ -75,14 +76,16 @@ final class MacXByline: NSObject {
     }
 
     /// Draws into a flipped context; `waiting` is drawn again once the face is read.
-    func draw(in rect: CGRect, context: CGContext, appearance: NSAppearance, waiting: MacImageWaiter) {
+    /// `hovered`: the pointer is on the post, and says a click opens it.
+    /// `isEditing`: Done takes the right column.
+    func draw(in rect: CGRect, context: CGContext, appearance: NSAppearance, waiting: MacImageWaiter, hovered: Bool = false, isEditing: Bool = false) {
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
-        appearance.performAsCurrentDrawingAppearance { drawn(in: rect, waiting: waiting) }
+        appearance.performAsCurrentDrawingAppearance { drawn(in: rect, waiting: waiting, hovered: hovered, isEditing: isEditing) }
     }
 
-    private func drawn(in rect: CGRect, waiting: MacImageWaiter) {
+    private func drawn(in rect: CGRect, waiting: MacImageWaiter, hovered: Bool, isEditing: Bool) {
         let face = CGRect(x: rect.minX, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
         let disc = NSBezierPath(ovalIn: face)
         if let avatar, let image = MacImages.shared.image(avatar, for: waiting) {
@@ -105,17 +108,23 @@ final class MacXByline: NSObject {
         let x = face.maxX + MacTokens.space3
 
         // Tauri's right column: the day over the pill, each right-aligned.
-        var right = rect.maxX
-        let dateLabel = date.map { NSAttributedString(string: $0, attributes: [.font: MacTokens.inter(13), .foregroundColor: MacTokens.ns(.textMuted)]) }
-        let pillLabel = pill.map { NSAttributedString(string: $0, attributes: [.font: MacTokens.inter(12, .medium), .foregroundColor: MacTokens.ns(.accent)]) }
+        var right = rect.maxX - (isEditing ? MacPostWords.doneWidth + MacTokens.space2 : 0)
+        let dateLabel = isEditing ? nil : date.map { NSAttributedString(string: $0, attributes: [.font: MacTokens.inter(13), .foregroundColor: MacTokens.ns(.textMuted)]) }
+        let pillLabel = isEditing ? nil : pill.map { NSAttributedString(string: $0, attributes: [.font: MacTokens.inter(12, .medium), .foregroundColor: MacTokens.ns(.accent)]) }
         let dateSize = dateLabel?.size() ?? .zero
         let pillSize = pillLabel.map { CGSize(width: ceil($0.size().width) + 2 * MacTokens.space2, height: 20) } ?? .zero
-        let column = max(dateSize.width, pillSize.width)
+        // The day keeps room for the mark beside it, so nothing moves on hover.
+        let mark = dateLabel == nil ? 0 : Self.mark + MacTokens.space1
+        let column = max(dateSize.width + mark, pillSize.width)
         if column > 0, right - column > x + 60 {
             let gap: CGFloat = dateLabel != nil && pillLabel != nil ? 2 : 0
             var y = rect.midY - (dateSize.height + gap + pillSize.height) / 2
             if let dateLabel {
                 dateLabel.draw(at: CGPoint(x: right - dateSize.width, y: y))
+                if hovered, let open = NSImage.kore("ExternalLink", size: Self.mark, color: MacTokens.ns(.textMuted)) {
+                    open.draw(in: CGRect(x: right - dateSize.width - mark, y: y + (dateSize.height - Self.mark) / 2, width: Self.mark, height: Self.mark),
+                              from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                }
                 y += dateSize.height + gap
             }
             if let pillLabel {

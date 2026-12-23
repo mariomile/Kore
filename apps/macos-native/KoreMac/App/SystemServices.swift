@@ -46,7 +46,8 @@ enum SpotlightOpen {
 /// Two fingers across the trackpad go back and forward, as in Safari and
 /// Finder (System Settings > Trackpad > "Swipe between pages"). The page it
 /// leads to is live under the fingers (`SwipeStage`), and the route changes
-/// as the system's settle lands on it. Pages that scroll sideways themselves (canvas, graph, tables) keep the
+/// as the system's settle lands on it. Pages that scroll sideways themselves
+/// (canvas, graph, tables) and a wide board inside a note keep the
 /// gesture for their own scrolling.
 @MainActor
 enum SwipeNavigation {
@@ -84,7 +85,7 @@ enum SwipeNavigation {
     private static func track(_ event: NSEvent) {
         guard event.phase == .began, NSEvent.isSwipeTrackingFromScrollEventsEnabled,
               abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.5,
-              let session = MacSession.current, swipes(on: session.route) else { return }
+              let session = MacSession.current, swipes(on: session.route), !onSidewaysScroller(event.locationInWindow, in: event.window) else { return }
         let back = event.scrollingDeltaX > 0
         guard back ? session.canGoBack : session.canGoForward else { return }
         let go = { if back { session.goBack() } else { session.goForward() } }
@@ -109,6 +110,19 @@ enum SwipeNavigation {
                 if complete { stage.end(landed: landed, go: go) }
             }
         }
+    }
+
+    /// Whether `point` (the window's) is on something wider than its room, as
+    /// a board in the note, at its first lane too.
+    static func onSidewaysScroller(_ point: NSPoint, in window: NSWindow?) -> Bool {
+        guard let content = window?.contentView else { return false }
+        var node = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+        while let view = node {
+            if let scroll = view as? NSScrollView, let document = scroll.documentView,
+               document.frame.width > scroll.contentView.bounds.width + 1 { return true }
+            node = view.superview
+        }
+        return false
     }
 
     private static func swipes(on route: MacRoute) -> Bool {

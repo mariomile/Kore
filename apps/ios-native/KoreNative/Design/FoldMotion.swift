@@ -1,0 +1,109 @@
+import QuartzCore
+import SwiftUI
+
+#if canImport(AppKit)
+typealias FoldView = NSView
+#else
+typealias FoldView = UIView
+#endif
+
+/// How a section of a page opens and closes: the properties under the title.
+///
+/// The page is laid out for the section's new height at once, in the frame of
+/// the tap. What moves afterwards is Core Animation alone, on layers: what
+/// sits below the section starts where it was and settles on one spring, and
+/// the section shows only down to where that text is, so its rows are never
+/// drawn over the words. The springs add up: a second tap mid-flight turns
+/// them around from where they are.
+@MainActor final class FoldMotion {
+    /// The last fold set moving takes the section's mask off.
+    private var turn = 0
+
+    /// - Parameters:
+    ///   - moved: how far down the page the text below the section went.
+    ///   - page: the text view, and in it the section's new `edge`.
+    ///   - fixed: the pieces of the page that stay where they are.
+    ///   - still: Reduce Motion. The text is in its place at once, and the
+    ///     rows that go fade behind the mask.
+    ///   - done: once everything is at rest.
+    func run(_ moved: CGFloat, on page: FoldView, below edge: CGFloat, section: FoldView, fixed: [FoldView?],
+             still: Bool, done: @escaping @MainActor () -> Void = {}) {
+        guard let root = page.drawn, let shown = section.drawn else { return }
+        let mask = shown.mask ?? CALayer()
+        // Tall enough to cover the section's top wherever the edge is, wide
+        // enough for the pressed tones at its sides.
+        let side = CGFloat(KoreTokensGen.Space.s8), foot = CGFloat(KoreTokensGen.Space.s2)
+        let reach = section.bounds.height + 4 * abs(moved) + side
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mask.backgroundColor = CGColor(gray: 0, alpha: 1)
+        mask.frame = section.toLayer(CGRect(x: -side, y: section.bounds.height + foot - reach, width: section.bounds.width + 2 * side, height: reach))
+        shown.mask = mask
+        CATransaction.commit()
+        var settled = KoreTokensGen.Motion.fade
+        if !still {
+            let spring = KoreTokensGen.Motion.smooth
+            // Layers may count upwards on the Mac: down the page is theirs to say.
+            let back = page.toLayer(CGRect(x: 0, y: -moved, width: 0, height: 0)).minY - page.toLayer(.zero).minY
+            let staying = fixed.compactMap { $0?.drawn }
+            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) { piece.settle("position.y", from: back, spring) }
+            settled = mask.settle("position.y", from: back, spring)
+        }
+        turn += 1
+        let last = turn
+        DispatchQueue.main.asyncAfter(deadline: .now() + settled) { [weak self, weak shown] in
+            MainActor.assumeIsolated {
+                guard let self, last == self.turn else { return }
+                shown?.mask = nil
+                done()
+            }
+        }
+    }
+
+    /// The layers below `edge`: the lines, the cards, the footer. One that
+    /// holds both sides of the edge gives its own pieces; a line whose ink
+    /// starts a little above it still counts as below.
+    private static func pieces(of parent: CALayer, below edge: CGFloat, on page: FoldView, staying: [CALayer]) -> [CALayer] {
+        guard let root = page.drawn else { return [] }
+        return (parent.sublayers ?? []).flatMap { piece -> [CALayer] in
+            guard !staying.contains(where: { $0 === piece }) else { return [] }
+            let frame = page.fromLayer(piece.convert(piece.bounds, to: root))
+            if frame.minY >= edge - 0.5 { return [piece] }
+            guard frame.maxY > edge else { return [] }
+            if (piece.sublayers ?? []).isEmpty { return frame.midY > edge ? [piece] : [] }
+            return pieces(of: piece, below: edge, on: page, staying: staying)
+        }
+    }
+}
+
+private extension FoldView {
+    var drawn: CALayer? { layer }
+    #if canImport(AppKit)
+    func toLayer(_ rect: CGRect) -> CGRect { convertToLayer(rect) }
+    func fromLayer(_ rect: CGRect) -> CGRect { convertFromLayer(rect) }
+    #else
+    func toLayer(_ rect: CGRect) -> CGRect { rect }
+    func fromLayer(_ rect: CGRect) -> CGRect { rect }
+    #endif
+}
+
+extension CALayer {
+    /// Adds a spring that starts `from` away from the layer's own value and
+    /// settles on it. Springs add up: a second one mid-flight turns the layer
+    /// around from where it is. Returns how long it takes.
+    @discardableResult func settle(_ key: String, from: CGFloat, _ spring: KoreTokensGen.Motion.Spring) -> TimeInterval {
+        guard from != 0 else { return 0 }
+        let move = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
+        move.keyPath = key
+        move.isAdditive = true
+        move.fromValue = from
+        move.toValue = 0
+        move.duration = move.settlingDuration
+        add(move, forKey: Self.settleKey + UUID().uuidString)
+        return move.duration
+    }
+
+    private static let settleKey = "kore.settle."
+    /// A spring of `settle` still moves this layer.
+    var isSettling: Bool { animationKeys()?.contains { $0.hasPrefix(Self.settleKey) } == true }
+}

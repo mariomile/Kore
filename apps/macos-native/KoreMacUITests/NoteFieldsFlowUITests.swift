@@ -21,11 +21,31 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         hide.click()
         let show = app.buttons["Show properties"].firstMatch
         XCTAssertTrue(show.waitForExistence(timeout: 5), "the folded panel is one line")
-        XCTAssertFalse(app.buttons["Add a property"].exists, "folded, the rows are gone")
+        XCTAssertTrue(app.buttons["Add a property"].waitForNonExistence(timeout: 5), "folded, the rows are gone")
         shot(app, "fields-folded")
         show.click()
         XCTAssertTrue(hide.waitForExistence(timeout: 5), "the panel opens again")
         XCTAssertTrue(app.buttons["Add a property"].exists, "open, the rows are back")
+    }
+
+    /// The properties under a `# ` title fold and open with the full motion.
+    /// Where the body stands is `PageFoldTests`' to measure; the pictures
+    /// here are looked at.
+    func testThePanelUnderATitleFoldsWithTheFullMotion() {
+        let app = launch(["-KoreFullMotion", "YES"])
+        quickOpen(app, "Episode flow")
+        let hide = app.buttons["Hide properties"].firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 30), "the panel is open")
+        shot(app, "fold-open")
+        hide.click()
+        let show = app.buttons["Show properties"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 5), "the folded panel is one line")
+        sleep(1)
+        shot(app, "fold-closed")
+        show.click()
+        XCTAssertTrue(hide.waitForExistence(timeout: 5), "the panel opens again")
+        sleep(1)
+        shot(app, "fold-open-again")
     }
 
     /// A field's name menu hides it from every note: it folds with the empty

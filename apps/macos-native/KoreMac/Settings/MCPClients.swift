@@ -96,23 +96,43 @@ enum MCPClients {
             if !ok { throw Problem.failed("claude mcp add failed: \(err)") }
         case .cursor:
             guard let url = client.config else { return }
-            let dir = url.deletingLastPathComponent()
-            guard FileManager.default.fileExists(atPath: dir.path) else { throw Problem.notInstalled("Cursor") }
-            var config: [String: Any] = [:]
-            if let data = try? Data(contentsOf: url), !data.isEmpty {
-                guard let parsed = try? JSONSerialization.jsonObject(with: data) else { throw Problem.badConfig("isn't valid JSON") }
-                guard let object = parsed as? [String: Any] else { throw Problem.badConfig("isn't a JSON object") }
-                config = object
-                try data.write(to: url.appendingPathExtension("kore-backup"), options: .atomic)
-            }
-            var servers = config["mcpServers"] as? [String: Any] ?? [:]
-            servers["kore"] = ["command": cli, "args": ["mcp"]]
-            config["mcpServers"] = servers
-            let out = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            try (out + Data("\n".utf8)).write(to: url, options: .atomic)
+            guard FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path) else { throw Problem.notInstalled("Cursor") }
+            try setServer(["command": cli, "args": ["mcp"]], in: url)
         case .codex:
             break
         }
+    }
+
+    /// Takes Kore out of the client's own config, as `connect` put it there.
+    static func disconnect(_ client: Client) throws {
+        switch client {
+        case .claudeCode:
+            guard let claude = AgentCLI.binary("claude") else { throw Problem.notInstalled("Claude Code") }
+            let (ok, err) = run(claude, ["mcp", "remove", "--scope", "user", "kore"])
+            if !ok { throw Problem.failed("claude mcp remove failed: \(err)") }
+        case .cursor:
+            if let url = client.config { try setServer(nil, in: url) }
+        case .codex:
+            break
+        }
+        if connected(client) { throw Problem.failed("Kore is still in \(client.rawValue)’s config under another name or project: remove it there.") }
+    }
+
+    /// Writes the `kore` server into a JSON config, or takes it out, and
+    /// leaves the rest as it is, with a `.kore-backup` copy first.
+    static func setServer(_ server: [String: Any]?, in url: URL) throws {
+        var config: [String: Any] = [:]
+        if let data = try? Data(contentsOf: url), !data.isEmpty {
+            guard let parsed = try? JSONSerialization.jsonObject(with: data) else { throw Problem.badConfig("isn't valid JSON") }
+            guard let object = parsed as? [String: Any] else { throw Problem.badConfig("isn't a JSON object") }
+            config = object
+            try data.write(to: url.appendingPathExtension("kore-backup"), options: .atomic)
+        }
+        var servers = config["mcpServers"] as? [String: Any] ?? [:]
+        servers["kore"] = server
+        config["mcpServers"] = servers
+        let out = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try (out + Data("\n".utf8)).write(to: url, options: .atomic)
     }
 
     private static func run(_ binary: String, _ args: [String]) -> (Bool, String) {

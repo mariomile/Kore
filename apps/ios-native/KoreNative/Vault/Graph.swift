@@ -160,7 +160,7 @@ extension Vault {
         let text = String(decoding: data, as: UTF8.self) as NSString
         guard offset < text.length else { return "" }
         let line = text.substring(with: text.lineRange(for: NSRange(location: offset, length: 0)))
-        return String(line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
+        return String(InlineEmbeds.reading(line).trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
     }
 
     /// The notes `path` links to.

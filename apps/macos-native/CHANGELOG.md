@@ -7,6 +7,25 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.47 (2026-12-23)
+
+> See what is in every note, and let an AI app in with one click
+
+### New
+- **[LayoutGrid] Cards show what is inside:** in All notes, PDF pages, pictures, boards, tables, web pages and videos draw on their cards, in one stream with your notes.
+- **[Bot] Let an AI app in with one click:** Kore shows its number, you click the same one, done.
+- **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match.
+- **[Chat] A quieter AI chat:** choose which models the menu shows, how hard each one thinks, and the default for new chats.
+- X posts are closed blocks: a click opens the post on X, a click on a photo shows it full screen, and its grip or a right click moves it, copies its words or edits them.
+- Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
+
+### Fixed
+- Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
+- Tables in a chat answer draw as tables, and each step keeps its own paragraph.
+- Bold inside italic, and italic inside bold, draw as both.
+- A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
+- Two fingers across a wide board in a note move the board, not the note.
+
 ## 0.2.46 (2026-12-23)
 
 > Your canvases, edited in place, and more ways to ask your AI
@@ -47,6 +66,7 @@ words for the person using the app.
 
 ### Fixed
 - `/page` no longer makes a separate note.
+- Two fingers across a wide board inside a note move its lanes and no longer leave the note.
 - Delete at the end of a line brings the next list item up without its marker.
 - A note with an accent in its name stays one note in Kore Cloud.
 - Diagrams, formulas and HTML embeds show on macOS 27: they took their room and stayed blank.

@@ -140,9 +140,6 @@ private struct PDFViewer: NSViewRepresentable {
 private struct SandboxedPage: NSViewRepresentable {
     let url: URL
     @Binding var drawn: Bool
-    /// Every load but the page's own document is blocked: no images, scripts,
-    /// fonts, fetches or sockets from anywhere.
-    private static let rules = #"[{"trigger":{"url-filter":".*","resource-type":["image","style-sheet","script","font","raw","svg-document","media","popup","ping","fetch","websocket","other"]},"action":{"type":"block"}}]"#
 
     func makeCoordinator() -> Coordinator { Coordinator(drawn: $drawn) }
 
@@ -153,8 +150,8 @@ private struct SandboxedPage: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.underPageBackgroundColor = .white
         let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-sandbox", encodedContentRuleList: Self.rules) { list, _ in
-            if let list { view.configuration.userContentController.add(list) }
+        Task {
+            if let list = await WebSandbox.blockEveryLoad() { view.configuration.userContentController.add(list) }
             view.loadHTMLString(html, baseURL: nil)
         }
         return view

@@ -12,6 +12,11 @@ extension MacNoteTextView {
             if pageCard(at: convert(event.locationInWindow, from: nil))?.lineStart == page { session?.openPage(at: page) }
             return
         }
+        if let press = pressedPost {
+            pressedPost = nil
+            releasePost(press, event)
+            return
+        }
         if let target = pressedLink {
             pressedLink = nil
             if !forceTaken { onLink?(target) }
@@ -41,6 +46,8 @@ extension MacNoteTextView {
             onForceLink?(target, linkRect(at: point))
             return true
         }
+        // A saved post is drawn over its Markdown: nothing there to look up.
+        if post(at: point) != nil { return true }
         let selection = selectedRange()
         let at = characterIndexForInsertion(at: point)
         if selection.length > 0, at >= selection.location, at <= NSMaxRange(selection), onLinkMenu?() == true {

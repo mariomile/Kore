@@ -96,7 +96,7 @@ private struct PageMenu: View {
                     }
                     let folded = PropertyPanelPrefs.shared.isFolded(path)
                     MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
-                        run { PropertyPanelPrefs.shared.toggleFold(path) }
+                        run { PageFold.perform { PropertyPanelPrefs.shared.toggleFold(path) } }
                     }
                 }
                 gap

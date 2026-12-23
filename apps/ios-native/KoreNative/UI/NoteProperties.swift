@@ -210,7 +210,7 @@ struct PropertyEditor: View {
         }
         .navigationTitle(field.name)
         .navigationBarTitleDisplayMode(.inline)
-        .background(Color(token: Tokens.surfaceApp))
+        .surfaceBackground()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

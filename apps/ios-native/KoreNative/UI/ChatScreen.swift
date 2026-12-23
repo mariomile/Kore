@@ -65,7 +65,7 @@ struct ChatScreen: View {
             }
             .animation(.koreFade, value: addOpen)
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .overlay(alignment: .bottom) {
                 if let toast {
                     GlassToast(text: toast, icon: "CheckCircle").padding(.bottom, 120)

@@ -501,7 +501,7 @@ private struct AddProviderSheet: View {
                 .padding(.bottom, Tokens.space6)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Add AI provider")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -675,7 +675,7 @@ private struct SystemPromptSheet: View {
                 }
                 .padding(.horizontal, Tokens.space4)
             }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("System prompt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -770,7 +770,7 @@ private struct PromptSheet: View {
                 .padding(.horizontal, Tokens.space4)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle(prompt == nil ? "Add prompt" : "Edit prompt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -50,14 +50,15 @@ enum TaskText {
 
     static func items(_ note: IndexedNote, title: String, modified: Date, openOnly: Bool) -> [TaskItem] {
         note.tasks.filter { !openOnly || !$0.checked }.map { task in
-            TaskItem(notePath: note.path, offset: task.offset, raw: task.raw, text: task.text, noteTitle: title, noteModified: modified,
+            TaskItem(notePath: note.path, offset: task.offset, raw: task.raw, text: readable(task.text, raw: task.raw), noteTitle: title, noteModified: modified,
                      depth: task.depth, checked: task.checked)
         }
     }
 
-    /// The task's words without Markdown: `[[a|b]]` reads b, `[t](u)` reads t.
+    /// The task's words without Markdown: `[[a|b]]` reads b, `[t](u)` reads t,
+    /// and a post or picture is left out (`TaskItem.embeds`).
     static func plain(_ markdown: String) -> String {
-        var s = markdown
+        var s = TaskEmbeds.split(markdown).words
         let rules: [(String, String)] = [
             (#"\[\[([^\]|]+)\|([^\]]+)\]\]"#, "$2"),
             (#"\[\[([^\]]+)\]\]"#, "$1"),
@@ -68,6 +69,17 @@ enum TaskText {
             s = s.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
         }
         return s.trimmingCharacters(in: .whitespaces)
+    }
+}
+
+extension TaskText {
+    /// A task's text as lists, search and agents read it: `indexed`, unless
+    /// the task embeds something. The index keeps Tauri's text, which holds
+    /// the embed's Markdown and its stored snapshot.
+    static func readable(_ indexed: String, raw: String) -> String {
+        guard raw.contains("![") || raw.contains("<!--") else { return indexed }
+        let content = String(raw.dropFirst(3))
+        return ([plain(content)] + TaskEmbeds.split(content).embeds.map(\.label)).filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 
@@ -98,7 +110,7 @@ extension Vault {
             WHERE t.checked = \(checked ? 1 : 0) AND n.kind != 'template'
             ORDER BY n.mtime DESC, t.note_path, t.marker_offset LIMIT \(limit)
             """) { row in
-            TaskItem(notePath: row.text(0), offset: Int(row.int(1)), raw: row.text(2), text: row.text(3), noteTitle: row.text(4),
+            TaskItem(notePath: row.text(0), offset: Int(row.int(1)), raw: row.text(2), text: TaskText.readable(row.text(3), raw: row.text(2)), noteTitle: row.text(4),
                      noteModified: Date(milliseconds: row.int(5)), depth: Int(row.int(6)), checked: checked)
         }
     }

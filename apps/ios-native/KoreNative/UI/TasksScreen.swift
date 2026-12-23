@@ -190,7 +190,7 @@ struct TasksScreen: View, Equatable {
         }
         .overlay(alignment: .bottom) {
             if let undoable {
-                GlassToast(text: "\(undoable.checked ? "Reopened" : "Done"): \(undoable.text)", icon: undoable.checked ? "Circle" : "CheckCircle",
+                GlassToast(text: "\(undoable.checked ? "Reopened" : "Done"): \(undoable.label)", icon: undoable.checked ? "Circle" : "CheckCircle",
                            action: ("Undo", { undo(undoable) }))
                     .id(undoable.id)
             }
@@ -469,13 +469,17 @@ struct TaskRow: View {
 
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.words(task).isEmpty ? "Untitled task" : Self.words(task))
-                        .font(.kore(.row))
-                        .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
-                        // The strike sweeps across the words as the ring fills.
-                        .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
-                        .lineLimit(3)
+                    let words = Self.words(task), embeds = task.embeds
+                    if !words.isEmpty || embeds.isEmpty {
+                        Text(words.isEmpty ? "Untitled task" : words)
+                            .font(.kore(.row))
+                            .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
+                            // The strike sweeps across the words as the ring fills.
+                            .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
+                            .lineLimit(3)
+                    }
+                    ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1) }
                     if task.due != nil || task.priority > 0 || task.repeatRule != nil {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
@@ -511,6 +515,25 @@ struct TaskRow: View {
         .padding(.trailing, Tokens.rowPadding)
         // The ring in the card's icon column; a child task one step in per level.
         .padding(.leading, Tokens.rowPadding + CGFloat(min(task.depth, 3)) * Tokens.space6)
+    }
+}
+
+/// A post, video or picture in a task, on one line under its words.
+private struct TaskEmbedLine: View {
+    let embed: TaskEmbed
+
+    var body: some View {
+        HStack(spacing: Tokens.space2) {
+            switch embed.kind {
+            case .post: ConnectorLogo(asset: "LogoX", size: 14)
+            case .video: KoreIcon(name: "Play", size: 14)
+            case .picture: KoreIcon(name: "Image", size: 14)
+            }
+            Text(embed.label).lineLimit(1)
+        }
+        .font(.kore(.secondary))
+        .foregroundStyle(Color(token: Tokens.textSecondary))
+        .accessibilityElement(children: .combine)
     }
 }
 

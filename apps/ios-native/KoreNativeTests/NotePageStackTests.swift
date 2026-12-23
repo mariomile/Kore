@@ -259,9 +259,6 @@ final class NotePageStackTests: XCTestCase {
                 try expectStacked(harness, step)
                 return (harness.caretRect.midY, try XCTUnwrap(harness.view.footer).frame.minY)
             }
-            // The end is on screen before the keys, as under a finger.
-            harness.view.revealCaret()
-            settle(harness, 0.4)
             if leave.isEmpty { harness.backspace() } else { harness.ret() }
             let first = try place("out of \(block.debugDescription)")
             harness.ret()
@@ -285,6 +282,31 @@ final class NotePageStackTests: XCTestCase {
             XCTAssertEqual(harness.text, text, "the file is the note")
             harness.caret((text as NSString).length)
             XCTAssertEqual(try place("opened again").caret, typed.caret, accuracy: 2)
+        }
+    }
+
+    /// Fast keys push lines off the screen's foot before a pause measures them,
+    /// empty ones and the note's last with them: the footer is under the text in
+    /// the turn of every key, off screen too.
+    func testTheFooterStaysUnderLinesPushedOffTheScreen() throws {
+        for end in ["- one", "Words", "- [ ] one", "> quote"] {
+            let harness = page(Self.manyFields + "# Harbour plan\n- top\n" + end)
+            defer { harness.tearDown() }
+            for _ in 1...8 { harness.ret() }
+            harness.type("tide")
+            harness.ret()
+            harness.caret((harness.text as NSString).range(of: "- top").location + 5)
+            harness.view.revealCaret()
+            func key(_ step: String, _ press: () -> Void) throws {
+                press()
+                harness.view.layoutIfNeeded()
+                try expectStacked(harness, "\(end), \(step)")
+            }
+            for turn in 1...12 {
+                try key("Return \(turn)", harness.ret)
+                try key("letter \(turn)") { harness.type("x") }
+            }
+            for turn in 1...24 { try key("Backspace \(turn)") { harness.backspace() } }
         }
     }
 

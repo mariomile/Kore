@@ -493,6 +493,7 @@ final class NoteTextView: UITextView {
         guard textStorage.length > 0 else { return Tokens.prose(Tokens.bodySize).lineHeight }
         if let shown = textOnScreen(around: 0), shown.length > 0 {
             let end = NSMaxRange(shown)
+            fill.measureEnd(after: end)
             if let bottom = end >= textStorage.length ? lastLineBottom() : laidOutBottom(before: end) {
                 drift = bottom - fill.heights.above(end)
             }

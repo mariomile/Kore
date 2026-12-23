@@ -196,8 +196,9 @@ final class SavedPostTests: XCTestCase {
     /// The post stays selected after Edit text, in its ring alone: no tint and
     /// no handles inside a closed card.
     func testNoHandlesInThePostAfterEditText() throws {
-        let (h, first, _) = try twoPosts(after: "")
+        let (h, start, _) = try twoPosts(after: "")
         defer { h.tearDown() }
+        let first = try XCTUnwrap(PostBlock.at(start, in: h.text as NSString))
         h.view.becomeFirstResponder()
         h.select(first.range)
         h.coordinator.editWords(at: first.range.location)

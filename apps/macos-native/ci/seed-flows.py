@@ -83,6 +83,20 @@ shutil.copytree(pathlib.Path(__file__).resolve().parents[3] / "crates/kit-script
 # once pushed every other field off the page (Mario 2026-12-21).
 runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i % 3 + 1}\"\n" for i in range(12))
 (root / "Episode flow.md").write_text("---\ntype: episode\nagent: claude\ndate: 2026-12-21\nduration_min: 1\nby: user\nruns:\n" + runs + "---\n# Episode flow\n\nEpisode flow body.\n")
+# A title, its properties and nothing written yet, linked from two notes (NoteFieldsFlowUITests).
+# One per theme: the flow types in it, and the next launch opens what it left.
+for theme in ("light", "dark"):
+    (root / f"Harbour plan {theme}.md").write_text(f"---\nstatus: active\nowner: Lina\narea: Harbour\ndue: 2031-03-04\n---\n# Harbour plan {theme}\n")
+for title in ("Tide table", "Crane rota"):
+    (root / f"{title}.md").write_text(f"# {title}\n\nGoes with [[Harbour plan light]] and [[Harbour plan dark]].\n")
+# Eight properties, four of them empty, over one empty bullet and two backlinks, in a
+# note named by a word no dictionary has (NoteFieldsFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    (root / f"Harbur log {theme}.md").write_text(
+        "---\ntags: [quay]\ndescription: Berths and who holds them\nstatus: backlog\ncategory: other\n"
+        f"email:\nphone:\ncompany:\nmet:\n---\n# Harbur log {theme}\n- ")
+    for title in ("Buoy list", "Winch list"):
+        (root / f"{title} {theme}.md").write_text(f"# {title} {theme}\n\nKept with [[Harbur log {theme}]].\n")
 # Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
 (root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
@@ -210,3 +224,12 @@ git("commit", "-qm", "Kore sync")
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
+(root / "tags").mkdir(exist_ok=True)
+fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),
+          ("stage", "Stage", "select"), ("papers", "Papers", "relations"), ("insured", "Insured", "checkbox")]
+(root / "tags" / "berth.md").write_text("---\nkore: tag\nproperties:\n" + "".join(
+    f"  - key: {key}\n    name: {name}\n    type: {kind}\n" + ("    options: [Booked, Moored, Left]\n" if kind == "select" else "")
+    for key, name, kind in fields) + "---\n# berth\n")
+for name in ("light", "dark", "mouse", "calendar"):
+    (root / f"Berth flow {name}.md").write_text(f"---\ntags: [berth]\nquay: Dock\nagent:\n---\n# Berth flow {name}\n\nThe berth is ready.\n")

@@ -75,6 +75,19 @@ enum BlockModel {
         return nil
     }
 
+    /// The properties are not drawn, so no key may reach into them: broken,
+    /// they show as raw YAML. The edit a key makes instead of `range` and
+    /// `typed`: it starts at `start`, where the text starts under them, and
+    /// words typed after a closing `---` that ends the file go on their own
+    /// line. Nil when the edit is fine as it is.
+    static func keepingProperties(_ range: NSRange, _ typed: String, in text: NSString, start: Int) -> (range: NSRange, typed: String)? {
+        guard start > 0, start <= text.length else { return nil }
+        let from = max(range.location, start), end = max(NSMaxRange(range), start)
+        let needsNewline = text.character(at: start - 1) != 10 && !typed.isEmpty && !typed.hasPrefix("\n")
+        guard from != range.location || needsNewline else { return nil }
+        return (NSRange(location: from, length: end - from), needsNewline ? "\n" + typed : typed)
+    }
+
     /// The frontmatter and the code fences, as the styler finds them: the
     /// parts of a note a drag or a block op never splits.
     static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {

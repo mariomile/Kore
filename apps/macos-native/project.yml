@@ -90,6 +90,9 @@ targets:
       # Pictures as solid blocks: the caret rules both editors share.
       - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
         group: Shared
+      # A paragraph's lines without the empty one TextKit hangs on the last.
+      - path: ../ios-native/KoreNative/UI/OwnLines.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
       # Which vault files play or draw in a note.
@@ -272,6 +275,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

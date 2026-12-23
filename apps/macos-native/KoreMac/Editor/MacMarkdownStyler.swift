@@ -407,9 +407,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let was = line(old), now = line(offset)
         guard was != now else { return }
         storage.beginEditing()
-        if let fm = frontmatter, (was.map { NSIntersectionRange($0, fm).length > 0 } ?? false) || (now.map { NSIntersectionRange($0, fm).length > 0 } ?? false) {
-            style(storage, in: fm)
-        }
         // A fence's card turns to its code (and back) as a whole.
         for l in [was, now].compactMap({ $0 }) {
             if let fence = fences.first(where: { NSIntersectionRange($0, l).length > 0 }), NSMaxRange(fence) <= text.length {
@@ -1128,15 +1125,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let raw = text.substring(with: content)
 
-        // Frontmatter: the properties live in the inspector; here it folds
-        // away unless the caret is in it.
+        // Frontmatter: the properties under the title show it, here it is out
+        // of sight. The caret never gets into it, but can stand right after
+        // it, in a file that ends at its closing fence: that line keeps a
+        // line's height for it.
         if let fm = frontmatter, NSIntersectionRange(fm, line).length > 0 || (fm.location == line.location) {
-            let inside = caret.map { $0 >= fm.location && $0 <= NSMaxRange(fm) } ?? false
-            if inside {
-                s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 0, spacing: 4)], range: line)
-            } else {
-                hideLine(s, line)
-            }
+            if NSMaxRange(line) == text.length, !lineEndsWithNewline(line) { collapse(s, line) } else { hideLine(s, line) }
             return
         }
 

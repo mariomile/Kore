@@ -46,6 +46,9 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
 # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
 (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
+# A note with a backlink to click before a search (SearchFlowUITests).
+(root / "Keysflow harbor.md").write_text("# Keysflow harbor\n\nA short note.\n")
+(root / "Keysflow source.md").write_text("# Keysflow source\n\nSee [[Keysflow harbor]].\n")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.

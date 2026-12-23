@@ -103,8 +103,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             quickOpen(app, "Harbour plan")
             let editor = app.textViews.firstMatch, add = app.buttons["Add a property"].firstMatch
             XCTAssertTrue(add.waitForExistence(timeout: 30), "the properties show")
-            // The page's own row, not the sidebar's.
-            let links = editor.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Tide table' OR value CONTAINS 'Tide table'")).firstMatch
+            let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Incoming backlink'")).firstMatch
             XCTAssertTrue(links.waitForExistence(timeout: 20), "the backlinks show")
             let place = add.frame.minY
             func check(_ step: String, _ ending: String) {

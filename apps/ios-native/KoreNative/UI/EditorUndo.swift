@@ -7,7 +7,10 @@ extension UITextView {
     /// the text storage directly, so Undo knew nothing of them and undid the
     /// typing around them against text that had moved. Tauri's history
     /// undoes each of them; so does this.
-    func edit(_ range: NSRange, _ string: String, whole: Bool = false) {
+    ///
+    /// `selecting` is where the selection stands after it: told together, the
+    /// keyboard reads the note once, not twice.
+    func edit(_ range: NSRange, _ string: String, whole: Bool = false, selecting: NSRange? = nil) {
         let old = (textStorage.string as NSString).substring(with: range)
         let selection = selectedRange
         undoManager?.registerUndo(withTarget: self) { view in
@@ -23,7 +26,12 @@ extension UITextView {
         // and the keyboard otherwise keep a stale picture of the text, and
         // a later Backspace's undo restored text this edit had removed.
         inputDelegate?.textWillChange(self)
+        if selecting != nil { inputDelegate?.selectionWillChange(self) }
         textStorage.replaceCharacters(in: range, with: string)
+        if let selecting {
+            selectedRange = selecting
+            inputDelegate?.selectionDidChange(self)
+        }
         inputDelegate?.textDidChange(self)
     }
 

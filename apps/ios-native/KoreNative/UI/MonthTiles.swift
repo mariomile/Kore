@@ -133,6 +133,8 @@ final class MonthTile: UIControl {
         super.init(frame: .zero)
         isOpaque = false
         contentMode = .redraw
+        // 42 of them in the frame the month starts to grow: drawn off the main thread.
+        layer.drawsAsynchronously = true
         layer.cornerRadius = Self.radius
         layer.cornerCurve = .continuous
         isAccessibilityElement = true

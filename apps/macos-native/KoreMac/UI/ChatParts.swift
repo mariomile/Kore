@@ -170,6 +170,7 @@ private struct MenuRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .rowFocusShape()
         .onPointer { hovering = $0 }
     }
 }

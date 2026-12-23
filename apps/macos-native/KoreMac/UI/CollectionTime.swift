@@ -175,11 +175,13 @@ struct CollectionTimeline: View {
                         Color.clear.frame(height: Self.headerHeight)
                         ForEach(bars, id: \.0.id) { row, _ in
                             Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                                .frame(width: Self.labelWidth, height: Self.rowHeight, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(height: Self.rowHeight)
                                 .contentShape(Rectangle())
                                 .onTapGesture { session.go(.note(row.note.path)) }
                         }
                     }
+                    .frame(width: Self.labelWidth)
                     ScrollView(.horizontal) {
                         ZStack(alignment: .topLeading) {
                             ForEach(monthStarts(window.start, days: window.days), id: \.self) { start in

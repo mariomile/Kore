@@ -77,6 +77,86 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(column.frame.width, before, accuracy: 1, "a double-click puts the default width back")
     }
 
+    private func openTable(_ app: XCUIApplication) {
+        openProjects(app)
+        let table = element(app, "type.view.all")
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
+        table.click()
+        XCTAssertTrue(element(app, "type.column.title").waitForExistence(timeout: 20), "the table shows its Title column")
+    }
+
+    /// A click on a header sorts by it, a second one turns the sort around,
+    /// and the Sort tool puts the notes back in their own order.
+    func testAClickOnAHeaderSortsAndASecondTurnsItAround() {
+        let app = launch()
+        openTable(app)
+        func top(_ title: String) -> CGFloat { app.staticTexts[title].firstMatch.frame.minY }
+        let words = element(app, "type.column.due").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        words.click()
+        sleep(1)
+        XCTAssertLessThan(top("Lighthouse"), top("Compass"), "the earliest day comes first")
+        shot(app, "type-sorted")
+        words.click()
+        sleep(1)
+        XCTAssertGreaterThan(top("Lighthouse"), top("Compass"), "the same header again turns the sort around")
+        pick(app, "Clear sorting", from: named(app, "Sort"))
+    }
+
+    /// Grouped by Status, a group folds under its head and opens again; the
+    /// column that groups is gone from the rows.
+    func testAGroupFoldsUnderItsHead() {
+        let app = launch()
+        openTable(app)
+        pick(app, "Status", from: named(app, "Group"))
+        let head = element(app, "type.group.Active")
+        XCTAssertTrue(head.waitForExistence(timeout: 10), "the rows stand under their status")
+        XCTAssertFalse(element(app, "type.column.status").exists, "the grouping field has no column of its own")
+        shot(app, "type-grouped")
+        let orbit = app.staticTexts["Orbit"].firstMatch
+        XCTAssertTrue(orbit.exists)
+        head.click()
+        XCTAssertTrue(orbit.waitForNonExistence(timeout: 5), "a folded group keeps its head alone")
+        XCTAssertTrue(app.staticTexts["Garden"].firstMatch.exists, "the other groups stay open")
+        shot(app, "type-folded")
+        head.click()
+        XCTAssertTrue(orbit.waitForExistence(timeout: 5), "the head opens it again")
+        pick(app, "None", from: named(app, "Group"))
+        XCTAssertTrue(element(app, "type.column.status").waitForExistence(timeout: 5), "the field has its column back")
+    }
+
+    /// The keyboard alone: arrows move the cell, Return opens its choices,
+    /// Escape closes them, Space reads the note beside the table while the
+    /// arrows walk the rows.
+    func testTheKeyboardWalksTheCellsAndSpaceReadsBesideTheTable() {
+        for theme in ["light", "midnight"] {
+            let app = launch(["-kore.mac.theme", theme])
+            openTable(app)
+            shot(app, "type-table-\(theme)")
+            element(app, "type.cell.priority").click()
+            app.typeKey(.leftArrow, modifierFlags: [])
+            shot(app, "type-cell-\(theme)")
+            app.typeKey(.return, modifierFlags: [])
+            let choices = app.textFields["Pick an option…"].firstMatch
+            XCTAssertTrue(choices.waitForExistence(timeout: 5), "Return opens the Status cell's choices")
+            shot(app, "type-cell-choices-\(theme)")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(choices.waitForNonExistence(timeout: 5), "Escape closes them")
+
+            app.typeKey(.space, modifierFlags: [])
+            let peek = element(app, "type.peek")
+            XCTAssertTrue(peek.waitForExistence(timeout: 5), "Space opens the note beside the table")
+            XCTAssertTrue(element(app, "type.column.title").exists, "the table stays")
+            let first = peek.textViews.firstMatch.value as? String
+            app.typeKey(.downArrow, modifierFlags: [])
+            sleep(1)
+            XCTAssertNotEqual(peek.textViews.firstMatch.value as? String, first, "the peek follows the arrows")
+            shot(app, "type-peek-\(theme)")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(peek.waitForNonExistence(timeout: 5), "Escape closes the peek")
+            app.terminate()
+        }
+    }
+
     /// ⌘-click two rows, ⇧-click a third: the bulk bar counts them and sets
     /// a field on all of them at once (all-notes-bulk-bar.tsx).
     func testRowsSelectWithCommandAndShiftAndTheBarSetsAField() {
@@ -166,9 +246,9 @@ final class TypeFlowUITests: KoreFlowTestCase {
     func testTypeEditorPicksAnIconAndAsksBeforeDiscarding() {
         let app = launch()
         openProjects(app)
-        let edit = app.buttons["Edit the type"].firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 20), "the type page offers Edit the type")
-        edit.click()
+        let more = named(app, "More")
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
+        pick(app, "Edit the type", from: more)
         let editor = element(app, "type-editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
         XCTAssertTrue(element(app, "type-editor-count").waitForExistence(timeout: 10), "the header counts the type's notes")

@@ -270,6 +270,7 @@ targets:
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared
       # The rules both apps' type tables share.
+      - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
       - path: ../ios-native/KoreNativeTests/TypeTableModelTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypeViewsEditTests.swift

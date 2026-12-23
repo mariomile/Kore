@@ -68,6 +68,7 @@ struct DailyStream: View {
         let day: Date
         @Environment(MacSession.self) private var session
         @Environment(VaultStore.self) private var store
+        @State private var handle = EditorHandle()
 
         var body: some View {
             let path = store.daily.path(for: day)
@@ -76,7 +77,8 @@ struct DailyStream: View {
                       header: DayHeader(day: day).environment(session).environment(store),
                       onLink: { session.openLink($0) },
                       onSaved: { store.didSave(path: path, text: $0) },
-                      onText: { text in session.setLive(path, text) },
+                      onText: { text in session.setLive(path, text, handle) },
+                      handle: handle,
                       types: store.types,
                       onCreated: { store.noteChangedOnDisk($0) },
                       onFocus: { session.streamPath = path },

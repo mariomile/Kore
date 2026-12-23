@@ -53,7 +53,7 @@ private struct PageMenu: View {
     /// The note's text, read once as the menu opens.
     @State private var text = ""
 
-    private var path: String? { session.notePath(of: route) }
+    private var path: String? { session.writtenPath(on: route) }
 
     private var isNote: Bool {
         if case .note = route { return true }
@@ -181,7 +181,7 @@ private struct PageMenu: View {
         }
         if isNote, let note {
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { Task { _ = try? await store.trash(note) } }
+                run { FileActions.trash([note], store: store, session: session) }
             }
         }
     }

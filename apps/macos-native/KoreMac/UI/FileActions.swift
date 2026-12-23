@@ -98,23 +98,6 @@ enum FileActions {
             } catch { fail(error, doing: "move the folder") }
         }
     }
-
-    static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
-        let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
-        let alert = NSAlert()
-        alert.messageText = "Move “\((folder as NSString).lastPathComponent)” to Trash?"
-        alert.informativeText = count == 0 ? "The folder is empty." : "\(count) note\(count == 1 ? "" : "s") inside go with it. You can bring them back from Recently deleted."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task {
-            do {
-                try await store.trashFolder(folder)
-                if case .folder(let open) = session.route, open == folder || open.hasPrefix(folder + "/") { session.go(.allNotes) }
-            } catch { fail(error, doing: "move the folder to Trash") }
-        }
-    }
 }
 
 /// "Move to": the vault's root, then every folder, as a submenu.
@@ -155,7 +138,7 @@ enum FileMenu {
                 change("move the file") { _ = try vault.move(path, toFolder: folder) }
             },
             .divider,
-            .button("Move to Trash", destructive: true) { change("move the file to Trash") { _ = try vault.trash(path) } },
+            .button("Move to Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) },
         ]
     }
 }
@@ -247,7 +230,7 @@ extension FileActions {
     /// False when nothing was written: no change, or the write failed.
     @discardableResult
     static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) -> Bool {
-        if session.livePath == path, let handle = session.liveHandle {
+        if let handle = session.liveEditor(of: path) {
             handle.rewrite(change)
             return true
         }
@@ -255,11 +238,15 @@ extension FileActions {
         do {
             // A day not written yet starts empty (its first action makes it).
             let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+            // Any other missing note was trashed meanwhile, and stays there.
+            guard !missing || store.daily.date(of: path) != nil else { return false }
             let text = missing ? "" : try vault.read(path)
             let next = change(text)
             guard next != text else { return false }
             _ = try vault.save(next, to: path, base: text)
             store.noteChangedOnDisk(path)
+            // An editor of the note in another pane shows it too.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
             return true
         } catch {
             fail(error, doing: "change the note")

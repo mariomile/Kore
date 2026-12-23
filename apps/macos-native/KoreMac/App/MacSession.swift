@@ -38,6 +38,15 @@ enum MacRoute: Hashable, Codable {
     /// What a new split pane shows until something is picked (Tauri's PaneLauncher).
     case launcher
 
+    /// The page shows the note, file or folder at `path`, or something in it.
+    func isAbout(_ path: String) -> Bool {
+        let shown: String? = switch self {
+        case .note(let at), .similar(let at), .localGraph(let at), .canvas(let at), .file(let at), .base(let at, _), .folder(let at): at
+        default: nil
+        }
+        return shown.map { $0 == path || $0.hasPrefix(path + "/") } ?? false
+    }
+
     /// The signpost a visit to this page is measured under (ActionSignpost).
     var signpost: String {
         switch self {
@@ -160,14 +169,19 @@ final class MacSession {
 
     /// A keystroke in `path`: only the text changes. The path is set when it
     /// differs, so views that read it alone do not redraw on every key.
-    func setLive(_ path: String, _ text: String, _ handle: EditorHandle? = nil) {
+    func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
         let head = MacSession.head(of: text)
         if liveHead != head { liveHead = head }
         let blank = MacWeekHeader.isBlank(text)
         if liveBlank != blank { liveBlank = blank }
-        if let handle { liveHandle = handle }
+        liveHandle = handle
+    }
+    /// The open editor of the note at `path`, when it is the live one: a
+    /// change made through any other would land in another note.
+    func liveEditor(of path: String) -> EditorHandle? {
+        livePath == path && liveHandle?.session?.path == path ? liveHandle : nil
     }
     /// The frontmatter block of `text` with its fences, "" when it has none.
     static func head(of text: String) -> String {
@@ -674,6 +688,43 @@ final class MacSession {
         return index == tabs.count - 1 ? 9 : nil
     }
 
+    // MARK: Pages of what went to the trash
+
+    /// What went to the trash from this Mac, in order: its built pages are
+    /// thrown away (`KeptPages`), and a note's own window closes.
+    private(set) var trashed: [String] = []
+
+    var openTabs: OpenTabs { OpenTabs(tabs: tabs, active: active) }
+
+    /// The notes, files or folders at `paths` are in the trash: every pane
+    /// leaves them, and Back, Forward and Reopen no longer lead there.
+    func leave(_ paths: [String]) {
+        let gone = { (route: MacRoute) in paths.contains { route.isAbout($0) } }
+        show(openTabs.without(gone))
+        closedTabs = closedTabs.compactMap { closed in closed.tab.without(gone).map { ClosedTab(tab: $0, index: closed.index) } }
+        justClosed = nil
+        if let path = historyPath, gone(.note(path)) { historyPath = nil }
+        if gone(.note(livePath)) {
+            livePath = ""
+            liveText = ""
+        }
+        trashed += paths
+    }
+
+    /// Undo: the tabs as they stood `before`, unless they changed since they
+    /// were left as `after`. False when they had.
+    func comeBack(to before: OpenTabs, from after: OpenTabs) -> Bool {
+        guard openTabs == after else { return false }
+        show(before)
+        return true
+    }
+
+    private func show(_ open: OpenTabs) {
+        guard open != openTabs else { return }
+        tabs = open.tabs
+        active = open.active
+    }
+
     // MARK: Reopening closed tabs
 
     /// A tab that was closed, where it stood: ⇧⌘T puts it back.
@@ -713,14 +764,21 @@ final class MacSession {
     var approving: ApprovalLink?
 
     /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
-    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
+    @discardableResult
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) -> Notice.ID {
         if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
-            if self?.notice?.id == notice.id { self?.notice = nil }
+            self?.forgetNotice(notice.id)
         }
+        return notice.id
+    }
+
+    /// What the notice told of is past; a newer notice stays.
+    func forgetNotice(_ id: Notice.ID) {
+        if notice?.id == id { notice = nil }
     }
 
     /// The notice's Undo: it goes, and what it told of is taken back.
@@ -916,6 +974,13 @@ final class MacSession {
     /// is one route whichever day is being written.
     @ObservationIgnored var streamPath: String?
 
+    /// The note a page's actions are about: on the continuous daily page the
+    /// day being written, anywhere else the page's own.
+    func writtenPath(on route: MacRoute) -> String? {
+        let writing = route.isDaily && DailyLayoutPref.current == .stream ? streamPath : nil
+        return writing ?? notePath(of: route)
+    }
+
     /// Help > Show Logs: the folder a person takes a file from for a bug report.
     func showLogs() {
         if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
@@ -925,14 +990,9 @@ final class MacSession {
     /// send, naming the note in front. A private note's never does; its text is
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
-        // The continuous page only: any other route is its own note.
-        let writing: String? = switch route {
-        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
-        default: nil
-        }
-        guard let path = writing ?? notePath(of: route) else { return }
-        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
-        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        guard let path = writtenPath(on: route) else { return }
+        guard let text = currentText(of: path) else { notify("There is nothing to summarize yet", failed: true); return }
+        guard !NoteText.isPrivate(text) else { notify("This note is private: AI never reads it", failed: true); return }
         chatDraft = "Summarize [[\(linkName(of: path))]]"
         go(.chat)
     }

@@ -869,12 +869,21 @@ final class MacNoteTextView: NSTextView {
     /// The least height the view takes: the page it sits in.
     private var floorHeight: CGFloat { max(minSize.height, enclosingScrollView?.contentSize.height ?? 0) }
 
-    /// The text's laid-out height. Only asked for a note shorter than its
-    /// page, so laying the whole document out is cheap.
+    /// The text's laid-out height, the empty line after a final newline
+    /// included. Only asked for a note shorter than its page, so laying the
+    /// whole document out is cheap. Read off the last fragment: the usage
+    /// bounds follow a viewport layout later, so in the turn of an edit they
+    /// can still miss that line, or count lines an undo took away.
     private func laidOutTextHeight() -> CGFloat? {
         guard let manager = textLayoutManager else { return nil }
         manager.ensureLayout(for: manager.documentRange)
-        return manager.usageBoundsForTextContainer.height
+        var height: CGFloat?
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { last in
+            let frame = last.layoutFragmentFrame
+            height = max(frame.maxY, frame.minY + (last.textLineFragments.last?.typographicBounds.maxY ?? 0))
+            return false
+        }
+        return height
     }
 
     /// A layout asked for while the page was hidden (a day stepped away

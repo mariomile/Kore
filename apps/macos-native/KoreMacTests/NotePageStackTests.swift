@@ -38,6 +38,7 @@ import XCTest
             try? FileManager.default.removeItem(at: page.root)
         }
         pages = []
+        UserDefaults.standard.removeObject(forKey: MacAppearance.bulletAfterHeadingKey)
     }
 
     private func wait(_ seconds: TimeInterval = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
@@ -134,6 +135,7 @@ import XCTest
     }
 
     func testReturnUnderTheTitleMakesRoomAndBackspaceTakesItBack() throws {
+        UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
         let page = try page(Self.fields + "# Harbour plan"), view = page.text
         for count in 1...4 {
             view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -146,6 +148,20 @@ import XCTest
             try expectStacked(page, "Backspace \(count)")
         }
         XCTAssertEqual(view.string, Self.fields + "# Harbour plan")
+    }
+
+    /// Lines that go all at once bring the backlinks back up with them.
+    func testUndoingAPasteBringsTheBacklinksBack() throws {
+        let page = try page("# Harbour plan", properties: 6, height: 900), view = page.text
+        let place = try XCTUnwrap(view.footer).frame.minY
+        view.insertText("\n\n# Second name\n\n- a\n- b\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+        wait()
+        try expectStacked(page, "pasted")
+        view.undoManager?.undo()
+        wait()
+        XCTAssertEqual(view.string, "# Harbour plan")
+        try expectStacked(page, "undone")
+        XCTAssertEqual(try XCTUnwrap(view.footer).frame.minY, place, accuracy: 1)
     }
 
     func testPropertiesAddedToAnEmptyNotePushTheBacklinksDown() throws {

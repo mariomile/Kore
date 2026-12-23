@@ -123,8 +123,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             // Back over the last newline too: the title ends the note.
             for _ in 0..<4 { app.typeKey(.delete, modifierFlags: []) }
             check("title-only", "")
+            // Return at the end of a heading starts a bullet.
             app.typeText("\r")
-            check("one-line", "\n")
+            check("one-bullet", "\n- ")
             app.terminate()
         }
     }

@@ -1219,15 +1219,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let ink = CharacterSet.whitespacesAndNewlines.inverted
 
     /// The note's `#` title line: its first line after the frontmatter, when
-    /// that line is a level 1 heading (or a bare `#` being typed).
+    /// that line is a level 1 heading (or a bare `#` being typed). Only a line
+    /// drawn as a heading: the fields' room is the heading's spacing, and ` # `
+    /// is plain text, so fields under it stood over the note's words.
     func titleLineRange(in text: NSString) -> NSRange? {
         let start = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
         guard start <= text.length else { return nil }
         let first = text.rangeOfCharacter(from: Self.ink, options: [], range: NSRange(location: start, length: text.length - start))
         guard first.location != NSNotFound else { return nil }
         let line = text.lineRange(for: NSRange(location: first.location, length: 0))
-        let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-        return content == "#" || content.hasPrefix("# ") ? line : nil
+        let content = text.substring(with: line)
+        return content.hasPrefix("# ") || content.trimmingCharacters(in: .newlines) == "#" ? line : nil
     }
 
     /// Is `line` the note's first line after its frontmatter?

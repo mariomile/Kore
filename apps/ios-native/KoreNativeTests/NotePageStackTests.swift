@@ -87,6 +87,17 @@ final class NotePageStackTests: XCTestCase {
         }
     }
 
+    /// A `#` with a space before it is plain text, not a title: the fields
+    /// stay over the text, never on it.
+    func testAnIndentedHeadingIsNoTitle() throws {
+        for text in [" # Harbour plan\n\nWords", " #\nWords"] {
+            let harness = page(Self.manyFields + text)
+            defer { harness.tearDown() }
+            XCTAssertEqual(harness.view.belowTitle?.isHidden, true)
+            try expectStacked(harness, "opened")
+        }
+    }
+
     func testReturnUnderTheTitleMakesRoomAndBackspaceTakesItBack() throws {
         EditorPrefs.bulletAfterHeading = false
         for head in [Self.fields, Self.manyFields] {

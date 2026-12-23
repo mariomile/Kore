@@ -19,7 +19,10 @@ import SwiftUI
         let shown = pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !$0.embedded }
         for page in shown { page.beginFold() }
         change()
-        for page in shown { page.landFold() }
+        for page in shown {
+            page.drawSections()
+            page.landFold()
+        }
     }
 }
 
@@ -81,6 +84,17 @@ extension MacNoteTextView {
         }
     }
 
+    /// Has SwiftUI draw the sections now rather than on its own next turn:
+    /// until it has, they measure as they were.
+    func drawSections() {
+        foldStart?.isLanding = true
+        defer { foldStart?.isLanding = false }
+        for section in [header, titleAccessory, footer].compactMap({ $0 }) {
+            section.needsLayout = true
+            section.layoutSubtreeIfNeeded()
+        }
+    }
+
     /// Lays the page out for the section's new height, all of it now, and
     /// sets it moving from where it was. False while no height has changed:
     /// SwiftUI may bring the new one with its own next layout (`ColumnHost`).
@@ -92,14 +106,10 @@ extension MacNoteTextView {
         guard landed.differs(from: start.heights) else { return false }
 
         let clip = scroll.contentView
-        placeEmbedsNow()
         // The lines about to travel past the window's foot stay laid out.
         let opened = landed.header + landed.properties - start.heights.header - start.heights.properties
-        if opened > 0 {
-            var ahead = visibleRect
-            ahead.size.height += opened
-            prepareContent(in: ahead)
-        }
+        foldReach = start.isInSight && !MacTokens.reduceMotion ? max(0, opened) : 0
+        placeEmbedsNow()
         settleHeight()
         var moved = roomOverText - start.room, top = scrollAfter(start)
         if moved < -0.5, start.isInSight, let pane = foldPane, pane.frame.maxY < top + MacTokens.titleBar {
@@ -149,6 +159,9 @@ extension MacNoteTextView {
         // Its mask does the clipping while it moves, rows on their way out included.
         pane.clipsToBounds = false
         foldMotion.run(moved, on: self, below: foldEdge, section: pane, fixed: [header, titleAccessory, zoomBar],
-                       still: MacTokens.reduceMotion) { [weak self] in self?.titleAccessory?.clipsToBounds = true }
+                       still: MacTokens.reduceMotion) { [weak self] in
+            self?.titleAccessory?.clipsToBounds = true
+            self?.foldReach = 0
+        }
     }
 }

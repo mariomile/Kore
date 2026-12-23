@@ -207,7 +207,9 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")
         quickOpen(app, "Lighthouseflow")
-        XCTAssertTrue(element(app, "unlinked.header").waitForExistence(timeout: 30) || element(app, "note.title").waitForExistence(timeout: 5), "another note opens")
+        let tab = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'tab.item' AND label == 'Lighthouseflow'")).firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "another note opens")
+        sleep(1)
         menu(app, "Today")
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "back on the day")
         let days = try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("daily").path)
@@ -229,7 +231,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
     /// One row of the page's ••• menu.
     private func pageAction(_ app: XCUIApplication, _ title: String) {
         app.buttons["More"].firstMatch.click()
-        let row = app.popovers.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", title, title)).firstMatch
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", title, title, title)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the page's menu has \(title)")
         row.click()
     }

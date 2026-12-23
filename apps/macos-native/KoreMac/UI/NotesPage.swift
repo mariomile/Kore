@@ -597,7 +597,7 @@ struct NoteMenu: View {
             .button("Open in New Tab") { session.newTab(.note(note.path)) },
             .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
             .button("Open in New Window") { openWindow(note.path) },
-            .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
+            .button(note.pinned ? "Unpin" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
             .divider,
             .button("Rename…") { FileActions.rename(note, store: store, session: session) },
             .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
@@ -617,7 +617,7 @@ struct NoteMenu: View {
             },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
-            .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },
+            .button("Move to Trash", destructive: true) { FileActions.trash([note], store: store, session: session) },
         ]
     }
 }

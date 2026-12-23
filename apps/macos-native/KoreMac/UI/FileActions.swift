@@ -98,23 +98,6 @@ enum FileActions {
             } catch { fail(error, doing: "move the folder") }
         }
     }
-
-    static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
-        let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
-        let alert = NSAlert()
-        alert.messageText = "Move “\((folder as NSString).lastPathComponent)” to Trash?"
-        alert.informativeText = count == 0 ? "The folder is empty." : "\(count) note\(count == 1 ? "" : "s") inside go with it. You can bring them back from Recently deleted."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task {
-            do {
-                try await store.trashFolder(folder)
-                if case .folder(let open) = session.route, open == folder || open.hasPrefix(folder + "/") { session.go(.allNotes) }
-            } catch { fail(error, doing: "move the folder to Trash") }
-        }
-    }
 }
 
 /// "Move to": the vault's root, then every folder, as a submenu.
@@ -155,7 +138,7 @@ enum FileMenu {
                 change("move the file") { _ = try vault.move(path, toFolder: folder) }
             },
             .divider,
-            .button("Move to Trash", destructive: true) { change("move the file to Trash") { _ = try vault.trash(path) } },
+            .button("Move to Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) },
         ]
     }
 }
@@ -255,6 +238,8 @@ extension FileActions {
         do {
             // A day not written yet starts empty (its first action makes it).
             let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+            // Any other missing note was trashed meanwhile, and stays there.
+            guard !missing || store.daily.date(of: path) != nil else { return false }
             let text = missing ? "" : try vault.read(path)
             let next = change(text)
             guard next != text else { return false }
@@ -272,13 +257,18 @@ extension FileActions {
     /// A pinned note dropped on another's place: every pinned note takes its
     /// place as its `pinned:` number (reorderPinnedNotes).
     static func movePinned(_ path: String, onto target: String, store: VaultStore, session: MacSession) {
-        var order = store.notes.pinnedInOrder.map(\.path)
+        var order = store.pinned.map(\.path)
         guard path != target, let from = order.firstIndex(of: path), let to = order.firstIndex(of: target) else { return }
         order.insert(order.remove(at: from), at: to)
         store.showPinOrder(order)
         for (place, path) in order.enumerated() {
             edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: String(place)) }
         }
+    }
+
+    /// Pins the note or the day at `path`, or unpins it, as its text says now (toggleNotePinned).
+    static func togglePin(_ path: String, store: VaultStore, session: MacSession) {
+        edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: NoteFrontmatter($0).pin.isPinned ? nil : "true") }
     }
 
     /// Takes a note off the Pinned shelf, whatever its row said (unpinNote).

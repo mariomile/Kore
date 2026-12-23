@@ -83,7 +83,7 @@ extension MacNoteTextView {
             guard let image = fragment as? MacImageFragment, let embed = image.embed, embed.stacked, let start = image.paragraphStart else { return true }
             for (picture, box) in zip(embed.pictures, image.boxes) {
                 let rect = box.offsetBy(dx: image.layoutFragmentFrame.minX + textContainerOrigin.x, dy: image.layoutFragmentFrame.minY + textContainerOrigin.y)
-                let element = NSAccessibilityElement()
+                let element = self.pictureElements.next { NSAccessibilityElement() }
                 element.setAccessibilityRole(.image)
                 element.setAccessibilityLabel("Picture " + ((picture.source.removingPercentEncoding ?? picture.source) as NSString).lastPathComponent)
                 let selected = selectedPicture == NSRange(location: start + picture.offset, length: picture.length)

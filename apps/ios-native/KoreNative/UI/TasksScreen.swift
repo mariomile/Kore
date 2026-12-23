@@ -479,7 +479,7 @@ struct TaskRow: View {
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
                             .lineLimit(3)
                     }
-                    ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, ticked: ticked) }
+                    ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, ticked: ticked, leads: words.isEmpty && $0 == 0) }
                     if task.due != nil || task.priority > 0 || task.repeatRule != nil {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
@@ -522,18 +522,20 @@ struct TaskRow: View {
 private struct TaskEmbedLine: View {
     let embed: InlineEmbed
     let ticked: Bool
+    /// The task has no words of its own: this line reads as them.
+    let leads: Bool
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
             switch embed.kind {
-            case .post: ConnectorLogo(asset: "LogoX", size: 14)
+            case .post: Image("BrandX").resizable().scaledToFit().frame(width: 12, height: 12).frame(width: 14, height: 14)
             case .video: KoreIcon(name: "Play", size: 14)
             case .picture: KoreIcon(name: "Image", size: 14)
             }
-            Text(embed.label).lineLimit(1)
+            Text(embed.label).lineLimit(1).strikethrough(leads && ticked, color: Color(token: Tokens.textMuted))
         }
-        .font(.kore(.secondary))
-        .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.textSecondary))
+        .font(.kore(leads ? .row : .secondary))
+        .foregroundStyle(Color(token: ticked ? Tokens.textMuted : leads ? Tokens.text : Tokens.textSecondary))
         .accessibilityElement(children: .combine)
     }
 }

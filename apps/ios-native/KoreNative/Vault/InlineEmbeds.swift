@@ -26,12 +26,12 @@ enum InlineEmbeds {
     }
 
     /// The Markdown as a snippet quotes it: a post or video reads as its
-    /// label, pictures and comments go, the rest stays as written.
+    /// label in quotes, apart from the words around it, pictures and comments go, the rest stays as written.
     static func reading(_ markdown: String) -> String {
         guard isPresent(in: markdown) else { return markdown }
         return tidied(replacing(in: markdown) { found in
             guard let embed = found.embed else { return found.source.isEmpty ? " " : found.markdown }
-            return embed.kind == .picture ? " " : embed.label
+            return embed.kind == .picture ? " " : "“\(embed.label)”"
         })
     }
 

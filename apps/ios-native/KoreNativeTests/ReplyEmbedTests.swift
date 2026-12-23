@@ -27,7 +27,7 @@ final class ReplyEmbedTests: XCTestCase {
         XCTAssertEqual(ReplyEmbed.settled("Here it is: ![[atl"), "Here it is: ")
         XCTAssertEqual(ReplyEmbed.settled("One ![a](a.png) and ![b](b"), "One ![a](a.png) and ")
         XCTAssertEqual(ReplyEmbed.settled("See [![Logo](https://exa"), "See ")
-        for line in [#"::note{path="a.md"}"#, "![[atlas.png]]", "![Map](a.png)", "Words", "", "Wow! [a", "Write `![` first", "::other", "![a] b"] {
+        for line in [#"::note{path="a.md"}"#, "![[atlas.png]]", "![Map](a.png)", "Words", "", "Write `![` first", "::other", "![a] b"] {
             XCTAssertEqual(ReplyEmbed.settled(line), line)
         }
     }

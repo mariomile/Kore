@@ -43,6 +43,8 @@ Sort ascending = in the words of the field's kind (TypeLens.sortWords): A to Z, 
 Sort descending = in the words of the field's kind (TypeLens.sortWords): A to Z, Earliest first
 Then by, ascending = under Then sort by this
 Then by, descending = under Then sort by this
+Add date = "Calendar" under Add a view brings the Date it needs (TypeViewsEdit)
+Add status = "Board" under Add a view brings the Status it needs (TypeViewsEdit)
 Field name = Property name
 Tags that build on this one | all-notes/tag-children-filter.tsx
 Opening your vault | app-boot-screen.tsx

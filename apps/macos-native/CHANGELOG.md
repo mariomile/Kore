@@ -7,6 +7,13 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.50 (2026-12-24)
+
+> Kore Native is now just Kore
+
+### New
+- **[Sparkles] One name, Kore:** this app is now called Kore. Your notes, settings, permissions and connected agents stay as they are, and the older app is Kore T.
+
 ## 0.2.48 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click

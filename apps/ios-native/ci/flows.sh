@@ -31,6 +31,11 @@ fi
 for name in $own; do only+=("-skip-testing:KoreNativeUITests/$name"); done
 mkdir -p shots
 app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+# The Kore Cloud AgentApprovalFlowTests talks to.
+cloud=8791
+python3 ci/flow-cloud.py $cloud &
+cloudPID=$!
+trap 'kill $cloudPID 2>/dev/null || true' EXIT
 red=0
 for scheme in $schemes; do
   # A fresh phone and vault each time: what light writes, dark must not find.
@@ -41,7 +46,7 @@ for scheme in $schemes; do
   xcrun simctl install "$DEVICE" "$app"
   xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
   xcrun simctl ui "$DEVICE" appearance "$scheme"
-  TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
+  TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
   TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
     xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative \
     -destination "id=$DEVICE" -derivedDataPath build "${only[@]}" 2>&1 \

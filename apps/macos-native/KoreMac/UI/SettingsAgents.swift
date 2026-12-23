@@ -474,6 +474,7 @@ struct McpToolsSettings: View {
             }
             if remote {
                 SettingsTextField(placeholder: "https://mcp.example.com/mcp", text: $url, mono: true, width: 420)
+                    .accessibilityLabel("Server URL")
             } else {
                 SettingsTextField(placeholder: "npx -y @modelcontextprotocol/server-github", text: $command, mono: true, width: 420)
             }

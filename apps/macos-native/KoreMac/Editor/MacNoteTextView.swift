@@ -451,10 +451,15 @@ final class MacNoteTextView: NSTextView {
     /// The view is as tall as its column, from the header to under the
     /// backlinks, whatever height AppKit asks for: AppKit goes by TextKit's
     /// height of the text, a line off after some edits, and the page ended
-    /// over its last lines or long after them.
+    /// over its last lines or long after them. AppKit asks after most keys:
+    /// one that moved nothing costs no column.
     override func setFrameSize(_ newSize: NSSize) {
         var size = newSize
-        if isPage { size.height = columnHeight(over: laidOutTextHeight()) }
+        if isPage {
+            let textHeight = laidOutTextHeight()
+            size.height = columnHeight(over: textHeight)
+            guard size != frame.size || hasMoved(textHeight) else { return }
+        }
         fittedHeight = size.height
         super.setFrameSize(size)
         layoutColumn()
@@ -961,7 +966,7 @@ final class MacNoteTextView: NSTextView {
                 let height = manager.usageBoundsForTextContainer.maxY
                 guard abs(height - self.usedHeight) > 0.5 else { return }
                 self.usedHeight = height
-                self.layoutColumnSoon()
+                self.followTextEndSoon()
             }
         }
     }
@@ -978,6 +983,8 @@ final class MacNoteTextView: NSTextView {
     /// that came back. In the next layout pass, so the text and what stands
     /// under it reach the screen in the same frame, or in the next turn for a
     /// window that lays nothing out.
+    /// For a change that may leave the text's end where it was, use
+    /// `followTextEndSoon`: a column measures the header and the backlinks.
     func layoutColumnSoon() {
         guard !columnQueued else { return }
         columnQueued = true
@@ -996,9 +1003,32 @@ final class MacNoteTextView: NSTextView {
     /// caret's height a pass later).
     override func layout() {
         super.layout()
-        if abs(laidOutTextHeight() - columnTextHeight) > 0.5 { columnQueued = true }
+        followTextEnd()
+    }
+
+    private var followQueued = false
+
+    /// TextKit's height dips and comes back within most keys. The column is
+    /// laid out again only when the text's end is somewhere else afterwards,
+    /// at the same moment as `layoutColumnSoon`.
+    private func followTextEndSoon() {
+        guard !followQueued else { return }
+        followQueued = true
+        needsLayout = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.followQueued else { return }
+            self.followTextEnd()
+        }
+    }
+
+    private func followTextEnd() {
+        followQueued = false
+        if hasMoved(laidOutTextHeight()) { columnQueued = true }
         layoutQueuedColumn()
     }
+
+    /// Whether the text ends elsewhere than the column was laid out for.
+    private func hasMoved(_ textHeight: CGFloat) -> Bool { abs(textHeight - columnTextHeight) > 0.5 }
 
     override func didChangeText() {
         undoWatch?.told()

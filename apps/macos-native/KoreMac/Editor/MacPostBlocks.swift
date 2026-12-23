@@ -28,13 +28,16 @@ extension MacNoteTextView {
         return (fragment, block)
     }
 
-    /// The post a click at `point` asks for an empty line under: the upper of
-    /// two in a row for one in the room between them (a few points into each
-    /// card included), or the note's last block for one on the page under it.
-    private func postToWriteUnder(at point: NSPoint) -> PostBlock.Post? {
+    /// The upper of two posts in a row, for a click in the room between them:
+    /// it reaches `MacBlock.outer` into each card.
+    private func postAboveGap(at point: NSPoint) -> PostBlock.Post? {
         let reach = 3 * MacBlock.outer
-        if let above = PostBlock.gap(from: postCard(at: NSPoint(x: point.x, y: point.y - reach)),
-                                     to: postCard(at: NSPoint(x: point.x, y: point.y + reach))) { return above }
+        return PostBlock.gap(from: postCard(at: NSPoint(x: point.x, y: point.y - reach)),
+                             to: postCard(at: NSPoint(x: point.x, y: point.y + reach)))
+    }
+
+    /// The note's last block when it is a post and `point` is on the page under it.
+    private func lastPost(above point: NSPoint) -> PostBlock.Post? {
         guard let last = PostBlock.last(in: string as NSString), let card = postCard(last), point.y > card.maxY else { return nil }
         return last
     }
@@ -83,14 +86,15 @@ extension MacNoteTextView {
     /// A press on a post, or in the room it keeps; true when it was one.
     func pressPost(_ event: NSEvent) -> Bool {
         let point = convert(event.locationInWindow, from: nil)
-        if let post = post(at: point) {
+        let gap = isEditable ? postAboveGap(at: point) : nil
+        if gap == nil, let post = post(at: point) {
             placeGrip(at: point)
             let drags = isEditable && !grip.isHidden && grip.line.location == post.range.location
             pressedPost = PostPress(target: target(on: post, at: point), origin: event.locationInWindow, drags: drags)
             if drags { grip.mouseDown(with: event) }
             return true
         }
-        guard isEditable, let above = postToWriteUnder(at: point) else { return false }
+        guard isEditable, let above = gap ?? lastPost(above: point) else { return false }
         window?.makeFirstResponder(self)
         writeUnder(above)
         return true

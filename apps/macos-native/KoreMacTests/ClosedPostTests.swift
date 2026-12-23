@@ -126,10 +126,19 @@ import XCTest
     }
 
     func testAClickBetweenPostsMakesRoom() throws {
+        try clickBetweenPosts(-MacBlock.outer)
+    }
+
+    func testTheRoomBetweenPostsReachesIntoTheirCards() throws {
+        try clickBetweenPosts(MacBlock.outer / 2)
+    }
+
+    /// Clicks `offset` from the lower post's top edge, and writes.
+    private func clickBetweenPosts(_ offset: CGFloat) throws {
         let view = try editor()
         let lower = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
         let card = try XCTUnwrap(view.postCard(lower))
-        try press(view, at: NSPoint(x: card.midX, y: card.minY - MacBlock.outer))
+        try press(view, at: NSPoint(x: card.midX, y: card.minY + offset))
         view.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual(view.string, "Above\n\n\(Self.ada)\n\nHi\n\(Self.grace)\n\nBelow\n")
     }

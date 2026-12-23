@@ -25,9 +25,6 @@ struct KoreNativeApp: App {
     /// What's new, opened from that toast (`since`: the version before the update).
     @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
-    @State private var fillingSourceNotes = false
-    /// Asked for again while one pass ran: a share may have landed since it looked.
-    @State private var fillSourceNotesAgain = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
@@ -84,7 +81,7 @@ struct KoreNativeApp: App {
 
     init() {
         SpeedRecorder.shared.launched()
-        if PerfBench.on { Perf.shared.record("launch_main", ms: Perf.msSinceProcessStart()) }
+        if PerfBench.on { Perf.shared.record("launch_main", ms: ProcessInfo.msSinceStart()) }
         BackgroundSync.register()
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
@@ -124,6 +121,7 @@ struct KoreNativeApp: App {
                     }
                     // A held tab's recents, over everything (TabHold).
                     .overlay { TabHoldOverlay() }
+                    .overlay { PulledSearchField() }
                     .modifier(BlockActionSheets())
                     .id(appearance.revision)
                     // Another vault: every screen and sheet is rebuilt on it.
@@ -199,11 +197,11 @@ struct KoreNativeApp: App {
                     }
                     .animation(.koreSnappy, value: inbox.notice)
                     .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
-                    .fullScreenCover(isPresented: $showSearch) {
-                        GlobalSearchSheet(seed: $searchSeed) { note in
-                            showSearch = false
-                            openNote(at: note.path)
-                        }
+                    .fullScreenCover(isPresented: $showSearch, onDismiss: {
+                        // Cancelled, or taken down by another sheet: the field goes back.
+                        PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))
+                    }) {
+                        GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
                     }
                     .sheet(item: $pairLink) { link in
@@ -258,7 +256,7 @@ struct KoreNativeApp: App {
                             DispatchQueue.main.async {
                                 // Woken in the background: nobody waited for it.
                                 guard UIApplication.shared.applicationState != .background else { return }
-                                Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
+                                Perf.shared.record("launch_to_list", ms: ProcessInfo.msSinceStart())
                                 print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
                             }
                         }
@@ -531,44 +529,36 @@ struct KoreNativeApp: App {
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
-    /// What the share sheet could not write itself goes into the vault (an
-    /// X post for the X type always: its note is named once the post is
-    /// read), then what was shared gets its whole content, read here: the
-    /// sheet saved the link alone rather than wait on the network.
     private func fillSourceNotes() {
-        guard let pending = PendingSourceNotes.shared else { return }
-        guard !fillingSourceNotes else { fillSourceNotesAgain = true; return }
-        fillingSourceNotes = true
         let vault = store.vault
-        Task {
-            await Task.detached(priority: .utility) {
-                // First what needs no network: a slow read of a post never holds it back.
-                if let inbox = ShareInbox.shared {
-                    for path in inbox.drain(into: vault) { VaultChangeSignal.post(path) }
-                    // The index, not the list on screen: that one may not be loaded, nor have the shares just written.
-                    for path in await XPostShare.drain(inbox, into: vault, titles: Set(vault.indexedNotes().map { TextRules.fold($0.title) })) { VaultChangeSignal.post(path) }
-                }
-                await pending.fill(in: vault) { path in
-                    await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
-                }
-            }.value
-            fillingSourceNotes = false
-            if fillSourceNotesAgain {
-                fillSourceNotesAgain = false
-                fillSourceNotes()
-            }
-        }
+        Task { await ShareArrivals.take(into: vault) }
     }
 
     private func publishShareTargets() {
         let vault = store.vault
-        Task.detached(priority: .utility) { ShareTargetList.publish(from: vault) }
+        Task.detached(priority: .utility) {
+            ShareTargetList.publish(from: vault)
+            ShareWake.publish(cloud: CloudAccess.saved?.url)
+        }
     }
 
     /// The Chat button's long-press menu: the six latest chats.
     private func loadRecentChats() {
         let history = ChatHistory()
         recentChats = history.conversations.prefix(6).map { ($0.id, $0.title) }
+    }
+
+    /// Global search on `query`, or empty.
+    private func search(_ query: String) {
+        searchSeed = query
+        coverSearch(true)
+    }
+
+    /// Search moves in and out by itself (`GlobalSearchSheet`): its cover only appears.
+    private func coverSearch(_ shown: Bool) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { showSearch = shown }
     }
 
     /// One tab's navigation stack: on screen only while its tab is, alive always.
@@ -579,7 +569,7 @@ struct KoreNativeApp: App {
                 .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
             .environment(\.editorTabActive, tab == item && scenePhase != .background)
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
@@ -594,7 +584,7 @@ struct KoreNativeApp: App {
                 .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
             .environment(\.editorTabActive, tab == .all && scenePhase != .background)
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
@@ -662,8 +652,7 @@ struct KoreNativeApp: App {
             dailyPath = NavigationPath()
             dayJump = DayJump(day: day)
         case .search(let query):
-            searchSeed = query
-            showSearch = true
+            search(query)
         case .note(let target):
             if let note = store.resolve(target) {
                 openNote(at: note.path)
@@ -792,10 +781,9 @@ struct KoreNativeApp: App {
         case "search":
             // The global search sheet on these words, as `kore://search?q=` opens it.
             guard let query = items.first(where: { $0.name == "q" })?.value else { return }
-            searchSeed = query
-            showSearch = true
+            search(query)
         case "bench":
-            PerfBench.run(items)
+            PerfBench.run(items, store: store)
         case "report":
             for row in Perf.shared.summary() {
                 print(String(format: "[kore-native] summary %@ n=%d median=%.2f p95=%.2f", row.name, row.count, row.median, row.p95))

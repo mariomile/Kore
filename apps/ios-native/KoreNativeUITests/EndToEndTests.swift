@@ -9,6 +9,10 @@ import XCTest
 /// simulator it can, so each share runs with that folder closed and the app
 /// has to take it from the shared inbox, as on the phone.
 ///
+/// With a test Kore Cloud (KORE_CLOUD, KORE_CLOUD_KEY; a Debug build), a share
+/// must be complete, and in Kore Cloud, with Kore left closed. Without one
+/// nothing makes iOS wake Kore in time, so the share is taken as Kore opens.
+///
 /// The tests run in order (the numbers) and build on one another's notes.
 /// X posts and example.com are read from the real web.
 final class EndToEndTests: XCTestCase {
@@ -67,7 +71,10 @@ final class EndToEndTests: XCTestCase {
         Self.ready = true
     }
 
-    override func tearDownWithError() throws { try reach(true) }
+    override func tearDownWithError() throws {
+        if (testRun?.failureCount ?? 0) > 0 { shot("failed-\(name.filter(\.isLetter).suffix(40))") }
+        try reach(true)
+    }
 
     /// The app's data folder, found beside the test runner's own.
     private var container: URL {
@@ -94,9 +101,31 @@ final class EndToEndTests: XCTestCase {
 
     private func launch(_ extra: [String] = []) {
         app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"] + extra
+        if let cloud = env["KORE_CLOUD"], let key = env["KORE_CLOUD_KEY"] {
+            app.launchArguments += ["-KoreDemoKoreCloud", "device", "-KoreDemoKoreCloudURL", cloud, "-KoreDemoKoreCloudKey", key]
+        }
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25), "Kore opens on the vault")
         p(1.5)
+    }
+
+    /// Leaves Kore closed where Kore Cloud wakes it, else opens it.
+    private func letKoreTakeTheShare() { if env["KORE_CLOUD"] == nil { launch() } }
+
+    /// Whether Kore Cloud holds the note as it is on disk.
+    private func inCloud(_ path: String) -> Bool {
+        guard let cloud = env["KORE_CLOUD"], let key = env["KORE_CLOUD_KEY"], let url = URL(string: cloud + "/sync/changes?since=0&limit=1000") else { return true }
+        var request = URLRequest(url: url), answer: Data?
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "authorization")
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            answer = data
+            done.signal()
+        }.resume()
+        done.wait()
+        let page = answer.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        let notes = page?["changes"] as? [[String: Any]] ?? []
+        return notes.last { $0["path"] as? String == path }?["source"] as? String == read(path)
     }
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
@@ -108,10 +137,10 @@ final class EndToEndTests: XCTestCase {
         return image.image
     }
 
-    private func wait(_ what: String, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+    private func wait(_ what: @autoclosure () -> String, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
         let end = Date.now.addingTimeInterval(seconds)
         while !condition(), Date.now < end { p(0.25) }
-        XCTAssertTrue(condition(), what, file: file, line: line)
+        XCTAssertTrue(condition(), what(), file: file, line: line)
     }
 
     private func button(_ start: String, in host: XCUIApplication) -> XCUIElement {
@@ -123,10 +152,13 @@ final class EndToEndTests: XCTestCase {
     }
 
     /// Safari's Share, then Kore Native, on `address`; `choose` picks where.
-    /// Kore is closed, and its vault out of the sheet's reach, until it ends.
-    private func share(_ address: String, as tag: String, choose: () throws -> Void = {}) throws {
-        app.terminate()
-        try reach(false)
+    /// Kore is closed, and its vault out of the sheet's reach, until it ends;
+    /// `again` leaves both as the share before it did.
+    private func share(_ address: String, as tag: String, again: Bool = false, choose: () throws -> Void = {}) throws {
+        if !again {
+            app.terminate()
+            try reach(false)
+        }
         safari.terminate()
         XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: address)))
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "Safari opens")
@@ -135,10 +167,10 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "Safari's page menu")
         menu.tap()
         let share = safari.buttons["Share"].firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 8), "Share")
+        XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
         let kore = safari.cells["Kore Native"].firstMatch
-        _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 8)
+        _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 20)
         // The apps are a row that scrolls sideways. The system's sheet gives its
         // cells' frames from its own corner, so the row's height is the screen's.
         let row = safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.76)), width = safari.frame.width
@@ -147,15 +179,18 @@ final class EndToEndTests: XCTestCase {
             p(0.8)
         }
         XCTAssertTrue(kore.exists, "Kore Native in the share sheet")
-        row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0)).tap()
-        XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 15), "Kore's share sheet")
+        let icon = row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0))
+        icon.tap()
+        // A tap while the row still settles from the drag only stops it.
+        if !button("Save to", in: safari).waitForExistence(timeout: 20), kore.exists { icon.tap() }
+        XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 20), "Kore's share sheet")
         try choose()
         shot("share-\(tag)")
         let save = button("Save to", in: safari)
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
-        wait("the sheet closes") { !save.exists }
-        p(1)
+        // Its button says so before the sheet goes: gone is the whole sheet.
+        wait("the sheet closes") { !safari.staticTexts["Save to Kore"].exists && !save.exists }
         try reach(true)
     }
 
@@ -299,24 +334,28 @@ final class EndToEndTests: XCTestCase {
 
     // MARK: The share sheet
 
+    /// iOS wakes Kore in the background for a share: nobody opens it.
     func test07ALinkSharedFromSafariLandsInToday() throws {
         launch()
         try share("https://example.com/?e2e=link", as: "link")
         XCTAssertFalse(read(today).contains("e2e=link"), "the sheet alone cannot reach the vault here, as on the phone")
+        letKoreTakeTheShare()
+        wait("the link is in today", 30) { read(today).contains("https://example.com/?e2e=link") }
+        wait("and in Kore Cloud", 20) { inCloud(today) }
         launch()
-        wait("the link is in today") { read(today).contains("https://example.com/?e2e=link") }
         shot("link-in-today")
     }
 
     func test08AnXPostGoesToTheNotePickedWithItsPhoto() throws {
         launch()
         try share(Self.post, as: "x-post") { pick(note: "Saved posts") }
-        launch()
+        letKoreTakeTheShare()
         wait("the post's words and photo are in the note picked", 40) {
             let note = read("Notes/Saved posts.md")
             return note.contains("Four more years") && note.contains("![")
         }
         XCTAssertFalse(read(today).contains("266031293945503744"), "and only there")
+        launch()
         try search("Saved posts", opens: "Saved posts")
         p(3)
         shot("x-post-in-note")
@@ -351,6 +390,17 @@ final class EndToEndTests: XCTestCase {
         wait("with the link") { read("Projects/\(made)").contains("e2e=folder") }
         wait("linked from today") { read(today).contains("[[") }
         shot("new-note-today")
+    }
+
+    /// The second share comes while Kore is still taking the first.
+    func test31TwoSharesInARowAreCompleteWithKoreClosed() throws {
+        launch()
+        try share("https://www.swift.org/about/", as: "first-of-two") { pick(note: "Garden plan 7") }
+        try share(Self.post, as: "second-of-two", again: true) { pick(note: "Garden plan 8") }
+        letKoreTakeTheShare()
+        wait("the link is in the first note", 30) { read("Notes/Garden plan 7.md").contains("https://www.swift.org/about/") }
+        wait("the post's link is in the second", 30) { read("Notes/Garden plan 8.md").contains("266031293945503744") }
+        wait("and its words: \(read("Notes/Garden plan 8.md"))", 40) { read("Notes/Garden plan 8.md").contains("Four more years") }
     }
 
     /// The widget cannot read the vault on an iPhone, so the vault is closed
@@ -544,26 +594,27 @@ final class EndToEndTests: XCTestCase {
         shot("plain-tags")
     }
 
-    func test19TheOutlineFollowsTheScrollAndOpensInPlace() throws {
+    func test19TheBarNamesTheSectionAndOpensTheOutline() throws {
         try open(note: "Reading log")
-        let rail = app.buttons["Show note outline"].firstMatch
-        XCTAssertTrue(rail.waitForExistence(timeout: 5), "the outline")
-        let first = rail.value as? String
+        let bar = app.navigationBars.firstMatch, title = app.buttons["note-bar-title"].firstMatch
+        XCTAssertTrue(bar.buttons["Open folder Notes"].waitForExistence(timeout: 5), "the folder in the bar at first")
         for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "scrolled, the title and its section")
         p(1.5)
-        let now = rail.value as? String ?? ""
-        XCTAssertTrue(now.hasPrefix("Chapter") && now != first, "the section on screen, not \(first ?? "none"): \(now)")
+        let now = title.value as? String ?? ""
+        XCTAssertTrue(now.hasPrefix("Chapter"), "the section on screen: \(now)")
         shot("outline-follows")
-        let dashes = rail.frame
-        rail.tap()
+        title.tap()
         let row = app.buttons[now].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5) && row.isSelected, "the list opens on \(now)")
         p(1)
         shot("outline-open")
-        XCTAssertEqual(app.otherElements["outline-panel"].firstMatch.frame.midY, dashes.midY, accuracy: 2, "centred on the dashes")
+        let panel = app.otherElements["outline-panel"].firstMatch.frame
+        XCTAssertEqual(panel.midX, bar.frame.midX, accuracy: 2, "centred under the bar")
+        XCTAssertEqual(panel.minY, bar.frame.maxY, accuracy: 12, "it drops from the bar")
         let chapter = now.split(separator: " ").last.flatMap { Int($0) } ?? 0
         app.buttons["Chapter \(chapter + 2)"].firstMatch.tap()
-        wait("the page goes to the heading picked") { (rail.value as? String) == "Chapter \(chapter + 2)" }
+        wait("the page goes to the heading picked") { (title.value as? String) == "Chapter \(chapter + 2)" }
         XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the list folds back")
     }
 

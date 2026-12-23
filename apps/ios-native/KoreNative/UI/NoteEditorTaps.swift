@@ -140,13 +140,14 @@ extension NoteEditor.Coordinator {
         moveCaret(to: textView.selectedRange.location, in: textView)
     }
 
-    /// The outline rail's headings, read again when nobody is typing
-    /// (the rail is away while the keyboard is up).
+    /// The note's sections, read again when nobody is typing (the bar names
+    /// none while the keyboard is up).
     func refreshOutline() {
-        guard let view = textView as? NoteTextView, let rail = view.outline else { return }
-        rail.show(OutlineRail.headings(in: view.textStorage.string))
-        view.outlineChanged()
-        let has = rail.entries.count >= 2
+        guard let view = textView as? NoteTextView else { return }
+        let sections = NoteOutline.headings(in: view.textStorage.string)
+        view.sections = sections
+        view.chromeChanged()
+        let has = !sections.isEmpty
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
@@ -156,7 +157,7 @@ extension NoteEditor.Coordinator {
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
             ? Self.blockLocation(String(name.dropFirst()), in: view.textStorage.string)
-            : OutlineRail.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
+            : NoteOutline.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
         guard let found else {
             Haptics.notify(.warning)
             return true
@@ -186,6 +187,7 @@ extension NoteEditor.Coordinator {
         guard let old = styler.caret else { return }
         styler.caret = nil
         styler.restyleLines(textView.textStorage, at: [old])
+        inkMarks?.shownChanged()
     }
 
     func moveCaret(to offset: Int, in view: UITextView) {
@@ -204,6 +206,7 @@ extension NoteEditor.Coordinator {
         styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
+        inkMarks?.shownChanged()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text

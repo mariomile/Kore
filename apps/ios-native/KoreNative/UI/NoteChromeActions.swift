@@ -19,7 +19,6 @@ struct NoteChromeSheets: ViewModifier {
                         // The new field's editor, once this sheet is down.
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.sheet = .properties(key) }
                     }
-                case .outline: OutlineSheet(model: model)
                 case .cover: NoteCoverSheet(model: model)
                 case .types: TypePickerSheet(model: model)
                 }

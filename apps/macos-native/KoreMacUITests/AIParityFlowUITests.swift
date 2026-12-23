@@ -40,11 +40,17 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         shot(app, "settings-ai-engines-\(theme)")
 
         // ChatGPT pays with the plan: a sign-in button in place of a key.
-        button(app, "Add provider").click()
+        let add = button(app, "Add provider")
+        reveal(app, add)
+        add.click()
         let provider = named(app, "Anthropic")
         XCTAssertTrue(provider.waitForExistence(timeout: 5), "the provider menu starts on Anthropic")
+        // The model list above pushes it under the sheet's edge, where a click closes Settings.
+        reveal(app, provider)
         pick(app, "ChatGPT", from: provider)
-        XCTAssertTrue(button(app, "Sign in with ChatGPT").waitForExistence(timeout: 5), "ChatGPT asks for a sign-in, not a key")
+        let signIn = button(app, "Sign in with ChatGPT")
+        XCTAssertTrue(signIn.waitForExistence(timeout: 5), "ChatGPT asks for a sign-in, not a key")
+        reveal(app, signIn)
         shot(app, "settings-ai-chatgpt-\(theme)")
         button(app, "Cancel").click()
 

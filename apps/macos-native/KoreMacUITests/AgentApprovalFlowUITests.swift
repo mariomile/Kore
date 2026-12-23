@@ -20,8 +20,11 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
     }
 
     /// The page Kore Cloud shows in the browser, as a click on its button.
+    /// `open` starts a copy of the app of its own: one left running took the
+    /// front from every flow after.
     private func ask(_ app: XCUIApplication, _ id: String) {
         let cloud = (env["KORE_UITEST_CLOUD"] ?? "").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        app.terminate()
         app.open(URL(string: "korenative://approve?url=\(cloud)&id=\(id)")!)
     }
 
@@ -110,6 +113,7 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
 
             let other = element(app, "connect-Any other app")
             XCTAssertTrue(other.waitForExistence(timeout: 5))
+            reveal(app, other)
             other.click()
             let newKey = element(app, "make-new-key")
             XCTAssertTrue(newKey.waitForExistence(timeout: 10), "this Mac made the Cloud")

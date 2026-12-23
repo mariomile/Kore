@@ -25,10 +25,13 @@ enum PostBlock {
         let text: String
         let caret: Int
 
-        /// Where `selection` stands once the edit is in; one after it keeps its place.
+        /// Where `selection` stands once the edit is in: one after it keeps its
+        /// place, one that holds it grows or shrinks with it.
         func moved(_ selection: NSRange) -> NSRange {
-            guard selection.location >= NSMaxRange(range) else { return selection }
-            return NSRange(location: selection.location + (text as NSString).length - range.length, length: selection.length)
+            let grown = (text as NSString).length - range.length
+            if selection.location >= NSMaxRange(range) { return NSRange(location: selection.location + grown, length: selection.length) }
+            guard selection.location <= range.location, NSMaxRange(selection) >= NSMaxRange(range) else { return selection }
+            return NSRange(location: selection.location, length: selection.length + grown)
         }
     }
 

@@ -1163,7 +1163,8 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.pending = false
-            self.onResize?()
+            // The new height can get here before a layout does.
+            if self.landsFold?() != true { self.onResize?() }
         }
     }
 }

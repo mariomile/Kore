@@ -99,7 +99,7 @@ final class SavedPostTests: XCTestCase {
                            (edges[1].top - 5, second), (edges[1].top - 2, second), (edges[1].top + 8, second)] {
             let point = CGPoint(x: h.view.bounds.midX, y: y)
             let at = h.view.offset(from: h.view.beginningOfDocument, to: try XCTUnwrap(h.view.closestPosition(to: point)))
-            XCTAssertEqual(at < second ? first : second, owner, "a touch at \(y) in \(edges) lands at \(at), frames \(fragments(h).map(\.layoutFragmentFrame))")
+            XCTAssertEqual(at < second ? first : second, owner, "a touch at \(y) in \(edges) lands at \(at), from \(String(describing: h.view.textLayoutManager?.textViewportLayoutController.viewportRange)), frames \(fragments(h).map(\.layoutFragmentFrame))")
             selector.select(0)
             selector.toggle(at: point)
             XCTAssertEqual(selector.starts, [0, owner], "and selects that post")

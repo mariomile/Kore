@@ -906,7 +906,12 @@ final class NoteTextView: UITextView {
         let answer = offset(from: beginningOfDocument, to: position)
         let atEnd = answer == textStorage.length && near.distance > 0
         guard !near.underNote, atEnd || near.inCard || isInCard(answer), !NSLocationInRange(answer, near.paragraph) else { return position }
-        return super.closestPosition(to: CGPoint(x: point.x, y: near.y))
+        if let there = super.closestPosition(to: CGPoint(x: point.x, y: near.y)),
+           NSLocationInRange(offset(from: beginningOfDocument, to: there), near.paragraph) { return there }
+        // UIKit can miss a line it is asked for right after the text rewraps.
+        let text = textStorage.string as NSString, end = NSMaxRange(near.paragraph)
+        let ended = end > near.paragraph.location && text.character(at: end - 1) == 10
+        return self.position(from: beginningOfDocument, offset: ended ? end - 1 : end) ?? position
     }
 
     /// The line on screen nearest to a height: its middle, how far it (or its
@@ -924,11 +929,14 @@ final class NoteTextView: UITextView {
     }
 
     private func nearestRow(to y: CGFloat) -> NearestRow? {
-        guard let layout = textLayoutManager, let content = layout.textContentManager,
-              let start = layout.textViewportLayoutController.viewportRange?.location else { return nil }
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        var start = layout.textViewportLayoutController.viewportRange?.location ?? layout.documentRange.location
+        // A viewport that has not followed the page yet starts below the touch.
+        if let first = layout.textLayoutFragment(for: start), first.layoutFragmentFrame.minY + textContainerInset.top > y { start = layout.documentRange.location }
         let away = { (top: CGFloat, bottom: CGFloat) in max(top - y, y - bottom, 0) }
         var nearest: (fragment: NSTextLayoutFragment, row: CGFloat, distance: CGFloat, inCard: Bool)?
-        layout.enumerateTextLayoutFragments(from: start, options: []) { fragment in
+        // Up to the touch only. A line that lost its layout has no rows to be near.
+        layout.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let top = fragment.layoutFragmentFrame.minY + textContainerInset.top
             let marker = fragment as? MarkerFragment, card = marker?.card.flatMap { $0.filled ? $0 : nil }
             let rows = (card == nil ? fragment.textLineFragments[...] : marker?.ownLines ?? []).map { $0.typographicBounds.offsetBy(dx: 0, dy: top) }

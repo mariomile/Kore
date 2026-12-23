@@ -109,7 +109,8 @@
         "code": ["apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"],
         "tests": [
           "apps/macos-native/KoreMacUITests/SearchFlowUITests.swift#testAQuoteFindsTheNoteThatSaysItFirst",
-          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testAnUnlinkedMentionLinksFromTheNotesFoot"
+          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testAnUnlinkedMentionLinksFromTheNotesFoot",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testASearchIsSavedRecalledAndRemoved"
         ]
       },
       "ios": {
@@ -696,7 +697,10 @@
         "status": "progress",
         "why": "H5: transcription model only for the first provider, no custom model id",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton"]
+        "code": ["apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testTheAudioMemoStartsAndStopsFromTheMenuAndThePalette"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1072,7 +1076,8 @@
         "code": ["apps/macos-native/KoreMac/UI/ChatPage.swift#struct ChatPage"],
         "tests": [
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
-          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard"
+          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone"
         ]
       },
       "ios": {
@@ -1684,7 +1689,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
-          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt"
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows"
         ]
       },
       "ios": {
@@ -1809,7 +1815,10 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/UI/Appearance.swift#AccentColor"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/DiagramFlowUITests.swift#testDiagramsDrawInTheDarkTheme"
+          "apps/macos-native/KoreMacUITests/DiagramFlowUITests.swift#testDiagramsDrawInTheDarkTheme",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testFlatRunsThePageToTheWindowsEdge",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testFlatIsPickedInAppearance",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testToggleThemeSwitchesLightAndDark"
         ]
       },
       "ios": {
@@ -1966,7 +1975,10 @@
       "area": "App",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#logs"]
+        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#logs"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testShowLogsOpensTheFolderWithTodaysFile"
+        ]
       },
       "ios": {
         "status": "covered",

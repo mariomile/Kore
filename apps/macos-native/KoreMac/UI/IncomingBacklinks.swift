@@ -103,7 +103,7 @@ private struct SourceRow: View, Equatable {
         let look = session.look(of: link.note)
         let detail = link.detail(sortedBy: field, isDaily: look.day != nil)
         let shown = (field == .mentions ? [detail] : [look.kind, detail]).compactMap(\.self).joined(separator: " · ")
-        FootRow(item: FootItem(look: look, detail: shown, quotes: link.quotes), isOpen: isOpen, isFresh: isFresh) {
+        FootRow(item: FootItem(note: link.note, look: look, detail: shown, quotes: link.quotes), isOpen: isOpen, isFresh: isFresh) {
             session.fold([link.id], on: page, isOpen)
         } open: { quote in
             session.show(link.note.path, at: quote?.offset)

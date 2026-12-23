@@ -29,6 +29,10 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
         Self.day(titled: title).map { DatePrefs.mobileDayTitle($0) } ?? title
     }
 
+    /// The name as a source at the foot of a page: a day with its weekday and
+    /// year ("Tue, December 22nd, 2026"), since a list's days can be years apart.
+    var sourceTitle: String { Self.day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
+
     /// The day a note titled by its date is about.
     static func day(titled title: String) -> Date? { title.utf8.count == 10 ? isoDay.date(from: title) : nil }
 

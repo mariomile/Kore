@@ -19,7 +19,7 @@ struct UnlinkedMentionsPanel: View {
             isOpen.toggle()
         } rows: {
             ForEach(mentions) { mention in
-                FootRow(item: FootItem(look: store.look(of: mention.note), quotes: [mention.quote]),
+                FootRow(item: FootItem(note: mention.note, look: store.look(of: mention.note), quotes: [mention.quote]),
                         isOpen: !folded.contains(mention.id), mark: .mention, link: link(mention), id: "unlinked.row") {
                     session.fold([mention.id], on: page, !folded.contains(mention.id))
                 } open: { quote in

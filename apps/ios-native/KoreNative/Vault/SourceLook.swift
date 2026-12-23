@@ -13,10 +13,14 @@ struct SourceLook: Hashable, Sendable {
     var kind: String { day == nil ? type?.name ?? "Note" : "Daily note" }
 }
 
-extension NoteSummary {
-    /// The name as a source: a day with its weekday and year ("Tue, December
-    /// 22nd, 2026"), since the days in one list can be years apart.
-    var sourceTitle: String { Self.day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
+/// One row at the foot of a page: a source, and its lines about that page.
+struct FootItem: Identifiable {
+    let note: NoteSummary
+    let look: SourceLook
+    /// At the right end: what the note is and when it is from.
+    var detail = ""
+    var quotes: [SourceQuote] = []
+    var id: String { note.path }
 }
 
 extension VaultStore {
@@ -32,5 +36,31 @@ extension Backlink {
     func detail(sortedBy field: BacklinkSort.Field, isDaily: Bool) -> String? {
         if field == .mentions { return mentions == 1 ? "1 mention" : "\(mentions) mentions" }
         return isDaily ? nil : DatePrefs.shortDate(date)
+    }
+}
+
+extension OnThisDay {
+    /// The section's rows: each earlier year's day with its words and the
+    /// notes made then, newest year first, and the ones made on `day` itself.
+    @MainActor func items(on day: Date, in store: VaultStore) -> [FootItem] {
+        let year = Calendar.current.component(.year, from: day)
+        func made(_ notes: [NoteSummary], _ when: String) -> [FootItem] {
+            notes.map { FootItem(note: $0, look: store.look(of: $0), detail: "Created \(when)") }
+        }
+        return years.flatMap { entry in
+            let ago = year - entry.year == 1 ? "1 year ago" : "\(year - entry.year) years ago"
+            return [entry.day(ago, in: store)].compactMap(\.self) + made(entry.made, ago)
+        } + made(self.made, "this day")
+    }
+}
+
+extension OnThisDay.Year {
+    /// That year's daily note, its words as a reader sees them: `[label](url)`
+    /// by its label, no marks.
+    @MainActor fileprivate func day(_ ago: String, in store: VaultStore) -> FootItem? {
+        guard let daily, let date = store.daily.date(of: daily.path) else { return nil }
+        let words = LatestDecision.plainInline(excerpt.isEmpty ? daily.preview : excerpt)
+        let look = SourceLook(title: DatePrefs.weekdayYearDate(date), day: Calendar.current.component(.day, from: date))
+        return FootItem(note: daily, look: look, detail: ago, quotes: words.isEmpty ? [] : [.words(words)])
     }
 }

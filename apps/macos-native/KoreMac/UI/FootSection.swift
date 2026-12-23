@@ -103,14 +103,6 @@ private struct FootOptions: View {
 
 // MARK: Rows
 
-/// What one row shows: a note or a day, and its lines about this page.
-struct FootItem {
-    let look: SourceLook
-    /// At the right end: what the note is and when it is from.
-    var detail = ""
-    var quotes: [SourceQuote] = []
-}
-
 /// The mention's way into the backlinks, in place of its detail.
 struct FootLink {
     enum Phase { case ready, linking, failed }

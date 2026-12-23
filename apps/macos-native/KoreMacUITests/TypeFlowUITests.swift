@@ -294,9 +294,9 @@ final class TypeFlowUITests: KoreFlowTestCase {
         pick(app, "Edit the type", from: more)
         let editor = element(app, "type-editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
-        editor.scroll(byDeltaX: 0, deltaY: -900)
         let name = { (place: Int) in app.textFields["type-view-name-\(place)"].firstMatch }
         XCTAssertTrue(name(4).waitForExistence(timeout: 5), "five views, one row each")
+        showViews(app)
         XCTAssertEqual((0..<5).map { name($0).value as? String }, ["All projects", "By status", "Calendar", "Timeline", "Grid"])
         XCTAssertFalse(app.staticTexts["Ready"].exists)
         shot(app, "type-views")
@@ -333,5 +333,23 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(names, ["Everything", "By status", "Calendar", "Grid", "Grid 2"], written)
         XCTAssertTrue(app.staticTexts["Grid 2"].firstMatch.waitForExistence(timeout: 10), "the tabs follow")
         shot(app, "type-views-tabs")
+
+        app.terminate()
+        let dark = launch(["-kore.mac.theme", "midnight"])
+        openProjects(dark)
+        pick(dark, "Edit the type", from: named(dark, "More"))
+        showViews(dark)
+        element(dark, "type-view-row-2").hover()
+        sleep(1)
+        shot(dark, "type-views-midnight")
+    }
+
+    /// Scrolls the open type editor until the whole Views section stands above
+    /// the Save bar.
+    private func showViews(_ app: XCUIApplication) {
+        let editor = element(app, "type-editor"), another = element(app, "type-view-another"), save = element(app, "type-save")
+        XCTAssertTrue(another.waitForExistence(timeout: 10), "the editor has its Views section")
+        for _ in 0..<20 where another.frame.maxY > save.frame.minY - 24 { editor.scroll(byDeltaX: 0, deltaY: -80) }
+        XCTAssertLessThan(another.frame.maxY, save.frame.minY, "Views is on screen")
     }
 }

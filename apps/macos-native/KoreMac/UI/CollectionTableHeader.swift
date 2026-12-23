@@ -51,7 +51,7 @@ private struct ColumnHead: View {
             .buttonStyle(.korePlain)
             .accessibilityLabel(sort.map { "\(column.name), sorted, \(columns.words(column.property, $0.ascending))" } ?? column.name)
             Menu { ColumnMenu(property: column.property, columns: columns) } label: {
-                KoreIcon(name: "ChevronDown", size: 12)
+                KoreIcon(name: "ChevronDown", size: 12, spoken: "\(column.name) options")
                     .frame(width: 18, height: 22)
                     .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                     .contentShape(Rectangle())

@@ -286,7 +286,7 @@ private struct ViewTabs: View {
                     .disabled(!CollectionPage.fits(layout, type.properties))
                 }
             } label: {
-                KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                KoreIcon(name: "Plus", size: 14, spoken: "Add a view").foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28)
             }
             .menuStyle(.button)

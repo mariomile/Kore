@@ -216,7 +216,7 @@ private struct ToolLabel: View {
     var body: some View {
         Group {
             if compact {
-                KoreIcon(name: icon, size: 16).frame(width: 28)
+                KoreIcon(name: icon, size: 16, spoken: title).frame(width: 28)
             } else {
                 HStack(spacing: MacTokens.space1) {
                     Text(title)

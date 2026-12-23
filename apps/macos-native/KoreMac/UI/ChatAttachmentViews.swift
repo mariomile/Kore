@@ -186,12 +186,13 @@ private struct MacFileChip: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(MacTokens.surfaceActive))
-            Text(name)
-                .font(MacTokens.font(MacTokens.textXs))
-                .foregroundStyle(MacTokens.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: 180, alignment: .leading)
+            WidthCap(width: 180) {
+                Text(name)
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             if let remove { MacRemoveButton(action: remove) }
         }
         .padding(.leading, MacTokens.space2)

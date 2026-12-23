@@ -60,6 +60,7 @@ enum BlockModel {
     private static let notBlank = CharacterSet.whitespacesAndNewlines.inverted
 
     /// The note's properties, both `---` lines included; it reads no further.
+    /// Nil when no line closes them: that note only opens with a divider.
     static func frontmatter(_ text: NSString) -> NSRange? {
         let isMark = { (line: NSRange) in text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) == "---" }
         guard text.length > 0 else { return nil }
@@ -69,20 +70,18 @@ enum BlockModel {
         while end < text.length {
             let line = text.lineRange(for: NSRange(location: end, length: 0))
             end = NSMaxRange(line)
-            if isMark(line) { break }
+            if isMark(line) { return NSRange(location: 0, length: end) }
         }
-        return NSRange(location: 0, length: end)
+        return nil
     }
 
     /// The properties are not drawn, so no key may reach into them: broken,
     /// they show as raw YAML. The edit a key makes instead of `range` and
-    /// `typed`: a delete or a select-all starts at the text, and words typed
-    /// after a closing `---` that ends the file go on their own line. Nil when
-    /// the edit is fine as it is. `start` is where the editor's text starts
-    /// under them, nil without them.
-    static func keepingProperties(_ range: NSRange, _ typed: String, in text: NSString, start: @autoclosure () -> Int?) -> (range: NSRange, typed: String)? {
-        guard range.length > 0 || (range.location == text.length && text.hasSuffix("---")),
-              let start = start() else { return nil }
+    /// `typed`: it starts at `start`, where the text starts under them, and
+    /// words typed after a closing `---` that ends the file go on their own
+    /// line. Nil when the edit is fine as it is.
+    static func keepingProperties(_ range: NSRange, _ typed: String, in text: NSString, start: Int) -> (range: NSRange, typed: String)? {
+        guard start > 0, start <= text.length else { return nil }
         let from = max(range.location, start), end = max(NSMaxRange(range), start)
         let needsNewline = text.character(at: start - 1) != 10 && !typed.isEmpty && !typed.hasPrefix("\n")
         guard from != range.location || needsNewline else { return nil }

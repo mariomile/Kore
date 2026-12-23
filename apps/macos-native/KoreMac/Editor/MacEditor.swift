@@ -627,6 +627,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), agentMarks.dismissShown() { return true }
         if handleBlockCommand(commandSelector) { return true }
+        // Nothing drawn stands before the text's first letter to swap it with.
+        if commandSelector == #selector(NSResponder.transpose(_:)), textView.selectedRange().location == styler.frontmatter.map(NSMaxRange) { return true }
         // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
            let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
@@ -667,8 +669,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// No key reaches into the hidden properties; the app's own edits do
     /// (`BlockModel.keepingProperties`). True when it made the edit itself.
     private func keepsProperties(_ range: NSRange, _ replacement: String?) -> Bool {
-        guard let view = textView, view.isDeleting || range.length == 0,
-              let kept = BlockModel.keepingProperties(range, replacement ?? "", in: view.string as NSString, start: styler.frontmatter.map(NSMaxRange)) else { return false }
+        guard let view = textView, let start = styler.frontmatter.map(NSMaxRange), view.isDeleting || range.location >= start,
+              let kept = BlockModel.keepingProperties(range, replacement ?? "", in: view.string as NSString, start: start) else { return false }
         if kept.range.length > 0 || !kept.typed.isEmpty {
             view.type(kept.typed, in: kept.range, caret: kept.range.location + (kept.typed as NSString).length)
         }

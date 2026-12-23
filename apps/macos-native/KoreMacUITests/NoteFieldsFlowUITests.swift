@@ -103,25 +103,28 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             quickOpen(app, "Harbour plan")
             let editor = app.textViews.firstMatch, add = app.buttons["Add a property"].firstMatch
             XCTAssertTrue(add.waitForExistence(timeout: 30), "the properties show")
-            let links = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Tide table' OR value CONTAINS 'Tide table'")).firstMatch
+            // The page's own row, not the sidebar's.
+            let links = editor.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Tide table' OR value CONTAINS 'Tide table'")).firstMatch
             XCTAssertTrue(links.waitForExistence(timeout: 20), "the backlinks show")
             let place = add.frame.minY
-            func check(_ step: String) {
+            func check(_ step: String, _ ending: String) {
                 sleep(1)
+                XCTAssertTrue((editor.value as? String ?? "").hasSuffix("# Harbour plan" + ending), "\(step): the keys reached the note: \(String(describing: editor.value))")
                 shot(app, "empty-note-\(theme)-\(step)")
                 XCTAssertEqual(add.frame.minY, place, accuracy: 1, "\(step): the properties stay under the title")
                 XCTAssertGreaterThan(links.frame.minY, add.frame.maxY, "\(step): the backlinks are under the properties")
             }
-            check("opened")
-            editor.click()
+            check("opened", "\n")
+            // The empty page under the backlinks: the caret goes to the note's end.
+            editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
             app.typeKey(.downArrow, modifierFlags: .command)
             app.typeText("\r\r\r")
-            check("three-lines")
+            check("three-lines", "\n\n\n\n")
             // Back over the last newline too: the title ends the note.
             for _ in 0..<4 { app.typeKey(.delete, modifierFlags: []) }
-            check("title-only")
+            check("title-only", "")
             app.typeText("\r")
-            check("one-line")
+            check("one-line", "\n")
             app.terminate()
         }
     }

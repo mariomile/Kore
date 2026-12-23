@@ -157,6 +157,26 @@ import XCTest
         }
     }
 
+    /// The fold lands the page in the turn of the click, also when the view
+    /// is taller than its text and the backlinks are long.
+    func testFoldingThePropertiesOfAnEmptyNote() throws {
+        for (properties, links) in [(12, 4), (12, 40)] {
+            let page = try page(Self.fields + "# Harbour plan\n", properties: properties, links: links)
+            for rows in [1, properties, 1, properties] {
+                PageFold.perform { page.properties.count = rows }
+                wait(0.8)
+                try expectStacked(page, "folded to \(rows) rows over \(links) links")
+            }
+        }
+    }
+
+    func testTransposingTheFirstLetterLeavesTheProperties() throws {
+        let page = try page(Self.fields + "Words"), view = page.text
+        view.setSelectedRange(NSRange(location: (Self.fields as NSString).length, length: 0))
+        view.doCommand(by: #selector(NSResponder.transpose(_:)))
+        XCTAssertEqual(view.string, Self.fields + "Words")
+    }
+
     /// Deleting back from the title stops at the text's start: past it, the
     /// closing fence would go and the note's YAML would show as text.
     func testDeletingNeverReachesTheFrontmatter() throws {

@@ -3,6 +3,8 @@ import Foundation
 /// One thing the AI does while a reply is on its way.
 enum ChatNow: Equatable, Sendable {
     case thinking, writing
+    /// The connection dropped; asking the model again.
+    case reconnecting
     /// A tool at work, with the notes the call names (paths or titles).
     case using(String, notes: [String])
 
@@ -11,6 +13,7 @@ enum ChatNow: Equatable, Sendable {
         switch self {
         case .thinking: ChatStatus(icon: "Sparkles", words: "Thinking")
         case .writing: ChatStatus(icon: "Pencil", words: "Writing the answer")
+        case .reconnecting: ChatStatus(icon: "Refresh", words: "Reconnecting")
         case .using(let tool, let notes):
             ChatStatus(icon: ToolActivity(tool: tool, summary: "").icon, words: Self.words(tool, notes, name))
         }
@@ -70,7 +73,8 @@ struct ChatProgress: Equatable, Sendable {
             now = .using(tool, notes: notes)
             lastTool = now
             begun += 1
-        case .activity, .wrote: break
+        case .again: now = .reconnecting
+        case .activity, .wrote, .checkpoint: break
         }
     }
 

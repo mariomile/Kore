@@ -515,9 +515,12 @@ final class NoteTextView: UITextView {
         return fragment.layoutFragmentFrame.maxY
     }
 
-    /// The bottom of the last line (an empty last line included), in the text container.
+    /// The bottom of the last line (an empty last line included), in the text
+    /// container. The lines on screen are laid out first: TextKit keeps the
+    /// old places of those under an edit until then.
     private func lastLineBottom() -> CGFloat? {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        if let shown = layout.textViewportLayoutController.viewportRange { layout.ensureLayout(for: shown) }
         var end: CGFloat?
         layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             end = fragment.layoutFragmentFrame.minY + Self.bottom(of: fragment)
@@ -778,6 +781,11 @@ final class NoteTextView: UITextView {
     /// nil with no title or no field, or zoomed into a block.
     private var fieldsTop: CGFloat? {
         guard zoomBar == nil, let titleLine, belowTitle != nil, fieldsHeight > 0 else { return nil }
+        // From the note's top: the title keeps its old place until what is
+        // over it is laid out.
+        if let layout = textLayoutManager, let content = layout.textContentManager,
+           let end = content.location(content.documentRange.location, offsetBy: NSMaxRange(titleLine)),
+           let above = NSTextRange(location: content.documentRange.location, end: end) { layout.ensureLayout(for: above) }
         return lineBottom(titleLine)
     }
 

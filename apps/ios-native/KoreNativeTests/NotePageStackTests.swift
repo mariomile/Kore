@@ -72,6 +72,14 @@ final class NotePageStackTests: XCTestCase {
         }
         above = max(above, under.map(\.maxY).max() ?? 0)
         XCTAssertGreaterThanOrEqual(footer.frame.minY, above - slack, "the footer is under the text: \(context)", file: file, line: line)
+        // Right under it, or under the least height a page's text has.
+        let least = max(above, view.textContainerInset.top + max(view.bodyMinHeight, view.inkReach))
+        XCTAssertLessThanOrEqual(footer.frame.minY, least + Tokens.space4 + 8, "nothing opens over the footer: \(context)", file: file, line: line)
+        if let yaml = BlockModel.frontmatter(harness.text as NSString) {
+            view.textStorage.enumerateAttribute(.foregroundColor, in: yaml) { ink, range, _ in
+                XCTAssertEqual(ink as? UIColor, .clear, "the YAML is never drawn: \(range), \(context)", file: file, line: line)
+            }
+        }
     }
 
     /// A title with its properties and nothing written yet, with and without
@@ -194,6 +202,44 @@ final class NotePageStackTests: XCTestCase {
             harness.caret((harness.text as NSString).length)
             harness.type("Hi")
             XCTAssertEqual(harness.text, "---\nstatus: active\n---" + start + "Hi")
+        }
+    }
+
+    /// The end of a note many screens long, where TextKit only guesses the
+    /// height of what it has not laid out.
+    func testTheFooterFollowsTheEndOfALongNote() throws {
+        let words = (1...160).map { "Line \($0) of the harbour log, long enough to wrap onto a second line of the page, tide after tide." }.joined(separator: "\n\n")
+        let harness = page(Self.manyFields + "# Harbour log\n" + words), view = harness.view
+        defer { harness.tearDown() }
+        /// Read off the end alone: laying the whole note out would hide the fault.
+        func expectEnd(_ step: String, line: UInt = #line) throws {
+            let manager = try XCTUnwrap(view.textLayoutManager), footer = try XCTUnwrap(view.footer)
+            var end: CGFloat = 0
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { last in
+                end = last.layoutFragmentFrame.minY + NoteTextView.bottom(of: last)
+                return false
+            }
+            XCTAssertEqual(footer.frame.minY, view.textContainerInset.top + end + Tokens.space4, accuracy: 8, "\(step): the footer is right under the last line", line: line)
+        }
+        func toEnd() {
+            harness.caret((harness.text as NSString).length)
+            for _ in 1...3 {
+                view.scrollRangeToVisible(NSRange(location: view.textStorage.length, length: 0))
+                settle(harness, 0.3)
+            }
+        }
+        toEnd()
+        try expectEnd("opened")
+        for step in ["properties hidden", "properties shown"] {
+            harness.coordinator.chrome.toggleProperties()
+            settle(harness, 1)
+            toEnd()
+            try expectEnd(step)
+        }
+        for (step, press) in [("Return", { harness.ret() }), ("Return again", { harness.ret() }), ("Backspace", { harness.backspace() }), ("undo", { harness.undo() })] as [(String, () -> Void)] {
+            press()
+            settle(harness, 0.2)
+            try expectEnd(step)
         }
     }
 

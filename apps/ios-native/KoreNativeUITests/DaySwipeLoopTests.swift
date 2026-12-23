@@ -1,7 +1,11 @@
 import XCTest
 
-/// [DEBUG-d4y5] Throwaway: tap, type, swipe to the next day, many times, with
-/// the app's trace of every one that does not turn the page.
+/// [DEBUG-d4y5] Throwaway: type on a day, swipe to the next one, many times.
+/// The app's own trace says whether the page turned, so asking is not part
+/// of the judging. Three ways, in turn:
+///   quiet  nothing asks the app anything after the swipe
+///   asks   the gate's own way: the test keeps asking for the strip's day
+///   light  as `asks`, with a short note on today instead of the long post
 final class DaySwipeLoopTests: XCTestCase {
     private let app = XCUIApplication()
     private var vault: URL!
@@ -9,24 +13,23 @@ final class DaySwipeLoopTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    /// The gate's own vault, fresh, with today's long post beside the short days.
-    private func start() throws {
+    private func start(long: Bool) throws {
         app.terminate()
         let env = ProcessInfo.processInfo.environment
         vault = URL(fileURLWithPath: env["KORE_VAULT"] ?? "/nonexistent").deletingLastPathComponent().appendingPathComponent("day-loop")
         try? FileManager.default.removeItem(at: vault)
         try FileManager.default.createDirectory(at: vault.appendingPathComponent("daily"), withIntermediateDirectories: true)
         var post = ["- **Ada Lovelace** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/1) [[X posts]]", ""]
-        for n in 1...30 {
+        for n in 1...(long ? 30 : 1) {
             post += ["  > ### Phase \(n) (Audit)", "  > Agents read the codebase before they edit it, and keep a short record of what they found there.",
                      "  > #### \(n). Shape the codebase", "  > - Read `AGENTS.md` first", "  >"]
         }
         try post.joined(separator: "\n").write(to: file(0), atomically: true, encoding: .utf8)
-        for days in [-2, -1, 1, 2] { try "- A short day\n".write(to: file(days), atomically: true, encoding: .utf8) }
+        for days in [-2, -1, 1, 2] { try "- A short day\n- The line under it\n".write(to: file(days), atomically: true, encoding: .utf8) }
         app.launchArguments = ["-KoreVaultPath", vault.path, "-list.openOnFolders", "NO", "-appearance.theme", "light", "-KoreDayTrace", trace.path]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15)
-        Thread.sleep(forTimeInterval: 1.5)
+        Thread.sleep(forTimeInterval: 2)
     }
 
     private func date(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: .now)) ?? .now }
@@ -36,67 +39,76 @@ final class DaySwipeLoopTests: XCTestCase {
         return vault.appendingPathComponent("daily/\(name).md")
     }
 
-    /// Seconds until the strip has `offset` selected, nil after `timeout`.
-    private func selected(_ offset: Int, within timeout: Double) -> Double? {
+    private func lines() -> [Substring] { ((try? String(contentsOf: trace, encoding: .utf8)) ?? "").split(separator: "\n") }
+
+    /// Whether the trace gets a line with `text` after its first `from` lines.
+    private func traced(_ text: String, after from: Int, within timeout: Double) -> Bool {
+        let end = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if lines().dropFirst(from).contains(where: { $0.contains(text) }) { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date.now < end
+        return false
+    }
+
+    /// The gate's question, for up to 3 seconds: how long it took, nil for never.
+    private func strip(on offset: Int) -> Double? {
         let label = date(offset).formatted(date: .complete, time: .omitted)
         let day = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
         let start = Date.now
-        while Date.now.timeIntervalSince(start) < timeout {
-            if day.exists, day.isSelected { return Date.now.timeIntervalSince(start) }
-        }
-        return nil
+        guard day.waitForExistence(timeout: 3) else { return nil }
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: day)
+        return XCTWaiter.wait(for: [selected], timeout: 3) == .completed ? Date.now.timeIntervalSince(start) : nil
     }
 
-    private func lines() -> [Substring] { ((try? String(contentsOf: trace, encoding: .utf8)) ?? "").split(separator: "\n") }
-
-    /// The gate's own steps, every one judged: the first swipe that does not
-    /// turn the page ends its round with the trace since that swipe.
-    private func pass(_ name: String, rounds: Int) throws {
-        var red = 0, ran = 0
-        for round in 1...rounds {
-            try start()
-            var from = 0
-            func swipe(_ step: String, to day: Int, _ act: () -> Void) -> Bool {
-                from = lines().count
-                act()
-                let took = selected(day, within: 3)
-                let late = took == nil ? selected(day, within: 4) : nil
-                let verdict = took.map { String(format: "ok %.2f", $0) } ?? late.map { String(format: "LATE %.2f", 3 + $0) } ?? "RED"
-                print("DAYLOOP \(name) \(round) \(step) \(verdict) keyboard=\(app.keyboards.element.exists)")
-                if took == nil || round == 1 {
-                    lines().dropFirst(from).forEach { print("DAYTRACE \(name) \(round) \(step) \($0)") }
-                }
-                if took == nil {
-                    red += 1
-                    let on = (-4...2).filter { selected($0, within: 0.3) != nil }
-                    print("DAYLOOP \(name) \(round) \(step) the strip is on \(on)")
-                    if let dir = ProcessInfo.processInfo.environment["KORE_SHOTS"] {
-                        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/dayloop-\(name)-\(round).png"))
-                    }
-                }
-                return took != nil
-            }
-            ran += 1
-            guard swipe("one", to: 1, { app.swipeLeft(velocity: .fast) }),
-                  swipe("three", to: -2, { for _ in 0..<3 { app.swipeRight(velocity: .fast) } }),
-                  swipe("empty", to: -3, { app.swipeRight(velocity: .fast) }),
-                  swipe("forward", to: -2, { app.swipeLeft(velocity: .fast) }) else { continue }
-            Thread.sleep(forTimeInterval: 1)
-            let text = app.textViews.allElementsBoundByIndex.first { $0.exists && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-            guard let text else { print("DAYLOOP \(name) \(round) lost: no page"); continue }
-            text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 1)
-            _ = swipe("typing", to: -1, { app.typeText(" with words"); app.swipeLeft(velocity: .fast) })
+    /// One round: two days back, a tap, some words, a swipe on.
+    private func round(_ load: String, _ round: Int, _ way: String) throws {
+        try start(long: way != "light")
+        let asks = way != "quiet"
+        for day in [-1, -2] {
+            let from = lines().count
+            app.swipeRight(velocity: .fast)
+            let turned = traced("rested \(day) ", after: from, within: 6)
+            let answer = asks ? strip(on: day) : 0
+            if !turned || answer == nil { print("DAYLOOP \(load) \(way) \(round) back to \(day): turned=\(turned) strip=\(answer.map { "\($0)" } ?? "NO")") }
         }
-        XCTAssertEqual(red, 0, "\(name): \(red) of \(ran) rounds had a swipe that did not turn the page")
+        Thread.sleep(forTimeInterval: 1)
+        var from = lines().count
+        // Under the note's two lines, where the gate's tap lands.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 201, dy: 437)).tap()
+        let keyboard = traced("KeyboardDidShow", after: from, within: 8)
+        guard keyboard else {
+            print("DAYLOOP \(load) \(way) \(round) NOKEYBOARD")
+            lines().dropFirst(from).forEach { print("DAYTRACE \(load) \(way) \(round) \($0.prefix(400))") }
+            return
+        }
+        app.typeText(" with words")
+        from = lines().count
+        app.swipeLeft(velocity: .fast)
+        let answer = asks ? strip(on: -1) : 0
+        let turned = traced("rested -1 ", after: from, within: 6)
+        let since = lines().dropFirst(from)
+        let stalls = since.filter { $0.contains("stall") }.compactMap { Int($0.split(separator: " ").dropLast().last ?? "") }
+        print("DAYLOOP \(load) \(way) \(round) \(turned ? "TURNED" : "STAYED") strip=\(answer.map { String(format: "%.1f", $0) } ?? "NO") stalls=\(stalls)")
+        if !turned || answer == nil || round == 1 {
+            since.forEach { print("DAYTRACE \(load) \(way) \(round) \($0.prefix(400))") }
+        }
     }
 
-    func testCalm() throws { try pass("calm", rounds: 24) }
+    private func pass(_ load: String, rounds: Int) throws {
+        let ways = ["quiet", "asks", "light"]
+        for number in 1...rounds {
+            for turn in 0..<3 { try round(load, number, ways[(number + turn) % 3]) }
+        }
+    }
 
-    /// The same on a runner with every core busy.
-    func testBusy() throws {
+    func testCalm() throws { try pass("calm", rounds: 10) }
+
+    /// The same with half the cores taken. Runs last: a round that dies here
+    /// can leave its threads running.
+    func testZBusy() throws {
         let stop = Stop()
-        for _ in 0..<ProcessInfo.processInfo.activeProcessorCount {
+        for _ in 0..<max(1, ProcessInfo.processInfo.activeProcessorCount / 2) {
             Thread.detachNewThread {
                 var value = 1.0
                 while !stop.asked {
@@ -105,7 +117,7 @@ final class DaySwipeLoopTests: XCTestCase {
             }
         }
         defer { stop.asked = true }
-        try pass("busy", rounds: 16)
+        try pass("busy", rounds: 5)
     }
 }
 

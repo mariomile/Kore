@@ -20,6 +20,7 @@ enum DayTrace {
     static func watch(_ window: UIWindow) {
         guard on, window.gestureRecognizers?.contains(where: { $0 is Watcher }) != true else { return }
         window.addGestureRecognizer(Watcher())
+        stalls.start()
         let center = NotificationCenter.default
         for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
                      UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
@@ -27,6 +28,24 @@ enum DayTrace {
                 let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? -1
                 MainActor.assumeIsolated { log("\(name.rawValue) top=\(Int(end))") }
             }
+        }
+    }
+
+    private static let stalls = Stalls()
+
+    /// Says when the main thread was kept from its frames, and for how long.
+    @MainActor
+    private final class Stalls: NSObject {
+        private var last: CFTimeInterval = 0
+
+        func start() {
+            CADisplayLink(target: self, selector: #selector(tick(_:))).add(to: .main, forMode: .common)
+        }
+
+        @objc private func tick(_ link: CADisplayLink) {
+            let now = CACurrentMediaTime()
+            if last > 0, now - last > 0.25 { log("stall \(Int((now - last) * 1000)) ms") }
+            last = now
         }
     }
 

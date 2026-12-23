@@ -225,7 +225,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         guard !sliding else { return }
         current = Int((scroll.contentOffset.x / max(1, view.bounds.width)).rounded()) - Self.room
         front()
-        onRest(day(current))
+        onRest(day(current)); trace("rested \(current) ")
         tidyLater()
     }
 

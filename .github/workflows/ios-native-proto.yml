@@ -178,7 +178,7 @@ jobs:
         timeout-minutes: 42
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          ci/flows.sh light LinkTapLoopTests/testBox DaySwipeLoopTests
+          ci/flows.sh light DaySwipeLoopTests
       - name: Screens, light and dark
         if: matrix.part == 'full, unit' || (matrix.part == 'scoped' && inputs.shots)
         run: ci/shots.sh

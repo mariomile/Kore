@@ -7,6 +7,7 @@
     "crates/kit-script/kit/**",
     "crates/vendor/**",
     "**/*.xcassets/**",
+    "apps/ios-native/Fixtures/**",
     "apps/ios-native/KoreNative/Web/**",
     "apps/ios-native/KoreNativeTests/Fixtures/**",
     "apps/ios-native/Fixtures/**",

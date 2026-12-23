@@ -372,7 +372,7 @@ final class NoteTextView: UITextView {
         bring(rect, animated: animated)
     }
 
-    private func bring(_ rect: CGRect, animated: Bool) {
+    func bring(_ rect: CGRect, animated: Bool) {
         var visible = bounds.height - adjustedContentInset.top
         if let keyboard = Self.keyboard.frame, window != nil {
             visible -= max(0, bounds.maxY - convert(keyboard, from: nil).minY)
@@ -617,6 +617,80 @@ final class NoteTextView: UITextView {
         }
         updateCaret()
         selectionDisplay.follow()
+        updatePostRing()
+        postWords?.place()
+    }
+
+    // MARK: Saved X posts
+
+    /// The card of the post the selection is, in this view's coordinates.
+    var selectedPost: (() -> CGRect?)?
+    /// What VoiceOver can do with the selected post.
+    enum PostAction { case open, editText }
+    var onPostAction: ((PostAction) -> Void)?
+    /// Where a finger came down on the text; nil when it left or moved away.
+    var onTouch: ((CGPoint?) -> Void)?
+    /// Before the keyboard composes over the selection.
+    var willMark: (() -> Void)?
+    /// A post's words open for editing in its card.
+    var postWords: PostWords?
+    private var postRing: UIView?
+
+    /// The selected post wears the ring a selected picture has on the Mac, in
+    /// place of UIKit's tint and handles.
+    func updatePostRing() {
+        guard isFirstResponder, selectedRange.length > 0, let card = selectedPost?() else {
+            guard postRing != nil else { return }
+            postRing?.removeFromSuperview()
+            postRing = nil
+            selectionDisplay.maskSelection(false)
+            return
+        }
+        let ring = postRing ?? UIView()
+        if ring.superview == nil {
+            ring.isUserInteractionEnabled = false
+            ring.layer.borderWidth = 2
+            ring.layer.cornerRadius = Tokens.radiusXl + 2
+            ring.layer.cornerCurve = .continuous
+            ring.isAccessibilityElement = true
+            ring.accessibilityLabel = "Post selected"
+            ring.accessibilityIdentifier = "selected-post"
+            ring.accessibilityCustomActions = [
+                UIAccessibilityCustomAction(name: "Open on X") { [weak self] _ in self?.onPostAction?(.open) != nil },
+                UIAccessibilityCustomAction(name: "Edit text") { [weak self] _ in self?.onPostAction?(.editText) != nil },
+            ]
+            addSubview(ring)
+            postRing = ring
+        }
+        ring.layer.borderColor = Tokens.accent.resolvedColor(with: traitCollection).cgColor
+        let frame = card.insetBy(dx: -2, dy: -2)
+        if ring.frame != frame { ring.frame = frame }
+        selectionDisplay.maskSelection(true)
+    }
+
+    override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        willMark?()
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if touches.count == 1, let touch = touches.first { onTouch?(touch.location(in: self)) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesMoved(touches, with: event)
+        if isDragging { onTouch?(nil) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        onTouch?(nil)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        onTouch?(nil)
     }
 
     /// Keeps UIKit's drawn selection and caret on their words as the page restyles
@@ -823,9 +897,63 @@ final class NoteTextView: UITextView {
         caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
-    /// A touch on a table row whose words wrap lands on the words drawn there.
+    /// A touch in the room between two blocks belongs to the nearer one, a
+    /// card counting from edge to edge. UIKit gives some of it (the last
+    /// points under an X post's card) to the note's end or to the next card.
     override func closestPosition(to point: CGPoint) -> UITextPosition? {
-        placeInCells(at: point) ?? super.closestPosition(to: point)
+        // On a table row whose words wrap, the words drawn there.
+        if let cell = placeInCells(at: point) { return cell }
+        let position = super.closestPosition(to: point)
+        guard let position, let near = nearestRow(to: point.y) else { return position }
+        let answer = offset(from: beginningOfDocument, to: position)
+        let atEnd = answer == textStorage.length && near.distance > 0
+        guard !near.underNote, atEnd || near.inCard || isInCard(answer), !NSLocationInRange(answer, near.paragraph) else { return position }
+        if let there = super.closestPosition(to: CGPoint(x: point.x, y: near.y)),
+           NSLocationInRange(offset(from: beginningOfDocument, to: there), near.paragraph) { return there }
+        // UIKit can miss a line it is asked for right after the text rewraps.
+        let text = textStorage.string as NSString, end = NSMaxRange(near.paragraph)
+        let ended = end > near.paragraph.location && text.character(at: end - 1) == 10
+        return self.position(from: beginningOfDocument, offset: ended ? end - 1 : end) ?? position
+    }
+
+    /// The line on screen nearest to a height: its middle, how far it (or its
+    /// card) is, its paragraph, whether that is in a card, and whether the
+    /// height is on the page under the note's last block.
+    private struct NearestRow {
+        let y, distance: CGFloat
+        let paragraph: NSRange
+        let inCard, underNote: Bool
+    }
+
+    private func isInCard(_ offset: Int) -> Bool {
+        guard offset < textStorage.length else { return false }
+        return (textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart)?.filled == true
+    }
+
+    private func nearestRow(to y: CGFloat) -> NearestRow? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        var start = layout.textViewportLayoutController.viewportRange?.location ?? layout.documentRange.location
+        // A viewport that has not followed the page yet starts below the touch.
+        if let first = layout.textLayoutFragment(for: start), first.layoutFragmentFrame.minY + textContainerInset.top > y { start = layout.documentRange.location }
+        let away = { (top: CGFloat, bottom: CGFloat) in max(top - y, y - bottom, 0) }
+        var nearest: (fragment: NSTextLayoutFragment, row: CGFloat, distance: CGFloat, inCard: Bool)?
+        // Up to the touch only. A line that lost its layout has no rows to be near.
+        layout.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+            let top = fragment.layoutFragmentFrame.minY + textContainerInset.top
+            let marker = fragment as? MarkerFragment, card = marker?.card.flatMap { $0.filled ? $0 : nil }
+            let rows = (card == nil ? fragment.textLineFragments[...] : marker?.ownLines ?? []).map { $0.typographicBounds.offsetBy(dx: 0, dy: top) }
+            guard let row = rows.min(by: { away($0.minY, $0.maxY) < away($1.minY, $1.maxY) }) else { return true }
+            var distance = away(row.minY, row.maxY)
+            if let marker, let card { distance = away(top + (card.first ? card.marginAbove : 0), top + marker.cardHeight(card)) }
+            if distance < nearest?.distance ?? .infinity { nearest = (fragment, row.midY, distance, card != nil) }
+            return top < y
+        }
+        guard let nearest else { return nil }
+        let range = nearest.fragment.rangeInElement, from = content.offset(from: content.documentRange.location, to: range.location)
+        return NearestRow(y: nearest.row, distance: nearest.distance,
+                          paragraph: NSRange(location: from, length: content.offset(from: range.location, to: range.endLocation)),
+                          inCard: nearest.inCard,
+                          underNote: nearest.distance > 0 && y > nearest.row && range.endLocation.compare(layout.documentRange.endLocation) == .orderedSame)
     }
 
     /// The caret is the text's height, as WebKit draws it on Tauri: a line
@@ -1286,7 +1414,7 @@ final class NoteTextView: UITextView {
         if g !== panGestureRecognizer {
             let point = g.location(in: self)
             if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
-            if webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
+            if postWords?.contains(point) == true || webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)
     }
@@ -1380,8 +1508,10 @@ final class NoteTextView: UITextView {
     @objc private func escapePressed() {
         if overlay != nil, onEscape?() == true { return }
         let selection = selectedRange
-        guard selection.length > 0 else { return }
-        selectedRange = NSRange(location: NSMaxRange(selection), length: 0)
+        // Off a post that ends the note, the caret goes above it.
+        for edge in [NSMaxRange(selection), selection.location] where selectedRange.length > 0 {
+            selectedRange = NSRange(location: edge, length: 0)
+        }
     }
 
     /// Shift-Return: a line break inside the block. In a list item the new

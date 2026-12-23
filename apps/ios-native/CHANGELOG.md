@@ -9,11 +9,16 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.49 (2026-12-23)
 
+### New
+- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
+
 ### Faster
 - Writing in a long table stays quick: a key redraws its own row, not the whole table.
 
 ### Fixed
 - A table wider than the screen keeps its columns: the words wrap inside their cell, and the bars no longer show. Tap a cell and you write right there.
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
+- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
 
 ## 0.3.48 (2026-12-23)
 

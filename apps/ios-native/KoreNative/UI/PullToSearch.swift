@@ -201,14 +201,25 @@ private struct PullPan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         /// The vertical scroller under the finger, none over a header.
         private weak var scroller: UIScrollView?
-        /// When the finger last moved.
+        /// When the finger came down, and when it last moved.
+        private var down: TimeInterval = 0
         var moved: TimeInterval = 0
+
+        /// How long (s) a finger may rest before it pulls: past the hold on a
+        /// link or an embed (`longPressed`) it holds what is under it.
+        private static let hold: TimeInterval = 0.4
 
         /// Keeps the page at its top while a pull runs, and lets it bounce again after.
         func holdPage(_ hold: Bool) { scroller?.bouncesVertically = !hold }
 
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if recognizer.numberOfTouches == 0 { down = touch.timestamp }
+            return true
+        }
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             scroller = nil
+            guard CACurrentMediaTime() - down < Self.hold else { return false }
             guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
             // A held block moves with the finger, downward too: never a pull.
             guard !BlockDrag.holding else { return false }

@@ -54,7 +54,7 @@ final class ReplyLinksTests: XCTestCase {
     }
 
     private func sources(_ text: String) -> [String] {
-        let read = ReplySources(text) { $0 == "2026-12-21" }
+        let read = ReplySources(text, isDay: { $0 == "2026-12-21" }, path: { ["A": "Notes/A.md", "Notes/A.md": "Notes/A.md"][$0] })
         return [read.text] + read.notes.map(\.target)
     }
 
@@ -65,11 +65,22 @@ final class ReplyLinksTests: XCTestCase {
         XCTAssertEqual(sources("**Mill** — [[One oven]]"), ["**Mill**", "One oven"])
         XCTAssertEqual(sources("Two prices left [[One oven]] [[Two shops]]."), ["Two prices left.", "One oven", "Two shops"])
         XCTAssertEqual(sources("In [[Costs]] all is well. [[costs]] [[Mill]] [[Mill]]"), ["In [[Costs]] all is well.", "Mill"], "each note once")
+        XCTAssertEqual(sources("Done. [[A]] [our A](Notes/A.md) [[B#Plan]] [[b]]"), ["Done.", "A", "B#Plan"], "one note, named two ways")
+        XCTAssertEqual(sources("The price stands (source: [[Costs]])."), ["The price stands.", "Costs"])
+        XCTAssertEqual(sources("The price stands. (See [[Costs]])"), ["The price stands.", "Costs"])
+        XCTAssertEqual(sources("Done. ([[A]]) ([[B]])"), ["Done.", "A", "B"])
+        XCTAssertEqual(sources("Finito. [[A]], [[B]] e **[[C]]**."), ["Finito.", "A", "B", "C"])
+        XCTAssertEqual(sources("Done 🎉 [[A]]"), ["Done 🎉", "A"])
+        XCTAssertEqual(sources("Done\n[[A]]\n[[B]]"), ["Done", "A", "B"])
+        XCTAssertEqual(sources("**Fonti:** [[Costs]]"), ["**Fonti:**", "Costs"])
+        XCTAssertEqual(sources("I read these: [[A]], [[B]]."), ["I read these:", "A", "B"])
+        XCTAssertEqual(sources("[[A]] [[B]]"), ["", "A", "B"])
     }
 
     func testANoteInsideASentenceStaysThere() {
         for text in ["The price is in [[Costs]].", "See [[Costs]], [[Mill]].", "The list [[Costs]]", "Closed. [[Costs]] says why.", "[[Costs]]",
-                     "Due. [[2026-12-21]]", "Quoted. `[[Costs]] [[Mill]]`", "Online. https://example.com/a.md", "No notes (at all)."] {
+                     "Due. [[2026-12-21]]", "Quoted. `[[Costs]] [[Mill]]`", "Online. https://example.com/a.md", "I asked Dr. [[Rossi]]", "**Owner:** [[Ada]]",
+                     "Oven ([[A]]) and mill ([[B]])", "**Prices [[A]] [[B]]**", "The plan. [[plan.pdf]]", "No notes (at all)."] {
             XCTAssertEqual(sources(text), [text])
         }
     }

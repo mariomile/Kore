@@ -975,7 +975,7 @@ struct MarkdownText: View {
     /// below. While it is still `arriving` they wait: the next word may make
     /// them part of a sentence.
     private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
-        let sources = ReplySources(text) { EditorSyntax.dateChipLabel($0) != nil }
+        let sources = ReplySources(ReplyEmbed.words(text), isDay: { EditorSyntax.dateChipLabel($0) != nil }, path: { titles.path($0, in: store) })
         return VStack(alignment: .leading, spacing: 0) {
             if !sources.text.isEmpty {
                 StreamingText(text: inline(sources.text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)

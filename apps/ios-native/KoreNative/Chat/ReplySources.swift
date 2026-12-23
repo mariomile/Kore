@@ -12,57 +12,88 @@ struct ReplySources: Equatable {
     }
 
     /// The words, without the sources after them.
-    let text: String
-    let notes: [Note]
+    private(set) var text: String
+    private(set) var notes: [Note]
 
     /// How many a row shows before "2 more"; one left over is shown too.
     static let few = 3
     var fold: Int { notes.count > Self.few + 1 ? Self.few : notes.count }
 
-    /// `isDay` tells a day's link, which is a date and not a note.
-    init(_ source: String, isDay: (String) -> Bool) {
-        let links = ReplyLinks.links(in: source)
-        let whole = source as NSString
-        var start = whole.length, gaps = ""
-        var found: [ReplyLinks.Link] = []
+    /// All of `source` as words, no note in a row.
+    init(words source: String) { (text, notes) = (source, []) }
 
-        /// Steps back over `marks` before `start`, and says what they were.
-        func skip(_ marks: String, to floor: Int = 0) -> String {
-            let end = start
-            while start > floor, let mark = Unicode.Scalar(whole.character(at: start - 1)), marks.unicodeScalars.contains(mark) { start -= 1 }
-            return whole.substring(with: NSRange(location: start, length: end - start))
+    /// `isDay` tells a day's link, which is a date and not a note; `path` the
+    /// note a link leads to, so one note named two ways stands once.
+    init(_ source: String, isDay: (String) -> Bool, path: (String) -> String? = { _ in nil }) {
+        self.init(words: source)
+        // Each note's link becomes one sign, so the shapes below read plainly.
+        let links = ReplyLinks.links(in: source).filter { link in
+            link.target.map { !isDay($0) && VaultPath.classify($0) != .attachment } ?? false
         }
+        guard !links.isEmpty, !source.contains(Self.sign) else { return }
+        let signed = NSMutableString(string: source)
+        for link in links.reversed() { signed.replaceCharacters(in: link.range, with: Self.sign) }
+        let whole = NSRange(location: 0, length: signed.length)
+        guard Self.ending.firstMatch(in: signed as String, range: whole) != nil,
+              let match = Self.shapes.lazy.compactMap({ $0.firstMatch(in: signed as String, range: whole) }).first else { return }
 
-        let tail = skip(" \n.,;)", to: links.last.map { NSMaxRange($0.range) } ?? 0)
-        for link in links.reversed() {
-            guard NSMaxRange(link.range) == start, let target = link.target, !isDay(target) else { break }
-            found.insert(link, at: 0)
-            start = link.range.location
-            gaps += skip(" \n,;·•|")
+        func part(_ name: String) -> String {
+            let range = match.range(withName: name)
+            return range.location == NSNotFound ? "" : signed.substring(with: range)
         }
-        // The last gap is the one before them all.
-        let lead = found.isEmpty ? "" : whole.substring(with: NSRange(location: start, length: found[0].range.location - start))
-        let between = String(gaps.dropLast(lead.count))
-        let dash = skip("—–→-( ")
-        let words = whole.substring(to: start)
-        let named = Set(links.filter { $0.range.location < start }.compactMap { $0.target?.lowercased() })
-
-        // They follow a finished sentence, a line of their own or a dash; two
-        // or more with nothing between them are no part of a sentence either.
-        let bracketed = dash.contains("(") && tail.contains(")")
-        let stopped = ".!?:;…".contains(words.last { !"*_)\"”»".contains($0) } ?? " ")
-        let dashed = dash.contains(" ") && dash.contains { "—–→-".contains($0) } && !links.contains { NSMaxRange($0.range) == start }
-        let ended = stopped || bracketed || dashed || lead.contains("\n")
-        let listed = found.count > 1 && !between.contains { ",;".contains($0) }
-        guard !found.isEmpty, words.isEmpty ? found.count > 1 : ended || listed else {
-            (text, notes) = (source, [])
-            return
-        }
-        var seen = named
+        var words = part("words")
+        // Marks or brackets that close after the sources would be left open.
+        guard words.matches(of: #/\*+/#).count.isMultiple(of: 2),
+              words.count(where: { $0 == "(" }) == words.count(where: { $0 == ")" }) else { return }
         // The sentence keeps the full stop that came after them.
-        text = words + (!stopped && !words.isEmpty && (listed || bracketed) && tail.contains(".") ? "." : "")
-        notes = found.compactMap { link in
-            link.target.flatMap { seen.insert($0.lowercased()).inserted ? Note(target: $0, address: link.address) : nil }
+        if !part("stop").isEmpty, words.wholeMatch(of: #/(?s:.*)[.!?…:][*_)"”»]*/#) == nil { words += "." }
+
+        func key(_ link: ReplyLinks.Link) -> String {
+            let target = link.target ?? ""
+            return path(target) ?? ReplyLinks.stem(target.split(separator: "#").first.map(String.init) ?? target).lowercased()
         }
+        let inside = words.components(separatedBy: Self.sign).count - 1
+        var seen = Set(links.prefix(inside).map(key))
+        notes = links.dropFirst(inside).filter { seen.insert(key($0)).inserted }.compactMap { link in
+            link.target.map { Note(target: $0, address: link.address) }
+        }
+        let original = source as NSString
+        text = zip(words.components(separatedBy: Self.sign), links.prefix(inside).map { original.substring(with: $0.range) } + [""])
+            .map { $0 + $1 }.joined()
     }
+
+    /// Stands for a note's link while the shapes are read.
+    private static let sign = "\u{FFFC}"
+
+    /// Every shape ends in a note: most text stops here.
+    nonisolated(unsafe) private static let ending = try! NSRegularExpression(pattern: #"\x{FFFC}[\s.,;)*_]*\z"#)
+
+    /// Where the words end and their sources begin. `words` is as short as it
+    /// can be, so the row takes every note after them.
+    nonisolated(unsafe) private static let shapes: [NSRegularExpression] = {
+        let note = #"[*_(]{0,3}\x{FFFC}[*_)]{0,3}"#
+        let between = #"(?:[\s,;·•|&]|\b(?:e|ed|and)\b)*"#
+        let notes = "\(note)(?:\(between)\(note))*", several = "\(note)(?:\(between)\(note))+"
+        let label = #"(?i:font[ei]|sources?|not[ea]|notes|ved[ie]|see|cfr\.?|da|from)"#
+        let end = #"[\s,;)*_]*\.?[\s*_)]*\z"#, keepingStop = #"[\s,;)*_]*(?<stop>\.?)[\s*_)]*\z"#
+        // The last sentence, with no other note in it: "Forno ([[A]]) e mulino ([[B]])" is one.
+        let sentence = #"(?<words>(?:.*?[.!?…\n]\s)??[^\x{FFFC}]*?[^\x{FFFC}\s,;(*_—–→-][*_)]*)"#
+        let abbreviated = #"(?<!\b(?:dott|dr|sig|sigg|prof|ing|avv|mr|mrs|ms|st|vs|pag|pagg|art|es|cfr|ca|n|p|e\.g|i\.e|inc|ltd|no)\.)"#
+        return [
+            // Only notes.
+            #"(?<words>)\s*"# + several + end,
+            // In brackets: "Closed (source: [[A]])."
+            sentence + #"\s*[*_]{0,2}\((?:"# + label + #"\s*:?\s+)?"# + notes + #"\s*\)"# + keepingStop,
+            // After a finished sentence, an emoji, or on a line of their own.
+            #"(?<words>.*?(?:[.!?…][*_)\]"”»’]*(?i:"# + abbreviated + #")|\p{Extended_Pictographic}\x{FE0F}?))\s+"# + notes + end,
+            #"(?<words>.*?\S)[^\S\n]*\n\s*"# + notes + end,
+            // After a dash or an arrow.
+            sentence + #"\s+(?:[—–→]|-{1,2}>?)\s+"# + notes + keepingStop,
+            // After a label, or a colon when there are more.
+            #"(?<words>(?:.*?\s)??[*_]{0,2}"# + label + #"[*_]{0,2}:[*_]{0,2})\s*"# + notes + end,
+            #"(?<words>.*?:[*_]{0,2})\s*"# + several + end,
+            // Two or more with nothing between them are no part of a sentence.
+            sentence + #"\s+"# + "\(note)(?:\\s+\(note))+" + keepingStop,
+        ].map { try! NSRegularExpression(pattern: #"\A"# + $0, options: [.dotMatchesLineSeparators]) }
+    }()
 }

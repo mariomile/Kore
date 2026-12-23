@@ -71,7 +71,7 @@ enum ReplyLinks {
     }
 
     /// A Markdown path's file name; any other name as it is.
-    private static func stem(_ target: String) -> String {
+    static func stem(_ target: String) -> String {
         target.lowercased().hasSuffix(".md") ? ((target as NSString).lastPathComponent as NSString).deletingPathExtension : target
     }
 

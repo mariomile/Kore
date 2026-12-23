@@ -288,7 +288,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
@@ -299,7 +299,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// A Preview's post or video arrived from the web: its lines draw it.
+    /// What a Preview shows arrived from the web: its lines draw it.
     func restylePreviews(of url: String, in storage: NSTextStorage) {
         let text = storage.string as NSString
         var at = 0
@@ -310,6 +310,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let line = text.paragraphRange(for: found)
             style(storage, in: line)
             at = NSMaxRange(line)
+        }
+        // A page's is a fence: its card makes room for the picture.
+        for fence in fences where NSMaxRange(fence) <= text.length && text.range(of: url, range: fence).location != NSNotFound {
+            style(storage, in: text.paragraphRange(for: NSRange(location: fence.location, length: 0)))
         }
         storage.endEditing()
     }
@@ -403,9 +407,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let was = line(old), now = line(offset)
         guard was != now else { return }
         storage.beginEditing()
-        if let fm = frontmatter, (was.map { NSIntersectionRange($0, fm).length > 0 } ?? false) || (now.map { NSIntersectionRange($0, fm).length > 0 } ?? false) {
-            style(storage, in: fm)
-        }
         // A fence's card turns to its code (and back) as a whole.
         for l in [was, now].compactMap({ $0 }) {
             if let fence = fences.first(where: { NSIntersectionRange($0, l).length > 0 }), NSMaxRange(fence) <= text.length {
@@ -604,8 +605,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard opener == "```embed", let embed = EmbedSyntax.embedFence(body) else { return nil }
         guard previewsAllowed else { return .card(card(.locked, body, twin: twin) { MacEmbedBlock.noticeHeight }) }
         switch embed {
-        case .url(let url, _):
-            return .link(url)
+        case .url(let url, let layout):
+            return .link(url, large: layout == .large)
         case .html(let html):
             return .card(card(.html, html, twin: twin) { MacEmbedBlock.noticeHeight })
         }
@@ -615,7 +616,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// line, or a link's drawn card (the bare-address card's fragment).
     private enum FenceFace {
         case card(MacEmbedBlock)
-        case link(String)
+        case link(String, large: Bool)
     }
 
     /// A line that is one embed and nothing else, by what it shows: two
@@ -1055,6 +1056,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     static let cardHeight: CGFloat = 64
+    /// With the page's picture across its top.
+    static func cardHeight(under picture: MacCardPicture?) -> CGFloat { cardHeight + (picture?.height ?? 0) }
 
     /// The address of a line that is nothing but one http(s) link.
     static func cardURL(_ raw: String) -> String? {
@@ -1122,15 +1125,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let raw = text.substring(with: content)
 
-        // Frontmatter: the properties live in the inspector; here it folds
-        // away unless the caret is in it.
+        // Frontmatter: the properties under the title show it, here it is out
+        // of sight. The caret never gets into it, but can stand right after
+        // it, in a file that ends at its closing fence: that line keeps a
+        // line's height for it.
         if let fm = frontmatter, NSIntersectionRange(fm, line).length > 0 || (fm.location == line.location) {
-            let inside = caret.map { $0 >= fm.location && $0 <= NSMaxRange(fm) } ?? false
-            if inside {
-                s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 0, spacing: 4)], range: line)
-            } else {
-                hideLine(s, line)
-            }
+            if NSMaxRange(line) == text.length, !lineEndsWithNewline(line) { collapse(s, line) } else { hideLine(s, line) }
             return
         }
 
@@ -1171,9 +1171,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
                     p.paragraphSpacingBefore = blockGap
                     attrs[.macEmbed] = block
-                case .link(let url):
-                    p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
+                case .link(let url, let large):
+                    let picture = large ? MacCardPicture(of: url, column: columnWidth) : nil
+                    let height = Self.cardHeight(under: picture)
+                    p.minimumLineHeight = height; p.maximumLineHeight = height
                     attrs[.macCard] = url; attrs[.macURL] = url
+                    attrs[.macCardPicture] = picture
                 }
                 p.paragraphSpacing = blockGap
                 attrs[.paragraphStyle] = p
@@ -1838,6 +1841,7 @@ extension NSAttributedString.Key {
     static let macBlock = NSAttributedString.Key("app.kore.mac.block")
     /// A link card's address, on a line that is only that link.
     static let macCard = NSAttributedString.Key("app.kore.mac.card")
+    static let macCardPicture = NSAttributedString.Key("app.kore.mac.cardPicture")
     /// A Preview line's post or video (`MacPostEmbed`).
     static let macPost = NSAttributedString.Key("app.kore.mac.post")
     /// A page inside the note, drawn as its card (`MacPageCard`).

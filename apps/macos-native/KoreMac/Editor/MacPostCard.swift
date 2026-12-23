@@ -119,7 +119,7 @@ final class MacPostEmbed: NSObject {
     private static var hairline: NSColor { MacTokens.ns(.text).withAlphaComponent(0.14) }
     private static var muted: NSColor { MacTokens.ns(.text).withAlphaComponent(0.55) }
 
-    private static func picture(_ source: String?, in frame: CGRect, radius: CGFloat, images: MacWebImages) {
+    static func picture(_ source: String?, in frame: CGRect, radius: CGFloat, images: MacWebImages) {
         let path = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
         MacTokens.ns(.text).withAlphaComponent(0.05).setFill()
         path.fill()
@@ -312,6 +312,11 @@ final class MacPostEmbed: NSObject {
 /// A Preview's line, drawn as its post or video.
 final class MacPostFragment: NSTextLayoutFragment {
     var embed: MacPostEmbed?
+
+    /// Where the post draws, in the text container.
+    var drawnRect: CGRect {
+        CGRect(origin: CGPoint(x: layoutFragmentFrame.minX + (embed?.indent ?? 0), y: layoutFragmentFrame.minY), size: embed?.size ?? .zero)
+    }
 
     override var renderingSurfaceBounds: CGRect {
         let frame = layoutFragmentFrame

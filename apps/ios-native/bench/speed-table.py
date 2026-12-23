@@ -18,6 +18,7 @@ ROWS = [
     ("pageDaily", "Page: Daily", 50), ("pageAllNotes", "Page: All notes", 50), ("pageTasks", "Page: Tasks", 50), ("pageGraph", "Page: Graph", 50),
     ("pageType", "Page: type or collection", 50), ("pageFolder", "Page: folder", 50), ("pageSettings", "Settings", 50), ("pageOther", "Page: any other", 50),
     ("tab", "Tab switch", 50), ("split", "Split", 50), ("month", "Month", 50), ("sidebar", "Sidebar", 50),
+    ("fold", "Properties or backlinks, open or close", 50),
     ("search", "Search results", 30), ("save", "Save", 50), ("keystroke", "Keystroke", 16), ("scroll", "Scroll", None), ("input", "Hover, press", None),
     ("stall", "Main thread busy over 50 ms", None),
     ("systemLaunch", "Apple: launch", None), ("systemHang", "Apple: hang", None), ("systemScrollHitch", "Apple: scroll hitch, ms per s", None),

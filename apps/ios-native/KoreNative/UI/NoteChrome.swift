@@ -808,7 +808,8 @@ final class NoteTextView: UITextView {
     // MARK: Folding a section (`PageFold`)
 
     var foldStart: PageFoldStart?
-    let foldMotion = FoldMotion()
+    /// Made on first use: a stored value would be left zeroed (see `ticks`).
+    lazy var foldMotion = FoldMotion()
     /// The lines leaving past the screen's foot while a section opens.
     var foldTail: UIView?
 

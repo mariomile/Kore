@@ -90,7 +90,7 @@ extension NoteTextView {
         let still = UIAccessibility.isReduceMotionEnabled
         foldTail?.removeFromSuperview()
         foldTail = still ? nil : leavingLines(moved, in: picture)
-        foldMotion.run(moved, on: self, below: pane.frame.maxY, section: pane, fixed: [header, belowTitle, zoomBar, outline], still: still) { [weak self] in
+        foldMotion.run(moved, on: self, below: pane.frame.maxY, section: pane, fixed: [header, belowTitle, zoomBar], still: still) { [weak self] in
             self?.foldTail?.removeFromSuperview()
             self?.foldTail = nil
         }

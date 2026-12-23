@@ -169,8 +169,11 @@ final class TypeTableTests: XCTestCase {
         XCTAssertEqual(role.frame.minX, rest, accuracy: 2, "the fields came back")
         dragRight(on: role)
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.exists, "at the first column too")
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        edge.press(forDuration: 0.02, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+        // Slower than a flick: a busy test machine drops the flick's first
+        // points, and the drag then starts off the edge.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 1, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)), withVelocity: .default, thenHoldForDuration: 0)
+        shot("type-table-edge-swipe")
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForNonExistence(timeout: 3), "the edge swipe goes back")
     }
 

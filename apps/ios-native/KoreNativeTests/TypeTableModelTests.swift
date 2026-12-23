@@ -36,6 +36,9 @@ final class TypeTableModelTests: XCTestCase {
                         "2027-09-01": "1 Sep 2027", "2025-03-04": "4 Mar 2025"]
         for (stored, words) in expected { XCTAssertEqual(DayWords.label(stored: stored, today: today), words, stored) }
         XCTAssertEqual(DayWords.label(stored: "next spring", today: today), "next spring")
+        XCTAssertEqual(DayWords.label(stored: "2026-02-30", today: today), "2026-02-30", "no such day")
+        XCTAssertEqual(DayWords.label(stored: "2026-12-23T09:30", today: today), "Tomorrow")
+        XCTAssertEqual(CivilDay(stored: "2028-03-01")!.number - CivilDay(stored: "2028-02-28")!.number, 2, "a leap year")
     }
 
     func testOnlyAnOpenDeadlineIsLate() {

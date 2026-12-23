@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// What a row and its cells can ask of the table that owns them. One object
 /// for every row, so a row compares by its note alone and redraws only when
@@ -16,6 +17,7 @@ final class TypeRowActions {
     var peek: (NoteSummary) -> Void = { _ in }
     var move: (NoteSummary) -> Void = { _ in }
     var delete: (NoteSummary) -> Void = { _ in }
+    var share: (NoteSummary) -> Void = { _ in }
     var isReadOnly: (SchemaProperty) -> Bool = { _ in false }
 }
 
@@ -84,60 +86,121 @@ struct TypeColumnMenu: View {
     }
 }
 
-/// The options of a select cell, the current one ticked; tapping it again
-/// clears the value.
-struct TypeOptionMenu: View {
-    let row: TypeRow
-    let property: SchemaProperty
-    let actions: TypeRowActions
+// MARK: A row's menus
 
-    var body: some View {
+/// One line of a menu on a row, said once for the table, whose menus are
+/// UIKit's, and for the list, whose menus are SwiftUI's.
+struct TypeMenuItem: Identifiable {
+    let title: String
+    var icon: String?
+    /// Whether a choice is the one on; nil for what is no choice.
+    var ticked: Bool?
+    var destructive = false
+    /// The menu this line opens, when it opens one.
+    var sections: [[TypeMenuItem]] = []
+    var run: @MainActor () -> Void = {}
+    var id: String { title }
+}
+
+@MainActor
+enum TypeRowMenu {
+    /// A row's long press.
+    static func note(_ row: TypeRow, properties: [SchemaProperty], actions: TypeRowActions) -> [[TypeMenuItem]] {
+        let note = row.note
+        var items = [TypeMenuItem(title: "Peek", icon: "Eye") { actions.peek(note) }]
+        if let status = properties.first(where: { $0.type == "status" }), !actions.isReadOnly(status) {
+            items.append(TypeMenuItem(title: "Change \(status.name.lowercased())", icon: "Check", sections: options(row, status, actions: actions)))
+        }
+        items += [
+            TypeMenuItem(title: "Copy Link", icon: "Link") { NoteShare.copyLink(note) },
+            TypeMenuItem(title: "Share", icon: "Share") { actions.share(note) },
+            TypeMenuItem(title: "Move to folder", icon: "FolderMove") { actions.move(note) },
+        ]
+        return [items, [TypeMenuItem(title: "Delete", icon: "Trash", destructive: true) { actions.delete(note) }]]
+    }
+
+    /// The options of a select field, the current one ticked; picking it
+    /// again clears the value.
+    static func options(_ row: TypeRow, _ property: SchemaProperty, actions: TypeRowActions) -> [[TypeMenuItem]] {
         let current = TypeLens.cell(row, property).text
         let options = property.options + (current.isEmpty || property.options.contains(current) ? [] : [current])
-        ForEach(options, id: \.self) { option in
-            Toggle(option, isOn: Binding(get: { option == current }, set: { _ in
+        let choices = options.map { option in
+            TypeMenuItem(title: option, ticked: option == current) {
                 Haptics.selection()
                 actions.set(row.note, property, option == current ? nil : .string(option))
-            }))
+            }
         }
-        Divider()
-        Button { actions.edit(row.note, property) } label: { Label("Other value", image: "Pencil") }
+        return [choices, [TypeMenuItem(title: "Other value", icon: "Pencil") { actions.edit(row.note, property) }]]
     }
 }
 
-/// A row's long-press menu.
-struct TypeRowMenu: View {
-    let row: TypeRow
-    let properties: [SchemaProperty]
-    let actions: TypeRowActions
+/// Those lines in a SwiftUI menu.
+private struct TypeMenu: View {
+    let sections: [[TypeMenuItem]]
 
     var body: some View {
-        Button { actions.peek(row.note) } label: { Label("Peek", image: "Eye") }
-        if let status = properties.first(where: { $0.type == "status" }), !actions.isReadOnly(status) {
-            Menu {
-                TypeOptionMenu(row: row, property: status, actions: actions)
-            } label: { Label("Change \(status.name.lowercased())", image: "Check") }
+        ForEach(sections.indices, id: \.self) { index in
+            Section { ForEach(sections[index]) { TypeMenuLine(item: $0) } }
         }
-        NoteActions(note: row.note)
-        Button { actions.move(row.note) } label: { Label("Move to folder", image: "FolderMove") }
-        Divider()
-        Button(role: .destructive) { actions.delete(row.note) } label: { Label("Delete", image: "Trash") }
+    }
+}
+
+private struct TypeMenuLine: View {
+    let item: TypeMenuItem
+
+    var body: some View {
+        if !item.sections.isEmpty {
+            Menu { TypeMenu(sections: item.sections) } label: { label }
+        } else if let ticked = item.ticked {
+            Toggle(item.title, isOn: Binding(get: { ticked }, set: { _ in item.run() }))
+        } else {
+            Button(role: item.destructive ? .destructive : nil) { item.run() } label: { label }
+        }
+    }
+
+    @ViewBuilder private var label: some View {
+        if let icon = item.icon { Label(item.title, image: icon) } else { Text(item.title) }
+    }
+}
+
+extension UIMenu {
+    /// Those lines in a UIKit menu.
+    static func lines(_ sections: [[TypeMenuItem]]) -> UIMenu {
+        UIMenu(children: sections.map { items in UIMenu(options: .displayInline, children: items.map(element)) })
+    }
+
+    private static func element(_ item: TypeMenuItem) -> UIMenuElement {
+        let image = item.icon.flatMap { UIImage.kore($0, size: 20) }
+        if !item.sections.isEmpty { return UIMenu(title: item.title, image: image, children: lines(item.sections).children) }
+        return UIAction(title: item.title, image: image, attributes: item.destructive ? .destructive : [], state: item.ticked == true ? .on : .off) { _ in item.run() }
+    }
+}
+
+/// The note a long press lifts, drawn as the list draws it.
+struct TypeRowPreview: View {
+    let row: TypeRow
+    let plot: TypeTablePlot
+    /// A preview is hosted outside the page's environment.
+    let store: VaultStore
+
+    static let width: CGFloat = 344
+
+    var body: some View {
+        TypeListRow(row: row, columns: plot.columns.map(\.property), finished: plot.finished.contains(row.id))
+            .padding(Tokens.space2)
+            .frame(width: Self.width)
+            .background(Color(token: Tokens.surface))
+            .environment(store)
     }
 }
 
 extension View {
-    /// The long press on a note's row: the note as the list draws it, lifted,
-    /// with its menu.
+    /// The long press on a note of a list: the note, lifted, with its menu.
     func typeRowMenu(_ row: TypeRow, plot: TypeTablePlot, actions: TypeRowActions, store: VaultStore) -> some View {
         contextMenu {
-            TypeRowMenu(row: row, properties: plot.properties, actions: actions).environment(store)
+            TypeMenu(sections: TypeRowMenu.note(row, properties: plot.properties, actions: actions))
         } preview: {
-            // Hosted outside this view's environment.
-            TypeListRow(row: row, columns: plot.columns.map(\.property), finished: plot.finished.contains(row.id))
-                .padding(Tokens.space2)
-                .frame(width: 344)
-                .background(Color(token: Tokens.surface))
-                .environment(store)
+            TypeRowPreview(row: row, plot: plot, store: store)
         }
     }
 }

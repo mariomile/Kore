@@ -10,7 +10,7 @@ final class TypeTableSpeedTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         try Episodes.write(600, to: vault)
-        _ = MotionCheck.launch(app)
+        _ = MotionCheck.launch(app, extra: Episodes.arguments)
         app.buttons["Notes"].firstMatch.tap()
         rest(1.5)
         named("Types").tap()

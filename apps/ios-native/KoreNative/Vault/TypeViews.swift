@@ -405,9 +405,12 @@ enum TypeLens {
             default: return .orderedSame
             }
         }
-        return rows.sorted { a, b in
-            for sort in chain {
-                let ka = key(a, sort), kb = key(b, sort)
+        // Each row's keys once, not at every comparison.
+        let keyed = rows.map { row in (row: row, keys: chain.map { key(row, $0) }) }
+        return keyed.sorted { one, other in
+            let a = one.row, b = other.row
+            for (place, sort) in chain.enumerated() {
+                let ka = one.keys[place], kb = other.keys[place]
                 // Empty values sink, whichever way the sort runs.
                 if case .none = ka, case .none = kb { continue }
                 if case .none = ka { return false }
@@ -417,7 +420,7 @@ enum TypeLens {
             }
             if a.note.modified != b.note.modified { return a.note.modified > b.note.modified }
             return a.note.path < b.note.path
-        }
+        }.map(\.row)
     }
 
     /// The fields a sort offers: Title, the type's fields, then Updated.
@@ -570,9 +573,7 @@ extension TypeLens {
 
     /// The day a value names, `YYYY-MM-DD` (a time after it is ignored).
     static func day(_ text: String) -> String? {
-        let head = String(text.prefix(10))
-        guard head.count == 10, dayFormat.date(from: head) != nil else { return nil }
-        return head
+        CivilDay(stored: text) == nil ? nil : String(text.prefix(10))
     }
 
     /// The timeline's start and end fields (core's timelineFieldsOf).

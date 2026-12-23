@@ -16,7 +16,7 @@ final class TypeTableGridTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         try Episodes.write(42, to: vault)
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"] + Episodes.arguments
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         app.buttons["Notes"].firstMatch.tap()

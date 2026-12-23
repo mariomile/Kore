@@ -240,9 +240,9 @@ struct NotesPage: View {
         return "\(total.formatted()) \(noun)"
     }
 
-    /// The list layout's rows. All notes lists its files as rows of their own.
+    /// The list layout's rows, the files among the notes as rows of their own.
     private var rows: [NoteSummary] {
-        guard scope == .all else { return notes }
+        guard !shownFiles.isEmpty else { return notes }
         return cards.map { card in
             switch card {
             case .note(let note): note
@@ -326,7 +326,10 @@ struct NotesTable: View {
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
-                              NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
+                              // A file listed among the notes has a file's menu.
+                              NSMenu((note.path as NSString).pathExtension.lowercased() == "md"
+                                  ? NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) })
+                                  : FileMenu.actions(note.path, store: store, session: session))
                           })
         }
         .environment(\.notesGrid, grid)
@@ -406,6 +409,8 @@ struct TagChips: View {
     var max = 2
     /// A type column's chips: neutral tone, never a colour (§11 type chips).
     var neutral = false
+    /// A × stands over the chip's end.
+    var removing = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -415,6 +420,7 @@ struct TagChips: View {
                     .font(MacTokens.meta)
                     .foregroundStyle(neutral ? MacTokens.textSecondary : MacTokens.optionInk(color))
                     .lineLimit(1)
+                    .chipEnd(fading: removing)
                     .padding(.horizontal, MacTokens.space2)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(neutral ? MacTokens.surfaceHover : MacTokens.optionWash(color)))
@@ -570,7 +576,7 @@ struct NoteMenu: View {
             .button("Open in New Tab") { session.newTab(.note(note.path)) },
             .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
             .button("Open in New Window") { openWindow(note.path) },
-            .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
+            .button(note.pinned ? "Unpin" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
             .divider,
             .button("Rename…") { FileActions.rename(note, store: store, session: session) },
             .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
@@ -590,7 +596,7 @@ struct NoteMenu: View {
             },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
-            .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },
+            .button("Move to Trash", destructive: true) { FileActions.trash([note], store: store, session: session) },
         ]
     }
 }

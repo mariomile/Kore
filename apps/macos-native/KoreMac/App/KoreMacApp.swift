@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Fonts.register()
         MacAppearance.applyTheme()
         MacReminders.install()
+        SpellingGuesses.hold()
         _ = McpServers.shared
     }
 
@@ -83,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Into its note first, whose save this then waits for.
+        PropertyDraft.open?.write()
         EditorSession.saveAll(in: NSApp.windows)
         SpeedRecorder.shared.flush()
     }
@@ -185,11 +188,15 @@ enum MacReminders {
 struct NoteWindow: View {
     let path: String
     @Environment(MacSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
     @State private var visibility = PageVisibility(front: true)
 
     var body: some View {
         if let store = session.store, !path.isEmpty {
             NotePage(path: path)
+                .onChange(of: session.trashed) { before, now in
+                    if now.dropFirst(before.count).contains(where: MacRoute.note(path).isAbout) { dismiss() }
+                }
                 .overlay(alignment: .topTrailing) { NoteFindCorner() }
                 .environment(\.pageVisibility, visibility)
                 .environment(store)

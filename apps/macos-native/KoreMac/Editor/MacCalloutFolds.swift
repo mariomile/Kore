@@ -100,7 +100,7 @@ extension MacMarkerFragment {
     /// The chevron's place, just after the title's last word (24 pt, as on
     /// the iPhone), in this fragment's coordinates.
     var chevronFrame: CGRect? {
-        guard isShut != nil, let line = textLineFragments.last else { return nil }
+        guard isShut != nil, let line = ownLines.last else { return nil }
         let size = MacBlock.iconWidth
         let x = lastWordEnd(of: line) + MacTokens.space2
         return CGRect(x: x, y: capMiddle(of: line) - size / 2, width: size, height: size)

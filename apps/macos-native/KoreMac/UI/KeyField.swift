@@ -50,13 +50,18 @@ struct KeyField: NSViewRepresentable {
         field.delegate = context.coordinator
         field.suggesting = { [weak coordinator = context.coordinator] in coordinator?.links?.isOpen ?? false }
         field.setAccessibilityLabel(accessibilityLabel)
+        field.setAccessibilityPlaceholderValue(placeholder)
         style(field)
         return field
     }
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text { field.stringValue = text }
+        if field.stringValue != text {
+            field.stringValue = text
+            // Words put in from outside (a saved search picked): typing goes on after them.
+            field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        }
         style(field)
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest

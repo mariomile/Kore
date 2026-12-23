@@ -167,6 +167,21 @@ import XCTest
         XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
     }
 
+    func testNothingIsSelectedWhileAPostsWordsAreOpen() throws {
+        let view = try editor(), post = range(Self.ada, in: view)
+        view.setSelectedRange(post)
+        view.editWords(ofPostAt: post.location)
+        XCTAssertEqual(view.selectedRange().length, 0, "AppKit would paint it grey under the card")
+        let field = try XCTUnwrap(view.postWords?.views.first as? PostWordsField)
+        field.insertText(" More.", replacementRange: field.selectedRange())
+        view.postWords?.finish()
+        let grown = NSRange(location: post.location, length: post.length + 6)
+        XCTAssertEqual(view.selectedRange(), grown, "the post is selected again, whole")
+        view.editWords(ofPostAt: post.location)
+        view.postWords?.finish()
+        XCTAssertEqual(view.selectedRange(), grown, "also when nothing changed")
+    }
+
     func testEditTextChangesOnlyTheWords() throws {
         let view = try editor()
         view.editWords(ofPostAt: range(Self.ada, in: view).location)

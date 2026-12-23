@@ -22,6 +22,18 @@ import XCTest
         }
     }
 
+    /// December 2026 starts on a Tuesday, in Italy's weeks and in America's.
+    func testEachColumnIsNamedAfterItsDays() throws {
+        for (region, names) in [("it_IT", ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]), ("en_US", ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"])] {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = Locale(identifier: region)
+            let weeks = DateField.weeks(of: try day("2026-12-23"), calendar: calendar)
+            for week in weeks { XCTAssertEqual(week.map(DateField.weekday), names, region) }
+            let column = try XCTUnwrap(weeks.flatMap { $0 }.firstIndex(of: try day("2026-12-23"))) % 7
+            XCTAssertEqual(names[column], "We", region)
+        }
+    }
+
     func testTheArrowsWalkTheDaysAndReturnPicks() async throws {
         var picked: Date?, closed = 0
         let field = DateField(day: try day("2026-12-31"), pick: { picked = $0 }, clear: {}, close: { closed += 1 })
@@ -75,15 +87,18 @@ import XCTest
         var fill: NSColor?
         appearance.performAsCurrentDrawingAppearance { fill = MacTokens.ns(.accentFill).usingColorSpace(.sRGB) }
         let accent = try XCTUnwrap(fill)
-        var count = 0
-        for y in 0..<map.pixelsHigh {
-            for x in 0..<map.pixelsWide {
-                let color = try XCTUnwrap(map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                let away = abs(color.redComponent - accent.redComponent) + abs(color.greenComponent - accent.greenComponent)
-                    + abs(color.blueComponent - accent.blueComponent)
-                if away < 0.1 { count += 1 }
-            }
+        let wanted = [accent.redComponent, accent.greenComponent, accent.blueComponent].map { Int($0 * 255) }
+        // Drawn again in sRGB, so its bytes are the accent's own numbers.
+        let picture = try XCTUnwrap(map.cgImage), wide = picture.width, high = picture.height
+        var bytes = [UInt8](repeating: 0, count: wide * high * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                    space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            try XCTUnwrap(context).draw(picture, in: CGRect(x: 0, y: 0, width: wide, height: high))
         }
-        return CGFloat(count) / CGFloat(map.pixelsWide * map.pixelsHigh)
+        let count = stride(from: 0, to: bytes.count, by: 4).count { pixel in
+            (0..<3).reduce(0) { $0 + abs(Int(bytes[pixel + $1]) - wanted[$1]) } < 24
+        }
+        return CGFloat(count) / CGFloat(wide * high)
     }
 }

@@ -32,17 +32,17 @@ struct DateField: View {
     }
 
     var body: some View {
-        let calendar = DateDisplay.calendar
+        let calendar = DateDisplay.calendar, weeks = Self.weeks(of: month, calendar: calendar)
         VStack(alignment: .leading, spacing: MacTokens.space1) {
             header
             HStack(spacing: Self.gap) {
-                ForEach(Self.weekdays(calendar), id: \.self) { weekday in
-                    Text(weekday).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                ForEach(weeks.first ?? [], id: \.self) { date in
+                    Text(Self.weekday(date)).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
                         .frame(width: Self.cell, height: MacTokens.space6)
                 }
             }
             VStack(spacing: Self.gap) {
-                ForEach(Self.weeks(of: month, calendar: calendar), id: \.first) { week in
+                ForEach(weeks, id: \.first) { week in
                     HStack(spacing: Self.gap) {
                         ForEach(week, id: \.self) { date in
                             DayCell(date: date, size: Self.cell,
@@ -60,6 +60,8 @@ struct DateField: View {
                 Button(action: choice.run) { ChoiceRow(choice: choice, lit: overClear) }
                 .buttonStyle(.korePlain)
                 .onPointer { overClear = $0 }
+                // Its icon stands under the first day of each week.
+                .padding(.horizontal, -MacTokens.space1)
             }
         }
         .fixedSize()
@@ -77,6 +79,8 @@ struct DateField: View {
             StripButton(icon: "ChevronRight", muted: true, help: "Next month") { turn(1) }
         }
         .padding(.leading, MacTokens.space2)
+        // The last arrow stands over the last day of each week.
+        .padding(.trailing, (Self.cell - 28) / 2)
     }
 
     /// The lit day goes along, so Return never picks a day out of sight.
@@ -122,11 +126,10 @@ struct DateField: View {
         return weeks
     }
 
-    private static func weekdays(_ calendar: Calendar) -> [String] {
-        var calendar = calendar
-        calendar.locale = english
-        let symbols = calendar.shortStandaloneWeekdaySymbols
-        return (0..<7).map { String(symbols[($0 + calendar.firstWeekday - 1) % 7].prefix(2)) }
+    /// The name over a column, read from a date in it: the two can't disagree,
+    /// whatever day the week starts on.
+    static func weekday(_ date: Date) -> String {
+        String(date.formatted(.dateTime.weekday(.abbreviated).locale(english)).prefix(2))
     }
 }
 

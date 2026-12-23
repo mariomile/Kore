@@ -28,6 +28,15 @@ final class AnimationTests: XCTestCase {
         super.record(issue)
     }
 
+    /// The daily notes as they were, once the test is over: the next one
+    /// counts on the task ticked here.
+    private func putBackDays() throws {
+        let days = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["KORE_VAULT"])).appendingPathComponent("daily")
+        let kept = try FileManager.default.contentsOfDirectory(at: days, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "md" }.map { ($0, try Data(contentsOf: $0)) }
+        addTeardownBlock { for (file, text) in kept { try text.write(to: file) } }
+    }
+
     /// Opens a note written for this test, gone after it.
     private func open(note title: String, _ text: String) throws {
         let vault = try XCTUnwrap(ProcessInfo.processInfo.environment["KORE_VAULT"])
@@ -105,7 +114,8 @@ final class AnimationTests: XCTestCase {
         assertToggles("Pins' handles", app.buttons["Edit"].firstMatch)
     }
 
-    func testTasks() {
+    func testTasks() throws {
+        try putBackDays()
         tab("Tasks").tap()
         rest(1.5)
         assertSwitches("Tasks view changes", button("Today, "), button("Inbox, "))
@@ -154,7 +164,8 @@ final class AnimationTests: XCTestCase {
         for _ in 0..<2 { app.swipeUp(velocity: .fast) }
         rest(1.5)
         guard let title = spot(app.buttons["note-bar-title"].firstMatch, "Outline opens") else { return }
-        let away = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let away = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.93))
+        // Under the card, which is most of the screen: on it a tap is a pick.
         assertSmooth("Outline opens", back: away.press, title.press)
         XCTAssertTrue(app.otherElements["outline-panel"].firstMatch.waitForExistence(timeout: 2), "the outline")
         assertSmooth("Outline closes", away.press)

@@ -60,10 +60,12 @@ struct TaskStamps: Equatable {
     /// due date, where every version of Kore still reads the date.
     static func assigning(_ name: String?, in line: String) -> String {
         var bare = line
-        while let owner = assignee(of: withoutID(bare)) {
-            bare = (bare as NSString).replacingCharacters(in: owner.range, with: "")
+        if let owner = assignee(of: withoutID(bare)) { bare = (bare as NSString).replacingCharacters(in: owner.range, with: "") }
+        guard let name else {
+            // The words may end with a name of their own: a full stop keeps it one.
+            guard let mention = assignee(of: withoutID(bare)) else { return bare }
+            return (bare as NSString).replacingCharacters(in: NSRange(location: NSMaxRange(mention.range), length: 0), with: ".")
         }
-        guard let name else { return bare }
         let (head, tail) = splitTail(bare)
         guard let stamp = TaskDates.dueStamp(head) else { return "\(head) @\(name)\(tail)" }
         let ns = head as NSString
@@ -73,11 +75,16 @@ struct TaskStamps: Equatable {
         return before.isEmpty || assignee(of: named) == nil ? "\(head) @\(name)\(tail)" : named + tail
     }
 
-    /// `words` with a task's stamps put back on them. What the words end with
-    /// themselves wins: a name typed last hands the task over.
-    static func stamping(_ words: String, with stamps: TaskStamps) -> String {
-        let typed = TaskStamps(words)
-        var out = removing(from: words).trimmingTrailingSpaces
+    /// `words` with a task's stamps put back on them. A name typed last hands
+    /// the task over, unless the words ended with it before (`mention`):
+    /// "Call @sam", which Ada has.
+    static func stamping(_ words: String, with stamps: TaskStamps, mention: String? = nil) -> String {
+        var typed = TaskStamps(words)
+        var out = withoutID(words)
+        if typed.assignee != nil, typed.assignee == mention { typed.assignee = nil } else if let owner = assignee(of: out) {
+            out = (out as NSString).replacingCharacters(in: owner.range, with: "")
+        }
+        out = approving(out).trimmingTrailingSpaces
         if let name = typed.assignee ?? stamps.assignee { out += " @\(name)" }
         if typed.needsApproval || stamps.needsApproval { out += " #approve" }
         if let id = stamps.id ?? typed.id { out += " ^\(id)" }
@@ -94,6 +101,15 @@ struct TaskStamps: Equatable {
     /// `line`, from its box, with an id when nothing else keeps it on the list.
     static func listing(_ line: String) -> String {
         TaskStamps(line).lists(line) ? line : line.trimmingTrailingSpaces + " ^\(BlockIds.newId())"
+    }
+
+    /// What was typed as an agent's name, as a task can hold it: "Ada Bot"
+    /// is `Ada-Bot`. Nil when it is no name, or one the task tools give the
+    /// user and the caller (`slugOf`, packages/core/src/tasks/task-vault.ts).
+    static func naming(_ typed: String) -> String? {
+        let words = typed.split { $0.isWhitespace || $0 == "@" }.joined(separator: "-")
+        guard words.range(of: "^\(name)$", options: .regularExpression) != nil, !["repeat", "user", "me"].contains(words.lowercased()) else { return nil }
+        return words
     }
 
     /// `line` parted before its closing `#approve` and `^id`.

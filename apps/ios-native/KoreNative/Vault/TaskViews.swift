@@ -381,9 +381,9 @@ extension Vault {
 
     /// One task line from its parts: words, `!` priority, who has it, due
     /// date and time, and what stays last. A name that ends the words wins.
-    static func taskLine(marker: String, words: String, due: Date?, time: String?, priority: Int, stamps: TaskStamps = TaskStamps()) -> String {
+    static func taskLine(marker: String, words: String, due: Date?, time: String?, priority: Int, stamps: TaskStamps = TaskStamps(), mention: String? = nil) -> String {
         let typed = words.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
-        var text = TaskStamps.stamping(typed, with: stamps)
+        var text = TaskStamps.stamping(typed, with: stamps, mention: mention)
         if priority > 0 { text = String(repeating: "!", count: min(priority, 2)) + " " + text }
         return TaskDates.settingDue(due, time: due == nil ? nil : time, in: marker + " " + text)
     }
@@ -398,7 +398,8 @@ extension Vault {
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
         let original = ns.substring(with: line)
-        var rebuilt = Self.taskLine(marker: box, words: text, due: due, time: time, priority: priority, stamps: TaskStamps(original))
+        var rebuilt = Self.taskLine(marker: box, words: text, due: due, time: time, priority: priority, stamps: TaskStamps(original),
+                                    mention: TaskStamps(task.editableWords).assignee)
         // One on the list stays there when its date or priority goes.
         if task.isListed, !isDaily(task.notePath) { rebuilt = TaskStamps.listing(rebuilt) }
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
@@ -420,14 +421,15 @@ extension Vault {
         return next
     }
 
-    /// The task removed with what is written under it, which says nothing
-    /// without its line; the subtasks stay.
+    /// The task removed. What is written under a shared one goes with it, as
+    /// it says nothing without its line; its subtasks stay, and so does all
+    /// that is under any other checkbox.
     func removeTask(_ task: TaskItem) throws -> String {
         let source = try read(task.notePath)
         let offset = try offset(of: task, in: source)
         let ns = source as NSString
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
-        let end = TaskThread(at: offset, in: ns).end
+        let end = task.isDiscussed || task.stamps.id != nil ? TaskThread(at: offset, in: ns).end : NSMaxRange(line)
         let next = ns.replacingCharacters(in: NSRange(location: line.location, length: end - line.location), with: "")
         _ = try save(next, to: task.notePath, base: source)
         return next

@@ -209,6 +209,7 @@ struct VaultTools: Sendable {
         guard candidates.count == 1, let task = candidates.first else {
             throw ToolError.noMatch(candidates.isEmpty ? "No open task matches \"\(words)\"." : "\(candidates.count) open tasks match \"\(words)\"; use more of its words or pass its note.")
         }
+        guard !task.waitsForApproval else { throw ToolError.noMatch("\"\(task.text)\" waits for the user's ok: they approve it in Tasks.") }
         _ = try writable(task.notePath)
         let before = try? vault.read(task.notePath)
         _ = try vault.toggleTask(task, onlyComplete: true)

@@ -202,3 +202,8 @@ enum NoteMarks {
     private static let definitionLine = try! NSRegularExpression(pattern: #"^[ \t]*\[\^([A-Za-z0-9_-]+)\]:[ \t]*"#)
     private static let definitionAnywhere = try! NSRegularExpression(pattern: #"(?m)^[ \t]*\[\^([A-Za-z0-9_-]+)\]:[ \t]*(.*)$"#)
 }
+
+extension TaskItem {
+    /// What its box says.
+    var state: NoteMarks.TaskState { NoteMarks.TaskState(marker: raw) ?? .todo }
+}

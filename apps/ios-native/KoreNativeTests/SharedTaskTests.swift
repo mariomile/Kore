@@ -44,7 +44,22 @@ final class SharedTaskTests: XCTestCase {
         XCTAssertEqual(TaskStamps.assigning(nil, in: "[ ] Call Lume @ada ^t7k2m9"), "[ ] Call Lume ^t7k2m9")
     }
 
+    func testWordsThatEndWithANameKeepIt() throws {
+        XCTAssertEqual(TaskStamps.assigning("leo", in: "[ ] Call @sam @ada ^t7k2m9"), "[ ] Call @sam @leo ^t7k2m9")
+        XCTAssertEqual(TaskStamps.assigning(nil, in: "[ ] Call @sam @ada ^t7k2m9"), "[ ] Call @sam. ^t7k2m9", "Sam does not get it")
+        try write("- [ ] Call @sam @ada ^t7k2m9\n", to: "Plan.md")
+        let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
+        XCTAssertEqual(try vault.updateTask(task, text: task.editableWords, due: nil, time: nil, priority: 2), "- [ ] !! Call @sam @ada ^t7k2m9\n")
+    }
+
     // MARK: Under the line
+
+    func testABoxInCodeUnderTheTaskIsNoSubtask() {
+        let source = "- [/] Script @ada ^t7k2m9\n  - ```md\n    - [ ] sample\n    ```\n  - then this\n  - [ ] sub\n"
+        let thread = TaskThread(at: 2, in: source as NSString)
+        XCTAssertTrue(thread.details.contains("then this"), "\(thread.details)")
+        XCTAssertEqual((source as NSString).substring(from: thread.end), "  - [ ] sub\n")
+    }
 
     func testTheThreadHoldsDetailsAndCommentsButNotSubtasks() {
         let source = """
@@ -73,6 +88,17 @@ final class SharedTaskTests: XCTestCase {
     func testApprovingGivesTheTaskBackWhenALastStepIsLeft() throws {
         XCTAssertEqual(try after(.approve, "- [?] Proposal @ada #approve ^t7k2m9\n  - Then: send it\n"),
                        "- [/] Proposal @ada ^t7k2m9\n  - Then: send it\n  - 2025-12-22 10:42Z, User: Approved\n")
+    }
+
+    func testOnlyApprovingClosesATaskThatWaits() throws {
+        let source = "# Plan\n- [?] Proposal @ada #approve ^t7k2m9\n  - Then: send it\n\nafter\n"
+        try write(source, to: "Plan.md")
+        let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
+        XCTAssertThrowsError(try vault.toggleTask(task, onlyComplete: true))
+        XCTAssertEqual(try vault.read("Plan.md"), source)
+        let edit = Vault.approval(at: task.offset, in: source, now: now)
+        XCTAssertEqual((source as NSString).replacingCharacters(in: edit.range, with: edit.text), try vault.take(.approve, on: task, now: now), "its box in the note")
+        XCTAssertLessThanOrEqual(NSMaxRange(edit.range), (source as NSString).range(of: "after").location)
     }
 
     func testTheNextOccurrenceOfARepeatingTaskAsksAgainAndHasNoID() throws {
@@ -115,6 +141,11 @@ final class SharedTaskTests: XCTestCase {
         try "- [ ] Proposal @ada ^t7k2m9\n  - Fixed price\n  - [ ] sub\n- [ ] next\n".write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
         let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
         XCTAssertEqual(try vault.removeTask(task), "  - [ ] sub\n- [ ] next\n")
+    }
+
+    func testDeletingACheckboxKeepsWhatIsUnderIt() throws {
+        try write("- [ ] milk\n  - the blue one\n", to: "Plan.md")
+        XCTAssertEqual(try vault.removeTask(XCTUnwrap(vault.tasks(in: "Plan.md").first)), "  - the blue one\n")
     }
 
     // MARK: The list
@@ -227,14 +258,33 @@ final class SharedTaskTests: XCTestCase {
         XCTAssertEqual(try vault.read("Plan.md"), source)
     }
 
-    func testTheBoardCountsWhatOnePersonHas() throws {
-        let source = "- [?] Proposal @ada ^t7k2m9\n- [ ] Report @bo ^t7k2m8\n- [ ] Call the bank ^t7k2m7\n- [ ] milk\n"
-        try source.write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
-        func board(_ person: TaskPerson) -> TaskBoard {
-            TaskBoard.make(TaskBoard.Source(tasks: 1, notes: 1, layout: 0, day: now, person: person), open: vault.tasks(in: "Plan.md"), done: nil,
-                           layout: DailyLayout.load(root: root), paths: ["Plan.md"]) { _ in nil }
-        }
-        XCTAssertEqual(board(.everyone).people.map { "\($0.person.title) \($0.count)" }, ["Everyone 3", "You 2", "Agents 2", "ada 1", "bo 1"])
-        XCTAssertEqual(board(.agent("bo")).counts[.all], 1)
+    func testAnAgentsNameIsTypedAsPeopleWriteIt() {
+        XCTAssertEqual(TaskStamps.naming(" @Ada Bot "), "Ada-Bot")
+        XCTAssertNil(TaskStamps.naming("!!"))
+        XCTAssertNil(TaskStamps.naming("Me"), "the task tools read it as whoever asks")
+        XCTAssertNil(TaskStamps.naming(""))
+    }
+
+    func testAReplyIsSentOnceItSaysWhoAndWhy() {
+        let task = TaskText.extract("- [/] Reply @ada ^t7k2m9\n", path: "Plan.md", title: "Plan", modified: now, openOnly: true)[0]
+        var reply = TaskReply(.handOver, on: task, agents: ["ada", "claude-code"])
+        reply.words = "You have the context"
+        XCTAssertNil(reply.step, "nobody picked yet")
+        reply.receiver = .agent("claude-code")
+        XCTAssertEqual(reply.prompt(on: task), "What does Claude Code need to know?")
+        XCTAssertEqual(reply.step, .handOver(to: "claude-code", "You have the context"))
+        reply.receiver = .typing("!!")
+        XCTAssertNil(reply.step, "no name in it")
+        XCTAssertNil(TaskReply(.comment, on: task, agents: []).step, "nothing written")
+    }
+
+    func testTheNotesLinkedUnderATaskShowOnce() throws {
+        let source = "- [?] Reply @ada ^t7k2m9\n  - [[Draft reply]]\n  - Wanted by [[2026-12-24]]\n  - 2026-12-22 09:15Z, ada: see [[Draft reply]] and [[Lume|the client]]\n"
+        XCTAssertEqual(TaskThread(at: 2, in: source as NSString).links, ["Draft reply", "Lume|the client"])
+    }
+
+    func testTheAgentChosenStaysAChoiceAfterTheirLastTask() {
+        XCTAssertEqual(TaskPerson.choices(in: [], chosen: .agent("ada")).map(\.person), [.everyone, .you, .agents, .agent("ada")])
+        for person in [TaskPerson.everyone, .you, .agents, .agent("ada")] { XCTAssertEqual(TaskPerson(rawValue: person.rawValue), person) }
     }
 }

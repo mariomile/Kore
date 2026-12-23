@@ -387,27 +387,12 @@ struct AgentMark: View {
 struct AgentTile: View {
     let agent: String
     var size: CGFloat = 36
-    @Environment(\.colorScheme) private var scheme
-
-    private var mark: String? {
-        if agent.hasPrefix("claude") { return "MarkClaude" }
-        if agent == "codex" || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
-        if agent.hasPrefix("grok") { return "MarkGrok" }
-        if agent.hasPrefix("gemini") { return "MarkGemini" }
-        if agent.hasPrefix("cursor") { return "MarkCursor" }
-        return nil
-    }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(Color(token: Tokens.surfaceActive))
-            if agent.hasPrefix("kore") {
-                // The mark is light on dark: it inverts on a light page.
-                Image("MarkKore").resizable().scaledToFit().frame(width: size * 0.42, height: size * 0.42)
-                    .inverted(if: scheme == .light)
-            } else if let mark {
-                Image(mark).resizable().scaledToFit().frame(width: size * 0.5, height: size * 0.5)
-                    .foregroundStyle(Color(token: Tokens.text))
+            if let mark = AgentLook.mark(agent) {
+                AgentLogo(mark: mark, size: size * (mark == "MarkKore" ? 0.42 : 0.5))
             } else {
                 KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(Color(token: Tokens.textSecondary))
             }
@@ -417,9 +402,16 @@ struct AgentTile: View {
     }
 }
 
-private extension View {
-    @ViewBuilder func inverted(if on: Bool) -> some View {
-        if on { colorInvert() } else { self }
+/// An agent's brand logo in the ink of the page.
+struct AgentLogo: View {
+    let mark: String
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let image = Image(mark).resizable().scaledToFit().frame(width: size, height: size)
+        // Kore's mark is light on dark: it inverts on a light page.
+        if mark == "MarkKore", scheme == .light { image.colorInvert() } else { image.foregroundStyle(Color(token: Tokens.text)) }
     }
 }
 

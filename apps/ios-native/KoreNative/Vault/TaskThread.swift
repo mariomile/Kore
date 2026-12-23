@@ -51,6 +51,8 @@ struct TaskThread: Equatable, Sendable {
     private static let taskLine = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\#(TaskMarks.box)(?:[ \t]|$)"#)
     /// A line that starts a block of its own; any other continues the paragraph above it.
     private static let blockStart = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]|#{1,6}[ \t]|>|```|~~~|\||(?:[-*_][ \t]*){3,}$)"#)
+    /// Opens fenced code, in a list item too (`FENCE_RE`, block-ids.ts): a box in it is a sample.
+    private static let fence = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}|~{3,})"#)
     private static let bullet = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+"#)
 
     /// The thread of the task whose line holds `offset`.
@@ -58,7 +60,7 @@ struct TaskThread: Equatable, Sendable {
         let line = source.lineRange(for: NSRange(location: offset, length: 0))
         end = NSMaxRange(line)
         let depth = Self.indent(source.substring(with: line))
-        var next = end, last = end, wraps = true, foundSubtask = false, subtask: Int?
+        var next = end, last = end, wraps = true, foundSubtask = false, subtask: Int?, open: String?
         while next < source.length {
             let range = source.lineRange(for: NSRange(location: next, length: 0))
             next = NSMaxRange(range)
@@ -68,8 +70,9 @@ struct TaskThread: Equatable, Sendable {
             if indent <= depth, !(wraps && !Self.matches(Self.blockStart, text)) { break }
             if let outer = subtask, indent <= outer, range.location != last || Self.matches(Self.blockStart, text) { subtask = nil }
             defer { last = next }
+            let isCode = Self.isFenced(text, &open)
             if subtask != nil { continue }
-            if Self.matches(Self.taskLine, text) {
+            if !isCode, Self.matches(Self.taskLine, text) {
                 if !foundSubtask { foundSubtask = true; end = range.location }
                 subtask = indent
                 continue
@@ -81,10 +84,34 @@ struct TaskThread: Equatable, Sendable {
         }
     }
 
+    /// Whether `line` is fenced code, given the fence `open` above it.
+    private static func isFenced(_ line: String, _ open: inout String?) -> Bool {
+        if let mark = open {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix(mark) { open = nil }
+            return true
+        }
+        guard let match = fence.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { return false }
+        open = (line as NSString).substring(with: match.range(at: 1))
+        return true
+    }
+
     /// The step an agent still has to do once the user approves (`Then: …`).
     var lastStep: String? {
         details.first { $0.lowercased().hasPrefix("then: ") }.map { String($0.dropFirst(6)) }
     }
+
+    /// The notes linked from the details and the comments, each once, as
+    /// written between the brackets. A day is no note to open.
+    var links: [String] {
+        var seen: Set<String> = []
+        return (details + comments.map(\.text)).flatMap { line in
+            let ns = line as NSString
+            return Self.link.matches(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+        }
+        .filter { TaskDates.iso.date(from: $0) == nil && seen.insert($0).inserted }
+    }
+
+    private static let link = try! NSRegularExpression(pattern: #"\[\[([^\]\n]+)\]\]"#)
 
     /// The details without the last step.
     var notes: [String] { details.filter { !$0.lowercased().hasPrefix("then: ") } }
@@ -106,6 +133,19 @@ enum TaskStep: Equatable, Sendable {
     /// To an agent, or to the user with nil.
     case handOver(to: String?, String)
     case comment(String)
+}
+
+extension TaskStep {
+    /// What a notice says once the step is in the note; nil for a comment,
+    /// which shows by itself.
+    func outcome(for task: TaskItem, in thread: TaskThread) -> String? {
+        switch self {
+        case .approve: thread.lastStep.map { "Approved. Then: \($0)" } ?? "Approved and closed"
+        case .sendBack: "Sent back to \(task.assignee.map { TaskPerson.name(of: $0) } ?? "the agent")"
+        case .handOver(let agent, _): agent.map { "Handed to \(TaskPerson.name(of: $0))" } ?? "It’s yours now"
+        case .comment: nil
+        }
+    }
 }
 
 extension Vault {
@@ -141,6 +181,17 @@ extension Vault {
         case .comment(let words):
             return saying(words, at: offset, in: source, now: now)
         }
+    }
+
+    /// The edit that approves the waiting task whose box is at `offset`, for
+    /// a note open in the editor.
+    static func approval(at offset: Int, in source: String, now: Date = .now) -> (range: NSRange, text: String) {
+        let next = taking(.approve, at: offset, in: source, now: now) as NSString, was = source as NSString
+        // The first change is the box itself.
+        var kept = 0
+        while kept < min(was.length, next.length) - offset, was.character(at: was.length - kept - 1) == next.character(at: next.length - kept - 1) { kept += 1 }
+        return (NSRange(location: offset, length: was.length - kept - offset),
+                next.substring(with: NSRange(location: offset, length: next.length - kept - offset)))
     }
 
     private static func marking(_ box: String, at offset: Int, in source: String) -> String {

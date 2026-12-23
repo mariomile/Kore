@@ -23,25 +23,4 @@ enum MemoryFormat {
     }
 
     static func time(_ date: Date) -> String { DatePrefs.time(date) }
-
-    /// `claude-code` reads as `Claude Code`; an unknown slug as words.
-    static func agentName(_ agent: String) -> String {
-        let known = ["claude-code": "Claude Code", "claude": "Claude", "codex": "Codex", "chatgpt": "ChatGPT", "grok": "Grok",
-                     "gemini": "Gemini", "cursor": "Cursor", "kore": "Kore", "kore-chat": "Kore chat"]
-        if let name = known[agent] { return name }
-        let words = agent.replacingOccurrences(of: "-", with: " ")
-        return words.prefix(1).uppercased() + words.dropFirst()
-    }
-
-    /// The logo an agent's tile shows (Logos.xcassets), or nil for the
-    /// generic bot; Kore's own mark is `MarkKore`.
-    static func agentMark(_ agent: String) -> String? {
-        if agent.hasPrefix("kore") { return "MarkKore" }
-        if agent.hasPrefix("claude") { return "MarkClaude" }
-        if agent == "codex" || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
-        if agent.hasPrefix("grok") { return "MarkGrok" }
-        if agent.hasPrefix("gemini") { return "MarkGemini" }
-        if agent.hasPrefix("cursor") { return "MarkCursor" }
-        return nil
-    }
 }

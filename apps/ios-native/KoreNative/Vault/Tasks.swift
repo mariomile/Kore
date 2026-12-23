@@ -86,7 +86,11 @@ enum TaskText {
 }
 
 extension Vault {
-    enum TaskError: Error { case stale, unreadable }
+    enum TaskError: Error {
+        case stale, unreadable
+        /// Only the user closes it, once they have read it (`TaskStep.approve`).
+        case needsApproval
+    }
 
     /// `openTasks`, refusing when the folder or the index cannot be read (an
     /// empty list would then pass for a vault with nothing to do).
@@ -132,12 +136,12 @@ extension Vault {
     }
 
     /// Today's open tasks, then the newest from the rest of the vault: what
-    /// the Today widget and "mark done" offer first.
+    /// "mark done" offers first. What waits for an ok is not to be ticked.
     func todayFirstTasks(limit: Int) -> [TaskItem] {
         let today = todayPath()
         let first = tasks(in: today)
         let rest = openTasks().filter { $0.isListed && $0.notePath != today }
-        return Array((first + rest).prefix(limit))
+        return Array((first + rest).lazy.filter { !$0.waitsForApproval }.prefix(limit))
     }
 
     /// Every Markdown file in the vault with its modification date.
@@ -164,6 +168,8 @@ extension Vault {
     /// drawn before the task was done elsewhere must not reopen it; the
     /// file comes back unchanged instead. Completing a recurring task also
     /// appends its next occurrence to the note, and undoing that takes it back.
+    /// One that waits for the user's ok is not closed by a tick: it is
+    /// approved (`take`), so its last step is not lost.
     func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
@@ -182,6 +188,7 @@ extension Vault {
         let marker = NSRange(location: offset, length: 3)
         let open = !TaskMarks.closed(in: ns.substring(with: marker))
         if onlyComplete, !open { return source }
+        if ns.substring(with: marker) == "[?]" { throw TaskError.needsApproval }
         // The row's own box when it is on the other side: undoing a tick, or
         // a reopened cancelled task, gives the state it had.
         let had = String(task.raw.prefix(3))

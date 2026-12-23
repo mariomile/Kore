@@ -31,7 +31,7 @@ struct TaskBoard: Sendable {
         let listed = (open ?? []).filter { source.checkboxes || $0.isListed }
         return TaskBoard(source: source, open: open, done: done, projects: projects,
                          counts: open.map { TaskView.counts($0, layout: layout, now: source.day, checkboxes: source.checkboxes, person: source.person, projects: projects) } ?? [:],
-                         people: TaskPerson.choices(in: listed))
+                         people: TaskPerson.choices(in: listed, chosen: source.person))
     }
 
     /// The last load still lists `task` as it is.

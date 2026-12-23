@@ -17,7 +17,6 @@ final class BlockHold: NSObject {
         super.init()
     }
 
-    var isOn: Bool { held != nil }
     /// The page is being laid out right now (`land`).
     private(set) var isLanding = false
 

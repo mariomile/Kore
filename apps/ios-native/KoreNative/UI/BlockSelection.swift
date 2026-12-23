@@ -337,7 +337,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let start = editor?.wholeBlock(at: location)?.location
             ?? (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
         guard index(of: start) == nil else { return }
-        if view.isFirstResponder {
+        let typing = view.isFirstResponder
+        if typing {
             // The keyboard going down must not move the page: the block stays
             // where the finger left it (Tauri's page keeps still too).
             hold.keep(start, in: view)
@@ -345,7 +346,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
         add(start)
         Haptics.impact(starts.count == 1 ? .medium : .light)
-        refresh()
+        refresh(keyboardLeaves: typing)
     }
 
     /// A tap while selecting: on a block, it joins or leaves; off the blocks the selection ends, as Done does.
@@ -392,7 +393,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// Redraws the cards and tells the bar what the selection allows.
-    func refresh() {
+    /// `keyboardLeaves`: the keyboard was just sent down, the block already held.
+    func refresh(keyboardLeaves: Bool = false) {
         guard let view, let editor else { return }
         let length = view.textStorage.length
         // A start inside another selected block is that block's: one card, one count.
@@ -447,7 +449,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             }
         }
         lastFirst = starts.first
-        let motion = narrow(true, in: view)
+        let motion = narrow(true, keyboardLeaves: keyboardLeaves, in: view)
         placeCards(in: view)
         placeMarks(in: view)
         send(motion, leaving: leaving, from: offset, in: view)
@@ -495,19 +497,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// where it is. The page is in its new layout when this returns: what
     /// opens as the selection ends (the link lens over its word) measures it
     /// next. Gives back the lines' way there; nil when nothing is to move.
-    private func narrow(_ on: Bool, in view: NoteTextView) -> RewrapMotion? {
+    private func narrow(_ on: Bool, keyboardLeaves: Bool = false, in view: NoteTextView) -> RewrapMotion? {
         guard on != narrowed else { return nil }
         narrowed = on
-        // Already held: the keyboard is on its way down.
-        let still = !hold.isOn
-        if still, let start = anchor(in: view) { hold.keep(start, in: view) }
+        // Held since before the keyboard moved, or from here: never by the
+        // block of a selection that just ended.
+        if !keyboardLeaves, let start = anchor(in: view) { hold.keep(start, in: view) }
         var motion: RewrapMotion?
         UIView.performWithoutAnimation {
             if view.window != nil, !UIAccessibility.isReduceMotionEnabled {
                 // The caret's line hid its Markdown just now: the lines leave
                 // from where they are, not from a line still to be laid out.
                 hold.land(view)
-                motion = RewrapMotion(view, keepsLeaving: still)
+                motion = RewrapMotion(view, keepsLeaving: !keyboardLeaves)
             }
             view.selectionGutter = on ? Self.ringGutter : 0
             if !on { hold.giveRoomBack(view) }

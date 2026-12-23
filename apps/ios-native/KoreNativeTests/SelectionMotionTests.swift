@@ -247,6 +247,23 @@ final class SelectionMotionTests: XCTestCase {
         XCTAssertNil(view.foldTail)
     }
 
+    /// Done, and at once another block: that one stays under the finger, not
+    /// the one let go.
+    func testANewBlockRightAfterDoneIsTheOneThatStays() throws {
+        let (view, selector, held) = try openPage()
+        let text = view.text as NSString, next = text.range(of: "Short line", range: NSRange(location: held, length: text.length - held)).location
+        let place = { view.convert(self.caret(next, in: view), to: nil).minY }
+        selector.select(held)
+        EditorHarness.spin(1.2)
+        selector.clear()
+        EditorHarness.spin(0.1)
+        let start = place()
+        selector.select(next)
+        XCTAssertEqual(place(), start, accuracy: 1, "at once")
+        EditorHarness.spin(1.2)
+        XCTAssertEqual(place(), start, accuracy: 1, "and at rest")
+    }
+
     /// The note's last block, picked while writing in it: the room it needed
     /// under it goes with the selection, and the page ends where it did. The
     /// lines above may still get their new heights after that, off the screen:

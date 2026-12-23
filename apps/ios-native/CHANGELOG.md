@@ -7,6 +7,11 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.49 (2026-12-23)
+
+### Fixed
+- Typing in a new chat keeps the whole message box above the keyboard and the top buttons below the status bar.
+
 ## 0.3.48 (2026-12-23)
 
 ### New

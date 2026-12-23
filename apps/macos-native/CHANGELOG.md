@@ -17,14 +17,13 @@ words for the person using the app.
 - **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match.
 - **[Chat] A quieter AI chat:** choose which models the menu shows, how hard each one thinks, and the default for new chats.
 - A saved X post is one closed block: you select it, move it or delete it whole, and Edit text in its menu changes the words.
-- Link notes and tags while typing a task; ⇧⌘E opens its filters.
+- Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
 
 ### Fixed
 - Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
 - Tables in a chat answer draw as tables, and each step keeps its own paragraph.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
-- A day linked in a task stays its due date.
 - Two fingers across a wide board in a note move the board, not the note.
 
 ## 0.2.46 (2026-12-23)

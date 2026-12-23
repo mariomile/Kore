@@ -33,9 +33,10 @@ final class CursorFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(connected.waitForExistence(timeout: 5), "the row is Connected")
         shot(app, "cursor-connected")
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(connected.waitForNonExistence(timeout: 5), "Escape puts Settings away")
 
         quickOpen(app, "Cursor flow")
-        let page = app.textViews.firstMatch
+        let page = app.textViews.matching(NSPredicate(format: "value CONTAINS 'What Cursor should know'")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), "Cursor flow opens")
         sleep(2)
         page.click()

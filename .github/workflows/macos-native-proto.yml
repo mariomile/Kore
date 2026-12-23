@@ -246,7 +246,8 @@ jobs:
           import json, pathlib, shutil
           root = pathlib.Path("e2e-shots")
           for test in json.loads((root / "manifest.json").read_text()):
-              for a in test.get("attachments", []):
+              # Two pictures with one name: the later one stays.
+              for a in sorted(test.get("attachments", []), key=lambda a: a.get("timestamp") or 0):
                   name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
                   src = root / a["exportedFileName"]
                   if src.suffix.lower() == ".png":

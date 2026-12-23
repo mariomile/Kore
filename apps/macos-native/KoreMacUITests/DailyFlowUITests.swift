@@ -15,6 +15,7 @@ class KoreFlowTestCase: XCTestCase {
         screen.name = "failed-" + name.filter { $0.isLetter || $0.isNumber }
         screen.lifetime = .keepAlways
         add(screen)
+        print("[e2e] issue in \(name): \(issue.compactDescription)")
         super.record(issue)
     }
 

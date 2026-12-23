@@ -470,6 +470,20 @@ import XCTest
         XCTAssertEqual(item.selectedRange().location, 7)
     }
 
+    /// A click under a short note's last line lands in the note, whatever the
+    /// window is resized to.
+    func testAShortNoteFillsTheWindowItIsIn() throws {
+        let page = try page("# Harbour plan\nWords", properties: 2, links: 2), view = page.text
+        for (width, height) in [(900.0, 1000.0), (900.0, 620.0), (640.0, 620.0), (640.0, 900.0)] {
+            page.window.setContentSize(NSSize(width: width, height: height))
+            wait(0.2)
+            let shown = try XCTUnwrap(view.enclosingScrollView).contentSize
+            XCTAssertEqual(view.frame.height, shown.height, accuracy: 1, "\(width) x \(height)")
+            XCTAssertEqual(view.frame.width, shown.width, accuracy: 1, "\(width) x \(height)")
+            try expectStacked(page, "\(width) x \(height)")
+        }
+    }
+
     /// What a key costs with the page laid out under it, on a page that fits
     /// the window and at the end of a long one.
     func testAKeyIsLaidOutWithinAFrame() throws {

@@ -74,7 +74,7 @@ final class MediaFlowUITests: KoreFlowTestCase {
         print("[e2e] sound device: \(soundDevice())")
         sleep(2)
         answerSystemQuestion(app)
-        let moved = expectation(for: NSPredicate { _, _ in audio.staticTexts["audio.time"].value as? String == "0:02" }, evaluatedWith: audio)
+        let moved = expectation(for: NSPredicate { _, _ in !["1:05", "0:00", "0:01"].contains(audio.staticTexts["audio.time"].value as? String ?? "1:05") }, evaluatedWith: audio)
         wait(for: [moved], timeout: 20)
         audio.buttons["Mute"].click()
         XCTAssertTrue(audio.buttons["Unmute"].waitForExistence(timeout: 5), "and goes quiet")

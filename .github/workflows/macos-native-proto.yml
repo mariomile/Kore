@@ -281,6 +281,10 @@ jobs:
                       print(base64.b64encode(src.read_bytes()).decode())
                       print("SHOT-END")
           PY
+          # Why the app quit, when it did.
+          for report in $(ls -t ~/Library/Logs/DiagnosticReports/Kore*.ips 2>/dev/null | head -3); do
+            echo "::group::$(basename "$report")"; head -c 12000 "$report"; echo; echo "::endgroup::"
+          done
       - name: Motion demo (screen recording)
         if: always()
         run: |

@@ -74,7 +74,12 @@ struct PointerSense: NSViewRepresentable {
         override func mouseEntered(with event: NSEvent) { follow(event) }
         override func mouseMoved(with event: NSEvent) { follow(event) }
         override func mouseExited(with event: NSEvent) {
-            over = over && rests
+            guard over, rests else { over = false; return }
+            // Read once more when the layout behind this exit is done.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.over else { return }
+                self.over = self.rests
+            }
         }
 
         /// Still under the pointer: a layout can take the area away and send an

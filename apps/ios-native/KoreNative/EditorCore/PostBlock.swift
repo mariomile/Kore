@@ -250,6 +250,17 @@ enum PostBlock {
         starts.compactMap { at($0, in: text) }.map { deletion(of: $0, in: text) }.filter { !$0.text.isEmpty }
     }
 
+    /// The edits that take `blocks` out together, in order, with no empty line
+    /// left (`BlockOps.removals`). The person's words under a post among them
+    /// stay, as Backspace on it leaves them.
+    static func removals(of blocks: [NSRange], in text: NSString) -> [BlockOps.Edit] {
+        let posts = deletions(at: blocks.map(\.location), in: text)
+        let others = blocks.filter { block in !posts.contains { $0.range.location == block.location } }
+        return BlockOps.joined(posts.map(\.range) + BlockOps.removals(of: others, in: text)).map { span in
+            (span, posts.filter { NSLocationInRange($0.range.location, span) }.map(\.text).joined())
+        }
+    }
+
     /// An empty line under the post (and the words under it in its item), the
     /// caret on it: the block break and one line, as `BlockGaps` reads blank
     /// lines, reusing those already there. Under a parent item, the next item.

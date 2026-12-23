@@ -16,7 +16,7 @@ struct FootSection<Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                Button { PageFold.perform(toggle) } label: {
+                Button { PageFold.perform(.foot, toggle) } label: {
                     HStack(spacing: 6) {
                         Text(title).font(MacTokens.font(MacTokens.textSm, .medium))
                         Text(count, format: .number).font(MacTokens.font(MacTokens.textSm)).monospacedDigit().padding(.leading, 2)
@@ -71,7 +71,7 @@ private struct FoldChevron: View {
         KoreIcon(name: "ChevronDown", size: 14)
             .foregroundStyle(MacTokens.textMuted)
             .rotationEffect(.degrees(isOpen ? 0 : -90))
-            .animation(reduceMotion ? nil : MacTokens.smooth, value: isOpen)
+            .animation(FoldPlace.row.animation(reduceMotion: reduceMotion), value: isOpen)
     }
 }
 
@@ -146,7 +146,7 @@ struct FootRow: View {
                 QuoteLine(quote: quote, mark: mark, id: id.isEmpty ? "" : id + ".words") { open(quote) }
             }
             if shown.count < item.quotes.count {
-                Button("Show \(item.quotes.count - shown.count) more") { PageFold.perform(inPlace: true) { showsAll = true } }
+                Button("Show \(item.quotes.count - shown.count) more") { PageFold.perform(.row) { showsAll = true } }
                     .buttonStyle(.korePlain)
                     .font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(MacTokens.textSecondary)
@@ -241,7 +241,7 @@ private struct FootRowHead: View {
 
     @ViewBuilder private var tone: some View {
         let shape = RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
-        if isFresh { FreshWash(shape: shape) }
+        if isFresh, !MacTokens.reduceMotion { FreshWash(shape: shape) }
         shape.fill(spot == nil ? .clear : MacTokens.surfaceHover)
     }
 

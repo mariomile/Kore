@@ -10,13 +10,12 @@ struct UnlinkedMentionsPanel: View {
     let links: NoteLinks
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var isOpen = true
 
     var body: some View {
         let mentions = links.mentions, folded = session.foldedSources[page] ?? []
         FootSection(title: mentions.count == 1 ? "Unlinked mention" : "Unlinked mentions", count: mentions.count,
-                    isOpen: isOpen, id: "unlinked.header") {
-            isOpen.toggle()
+                    isOpen: session.unlinkedOpen, id: "unlinked.header") {
+            session.unlinkedOpen.toggle()
         } rows: {
             ForEach(mentions) { mention in
                 FootRow(item: FootItem(note: mention.note, look: store.look(of: mention.note), quotes: [mention.quote]),

@@ -76,7 +76,7 @@ enum BlockOps {
     /// starting at `target` (a block drag); nil when they stay where they are.
     /// No empty line stays where they were (`removals`), and a block that
     /// stood apart from its neighbours stands apart where it lands, except
-    /// beside an item when it is one. `piece` may rewrite a block's Markdown
+    /// right under a heading, and beside an item when it is one. `piece` may rewrite a block's Markdown
     /// for its place, between the lines `next` and `previous`.
     static func relocate(_ blocks: [NSRange], to target: Int, in text: NSString,
                          piece: (_ block: String, _ next: String?, _ previous: String?) -> String = { block, _, _ in block }) -> Relocation? {
@@ -96,16 +96,18 @@ enum BlockOps {
         let gone = removals(of: blocks, in: whole)
         let kept = gone.reversed().reduce(whole) { $0.replacingCharacters(in: $1, with: "") as NSString }
         let at = target - gone.reduce(0) { $0 + max(0, min(target, NSMaxRange($1)) - $1.location) }
-        let properties = BlockModel.protectedRanges(kept).frontmatter.map(NSMaxRange) ?? 0
-        let previous = at > properties ? kept.substring(with: kept.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
+        // Where the text starts, under the properties: nothing moves over them.
+        let body = BlockModel.protectedRanges(whole).frontmatter.map(NSMaxRange) ?? 0
+        let previous = at > body ? kept.substring(with: kept.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
         let next = at < kept.length ? kept.substring(with: kept.lineRange(for: NSRange(location: at, length: 0))) : nil
 
         let isApart = blocks.contains { block in
-            [block.location - 1, NSMaxRange(block)].allSatisfy { $0 < 0 || $0 >= whole.length || BlockGaps.blankLine(at: $0, in: whole) != nil }
+            let isClear = { (location: Int) in location >= whole.length || BlockGaps.blankLine(at: location, in: whole) != nil }
+            return isClear(NSMaxRange(block)) && (block.location <= body || isClear(block.location - 1) || isUnderHeading(block.location, in: whole))
         }
         // The blank line between two blocks that end up side by side.
         let gap = { (above: String?, below: String?) -> String in
-            guard isApart, let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below) else { return "" }
+            guard isApart, let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below), !BlockModel.isHeading(above) else { return "" }
             return BlockModel.isItem(above) && BlockModel.isItem(below) ? "" : "\n"
         }
         var landed = "", above = previous
@@ -128,6 +130,12 @@ enum BlockOps {
         let replacement = result.substring(with: NSRange(location: low, length: result.length - (text.length - high) - low))
         guard replacement != text.substring(with: range) else { return nil }
         return Relocation(edit: (range, replacement), starts: starts)
+    }
+
+    /// Whether the line over `location` is a heading: what follows one
+    /// starts there, with or without a blank line between.
+    private static func isUnderHeading(_ location: Int, in text: NSString) -> Bool {
+        location > 0 && BlockModel.isHeading(text.substring(with: text.lineRange(for: NSRange(location: location - 1, length: 0))))
     }
 
     // MARK: Indent

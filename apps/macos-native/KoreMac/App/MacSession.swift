@@ -203,11 +203,13 @@ final class MacSession {
     /// once, they stay open across notes and days until Kore quits (Tauri #1007).
     var backlinksOpen = false
     var onThisDayOpen = false
+    /// Unlinked mentions start open, and stay folded until Kore quits.
+    var unlinkedOpen = true
     /// The sources folded at the foot of a page, by that page's path: they
     /// stay so until Kore quits.
     private(set) var foldedSources: [String: Set<String>] = [:]
     func fold(_ sources: [String], on page: String, _ isFolded: Bool) {
-        PageFold.perform(inPlace: true) {
+        PageFold.perform(.row) {
             if isFolded { foldedSources[page, default: []].formUnion(sources) } else { foldedSources[page]?.subtract(sources) }
         }
     }

@@ -4,7 +4,8 @@ import AppKit
 // crosses from one block into another takes both blocks whole; Esc selects
 // the caret's block. With blocks selected, ⇧↑↓ takes one block more or gives
 // one back, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves them past the block beside them,
-// ⌘⇧D duplicates them; Delete and ⌘C work on them as on any selection. The block rule is the iPhone's (BlockModel).
+// ⌘⇧D duplicates them; Delete and ⌘X take them out with no empty line left,
+// ⌘C works on them as on any selection. The block rule is the iPhone's (BlockModel).
 extension EditorSession {
     /// The block the line at `location` belongs to, as the grip carries it.
     private func block(at location: Int, in text: NSString) -> NSRange? {
@@ -108,10 +109,10 @@ extension EditorSession {
         let sel = view.selectedRange()
         let target: Int
         if up {
-            guard sel.location > 0, let above = block(at: sel.location - 1, in: text) else { return false }
+            guard let above = BlockReach.closest(to: sel.location, up: true, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
             target = text.lineRange(for: NSRange(location: above.location, length: 0)).location
         } else {
-            guard NSMaxRange(sel) < text.length, let below = block(at: NSMaxRange(sel), in: text) else { return false }
+            guard let below = BlockReach.closest(to: NSMaxRange(sel), up: false, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
             target = NSMaxRange(below)
         }
         guard let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
@@ -122,6 +123,34 @@ extension EditorSession {
         renumber(around: landed)
         blockMode = true
         view.setSelectedRange(NSRange(location: landed, length: min(sel.length, (view.string as NSString).length - landed)))
+        return true
+    }
+
+    /// Delete, Backspace and ⌘X on selected blocks: they go as with their
+    /// menu's Delete, one undo step. False with no block selected.
+    func removeSelectedBlocks() -> Bool {
+        let blocks = selectedBlocks()
+        guard let view = textView, view.isEditable, !blocks.isEmpty else { return false }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        var isGone = false
+        withoutCaretRules { isGone = remove(blocks, in: view.string as NSString) }
+        guard isGone else { return false }
+        keepInPage()
+        placeCaret(view.selectedRange().location)
+        return true
+    }
+
+    /// Takes `blocks` out, all or none, and leaves the caret where they were.
+    @discardableResult func remove(_ blocks: [NSRange], in text: NSString) -> Bool {
+        let edits = PostBlock.removals(of: blocks, in: text)
+        guard let view = textView, let first = edits.first, edits.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
+        for edit in edits.reversed() { replace(edit.range, with: edit.replacement) }
+        let now = view.string as NSString
+        let caret = first.replacement.isEmpty ? BlockGaps.caret(afterRemovalAt: first.range.location, in: now) : first.range.location
+        blockMode = false
+        view.setSelectedRange(NSRange(location: caret, length: 0))
+        if now.length > 0 { renumber(around: min(caret, now.length - 1)) }
         return true
     }
 
@@ -171,7 +200,7 @@ enum BlockReach {
     }
 
     /// The closest block above or below `edge`, over empty lines only.
-    private static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
+    static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
         var at = edge
         while up ? (at > 0) : (at < text.length) {
             let line = text.lineRange(for: NSRange(location: up ? at - 1 : at, length: 0))

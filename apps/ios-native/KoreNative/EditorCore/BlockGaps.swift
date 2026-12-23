@@ -71,7 +71,10 @@ enum BlockGaps {
     static func spare(around block: NSRange, in text: NSString) -> NSRange? {
         let above = blankLine(at: block.location - 1, in: text), below = blankLine(at: NSMaxRange(block), in: text)
         if let above { return below != nil || NSMaxRange(block) == text.length ? above : nil }
-        return block.location == 0 ? below : nil
+        // Only a note's first block may have lines right over it that aren't
+        // text (its properties): nothing above to read for any other.
+        guard let below else { return nil }
+        return block.location <= BlockModel.frontmatter(text).map(NSMaxRange) ?? 0 ? below : nil
     }
 
     /// The line holding `location`, if it is a blank one.

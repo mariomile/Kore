@@ -486,14 +486,7 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
             self?.onBlock(line, removes: true) { view, text in
-                // The person's words under a post stay, as Backspace on it leaves them.
-                let left = PostBlock.deletions(at: [line.location], in: text).first
-                let gone = left?.range ?? BlockOps.removal(of: block, in: text)
-                guard self?.replace(gone, with: left?.text ?? "") == true else { return }
-                let now = view.string as NSString
-                let caret = left == nil ? BlockGaps.caret(afterRemovalAt: gone.location, in: now) : min(gone.location, now.length)
-                view.setSelectedRange(NSRange(location: caret, length: 0))
-                if now.length > 0 { self?.renumber(around: min(caret, now.length - 1)) }
+                self?.remove([block], in: text)
             }
         })
         return (menu, block)

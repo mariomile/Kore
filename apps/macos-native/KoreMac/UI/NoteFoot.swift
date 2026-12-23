@@ -37,7 +37,7 @@ import SwiftUI
     /// The linked mentions leave their list and come in among the backlinks,
     /// in one movement.
     private func welcome(_ arrived: Set<String>, among found: [Backlink], session: MacSession) {
-        PageFold.perform(inPlace: true) {
+        PageFold.perform(.row) {
             incoming = found
             mentions.removeAll { arrived.contains($0.id) }
             fresh = arrived

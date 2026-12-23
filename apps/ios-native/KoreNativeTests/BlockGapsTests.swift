@@ -87,6 +87,26 @@ final class BlockGapsTests: XCTestCase {
                        "A\n\nC\n\nB\n\nD\n")
     }
 
+    /// The first block stands right under the properties, or a heading: it
+    /// is apart all the same, and never lands glued to the words over it.
+    func testABlockUnderThePropertiesOrAHeadingStandsApart() {
+        let properties = "---\ntags: [a]\n---\n"
+        XCTAssertEqual(dropping("A", before: nil, in: properties + "A\n\nB\n\nC\n"), properties + "B\n\nC\n\nA\n")
+        XCTAssertEqual(dropping("A", before: "C", in: properties + "A\n\nB\n\nC\n"), properties + "B\n\nA\n\nC\n")
+        XCTAssertEqual(dropping("A", before: nil, in: "# H\nA\n\nB\n\nC\n"), "# H\n\nB\n\nC\n\nA\n")
+        XCTAssertEqual(dropping("C", before: "A", in: "# H\nA\n\nB\n\nC\n"), "# H\nC\n\nA\n\nB\n")
+    }
+
+    func testBlocksGoWithNoEmptyLineAndThePersonsWordsUnderAPostStay() {
+        func left(_ words: [String], in text: String) -> String {
+            let ns = text as NSString
+            return PostBlock.removals(of: words.map { BlockModel.block(at: ns.lineRange(for: ns.range(of: $0)), in: ns) }, in: ns)
+                .reversed().reduce(ns) { $0.replacingCharacters(in: $1.range, with: $1.replacement) as NSString } as String
+        }
+        XCTAssertEqual(left(["B"], in: "A\n\nB\n\nC\n"), "A\n\nC\n")
+        XCTAssertEqual(left(["B", "C"], in: "A\n\nB\n\nC\n\nD\n"), "A\n\nD\n")
+    }
+
     func testItemsAndLinesThatTouchStayTogetherWhenDragged() {
         XCTAssertEqual(dropping("- c", before: "- b", in: "- a\n- b\n- c\n"), "- a\n- c\n- b\n")
         XCTAssertEqual(dropping("- a", before: nil, in: "- a\n- b\n- c"), "- b\n- c\n- a")

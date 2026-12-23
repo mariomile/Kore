@@ -134,9 +134,9 @@ import XCTest
         clip.setBoundsOrigin(NSPoint(x: 0, y: text.frame.height - clip.bounds.height))
         page.scroll.reflectScrolledClipView(clip)
         wait()
-        PageFold.perform { page.foot.rows = 12 }
+        PageFold.perform(.foot) { page.foot.rows = 12 }
         wait(0.1)
-        PageFold.perform { page.foot.rows = 1 }
+        PageFold.perform(.foot) { page.foot.rows = 1 }
         let place = footer.frame.minY - clip.bounds.minY
         wait(0.6)
         XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
@@ -158,7 +158,7 @@ import XCTest
         let footer = try XCTUnwrap(page.text.footer), closed = footer.frame.height
         XCTAssertLessThan(closed, MacTokens.space8 + 40, "folded, the header line is all there is")
         func press() -> CGFloat {
-            PageFold.perform { session.backlinksOpen.toggle() }
+            PageFold.perform(.foot) { session.backlinksOpen.toggle() }
             return footer.frame.height
         }
         let open = press()
@@ -241,13 +241,13 @@ import XCTest
         }
         toEnd()
         let closed = text.frame.height, resting = place()
-        PageFold.perform { page.foot.rows = 12 }
+        PageFold.perform(.foot) { page.foot.rows = 12 }
         XCTAssertEqual(footer.frame.height, 360, accuracy: 0.5)
         wait(0.6)
         XCTAssertLessThan(place(), resting - 100, "the opened rows come up into view")
         toEnd()
         let before = place()
-        PageFold.perform { page.foot.rows = 1 }
+        PageFold.perform(.foot) { page.foot.rows = 1 }
         XCTAssertEqual(place(), before, accuracy: 1, "the line that was clicked stays where it was")
         wait()
         XCTAssertEqual(place(), before, accuracy: 1)

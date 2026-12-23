@@ -1312,7 +1312,7 @@ final class MacNoteTextView: NSTextView {
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection))
-        if !changeAtPost(selection, "") { type("", in: selection, caret: selection.location) }
+        if !changeAtPost(selection, ""), session?.removeSelectedBlocks() != true { type("", in: selection, caret: selection.location) }
     }
 
     /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
@@ -1712,7 +1712,7 @@ final class MacNoteTextView: NSTextView {
     /// steps out a level (Meowdown's list keymap).
     override func deleteBackward(_ sender: Any?) {
         guard let storage = textStorage, selectedRange().length == 0 else {
-            if !changeAtPost(selectedRange(), "") { super.deleteBackward(sender) }
+            if !changeAtPost(selectedRange(), ""), session?.removeSelectedBlocks() != true { super.deleteBackward(sender) }
             return
         }
         let text = storage.string as NSString
@@ -1761,7 +1761,7 @@ final class MacNoteTextView: NSTextView {
     /// line's visible end it brings the next line up, past what is hidden.
     override func deleteForward(_ sender: Any?) {
         guard selectedRange().length == 0 else {
-            if !changeAtPost(selectedRange(), "") { super.deleteForward(sender) }
+            if !changeAtPost(selectedRange(), ""), session?.removeSelectedBlocks() != true { super.deleteForward(sender) }
             return
         }
         undoableTyping = nil

@@ -411,6 +411,15 @@ final class MacNoteTextView: NSTextView {
     /// How the page stood when a section on it began to fold, until it lands.
     var foldStart: PageFoldStart?
     let foldMotion = FoldMotion()
+    /// How far past the window's foot the text is laid out and drawn while a
+    /// section that opened pushes its lines out there.
+    var foldReach: CGFloat = 0
+
+    override func viewportBounds(for controller: NSTextViewportLayoutController) -> CGRect {
+        var bounds = super.viewportBounds(for: controller)
+        bounds.size.height += foldReach
+        return bounds
+    }
     /// What the header and the properties take over the text.
     var roomOverText: CGFloat { headerHeight + titleGapAsked }
     /// Room kept under the footer after a section folds while the page shows
@@ -474,33 +483,28 @@ final class MacNoteTextView: NSTextView {
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
     override func accessibilityChildren() -> [Any]? {
-        // Kept: AppKit holds no reference to an element it is handed.
-        bylineElements = postBylines()
-        pictureElements = drawnPictures()
-        boxElements = drawnTaskBoxes()
-        pageElements = drawnPages()
+        for kept in [bylineElements, pictureElements, boxElements, pageElements, chevronElements] { kept.startOver() }
+        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnPages() + drawnCalloutChevrons()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
-        chevronElements = drawnCalloutChevrons()
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements + pageElements + chevronElements
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + drawn
     }
-    private var bylineElements: [MacPostBylineElement] = []
-    private var pictureElements: [NSAccessibilityElement] = []
-    private var boxElements: [NSAccessibilityElement] = []
-    private var pageElements: [NSAccessibilityElement] = []
-    private var chevronElements: [NSAccessibilityElement] = []
+    let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), chevronElements = DrawnElements()
 
-    /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
-    /// is drawn, not text, so the text view alone would read its Markdown.
-    private func postBylines() -> [MacPostBylineElement] {
+    /// Each X post, named for VoiceOver by its byline ("X post by …"), which
+    /// is drawn, not text: the text view alone would read its Markdown. Its
+    /// frame is the card, as the pointer finds it: the byline's own line is
+    /// hidden text, a point wide.
+    private func postBylines() -> [NSAccessibilityElement] {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager,
               let window else { return [] }
-        var found: [MacPostBylineElement] = []
+        var found: [NSAccessibilityElement] = []
         storage.enumerateAttribute(.macBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
             guard let byline = (value as? MacBlock)?.byline,
                   let location = content.location(content.documentRange.location, offsetBy: range.location),
                   let fragment = manager.textLayoutFragment(for: location) else { return }
-            let rect = fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-            let element = MacPostBylineElement()
+            let card = PostBlock.at(range.location, in: storage.string as NSString).flatMap { self.postCard($0) }
+            let rect = card ?? fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            let element = self.bylineElements.next { MacPostBylineElement() }
             element.post = byline.post
             element.setAccessibilityRole(.button)
             element.setAccessibilityLabel("X post by \(byline.name) \(byline.handle)")
@@ -1421,15 +1425,16 @@ final class MacNoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
+        // A post is a closed block (PostBlock), before its own pictures: a
+        // caret set on one of them passes over the post, not onto the picture.
+        if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
         // A picture is one solid block (ImageAtoms): the caret steps over it,
         // a selection takes it whole, never a part of its syntax.
         if ranges.count == 1, let storage = textStorage, picturesAreBlocks {
             let proposed = ranges[0].rangeValue
             let snapped = ImageAtoms.snap(proposed, previous: selectedRange(), in: storage.string as NSString)
-            if snapped != proposed { ranges = [NSValue(range: snapped)] }
-        }
-        if ranges.count == 1, closesPosts {
-            ranges = [NSValue(range: PostBlock.snap(ranges[0].rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))]
+            // The stop past a picture can be a post.
+            if snapped != proposed { ranges = [closesPosts ? outOfPosts(NSValue(range: snapped)) : NSValue(range: snapped)] }
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
@@ -1441,6 +1446,10 @@ final class MacNoteTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         defer { followCaretSoon() }
         return super.resignFirstResponder()
+    }
+
+    private func outOfPosts(_ range: NSValue) -> NSValue {
+        NSValue(range: PostBlock.snap(range.rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))
     }
 
     // MARK: Pictures
@@ -2086,6 +2095,25 @@ final class FocusVeil: NSView {
         path.append(NSBezierPath(rect: hole).reversed)
         color.withAlphaComponent(0.7).setFill()
         path.fill()
+    }
+}
+
+/// What a text view draws and names for VoiceOver, one kind of it, top down.
+/// Each stays the same object from one question to the next, brought up to
+/// date: AppKit holds none of them, and VoiceOver on one that was replaced
+/// was on nothing.
+@MainActor final class DrawnElements {
+    private var kept: [NSAccessibilityElement] = []
+    private var used = 0
+
+    func startOver() { used = 0 }
+
+    func next<Element: NSAccessibilityElement>(_ make: () -> Element) -> Element {
+        defer { used += 1 }
+        if used < kept.count, let same = kept[used] as? Element { return same }
+        let made = make()
+        kept.append(made)
+        return made
     }
 }
 

@@ -20,7 +20,7 @@ struct DailyPage: View {
                   footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
-                  onText: { text in session.setLive(path, text) },
+                  onText: { text in session.setLive(path, text, handle) },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })

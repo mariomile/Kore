@@ -7,7 +7,7 @@ extension MacNoteTextView {
     /// What the text only draws, on screen, as elements VoiceOver and UI
     /// tests can name and press: `control` says what a line's fragment, whose
     /// line starts at the given offset, draws.
-    func drawnControls(_ control: (MacMarkerFragment, Int) -> DrawnControl?) -> [NSAccessibilityElement] {
+    func drawnControls(_ kept: DrawnElements, _ control: (MacMarkerFragment, Int) -> DrawnControl?) -> [NSAccessibilityElement] {
         guard let manager = textLayoutManager, let content = manager.textContentManager, let window, let storage = textStorage,
               let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
         let text = storage.string as NSString
@@ -18,7 +18,7 @@ extension MacNoteTextView {
             let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
             guard let drawn = control(line, start) else { return true }
             let rect = drawn.frame.offsetBy(dx: fragment.layoutFragmentFrame.minX + textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
-            let element = DrawnControlElement()
+            let element = kept.next { DrawnControlElement() }
             let raw = text.substring(with: text.paragraphRange(for: NSRange(location: start, length: 0)))
             element.press = { [weak self] in
                 guard let self, self.stillReads(raw, at: start) else { return NSSound.beep() }
@@ -39,7 +39,7 @@ extension MacNoteTextView {
     /// valued by its state: the text view alone would read `- [/]`.
     func drawnTaskBoxes() -> [NSAccessibilityElement] {
         let text = string as NSString
-        return drawnControls { fragment, start in
+        return drawnControls(boxElements) { fragment, start in
             guard let state = fragment.marker?.kind.task, let box = fragment.markerFrame else { return nil }
             let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text))
             let words = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? ""

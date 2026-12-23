@@ -129,7 +129,7 @@ extension MacNoteTextView {
     /// Each callout's chevron on screen, a button for VoiceOver and UI tests,
     /// named as in Tauri.
     func drawnCalloutChevrons() -> [NSAccessibilityElement] {
-        drawnControls { fragment, start in
+        drawnControls(chevronElements) { fragment, start in
             guard let isShut = fragment.isShut, let frame = fragment.chevronFrame else { return nil }
             return DrawnControl(frame: frame, role: .button, label: isShut ? "Expand callout" : "Collapse callout") { [weak self] in
                 self?.onToggleCallout?(start)

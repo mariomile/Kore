@@ -83,16 +83,15 @@ private struct Columns: View {
                     .allowsHitTesting(!session.showsSidebar)
                     .accessibilityHidden(session.showsSidebar)
                 Sidebar()
-                    .frame(width: session.sidebarWidth)
-                    .overlay(alignment: .trailing) {
-                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth)
-                            .offset(x: MacTokens.space1)
-                    }
+                    // From the leading edge: anything too wide runs under
+                    // the page, and never pushes the column out of the window.
+                    .frame(width: session.sidebarWidth, alignment: .leading)
                     // One piece, its whole width out of the window's edge.
                     .modifier(GlideShift(progress: sideOpen, offset: { [width = session.sidebarWidth] in ($0 - 1) * width },
                                          opacity: { [shown = session.showsSidebar] in shown || $0 > 0 ? 1 : 0 }))
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
+                SidebarResizeHandle(edge: sideWidth)
             }
             .padding(.top, MacTokens.titleBar)
         }
@@ -105,7 +104,7 @@ private struct Columns: View {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
             }
-            .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
+            .padding(.leading, WindowChrome.shared.fullScreen ? SidebarAxis.titleBarLead : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
         }
@@ -150,8 +149,8 @@ extension MacRoute {
     }
 }
 
-/// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
-/// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
+/// Puts the traffic lights on the title bar's 44 pt line, centred on it and
+/// 23 pt apart, the first one flush with the sidebar's icons below it.
 /// AppKit lays them out again on every resize, whenever the window's title
 /// changes (each note opened) and when the look goes light or dark, so they
 /// are moved back each time they move.
@@ -214,7 +213,7 @@ struct TrafficLights: NSViewRepresentable {
             bar.frame = frame
             for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
                 guard let button = window.standardWindowButton(kind) else { continue }
-                button.setFrameOrigin(NSPoint(x: 15 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
+                button.setFrameOrigin(NSPoint(x: MacTokens.space4 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
                                               y: (lineHeight - button.frame.height) / 2))
             }
         }
@@ -241,7 +240,7 @@ private struct TabPages: View {
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
-                  focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn,
+                  focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
                   column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
@@ -299,6 +298,7 @@ private struct KeptPages: NSViewRepresentable {
     let isSplit: Bool
     /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
     let lead: CGFloat
+    let sideOpen: Bool
     let column: CGFloat?
     let look: MacLook
     let session: MacSession
@@ -369,7 +369,7 @@ private struct KeptPages: NSViewRepresentable {
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
         container.look = look
-        container.follow(lead: lead)
+        container.follow(lead: lead, open: sideOpen)
         let hosts = context.coordinator
         hosts.make = { [self] in root($0, $1) }
         CATransaction.begin()
@@ -486,43 +486,6 @@ private struct FolderPage: View {
 
     var body: some View {
         if let type = store.type(homedIn: folder) { CollectionPage(type: type).id(type.key) } else { NotesPage(scope: .folder(folder)) }
-    }
-}
-
-/// The edge between the sidebar and the page: drag to resize, double-click
-/// for the default width. The page always keeps 360 pt (EDITOR_MIN_WIDTH_PX).
-private struct ResizeHandle: View {
-    @Binding var width: CGFloat
-    let range: ClosedRange<CGFloat>
-    let fallback: CGFloat
-    @State private var start: CGFloat?
-    @State private var hovering = false
-
-    var body: some View {
-        Rectangle()
-            .fill(Color.clear)
-            .frame(width: 8)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .pointerStyle(.columnResize)
-            .onHover { hovering = $0 }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { drag in
-                        let base = start ?? width
-                        start = base
-                        width = clamp(base + drag.translation.width)
-                    }
-                    .onEnded { _ in start = nil }
-            )
-            .onTapGesture(count: 2) { MacAppearance.knock(.alignment); withAnimation(MacTokens.smooth) { width = fallback } }
-            .accessibilityLabel("Resize")
-    }
-
-    private func clamp(_ value: CGFloat) -> CGFloat {
-        let window = NSApp.keyWindow?.frame.width ?? 1280
-        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
-        return min(cap, max(range.lowerBound, value.rounded()))
     }
 }
 

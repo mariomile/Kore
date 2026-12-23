@@ -71,7 +71,7 @@ import XCTest
     /// Each drawn line of the note on the page: its place, and whether it is the title's.
     private func lines(_ view: MacNoteTextView) throws -> [(rect: NSRect, isTitle: Bool)] {
         let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
-        let text = view.string as NSString
+        let text = view.string as NSString, styler = try XCTUnwrap(view.styler)
         let title = MacMarkdownStyler.titleLine(text)
         let hidden = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
         var found: [(NSRect, Bool)] = []
@@ -81,8 +81,10 @@ import XCTest
                 let isEmptyLast = line.characterRange.length == 0 && fragment.textLineFragments.count > 1
                 // The frontmatter is not drawn; the empty line hung on its end is.
                 if start < hidden, !isEmptyLast { continue }
-                let rect = line.typographicBounds.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
-                                                           dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
+                var place = line.typographicBounds
+                if isEmptyLast, let own = fragment.emptyLastLine(height: styler.lineHeight) { (place.origin.y, place.size.height) = (own.minY, own.maxY - own.minY) }
+                let rect = place.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
+                                          dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
                 found.append((rect, start == title?.location && !isEmptyLast))
             }
             return true
@@ -366,7 +368,7 @@ import XCTest
                 func place(_ step: String, in page: Page) throws -> (caret: NSRect, footer: CGFloat) {
                     wait(0.1)
                     XCTAssertEqual(page.text.selectedRange().location, (page.text.string as NSString).length, "\(step): the caret is at the end")
-                    let caret = try XCTUnwrap(try lines(page.text).last).rect
+                    let caret = try XCTUnwrap(page.text.caretRect())
                     XCTAssertGreaterThan(caret.height, 14, "\(step): the caret's line has its height, on \(page.text.string.suffix(20).debugDescription)")
                     let footer = try XCTUnwrap(page.text.footer).frame.minY
                     XCTAssertGreaterThanOrEqual(footer, caret.maxY + MacTokens.space6 - 1, "\(step): the backlinks are under the caret")
@@ -386,13 +388,40 @@ import XCTest
                 let deleted = try place("the letter deleted", in: page)
                 XCTAssertEqual(deleted.caret.minY, empty.caret.minY, accuracy: 2, "and so does the caret: \(left)")
                 XCTAssertEqual(deleted.footer, empty.footer, accuracy: 2, left)
-                // AppKit can take the letter and its deletion back as one step.
+                // How much of the typing one Undo takes back is AppKit's choice.
                 view.undoManager?.undo()
                 wait(0.1)
-                XCTAssertEqual(try XCTUnwrap(try lines(view).last).rect.minY, typed.caret.minY, accuracy: 2, "Undo stays on the line: \(left)")
+                try expectStacked(page, "undone: \(left)")
                 guard items == 3 else { continue }
                 let again = try place("opened again", in: try self.page(note, properties: 2, links: 3))
                 XCTAssertEqual(again.caret.minY, typed.caret.minY, accuracy: 2, "opened again: \(left)")
+            }
+        }
+    }
+
+    /// A note's empty last line, under every kind of block: the caret stands
+    /// where the letter will, before it is typed and once it is deleted, and
+    /// the letter is plain text.
+    func testALetterOnTheLastLineStandsWhereTheCaretWas() throws {
+        UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools.\n"
+        for block in ["", "First\nWords\n", "Words\n\n", "Words\n\n\n", "- last\n", "- last\n\n", "- last\n\n\n", "## High water\n", "> quote\n", "> quote\n\n", post,
+                      "```\nx\n```\n", "| a |\n|---|\n| b |\n", "***\n"] {
+            let page = try page("# Harbour plan\n" + block, properties: 2, links: 3), view = page.text
+            func place() throws -> (caret: NSRect, footer: CGFloat) {
+                wait(0.1)
+                return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(view.footer).frame.minY)
+            }
+            let empty = try place()
+            view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+            let typed = try place(), font = view.textStorage?.attribute(.font, at: view.selectedRange().location - 1, effectiveRange: nil) as? NSFont
+            XCTAssertEqual(font, view.styler?.body, "plain text: \(block.debugDescription)")
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            let deleted = try place()
+            for (step, now) in [("typed", typed), ("deleted", deleted)] {
+                XCTAssertEqual(now.caret.minY, empty.caret.minY, accuracy: 1, "the caret, \(step): \(block.debugDescription)")
+                XCTAssertEqual(now.caret.height, empty.caret.height, accuracy: 1, "its height, \(step): \(block.debugDescription)")
+                XCTAssertEqual(now.footer, empty.footer, accuracy: 1, "the backlinks, \(step): \(block.debugDescription)")
             }
         }
     }

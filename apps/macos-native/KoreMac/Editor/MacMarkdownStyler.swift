@@ -75,7 +75,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Prose size: 16 pt, or Settings > Appearance > Note text (14 / 18).
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
     let body = MacAppearance.noteFont(MacMarkdownStyler.bodySize)
-    private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - ceil(body.ascender - body.descender + body.leading))
+    /// A line of plain text: the words' own height, and the whole line with its spacing.
+    private(set) lazy var wordHeight: CGFloat = ceil(body.ascender - body.descender + body.leading)
+    var lineHeight: CGFloat { wordHeight + lineSpacing }
+    private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - wordHeight)
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
@@ -181,7 +184,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
-            shiftBlocks(at: editedRange.location, by: delta)
+            shiftBlocks(at: editedRange.location, by: delta, in: text)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
         }
         // An input method is composing (Japanese, Chinese, dictation, an
@@ -418,14 +421,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    private func shiftBlocks(at location: Int, by delta: Int) {
+    private func shiftBlocks(at location: Int, by delta: Int, in text: NSString) {
         guard delta != 0 else { return }
         func shift(_ r: NSRange) -> NSRange {
             if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
             if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
             return r
         }
-        fences = fences.map(shift)
+        // The line right under a closed fence is not its own: words typed there are no code.
+        fences = fences.map { NSMaxRange($0) == location && isClosed($0, in: text) ? $0 : shift($0) }
         foldRanges = foldRanges.map(shift)
         pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
         movedPages = movedPages.map(shift)
@@ -437,6 +441,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
+    }
+
+    /// Whether `fence` ends with its closing line, newline included.
+    private func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
+        guard fence.length > 0 else { return false }
+        let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
+        let mark = text.substring(with: last).trimmingCharacters(in: .whitespaces)
+        return last.location > fence.location && NSMaxRange(last) == NSMaxRange(fence) && mark.hasSuffix("\n") && (mark.hasPrefix("```") || mark.hasPrefix("~~~"))
     }
 
     // MARK: Blocks

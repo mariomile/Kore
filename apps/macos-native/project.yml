@@ -269,6 +269,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared
       # So are the cards' pictures.

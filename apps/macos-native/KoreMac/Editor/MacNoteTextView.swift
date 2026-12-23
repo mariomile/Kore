@@ -348,7 +348,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     var onLink: ((String) -> Void)?
-    /// The gliding caret, while Smooth caret animation is on (SmoothCaret.swift).
+    /// Kore's caret bar over AppKit's (SmoothCaret.swift).
     var smoothCaret: MacSmoothCaret?
     var onToggleTask: ((Int) -> Void)?
     /// ⌘⇧J: the AI menu on the selection.
@@ -902,11 +902,13 @@ final class MacNoteTextView: NSTextView {
             return used
         }
         manager.ensureLayout(for: lines)
+        let lineHeight = styler?.lineHeight ?? 0
         var end: CGFloat?
         manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame
             let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            end = max(end ?? 0, frame.maxY, frame.minY + words)
+            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(frame.height, words)
+            end = max(end ?? 0, frame.minY + bottom)
             return true
         }
         guard let height = end else { return used }

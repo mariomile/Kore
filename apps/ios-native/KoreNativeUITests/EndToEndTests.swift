@@ -169,7 +169,7 @@ final class EndToEndTests: XCTestCase {
         let share = safari.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
-        let kore = safari.cells["Kore Native"].firstMatch
+        let kore = safari.cells["Kore"].firstMatch
         _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 20)
         // The apps are a row that scrolls sideways. The system's sheet gives its
         // cells' frames from its own corner, so the row's height is the screen's.
@@ -178,7 +178,7 @@ final class EndToEndTests: XCTestCase {
             row.withOffset(CGVector(dx: width * 0.85, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: width * 0.25, dy: 0)))
             p(0.8)
         }
-        XCTAssertTrue(kore.exists, "Kore Native in the share sheet")
+        XCTAssertTrue(kore.exists, "Kore in the share sheet")
         let icon = row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0))
         icon.tap()
         // A tap while the row still settles from the drag only stops it.
@@ -438,9 +438,9 @@ final class EndToEndTests: XCTestCase {
         let search = springboard.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10), "the widget gallery")
         search.tap()
-        search.typeText("Kore Native")
-        let kore = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'Kore Native'")).firstMatch
-        XCTAssertTrue(kore.waitForExistence(timeout: 10), "Kore Native in the gallery")
+        search.typeText("Kore")
+        let kore = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'Kore'")).firstMatch
+        XCTAssertTrue(kore.waitForExistence(timeout: 10), "Kore in the gallery")
         kore.tap()
         let confirm = springboard.buttons.matching(NSPredicate(format: "label ENDSWITH 'Add Widget'")).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "the Today widget's page")

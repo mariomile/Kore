@@ -627,7 +627,7 @@ struct ChatScreen: View {
         .alert("Kore can't listen", isPresented: Binding(get: { dictation.denied }, set: { dictation.denied = $0 })) {
             Button("OK") {}
         } message: {
-            Text("Allow the microphone and speech recognition for Kore Native in Settings.")
+            Text("Allow the microphone and speech recognition for Kore in Settings.")
         }
     }
 

@@ -1,4 +1,4 @@
-# Kore Native: what's new
+# Kore for iPhone: what's new
 
 One section per TestFlight version, newest first: `## <version> (<YYYY-MM-DD>)`,
 then the changes under `### New`, `### Faster` and `### Fixed` (only the

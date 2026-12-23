@@ -80,6 +80,10 @@ final class VaultIndex: @unchecked Sendable {
         var needsListing = true
         /// Many notes are being read: what is saved so far can be searched.
         var isReading = false
+        /// Files taken out of `pending` are still being read or saved.
+        var isCatchingUp = false
+        /// The file is there and as this version writes it.
+        var isOpened = false
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
@@ -160,14 +164,31 @@ final class VaultIndex: @unchecked Sendable {
         try queue.sync { if !state.withLockUnchecked({ $0.isCurrent }) { try catchUp() } }
     }
 
+    /// Something written is not in the index yet.
+    var isBehind: Bool { state.withLockUnchecked { !$0.isCurrent || $0.isCatchingUp } }
+
+    /// `settle`, for a caller that must not hold a thread meanwhile. False
+    /// when it failed: what is saved is still the best answer there is.
+    func settled() async -> Bool {
+        await withCheckedContinuation { done in
+            // A page is waiting: not at the queue's own background pace.
+            queue.async(qos: .userInitiated, flags: .enforceQoS) {
+                let isCurrent = self.state.withLockUnchecked { $0.isCurrent }
+                done.resume(returning: isCurrent || (try? self.catchUp()) != nil)
+            }
+        }
+    }
+
     private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) throws {
         // Taken before any file is read: a write from here on is read after.
         let (paths, isListing) = state.withLockUnchecked { state in
-            defer { (state.pending, state.needsListing) = ([], false) }
+            defer { (state.pending, state.needsListing, state.isCatchingUp) = ([], false, true) }
             return (state.pending, state.needsListing)
         }
+        defer { state.withLockUnchecked { $0.isCatchingUp = false } }
         do {
             let db = try opened()
+            state.withLockUnchecked { $0.isOpened = true }
             if isListing { try list(into: db, progress: progress) } else if !paths.isEmpty { try update(paths, in: db) }
         } catch {
             // The next question tries again.
@@ -180,8 +201,9 @@ final class VaultIndex: @unchecked Sendable {
     /// Drops the file: the notes hold everything in it. On `queue`.
     private func startOver() {
         writer = nil
-        state.withLockUnchecked { ($0.reader, $0.searcher, $0.glancer, $0.needsListing) = (nil, nil, nil, true) }
         Self.delete(file)
+        // After the file: a question asked meanwhile cannot keep it open.
+        state.withLockUnchecked { ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false) }
     }
 
     private struct Unreadable: Error {}
@@ -486,18 +508,19 @@ final class VaultIndex: @unchecked Sendable {
 
     // MARK: Asking
 
-    /// Rows of the index once it is current. Throws when it cannot be read,
-    /// which says nothing about the vault.
-    func current<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) throws -> [T] {
+    /// Rows of the index once it is current, or as it stands for one that
+    /// does not wait. Throws when it cannot be read, which says nothing about
+    /// the vault.
+    func current<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) throws -> [T] {
         try repairing {
-            try settle()
+            if waits || !state.withLockUnchecked({ $0.isOpened }) { try settle() }
             return try connection(\.reader).rows(sql, values, read)
         }
     }
 
     /// `current`, for what may go without: none when it cannot be read.
-    func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
-        (try? current(sql, values, read)) ?? []
+    func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) -> [T] {
+        (try? current(sql, values, waits: waits, read)) ?? []
     }
 
     /// Rows as the index stands, without waiting for writes under way: for
@@ -516,11 +539,13 @@ final class VaultIndex: @unchecked Sendable {
 
     /// Runs a search on a connection of its own, so `cancelSearch` stops that
     /// and nothing else. Nil when it was stopped. While many notes are being
-    /// read it answers from those saved so far, newest first.
-    func search<T>(_ ask: (SQLite) throws -> T) throws -> T? {
+    /// read it answers from those saved so far, newest first; one that does
+    /// not wait answers from what is saved, once the file is opened, and asks
+    /// again when `settled` if the index `isBehind`.
+    func search<T>(waits: Bool = true, _ ask: (SQLite) throws -> T) throws -> T? {
         do {
             return try repairing {
-                if !state.withLockUnchecked({ $0.isReading }) { try settle() }
+                if state.withLockUnchecked({ (waits || !$0.isOpened) && !$0.isReading }) { try settle() }
                 return try ask(connection(\.searcher))
             }
         } catch let error as SQLite.Failure where error.wasInterrupted { return nil }

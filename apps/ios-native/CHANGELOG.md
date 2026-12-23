@@ -15,8 +15,13 @@ words for the person using the app: what they can now do, what works better.
 - Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.
 - Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
 
+### Faster
+- Search and backlinks answer at once while a sync is still bringing notes in.
+- Saving a note or ticking a task no longer redraws the screens behind the one you are on.
+
 ### Fixed
 - A double tap on a word selects that word, never the last one of the note.
+- The cursor stays where you tapped while the keyboard comes up, however slow it is.
 - Holding a tab, or sliding along the tab bar, shows its menu only while your finger is down: letting go always closes it. Let go on a row to open it.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 - Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.

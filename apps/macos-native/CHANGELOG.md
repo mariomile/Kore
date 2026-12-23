@@ -12,7 +12,7 @@ words for the person using the app.
 > See what is in every note, and let an AI app in with one click
 
 ### New
-- **[LayoutGrid] Cards show what is inside:** in the cards view every note and file draws its own content: words, pictures, tables, web pages.
+- **[LayoutGrid] Cards show what is inside:** in All notes, PDF pages, pictures, boards, tables, web pages and videos draw on their cards, in one stream with your notes.
 - **[Bot] Let an AI app in with one click:** Kore shows its number, you click the same one, done.
 - **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match.
 - **[Chat] A quieter AI chat:** choose which models the menu shows, how hard each one thinks, and the default for new chats.

@@ -427,7 +427,7 @@ struct ActivityPage: View {
 
     var body: some View {
         let sittings = ActivityLog.sittings(commits)
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 PageTitle("Activity").frame(height: 56)
                 Text("What you and your agents changed in this vault, newest first.")
@@ -629,8 +629,7 @@ private struct UndoSittingDialog: View {
             }
             .padding(.top, MacTokens.space2)
         }
-        .padding(MacTokens.space6)
-        .frame(width: 440)
+        .dialogCard(width: 440)
     }
 
     private func run() async {
@@ -643,7 +642,9 @@ private struct UndoSittingDialog: View {
         // notices go out where their observers expect them.
         let outcome = ActivityLog.apply(plan.steps, in: vault)
         for path in outcome.restored { store.noteChangedOnDisk(path) }
-        for path in outcome.removed + outcome.renamedAway { store.noteRemovedOnDisk(path) }
+        let gone = outcome.removed + outcome.renamedAway
+        for path in gone { store.noteRemovedOnDisk(path) }
+        session.leave(gone)
         await done()
         busy = false
         let left = plan.left + outcome.left

@@ -45,7 +45,7 @@ struct SimilarNotesPage: View {
                 EmptyState(icon: "Notes", title: "Nothing close yet",
                            detail: "Notes that talk about the same things show up here as you write.")
             } else {
-                ScrollView {
+                PageScroll {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(found) { SimilarNoteRow(note: $0) }
                     }

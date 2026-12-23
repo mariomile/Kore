@@ -84,13 +84,8 @@ struct CollectionBulkBar: View {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let notes = notes
-        let label = count
         clear()
-        Task {
-            var failed = 0
-            for note in notes where (try? await store.trash(note)) == nil { failed += 1 }
-            session.notify(failed == 0 ? "Moved \(label) to Trash" : "\(failed) couldn’t move to Trash", failed: failed > 0)
-        }
+        FileActions.trash(notes, store: store, session: session)
     }
 
     private var count: String { "\(notes.count) \(notes.count == 1 ? "note" : "notes")" }
@@ -158,11 +153,8 @@ struct BulkPropertySheet: View {
                     .disabled(value == nil)
             }
         }
-        .padding(MacTokens.space5)
-        .frame(width: 440)
+        .dialogCard(width: 440)
         .background(MacTokens.surface)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bulk.property")
     }
 
     private func commit() {

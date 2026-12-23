@@ -202,14 +202,10 @@ final class NotesRowView: NSView {
         needsDisplay = true
     }
 
-    private static func font(_ size: CGFloat) -> NSFont {
-        MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
-    }
-
     private static func attributes(_ size: CGFloat, _ ink: MacTokens.Ink) -> [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
         p.lineBreakMode = .byTruncatingTail
-        return [.font: font(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
+        return [.font: MacTokens.scaledInter(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
     }
 
     override func draw(_ dirtyRect: NSRect) {

@@ -83,16 +83,15 @@ private struct Columns: View {
                     .allowsHitTesting(!session.showsSidebar)
                     .accessibilityHidden(session.showsSidebar)
                 Sidebar()
-                    .frame(width: session.sidebarWidth)
-                    .overlay(alignment: .trailing) {
-                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth)
-                            .offset(x: MacTokens.space1)
-                    }
+                    // From the leading edge: anything too wide runs under
+                    // the page, and never pushes the column out of the window.
+                    .frame(width: session.sidebarWidth, alignment: .leading)
                     // One piece, its whole width out of the window's edge.
                     .modifier(GlideShift(progress: sideOpen, offset: { [width = session.sidebarWidth] in ($0 - 1) * width },
                                          opacity: { [shown = session.showsSidebar] in shown || $0 > 0 ? 1 : 0 }))
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
+                SidebarResizeHandle(edge: sideWidth)
             }
             .padding(.top, MacTokens.titleBar)
         }
@@ -105,7 +104,7 @@ private struct Columns: View {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
             }
-            .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
+            .padding(.leading, WindowChrome.shared.fullScreen ? SidebarAxis.titleBarLead : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
         }
@@ -129,6 +128,7 @@ private struct Columns: View {
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
+        .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0).id($0.id) }
         .navigationTitle(session.vaultName)
     }
 }
@@ -150,10 +150,11 @@ extension MacRoute {
     }
 }
 
-/// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
-/// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
-/// AppKit lays them out again on every resize and whenever the window's title
-/// changes (each note opened), so they are moved back each time they move.
+/// Puts the traffic lights on the title bar's 44 pt line, centred on it and
+/// 23 pt apart, the first one flush with the sidebar's icons below it.
+/// AppKit lays them out again on every resize, whenever the window's title
+/// changes (each note opened) and when the look goes light or dark, so they
+/// are moved back each time they move.
 struct TrafficLights: NSViewRepresentable {
     let lineHeight: CGFloat
 
@@ -165,6 +166,10 @@ struct TrafficLights: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         /// `place` is moving them: its own moves are not AppKit's.
         private var placing = false
+        /// On its way into full screen or there: macOS lays the title bar out
+        /// itself then, in a window of its own, and moving it back starts a
+        /// fight neither side ends.
+        private var fullScreen = false
 
         init(lineHeight: CGFloat) {
             self.lineHeight = lineHeight
@@ -178,27 +183,41 @@ struct TrafficLights: NSViewRepresentable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             guard let window else { return }
-            for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification] {
+            fullScreen = window.styleMask.contains(.fullScreen)
+            for (name, value) in [(NSWindow.willEnterFullScreenNotification, true), (NSWindow.didExitFullScreenNotification, false)] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.fullScreen = value
+                        self?.place()
+                    }
+                })
+            }
+            for name in [NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.place() }
                 })
             }
+            // The button, and the bar it sits in: a change between light and
+            // dark puts back the bar alone, the buttons along with it.
             if let close = window.standardWindowButton(.closeButton) {
-                close.postsFrameChangedNotifications = true
-                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: nil) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        guard let self, !self.placing else { return }
-                        // At once, so the wrong place is never drawn, and once
-                        // more when AppKit has finished with the other two.
-                        self.place()
-                        DispatchQueue.main.async { [weak self] in self?.place() }
-                    }
-                })
+                for view in [close, close.superview?.superview].compactMap({ $0 }) {
+                    view.postsFrameChangedNotifications = true
+                    observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: nil) { [weak self] _ in
+                        MainActor.assumeIsolated {
+                            guard let self, !self.placing else { return }
+                            // At once, so the wrong place is never drawn, and once
+                            // more when AppKit has finished with the other two.
+                            self.place()
+                            DispatchQueue.main.async { [weak self] in self?.place() }
+                        }
+                    })
+                }
             }
             DispatchQueue.main.async { self.place() }
         }
 
         func place() {
+            guard !fullScreen else { return }
             placing = true
             defer { placing = false }
             guard let window, let close = window.standardWindowButton(.closeButton),
@@ -209,7 +228,7 @@ struct TrafficLights: NSViewRepresentable {
             bar.frame = frame
             for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
                 guard let button = window.standardWindowButton(kind) else { continue }
-                button.setFrameOrigin(NSPoint(x: 15 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
+                button.setFrameOrigin(NSPoint(x: MacTokens.space4 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
                                               y: (lineHeight - button.frame.height) / 2))
             }
         }
@@ -236,8 +255,8 @@ private struct TabPages: View {
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
-                  focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn,
-                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
+                  focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, trashed: session.trashed, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -266,8 +285,6 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
-    /// The note's find bar is open along its top.
-    var finding = false
     init(front: Bool) { self.front = front }
 }
 
@@ -294,8 +311,11 @@ private struct KeptPages: NSViewRepresentable {
     let isSplit: Bool
     /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
     let lead: CGFloat
+    let sideOpen: Bool
     let column: CGFloat?
     let look: MacLook
+    /// `MacSession.trashed`.
+    let trashed: [String]
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
@@ -318,6 +338,25 @@ private struct KeptPages: NSViewRepresentable {
         let stage = SwipeStage()
         /// Builds a page's view (the representable's `root`, as last updated).
         var make: ((KeptPage, PageVisibility) -> AnyView)?
+
+        /// How many of `MacSession.trashed` have had their pages thrown away.
+        private var cleared = 0
+
+        /// A page of a trashed note is never shown again: its editor no longer
+        /// saves, and the next note of that name needs one that does. A day's
+        /// page is built anew, empty. Returns the hosts that go.
+        func clear(_ trashed: [String], holdsDays: (String) -> Bool) -> [Host] {
+            var gone: [Host] = []
+            for path in trashed.dropFirst(cleared) {
+                let days = holdsDays(path)
+                let stale = { (key: KeptPage) in key.route.isAbout(path) || (days && key.route.isDaily) }
+                gone += hosts.keys.filter(stale).compactMap { hosts.removeValue(forKey: $0) }
+                recent.removeAll(where: stale)
+                front.removeAll(where: stale)
+            }
+            cleared = trashed.count
+            return gone
+        }
 
         /// The kept host of `key`, built now when there is none.
         func host(_ key: KeptPage) -> Host? {
@@ -364,13 +403,14 @@ private struct KeptPages: NSViewRepresentable {
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
         container.look = look
-        container.follow(lead: lead)
+        container.follow(lead: lead, open: sideOpen)
         let hosts = context.coordinator
         hosts.make = { [self] in root($0, $1) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
+        for host in hosts.clear(trashed, holdsDays: holdsDays) { takeOut(host) }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -384,13 +424,8 @@ private struct KeptPages: NSViewRepresentable {
         }
         for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
-        let window = container.window
-        // Keys never go on into a page that is out of sight; the page keeps
-        // what had them for when it comes back.
         for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
-            if host.box.keepKeys() { window?.makeFirstResponder(nil) }
-            host.box.removeFromSuperview()
-            host.visibility.front = false
+            takeOut(host)
         }
         let split = tree != nil
         var boxes: [MacPane.ID: PaneBox] = [:]
@@ -409,6 +444,25 @@ private struct KeptPages: NSViewRepresentable {
         let arrived = hosts.front != front
         hosts.front = front
         if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
+    }
+
+    /// A day's note, or a folder around the days or within theirs.
+    private func holdsDays(_ path: String) -> Bool {
+        let days = store.daily.folder
+        return store.daily.date(of: path) != nil || (days + "/").hasPrefix(path + "/") || path.hasPrefix(days + "/")
+    }
+
+    /// A page on screen leaves it. Keys never go on into a page that is out of
+    /// sight; the page keeps what had them for when it comes back.
+    private func takeOut(_ host: Coordinator.Host) {
+        let window = host.box.window
+        if host.box.keepKeys() { window?.makeFirstResponder(nil) }
+        host.box.removeFromSuperview()
+        host.visibility.front = false
+        // Find ends with the page it is on; not during this view update.
+        if let find = session.noteFind, find.session?.page === host.visibility {
+            DispatchQueue.main.async { find.close(returnKeys: false) }
+        }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
@@ -481,43 +535,6 @@ private struct FolderPage: View {
 
     var body: some View {
         if let type = store.type(homedIn: folder) { CollectionPage(type: type).id(type.key) } else { NotesPage(scope: .folder(folder)) }
-    }
-}
-
-/// The edge between the sidebar and the page: drag to resize, double-click
-/// for the default width. The page always keeps 360 pt (EDITOR_MIN_WIDTH_PX).
-private struct ResizeHandle: View {
-    @Binding var width: CGFloat
-    let range: ClosedRange<CGFloat>
-    let fallback: CGFloat
-    @State private var start: CGFloat?
-    @State private var hovering = false
-
-    var body: some View {
-        Rectangle()
-            .fill(Color.clear)
-            .frame(width: 8)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .pointerStyle(.columnResize)
-            .onHover { hovering = $0 }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { drag in
-                        let base = start ?? width
-                        start = base
-                        width = clamp(base + drag.translation.width)
-                    }
-                    .onEnded { _ in start = nil }
-            )
-            .onTapGesture(count: 2) { MacAppearance.knock(.alignment); withAnimation(MacTokens.smooth) { width = fallback } }
-            .accessibilityLabel("Resize")
-    }
-
-    private func clamp(_ value: CGFloat) -> CGFloat {
-        let window = NSApp.keyWindow?.frame.width ?? 1280
-        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
-        return min(cap, max(range.lowerBound, value.rounded()))
     }
 }
 

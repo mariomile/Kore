@@ -190,6 +190,20 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(moved("One\r\n\r\nTwo\r\n", "One", false), "Two\r\n\r\nOne\r\n")
     }
 
+    /// Right under the closing `---` or the title a line has nowhere to go up:
+    /// swapped with the fence it became a property, gone from the page.
+    func testALineStopsUnderThePropertiesAndTheTitle() {
+        let moved = { (text: String, word: String) -> String? in
+            let note = text as NSString
+            return BlockOps.move(at: note.range(of: word).location, up: true, in: note).map { self.apply($0, to: text) }
+        }
+        let fields = "---\nstatus: active\n---\n"
+        XCTAssertNil(moved(fields + "Words\nMore\n", "Words"))
+        XCTAssertNil(moved(fields + "# Harbour plan\nWords", "Words"))
+        XCTAssertEqual(moved(fields + "Words\nMore\n", "More"), fields + "More\nWords\n")
+        XCTAssertEqual(moved("---\n\nWords\nMore\n", "More"), "---\n\nMore\nWords\n")
+    }
+
     func testItemNeverLeavesItsList() {
         let t = "Text\n- a\n" as NSString
         XCTAssertNil(BlockOps.move(at: t.range(of: "- a").location, up: true, in: t))

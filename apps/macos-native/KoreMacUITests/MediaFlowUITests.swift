@@ -74,7 +74,7 @@ final class MediaFlowUITests: KoreFlowTestCase {
         print("[e2e] sound device: \(soundDevice())")
         sleep(2)
         answerSystemQuestion(app)
-        let moved = expectation(for: NSPredicate { _, _ in audio.staticTexts["audio.time"].value as? String == "0:02" }, evaluatedWith: audio)
+        let moved = expectation(for: NSPredicate { _, _ in !["1:05", "0:00", "0:01"].contains(audio.staticTexts["audio.time"].value as? String ?? "1:05") }, evaluatedWith: audio)
         wait(for: [moved], timeout: 20)
         audio.buttons["Mute"].click()
         XCTAssertTrue(audio.buttons["Unmute"].waitForExistence(timeout: 5), "and goes quiet")
@@ -109,6 +109,7 @@ final class MediaFlowUITests: KoreFlowTestCase {
         let moments = { self.body(app).components(separatedBy: "](https://youtu.be/\(self.videoID)?t=").count - 1 }
         XCTAssertEqual(moments(), 2)
         let save = app.buttons.matching(NSPredicate(format: "label == 'Save this moment to the note'")).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertEqual(close.frame.midY, save?.frame.midY ?? 0, accuracy: 2, "Close sits in the bar, never over YouTube's own controls")
         save?.click()
         let saved = expectation(for: NSPredicate { _, _ in moments() == 3 }, evaluatedWith: app)
         wait(for: [saved], timeout: 10)

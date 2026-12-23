@@ -116,6 +116,8 @@ struct KoreDialogLayer: View {
                 .contentShape(Rectangle())
                 .onTapGesture { item.requestClose() }
             item.view
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("kore.dialog")
                 .background(MacTokens.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))

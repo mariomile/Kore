@@ -12,6 +12,7 @@ import SwiftUI
 /// header (the title and properties) scrolls with the text.
 struct MacEditor<Header: View>: NSViewRepresentable {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
+    @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     let path: String
     let vault: Vault
     var focus = false
@@ -49,6 +50,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             let line = ns.paragraphRange(for: NSRange(location: min(text.selectedRange().location, ns.length), length: 0))
             if session.foldBullet(line: line, open: open) { return }
             session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
+            MainActor.assumeIsolated { session.find?.noteChanged() }
             text.placeEmbedsSoon()
             text.layoutColumnSoon()
         }
@@ -141,7 +143,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 }
             }
         }
-        text.onPlaced = { [weak session] in session?.agentMarks.place() }
+        text.onPlaced = { [weak session] in
+            session?.agentMarks.place()
+            session?.find?.paint()
+        }
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
@@ -154,9 +159,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.isAutomaticLinkDetectionEnabled = false
         text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
-        text.usesFindBar = true
         text.isContinuousSpellCheckingEnabled = spellCheck
-        text.isIncrementalSearchingEnabled = true
         text.drawsBackground = false
         text.isVerticallyResizable = true
         text.isHorizontallyResizable = false
@@ -164,6 +167,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.lineFragmentPadding = 0
         text.insertionPointColor = MacTokens.ns(.accent)
+        text.useSmoothCaret(smoothCaret)
         text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
         text.textLayoutManager?.delegate = session.layout
         session.layout.host = text
@@ -206,11 +210,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         // An icon or a cover changes the header's height after SwiftUI lays it
         // out: place the text under it again, or the icon lands on the text.
         host.onResize = { [weak text] in text?.layoutColumn() }
+        host.landsFold = { [weak text] in text?.landFold() ?? false }
         text.header = host
         session.header = host
         let accessory = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView())))
         accessory.sizingOptions = [.intrinsicContentSize]
         accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
+        // A row more than its frame waits for the text to make room: it is
+        // never drawn over the words below.
+        accessory.clipsToBounds = true
+        accessory.landsFold = { [weak text] in text?.landFold() ?? false }
         text.titleAccessory = accessory
         session.titleAccessory = accessory
         text.onTitleGap = { [weak session, weak text] gap in
@@ -223,6 +232,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             let foot = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: footer))
             foot.sizingOptions = [.intrinsicContentSize]
             foot.onResize = { [weak text] in text?.layoutColumn() }
+            foot.landsFold = { [weak text] in text?.landFold() ?? false }
             text.footer = foot
             session.footer = foot
         }
@@ -266,12 +276,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         EditorUpdates.count += 1
         let session = context.coordinator
-        let page = context.environment.pageVisibility
-        (scroll as? PageScrollView)?.onFindBar = { page.finding = $0 }
-        (scroll as? PageScrollView)?.onFindNext = { [weak session] in session?.openNextMatch($0) ?? false }
+        session.page = context.environment.pageVisibility
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
+        session.textView?.useSmoothCaret(smoothCaret)
         session.slash.types = types.map { .collection($0.tag, $0.name) }
         session.links.onCreated = onCreated
         session.onLink = onLink
@@ -295,8 +304,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
+        coordinator.closePostWords()
         coordinator.flush()
         coordinator.stopWatching()
+        MainActor.assumeIsolated { coordinator.find?.close(returnKeys: false) }
         coordinator.slash.hide()
         coordinator.links.hide()
     }
@@ -317,6 +328,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// What agents wrote or show in this note, drawn over its text.
     private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
+    /// The page this editor is in, whose corner Find's bar takes.
+    weak var page: PageVisibility?
+    /// Find, while its bar is open on this note.
+    var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
     /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
@@ -394,6 +409,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 }
                 guard self.retiredBy == nil else { return }
                 if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
+                self.closePostWords()
                 self.flush()
                 self.retiredBy = taken
             }
@@ -482,10 +498,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
         // Inside a closed page: that page opens, so the line is there to see.
-        let text = view.string as NSString
-        if let page = PageBlocks.hiding(offset, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) {
-            zoom(into: page)
-        }
+        openPage(hiding: offset, focus: true)
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
         // Let TextKit lay out the destination before aligning it. A distant
@@ -540,7 +553,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
         view.placeEmbedsSoon()
-        MainActor.assumeIsolated { agentMarks.textReplaced() }
+        MainActor.assumeIsolated {
+            agentMarks.textReplaced()
+            find?.noteChanged()
+        }
         onText(text)
     }
 
@@ -551,6 +567,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         agentMarks.typed()
         if let storage = textView?.textStorage { styler.settlePages(in: storage) }
         checkForStrays()
+        MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -585,6 +602,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.placeEmbedsSoon()
         view.updateFocusVeil()
         view.showBlockSelection(selectedBlocks())
+        // The caret's line shows its Markdown, the one it left hides it.
+        MainActor.assumeIsolated { find?.noteChanged() }
         slash.update()
         links.update()
         selectionBar.update()
@@ -593,6 +612,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidEndEditing(_ notification: Notification) {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
+        MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         slash.hide()
@@ -687,7 +707,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
             }
         }
-        view.setSelectedRange(NSRange(location: min(at, storage.length), length: 0))
+        rest(at: min(at, storage.length))
         view.scrollRangeToVisible(view.selectedRange())
         return true
     }
@@ -818,6 +838,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     // Their lines landed beside ours. Typed since? The next
                     // save merges again from this base; else the page takes them.
                     self.modified = self.mtime()
+                    self.closePostWords()
                     if self.textView?.string == text, !self.dirty {
                         self.base = merged
                         self.set(merged)
@@ -846,6 +867,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// twice, this side's first, as sync merges them.
     func resolveClash(_ answer: ClashAnswer) {
         MainActor.assumeIsolated { NoteClashes.shared.settle(path) }
+        closePostWords()
         guard let clash, let view = textView else { return }
         self.clash = nil
         switch answer {
@@ -881,6 +903,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Replaces the whole text with `change(text)` as one undoable edit.
     func rewrite(_ change: (String) -> String) {
+        closePostWords()
         guard let view = textView, let storage = view.textStorage else { return }
         let old = storage.string
         let new = change(old)
@@ -967,8 +990,27 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         watch = nil
     }
 
+    /// Writes the words of a post open for editing into the note.
+    func closePostWords() { textView?.postWords?.finish() }
+
+    /// Quitting writes what every open note still holds, and waits for it.
+    static func saveAll(in windows: [NSWindow]) {
+        func save(_ view: NSView) {
+            if let session = (view as? MacNoteTextView)?.session {
+                session.closePostWords()
+                session.flush()
+            }
+            view.subviews.forEach(save)
+        }
+        windows.compactMap(\.contentView).forEach(save)
+        saves.sync {}
+    }
+
     private func checkDisk() {
         guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
+        // Words of a post open for editing go into the note first: its save merges them.
+        closePostWords()
+        guard !dirty else { return }
         reloadFromDisk()
     }
 
@@ -997,7 +1039,10 @@ final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
     /// Writes the last keystrokes now (a vault-wide read is about to start).
-    func flush() { session?.flush() }
+    func flush() {
+        session?.closePostWords()
+        session?.flush()
+    }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
 }
 
@@ -1007,28 +1052,6 @@ final class EditorHandle {
 /// or down while the note fits (a short daily note stays put under the wheel).
 class PageScrollView: NSScrollView {
     private var watch: NSObjectProtocol?
-    /// The find bar runs along the card's top, where a lone pane's split and
-    /// ••• stand: they step aside while it is open.
-    var onFindBar: ((Bool) -> Void)?
-    /// Return in the find bar's field, asked first: true when the next match
-    /// was in a closed page, which this opened.
-    var onFindNext: ((String) -> Bool)?
-    private var findKeys: Any?
-
-    override var isFindBarVisible: Bool {
-        didSet {
-            guard isFindBarVisible != oldValue else { return }
-            onFindBar?(isFindBarVisible)
-            if let findKeys { NSEvent.removeMonitor(findKeys) }
-            findKeys = !isFindBarVisible ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard event.charactersIgnoringModifiers == "\r", event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control]),
-                      let self, event.window === self.window, let keys = self.window?.firstResponder as? NSTextView,
-                      let field = keys.delegate as? NSSearchField, let bar = self.findBarView, field.isDescendant(of: bar),
-                      self.onFindNext?(keys.string) == true else { return event }
-                return nil
-            }
-        }
-    }
 
     override var documentView: NSView? {
         didSet {
@@ -1044,7 +1067,6 @@ class PageScrollView: NSScrollView {
 
     deinit {
         if let watch { NotificationCenter.default.removeObserver(watch) }
-        if let findKeys { NSEvent.removeMonitor(findKeys) }
     }
 
     override func tile() {
@@ -1103,14 +1125,18 @@ final class PassthroughClipView: PageClipView {
 /// Content laid out at the column's width, so a hosting view's fitting
 /// size is its height at that width, not at its one-line ideal width (a
 /// long property list measured on one line, then wrapped, ran over the text).
+/// It hangs from the host's top: until the host has its new height, SwiftUI
+/// would centre it there, half above its place and half below.
 struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
     let content: Content
-    var body: some View { content.frame(width: column.width, alignment: .topLeading) }
+    var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }
 
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
+    /// Lays the page out at once when this height is a fold's (`PageFold`).
+    var landsFold: (() -> Bool)?
     private var pending = false
 
     override func invalidateIntrinsicContentSize() {
@@ -1123,7 +1149,8 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// a frame that no longer fits the content asks for a new layout too.
     override func layout() {
         super.layout()
-        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
+        guard abs(fittingSize.height - frame.height) > 0.5 else { return }
+        if landsFold?() != true { resizeSoon() }
     }
 
     private func resizeSoon() {
@@ -1132,7 +1159,8 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.pending = false
-            self.onResize?()
+            // The new height can get here before a layout does.
+            if self.landsFold?() != true { self.onResize?() }
         }
     }
 }

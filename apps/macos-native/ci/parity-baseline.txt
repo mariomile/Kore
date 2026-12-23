@@ -47,11 +47,7 @@ Visible properties | bases/base-database-page.tsx
 Couldn’t list the bases. | bases/bases-index.tsx
 Clip failed | browser/browser-pane.tsx
 Clip to note — saves this page to today’s daily note | browser/browser-pane.tsx
-Fit canvas | canvas/canvas-board.tsx
-Card text | canvas/canvas-card.tsx
-Group name | canvas/canvas-card.tsx
 This note isn’t in the vault. | canvas/canvas-card.tsx
-Write in Markdown | canvas/canvas-card.tsx
 Archived canvases | canvas/canvas-index.tsx
 Couldn’t list the canvases. | canvas/canvas-index.tsx
 Loading canvases | canvas/canvas-index.tsx
@@ -59,15 +55,12 @@ Make one on your Mac, or ask an agent to draw one. | canvas/canvas-index.tsx
 No canvases yet | canvas/canvas-index.tsx
 Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
-Diamond | canvas/canvas-selection.tsx
-Parallelogram | canvas/canvas-selection.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
 Folder to save in | canvas/new-canvas-dialog.tsx
 Agent steps | chat/chat-agent-steps.tsx
 History — review the change, restore any version | chat/chat-changes-card.tsx
 Add context | chat/chat-context-menu.tsx
 Choose files | chat/chat-context-menu.tsx
-Upload files | chat/chat-context-menu.tsx
 Chat message | chat/chat-input.tsx
 This agent’s soul and memories ride into every message. Click to manage agents. | chat/chat-input.tsx
 Toggle external tools | chat/chat-input.tsx
@@ -121,7 +114,6 @@ Loading insights | insights/insights-screen.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
 No issues. | memory/memory-screen.tsx
-Close find | note-find-bar.tsx
 Opening note | note-pane.tsx
 Close all | note-tabs-context-menu.tsx
 Close others | note-tabs-context-menu.tsx
@@ -184,6 +176,7 @@ Allow this script | settings/agents-memory-kit-field.tsx
 Allowed to run | settings/agents-memory-kit-field.tsx
 Inserted below the selection | settings/ai-prompt-dialog.tsx
 Translate to French | settings/ai-prompt-dialog.tsx
+Make default | settings/ai-provider-row.tsx = one Default model menu picks it (ModelSettings.swift)
 Model picked in chat | settings/ai-provider-row.tsx
 Adjusts the translucency of menus and popovers above the system material. | settings/appearance-section.tsx
 Changes Kore’s surfaces, materials, and geometry as one coherent style. | settings/appearance-section.tsx
@@ -213,7 +206,6 @@ Make text in images and PDFs searchable. Private notes are skipped. | settings/d
 OCR new assets automatically | settings/describe-assets-field.tsx
 Forget this vault. Files stay on disk. | settings/destructive-section.tsx
 Move the entire selected folder and everything inside it to Trash. | settings/destructive-section.tsx
-Animate the text cursor as it moves while editing. | settings/editor-section.tsx
 Shade the lines an agent or the Kore host last changed, from the vault | settings/editor-section.tsx
 Backup exported | settings/graph-backup-section.tsx
 Backup restored as a new vault | settings/graph-backup-section.tsx

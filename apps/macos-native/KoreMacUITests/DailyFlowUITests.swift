@@ -9,8 +9,13 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// A failed flow leaves its screen in the log, and its elements.
+    /// A failed flow leaves its screen in the log, and its elements. XCTest
+    /// records its warnings here too, which fail nothing: those only leave their words.
     override func record(_ issue: XCTIssue) {
+        guard issue.severity == .error else {
+            print("[e2e] warning in \(name): \(issue.compactDescription)")
+            return super.record(issue)
+        }
         let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screen.name = "failed-" + name.filter { $0.isLetter || $0.isNumber }
         screen.lifetime = .keepAlways
@@ -62,6 +67,22 @@ class KoreFlowTestCase: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        expectWholeLeadingEdges(app, in: name)
+    }
+
+    /// Every picture a flow takes is also measured: nothing in an open popover
+    /// or Kore dialog starts to the left of it, where it would be cut off.
+    private func expectWholeLeadingEdges(_ app: XCUIApplication, in shot: String) {
+        guard let tree = try? app.snapshot() else { return print("\(shot): its edges could not be measured") }
+        func check(_ item: XCUIElementSnapshot, inside panel: XCUIElementSnapshot?) {
+            if let panel, [.staticText, .button, .textField].contains(item.elementType), !item.frame.isEmpty {
+                XCTAssertGreaterThanOrEqual(item.frame.minX, panel.frame.minX - 1,
+                                            "\(shot): “\(item.label)” \(item.identifier) is cut off on the left")
+            }
+            let isPanel = item.elementType == .popover || item.identifier == "kore.dialog"
+            for child in item.children { check(child, inside: isPanel ? item : panel) }
+        }
+        check(tree, inside: nil)
     }
 
     /// How many sampled pixels of `element` stand out from its corner on screen: a
@@ -106,6 +127,19 @@ class KoreFlowTestCase: XCTestCase {
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])
         // The menu fades out, and takes a click that comes before it is gone.
+        sleep(1)
+    }
+
+    /// Picks `path` in the open panel showing now: Go to Folder, then its button.
+    func choose(_ app: XCUIApplication, _ path: String, button: String) {
+        let pick = app.buttons[button].firstMatch
+        XCTAssertTrue(pick.waitForExistence(timeout: 10), "the panel shows \(button)")
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        sleep(1)
+        app.typeText(path + "\r")
+        sleep(2)
+        XCTAssertTrue(pick.isEnabled, "\(path) can be picked")
+        pick.click()
         sleep(1)
     }
 
@@ -181,6 +215,26 @@ final class DailyFlowUITests: KoreFlowTestCase {
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
         XCTAssertTrue(toggle.waitForExistence(timeout: 15), "On this day comes back with the day")
         assertCardEndReachable(app, "after-day-step")
+    }
+
+    /// Opened at the page's foot its rows come into view by themselves, and
+    /// closing leaves its line under the pointer (Mario 2026-12-22).
+    func testOnThisDayOpensIntoViewAndClosesInPlace() {
+        let app = launch(["-KoreFullMotion", "YES"])
+        let toggle = app.descendants(matching: .any)["onThisDay.toggle"], content = app.descendants(matching: .any)["onThisDay.content"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
+        let window = app.windows.firstMatch
+        toggle.click()
+        XCTAssertTrue(content.waitForExistence(timeout: 15), "the rows show")
+        sleep(1)
+        shot(app, "on-this-day-fold-open")
+        XCTAssertLessThan(content.frame.minY, window.frame.maxY - 40, "the first rows are in the window")
+        let line = toggle.frame.minY
+        toggle.click()
+        XCTAssertTrue(content.waitForNonExistence(timeout: 5), "closed, the rows are gone")
+        sleep(1)
+        shot(app, "on-this-day-fold-closed")
+        XCTAssertEqual(toggle.frame.minY, line, accuracy: 2, "its line stays under the pointer")
     }
 
     /// A day or a note in On this day opens in a new tab (Mario 2026-12-20:

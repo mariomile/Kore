@@ -12,6 +12,8 @@ enum TaskKey: Equatable {
     /// Return: the next task, beside the active one.
     case add
     case quickAdd
+    /// Opens the page's filters.
+    case filters
     /// `g`, then a view's letter (Todoist's "go to").
     case awaitView, show(TaskView)
 
@@ -42,6 +44,7 @@ enum TaskKey: Equatable {
             case ("p", [.command, .shift]) where picked: self = .cyclePriority
             case ("s", [.command, .shift]) where picked: self = .schedule
             case ("m", [.command, .shift]) where picked: self = .moveTo
+            case ("e", [.command, .shift]): self = .filters
             case ("a", .command) where !context.editing: self = .selectAll
             case (let key, []) where !context.editing:
                 if context.awaitsView, let view = Self.views[key] { self = .show(view); return }
@@ -100,8 +103,13 @@ struct TaskKeyWatch: NSViewRepresentable {
             let pane = sequence(first: self as NSView, next: \.superview).first { $0 is PaneBox } as? PaneBox
             guard pane?.dimmed != true, let responder = window.firstResponder else { return nil }
             if let text = responder as? NSTextView {
+                // The filters open from any field of the page (the search, a new task).
+                if TaskKey(keyCode: event.keyCode, letter: event.charactersIgnoringModifiers ?? "", flags: event.modifierFlags, context: .init(editing: true)) == .filters,
+                   let field = text.delegate as? NSView, let pane, field.isDescendant(of: pane) { return true }
                 guard let field = text.delegate as? KeyField.Field, field.identifier?.rawValue == TaskRow.fieldID,
                       pane.map(field.isDescendant(of:)) ?? true, !text.hasMarkedText() else { return nil }
+                // An open suggestion card moves, picks and closes with these.
+                if field.suggesting(), MacLinkCompleter.takes(keyCode: event.keyCode, flags: event.modifierFlags) { return nil }
                 return true
             }
             guard let view = responder as? NSView, let pane else { return false }

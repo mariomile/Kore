@@ -114,7 +114,7 @@ final class MacPageCard: NSObject {
         }
     }
 
-    /// A miniature row's own mark: a dot, a numeral's stroke, a box, a sheet, a quote's bar.
+    /// A miniature row's own mark: a dot, a numeral's stroke, a box, a sheet.
     private func drawTick(_ kind: PageBlocks.Row.Kind, beside bar: CGRect) {
         func mark(_ x: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGRect {
             CGRect(x: bar.minX + x, y: bar.midY - height / 2, width: width, height: height)
@@ -125,7 +125,7 @@ final class MacPageCard: NSObject {
             path.stroke()
         }
         switch kind {
-        case .heading, .text: break
+        case .heading, .text, .quote: break
         case .bullet:
             Self.ink(0.45).setFill()
             NSBezierPath(ovalIn: mark(-4, 2, 2)).fill()
@@ -138,9 +138,6 @@ final class MacPageCard: NSObject {
             ring(NSBezierPath(ovalIn: box.insetBy(dx: 0.375, dy: 0.375)))
         case .page:
             ring(NSBezierPath(roundedRect: mark(-4, 2.5, 3.5).insetBy(dx: 0.375, dy: 0.375), xRadius: 0.5, yRadius: 0.5))
-        case .quote:
-            Self.ink(0.4).setFill()
-            mark(-4, 1, bar.height + 2).fill(using: .sourceOver)
         }
     }
 
@@ -196,10 +193,7 @@ final class MacPageCard: NSObject {
         case .ordered:
             let label = Self.words("\(number).", .monospacedDigitSystemFont(ofSize: size, weight: .regular), .textMuted, lineHeight: Self.rowHeight)
             label.draw(with: CGRect(x: origin.x + column - ceil(label.size().width), y: origin.y, width: ceil(label.size().width), height: Self.rowHeight), options: [.usesLineFragmentOrigin])
-        case .quote:
-            lead = 0.5 * size
-            Self.ink(0.4, .textMuted).setFill()
-            NSBezierPath(roundedRect: CGRect(x: origin.x, y: origin.y + 0.15 * size, width: 2, height: Self.rowHeight - 0.3 * size), xRadius: 1, yRadius: 1).fill()
+        case .quote: lead = 0.5 * size
         }
         let font = switch row.kind {
         case .heading: MacAppearance.noteFont(size, .medium)

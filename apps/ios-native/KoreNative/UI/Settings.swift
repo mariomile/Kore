@@ -213,7 +213,7 @@ enum SettingsSection: CaseIterable {
         case .templates: "note templates template insert new template rename delete templates folder markdown"
         case .tasks: "tasks due task reminders notification notifications daily summary overdue timed"
         case .links: "links pasted paste youtube videos x posts twitter other links mention card preview plain look"
-        case .ai: "ai in kore who answers provider model how it works instructions system prompt changes notes edit undo api key"
+        case .ai: "ai in kore default model effort shown in the chat menu who answers provider how it works instructions system prompt changes notes edit undo api key"
         case .prompts: "prompts ai prompts custom prompt add prompt"
         case .automations: "automations scheduled runs agent routines schedule daily weekly memory curator weekly review gate script"
         case .audio: "voice memos audio memo transcription auto format model"
@@ -290,7 +290,7 @@ struct SettingsSheet: View {
         switch page {
         case .sync: cloudValue
         case .appearance: Appearance.theme.title
-        case .ai: AIStore.shared.defaultProvider?.label
+        case .ai: ChatSettings.model.short
         case .about: AboutPage.version
         default: nil
         }
@@ -356,7 +356,7 @@ struct SettingsSheet: View {
     /// Tauri's settings home: the vault card, then the clusters, each a
     /// bordered card of 44pt rows (mobile/screens/settings.tsx).
     private var cards: some View {
-        ScrollView {
+        PageScroll {
             VStack(spacing: Tokens.space4) {
                 if let since = unread.since {
                     // The update not read yet comes first, where the dot led.

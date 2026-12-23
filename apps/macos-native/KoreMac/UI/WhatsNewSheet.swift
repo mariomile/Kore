@@ -32,7 +32,7 @@ struct WhatsNewSheet: View {
             }
         }
         .padding(EdgeInsets(top: 12, leading: 12, bottom: 14, trailing: 12))
-        .frame(width: 520)
+        .panelWidth(520)
         .background(MacTokens.surface)
         .onAppear(perform: load)
     }

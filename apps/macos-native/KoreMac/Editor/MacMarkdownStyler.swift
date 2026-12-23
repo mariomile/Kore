@@ -32,6 +32,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Blocks stand as live cards; false where no view lays them (an earlier
     /// version), so they read as typed.
     var drawsCards = true
+    /// The end of a long note took its style, a beat after the note opened or
+    /// changed whole: what its lines hide is known only now.
+    var onTailStyled: (() -> Void)?
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
@@ -44,6 +47,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// lines show, its first reading as the page's title. A view state: the
     /// Markdown never changes. Moves with edits.
     private(set) var zoom: NSRange?
+    /// The post whose words are open for editing (`MacPostWords`), and the
+    /// room each run of them keeps for its field. Moves with edits.
+    var openWords: OpenWords?
+    struct OpenWords {
+        /// The start of the post's byline.
+        var post: Int
+        var fields: [(range: NSRange, height: CGFloat)]
+    }
     /// The pages inside the note drawn as one card each (page-block-plugin):
     /// every one but the page the zoom is in. Kept in step with edits.
     private(set) var pages: [PageBlocks.Page] = []
@@ -73,7 +84,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private(set) var fences: [NSRange] = []
     private(set) var frontmatter: NSRange?
     /// Where the unstyled rest of the note starts, while slices remain.
-    private var tail: Int?
+    private(set) var tail: Int?
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
     /// Kept tabs retain their editing session. Invalidate any queued slice
@@ -308,6 +319,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         CGFloat(raw.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2)
     }
 
+    /// Styles every line of `range` again, nothing else.
+    func restyle(_ range: NSRange, in storage: NSTextStorage) {
+        storage.beginEditing()
+        style(storage, in: range)
+        storage.endEditing()
+    }
+
     func restyleAll(_ storage: NSTextStorage) {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
@@ -355,7 +373,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         style(storage, in: NSRange(location: from, length: end - from))
         storage.endEditing()
         tail = end < (storage.string as NSString).length ? end : nil
-        if tail != nil { scheduleTail(run) }
+        if tail != nil { scheduleTail(run) } else { onTailStyled?() }
+    }
+
+    /// Styles the rest of the note now as far as `location`: what is about to
+    /// be shown there, and where it sits, can't wait for its slice.
+    func styleTail(through location: Int) {
+        while let from = tail, from <= location {
+            styleTail(tailRun)
+            guard tail != from else { return }
+        }
+    }
+
+    /// The folded heading's or bullet's section that hides the line at
+    /// `location`. Zoomed into a folded bullet, what is under it shows: the
+    /// zoom is that bullet's page (block-zoom.css).
+    func fold(hiding location: Int, in text: NSString) -> NSRange? {
+        guard !foldRanges.isEmpty else { return nil }
+        let zoomRoot = zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) }
+        return foldRanges.first { NSLocationInRange(location, $0) && $0.location != zoomRoot }
     }
 
     /// The caret moved: restyle the line it left and the one it entered.
@@ -392,6 +428,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         foldRanges = foldRanges.map(shift)
         pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
         movedPages = movedPages.map(shift)
+        if let open = openWords {
+            openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
+                                  fields: open.fields.map { (shift($0.range), $0.height) })
+        }
         // Typing at the zoom's very end (its last line may have no newline) grows it.
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
@@ -639,7 +679,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return card(.note(note), note.target + "#" + (note.heading ?? ""), twin: twin) { MacNoteEmbedCard.startHeight }
         }
         guard EditorSyntax.xCard(text, line, walks: xWalks) == nil,
-              !(raw.hasPrefix(">") && Self.callout(around: line.location, in: text) != nil),
+              EditorSyntax.callout(text, line) == nil,
               let block = player(embed, Self.words(of: raw), width: columnWidth - indent(of: raw), twin: twin, in: text) else { return nil }
         block.indent = indent(of: raw)
         return block
@@ -775,7 +815,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
             styleLine(s, text, line, table: &table)
             hideLead(s, text, line)
-            if zoom?.location == line.location { styleZoomTitle(s, text, line) }
+            // A post is its card there too: its byline is no title to edit.
+            if zoom?.location == line.location, EditorSyntax.xCard(text, line, walks: xWalks) == nil { styleZoomTitle(s, text, line) }
             hideBlockId(s, text, line)
             i = NSMaxRange(line)
             if line.length == 0 { break }
@@ -1097,10 +1138,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let zoom, !NSLocationInRange(line.location, zoom) { return hideLine(s, line) }
 
         // Under a folded heading or bullet: the section stays in the file,
-        // out of sight. Zoomed into a folded bullet, what is under it shows:
-        // the zoom is that bullet's page (block-zoom.css).
-        let zoomRoot = zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) }
-        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location && $0.location != zoomRoot }) { return hideLine(s, line) }
+        // out of sight.
+        if fold(hiding: line.location, in: text) != nil { return hideLine(s, line) }
 
         // A page inside the note is one card, whatever the syntax setting:
         // its lines are read by opening it (page-block-plugin).
@@ -1314,12 +1353,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Quotes and callouts.
-        if raw.hasPrefix(">"), let callout = Self.callout(around: content.location, in: text) {
-            styleCallout(s, text, content, raw: raw, callout: callout, active: active)
-            return
-        }
-        if raw.hasPrefix(">") {
-            let markerEnd = raw.hasPrefix("> ") ? 2 : 1
+        let quoteLead = raw.prefix { $0 == " " || $0 == "\t" }.count
+        let quote = raw.dropFirst(quoteLead)
+        if quote.first == ">" {
+            let markerEnd = quoteLead + (quote.hasPrefix("> ") ? 2 : 1)
+            if let callout = EditorSyntax.callout(text, content) {
+                styleCallout(s, text, content, raw: raw, markerLength: markerEnd, callout: callout, active: active)
+                return
+            }
             let marker = NSRange(location: content.location, length: markerEnd)
             s.addAttributes([.foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(head: MacTokens.space4, first: active ? 0 : MacTokens.space4)], range: content)
             if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
@@ -1558,12 +1599,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// byline drawn as X does away from the caret, the post's words plain
     /// (not a quote) and its pictures drawn, all inside the card's padding.
     private func styleXCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
-                                raw: String, card: (item: NSRange, first: Bool, last: Bool), active: Bool) {
+                                raw: String, card: EditorSyntax.XCard, active: Bool) {
+        // The post itself is closed: only the person's own words under it open.
+        let active = active && line.location > NSMaxRange(card.post)
+        let open = openWords.flatMap { $0.post == card.post.location ? $0 : nil }
         // Under a parent item the card starts where that item's words do.
         let head = text.substring(with: text.lineRange(for: NSRange(location: card.item.location, length: 0)))
         let inset = Self.leadingIndent(head) * listStep
         let pad = MacBlock.padding
         let block = MacBlock(kind: MacBlock.post, first: card.first, last: card.last, inset: inset)
+        block.isEditing = open != nil
         let before = card.first ? MacBlock.outer + MacBlock.postPad : 0
         let after = card.last ? MacBlock.outer + MacBlock.postPad : 4
         func style(height: CGFloat? = nil) -> NSParagraphStyle {
@@ -1571,6 +1616,18 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             p.tailIndent = -pad
             if let height { p.minimumLineHeight = height; p.maximumLineHeight = height; p.lineSpacing = 0 }
             return p
+        }
+        if let field = open?.fields.first(where: { NSIntersectionRange($0.range, line).length > 0 }) {
+            // Its field lies over the run's first line, as tall as the field;
+            // the lines after it fold away.
+            let isFirst = line.location == field.range.location
+            let fold = style(height: isFirst ? field.height : 0.01).mutableCopy() as! NSMutableParagraphStyle
+            if !card.last { fold.paragraphSpacing = 0 }
+            var hide = Self.hidden
+            hide[.paragraphStyle] = fold
+            hide[.macBlock] = block
+            s.addAttributes(hide, range: line)
+            return
         }
         let quote = Self.quoteMark.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length))
         let words = quote.map { (raw as NSString).substring(from: $0.range.length) } ?? raw
@@ -1582,9 +1639,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes(hide, range: line)
             return
         }
-        // Away from the caret the byline is X's: the face, the name over the
-        // handle, the day and the X posts pill on the right.
-        if card.first, !active, let parts = EditorSyntax.xBylineParts(raw) {
+        // The byline is X's: the face, the name over the handle, the day and
+        // the X posts pill on the right.
+        if card.first, let parts = EditorSyntax.xBylineParts(raw) {
             block.byline = MacXByline(parts, avatar: parts.avatar.flatMap { imageURL?($0) })
             var hide = Self.hidden
             hide[.paragraphStyle] = style(height: MacXByline.height)
@@ -1621,34 +1678,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Callouts
 
-    /// The callout a quote line belongs to: its kind, and whether the line
-    /// is the block's first (its title) or last.
-    struct Callout { let kind: String; let first: Bool; let last: Bool }
-
-    private static let calloutHead = try! NSRegularExpression(pattern: #"^>[ \t]*\[!([A-Za-z-]+)\]([-+])?[ \t]*"#)
-
-    /// Walks up from the line at `location` to its quote block's first line;
-    /// a block that opens with `> [!kind]` is a callout.
-    static func callout(around location: Int, in text: NSString) -> Callout? {
-        var start = text.lineRange(for: NSRange(location: location, length: 0)).location
-        let line = text.lineRange(for: NSRange(location: location, length: 0))
-        while start > 0 {
-            let previous = text.lineRange(for: NSRange(location: start - 1, length: 0))
-            guard text.substring(with: previous).hasPrefix(">") else { break }
-            start = previous.location
-        }
-        let head = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
-        guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
-        let next = NSMaxRange(line)
-        let last = next >= text.length || !text.substring(with: text.lineRange(for: NSRange(location: next, length: 0))).hasPrefix(">")
-        return Callout(kind: (head as NSString).substring(with: m.range(at: 1)).lowercased(), first: start == line.location, last: last)
-    }
-
     /// A tinted block, round on every corner, no stripe (PR #980): the kind's
     /// colour at 9% behind it, its icon and title in that colour.
-    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, callout: Callout, active: Bool) {
+    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, markerLength: Int, callout: (block: NSRange, kind: String, first: Bool, last: Bool), active: Bool) {
         let inset = MacBlock.padding
-        let marker = NSRange(location: content.location, length: raw.hasPrefix("> ") ? 2 : 1)
+        let marker = NSRange(location: content.location, length: markerLength)
         // TextKit keeps the room between lines above each line's letters, so
         // the title already has it and the last line gets the whole inset.
         let p = paragraph(head: inset, first: inset + (callout.first ? MacBlock.iconWidth : 0),
@@ -1680,8 +1714,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             body = NSRange(location: NSMaxRange(listMarker), length: NSMaxRange(content) - NSMaxRange(listMarker))
         }
-        if callout.first, let m = Self.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
-            let token = NSRange(location: content.location + marker.length, length: m.range.length - marker.length)
+        if callout.first, let m = EditorSyntax.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
+            let token = NSRange(location: content.location + marker.length, length: m.range(at: 3).location - marker.length)
             if active { s.addAttributes(muted, range: token) } else { s.addAttributes(Self.hidden, range: token) }
             body = NSRange(location: NSMaxRange(token), length: NSMaxRange(content) - NSMaxRange(token))
             s.addAttributes([.foregroundColor: MacTokens.calloutNS(callout.kind), .font: MacAppearance.noteFont(Self.bodySize, .semibold)], range: body)
@@ -1869,6 +1903,9 @@ final class MacBlock: NSObject {
     let inset: CGFloat
     /// An X post's first line, drawn instead of its text.
     var byline: MacXByline?
+    /// The post's words are open for editing: its pictures step back and
+    /// Done stands where its day was.
+    var isEditing = false
     init(kind: String, first: Bool, last: Bool, inset: CGFloat = 0) { self.kind = kind; self.first = first; self.last = last; self.inset = inset }
 
     var icon: String { Self.icon(for: kind) }

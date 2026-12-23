@@ -19,7 +19,7 @@ struct NoteAboutSheet: View {
     static let maxAgentRows = 3
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space5) {
                 header
                 if !tasks.isEmpty { tasksSection }

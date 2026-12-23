@@ -76,7 +76,7 @@ struct PersonalitiesSettings: View {
         active = profile?.slug
         // A pinned agent CLI also steers the chat's model, as on the desktop.
         if let kind = profile?.provider, let host = HostEngines.all.first(where: { $0.id == kind }) {
-            ChatSettings.model = ChatModelChoice(providerID: host.id, model: profile?.model ?? host.models.first?.id ?? "default")
+            ChatSettings.model = ChatModelChoice(providerID: host.id, model: host.modelID(profile?.model))
         }
     }
 
@@ -337,21 +337,26 @@ private struct RoutineEditor: View {
             field($routine.prompt, placeholder: "What should the agent do on each run?", height: 120)
             HStack(spacing: MacTokens.space2) {
                 SettingsMenu(selection: Binding(get: { routine.agentSlug ?? "" }, set: { routine.agentSlug = $0.isEmpty ? nil : $0 }),
-                             options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 180)
+                             options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 160)
                 SettingsMenu(selection: Binding(get: { kind.rawValue }, set: { kind = Kind(rawValue: $0) ?? .daily }),
-                             options: Kind.allCases.map { ($0.rawValue, $0.label) }, width: kind == .event ? 230 : 110)
+                             options: Kind.allCases.map { ($0.rawValue, $0.label) }, width: kind == .event ? 262 : 110)
                 if kind == .weekly {
                     SettingsMenu(selection: Binding(get: { String(weekday) }, set: { weekday = Int($0) ?? 0 }),
                                  options: Calendar.current.weekdaySymbols.enumerated().map { (String($0.offset), $0.element) }, width: 130)
                 }
-                if kind == .event {
-                    SettingsMenu(selection: Binding(get: { event.rawValue }, set: { event = Routine.Event(rawValue: $0) ?? .rowCreated }),
-                                 options: [(Routine.Event.rowCreated.rawValue, "Note created"), (Routine.Event.rowUpdated.rawValue, "Note updated")], width: 130)
-                    SettingsMenu(selection: $tag, options: [("", "Type")] + typeOptions.map { ($0, "#" + $0) }, width: 140)
-                } else {
+                if kind != .event {
                     SettingsMenu(selection: $time, options: Self.times.map { ($0, $0) }, width: 90)
                 }
                 Spacer()
+            }
+            // On a line of its own: beside the others it pushed the card out of the page's column.
+            if kind == .event {
+                HStack(spacing: MacTokens.space2) {
+                    SettingsMenu(selection: Binding(get: { event.rawValue }, set: { event = Routine.Event(rawValue: $0) ?? .rowCreated }),
+                                 options: [(Routine.Event.rowCreated.rawValue, "Note created"), (Routine.Event.rowUpdated.rawValue, "Note updated")], width: 160)
+                    SettingsMenu(selection: $tag, options: [("", "Type")] + typeOptions.map { ($0, "#" + $0) }, width: 262)
+                    Spacer()
+                }
             }
             field($script, placeholder: "Gate script (optional), like git log --since=yesterday --oneline", height: 44, mono: true)
             Text("Runs through Claude Code, Codex or your provider with the chosen agent’s soul and memory. Clock schedules need Kore Native open at (or after) the time; type events fire while it is open, when a note of that type arrives from another app or device, new or changed. With a gate script, each run starts with the script in the vault folder: no output means nothing to do, so the run is skipped and no AI runs, while output wakes the agent with it as context.")
@@ -416,7 +421,9 @@ private struct RoutineEditor: View {
 /// Settings > AI in Kore > Tools (Tauri's mcp-section.tsx): MCP servers the
 /// chat's Claude Code and Codex runs may use. Tokens go to the Keychain.
 struct McpToolsSettings: View {
+    @Environment(MacSession.self) private var session
     @State private var servers = McpServers.shared
+    @State private var ownMcp = false
     @State private var adding = false
     @State private var name = ""
     @State private var remote = false
@@ -453,6 +460,13 @@ struct McpToolsSettings: View {
                     }
                 }
             }
+            if let root = session.store?.vault.root.path {
+                SettingsSwitch("Let Kore chat use your own MCP servers and connectors",
+                               "In this vault, Claude Code and Codex chat also get the servers and connectors you set up in those apps, like Gmail or Granola. Your messages and the notes the agent reads can reach them. Private notes stay locked, unless a server reads your files itself.",
+                               isOn: $ownMcp)
+                    .onAppear { ownMcp = OwnMcp.optedIn(root) }
+                    .onChange(of: ownMcp) { _, on in OwnMcp.set(root, on) }
+            }
         }
     }
 
@@ -465,6 +479,7 @@ struct McpToolsSettings: View {
             }
             if remote {
                 SettingsTextField(placeholder: "https://mcp.example.com/mcp", text: $url, mono: true, width: 420)
+                    .accessibilityLabel("Server URL")
             } else {
                 SettingsTextField(placeholder: "npx -y @modelcontextprotocol/server-github", text: $command, mono: true, width: 420)
             }

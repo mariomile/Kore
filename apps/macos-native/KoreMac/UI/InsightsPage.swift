@@ -18,7 +18,7 @@ struct InsightsPage: View {
     @State private var heatWidth: CGFloat = 0
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 PageTitle("Insights", count: "\(store.notes.count) notes")
                     .frame(height: 56)

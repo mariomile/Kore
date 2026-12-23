@@ -36,7 +36,7 @@ struct TagRenameSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space3) {
                     HStack(spacing: Tokens.space1) {
                         Text("#").font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted))

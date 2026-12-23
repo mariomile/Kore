@@ -6,31 +6,35 @@ import SwiftUI
 struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Option.RawValue == String {
     let options: [Option]
     @Binding var selected: String
+    /// Shares out the width it is given instead of taking its own.
+    let fills: Bool
     let label: (Option) -> String
     @Namespace private var thumb
 
-    init(_ options: [Option], selected: Binding<String>, label: @escaping (Option) -> String) {
+    init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String) {
         self.options = options
         self._selected = selected
+        self.fills = fills
         self.label = label
     }
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options) { option in
-                Segment(title: label(option), lit: option.rawValue == selected, thumb: thumb) {
+                Segment(title: label(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
                     withAnimation(MacTokens.snappy) { selected = option.rawValue }
                 }
             }
         }
         .padding(2)
         .background(Capsule().fill(MacTokens.surfaceActive))
-        .fixedSize()
+        .fixedSize(horizontal: !fills, vertical: true)
     }
 
     private struct Segment: View {
         let title: String
         let lit: Bool
+        let fills: Bool
         let thumb: Namespace.ID
         let action: () -> Void
         @State private var hovering = false
@@ -40,8 +44,9 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
                 Text(title)
                     .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
                     .foregroundStyle(lit ? MacTokens.text : hovering ? MacTokens.text : MacTokens.textSecondary)
-                    .padding(.horizontal, MacTokens.space3)
-                    .frame(minWidth: 64)
+                    .lineLimit(1)
+                    .padding(.horizontal, fills ? MacTokens.space1 : MacTokens.space3)
+                    .frame(minWidth: fills ? 0 : 64, maxWidth: fills ? .infinity : nil)
                     .frame(height: 26)
                     .background {
                         if lit {

@@ -31,6 +31,10 @@ final class DayPagerTests: XCTestCase {
         pager = DayPagerController(day: today)
         pager.makePage = { [log] in AnyView(Probe(day: $0, log: log)) }
         pager.onRest = { [weak self] in self?.rested.append($0) }
+        // The suite can start before the freshly launched host app has
+        // connected its scene (the first suite after a boot): wait for it.
+        let deadline = Date.now + 10
+        while UIApplication.shared.connectedScenes.first == nil, Date.now < deadline { wait(0.05) }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         window = UIWindow(windowScene: scene)
         window.rootViewController = pager
@@ -38,7 +42,7 @@ final class DayPagerTests: XCTestCase {
         window.layoutIfNeeded()
     }
 
-    override func tearDown() async throws { window.isHidden = true; window = nil; pager = nil }
+    override func tearDown() async throws { window?.isHidden = true; window = nil; pager = nil }
 
     func testTwoDaysEachSideAreReady() {
         wait(1)

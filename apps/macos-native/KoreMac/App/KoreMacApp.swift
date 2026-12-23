@@ -82,7 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SpotlightOpen.handle(userActivity)
     }
 
-    func applicationWillTerminate(_ notification: Notification) { SpeedRecorder.shared.flush() }
+    func applicationWillTerminate(_ notification: Notification) {
+        EditorSession.saveAll(in: NSApp.windows)
+        SpeedRecorder.shared.flush()
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
@@ -148,6 +151,10 @@ struct RootView: View {
         }
         .background(MacTokens.surface)
         .onAppear { LaunchTimes.window() }
+        .onChange(of: session.isCovered) { _, covered in
+            // Escape closed nothing while the note under Settings still had the keys.
+            MacSession.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.holdKeys(covered)
+        }
         .onChange(of: session.store?.loaded, initial: true) { _, loaded in if loaded == true { LaunchTimes.list() } }
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
@@ -178,10 +185,17 @@ enum MacReminders {
 struct NoteWindow: View {
     let path: String
     @Environment(MacSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var visibility = PageVisibility(front: true)
 
     var body: some View {
         if let store = session.store, !path.isEmpty {
             NotePage(path: path)
+                .onChange(of: session.trashed) { before, now in
+                    if now.dropFirst(before.count).contains(where: MacRoute.note(path).isAbout) { dismiss() }
+                }
+                .overlay(alignment: .topTrailing) { NoteFindCorner() }
+                .environment(\.pageVisibility, visibility)
                 .environment(store)
                 .frame(minWidth: 480, minHeight: 360)
                 .background(MacTokens.surface)

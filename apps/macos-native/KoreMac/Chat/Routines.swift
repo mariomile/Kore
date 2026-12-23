@@ -417,24 +417,26 @@ final class Routines {
 }
 
 /// Which engine a run without a chat window uses: a personality's pinned
-/// CLI, else the chat's chosen model, else any provider with a key, else
-/// any agent CLI. `preferAPI` puts a provider first (a selection prompt is
-/// one short answer: no need to start an agent).
+/// CLI, else the default model, else any provider with a key, else any agent
+/// CLI this Mac has. Private by default stays private: on-device only.
 enum MacChatEngine {
     @MainActor
-    static func make(system: String, profile: AgentProfile?, vault: Vault, preferAPI: Bool = false) -> ChatEngine? {
-        if let pinned = HostEngines.find(profile?.provider) {
-            return pinned.make(system, profile?.model ?? pinned.models.first?.id ?? "default")
+    static func make(system: String, profile: AgentProfile?, vault: Vault) -> ChatEngine? {
+        // A read-only CLI (Cursor) can't do an automation's work.
+        let hosts = HostEngines.all.filter(\.canEdit)
+        func host(_ id: String?) -> HostEngine? { hosts.first { $0.id == id } }
+        if let pinned = host(profile?.provider) {
+            return pinned.engine(system: system, model: profile?.model, effort: ChatSettings.effort)
         }
         let choice = ChatSettings.model
+        if choice.onDevice { return AppleEngine(system: system) }
         func provider() -> ChatEngine? {
-            guard var config = choice.config ?? AIStore.shared.providers.first, let key = AIStore.shared.apiKey(for: config) else { return nil }
-            if choice.config != nil { config.model = choice.model }
-            return ProviderEngine.make(config, key: key, system: system, effort: ChatSettings.effort)
+            guard let config = choice.config ?? AIStore.shared.providers.first, let key = AIStore.shared.apiKey(for: config) else { return nil }
+            let efforts = AICatalog.option(config.provider, config.model)?.efforts ?? []
+            return ProviderEngine.make(config, key: key, system: system, effort: ChatSettings.effort.fitted(to: efforts))
         }
-        if preferAPI, let api = provider() { return api }
-        if let host = HostEngines.find(choice.providerID) { return host.make(system, choice.model) }
+        if let chosen = host(choice.providerID) { return chosen.engine(system: system, model: choice.model, effort: ChatSettings.effort) }
         if let api = provider() { return api }
-        return HostEngines.all.first.map { $0.make(system, $0.models.first?.id ?? "default") }
+        return AIStore.shared.hosts.first(where: \.canEdit).map { $0.engine(system: system, model: nil, effort: ChatSettings.effort) }
     }
 }

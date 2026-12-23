@@ -63,6 +63,15 @@ struct CardPreview: Equatable {
             if line.range(of: #"^(-{3,}|\*{3,}|_{3,})$"#, options: .regularExpression) != nil { continue }
             if line.range(of: #"^\[[^\]]+\]:\s"#, options: .regularExpression) != nil { continue }
 
+            // A shared X post keeps itself in the comment after its address.
+            if line.hasPrefix("!["), line.hasSuffix("-->"), let post = PostSnapshot.of(line: line, url: "", remote: false) {
+                blocks.append(.post(name: post.name, handle: post.handle ?? "", date: post.created.map { PostSnapshot.dateLabel($0) } ?? "", avatar: nil,
+                                    words: post.text.split(separator: "\n").map(String.init)))
+                used += post.name.count + post.text.count
+                if used >= budget { break }
+                continue
+            }
+
             // The first raster image is the picture; images draw nowhere else.
             let images = Self.images(in: line)
             if picture == nil, let first = images.first(where: { !$0.sized }) { picture = first.source }

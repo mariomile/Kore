@@ -131,6 +131,18 @@ final class PaneArea: PageCard {
         keysDue = pane
     }
 
+    /// Settings or a dialog came over the pages (`covered`), or went away: no
+    /// key reaches a note under one, and the note has them again after, unless
+    /// something else took them.
+    func holdKeys(_ covered: Bool) {
+        guard let window else { return }
+        if covered {
+            if focusedBox?.keepKeys() == true { window.makeFirstResponder(nil) }
+        } else if window.firstResponder === window {
+            focusedBox?.returnKeys()
+        }
+    }
+
     /// The pane with the focus, on screen.
     var focusedBox: PaneBox? { focus.flatMap { boxes[$0] } }
 
@@ -564,18 +576,27 @@ struct PaneRoot: View {
                 .environment(\.paneID, page.pane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+                .overlay(alignment: .topTrailing) { PageCorner(page: page) }
         }
-        // One pane: its split and ••• sit in the card's top right corner,
-        // not in the window's band above it (Mario 2026-12-19: "devono stare
-        // dentro... sfruttiamo meglio lo spazio sopra").
-        .overlay(alignment: .topTrailing) {
-            if !visibility.split {
-                PaneCorner(pane: page.pane, route: page.route, split: false)
-                    .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, PaneCorner.inset)
-                    .opacity(visibility.finding ? 0 : 1)
-                    .allowsHitTesting(!visibility.finding)
-            }
+    }
+}
+
+/// The page's top right corner: Find's bar while it is open on this page's
+/// note, else a lone pane's split and •••, which sit in the card and not in
+/// the window's band above it (Mario 2026-12-19: "devono stare dentro...
+/// sfruttiamo meglio lo spazio sopra").
+private struct PageCorner: View {
+    let page: KeptPage
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+
+    var body: some View {
+        if session.noteFind?.session?.page === visibility {
+            NoteFindCorner()
+        } else if !visibility.split {
+            PaneCorner(pane: page.pane, route: page.route, split: false)
+                .frame(height: MacTokens.titleBar)
+                .padding(.trailing, PaneCorner.inset)
         }
     }
 }
@@ -694,13 +715,13 @@ struct PaneLauncher: View {
     var body: some View {
         // The picks sit high in a tall pane; in a short one the gap above gives way first.
         GeometryReader { proxy in
-        ScrollView {
+        PageScroll {
             VStack(spacing: MacTokens.space6) {
                 field
                 if trimmed.isEmpty { picks }
                 if !results.isEmpty { list }
             }
-            .frame(maxWidth: 448)
+            .panelWidth(upTo: 448)
             .padding(.horizontal, MacTokens.space8)
             .padding(.top, max(MacTokens.space12, proxy.size.height * 0.18))
             .padding(.bottom, MacTokens.space8)

@@ -7,6 +7,18 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.49 (2026-12-23)
+
+### New
+- The AI chat is quieter: answers, sources and changed notes read as part of the page, with fewer cards.
+- Pick how much effort a model puts in, right from the chat's model menu.
+- Settings, AI chooses the model new chats start on and which models the menu shows. Opus 5.6 and Sonnet 5.6 are in.
+
+### Fixed
+- A table in an answer is a real table, with its columns aligned, also while the answer arrives.
+- What the AI says after looking something up starts its own paragraph.
+- In the chat, the page stays in place while you type, and a tap, a scroll or a pull on the message field puts the keyboard away.
+
 ## 0.3.48 (2026-12-23)
 
 ### New

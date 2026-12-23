@@ -53,7 +53,7 @@ final class AIFlowTests: XCTestCase {
         shot("page-empty")
 
         // Add a provider with the demo key.
-        app.buttons["ai-add-provider"].tap()
+        reveal(app.buttons["ai-add-provider"]).tap()
         let key = app.secureTextFields["ai-api-key"]
         XCTAssertTrue(key.waitForExistence(timeout: 25))
         key.tap()
@@ -67,10 +67,10 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(submit.isEnabled)
         shot("add-provider")
         submit.tap()
-        XCTAssertTrue(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider row appears")
+        XCTAssertTrue(reveal(app.buttons["ai-provider-openai"]).exists, "the provider row appears")
         shot("page-provider")
 
-        // The provider's own sheet: models, default, remove.
+        // The provider's own sheet: remove.
         openProviderActions()
         XCTAssertTrue(app.buttons["ai-remove-provider"].waitForExistence(timeout: 25))
         shot("provider-actions")
@@ -158,8 +158,13 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(text.contains("## [[Audio memos]]"), "the daily note links the memo under Audio memos")
         let memos = (try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/assets")) ?? []
         XCTAssertTrue(memos.contains { $0.hasSuffix(".m4a") }, "the recording is in the vault")
-        let notes = (try? FileManager.default.contentsOfDirectory(atPath: vaultPath)) ?? []
-        let transcript = notes.first { $0.hasPrefix("audio-memo-") && $0.hasSuffix(".md") }
+        // It is filed where the vault keeps its new notes.
+        func filed() -> String? {
+            FileManager.default.enumerator(atPath: vaultPath)?.compactMap { $0 as? String }
+                .first { ($0 as NSString).lastPathComponent.hasPrefix("audio-memo-") && $0.hasSuffix(".md") }
+        }
+        var transcript = filed()
+        while transcript == nil, Date() < deadline { Thread.sleep(forTimeInterval: 0.5); transcript = filed() }
         XCTAssertNotNil(transcript, "a transcript note carries the memo's name")
         if let transcript {
             let note = read(transcript) ?? ""
@@ -178,6 +183,7 @@ final class AIFlowTests: XCTestCase {
         let remove = app.buttons["ai-remove-provider"]
         XCTAssertTrue(remove.waitForExistence(timeout: 25))
         remove.tap()
+        reveal(app.buttons["ai-add-provider"])
         XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider is gone")
         shot("page-after-remove")
         // Settings is a pushed page: back until the Daily gear shows.
@@ -190,27 +196,22 @@ final class AIFlowTests: XCTestCase {
     /// Scrolls the page until the element is on screen: rows of a list exist only near it.
     @discardableResult
     private func reveal(_ element: XCUIElement) -> XCUIElement {
-        for _ in 0..<3 where !(element.exists && element.isHittable) { app.swipeDown(); Thread.sleep(forTimeInterval: 0.4) }
-        for _ in 0..<4 where !(element.exists && element.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.4) }
+        for _ in 0..<5 where !(element.exists && element.isHittable) { app.swipeDown(); Thread.sleep(forTimeInterval: 0.4) }
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.4) }
         return element
     }
 
-    /// The provider's sheet, scrolled to its actions (the model list comes first).
     private func openProviderActions() {
-        app.buttons["ai-provider-openai"].tap()
+        reveal(app.buttons["ai-provider-openai"]).tap()
         Thread.sleep(forTimeInterval: 1)
-        for _ in 0..<2 where !app.buttons["ai-remove-provider"].isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
-            Thread.sleep(forTimeInterval: 0.6)
-        }
     }
 
     /// Opens the capture sheet, records for a moment and stops.
     private func recordMemo(tag: String) {
         app.buttons["New"].firstMatch.tap()
-        let voice = app.buttons["Voice"].firstMatch
-        XCTAssertTrue(voice.waitForExistence(timeout: 25))
-        voice.tap()
+        let record = app.buttons["Record"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 25))
+        record.tap()
         XCTAssertTrue(app.otherElements["audio-memo-waveform"].waitForExistence(timeout: 25) || app.otherElements["audio-memo-clock"].exists || app.staticTexts["audio-memo-clock"].waitForExistence(timeout: 25))
         Thread.sleep(forTimeInterval: 2.5)
         shot("recording-\(tag)")

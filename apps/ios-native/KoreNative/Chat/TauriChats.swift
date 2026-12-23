@@ -125,7 +125,8 @@ enum TauriChats {
         case "pending": " (not applied)"
         default: ""
         }
-        return ToolActivity(tool: name, summary: summary + undecided, paths: paths, failed: failed)
+        return ToolActivity(tool: name, summary: summary + undecided, paths: paths, failed: failed,
+                            changes: undecided.isEmpty ? nil : [])
     }
 
     /// A step a CLI engine (Claude Code, Codex) ran in its own loop.

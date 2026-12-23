@@ -2,8 +2,6 @@
 # Runs KoreNativeUITests on the real app ci built (build/), over the made-up
 # vault, once per appearance. Screenshots land in shots/.
 #
-# `all` leaves out TourTests: it films the app for the overview and checks nothing.
-#
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,14 +12,15 @@ schemes="$1"; shift
 # (ios-native-handoff.yml, it reads what TauriMoveSeed leaves),
 # testSharedPostLands (ios-native-share.yml, the share sheet saves its post).
 # testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
-# runs on the Mac before a release.
-own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
+# runs on the Mac before a release. TourTests films the app for the overview
+# and checks nothing.
+own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
 # AnimationTests holds every motion to a 120 Hz frame, which only a Release
 # build can meet: the workflow's `release` input, or the Mac's speed gate.
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests "
 only=()
 if [ "$1" = all ]; then
-  only+=(-only-testing:KoreNativeUITests -skip-testing:KoreNativeUITests/TourTests)
+  only+=(-only-testing:KoreNativeUITests)
 else
   for name in "$@"; do
     case "$own" in

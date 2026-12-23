@@ -18,7 +18,7 @@ final class AskAIRun {
     private(set) var phase = Phase.idle
     private(set) var text = ""
     private(set) var prompt: AIPrompt?
-    private(set) var config: AIProviderConfig?
+    private(set) var choice: ChatModelChoice?
     private var task: Task<Void, Never>?
     private let selection: String
     private let isPrivate: () -> Bool
@@ -30,28 +30,26 @@ final class AskAIRun {
 
     var streaming: Bool { if case .streaming = phase { true } else { false } }
 
-    /// Runs `prompt` on `override` or the default provider.
-    func start(_ prompt: AIPrompt, on override: AIProviderConfig? = nil) {
+    /// Runs `prompt` on `override` or the default model.
+    func start(_ prompt: AIPrompt, on override: ChatModelChoice? = nil) {
         task?.cancel()
         self.prompt = prompt
         text = ""
-        guard var config = override ?? AIStore.shared.defaultProvider else {
-            phase = .failed("Add an AI provider in Settings to use AI prompts.")
-            return
-        }
         // The privacy gate, checked live and failing closed: a private note's
         // content never reaches a provider.
         guard !isPrivate() else {
             phase = .failed("This note is marked private, so its content is never sent to an AI provider.")
             return
         }
-        if override == nil { config = AIStore.shared.defaultProvider ?? config }
-        self.config = config
+        let choice = override ?? ChatSettings.model
+        self.choice = choice
         phase = .streaming
         let rendered = AIBuiltIns.render(prompt.body, selection: selection)
+        let stream = choice.config.map { LLM.stream($0, system: LLMWire.transformSystemPrompt, prompt: rendered) }
+            ?? AppleEngine.stream(system: LLMWire.transformSystemPrompt, prompt: rendered)
         task = Task {
             do {
-                for try await delta in LLM.stream(config, system: LLMWire.transformSystemPrompt, prompt: rendered) {
+                for try await delta in stream {
                     text += delta
                 }
                 phase = .done
@@ -104,11 +102,14 @@ struct AskAISheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationCornerRadius(28)
-        .sheet(isPresented: $settings) { NavigationStack { AIPage() } }
+        .sheet(isPresented: $settings) { AISettingsSheet() }
         .onDisappear { run.cancel(); dismissed() }
     }
 
     // MARK: Picker
+
+    /// Nothing here can answer: no provider, and no on-device model.
+    private var needsProvider: Bool { store.providers.isEmpty && AppleEngine.unavailableReason != nil }
 
     private var picker: some View {
         List {
@@ -123,7 +124,7 @@ struct AskAISheet: View {
                 }
                 .frame(minHeight: 44)
             }
-            if store.providers.isEmpty {
+            if needsProvider {
                 Section {
                     Button { settings = true } label: {
                         Label { Text("Add an AI provider in Settings…").foregroundStyle(Color(token: Tokens.text)) } icon: {
@@ -171,7 +172,7 @@ struct AskAISheet: View {
 
     private func adHoc() {
         let asked = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !asked.isEmpty, !store.providers.isEmpty else { return }
+        guard !asked.isEmpty, !needsProvider else { return }
         run.start(AIPrompt(id: "ad-hoc-query", label: asked, body: asked, mode: .replace))
     }
 
@@ -236,16 +237,14 @@ struct AskAISheet: View {
             .disabled(!ready)
             .accessibilityIdentifier("ask-ai-accept")
             HStack(spacing: Tokens.space2) {
-                pill("Retry", icon: "Refresh") { if let prompt = run.prompt { run.start(prompt, on: run.config) } }
+                pill("Retry", icon: "Refresh") { if let prompt = run.prompt { run.start(prompt, on: run.choice) } }
                     .accessibilityIdentifier("ask-ai-retry")
                 Menu {
                     ForEach(store.providers) { config in
                         Menu(config.label) {
                             ForEach(models(config)) { option in
                                 Button(option.label) {
-                                    var picked = config
-                                    picked.model = option.id
-                                    if let prompt = run.prompt { run.start(prompt, on: picked) }
+                                    if let prompt = run.prompt { run.start(prompt, on: ChatModelChoice(providerID: config.id, model: option.id)) }
                                 }
                             }
                         }

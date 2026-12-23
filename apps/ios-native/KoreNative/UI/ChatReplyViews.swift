@@ -158,68 +158,72 @@ struct ChatDiffBlock: View {
     }
 }
 
-/// The notes a reply read or changed, as small page cards under its steps
-/// (ActivityRuns.touched): title, a page's first lines drawn as bars, its
-/// folder; a note the reply changed says so. A tap opens the note.
-struct TouchedNoteCards: View {
-    let notes: [ActivityRuns.TouchedNote]
-    let openNote: (String) -> Void
+/// A note a reply changed, as one quiet row under the answer: its name opens
+/// it, the count shows what changed, Undo puts it back (#860).
+struct ChangedNoteRow: View {
+    let note: ActivityRuns.ChangedNote
+    let open: () -> Void
+    /// nil while the answer is still being written.
+    let undo: (() -> Void)?
     @Environment(VaultStore.self) private var store
+    @State private var showsLines = false
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Tokens.space2) {
-                ForEach(notes) { note in card(note) }
+        let title = ActivityRuns.name(note.path, in: store)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Tokens.space3) {
+                Button(action: open) {
+                    HStack(spacing: Tokens.space2) {
+                        KoreIcon(name: "Note", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
+                        Text(title).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text))
+                        if !note.crumb.isEmpty {
+                            Text(note.crumb).foregroundStyle(Color(token: Tokens.textMuted)).layoutPriority(-1)
+                        }
+                    }
+                    .lineLimit(1)
+                    .frame(minHeight: KoreLayout.target)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Open \(title)")
+                .accessibilityIdentifier("chat-changed")
+                Spacer(minLength: 0)
+                Button { withAnimation(.koreSnappy) { showsLines.toggle() } } label: {
+                    Text(note.count).foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(minHeight: KoreLayout.target)
+                        .contentShape(Rectangle())
+                }
+                .fixedSize()
+                .accessibilityValue(showsLines ? "Expanded" : "Collapsed")
+                .accessibilityIdentifier("chat-changes")
+                if note.undone {
+                    Text("Undone").foregroundStyle(Color(token: Tokens.textMuted)).fixedSize()
+                } else if let undo, !note.undoable.isEmpty {
+                    Button(action: undo) {
+                        Text("Undo").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text))
+                            .frame(minWidth: KoreLayout.target, minHeight: KoreLayout.target, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .fixedSize()
+                    .accessibilityLabel("Undo changes to \(title)")
+                    .accessibilityIdentifier("chat-undo")
+                }
             }
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-    }
-
-    private func card(_ note: ActivityRuns.TouchedNote) -> some View {
-        let title = note.title(in: store)
-        let crumb = note.crumb
-        return Button { openNote(note.path) } label: {
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "Note", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
-                    Text(title).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if note.edited {
-                        Text("Edited").font(.kore(.meta, .medium)).foregroundStyle(Color(token: Tokens.success))
+            .buttonStyle(.plain)
+            .font(.kore(.secondary))
+            if showsLines {
+                VStack(alignment: .leading, spacing: Tokens.space2) {
+                    ForEach(note.lines) { line in
+                        Text(line.summary).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
+                            .strikethrough(line.undone == true)
+                        // The hunk as a line diff, as Kore's edit card shows it.
+                        ForEach(line.changes ?? [], id: \.path) { change in
+                            ChatDiffBlock(rows: ChatDiff.rows(before: change.before ?? "", after: change.after), dimmed: line.undone == true)
+                        }
                     }
                 }
-                // A page's first lines, drawn as bars of the card's width.
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    ForEach([0.9, 0.65, 0.8], id: \.self) { share in
-                        Capsule().fill(Color(token: Tokens.border)).frame(height: Tokens.space1)
-                            .scaleEffect(x: share, anchor: .leading)
-                    }
-                }
-                if !crumb.isEmpty {
-                    Text(crumb).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                }
+                .padding(.bottom, Tokens.space2)
+                .transition(.opacity)
             }
-            .padding(.horizontal, Tokens.space3)
-            .padding(.vertical, Tokens.space3)
-            .frame(width: 176, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(note.edited ? "Edited \(title), open" : "Open \(title)")
-        .accessibilityIdentifier("chat-touched-note")
-    }
-}
-
-/// A step's icon on a small round tile, so every action of the reply reads
-/// by its shape (search, read, edit) before its words.
-struct StepGlyph: View {
-    let icon: String
-
-    var body: some View {
-        KoreIcon(name: icon, size: 14)
-            .frame(width: 24, height: 24)
-            .background(Circle().fill(Color(token: Tokens.surface)))
     }
 }

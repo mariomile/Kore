@@ -87,13 +87,6 @@ final class SelectionDisplay {
         view?.setNeedsLayout()
     }
 
-    /// The note has the keys back with something selected. UIKit makes its
-    /// tint and handles anew for that, after this turn's layout pass: they
-    /// are brought to their place, or masked again under a ring, in the next.
-    func cameBack() {
-        DispatchQueue.main.async { [weak self] in self?.selectionChanged() }
-    }
-
     private func redraw() {
         guard let display else { return }
         display.setNeedsSelectionUpdate()

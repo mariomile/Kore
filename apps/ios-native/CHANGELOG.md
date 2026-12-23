@@ -30,7 +30,6 @@ words for the person using the app: what they can now do, what works better.
 - Swiping right on a wide table inside a note moves its columns and no longer closes the note.
 - A chat answer survives a dropped connection, and Retry goes on from the steps already done.
 - Bold, italic, code and links look right while the answer is being written.
-- After changing the words of a saved post, only its ring shows, without selection handles.
 - Renaming a note by changing only its capitals keeps the note on every device.
 - After deleting an open note from its folder, Back never lands on the deleted note.
 - The Icon sheet closes with a round X, and Remove icon stands under the search.

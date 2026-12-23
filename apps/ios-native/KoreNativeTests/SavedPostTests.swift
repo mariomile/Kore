@@ -193,28 +193,6 @@ final class SavedPostTests: XCTestCase {
         XCTAssertEqual(h.text, before)
     }
 
-    /// The post stays selected after Edit text, in its ring alone: no tint and
-    /// no handles inside a closed card.
-    func testNoHandlesInThePostAfterEditText() throws {
-        let (h, start, _) = try twoPosts(after: "")
-        defer { h.tearDown() }
-        let first = try XCTUnwrap(PostBlock.at(start, in: h.text as NSString))
-        h.view.becomeFirstResponder()
-        h.select(first.range)
-        h.coordinator.editWords(at: first.range.location)
-        EditorHarness.spin(0.2)
-        let field = try XCTUnwrap(h.view.subviews.first { $0.accessibilityIdentifier == "post-words" } as? UITextView)
-        field.text += " Always."
-        field.delegate?.textViewDidChange?(field)
-        h.view.postWords?.finish()
-        h.view.becomeFirstResponder()
-        EditorHarness.spin(0.5)
-        XCTAssertEqual(PostBlock.selected(h.view.selectedRange, in: h.text as NSString)?.range.location, first.range.location)
-        let display = try XCTUnwrap(GlyphInk.selectionDisplay(in: h.view))
-        let drawn = ([display.highlightView as UIView] + display.handleViews.map { $0 as UIView }).filter { $0.window != nil && !$0.isHidden && $0.layer.mask == nil }
-        XCTAssertEqual(drawn.map { "\(type(of: $0))" }, [])
-    }
-
     /// A touch in the room between two posts, or on the page under the last
     /// block when it is one, asks for an empty line there.
     func testATouchBetweenPostsMakesRoom() throws {

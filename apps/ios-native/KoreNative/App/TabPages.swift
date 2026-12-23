@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The three tabs' stacks, all kept alive, one on screen. Its body reads
-/// nothing that changes with the tab or with what is open in one, so neither
-/// reaches the pages: `TabShown` and each stack read their own.
+/// The three tabs' stacks, all kept alive, one on screen. Once all
+/// are built its body reads neither the tab nor what is open in one, so no
+/// change of those reaches the pages: `TabShown` and each stack read their own.
 struct TabPages: View, Equatable {
     let tabs: OpenTabs
     let keyboard: KeyboardWatch
@@ -13,43 +13,52 @@ struct TabPages: View, Equatable {
     @State private var fronts = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, TabFront()) })
 
     /// `search` opens the same sheet whichever redraw of the App made it.
-    static func == (a: Self, b: Self) -> Bool {
-        a.tabs === b.tabs && a.keyboard === b.keyboard && a.othersBuilt == b.othersBuilt
+    static func == (old: Self, new: Self) -> Bool {
+        old.tabs === new.tabs && old.keyboard === new.keyboard && old.othersBuilt == new.othersBuilt
     }
 
     var body: some View {
-        @Bindable var tabs = tabs
         ZStack {
-            stack(.daily, path: $tabs.daily) { TodayScreen(toToday: tabs.toToday, jump: tabs.dayJump) }
-            if othersBuilt || tabs.tab == .all { stack(.all, path: $tabs.all) { NoteListScreen(path: $tabs.all) } }
-            if othersBuilt || tabs.tab == .tasks { stack(.tasks, path: $tabs.tasks) { TasksScreen().equatable() } }
+            stack(.daily) { _ in TodayScreen(toToday: tabs.toToday, jump: tabs.dayJump) }
+            if othersBuilt || tabs.tab == .all { stack(.all) { NoteListScreen(path: $0) } }
+            if othersBuilt || tabs.tab == .tasks { stack(.tasks) { _ in TasksScreen().equatable() } }
         }
         .modifier(TabChanges(tabs: tabs, fronts: fronts))
     }
 
-    private func stack(_ item: AppTab, path: Binding<NavigationPath>, @ViewBuilder root: @escaping () -> some View) -> some View {
-        TabStack(item: item, path: path, keyboard: keyboard, search: search, root: root)
+    private func stack(_ item: AppTab, @ViewBuilder root: @escaping (Binding<NavigationPath>) -> some View) -> some View {
+        TabStack(item: item, tabs: tabs, root: root)
+            .modifier(PulledSearch(keyboard: keyboard, search: search))
             .environment(\.tabFront, fronts[item])
             .modifier(TabShown(item: item, tabs: tabs))
     }
 }
 
-/// One tab's navigation stack.
+/// One tab's navigation stack. The binding to its path is made here: making
+/// one reads the path, and in `TabPages` a note opened would redraw every tab.
 private struct TabStack<Root: View>: View {
     let item: AppTab
-    let path: Binding<NavigationPath>
-    let keyboard: KeyboardWatch
-    let search: OpenSearchAction
-    @ViewBuilder let root: () -> Root
+    @Bindable var tabs: OpenTabs
+    @ViewBuilder let root: (Binding<NavigationPath>) -> Root
 
     var body: some View {
+        let path = $tabs[item]
         NavigationStack(path: path) {
-            root().background(SwipeBack().frame(width: 0, height: 0))
+            root(path).background(SwipeBack().frame(width: 0, height: 0))
                 .pageSurface()
                 .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
         .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
-        .environment(\.openSearch, keyboard.visible ? nil : search)
+    }
+}
+
+/// Search pulled down from a page, off while its keyboard is up.
+private struct PulledSearch: ViewModifier {
+    let keyboard: KeyboardWatch
+    let search: OpenSearchAction
+
+    func body(content: Content) -> some View {
+        content.environment(\.openSearch, keyboard.visible ? nil : search)
     }
 }
 
@@ -80,8 +89,6 @@ private struct TabChanges: ViewModifier {
             }
             // A new screen or tab always starts with the bar in place.
             .onChange(of: tabs.tab) { BarVisibility.shared.show() }
-            .onChange(of: tabs.all.count) { BarVisibility.shared.show() }
-            .onChange(of: tabs.daily.count) { BarVisibility.shared.show() }
-            .onChange(of: tabs.tasks.count) { BarVisibility.shared.show() }
+            .onChange(of: AppTab.allCases.map { tabs[$0].count }) { BarVisibility.shared.show() }
     }
 }

@@ -49,6 +49,8 @@ enum Tokens {
     /// `--scrim`: behind a menu or modal, black in every theme, its strength
     /// an opacity step.
     static let scrim = UIColor.black
+    /// Ink on a scrim, white in every theme.
+    static let onScrim = UIColor.white
     /// `--rule`: the theme's ink at 16%.
     static let rule = UIColor { Palette.rule($0) }
     /// `--border`: hairline dividers, the theme's ink at 7% (8% in dark).

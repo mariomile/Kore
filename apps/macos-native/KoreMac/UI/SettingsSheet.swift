@@ -82,7 +82,7 @@ struct SettingsSheet: View {
                 // never grows or shrinks with the page it shows.
                 let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
                 card
-                    .frame(width: size.width, height: size.height)
+                    .panelWidth(size.width).frame(height: size.height)
                     .opacity(shown ? 1 : 0)
             }
         }
@@ -109,7 +109,7 @@ struct SettingsSheet: View {
             // The page scrolls under its title bar, which softens what passes
             // beneath it (Tahoe's soft scroll edge): the title once, in the
             // page's own column, the close button at the bar's end.
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
                         .frame(maxWidth: 576, alignment: .leading)
@@ -138,7 +138,7 @@ struct SettingsSheet: View {
         }
         .background { MacTokens.surfaceApp.id(look) }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
         // The shadow comes from a plain shape behind the card, never from the
         // card itself: a shadow of the card is redrawn from its content, so
         // every scrolled frame of the page blurred a 28 pt shadow anew.
@@ -178,7 +178,7 @@ struct SettingsSheet: View {
         .animation(MacTokens.snappy, value: stored)
         .padding(.horizontal, MacTokens.space3)
         .padding(.bottom, MacTokens.space5)
-        .frame(width: 224)
+        .panelWidth(224)
         .background(MacTokens.surfaceApp)
     }
 
@@ -186,7 +186,7 @@ struct SettingsSheet: View {
         switch page {
         case .sync: SyncSettings()
         case .ai: AISettings()
-        case .agents: OtherAIsSettings()
+        case .agents: ConnectAgentsSettings()
         case .integrations: ConnectedAppsSettings()
         case .appearance: AppearanceSettings()
         case .writing: WritingSettings()
@@ -389,12 +389,17 @@ struct SettingsNote: View {
     }
 }
 
-/// Tauri's buttons in settings: a quiet bordered one, the accent one, the red one.
+/// Tauri's buttons in settings: a bordered one, the accent one, the red one,
+/// and one that is only its words until the pointer is on it.
 struct SettingsButton: View {
-    enum Kind { case plain, primary, danger, link }
+    enum Kind { case plain, primary, danger, link, quiet }
     let title: String
     var icon: String? = nil
     var kind: Kind = .plain
+    /// A dialog's own button: taller, and as wide as its column.
+    var wide = false
+    /// Its work is under way: it turns, and takes no second click.
+    var working = false
     var disabled = false
     let action: () -> Void
     @State private var hovering = false
@@ -402,22 +407,27 @@ struct SettingsButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
+                if working { ProgressView().controlSize(.small) }
                 if let icon { KoreIcon(name: icon, size: 13) }
                 Text(title).font(MacTokens.font(MacTokens.textXs, .medium))
             }
             .foregroundStyle(foreground)
             .padding(.horizontal, kind == .link ? 0 : 10)
-            .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1))
+            .frame(maxWidth: wide ? .infinity : nil)
+            .frame(height: wide ? 36 : 26)
+            .background(shape.fill(fill))
+            .overlay(shape
+                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1)
+                .allowsHitTesting(false))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .disabled(disabled)
+        .disabled(disabled || working)
         .opacity(disabled ? 0.5 : 1)
         .onHover { hovering = $0 }
     }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: wide ? 8 : 6, style: .continuous) }
 
     private var foreground: Color {
         switch kind {
@@ -425,6 +435,7 @@ struct SettingsButton: View {
         case .primary: MacTokens.textOnAccent
         case .danger: MacTokens.destructive
         case .link: MacTokens.accent
+        case .quiet: hovering ? MacTokens.text : MacTokens.textSecondary
         }
     }
 
@@ -434,6 +445,7 @@ struct SettingsButton: View {
         case .primary: hovering ? MacTokens.accentFill.opacity(0.88) : MacTokens.accentFill
         case .danger: MacTokens.destructive.opacity(hovering ? 0.16 : 0.1)
         case .link: .clear
+        case .quiet: hovering ? MacTokens.surfaceHover : .clear
         }
     }
 }

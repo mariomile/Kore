@@ -273,21 +273,18 @@ final class VaultStore {
     /// Ticks the task in its file. False when the line moved or vanished
     /// under us (the list then reloads from disk).
     func toggle(_ task: TaskItem) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.toggleTask(task) }
+        await changeTasks([task]) { _ = try $0.toggleTask($1) }.failed == 0
     }
 
-    /// Runs a change to a task's note off the main thread. False when the
-    /// line moved under us (the list then reloads from disk). Told to the
-    /// open editor and every list as any write made here is.
-    private func write(_ task: TaskItem, _ change: @escaping @Sendable () throws -> Void) async -> Bool {
-        let ok = await Task.detached(priority: .userInitiated) { (try? change()) != nil }.value
-        guard ok else {
-            await loadTasks()
-            return false
-        }
-        wrote(task.notePath)
-        return true
+    /// Runs a change to each task's line off the main thread. A line that
+    /// moved under us counts as failed (the list then reloads from disk).
+    /// Told to the open editor and every list as any write made here is.
+    func changeTasks(_ tasks: [TaskItem], _ edit: @escaping @Sendable (Vault, TaskItem) throws -> Void) async -> TaskBatch {
+        let vault = self.vault
+        let batch = await Task.detached(priority: .userInitiated) { vault.change(tasks) { try edit(vault, $0) } }.value
+        for rewrite in batch.rewrites { wrote(rewrite.path) }
+        if batch.failed > 0 { await loadTasks() }
+        return batch
     }
 
     /// A write made here to `path`: the open editor and the lists pick it up
@@ -316,19 +313,48 @@ final class VaultStore {
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.
     func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.updateTask(task, text: text, due: due, time: time, priority: priority) }
+        await changeTasks([task]) { _ = try $0.updateTask($1, text: text, due: due, time: time, priority: priority) }.failed == 0
     }
 
     /// The task's line made a plain bullet.
     func convertTaskToBullet(_ task: TaskItem) async -> Bool {
+        await changeTasks([task]) { _ = try $0.convertTaskToBullet($1) }.failed == 0
+    }
+
+    /// The projects a task can move to (task-move-picker.tsx): the vault's
+    /// folder notes, named by their folder.
+    func taskMoveProjects() -> [TaskProject] {
+        notes.map(\.path).filter(TaskProjects.isFolderNote)
+            .map { TaskProject(path: $0, title: ($0 as NSString).deletingLastPathComponent.components(separatedBy: "/").last ?? $0) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// A project's headings a task can land under, read when it is picked.
+    func taskSections(of path: String) async -> [String] {
         let vault = self.vault
-        return await write(task) { _ = try vault.convertTaskToBullet(task) }
+        return await Task.detached(priority: .userInitiated) { (try? vault.read(path)).map(TaskMove.sections) ?? [] }.value
+    }
+
+    /// Moves tasks (with their subtasks) to a project or section; the
+    /// rewrites come back for the undo, nil when a line moved under us.
+    func moveTasks(_ tasks: [TaskItem], to target: TaskMove.Target) async -> [NoteRewrite]? {
+        let vault = self.vault
+        let done = await Task.detached(priority: .userInitiated) { try? vault.moveTasks(tasks, to: target) }.value
+        guard let done else { await loadTasks(); return nil }
+        for rewrite in done { wrote(rewrite.path) }
+        return done
+    }
+
+    /// Takes a change to tasks back; false when a note was edited since.
+    func undo(_ rewrites: [NoteRewrite]) async -> Bool {
+        let vault = self.vault
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(rewrites)) != nil }.value
+        if ok { for rewrite in rewrites { wrote(rewrite.path) } }
+        return ok
     }
 
     func removeTask(_ task: TaskItem) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.removeTask(task) }
+        await changeTasks([task]) { _ = try $0.removeTask($1) }.failed == 0
     }
 
     /// A new task at the end of `path`.
@@ -400,6 +426,21 @@ final class VaultStore {
         return found
     }
 
+    /// Notes naming `note`'s title without linking it (`Vault.unlinkedMentions`).
+    func unlinkedMentions(to note: NoteSummary) async -> [UnlinkedMention] {
+        let vault = self.vault
+        return await Task.detached(priority: .utility) { vault.unlinkedMentions(to: note.path) }.value
+    }
+
+    /// Makes a mention a `[[link]]` on a fresh read of its note; false when
+    /// none is left there to link.
+    func linkMention(_ mention: UnlinkedMention) async -> Bool {
+        let vault = self.vault
+        let linked = await Task.detached(priority: .userInitiated) { (try? vault.linkMention(mention)) == true }.value
+        if linked { wrote(mention.note.path) }
+        return linked
+    }
+
     /// The notes linking to `note`, by path, in no order: for callers that
     /// only need who or how many. Unlike `backlinks(to:)` it reads no file
     /// for a context line, so a graph or a count costs one query.
@@ -425,11 +466,14 @@ final class VaultStore {
     /// Every tag, most used first, for `#query` suggestions: loaded once,
     /// then grown by the tags typed or added in this app.
     @ObservationIgnored private var tagNames: [String]?
+    /// The load under way, for a suggestion card to fill in once it ends.
+    @ObservationIgnored private(set) var tagLoad: Task<Void, Never>?
 
     func tagSuggestions(for query: String, limit: Int = 8) -> [String] {
         if tagNames == nil {
             tagNames = []
-            Task {
+            tagLoad = Task {
+                defer { tagLoad = nil }
                 let vault = self.vault
                 tagNames = (await Task.detached(priority: .userInitiated) { vault.tags(members: false) }.value).map(\.tag)
             }
@@ -456,6 +500,18 @@ final class VaultStore {
         let vault = self.vault
         guard let text = await Task.detached(priority: .userInitiated, operation: { try? vault.setPinned(pinned, path: note.path) }).value else { return }
         didSave(path: note.path, text: text)
+    }
+
+    /// Shows the pinned notes in this order at once; the files, written
+    /// next (`pinned: <place>`), say the same.
+    func showPinOrder(_ paths: [String]) {
+        let places = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, Double($0)) })
+        notes = notes.map { note in
+            guard let place = places[note.path] else { return note }
+            var note = note
+            note.pinOrder = place
+            return note
+        }
     }
 
     // MARK: File actions (rename, move, delete)
@@ -594,7 +650,7 @@ final class VaultStore {
         notes = notes.map { note in
             guard note.path.hasPrefix(prefix) else { return note }
             let path = destination + "/" + note.path.dropFirst(prefix.count)
-            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases)
+            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases, pinOrder: note.pinOrder)
             moved.append(next)
             return next
         }
@@ -827,7 +883,7 @@ final class VaultStore {
         next.removeAll { $0.path == path }
         var tags: [String]?
         if read.kind == .note {
-            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned)
+            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned, pinOrder: read.frontmatter.pin.order)
             note.aliases = read.aliases
             next.insert(note, at: 0)
             let members = read.tags.filter(\.isMember).map(\.key)

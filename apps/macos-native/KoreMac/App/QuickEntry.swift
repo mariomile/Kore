@@ -42,9 +42,28 @@ final class QuickEntry {
             }, 1, &spec, nil, nil)
         }
         let id = EventHotKeyID(signature: OSType(0x4B4F5245), id: 1) // "KORE"
-        let status = RegisterEventHotKey(UInt32(kVK_ANSI_Slash), UInt32(cmdKey | shiftKey), id,
+        let chord = Self.shortcut
+        let status = RegisterEventHotKey(chord.keyCode, chord.carbonModifiers, id,
                                          GetApplicationEventTarget(), 0, &hotKey)
         if status != noErr { print("[kore-mac] quick_entry_hotkey_taken \(status)") }
+    }
+
+    /// Settings > Writing > Quick Entry shortcut (Tauri's quickCaptureShortcut).
+    static let shortcutKey = "kore.mac.quickEntry.shortcut"
+    static var shortcut: QuickEntryShortcut {
+        UserDefaults.standard.string(forKey: shortcutKey).flatMap(QuickEntryShortcut.init(stored:)) ?? .standard
+    }
+
+    /// Takes a new system-wide chord at once.
+    func setShortcut(_ chord: QuickEntryShortcut) {
+        UserDefaults.standard.set(chord.stored, forKey: Self.shortcutKey)
+        if let hotKey { UnregisterEventHotKey(hotKey); self.hotKey = nil }
+        registerHotKey()
+    }
+
+    /// While Settings records a new chord, the old one must not open the panel.
+    func suspend(_ on: Bool) {
+        if on, let hotKey { UnregisterEventHotKey(hotKey); self.hotKey = nil } else if !on { registerHotKey() }
     }
 
     func toggle() {
@@ -159,10 +178,10 @@ private struct QuickEntryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(width: 548)
+        .panelWidth(548)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
         // Floating over any app, the card needs its edge (Tauri's border-border).
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)).allowsHitTesting(false))
         .koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous), tint: MacTokens.surface.opacity(0.6), interactive: false)
         .padding(6)
         .animation(MacTokens.snappy, value: asTask)
@@ -177,6 +196,77 @@ private struct QuickEntryView: View {
                 text = ""
                 done()
             }
+        }
+    }
+}
+
+/// One system-wide key chord: a key with Command, Control or Option, as
+/// Tauri's quickCaptureBindingFromEvent allows.
+struct QuickEntryShortcut: Equatable {
+    let keyCode: UInt32
+    let modifiers: NSEvent.ModifierFlags
+    let key: String
+
+    static let standard = QuickEntryShortcut(keyCode: UInt32(kVK_ANSI_Slash), modifiers: [.command, .shift], key: "/")
+
+    init(keyCode: UInt32, modifiers: NSEvent.ModifierFlags, key: String) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers.intersection([.command, .control, .option, .shift])
+        self.key = key
+    }
+
+    /// A pressed chord, nil when it has no Command, Control or Option or the
+    /// key can't stand alone (a modifier, Return, Tab, Delete, Escape).
+    init?(event: NSEvent) {
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard !mods.intersection([.command, .control, .option]).isEmpty,
+              let key = Self.name(event) else { return nil }
+        self.init(keyCode: UInt32(event.keyCode), modifiers: mods, key: key)
+    }
+
+    var stored: String { "\(keyCode)|\(modifiers.rawValue)|\(key)" }
+
+    init?(stored: String) {
+        let parts = stored.split(separator: "|", maxSplits: 2).map(String.init)
+        guard parts.count == 3, let code = UInt32(parts[0]), let raw = UInt(parts[1]) else { return nil }
+        self.init(keyCode: code, modifiers: NSEvent.ModifierFlags(rawValue: raw), key: parts[2])
+    }
+
+    var carbonModifiers: UInt32 {
+        var flags = 0
+        if modifiers.contains(.command) { flags |= cmdKey }
+        if modifiers.contains(.shift) { flags |= shiftKey }
+        if modifiers.contains(.option) { flags |= optionKey }
+        if modifiers.contains(.control) { flags |= controlKey }
+        return UInt32(flags)
+    }
+
+    /// As menus write it: ⌃⌥⇧⌘ then the key.
+    var label: String {
+        (modifiers.contains(.control) ? "⌃" : "") + (modifiers.contains(.option) ? "⌥" : "")
+            + (modifiers.contains(.shift) ? "⇧" : "") + (modifiers.contains(.command) ? "⌘" : "") + key
+    }
+
+    static func isModifier(_ event: NSEvent) -> Bool {
+        [kVK_Command, kVK_RightCommand, kVK_Shift, kVK_RightShift, kVK_Option, kVK_RightOption, kVK_Control, kVK_RightControl, kVK_Function].contains(Int(event.keyCode))
+    }
+
+    private static let functionKeys = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12]
+
+    private static func name(_ event: NSEvent) -> String? {
+        switch Int(event.keyCode) {
+        case kVK_Space: return "Space"
+        case kVK_LeftArrow: return "←"
+        case kVK_RightArrow: return "→"
+        case kVK_UpArrow: return "↑"
+        case kVK_DownArrow: return "↓"
+        case let code where functionKeys.contains(code):
+            return functionKeys.firstIndex(of: code).map { "F\($0 + 1)" }
+        default:
+            guard let chars = event.charactersIgnoringModifiers?.uppercased(), chars.count == 1,
+                  let scalar = chars.unicodeScalars.first,
+                  CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains(scalar) else { return nil }
+            return chars
         }
     }
 }

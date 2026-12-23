@@ -60,7 +60,7 @@ extension Vault {
         Vault.wrote(url(for: next))
         let stem = (file as NSString).deletingPathExtension
         let from = (path as NSString).deletingLastPathComponent
-        if !from.isEmpty { _ = rewriteLinks(to: stem, inFolder: from, as: (clean.isEmpty ? "" : clean + "/") + stem, bare: false) }
+        if !from.isEmpty, VaultPath.isNote(path) { _ = rewriteLinks(to: stem, inFolder: from, as: (clean.isEmpty ? "" : clean + "/") + stem, bare: false) }
         return next
     }
 
@@ -70,10 +70,11 @@ extension Vault {
     func trash(_ path: String) throws -> String {
         let trash = url(for: ".trash")
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        var name = stem + ".md", n = 2
+        let file = (path as NSString).lastPathComponent as NSString
+        let stem = file.deletingPathExtension, ext = file.pathExtension.isEmpty ? "" : "." + file.pathExtension
+        var name = stem + ext, n = 2
         while FileManager.default.fileExists(atPath: trash.appendingPathComponent(name).path) {
-            name = "\(stem) \(n).md"
+            name = "\(stem) \(n)\(ext)"
             n += 1
         }
         try FileManager.default.moveItem(at: url(for: path), to: trash.appendingPathComponent(name))

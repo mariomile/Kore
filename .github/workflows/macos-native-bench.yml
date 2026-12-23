@@ -2,7 +2,7 @@
 # and the same vault (Tauri's `?seed=obsidian`, ~5,150 notes): Tauri's own
 # performance gate with no CPU throttle, and Kore Native's twin of it
 # (`-KoreBench`, apps/macos-native/KoreMac/App/Bench.swift). Experiment
-# branch only; runs on a push whose message says [bench], or by hand.
+# branch only. Tauri's half runs on [bench] or with the `tauri` input.
 name: macOS native bench
 
 on:
@@ -15,20 +15,25 @@ on:
         '.github/workflows/macos-native-bench.yml',
       ]
   workflow_dispatch:
+    inputs:
+      tauri:
+        description: Also run Tauri's half, for a comparison
+        type: boolean
+        default: false
 
-# Every push runs Kore Native's frame budgets (the native job); a push whose
-# message says [bench] also runs Tauri's gate beside it. A newer push cancels
-# an older frame-budget run, never a [bench] one.
+# Not on every push: a push whose message says [bench] or [dmg], by hand, and
+# every night (native-nightly.yml, which only master can schedule). Each commit has a group of its
+# own, so a push that benches nothing never cancels one that does.
 concurrency:
-  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'frames' }}
-  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[bench]') }}
+  group: macos-native-bench-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   tauri:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
+    if: inputs.tauri || contains(github.event.head_commit.message, '[bench]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -57,6 +62,7 @@ jobs:
           path: apps/desktop/e2e/shots/perf.json
 
   native:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]') || contains(github.event.head_commit.message, '[dmg]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -66,16 +72,11 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      - name: Pick the newest Xcode
-        run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
+      - name: Generate the project
+        run: apps/macos-native/ci/generate.sh
       - name: Build (Release, as shipped)
         working-directory: apps/macos-native
         run: |
-          brew install xcodegen
-          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
-          xcodegen
           set -o pipefail
           xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
@@ -88,6 +89,8 @@ jobs:
           # Expose the seed's existing type/project notes as a collection.
           mkdir -p bench-vault/tags/type
           printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
+          # Saved X posts with their pictures, and a note 150 of them link to.
+          python3 ci/seed-media.py "$PWD/bench-vault"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" -KoreFullMotion YES \
               -ApplePersistenceIgnoreState YES & echo $! > app.pid )

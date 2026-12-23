@@ -15,6 +15,11 @@ final class CardPreviewTests: XCTestCase {
         XCTAssertEqual(p.picture, "x-1-1.jpg")
     }
 
+    func testASharedXPostIsAPostNotItsSnapshot() {
+        let p = CardPreview.make("![](https://x.com/ada/status/1)<!-- {\"snapshot\":{\"kind\":\"x-post\",\"data\":{\"id\":\"1\",\"author\":{\"name\":\"Ada\",\"handle\":\"ada\"},\"body\":[{\"type\":\"text\",\"text\":\"Small tools.\"}]}}} -->\n")
+        XCTAssertEqual(p.blocks, [.post(name: "Ada", handle: "ada", date: "", avatar: nil, words: ["Small tools."])])
+    }
+
     func testTablesLinksAndPicture() {
         let p = CardPreview.make("![](view.png)\n\n| Flat | Rent |\n|---|---|\n| A | 1200 |\n\n- https://lnkd.in/abc\n\nhttps://example.com\n")
         XCTAssertEqual(p.picture, "view.png")

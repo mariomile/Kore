@@ -27,6 +27,9 @@ on:
       ]
   workflow_dispatch:
     inputs:
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
       flows:
         description: Flow classes (KoreNativeUITests) to add to the smoke and changed ones
         default: ''

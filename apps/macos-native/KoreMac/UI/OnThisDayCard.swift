@@ -1,87 +1,108 @@
 import SwiftUI
 
-/// "On this day" (on-this-day-section.tsx) as one folded card at the bottom
-/// of the day (Mario 2026-12-18, the right sidebar's section moved into the
-/// page): folded it names the earlier years' dates; opened in place it lists
-/// the notes created that day, then each earlier year with its daily note as
-/// a card (the words written, not just a date) and the notes made that day.
-/// Nothing when the vault has nothing for the day: an empty card would only
-/// advertise a gap. The fold lasts the session (`onThisDayOpen`).
+/// "On this day" at the bottom of the day, drawn like "Incoming backlinks"
+/// (Mario 2026-12-20: "deve essere soltanto una riga, stile incoming
+/// backlink... e poi sotto le varie on this day"): one muted header line
+/// "On this day (N)" with the fold chevron, then one link-coloured row per
+/// earlier year (its date, "N years ago" beside it) and per note made that
+/// day. Folded: the header line alone (Mario 2026-12-20: "se chiuso il
+/// toggle deve nascondere tutto"). Open: each year with its daily's words
+/// and the notes made that year. Nothing when the vault has nothing for the
+/// day. The fold lasts the session (`onThisDayOpen`). The rows fade in
+/// where they stand, and the page brings them into view (`PageFold`).
 struct OnThisDayCard: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var found = OnThisDay()
-    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var open: Bool { session.onThisDayOpen }
+    private var count: Int { found.made.count + found.years.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: MacTokens.space4) {
             if !found.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    head
-                    if session.onThisDayOpen {
-                        content
-                            .padding(.horizontal, MacTokens.space4)
-                            .padding(.bottom, MacTokens.space4)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("onThisDay.content")
-                            .transition(.opacity)
+                head
+                if open {
+                VStack(alignment: .leading, spacing: MacTokens.space4) {
+                    ForEach(found.years, id: \.year) { year($0) }
+                    if !found.made.isEmpty {
+                        VStack(alignment: .leading, spacing: MacTokens.space1) {
+                            Text("Created this day")
+                                .font(MacTokens.font(MacTokens.textSm))
+                                .foregroundStyle(MacTokens.textMuted)
+                            ForEach(found.made) { note in link(note.displayTitle) { session.newTab(.note(note.path)) } }
+                        }
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                    .fill(hovering && !session.onThisDayOpen ? MacTokens.surfaceActive : MacTokens.surfaceHover))
-                .padding(.top, MacTokens.space6)
+                .padding(.leading, MacTokens.space5)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("onThisDay.content")
+                .transition(.opacity)
+                }
             }
         }
+        .animation(MacTokens.fade, value: open)
+        .padding(.top, found.isEmpty ? 0 : MacTokens.space8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: "\(day.timeIntervalSince1970)-\(store.revision)") { found = await store.onThisDay(day) }
     }
 
     private var head: some View {
-        Button { withAnimation(MacTokens.snappy) { session.onThisDayOpen.toggle() } } label: {
+        Button { PageFold.perform { session.onThisDayOpen.toggle() } } label: {
             HStack(spacing: MacTokens.space2) {
-                KoreIcon(name: "History", size: 16).foregroundStyle(MacTokens.textMuted)
-                Text("On this day").foregroundStyle(MacTokens.textSecondary)
-                Spacer(minLength: MacTokens.space2)
-                Text(dates).foregroundStyle(MacTokens.textMuted).monospacedDigit().lineLimit(1)
-                KoreIcon(name: "ChevronRight", size: 12)
-                    .foregroundStyle(MacTokens.textMuted)
-                    .rotationEffect(.degrees(session.onThisDayOpen ? 90 : 0))
+                KoreIcon(name: "ChevronDown", size: 12)
+                    .rotationEffect(.degrees(open ? 0 : -90))
+                    .animation(reduceMotion ? nil : MacTokens.snappy, value: open)
+                Text("On this day (\(count))")
+                    .font(MacTokens.font(MacTokens.textSm))
             }
-            .font(MacTokens.font(MacTokens.textXs, .medium))
-            .padding(.horizontal, MacTokens.space4)
-            .frame(height: 44)
+            .foregroundStyle(MacTokens.textMuted)
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
-        .accessibilityValue(session.onThisDayOpen ? "Expanded" : "Collapsed")
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
         .accessibilityIdentifier("onThisDay.toggle")
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space4) {
-            if !found.made.isEmpty {
-                group("Created this day", nil) { rows(found.made) }
+    /// One earlier year: its date in the link colour (opens that day), how
+    /// long ago muted beside it; open, the daily's words and that year's notes.
+    private func year(_ entry: OnThisDay.Year) -> some View {
+        let then = date(in: entry.year) ?? day
+        return VStack(alignment: .leading, spacing: MacTokens.space1) {
+            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                link(then.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().locale(Locale(identifier: "en_GB")))) {
+                    session.newTab(.day(entry.daily.flatMap { store.daily.date(of: $0.path) } ?? then))
+                }
+                Text(Self.yearsAgo(Calendar.current.component(.year, from: day) - entry.year))
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(MacTokens.textMuted)
             }
-            ForEach(found.years, id: \.year) { entry in
-                group(Self.yearsAgo(Calendar.current.component(.year, from: day) - entry.year), detail(entry.year)) {
-                    if let daily = entry.daily {
-                        DailyCard(text: entry.excerpt.isEmpty ? daily.preview : entry.excerpt) {
-                            session.go(.day(store.daily.date(of: daily.path) ?? day))
+            Group {
+                if let daily = entry.daily {
+                        // The words as a reader sees them: `[label](url)` by its label, no marks.
+                        let words = LatestDecision.plainInline(entry.excerpt.isEmpty ? daily.preview : entry.excerpt)
+                        if !words.isEmpty {
+                            Text(words)
+                                .font(MacTokens.font(MacTokens.textSm))
+                                .foregroundStyle(MacTokens.text)
+                                .lineLimit(3)
+                                .multilineTextAlignment(.leading)
+                                .accessibilityIdentifier("onThisDay.words")
                         }
                     }
-                    rows(entry.made)
-                }
+                    ForEach(entry.made) { note in link(note.displayTitle) { session.newTab(.note(note.path)) } }
             }
         }
     }
 
-    /// The folded card's right side: the earlier years' dates, newest first.
-    private var dates: String {
-        found.years.prefix(3).compactMap { entry in
-            date(in: entry.year)?.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "en_GB")))
-        }.joined(separator: " · ")
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.korePlain)
+            .font(MacTokens.font(MacTokens.textSm))
+            .foregroundStyle(MacTokens.accent)
+            .lineLimit(1)
     }
 
     static func yearsAgo(_ years: Int) -> String { years == 1 ? "1 year ago" : "\(years) years ago" }
@@ -90,55 +111,5 @@ struct OnThisDayCard: View {
         var c = Calendar.current.dateComponents([.month, .day], from: day)
         c.year = year
         return Calendar.current.date(from: c)
-    }
-
-    private func detail(_ year: Int) -> String? {
-        date(in: year)?.formatted(.dateTime.weekday(.abbreviated).year().locale(Locale(identifier: "en_US")))
-    }
-
-    private func group<Content: View>(_ label: String, _ detail: String?, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label)
-                Spacer(minLength: MacTokens.space2)
-                if let detail { Text(detail).monospacedDigit() }
-            }
-            .font(MacTokens.font(MacTokens.text2xs, .medium))
-            .foregroundStyle(MacTokens.textMuted)
-            .padding(.bottom, 2)
-            content()
-        }
-    }
-
-    private func rows(_ notes: [NoteSummary]) -> some View {
-        ForEach(notes) { note in
-            PickRow(title: note.displayTitle) { session.open(.note(note.path)) }
-        }
-    }
-
-    /// An earlier year's daily note: its opening words on the page's tone.
-    private struct DailyCard: View {
-        let text: String
-        let action: () -> Void
-        @State private var hovering = false
-
-        var body: some View {
-            Button(action: action) {
-                Text(text)
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, MacTokens.space3)
-                    .padding(.vertical, MacTokens.space2)
-                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                        .fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
-            .padding(.bottom, MacTokens.space1)
-        }
     }
 }

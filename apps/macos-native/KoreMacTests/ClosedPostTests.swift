@@ -1,0 +1,158 @@
+import AppKit
+import XCTest
+@testable import Kore_Native
+
+/// A saved X post in the Mac editor is one closed block: the caret passes
+/// over it, keys select it before they change it, a click opens what is
+/// under the pointer and Edit text changes only its words.
+@MainActor final class ClosedPostTests: XCTestCase {
+    private static let ada = "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > First words."
+    private static let grace = "- **Grace** [@grace](https://x.com/grace) [9 Dec 2026](https://x.com/grace/status/2002) [[X posts]]\n\n  > Second words.\n  >\n  > ![](photo.png)"
+    private static let note = "Above\n\n\(ada)\n\(grace)\n\nBelow\n"
+
+    private var folder: URL!
+    private var kept: [AnyObject] = []
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("kore-posts-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 300, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 4,
+                                                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent("photo.png"))
+    }
+
+    override func tearDownWithError() throws {
+        kept = []
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// The note in an editor laid out in a window, the caret on "Below".
+    private func editor(_ text: String = ClosedPostTests.note) throws -> MacNoteTextView {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        styler.imageURL = { [folder] in folder?.appendingPathComponent($0) }
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 900)
+        view.isRichText = false
+        view.allowsUndo = true
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        let layout = MacEditorLayout()
+        layout.host = view
+        view.textLayoutManager?.delegate = layout
+        view.textStorage?.delegate = styler
+        kept = [styler, layout, window]
+        view.string = text
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        view.setSelectedRange(NSRange(location: (text as NSString).range(of: "Below").location, length: 0))
+        let manager = try XCTUnwrap(view.textLayoutManager)
+        manager.ensureLayout(for: manager.documentRange)
+        return view
+    }
+
+    private func range(_ needle: String, in view: MacNoteTextView) -> NSRange { (view.string as NSString).range(of: needle) }
+
+    private func press(_ view: MacNoteTextView, at point: NSPoint, movedBy distance: CGFloat = 0) throws {
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                                             windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try event(.leftMouseDown, point))
+        view.mouseUp(with: try event(.leftMouseUp, NSPoint(x: point.x, y: point.y + distance)))
+    }
+
+    func testTheCaretPassesOverPosts() throws {
+        let view = try editor()
+        view.setSelectedRange(NSRange(location: NSMaxRange(range(Self.grace, in: view)) - 4, length: 0))
+        XCTAssertEqual(view.selectedRange(), NSRange(location: range(Self.ada, in: view).location - 1, length: 0), "up, over both")
+        view.setSelectedRange(NSRange(location: range("**Ada**", in: view).location, length: 0))
+        XCTAssertEqual(view.selectedRange(), NSRange(location: NSMaxRange(range(Self.grace, in: view)) + 1, length: 0), "down, over both")
+    }
+
+    func testBackspaceSelectsThenDeletes() throws {
+        let view = try editor("Above\n\n\(Self.ada)\nBelow\n")
+        view.setSelectedRange(range("Below", in: view))
+        view.setSelectedRange(NSRange(location: view.selectedRange().location, length: 0))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.string, "Above\n\nBelow\n")
+    }
+
+    func testTypingOnASelectedPostGoesUnderIt() throws {
+        let view = try editor("Above\n\n\(Self.ada)\n")
+        XCTAssertTrue(view.selectPost(at: range("Ada", in: view).location))
+        view.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(view.string, "Above\n\n\(Self.ada)\n\nHi")
+        XCTAssertTrue(view.selectPost(at: range("Ada", in: view).location))
+        XCTAssertTrue(view.deselectPost())
+        XCTAssertEqual(view.selectedRange().length, 0)
+    }
+
+    func testAClickOpensWhatIsUnderIt() throws {
+        let view = try editor()
+        let post = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
+        let card = try XCTUnwrap(view.postCard(post))
+        var opened: [String] = []
+        view.onOpenPicture = { opened.append($0) }
+        let photo = NSPoint(x: card.minX + MacBlock.padding + 40, y: card.maxY - 60)
+        try press(view, at: photo)
+        XCTAssertEqual(opened, ["photo.png"], "one click")
+        try press(view, at: photo, movedBy: 20)
+        XCTAssertEqual(opened, ["photo.png"], "a press that moved is no click")
+        XCTAssertEqual(view.post(at: NSPoint(x: card.midX, y: card.minY + 12)), post)
+    }
+
+    func testAClickBetweenPostsMakesRoom() throws {
+        let view = try editor()
+        let lower = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
+        let card = try XCTUnwrap(view.postCard(lower))
+        try press(view, at: NSPoint(x: card.midX, y: card.minY - MacBlock.outer))
+        view.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(view.string, "Above\n\n\(Self.ada)\n\nHi\n\(Self.grace)\n\nBelow\n")
+    }
+
+    func testAClickOnTheOpenPostOnlyClosesItsWords() throws {
+        let view = try editor()
+        view.editWords(ofPostAt: range(Self.grace, in: view).location)
+        XCTAssertNotNil(view.postWords)
+        var opened: [String] = []
+        view.onOpenPicture = { opened.append($0) }
+        let post = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
+        let card = try XCTUnwrap(view.postCard(post))
+        try press(view, at: NSPoint(x: card.minX + MacBlock.padding + 40, y: card.maxY - 60))
+        XCTAssertNil(view.postWords)
+        XCTAssertEqual(opened, [])
+        XCTAssertEqual(view.string, Self.note)
+    }
+
+    func testBackspaceOnTheLineBetweenPostsTakesItAway() throws {
+        let view = try editor()
+        let lower = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
+        let card = try XCTUnwrap(view.postCard(lower))
+        try press(view, at: NSPoint(x: card.midX, y: card.minY - MacBlock.outer))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.string, Self.note)
+        XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
+    }
+
+    func testEditTextChangesOnlyTheWords() throws {
+        let view = try editor()
+        view.editWords(ofPostAt: range(Self.ada, in: view).location)
+        let field = try XCTUnwrap(view.postWords?.views.first as? PostWordsField)
+        XCTAssertEqual(field.string, "First words.")
+        XCTAssertGreaterThan(field.frame.height, 20)
+        field.insertText(" More.\nAnd more.", replacementRange: field.selectedRange())
+        view.postWords?.finish()
+        XCTAssertNil(view.postWords)
+        XCTAssertEqual(view.string, Self.note.replacingOccurrences(of: "  > First words.", with: "  > First words. More.\n  > And more."))
+        view.undoManager?.undo()
+        XCTAssertEqual(view.string, Self.note, "one step of Undo")
+        view.undoManager?.redo()
+        view.editWords(ofPostAt: range(Self.ada, in: view).location)
+        (view.postWords?.views.first as? PostWordsField)?.string = " "
+        view.postWords?.finish()
+        XCTAssertTrue(view.string.contains("First words. More."), "a post is never left without words")
+    }
+}

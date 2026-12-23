@@ -150,7 +150,8 @@ final class NotesTableView: NSTableView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        let row = rowAt(event)
+        // Nothing lights up under a dialog or Settings laid over the table.
+        let row = pointerLandsHere(event) ? rowAt(event) : -1
         coordinator?.hover(row >= 0 ? row : nil)
     }
 
@@ -201,14 +202,10 @@ final class NotesRowView: NSView {
         needsDisplay = true
     }
 
-    private static func font(_ size: CGFloat) -> NSFont {
-        MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
-    }
-
     private static func attributes(_ size: CGFloat, _ ink: MacTokens.Ink) -> [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
         p.lineBreakMode = .byTruncatingTail
-        return [.font: font(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
+        return [.font: MacTokens.scaledInter(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -227,27 +224,40 @@ final class NotesRowView: NSView {
             let height = ceil(font.ascender - font.descender)
             var at = x
             if right { at = x + width - min(width, ceil((string as NSString).size(withAttributes: attrs).width)) }
+            // One line cut at its last character (the paragraph style's tail
+            // truncation): word wrapping would end it at a word, half empty.
             (string as NSString).draw(with: CGRect(x: at, y: (bounds.height - height) / 2, width: x + width - at, height: height),
-                                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+                                      options: [.usesLineFragmentOrigin], attributes: attrs)
         }
-        switch entry {
-        case let .folder(folder, count):
-            let icon: CGFloat = 16
-            if let image = NSImage(named: KoreIcon.asset("Folder", size: icon)) {
+        /// A subject led by its glyph, as the sidebar draws folders and files.
+        func subject(_ name: String, icon: String, _ attrs: [NSAttributedString.Key: Any]) {
+            let size: CGFloat = 16
+            if let image = NSImage(named: KoreIcon.asset(icon, size: size)) {
                 let ink = MacTokens.ns(.textSecondary)
-                let tinted = NSImage(size: NSSize(width: icon, height: icon), flipped: false) { rect in
+                let tinted = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
                     image.draw(in: rect)
                     ink.set()
                     rect.fill(using: .sourceAtop)
                     return true
                 }
-                tinted.draw(in: CGRect(x: x, y: (bounds.height - icon) / 2, width: icon, height: icon), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                tinted.draw(in: CGRect(x: x, y: (bounds.height - size) / 2, width: size, height: size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
-            text((folder as NSString).lastPathComponent, Self.attributes(row, .text), x: x + icon + MacTokens.space2, width: grid.subject - icon - MacTokens.space2)
+            text(name, attrs, x: x + size + MacTokens.space2, width: grid.subject - size - MacTokens.space2)
+        }
+        switch entry {
+        case let .folder(folder, count):
+            subject((folder as NSString).lastPathComponent, icon: "Folder", Self.attributes(row, .text))
             x += grid.subject + NotesGrid.gap
             text("\(count) note\(count == 1 ? "" : "s")", Self.attributes(row, .textMuted), x: x, width: grid.snippet)
         case let .note(note, tags):
-            text(note.displayTitle, Self.attributes(row, .text), x: x, width: grid.subject)
+            // A vault file listed with the notes (a picture, a PDF, a page):
+            // its kind's glyph, so it never reads as an empty note.
+            let ext = (note.path as NSString).pathExtension.lowercased()
+            if ext.isEmpty || ext == "md" {
+                text(note.displayTitle, Self.attributes(row, .text), x: x, width: grid.subject)
+            } else {
+                subject(note.displayTitle, icon: VaultFile.Kind(extension: ext).icon, Self.attributes(row, .text))
+            }
             x += grid.subject + NotesGrid.gap
             text(note.preview, Self.attributes(row, .textSecondary), x: x, width: grid.snippet)
             if grid.snippet > 0 { x += grid.snippet + NotesGrid.gap }

@@ -109,6 +109,13 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            WebPagePicture.swift,
+            CardFile.swift,
+            CardItem.swift,
+            CardPictures.swift,
+            CardPreview.swift,
+            CardPreviews.swift,
+            CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
@@ -149,6 +156,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
           ]
       - path: KoreNative/Intents
       - KoreNative/Search/SearchQuery.swift
@@ -197,6 +205,13 @@ targets:
       - path: KoreNative/Vault
         excludes: [
             VaultStore.swift,
+            WebPagePicture.swift,
+            CardFile.swift,
+            CardItem.swift,
+            CardPictures.swift,
+            CardPreview.swift,
+            CardPreviews.swift,
+            CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
@@ -229,6 +244,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
             # The sheet's own ShareLook, in ShareChoices.swift.
             ShareLook.swift,
             ShareTargetList.swift,

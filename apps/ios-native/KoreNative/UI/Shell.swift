@@ -490,6 +490,12 @@ extension View {
     func coverSurface() -> some View {
         presentationBackground(Color(token: Tokens.surfaceApp))
     }
+
+    /// The same behind a full-screen cover, which has no page of a stack to
+    /// paint: without it, black shows beside the keyboard's round corners.
+    func coverSurface() -> some View {
+        presentationBackground(Color(token: Tokens.surfaceApp))
+    }
 }
 
 /// Gives a NavigationStack back the native swipe back: from the edge and,

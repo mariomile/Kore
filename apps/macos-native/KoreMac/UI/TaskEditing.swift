@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Quick Add's words read as Tauri's task-quick-add reads them: a day
@@ -11,8 +12,11 @@ struct QuickTask: Equatable {
     var priority = 0
 
     static func parse(_ typed: String, now: Date = Date()) -> QuickTask {
-        var text = " " + typed + " "
         var task = QuickTask(words: "")
+        var text = " " + typed + " "
+        // The words inside a link are a note's name, never a day or a time.
+        let links = text.matches(of: #/\[\[[^\]\n]+\]\]/#).map { String($0.output) }
+        for link in links { text = text.replacingOccurrences(of: link, with: Self.held(links.firstIndex(of: link) ?? 0)) }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
 
@@ -56,11 +60,20 @@ struct QuickTask: Equatable {
             }
         }
         if task.due == nil, let g = take(#"(?<=\s)(\d{4}-\d{2}-\d{2})(?=\s)"#) { task.due = TypeLens.dayFormat.date(from: g[1]) }
+        for (index, link) in links.enumerated() { text = text.replacingOccurrences(of: Self.held(index), with: link) }
+        task.words = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        // A day linked where a due date goes is the due date, over one in words.
+        if let stamp = TaskDates.dueStamp(task.words), let day = TaskDates.iso.date(from: stamp.date) {
+            task.due = day
+            task.words = TaskDates.settingDue(nil, in: task.words).trimmingCharacters(in: .whitespaces)
+        }
         // A time alone is today's.
         if task.due == nil, task.time != nil { task.due = today }
-        task.words = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         return task
     }
+
+    /// Stands for the `index`th link while the words around it are read.
+    private static func held(_ index: Int) -> String { "\u{FFFC}\(index)\u{FFFC}" }
 }
 
 /// What Quick Add read, under the line as it is typed.
@@ -91,47 +104,54 @@ struct PriorityFlag: View {
 }
 
 /// A task's menu (task-row context menu): due date, priority, edit, delete.
+/// On one of several selected it acts on all of them.
 struct TaskMenu: View {
     let task: TaskItem
     let edit: () -> Void
-    @Environment(VaultStore.self) private var store
+    let desk: TaskDesk
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        Button("Edit…", action: edit)
+        let tasks = desk.scope(of: task)
+        if tasks.count == 1 { Button("Edit…", action: edit) }
         Menu("Due") {
-            Button("Today") { set(due: Calendar.current.startOfDay(for: Date())) }
-            Button("Tomorrow") { set(due: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))) }
-            Button("Next week") { set(due: Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: Date()))) }
-            if task.due != nil {
+            Button("Today") { desk.schedule(tasks, on: Self.day(0)) }
+            Button("Tomorrow") { desk.schedule(tasks, on: Self.day(1)) }
+            Button("Next week") { desk.schedule(tasks, on: Self.day(7)) }
+            if tasks.contains(where: { $0.due != nil }) {
                 Divider()
-                Button("No date") { set(due: nil) }
+                Button("No date") { desk.schedule(tasks, on: nil) }
             }
         }
         Menu("Priority") {
             ForEach([(2, "High"), (1, "Medium"), (0, "None")], id: \.0) { level, name in
-                Toggle(name, isOn: Binding(get: { task.priority == level }, set: { _ in write(priority: level) }))
+                Toggle(name, isOn: Binding(get: { tasks.allSatisfy { $0.priority == level } }, set: { _ in desk.run(.priority { _ in level }, on: tasks) }))
             }
         }
+        Button("Move to…") { desk.open(.move, on: task) }
         Divider()
-        Button("Open note") { session.go(.note(task.notePath)) }
-        Button("Convert to bullet") { Task { _ = await store.convertTaskToBullet(task); await store.loadTasks() } }
+        if tasks.count == 1 { Button("Open note") { session.go(.note(task.notePath)) } }
+        Button("Convert to bullet") { desk.run(.bullet, on: tasks) }
         Divider()
-        Button("Delete task", role: .destructive) { Task { _ = await store.removeTask(task); await store.loadTasks() } }
+        Button(tasks.count == 1 ? "Delete task" : "Delete \(tasks.count) tasks", role: .destructive) { desk.run(.delete, on: tasks) }
     }
 
-    private func set(due: Date?) {
-        Task {
-            _ = await store.updateTask(task, text: task.editableWords, due: due, time: due == nil ? nil : task.dueTime, priority: task.priority)
-            await store.loadTasks()
-        }
+    private static func day(_ ahead: Int) -> Date? {
+        Calendar.current.date(byAdding: .day, value: ahead, to: Calendar.current.startOfDay(for: Date()))
+    }
+}
+
+extension TaskItem {
+    /// The day linked in `words` where a due date goes, when it was not there
+    /// before: typed or picked, it is the task's new due date.
+    func linkedDay(in words: String) -> Date? {
+        guard let stamp = TaskDates.dueStamp(words), stamp.date != TaskDates.dueStamp(editableWords)?.date else { return nil }
+        return TaskDates.iso.date(from: stamp.date)
     }
 
-    private func write(priority: Int) {
-        Task {
-            _ = await store.updateTask(task, text: task.editableWords, due: task.due, time: task.dueTime, priority: priority)
-            await store.loadTasks()
-        }
+    /// The time written after that day.
+    func linkedTime(in words: String) -> String? {
+        linkedDay(in: words) == nil ? nil : TaskDates.dueStamp(words)?.time
     }
 }
 
@@ -173,8 +193,7 @@ struct TaskEditor: View {
                     .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 460)
+        .dialogCard(width: 460)
         .onAppear {
             words = task.editableWords
             if let d = task.due { hasDue = true; due = d }
@@ -184,7 +203,9 @@ struct TaskEditor: View {
     }
 
     private func save() {
-        let text = words, day = hasDue ? due : nil, stamp = hasDue && hasTime ? Self.clock.string(from: time) : nil, level = priority
+        let text = words, level = priority
+        let day = task.linkedDay(in: text) ?? (hasDue ? due : nil)
+        let stamp = task.linkedTime(in: text) ?? (hasDue && hasTime ? Self.clock.string(from: time) : nil)
         close()
         Task {
             _ = await store.updateTask(task, text: text, due: day, time: stamp, priority: level)
@@ -213,5 +234,55 @@ enum TaskFilter {
         case "undated": return task.due == nil
         default: return true
         }
+    }
+}
+
+/// "Move to…" (task-move-picker.tsx, Todoist's `m`): pick a project, then,
+/// when its note has headings, one of its sections. A project without
+/// headings takes the tasks at once, at the end of its note.
+struct TaskMovePicker: View {
+    let tasks: [TaskItem]
+    let close: () -> Void
+    let move: (TaskMove.Target, _ label: String) -> Void
+    @Environment(VaultStore.self) private var store
+    @State private var project: TaskProject?
+    @State private var sections: [String] = []
+
+    var body: some View {
+        ChoicePicker(prompt: project.map { "Section in \($0.title)…" } ?? "Move to project…",
+                     empty: project == nil ? "No projects" : "No sections",
+                     rows: rows, close: close, width: 280)
+            .id(project?.path ?? "projects")
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Choose the project or section to move the selected tasks to")
+    }
+
+    private func rows(_ query: String) -> [PickerChoice] {
+        let words = query.lowercased()
+        guard let project else {
+            return store.taskMoveProjects()
+                .filter { words.isEmpty || $0.title.lowercased().contains(words) || $0.path.lowercased().contains(words) }
+                .map { candidate in
+                    PickerChoice(id: candidate.path, title: candidate.title, face: .icon("Folder"),
+                                 trailing: tasks.allSatisfy { $0.notePath == candidate.path } ? "Here" : nil, keepsOpen: true) { pick(candidate) }
+                }
+        }
+        let none = PickerChoice(id: "(no section)", section: project.title, title: "No section", face: .icon("Folder")) { finish(project, nil) }
+        let named = sections.filter { words.isEmpty || $0.lowercased().contains(words) }.map { name in
+            PickerChoice(id: "§" + name, section: project.title, title: name, face: .icon("Hash")) { finish(project, name) }
+        }
+        return (words.isEmpty || "no section".contains(words) ? [none] : []) + named
+    }
+
+    private func pick(_ candidate: TaskProject) {
+        Task {
+            let names = await store.taskSections(of: candidate.path)
+            if names.isEmpty { finish(candidate, nil) } else { sections = names; project = candidate }
+        }
+    }
+
+    private func finish(_ target: TaskProject, _ section: String?) {
+        close()
+        move(TaskMove.Target(notePath: target.path, section: section), section.map { "\(target.title) / \($0)" } ?? target.title)
     }
 }

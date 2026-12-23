@@ -601,7 +601,8 @@ private struct TitleProperties: View {
 }
 
 /// Tauri's "Incoming backlinks (N)" under the note: each source's title in
-/// the link colour over the line that links here; the header folds them.
+/// the link colour over the line that links here. Folded, the header line is
+/// all there is (Mario 2026-12-23), as On this day.
 struct IncomingBacklinks: View {
     let links: [Backlink]
     @Environment(MacSession.self) private var session
@@ -609,10 +610,10 @@ struct IncomingBacklinks: View {
     @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
     @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How many sources show their line: opening a long list adds them a
-    /// batch a frame, so no run-loop turn lays out all of them (150 lines
-    /// took 255 ms in one turn).
-    @State private var withLines = 0
+    /// How many sources are drawn: the first ones open in the turn of the
+    /// click, in one movement; a long list adds the rest a batch a frame, so
+    /// no run-loop turn lays out all of them (150 took 255 ms in one turn).
+    @State private var drawn = Self.batch
     private static let batch = 24
 
     private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
@@ -651,8 +652,8 @@ struct IncomingBacklinks: View {
         .buttonStyle(.korePlain)
         .iconHelp("Backlinks options")
     }
-    /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):
-    /// titles only. Once opened it stays open across notes until Kore quits.
+    /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13).
+    /// Once opened it stays open across notes until Kore quits.
     ///
     /// A page kept out of sight reads the choice it last showed, not the
     /// session's: opening the list on one page no longer lays out the lists
@@ -669,11 +670,8 @@ struct IncomingBacklinks: View {
         if links.isEmpty {
             Color.clear.frame(height: 1)
         } else {
-            VStack(alignment: .leading, spacing: MacTokens.space4) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: MacTokens.space1) {
-                // The lines come in at once: an animated height over a long
-                // list lays every row out again on each frame (264 ms for 150
-                // sources in the bench). Only the chevron turns.
                 Button { PageFold.perform { session.backlinksOpen.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
@@ -686,43 +684,42 @@ struct IncomingBacklinks: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.korePlain)
+                .accessibilityValue(open ? "Expanded" : "Collapsed")
                 menu
                 }
-                // Folded: the source titles alone; open: each with its line.
-                // Equatable rows: opening the list or adding a batch of lines
-                // evaluates only the rows that change, not every source.
-                ForEach(Array(sorted.enumerated()), id: \.element.id) { index, link in
-                    BacklinkRow(link: link, showsLine: open && index < withLines).equatable()
+                if open {
+                    // Equatable rows: adding a batch evaluates the new ones alone.
+                    VStack(alignment: .leading, spacing: MacTokens.space4) {
+                        ForEach(sorted.prefix(drawn)) { BacklinkRow(link: $0).equatable() }
+                    }
+                    .padding(.top, MacTokens.space4)
+                    .transition(.foldReveal)
                 }
             }
             .padding(.top, MacTokens.space8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .task(id: open ? links.count : -1) { await fillLines() }
+            .task(id: open ? links.count : -1) { await drawTheRest() }
         }
     }
 
-    /// Shows the lines a batch a frame while the list is open.
-    private func fillLines() async {
+    /// The sources past the first batch, one batch a frame while the list is open.
+    private func drawTheRest() async {
         if visibility.front { held = session.backlinksOpen }
-        guard open else { withLines = 0; return }
-        withLines = min(links.count, max(withLines, Self.batch))
-        while withLines < links.count {
+        guard open else { drawn = Self.batch; return }
+        while drawn < links.count {
             try? await Task.sleep(for: .milliseconds(16))
             if Task.isCancelled || !open { return }
-            withLines = min(links.count, withLines + Self.batch)
+            drawn += Self.batch
         }
     }
 }
 
-/// One source in the incoming backlinks: its title, and its line when open.
+/// One source in the incoming backlinks: its title over the line that links here.
 private struct BacklinkRow: View, Equatable {
     let link: Backlink
-    let showsLine: Bool
     @Environment(MacSession.self) private var session
 
-    nonisolated static func == (a: BacklinkRow, b: BacklinkRow) -> Bool {
-        a.showsLine == b.showsLine && a.link == b.link
-    }
+    nonisolated static func == (a: BacklinkRow, b: BacklinkRow) -> Bool { a.link == b.link }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space1) {
@@ -730,19 +727,17 @@ private struct BacklinkRow: View, Equatable {
                 .buttonStyle(.korePlain)
                 .font(MacTokens.font(MacTokens.textSm))
                 .foregroundStyle(MacTokens.accent)
-            if showsLine {
-                let (task, words) = IncomingBacklinks.unmarked(link.context)
-                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    if let task {
-                        KoreIcon(name: task ? "CheckCircle" : "Circle", size: 14)
-                            .foregroundStyle(task ? MacTokens.accent : MacTokens.textMuted)
-                            .onFirstTextLine(MacTokens.textSm)
-                    }
-                    Text(IncomingBacklinks.readable(words))
-                        .font(MacTokens.font(MacTokens.textSm))
-                        .foregroundStyle(MacTokens.text)
-                        .lineLimit(3)
+            let (task, words) = IncomingBacklinks.unmarked(link.context)
+            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                if let task {
+                    KoreIcon(name: task ? "CheckCircle" : "Circle", size: 14)
+                        .foregroundStyle(task ? MacTokens.accent : MacTokens.textMuted)
+                        .onFirstTextLine(MacTokens.textSm)
                 }
+                Text(IncomingBacklinks.readable(words))
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(3)
             }
         }
         .padding(.leading, MacTokens.space5)

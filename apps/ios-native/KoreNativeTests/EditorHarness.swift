@@ -44,6 +44,12 @@ final class EditorHarness {
         Self.spin(0.02)
     }
 
+    /// Gives the page its backlinks as the note's screen does once it has read
+    /// them: set on the chrome alone, the editor takes its own back.
+    func show(backlinks: [Backlink]) {
+        (window.rootViewController as? UIHostingController<NoteEditor>)?.rootView.backlinks = backlinks
+    }
+
     func tearDown() {
         coordinator.flush()
         window.isHidden = true

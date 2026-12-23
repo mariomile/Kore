@@ -111,7 +111,10 @@ final class EditorFuzzTests: XCTestCase {
             h.tearDown()
             if let bad {
                 failures += 1
-                XCTFail("seed \(seed) (sequence \(n)) fixture \(original.debugDescription): \(bad)\nsteps: \(log.joined(separator: ", "))")
+                let failure = "seed \(seed) (sequence \(n)) fixture \(original.debugDescription): \(bad)\nsteps: \(log.joined(separator: ", "))"
+                // Unbuffered, before XCTFail: recording a failure can crash the process and lose its message.
+                FileHandle.standardError.write(Data("fuzz failure \(failure)\n".utf8))
+                XCTFail(failure)
                 if failures >= 20 { break }
             }
         }

@@ -109,9 +109,10 @@ final class PageFoldTests: XCTestCase {
             return Backlink(note: NoteSummary(path: path, title: "Berth \(number)", preview: "", modified: Date(), folder: ""), context: line)
         }
         chrome.vault = harness.vault
-        chrome.backlinks = links
+        harness.show(backlinks: links)
         EditorHarness.spin(0.8)
         let closed = footer.frame.height
+        XCTAssertGreaterThan(closed, 44, "the header line shows")
         XCTAssertLessThan(closed, Tokens.space6 + 44 + 60, "folded, the header line is all there is")
         func tap() -> CGFloat {
             chrome.folds { SessionFolds.shared.backlinks.toggle() }

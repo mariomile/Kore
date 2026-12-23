@@ -8,6 +8,8 @@ struct NoteBarMiddle: View {
     let title: String
     let folder: String
     let chrome: NoteChromeModel
+    /// The page's middle, across the window.
+    let pageMiddle: CGFloat?
     @State private var blocks = BlockSelectionModel.shared
 
     var body: some View {
@@ -15,7 +17,12 @@ struct NoteBarMiddle: View {
         ZStack {
             NoteBarTitle(title: title, folder: folder, chrome: chrome)
                 .shown(!selecting)
+            // Beside a long title the bar gives this item all the room there
+            // is, more on the left than on the right, where Done is wider.
             BlockSelectionCount()
+                .visualEffect { [pageMiddle] count, proxy in
+                    count.offset(x: pageMiddle.map { $0 - proxy.frame(in: .global).midX } ?? 0)
+                }
                 .shown(selecting)
         }
         // Nothing here moves with the selection's own animation.

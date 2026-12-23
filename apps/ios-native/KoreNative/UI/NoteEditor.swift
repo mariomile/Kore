@@ -21,6 +21,8 @@ struct NoteEditorScreen: View {
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
     @State private var blocks = BlockSelectionModel.shared
+    /// The page's middle, across the window.
+    @State private var middle: CGFloat?
     @State private var showAbout = false
     @State private var showVersions = false
     /// The file's text while it carries conflict markers.
@@ -121,6 +123,7 @@ struct NoteEditorScreen: View {
         editorOrConflict
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { middle = $0 }
         // Scrolled, the text fades out under the bar instead of reading
         // through its glass (the editor is UIKit: no system scroll edge).
         .overlay(alignment: .top) { TopEdgeFade(shown: chrome.scrolled) }
@@ -145,7 +148,7 @@ struct NoteEditorScreen: View {
         // Where the note lives (Tauri's two nearest folders, #863), then its
         // title and section, centred in the bar; while blocks are selected, how many.
         ToolbarItem(placement: .principal) {
-            NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome)
+            NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
         }
         // And Done in the place of ⋯.
         if blocks.active {

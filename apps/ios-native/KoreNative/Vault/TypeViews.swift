@@ -6,12 +6,13 @@ import Foundation
 /// Hidden fields, frozen columns and the active view stay on this iPhone.
 struct SavedView: Equatable, Identifiable, Sendable {
     enum Layout: String, CaseIterable, Sendable {
-        case table, board, calendar, timeline, grid
+        case table, list, board, calendar, timeline, grid
 
         /// The label Kore gives the layout: a new view's default name too.
         var label: String {
             switch self {
             case .table: "Table"
+            case .list: "List"
             case .board: "Board"
             case .calendar: "Calendar"
             case .timeline: "Timeline"
@@ -22,6 +23,7 @@ struct SavedView: Equatable, Identifiable, Sendable {
         var icon: String {
             switch self {
             case .table: "TableView"
+            case .list: "List"
             case .board: "BoardView"
             case .calendar: "Calendar"
             case .timeline: "TimelineView"
@@ -32,6 +34,7 @@ struct SavedView: Equatable, Identifiable, Sendable {
         var summary: String {
             switch self {
             case .table: "Rows and columns like a spreadsheet"
+            case .list: "Whole titles, one note under the other"
             case .board: "Kanban columns grouped by status"
             case .calendar: "Notes arranged on a monthly calendar"
             case .timeline: "Schedule bars across days and months"
@@ -115,7 +118,8 @@ enum TypeViews {
 
     private static func view(_ map: [String: Any]) -> SavedView? {
         guard let id = string(map["id"]), let name = string(map["name"]),
-              let raw = string(map["view"]), let layout = SavedView.Layout(rawValue: raw) else { return nil }
+              let raw = string(map["view"]), let kept = SavedView.Layout(rawValue: raw) else { return nil }
+        let layout = kept == .table && string(map["look"]) == "list" ? .list : kept
         // `sort` (one, or null) is the older spelling of `sorts`.
         let rawSorts = map["sorts"] ?? map["sort"]
         let sortList: [Any] = (rawSorts as? [Any]) ?? ((rawSorts as? [String: Any]).map { [$0] } ?? [])
@@ -146,7 +150,11 @@ enum TypeViews {
         for v in views {
             lines.append("  - id: \(quote(v.id))")
             lines.append("    name: \(quote(v.name))")
-            lines.append("    view: \(v.view.rawValue)")
+            // A list is written as a table with a look: an app that knows no
+            // lists drops a view whose layout it cannot read, and shows this
+            // one as the table it also is.
+            lines.append("    view: \((v.view == .list ? .table : v.view).rawValue)")
+            if v.view == .list { lines.append("    look: list") }
             if !v.sorts.isEmpty {
                 lines.append("    sorts:")
                 for s in v.sorts {
@@ -367,6 +375,10 @@ enum TypeLens {
     /// a full tie newest first. No chain keeps the most recently edited first.
     static func sort(_ rows: [TypeRow], _ chain: [ViewSort], properties: [SchemaProperty]) -> [TypeRow] {
         let byKey = Dictionary(properties.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        // A choice sorts by its place among the options, one the type no longer lists after them.
+        let places = Dictionary(uniqueKeysWithValues: byKey.values.filter { $0.type == "select" || $0.type == "status" }.map { property in
+            (property.key, Dictionary(property.options.enumerated().map { ($0.element, Double($0.offset)) }, uniquingKeysWith: { first, _ in first }))
+        })
         enum Key { case none, number(Double), text(String), date(Date) }
         func key(_ row: TypeRow, _ sort: ViewSort) -> Key {
             if sort.key == ViewSort.updated || byKey[sort.key]?.type == "updated" { return .date(row.note.modified) }
@@ -377,6 +389,7 @@ enum TypeLens {
             case let .bool(b): return .text(b ? "true" : "false")
             default:
                 let text = byKey[sort.key].map { cell(value, $0).text } ?? value.text
+                if let place = places[sort.key]?[text] { return .number(place) }
                 return text.isEmpty ? .none : .text(text)
             }
         }

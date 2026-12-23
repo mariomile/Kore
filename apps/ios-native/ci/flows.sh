@@ -16,12 +16,12 @@ schemes="$1"; shift
 # testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
 # runs on the Mac before a release.
 own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
-# AnimationTests holds every motion to a 120 Hz frame, which only a Release
-# build can meet: the workflow's `release` input, or the Mac's speed gate.
-[ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests "
+# AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
+# which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
+[ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
 # Flows written for a vault of their own: the classes that open bench/make-<name>-vault.py's.
 # Every other class opens ci/make-vault.py's.
-types="PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableTests"
+types="PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableGridTests TypeTableSpeedTests TypeTableTests"
 search="SearchTests"
 page="PageTests"
 

@@ -106,14 +106,10 @@ extension MacNoteTextView {
         guard landed.differs(from: start.heights) else { return false }
 
         let clip = scroll.contentView
-        placeEmbedsNow()
         // The lines about to travel past the window's foot stay laid out.
         let opened = landed.header + landed.properties - start.heights.header - start.heights.properties
-        if opened > 0 {
-            var ahead = visibleRect
-            ahead.size.height += opened
-            prepareContent(in: ahead)
-        }
+        foldReach = start.isInSight && !MacTokens.reduceMotion ? max(0, opened) : 0
+        placeEmbedsNow()
         settleHeight()
         var moved = roomOverText - start.room, top = scrollAfter(start)
         if moved < -0.5, start.isInSight, let pane = foldPane, pane.frame.maxY < top + MacTokens.titleBar {
@@ -163,6 +159,9 @@ extension MacNoteTextView {
         // Its mask does the clipping while it moves, rows on their way out included.
         pane.clipsToBounds = false
         foldMotion.run(moved, on: self, below: foldEdge, section: pane, fixed: [header, titleAccessory, zoomBar],
-                       still: MacTokens.reduceMotion) { [weak self] in self?.titleAccessory?.clipsToBounds = true }
+                       still: MacTokens.reduceMotion) { [weak self] in
+            self?.titleAccessory?.clipsToBounds = true
+            self?.foldReach = 0
+        }
     }
 }

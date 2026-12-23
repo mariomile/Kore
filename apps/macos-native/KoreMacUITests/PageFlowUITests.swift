@@ -201,13 +201,14 @@ final class PageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(there.waitForExistence(timeout: 10), "\(what): \(words), not \(count.firstMatch.exists ? count.firstMatch.label : "no count")")
     }
 
-    /// How many sampled pixels of the window wear `ink`.
+    /// How many sampled pixels of the window wear `ink`, under its title bar:
+    /// the yellow window button is as near to it as the wash is.
     private func washed(_ app: XCUIApplication, _ ink: (red: Double, green: Double, blue: Double)) -> Int {
         usleep(500_000)
         guard let tiff = app.windows.firstMatch.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff) else { return 0 }
         var count = 0
         for x in stride(from: 0, to: map.pixelsWide, by: 3) {
-            for y in stride(from: 0, to: map.pixelsHigh, by: 3) {
+            for y in stride(from: map.pixelsHigh / 14, to: map.pixelsHigh, by: 3) {
                 guard let color = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                 if abs(color.redComponent - ink.red) + abs(color.greenComponent - ink.green) + abs(color.blueComponent - ink.blue) < 0.2 { count += 1 }
             }

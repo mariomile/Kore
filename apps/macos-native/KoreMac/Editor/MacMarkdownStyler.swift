@@ -639,7 +639,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return card(.note(note), note.target + "#" + (note.heading ?? ""), twin: twin) { MacNoteEmbedCard.startHeight }
         }
         guard EditorSyntax.xCard(text, line, walks: xWalks) == nil,
-              !(raw.hasPrefix(">") && Self.callout(around: line.location, in: text) != nil),
+              EditorSyntax.callout(text, line) == nil,
               let block = player(embed, Self.words(of: raw), width: columnWidth - indent(of: raw), twin: twin, in: text) else { return nil }
         block.indent = indent(of: raw)
         return block

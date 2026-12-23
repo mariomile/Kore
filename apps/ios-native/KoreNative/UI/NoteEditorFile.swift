@@ -104,6 +104,7 @@ extension NoteEditor.Coordinator {
                 (view as? NoteTextView)?.fill?.start()
                 self?.addFooter?()
                 self?.addFooter = nil
+                NoteBar.makeAhead()
             }
             self?.revealAnchor(in: view)
             self?.liveMarks?.appeared()

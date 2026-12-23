@@ -901,6 +901,27 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(barButton(h, "format-slash")?.isHidden ?? false, "PCK-26: the line tools give way")
     }
 
+    func testPCK26_theNextNoteTakesTheBarFromTheLastOne() {
+        let first = EditorHarness("- a\n- b|")
+        defer { first.tearDown() }
+        first.select(NSRange(location: 2, length: 1))
+        EditorHarness.spin(0.3)
+        XCTAssertFalse(barButton(first, "format-bold")?.isHidden ?? true, "PCK-26: a selection has the format tools")
+        let second = EditorHarness("- c\n- d|")
+        defer { second.tearDown() }
+        EditorHarness.spin(0.3)
+        XCTAssertNil(first.coordinator.bar, "PCK-26: the note left behind lets go of the bar")
+        XCTAssertTrue(barButton(second, "format-bold")?.isHidden ?? false, "PCK-26: the next note starts on the line tools")
+        barButton(second, "format-indent")?.sendActions(for: .primaryActionTriggered)
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(second.text, "- c\n  - d", "PCK-26: a tool acts on the note that has the keyboard")
+        XCTAssertEqual(first.text, "- a\n- b", "PCK-26: and leaves the other one alone")
+        _ = first.view.becomeFirstResponder()
+        EditorHarness.spin(0.1)
+        XCTAssertTrue(first.view.inputAccessoryView === first.coordinator.bar, "PCK-26: back in the first note, the bar is its own again")
+        XCTAssertNil(second.coordinator.bar)
+    }
+
     func testPCK34_aLinkCommandInsideAnExistingLinkDoesNotNestAnotherLink() {
         // Tauri has link edit UI (Mod-k on a link); native has none. This pins the
         // gap: the command must at least leave the link as it was.

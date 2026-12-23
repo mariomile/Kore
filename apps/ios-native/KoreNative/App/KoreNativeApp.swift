@@ -790,7 +790,7 @@ struct KoreNativeApp: App {
             searchSeed = query
             showSearch = true
         case "bench":
-            PerfBench.run(items)
+            PerfBench.run(items, store: store)
         case "report":
             for row in Perf.shared.summary() {
                 print(String(format: "[kore-native] summary %@ n=%d median=%.2f p95=%.2f", row.name, row.count, row.median, row.p95))

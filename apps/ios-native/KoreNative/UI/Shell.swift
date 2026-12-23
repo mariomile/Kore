@@ -511,9 +511,10 @@ struct SwipeBack: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil else { return false }
             guard let pan = gesture as? UIPanGestureRecognizer, gesture !== nav.interactivePopGestureRecognizer else { return true }
-            // The full-page swipe: only a rightward, mostly horizontal drag.
+            // The full-page swipe: only a rightward, mostly horizontal drag,
+            // off anything that scrolls sideways.
             let v = pan.velocity(in: pan.view)
-            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5 && !pan.startsOnSidewaysScroller
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {

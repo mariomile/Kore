@@ -62,18 +62,25 @@ struct PropertyHomeView: NSViewRepresentable {
 /// popovers share one first responder, so a value that asks for it under an
 /// open card takes the caret out of the card's field.
 @Observable @MainActor final class PropertyCard {
-    @ObservationIgnored fileprivate weak var value: NSView?
+    @ObservationIgnored fileprivate weak var value: PropertyValueKeys.Catcher?
 
     private var isUp = false
 
     var isOpen: Bool {
         get { isUp }
         set {
-            if newValue, !isUp, let value { value.window?.makeFirstResponder(value) }
+            guard newValue != isUp else { return }
+            if newValue, let value { value.window?.makeFirstResponder(value) }
             isUp = newValue
+            // A key or a click opens it and closes it: the value was used with that.
+            value?.used()
         }
     }
 }
+
+/// Whether a value has the keyboard, and what it was used with last: with a
+/// key it wears its ring, with the pointer it does not.
+enum PropertyHold: Equatable { case none, pointer, keys }
 
 /// A value that is not typed in place, under the keyboard: Return or Space
 /// opens it, Tab and the arrows pass it. AppKit holds the keyboard here
@@ -86,8 +93,7 @@ struct PropertyValueKeys: NSViewRepresentable {
     var card: PropertyCard? = nil
     let name: String
     let press: (Key) -> Void
-    /// Whether the keyboard is on the value and in use.
-    let focus: (Bool) -> Void
+    let hold: (PropertyHold) -> Void
 
     /// A row drawn again is not sent the keyboard again.
     func makeNSView(context: Context) -> Catcher { Catcher(asked: keyboard.asked) }
@@ -95,7 +101,7 @@ struct PropertyValueKeys: NSViewRepresentable {
     func updateNSView(_ view: Catcher, context: Context) {
         view.step = keyboard.step
         view.press = press
-        view.focus = focus
+        view.tell = hold
         view.setAccessibilityLabel(name)
         card?.value = view
         view.asked = keyboard.asked
@@ -104,13 +110,15 @@ struct PropertyValueKeys: NSViewRepresentable {
     final class Catcher: NSView {
         var step: (PropertyStep) -> Void = { _ in }
         var press: (Key) -> Void = { _ in }
-        var focus: (Bool) -> Void = { _ in }
+        var tell: (PropertyHold) -> Void = { _ in }
+        private var byKeys = false
+        private(set) var hold = PropertyHold.none { didSet { if hold != oldValue { tell(hold) } } }
         var asked: Int {
             didSet {
                 guard asked != oldValue, asked > 0 else { return }
                 DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.window?.makeFirstResponder(self)
+                    guard let self, self.window?.makeFirstResponder(self) == true else { return }
+                    self.used()
                 }
             }
         }
@@ -124,28 +132,46 @@ struct PropertyValueKeys: NSViewRepresentable {
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
 
-        /// VoiceOver reads the value the keyboard is on.
-        override func isAccessibilityElement() -> Bool { window?.firstResponder === self }
+        /// VoiceOver reads the value the keyboard is on; `PropertyValueBox` hides
+        /// the others. Answered here from the first responder, it was lost as
+        /// soon as the value changed.
+        override func isAccessibilityElement() -> Bool { true }
         override var acceptsFirstResponder: Bool { true }
         override var focusRingType: NSFocusRingType { get { .none } set {} }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 
         override func becomeFirstResponder() -> Bool {
-            // Reached with a key it shows its ring, with the pointer it does not.
-            focus(NSApp.currentEvent?.type == .keyDown)
+            note(NSApp.currentEvent?.type)
+            hold = byKeys ? .keys : .pointer
             scrollToVisible(bounds)
             return true
         }
 
         override func resignFirstResponder() -> Bool {
-            focus(false)
+            hold = .none
             return true
+        }
+
+        /// The value was used with `event`, a key or a click.
+        func used(by event: NSEvent.EventType? = NSApp.currentEvent?.type) {
+            note(event)
+            if hold != .none { hold = byKeys ? .keys : .pointer }
+        }
+
+        /// A card gives the keyboard back a moment after it closes, on any
+        /// event: one that is neither a key nor a click changes nothing.
+        private func note(_ event: NSEvent.EventType?) {
+            switch event {
+            case .keyDown?, .keyUp?: byKeys = true
+            case .leftMouseDown?, .leftMouseUp?: byKeys = false
+            default: break
+            }
         }
 
         override func keyDown(with event: NSEvent) {
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return }
-            focus(true)
+            used(by: .keyDown)
             switch event.specialKey {
             case .tab?: step(event.modifierFlags.contains(.shift) ? .previous : .next)
             case .backTab?, .upArrow?: step(.previous)
@@ -206,14 +232,15 @@ struct PropertyValueBox<Content: View>: View {
     let press: (PropertyValueKeys.Key) -> Void
     @ViewBuilder let content: () -> Content
     @State private var hovering = false
-    @State private var focused = false
+    @State private var hold = PropertyHold.none
 
     var body: some View {
         let picking = card?.isOpen ?? false
         content()
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
-            .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press) { focused = $0 })
-            .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: focused && !picking))
+            .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press) { hold = $0 }
+                .accessibilityHidden(hold == .none))
+            .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: hold == .keys && !picking))
             .onPointer { over in
                 hovering = over
                 if over { keyboard.point() }

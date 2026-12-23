@@ -66,6 +66,9 @@ struct DateField: View {
         }
         .fixedSize()
         .padding(MacTokens.space2)
+        // Its keys are its own (`press`): the system's ring, which macOS 27
+        // draws on the first arrow as the card opens, says nothing here.
+        .focusEffectDisabled()
         .cardKeys(press: press, close: close)
     }
 
@@ -98,14 +101,19 @@ struct DateField: View {
     }
 
     private func press(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return false }
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+        // The days are all there is to go through: Tab would move a focus nobody sees.
+        if event.specialKey == .tab || event.specialKey == .backTab { return true }
+        guard !event.modifierFlags.contains(.shift) else { return false }
         switch event.specialKey {
         case .leftArrow?: walk(-1)
         case .rightArrow?: walk(1)
         case .upArrow?: walk(-7)
         case .downArrow?: walk(7)
         case .carriageReturn?, .enter?: choose(lit)
-        default: return false
+        default:
+            guard event.characters == " " else { return false }
+            choose(lit)
         }
         return true
     }

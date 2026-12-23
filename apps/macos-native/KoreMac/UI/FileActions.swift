@@ -98,23 +98,6 @@ enum FileActions {
             } catch { fail(error, doing: "move the folder") }
         }
     }
-
-    static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
-        let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
-        let alert = NSAlert()
-        alert.messageText = "Move “\((folder as NSString).lastPathComponent)” to Trash?"
-        alert.informativeText = count == 0 ? "The folder is empty." : "\(count) note\(count == 1 ? "" : "s") inside go with it. You can bring them back from Recently deleted."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task {
-            do {
-                try await store.trashFolder(folder)
-                if case .folder(let open) = session.route, open == folder || open.hasPrefix(folder + "/") { session.go(.allNotes) }
-            } catch { fail(error, doing: "move the folder to Trash") }
-        }
-    }
 }
 
 /// "Move to": the vault's root, then every folder, as a submenu.
@@ -155,7 +138,7 @@ enum FileMenu {
                 change("move the file") { _ = try vault.move(path, toFolder: folder) }
             },
             .divider,
-            .button("Move to Trash", destructive: true) { change("move the file to Trash") { _ = try vault.trash(path) } },
+            .button("Move to Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) },
         ]
     }
 }

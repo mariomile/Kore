@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.49'
-    CURRENT_PROJECT_VERSION: '202612231630'
+    MARKETING_VERSION: '0.2.50'
+    CURRENT_PROJECT_VERSION: '202612232000'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -89,6 +89,9 @@ targets:
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.
       - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
+        group: Shared
+      # A paragraph's lines without the empty one TextKit hangs on the last.
+      - path: ../ios-native/KoreNative/UI/OwnLines.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
@@ -319,6 +322,8 @@ targets:
         group: Shared
       # Files opened from outside the vault.
       - path: ../ios-native/KoreNativeTests/OutsideFileTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

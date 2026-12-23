@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Fonts.register()
         MacAppearance.applyTheme()
         MacReminders.install()
+        SpellingGuesses.hold()
         _ = McpServers.shared
     }
 
@@ -88,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Into its note first, whose save this then waits for.
+        PropertyDraft.open?.write()
         EditorSession.saveAll(in: NSApp.windows)
         SpeedRecorder.shared.flush()
     }

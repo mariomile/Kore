@@ -52,6 +52,11 @@ struct Sidebar: View {
             // list scrolls above them and fades into that edge, so a row
             // half out of view reads as more to scroll, never as cut.
             .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .overlay(alignment: .top) {
+                SidebarDayDrop()
+                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.top, MacTokens.space1)
+            }
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
@@ -227,7 +232,7 @@ struct SidebarLists {
         let notes = store.notes
         let lists = SidebarLists(
             version: store.notesVersion,
-            pinned: notes.pinnedInOrder,
+            pinned: store.pinned,
             folders: MacFolderTree.index(notes),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })

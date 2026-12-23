@@ -205,9 +205,8 @@ private struct OutsideNote: View {
                              session.setLive(file.path, text, handle)
                              // Not during the view update that loads the note (SwiftUI drops it).
                              if text != outline.text { DispatchQueue.main.async { outline.text = text } }
-                             let next = Opening.text(opensWithTitle: NotePage.opensWithHeading(text))
-                             if next != opening { opening = next }
                          },
+                         onTitle: { opening = .text(opensWithTitle: $0) },
                          handle: handle,
                          types: store.types,
                          onCreated: { store.noteChangedOnDisk($0) })
@@ -232,7 +231,7 @@ private struct OutsideNote: View {
 
     private func read() {
         do {
-            opening = .text(opensWithTitle: NotePage.opensWithHeading(try file.text()))
+            opening = .text(opensWithTitle: MacMarkdownStyler.titleLine(try file.text() as NSString) != nil)
         } catch {
             opening = .trouble(error as? OutsideFile.Trouble ?? .unreadable)
         }

@@ -51,6 +51,9 @@ final class AgentInputTests: XCTestCase {
         XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/.ssh/id_ed25519"], root: root))
         XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": "../Vault-other/x.md"], root: root), "no climbing out")
         XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault-other/x.md"], root: root), "a sibling folder is outside")
+        for file in ["Notes/run.sh", ".obsidian/app.md", "Notes/.hidden/x.md", ""] {
+            XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": file], root: root), "not a note: \(file)")
+        }
         XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root), "no shell")
         XCTAssertTrue(ClaudeCodeEngine.permits("Glob", ["pattern": "**/*.md"], root: root), "a vault-relative pattern")
         XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "/Users/mario/Documents/**"], root: root), "an absolute pattern outside")
@@ -87,14 +90,34 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
     }
 
-    func testClaudeCodeMayWriteInTheVaultButNotOnAPrivateNote() throws {
+    func testClaudeCodeMayWriteOnlyTheVaultsNotesAndNeverAPrivateOne() throws {
         for own in [false, true] {
             let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)
             func value(_ flag: String) throws -> String { arguments[try XCTUnwrap(arguments.firstIndex(of: flag)) + 1] }
-            XCTAssertEqual(try value("--permission-mode"), "acceptEdits")
-            let settings = try value("--settings").replacingOccurrences(of: "\\/", with: "/")
-            XCTAssertTrue(settings.contains("Edit(//v/Secret.md)") && settings.contains("Edit(//v/.kore/**)"))
+            XCTAssertEqual(try value("--permission-mode"), "default")
+            let settings = try JSONSerialization.jsonObject(with: Data(try value("--settings").utf8)) as? [String: [String: [String]]]
+            let rules = try XCTUnwrap(settings?["permissions"])
+            XCTAssertEqual(rules["allow"], ["Edit(//v/**/*.md)"])
+            for rule in ["Read(//v/Secret.md)", "Edit(//v/Secret.md)", "Edit(//v/.kore/**)", "Edit(//v/**/.*/**)", "Bash"] {
+                XCTAssertEqual(rules["deny"]?.contains(rule), true, "denied: \(rule)")
+            }
         }
+    }
+
+    func testWhatClaudeCodeChangedCanBeUndone() throws {
+        let lines = ClaudeCodeLines(root: "/v", allowOwnTools: false)
+        func change(_ tool: String, _ result: [String: Any]) throws -> [NoteChange]? {
+            let call: [String: Any] = ["type": "tool_use", "id": "1", "name": tool, "input": ["file_path": "/v/Plan.md"]]
+            _ = lines.read(CodexEngine.json(["type": "assistant", "message": ["content": [call]]])) { _ in }
+            let done: [String: Any] = ["type": "user", "message": ["content": [["type": "tool_result", "tool_use_id": "1", "content": "ok"]]], "tool_use_result": result]
+            for case .chat(.activity(let line)) in lines.read(CodexEngine.json(done), send: { _ in }) { return line.changes }
+            XCTFail("no line for \(tool)")
+            return nil
+        }
+        XCTAssertEqual(try change("Write", ["type": "create", "content": "new", "originalFile": NSNull()]), [NoteChange(path: "Plan.md", before: nil, after: "new")])
+        XCTAssertEqual(try change("Write", ["type": "update", "content": "new", "originalFile": "old"]), [NoteChange(path: "Plan.md", before: "old", after: "new")])
+        XCTAssertEqual(try change("Edit", ["originalFile": "a a", "oldString": "a", "newString": "b", "replaceAll": false]), [NoteChange(path: "Plan.md", before: "a a", after: "b a")])
+        XCTAssertNil(try change("Edit", ["originalFile": "x", "oldString": "a", "newString": "b"]), "a result that doesn't add up offers no Undo")
     }
 
     func testPastedFilesAndPicturesAttachButWordsStayWithTheField() {

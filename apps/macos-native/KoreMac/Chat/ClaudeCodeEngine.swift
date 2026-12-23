@@ -54,7 +54,7 @@ struct ClaudeCodeEngine: ChatEngine {
             input: Self.userLine(input) + "\n",
             keepStdinOpen: true,
             friendly: Self.friendly,
-            reader: LineParser(root: root, allowOwnTools: own)
+            reader: ClaudeCodeLines(root: root, allowOwnTools: own)
         )
     }
 
@@ -65,17 +65,17 @@ struct ClaudeCodeEngine: ChatEngine {
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--max-turns", String(Self.maxTurns),
             "--tools", Self.tools.joined(separator: ","),
-            // Nobody answers a headless run's questions, so without this every
-            // Write and Edit is refused. It covers the vault folder alone, and
-            // the deny rules below are read first.
-            "--permission-mode", "acceptEdits",
+            // Nobody answers a headless run's questions: what the settings
+            // below don't allow by name is refused, whatever mode the user's
+            // own Claude Code starts in.
+            "--permission-mode", "default",
             "--append-system-prompt", system + "\n\n" + Self.rules,
             "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
         ]
         // By default the user's global MCP servers never ride a vault run:
         // only the ones set up in Settings > AI. A vault that opted in also
         // loads their own servers and claude.ai connectors; their names are
-        // unknown here, so each call is put to Kore (LineParser) instead.
+        // unknown here, so each call is put to Kore (ClaudeCodeLines) instead.
         args += own ? ["--permission-prompt-tool", "stdio"] : ["--strict-mcp-config"]
         if let config = McpServers.claudeConfig(mcp) { args += ["--mcp-config", config] }
         return args + Self.modelArguments(model, effort)
@@ -104,17 +104,19 @@ struct ClaudeCodeEngine: ChatEngine {
     """ + "\n" + AgentCLI.vaultRules
 
     /// The permission fence (claudeCliSettingsJson): every private note, the
-    /// index and the history are unreadable; attachments are read-only.
+    /// index and the history are unreadable; attachments and hidden folders
+    /// are read-only. Only the vault's notes may be written.
     static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
         let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
         let fenced = privatePaths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
-        let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**"]
+        let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**", "\(anchored)/**/.*/**"]
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
             + ["Grep", "Bash", "WebSearch", "WebFetch"]
-        // A headless run can't ask, so each server's tools are allowed by name.
-        var permissions: [String: Any] = ["deny": deny]
-        if !mcp.isEmpty { permissions["allow"] = mcp.map { "mcp__\($0)" } }
+        // A headless run can't ask, so what it may do is allowed by name. An
+        // Edit rule covers Write too.
+        let allow = ["Edit(\(anchored)/**/*.md)"] + mcp.map { "mcp__\($0)" }
+        let permissions = ["allow": allow, "deny": deny]
         let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions])
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }
@@ -136,7 +138,8 @@ struct ClaudeCodeEngine: ChatEngine {
 extension ClaudeCodeEngine {
     /// Whether a tool the CLI asks about may run in an opted-in vault: the
     /// user's own MCP tools, and the run's file tools only on a path inside
-    /// `root` (a relative path is read from the vault, as the CLI's cwd).
+    /// `root` (a relative path is read from the vault, as the CLI's cwd). Only
+    /// a note outside hidden folders may be written.
     static func permits(_ tool: String, _ input: [String: Any], root: String) -> Bool {
         if tool.hasPrefix("mcp__") { return true }
         guard tools.contains(tool) else { return false }
@@ -149,7 +152,10 @@ extension ClaudeCodeEngine {
         }
         let place = resolve((input["file_path"] ?? input["path"]) as? String ?? "", from: vault)
         let targets = [place] + ((input["pattern"] as? String).map { [resolve($0, from: place)] } ?? [])
-        return targets.allSatisfy { $0 == vault || $0.hasPrefix(vault + "/") }
+        guard targets.allSatisfy({ $0 == vault || $0.hasPrefix(vault + "/") }) else { return false }
+        guard tool == "Write" || tool == "Edit" else { return true }
+        let inside = place.dropFirst(vault.count)
+        return inside.lowercased().hasSuffix(".md") && !inside.contains("/.")
     }
 }
 
@@ -158,7 +164,7 @@ extension ClaudeCodeEngine {
 /// One run's stream-json lines (createClaudeCliLineParser): top-level text
 /// deltas, each tool call as an activity line, each Write or Edit as a note
 /// the screens reload once its result lands.
-private final class LineParser: AgentLineReader {
+final class ClaudeCodeLines: AgentLineReader {
 
     let root: String
     /// The vault opted in to the user's own MCP servers (OwnMcp).
@@ -209,6 +215,7 @@ private final class LineParser: AgentLineReader {
                 let ended: [AgentLine] = topLevel ? [.chat(.ended)] : []
                 guard var line = writes.removeValue(forKey: id) else { return ended }
                 line.failed = block["is_error"] as? Bool == true
+                line.changes = change(json["tool_use_result"], to: line.paths.first).map { [$0] }
                 return ended + [.chat(.activity(line))] + (line.failed ? [] : line.paths.map { .chat(.wrote($0)) })
             }
         default:
@@ -254,6 +261,22 @@ private final class LineParser: AgentLineReader {
         default:
             return ToolActivity(tool: tool, summary: tool)
         }
+    }
+
+    /// What a Write or Edit changed, from the CLI's own result, so the chat can
+    /// undo it; nil when the result doesn't say it whole.
+    private func change(_ result: Any?, to path: String?) -> NoteChange? {
+        guard let path, let result = result as? [String: Any] else { return nil }
+        let before = result["originalFile"] as? String
+        if let content = result["content"] as? String {
+            return before != nil || result["type"] as? String == "create" ? NoteChange(path: path, before: before, after: content) : nil
+        }
+        guard let before, let old = result["oldString"] as? String, let new = result["newString"] as? String,
+              let first = before.range(of: old, options: .literal) else { return nil }
+        let after = result["replaceAll"] as? Bool == true
+            ? before.replacingOccurrences(of: old, with: new, options: .literal)
+            : before.replacingCharacters(in: first, with: new)
+        return NoteChange(path: path, before: before, after: after)
     }
 
     private func relative(_ path: String) -> String {

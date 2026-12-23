@@ -856,8 +856,13 @@ final class MacNoteTextView: NSTextView {
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
         if textContainerInset != inset {
             textContainerInset = inset
-            // The text's height moved: let the view resize, which places the footer again.
-            DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
+            // The text's height moved: let the view resize, which places the
+            // footer again. A short note keeps its page's height, so no
+            // resize lays its lines out under a header that grew: ask for it.
+            DispatchQueue.main.async { [weak self] in
+                self?.sizeToFit()
+                self?.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            }
         }
         placeEmbedsSoon()
     }

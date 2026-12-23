@@ -152,8 +152,9 @@ extension MacRoute {
 
 /// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
 /// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
-/// AppKit lays them out again on every resize and whenever the window's title
-/// changes (each note opened), so they are moved back each time they move.
+/// AppKit lays them out again on every resize, whenever the window's title
+/// changes (each note opened) and when the look goes light or dark, so they
+/// are moved back each time they move.
 struct TrafficLights: NSViewRepresentable {
     let lineHeight: CGFloat
 
@@ -183,17 +184,21 @@ struct TrafficLights: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.place() }
                 })
             }
+            // The button, and the bar it sits in: a change between light and
+            // dark puts back the bar alone, the buttons along with it.
             if let close = window.standardWindowButton(.closeButton) {
-                close.postsFrameChangedNotifications = true
-                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: nil) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        guard let self, !self.placing else { return }
-                        // At once, so the wrong place is never drawn, and once
-                        // more when AppKit has finished with the other two.
-                        self.place()
-                        DispatchQueue.main.async { [weak self] in self?.place() }
-                    }
-                })
+                for view in [close, close.superview?.superview].compactMap({ $0 }) {
+                    view.postsFrameChangedNotifications = true
+                    observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: nil) { [weak self] _ in
+                        MainActor.assumeIsolated {
+                            guard let self, !self.placing else { return }
+                            // At once, so the wrong place is never drawn, and once
+                            // more when AppKit has finished with the other two.
+                            self.place()
+                            DispatchQueue.main.async { [weak self] in self?.place() }
+                        }
+                    })
+                }
             }
             DispatchQueue.main.async { self.place() }
         }

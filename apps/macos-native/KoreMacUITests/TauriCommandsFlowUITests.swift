@@ -58,6 +58,29 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue((editor(app, holding: "gammakeys").value as? String ?? "").contains("Left body."), "to the left pane")
     }
 
+    /// Text typed before a note's `# ` makes that line plain text, and the
+    /// file's name shows as the title above it: the text moves down for it.
+    func testTheTextMakesRoomForTheTitleThatComesBack() throws {
+        let app = launch(["-kore.mac.theme", "light"])
+        quickOpen(app, "Heading flow")
+        let text = editor(app, holding: "Heading body.")
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "the note opens")
+        text.click()
+        app.typeKey(.upArrow, modifierFlags: [.command])
+        app.typeText("titlekeys ")
+        let title = text.descendants(matching: .staticText).matching(NSPredicate(format: "value == 'Heading flow' OR label == 'Heading flow'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the file's name is the title now")
+        sleep(1)
+        shot(app, "title-over-text")
+        // Only the title's own ink: the strip just above it is the bare page.
+        let window = app.windows.firstMatch, frame = title.frame
+        print("[e2e] title \(frame) in \(window.frame)")
+        let image = try XCTUnwrap(window.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let scale = CGFloat(image.width) / window.frame.width
+        let strip = CGRect(x: (frame.minX - window.frame.minX) * scale, y: (frame.minY - 12 - window.frame.minY) * scale, width: 100 * scale, height: 10 * scale)
+        XCTAssertGreaterThan(try brightness(try XCTUnwrap(image.cropping(to: strip))), 0.99, "no line of text runs into the title")
+    }
+
     /// The same keys go on stepping the day where no pane lies that way.
     func testArrowsStepTheDayWhereThereIsNoPane() {
         let app = launch(["-kore.mac.sidebarTabs", "NO"])
@@ -137,10 +160,13 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         let before = try brightness(app)
+        let close = app.windows.firstMatch.buttons[XCUIIdentifierCloseWindow].firstMatch
+        let lights = close.frame
         menu(app, "Toggle Theme")
         sleep(2)
         let after = try brightness(app)
         shot(app, "theme-toggled")
+        XCTAssertEqual(close.frame.midY, lights.midY, accuracy: 1, "the window's buttons stay on the bar's line")
         quickOpen(app, ">Toggle theme")
         sleep(2)
         let back = try brightness(app)
@@ -252,7 +278,10 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
 
     /// The window's mean brightness, 0 black to 1 white.
     private func brightness(_ app: XCUIApplication) throws -> Double {
-        let image = try XCTUnwrap(app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        try brightness(try XCTUnwrap(app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+    }
+
+    private func brightness(_ image: CGImage) throws -> Double {
         let side = 32
         let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
                                               space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))

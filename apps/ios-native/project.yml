@@ -77,7 +77,7 @@ targets:
         # Kore Cloud's silent push wakes it right after a write elsewhere
         # (BackgroundSync.swift).
         UIBackgroundModes: [audio, fetch, remote-notification]
-        BGTaskSchedulerPermittedIdentifiers: [app.kore.native.sync]
+        BGTaskSchedulerPermittedIdentifiers: [app.kore.native.sync, 'app.kore.native.proto.answer.*']
         # The icon's long-press menu (QuickActions.swift).
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: app.kore.native.proto.new-note

@@ -19,6 +19,12 @@ enum ChatNow: Equatable, Sendable {
         }
     }
 
+    /// The words for outside Kore, a locked screen included: no note is named.
+    var outside: String {
+        guard case .using(let tool, _) = self else { return status { $0 }.words }
+        return Self.words(tool, [], { $0 })
+    }
+
     private static func words(_ tool: String, _ notes: [String], _ name: (String) -> String) -> String {
         switch tool {
         case "read_notes" where notes.count > 1: "Reading \(notes.count) notes"

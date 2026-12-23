@@ -60,7 +60,7 @@ extension EditorSession {
         retargetOwnLinks(links)
         registerMoveUndo(landing, in: note.path)
         view.undoManager?.endUndoGrouping()
-        view.setSelectedRange(NSRange(location: min(gone.location, storage.length), length: 0))
+        view.setSelectedRange(NSRange(location: BlockGaps.caret(afterRemovalAt: gone.location, in: storage.string as NSString), length: 0))
         flush()
         follow(links)
     }

@@ -128,11 +128,36 @@ enum BlockOps {
         return (NSMaxRange(block), copy)
     }
 
-    /// The span deleting `block` removes: on the note's last block, which has
-    /// no newline of its own, the newline before it too, so no empty line stays.
+    /// The span deleting `block` removes (`removals`).
     static func removal(of block: NSRange, in text: NSString) -> NSRange {
-        guard NSMaxRange(block) == text.length, block.location > 0, !text.substring(with: block).hasSuffix("\n") else { return block }
-        return NSRange(location: block.location - 1, length: block.length + 1)
+        removals(of: [block], in: text).first ?? block
+    }
+
+    /// The spans deleting `blocks` together removes, in order, so that no
+    /// empty line stays in their place: the blocks, the blank lines between
+    /// two of them, the one that parted them from their neighbours, and at
+    /// the end of a note with no final newline, the newline before them.
+    static func removals(of blocks: [NSRange], in text: NSString) -> [NSRange] {
+        let blocks = joined(blocks)
+        let between = zip(blocks, blocks.dropFirst())
+            .map { NSRange(location: NSMaxRange($0), length: $1.location - NSMaxRange($0)) }
+            .filter { BlockGaps.isBlank(text, $0) }
+        var gone = joined(joined(blocks + between).map { span in BlockGaps.spare(around: span, in: text).map { NSUnionRange($0, span) } ?? span })
+        if let last = gone.last, NSMaxRange(last) == text.length, last.location > 0, !text.hasSuffix("\n") {
+            gone[gone.count - 1] = NSRange(location: last.location - 1, length: last.length + 1)
+        }
+        return gone
+    }
+
+    /// `ranges` in order, those that touch as one.
+    static func joined(_ ranges: [NSRange]) -> [NSRange] {
+        ranges.sorted { $0.location < $1.location }.reduce(into: []) { spans, range in
+            if let last = spans.last, range.location <= NSMaxRange(last) {
+                spans[spans.count - 1] = NSUnionRange(last, range)
+            } else {
+                spans.append(range)
+            }
+        }
     }
 
     /// The Markdown Copy puts on the clipboard for the selected blocks, in order.

@@ -24,6 +24,47 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(breaks("- a\n  \n- b"), [1], "a line of spaces is blank too")
     }
 
+    /// What stays after the blocks holding `lines` are deleted together.
+    private func without(_ lines: String..., in text: String) -> String {
+        let ns = text as NSString
+        let gone = BlockOps.removals(of: lines.map { BlockModel.block(at: ns.lineRange(for: ns.range(of: $0)), in: ns) }, in: ns)
+        return gone.reversed().reduce(ns) { $0.replacingCharacters(in: $1, with: "") as NSString } as String
+    }
+
+    func testABlockTakenOutLeavesNoEmptyLine() {
+        XCTAssertEqual(without("B", in: "A\n\nB\n\nC\n"), "A\n\nC\n", "one break stays between its neighbours")
+        XCTAssertEqual(without("B", in: "# T\n\nB\n\nC\n"), "# T\n\nC\n", "right under the title")
+        XCTAssertEqual(without("B", in: "---\ntags: [a]\n---\n\nB\n\nC\n"), "---\ntags: [a]\n---\n\nC\n")
+        XCTAssertEqual(without("A", in: "A\n\nB\n"), "B\n", "the first")
+        XCTAssertEqual(without("B", in: "A\n\nB\n"), "A\n", "the last")
+        XCTAssertEqual(without("B", in: "A\n\nB"), "A", "the last with no newline")
+        XCTAssertEqual(without("A", in: "A\n"), "")
+        // The empty lines the person put there stay.
+        XCTAssertEqual(without("B", in: "A\n\n\nB\n\nC\n"), "A\n\n\nC\n")
+        // Blocks that touch keep the one break they had.
+        XCTAssertEqual(without("- b", in: "- a\n- b\n\nC\n"), "- a\n\nC\n")
+        XCTAssertEqual(without("- b", in: "A\n\n- b\n- c\n"), "A\n\n- c\n")
+        XCTAssertEqual(without("- b", in: "- a\n- b\n- c\n"), "- a\n- c\n")
+    }
+
+    func testBlocksTakenOutTogetherLeaveNoEmptyLine() {
+        XCTAssertEqual(without("B", "C", in: "A\n\nB\n\nC\n\nD\n"), "A\n\nD\n")
+        XCTAssertEqual(without("C", "D", in: "A\n\nB\n\nC\n\nD"), "A\n\nB")
+        XCTAssertEqual(without("A", "C", in: "A\n\nB\n\nC\n"), "B\n")
+        XCTAssertEqual(without("A", "B", in: "A\n\nB"), "")
+        XCTAssertEqual(without("A", "B", in: "A\n\nB\n\nC\n"), "C\n")
+        XCTAssertEqual(without("- b", "- c", in: "A\n\n- b\n- c\n\nD\n"), "A\n\nD\n", "items that touch")
+        XCTAssertEqual(without("A", "B", in: "A\n\n\nB\n\nC\n"), "C\n")
+    }
+
+    func testTheCaretLeavesTheBreakABlockLeft() {
+        let left = "A\n\nC\n" as NSString
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 2, in: left), 3)
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 3, in: left), 3)
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 2, in: "A\n" as NSString), 2)
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 9, in: "" as NSString), 0)
+    }
+
     func testBlankLinesBeforeTheFirstBlockOrAfterTheLastAllShow() {
         XCTAssertEqual(breaks("\n\na\n"), [])
         XCTAssertEqual(breaks("a\n\n\n"), [])

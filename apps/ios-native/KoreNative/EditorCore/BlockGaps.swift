@@ -64,6 +64,30 @@ enum BlockGaps {
         hasBlock(before: line, in: text) && hasBlock(after: line, in: text)
     }
 
+    /// The blank line that goes with `block` when it is taken out. Of the
+    /// blank lines above and below it one was a break on each side; the
+    /// blocks left need one break between them, and a note's first or last
+    /// block none, so the other would show as an empty line.
+    static func spare(around block: NSRange, in text: NSString) -> NSRange? {
+        let above = blankLine(at: block.location - 1, in: text), below = blankLine(at: NSMaxRange(block), in: text)
+        if let above { return below != nil || NSMaxRange(block) == text.length ? above : nil }
+        return block.location == 0 ? below : nil
+    }
+
+    /// The line holding `location`, if it is a blank one.
+    static func blankLine(at location: Int, in text: NSString) -> NSRange? {
+        guard location >= 0, location < text.length else { return nil }
+        let line = text.lineRange(for: NSRange(location: location, length: 0))
+        return isBlank(text, line) ? line : nil
+    }
+
+    /// Where the caret goes after a block was taken out at `location`: a
+    /// break there would show as an empty line, so to the block under it.
+    static func caret(afterRemovalAt location: Int, in text: NSString) -> Int {
+        let line = text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
+        return isBlank(text, line) && isBreak(line, in: text) ? NSMaxRange(line) : min(location, text.length)
+    }
+
     private static func hasBlock(before line: NSRange, in text: NSString) -> Bool {
         line.location > 0 && !isBlank(text, text.lineRange(for: NSRange(location: line.location - 1, length: 0)))
     }

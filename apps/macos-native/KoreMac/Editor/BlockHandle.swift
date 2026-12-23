@@ -490,9 +490,10 @@ extension EditorSession {
                 let left = PostBlock.deletions(at: [line.location], in: text).first
                 let gone = left?.range ?? BlockOps.removal(of: block, in: text)
                 guard self?.replace(gone, with: left?.text ?? "") == true else { return }
-                let length = (view.string as NSString).length
-                view.setSelectedRange(NSRange(location: min(gone.location, length), length: 0))
-                if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }
+                let now = view.string as NSString
+                let caret = left == nil ? BlockGaps.caret(afterRemovalAt: gone.location, in: now) : min(gone.location, now.length)
+                view.setSelectedRange(NSRange(location: caret, length: 0))
+                if now.length > 0 { self?.renumber(around: min(caret, now.length - 1)) }
             }
         })
         return (menu, block)

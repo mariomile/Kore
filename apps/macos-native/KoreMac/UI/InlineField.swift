@@ -13,6 +13,8 @@ struct InlineField: View {
     var keyboard: PropertyKeyboard? = nil
     /// The typed value, nil once it is emptied.
     let commit: (FrontmatterValue?) -> Void
+    /// The same, for words still being typed as the row or the app goes away.
+    var leave: (FrontmatterValue?) -> Void = { _ in }
     @State private var draft = ""
     @State private var hovering = false
     @FocusState private var focused: Bool
@@ -26,6 +28,8 @@ struct InlineField: View {
                 .background(PropertyValueTone(hovering: hovering, active: focused))
                 .onPointer { hovering = $0 }
                 .onChange(of: keyboard.asked) { _, asked in if asked > 0 { focused = true } }
+                .onDisappear { send(leave) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in send(leave) }
         } else {
             field(wraps: false)
         }
@@ -39,10 +43,10 @@ struct InlineField: View {
             .monospacedDigit()
             .focused($focused)
             .onSubmit {
-                if let keyboard { keyboard.step(.leave) } else { send() }
+                if let keyboard { keyboard.step(.leave) } else { send(commit) }
             }
             .onKeyPress(phases: [.down, .repeat], action: pressed)
-            .onChange(of: focused) { _, now in if !now { send() } }
+            .onChange(of: focused) { _, now in if !now { send(commit) } }
             .onAppear { draft = text }
             .onChange(of: text) { _, now in if !focused { draft = now } }
             // Frontmatter text is one line: a pasted break is a space.
@@ -79,10 +83,10 @@ struct InlineField: View {
         return .handled
     }
 
-    private func send() {
+    private func send(_ write: (FrontmatterValue?) -> Void) {
         switch Self.outcome(of: draft, over: text, numeric: numeric) {
         case .keep: draft = text
-        case .write(let value): commit(value)
+        case .write(let value): write(value)
         }
     }
 

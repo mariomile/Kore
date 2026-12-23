@@ -20,19 +20,19 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(on.label, name)
     }
 
-    private func open(_ theme: String) -> (XCUIApplication, String) {
-        let app = launch(["-kore.mac.theme", theme]), note = "Berth flow \(theme)"
+    private func open(_ theme: String, _ note: String) -> XCUIApplication {
+        let app = launch(["-kore.mac.theme", theme])
         quickOpen(app, note)
         let fold = app.buttons["6 empty"].firstMatch
         XCTAssertTrue(fold.waitForExistence(timeout: 30), "the empty fields fold")
         fold.click()
         XCTAssertTrue(app.buttons["Show less"].firstMatch.waitForExistence(timeout: 5), "they open")
-        return (app, note)
+        return app
     }
 
     func testTheKeyboardGoesThroughEveryValue() {
         for theme in ["light", "dark"] {
-            let (app, note) = open(theme)
+            let note = "Berth flow \(theme)", app = open(theme, note)
             let add = app.buttons["Add a property"].firstMatch, foot = add.frame.minY
             func still(_ step: String) {
                 shot(app, "rows-\(theme)-\(step)")
@@ -112,7 +112,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
     }
 
     func testTheMouseEditsPicksAndCancelsWithoutMovingARow() {
-        let (app, note) = open("light")
+        let note = "Berth flow mouse", app = open("light", note)
         let add = app.buttons["Add a property"].firstMatch, foot = add.frame.minY
         let quay = app.textFields["Quay"].firstMatch
 
@@ -146,5 +146,11 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         shot(app, "rows-mouse-relation")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "picking moved no row")
+
+        // Quitting halfway through a word keeps it.
+        app.textFields["Holder"].firstMatch.click()
+        app.typeText("South quay")
+        app.typeKey("q", modifierFlags: .command)
+        holds(note, "holder: South quay", "quitting writes what was being typed")
     }
 }

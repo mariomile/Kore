@@ -135,7 +135,7 @@ struct NoteProperties: View {
         if !line.typed { menu.append(PropertyMenuItem(icon: "Trash", title: "Remove property", action: clear)) }
         else if !line.isEmpty { menu.append(PropertyMenuItem(icon: "Close", title: "Clear value", action: clear)) }
         return PropertyRowView(icon: PropertyKindIcons.of(line.type), name: line.name, menu: menu) {
-            PropertyValue(line: line, keyboard: keyboard, set: set)
+            PropertyValue(line: line, keyboard: keyboard, set: set, leave: leave)
         }
         .opacity(hidden ? 0.6 : 1)
     }
@@ -157,6 +157,15 @@ struct NoteProperties: View {
     /// panel outlives its editor for a frame.
     private func set(_ key: String, _ value: FrontmatterValue?) {
         rewrite { NoteText.settingProperty($0, key: key, value: value) }
+    }
+
+    /// Writes what was being typed in a row that is gone, unless the value
+    /// under it changed meanwhile: a property just removed stays removed.
+    private func leave(_ line: PropertyLine, _ value: FrontmatterValue?) {
+        rewrite { text in
+            guard NoteText.frontmatterValues(text).first(where: { $0.key == line.key })?.value == line.value else { return nil }
+            return NoteText.settingProperty(text, key: line.key, value: value)
+        }
     }
 
     /// One change to the note's text: through the open editor, or the file.

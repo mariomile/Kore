@@ -5,6 +5,8 @@ struct PropertyValue: View {
     let line: PropertyLine
     let keyboard: PropertyKeyboard
     let set: (String, FrontmatterValue?) -> Void
+    /// Writes what was still being typed as this row went away.
+    let leave: (PropertyLine, FrontmatterValue?) -> Void
     @State private var picking = false
 
     var body: some View {
@@ -51,9 +53,8 @@ struct PropertyValue: View {
             }
             .propertyTextFace()
         default:
-            InlineField(text: line.value?.text ?? "", numeric: line.type == "number", label: line.name, keyboard: keyboard) { value in
-                set(line.key, value ?? emptied)
-            }
+            InlineField(text: line.value?.text ?? "", numeric: line.type == "number", label: line.name, keyboard: keyboard,
+                        commit: { set(line.key, $0 ?? emptied) }, leave: { leave(line, $0 ?? emptied) })
         }
     }
 
@@ -92,7 +93,7 @@ struct PropertyValue: View {
     private var items: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
 
     private var rating: Int {
-        if case .number(let n) = line.value { return max(0, min(5, Int(n))) }
+        if case .number(let n) = line.value { return Int(max(0, min(5, n))) }
         return Int(line.value?.text ?? "") ?? 0
     }
 
@@ -159,7 +160,7 @@ private struct RelationField: View {
     @Environment(VaultStore.self) private var store
 
     private var links: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
-    private var many: Bool { line.type == "relations" || (line.type != "relation" && line.type != "person") || links.count > 1 }
+    private var many: Bool { line.type == "relations" || links.count > 1 }
 
     var body: some View {
         let links = self.links

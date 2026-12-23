@@ -781,7 +781,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.kore.ios.share;
 				PRODUCT_NAME = ShareExtension;
-				KORE_DISPLAY_NAME = Kore;
+				KORE_DISPLAY_NAME = "Kore T";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -815,7 +815,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = app.kore.ios.dev;
 				PRODUCT_NAME = Kore;
-				KORE_DISPLAY_NAME = Kore;
+				KORE_DISPLAY_NAME = "Kore T";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -944,7 +944,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.kore.ios.widgets;
 				PRODUCT_NAME = RecordingWidget;
-				KORE_DISPLAY_NAME = Kore;
+				KORE_DISPLAY_NAME = "Kore T";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

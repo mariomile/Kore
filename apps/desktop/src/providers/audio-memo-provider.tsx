@@ -24,6 +24,7 @@ import {
   useAudioRecorder,
   type RecorderSegment,
 } from '@/hooks/use-audio-recorder'
+import { APP_NAME } from '@/lib/app-name'
 import { useAudioMemoPipeline } from '@/hooks/use-audio-memo-pipeline'
 import { useSettings } from '@/providers/settings-provider'
 import { useSidebar } from '@/providers/sidebar-provider'
@@ -90,7 +91,7 @@ function micDeniedMessage(): string {
   const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Macintosh')
   return isMac
     ? 'Microphone access was denied. Allow it in System Settings → Privacy & Security → Microphone.'
-    : 'Microphone access was denied. Allow microphone access for Kore in your system settings.'
+    : `Microphone access was denied. Allow microphone access for ${APP_NAME} in your system settings.`
 }
 
 interface AudioMemoProviderProps {

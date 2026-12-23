@@ -172,8 +172,16 @@ final class VaultIndex: @unchecked Sendable {
             // A page is waiting: not at the queue's own background pace.
             queue.async(qos: .userInitiated, flags: .enforceQoS) {
                 let isCurrent = self.state.withLockUnchecked { $0.isCurrent }
-                done.resume(returning: isCurrent || (try? self.catchUp()) != nil)
+                done.resume(returning: isCurrent || (try? self.catchUpOrStartOver()) != nil)
             }
+        }
+    }
+
+    /// `repairing`, for work already on `queue`.
+    private func catchUpOrStartOver() throws {
+        do { try catchUp() } catch let error as SQLite.Failure where error.isDamage {
+            startOver()
+            try catchUp()
         }
     }
 
@@ -199,9 +207,12 @@ final class VaultIndex: @unchecked Sendable {
     /// Drops the file: the notes hold everything in it. On `queue`.
     private func startOver() {
         writer = nil
-        Self.delete(file)
-        // After the file: a question asked meanwhile cannot keep it open.
-        state.withLockUnchecked { ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false) }
+        // Closed, then deleted, in one hold of the lock: a question asked
+        // meanwhile cannot open the old file again.
+        state.withLockUnchecked {
+            ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false)
+            Self.delete(file)
+        }
     }
 
     private struct Unreadable: Error {}

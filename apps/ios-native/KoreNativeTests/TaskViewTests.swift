@@ -121,4 +121,12 @@ final class TaskViewTests: XCTestCase {
         XCTAssertEqual(board(.everyone).people.map { "\($0.person.title) \($0.count)" }, ["Everyone 3", "You 2", "Agents 2", "ada 1", "bo 1"])
         XCTAssertEqual(board(.agent("bo")).counts[.all], 1)
     }
+
+    func testPriorityIsOneOrTwoBangsBeforeASpaceOrTheEnd() {
+        let raws = ["! a": 1, "!! a": 2, "\t!\ta": 1, "!": 1, "!!\r": 2, "!!! a": 0, "!a": 0, "a !": 0, "": 0, "é ! a": 0]
+        for (text, level) in raws {
+            let task = TaskItem(notePath: "A.md", offset: 0, raw: "[ ] " + text, text: text, noteTitle: "A", noteModified: .distantPast)
+            XCTAssertEqual(task.priority, level, text.debugDescription)
+        }
+    }
 }

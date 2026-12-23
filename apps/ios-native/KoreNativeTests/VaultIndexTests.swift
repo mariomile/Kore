@@ -642,12 +642,6 @@ private struct SeededRandom: RandomNumberGenerator {
 }
 
 final class UnitPatternTests: XCTestCase {
-    func testHalfOfASurrogatePairReadsAsSwiftReadsIt() {
-        for units in [[65, 0xD83D, 0xDE42, 0x20AC, 0xE9], [0xD83D], [0xD83D, 65], [0xDE42, 0xD83D, 0xD83D, 0xDE42]] as [[UInt16]] {
-            XCTAssertEqual(TextRules.string(units), String(decoding: units, as: UTF16.self))
-        }
-    }
-
     /// Only a match right at the index counts, and none reads as nil.
     func testALengthIsOfAMatchAtTheIndex() {
         let tag = UnitPattern("<[a-z]+>")

@@ -21,10 +21,13 @@ enum TaskMarks {
     /// Kore's priority, written in the task as a leading bang run
     /// (task-priority.ts): `!!` high (2), `!` medium (1), none (0).
     static func priority(of raw: String) -> Int {
-        let content = raw.utf8.dropFirst(3).drop { $0 == 32 || $0 == 9 }
-        let bangs = content.prefix { $0 == 33 }.count
-        let next = content.dropFirst(bangs).first ?? 32
-        return bangs <= 2 && (next == 32 || next == 9) ? bangs : 0
+        // Every sort asks this of every task it compares: read by hand, no regex.
+        let space = UInt8(ascii: " "), tab = UInt8(ascii: "\t")
+        let content = raw.dropFirst(3).utf8.drop { $0 == space || $0 == tab }
+        let bangs = content.prefix { $0 == UInt8(ascii: "!") }.count, rest = content.dropFirst(bangs)
+        guard bangs == 1 || bangs == 2 else { return 0 }
+        // A line that ends in `\r\n` keeps its `\r`.
+        return rest.isEmpty || rest.first == space || rest.first == tab || rest.elementsEqual([UInt8(ascii: "\r")]) ? bangs : 0
     }
 }
 

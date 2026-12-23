@@ -321,12 +321,12 @@ struct TypedFieldsCard: View {
                         .accessibilityIdentifier("add-property")
                     if !empty.isEmpty {
                         fold(showEmpty ? "Hide empty" : "\(empty.count) empty", icon: "ChevronRight", turned: showEmpty) {
-                            showEmpty.toggle()
+                            model.folds { showEmpty.toggle() }
                         }
                     }
                     if !agentLoose.isEmpty {
                         fold(showAgents ? "Hide agent fields" : "\(agentLoose.count) from agents", icon: "Bot", turned: false) {
-                            showAgents.toggle()
+                            model.folds { showAgents.toggle() }
                         }
                     }
                 }
@@ -450,6 +450,6 @@ extension NoteChromeModel {
     /// Folds the note's properties to their line of pills, or opens them.
     func toggleProperties() {
         Haptics.selection()
-        withAnimation(Animation.koreSmooth.reduced(UIAccessibility.isReduceMotionEnabled)) { propertiesFolded = propertiesOpen }
+        folds { propertiesFolded = propertiesOpen }
     }
 }

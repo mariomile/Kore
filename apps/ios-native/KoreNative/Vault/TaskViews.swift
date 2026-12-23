@@ -211,8 +211,16 @@ extension TaskView {
         let tasks = all.filter { (filters.checkboxes || $0.isListed) && person.shows($0) }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
+        // Many tasks share a few days: the calendar is asked once for each.
+        var starts: [Date: Date] = [:]
+        func startOfDay(_ date: Date) -> Date {
+            if let known = starts[date] { return known }
+            let start = calendar.startOfDay(for: date)
+            starts[date] = start
+            return start
+        }
         func dates(_ t: TaskItem) -> (due: Date?, daily: Date?) {
-            (TaskDates.due(t.raw).map { calendar.startOfDay(for: $0) }, TaskDates.daily(t.notePath, layout: layout))
+            (TaskDates.due(t.raw).map(startOfDay), TaskDates.daily(t.notePath, layout: layout))
         }
         switch self {
         case .done:
@@ -304,7 +312,8 @@ extension TaskView {
     /// High priority first, then medium, then the rest, each in place
     /// (task-views.ts `byPriorityThenPosition`).
     static func byPriority(_ tasks: [TaskItem]) -> [TaskItem] {
-        tasks.enumerated().sorted { ($1.element.priority, $0.offset) < ($0.element.priority, $1.offset) }.map(\.element)
+        let levels = tasks.map(\.priority)
+        return tasks.indices.sorted { (levels[$1], $0) < (levels[$0], $1) }.map { tasks[$0] }
     }
 
     static func dayTitle(_ day: Date) -> String {

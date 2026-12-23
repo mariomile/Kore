@@ -176,6 +176,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }
+        text.onTag = { [weak session] tag, point in session?.clickTag(tag, at: point) }
         text.onHover = { [weak text] hover, rect in
             guard let text else { return }
             switch hover {
@@ -446,6 +447,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let source = note.object as? String else { return }
             MainActor.assumeIsolated {
                 self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true }
+                self?.relayout(.macCardPicture) { ($0 as? MacCardPicture)?.source == source }
                 self?.relayout(.macMention) { ($0 as? MacMention)?.favicon == source }
             }
         }

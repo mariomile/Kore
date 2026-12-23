@@ -7,6 +7,19 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.48 (unreleased)
+
+### New
+- **[Calendar] Drop a block on a day:** drag a block by its grip and the coming weeks show in the sidebar. Let go on a day, there or in the calendar, and the block moves to that day's note.
+- **[Link] Show link as:** right-click a link to make it a mention, a card, a preview or a plain link.
+- Click a #tag in a note to open it. On a day, the click can also turn the line into a note with that tag.
+- Right-click Back or Forward to pick from the pages behind and ahead.
+- The trackpad taps as a block you drag finds each new place.
+
+### Fixed
+- The folder where a type keeps its notes lists its PDFs, pictures and other files too, and so does every folder's list.
+- A large preview of a web page shows its picture.
+
 ## 0.2.47 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click

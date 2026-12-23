@@ -351,7 +351,8 @@ struct Vault: Sendable {
     func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = stem.isEmpty ? "Untitled" : stem
+        // A line turned into a note can be long: the file name stops where `titleStem` does.
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(100)).trimmingCharacters(in: .whitespaces)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2

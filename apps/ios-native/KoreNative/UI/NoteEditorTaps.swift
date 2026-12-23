@@ -454,14 +454,10 @@ extension NoteEditor.Coordinator {
             Vault.wrote(vault.url(for: created))
         }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
-        // A name already taken got a numbered file: the link names the file.
-        let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
-        let free = stem == Vault.slug(converted.title) || stem == Vault.titleStem(converted.title)
-        let target = free ? converted.title : stem
-        let replacement = free ? converted.replacement : converted.replacement.replacingOccurrences(of: "[[\(converted.title)]]", with: "[[\(stem)|\(converted.title)]]")
-        view.edit(line, replacement)
+        let linked = TagLineConversion.link(converted, to: created)
+        view.edit(line, linked.line)
         Haptics.notify(.success)
         flush()
-        onOpenLink(target)
+        onOpenLink(linked.target)
     }
 }

@@ -29,7 +29,9 @@ extension EditorSession {
         dropTarget = nil
         let text = view.string as NSString
         let line = text.lineRange(for: NSRange(location: min(grip.line.location, max(0, text.length - 1)), length: 0))
-        guard let block = styler.gripBlock(at: line, in: text) else { return }
+        guard let block = styler.gripBlock(at: line, in: text) else { return endDrag(in: view) }
+        // A quick drag is out of the note before it moved in it.
+        wakeDays()
         let markdown = text.substring(with: block)
         let item = NSPasteboardItem()
         item.setString(markdown, forType: .koreBlock)
@@ -40,11 +42,14 @@ extension EditorSession {
         grip.dragSource = path
         grip.landedIn = nil
         grip.onDragOutEnded = { [weak self, weak grip] operation in
-            // Moved: the block leaves this note, unless ⌥ asked for a copy.
-            guard let self, !operation.isEmpty, !NSEvent.modifierFlags.contains(.option),
-                  let view = self.textView else { return }
+            let day = MainActor.assumeIsolated { MacDayDrop.shared.end() }
+            let copying = NSEvent.modifierFlags.contains(.option)
+            guard let self, !operation.isEmpty, let view = self.textView else { return }
             let now = view.string as NSString
             guard NSMaxRange(block) <= now.length, now.substring(with: block) == markdown else { return }
+            if let day { return self.drop(block, on: day, copying: copying) }
+            // Moved: the block leaves this note, unless ⌥ asked for a copy.
+            guard !copying else { return }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
             let gone = BlockOps.removal(of: block, in: now)
@@ -118,6 +123,7 @@ extension MacNoteTextView {
         guard let target = blockDrop(for: sender),
               let dragged = sender.draggingPasteboard.string(forType: .koreBlock) else { return nil }
         showDrop(at: nil)
+        MacAppearance.knock(.alignment)
         var piece = onLandBlock?(dragged, sender) ?? dragged
         let text = string as NSString
         if !piece.hasSuffix("\n") { piece += "\n" }

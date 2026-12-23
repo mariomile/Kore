@@ -444,7 +444,7 @@ struct Bench {
         for _ in 0..<5 {
             let t0 = CACurrentMediaTime()
             autoreleasepool {
-                let host = NSHostingView(rootView: rows.frame(width: 800))
+                let host = NSHostingView(rootView: rows.panelWidth(800))
                 host.frame = NSRect(x: 0, y: 0, width: 800, height: 6_000)
                 host.layoutSubtreeIfNeeded()
                 if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {

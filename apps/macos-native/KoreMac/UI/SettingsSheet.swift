@@ -82,7 +82,7 @@ struct SettingsSheet: View {
                 // never grows or shrinks with the page it shows.
                 let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
                 card
-                    .frame(width: size.width, height: size.height)
+                    .panelWidth(size.width).frame(height: size.height)
                     .opacity(shown ? 1 : 0)
             }
         }
@@ -109,7 +109,7 @@ struct SettingsSheet: View {
             // The page scrolls under its title bar, which softens what passes
             // beneath it (Tahoe's soft scroll edge): the title once, in the
             // page's own column, the close button at the bar's end.
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
                         .frame(maxWidth: 576, alignment: .leading)
@@ -178,7 +178,7 @@ struct SettingsSheet: View {
         .animation(MacTokens.snappy, value: stored)
         .padding(.horizontal, MacTokens.space3)
         .padding(.bottom, MacTokens.space5)
-        .frame(width: 224)
+        .panelWidth(224)
         .background(MacTokens.surfaceApp)
     }
 

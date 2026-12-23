@@ -427,7 +427,7 @@ struct ActivityPage: View {
 
     var body: some View {
         let sittings = ActivityLog.sittings(commits)
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 PageTitle("Activity").frame(height: 56)
                 Text("What you and your agents changed in this vault, newest first.")
@@ -629,8 +629,7 @@ private struct UndoSittingDialog: View {
             }
             .padding(.top, MacTokens.space2)
         }
-        .padding(MacTokens.space6)
-        .frame(width: 440)
+        .dialogCard(width: 440)
     }
 
     private func run() async {

@@ -156,10 +156,17 @@ enum MacTokens {
 
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
+    /// Settings > Appearance > Text size > Interface steps every cut.
+    private static func scaled(_ size: CGFloat) -> CGFloat {
+        (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
+    }
+
+    /// The cut `font(_:_:)` draws, to measure its words before they show.
+    static func scaledInter(_ size: CGFloat, _ weight: Weight = .regular) -> NSFont { inter(scaled(size), weight) }
+
     /// SwiftUI's view of the same cuts.
     static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
-        // Settings > Appearance > Text size > Interface steps every cut.
-        let size = (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
+        let size = scaled(size)
         let key = FontKey(size: size, weight: weight)
         fontLock.lock()
         if let cached = swiftFonts[key] { fontLock.unlock(); return cached }
@@ -431,7 +438,7 @@ extension View {
     /// lines up with the words however many lines they wrap to. Without it
     /// a glyph's bottom sits on the baseline and it rides high.
     func onFirstTextLine(_ textSize: CGFloat) -> some View {
-        let cap = MacTokens.inter((textSize * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)).capHeight
+        let cap = MacTokens.scaledInter(textSize).capHeight
         return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
     }
 }

@@ -196,7 +196,6 @@ private struct AIResultCard: View {
                 }
             }
         }
-        .padding(MacTokens.space4)
-        .frame(width: 420)
+        .popoverCard(width: 420)
     }
 }

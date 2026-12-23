@@ -13,7 +13,7 @@ struct TauriMoveSheet: View {
     private var running: Bool { move.phase == .running }
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space6) {
                 header
                 KoreCard { ForEach(move.lines, id: \.line) { row($0.line, $0.value) } }

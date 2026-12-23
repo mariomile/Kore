@@ -29,7 +29,7 @@ struct QuickOpen: View {
                     .onTapGesture { close() }
                 // max-w-4xl, h-[min(60vh,36rem)], pt-[12vh]; zoom-in-95 slide-in-from-top-2.
                 panel
-                    .frame(width: min(896, geo.size.width - 64), height: min(576, geo.size.height * 0.6))
+                    .panelWidth(min(896, geo.size.width - 64)).frame(height: min(576, geo.size.height * 0.6))
                     .scaleEffect(lifted ? 1 : 0.95, anchor: .top)
                     .offset(y: lifted ? 0 : -8)
                     .padding(.top, geo.size.height * 0.12)
@@ -56,7 +56,7 @@ struct QuickOpen: View {
             Rectangle().fill(MacTokens.border).frame(height: 1)
             HStack(spacing: 0) {
                 list
-                    .frame(width: 360)
+                    .panelWidth(360)
                 Rectangle().fill(MacTokens.border).frame(width: 1)
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -622,7 +622,7 @@ struct NotePreview: View {
     @State private var markdown: String = ""
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 Text(note.displayTitle)
                     .font(MacTokens.font(MacTokens.text2xl, .bold))

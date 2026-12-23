@@ -326,7 +326,7 @@ struct KoreNativeApp: App {
                         .safeAreaBar(edge: .bottom, spacing: 0) {
                             if blocks.active {
                                 BlockActionBar()
-                                    .frame(maxWidth: 480)
+                                    .panelWidth(upTo: 480)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
                         }

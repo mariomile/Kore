@@ -6,8 +6,9 @@ import Foundation
 /// `codex app-server` (JSON-RPC over stdio) in the vault folder, under a
 /// permission profile whose base reads nothing: the vault is granted, and
 /// every `private: true` note, `.kore/` and `.git/` carry deny entries the
-/// sandbox enforces fail-closed. The user's own ~/.codex setup stays out:
-/// the run gets an app-managed CODEX_HOME holding only their sign-in.
+/// sandbox enforces fail-closed. The user's own ~/.codex setup stays out
+/// unless the vault opted in (OwnMcp): the run gets an app-managed
+/// CODEX_HOME holding only their sign-in.
 struct CodexEngine: ChatEngine {
     let system: String
     let model: String
@@ -28,24 +29,28 @@ struct CodexEngine: ChatEngine {
         make: { system, model in CodexEngine(system: system, model: model) }
     )
 
-    static let missing = "Codex isn't installed on this Mac. Install it with `npm i -g @openai/codex`, then sign in once in Terminal with `codex login`."
+    static let missing = "Codex isn't installed on this Mac. Install it with `npm install -g @openai/codex` in Terminal, then sign in from Settings → AI."
 
-    static var installed: Bool { AgentCLI.binary("codex") != nil }
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
         let mcp = McpServers.resolved()
-        let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(AgentCLI.prompt(history))"
+        // Photos ride as image items; PDFs and text files are inlined as text.
+        let input = AgentCLI.input(history, accepts: [.image])
+        let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(input.text)"
+        // A vault that opted in (OwnMcp) runs on the user's own ~/.codex and
+        // its MCP servers; otherwise an app-managed home with their sign-in only.
+        let home = OwnMcp.enabled(root) ? nil : Self.isolatedHome()
         return AgentCLI.stream(
             name: "codex",
             missing: Self.missing,
             arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
             root: root,
-            environment: mcp.env.merging(Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
+            environment: mcp.env.merging(home.map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
             input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
             keepStdinOpen: true,
             friendly: Self.friendly,
-            reader: AppServerReader(root: root, prompt: prompt)
+            reader: AppServerReader(root: root, input: Self.turnInput(prompt, images: input.attachments))
         )
     }
 
@@ -123,6 +128,14 @@ struct CodexEngine: ChatEngine {
             .map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
+    /// `turn/start`'s input: the prompt, then each photo after its label.
+    static func turnInput(_ prompt: String, images: [AgentCLI.Attachment]) -> [[String: Any]] {
+        [["type": "text", "text": prompt]] + images.flatMap { image -> [[String: Any]] in
+            [["type": "text", "text": "[\(image.label)]"],
+             ["type": "image", "url": "data:\(image.mediaType);base64,\(image.data.base64EncodedString())"]]
+        }
+    }
+
     /// The app-managed CODEX_HOME: only a copy of the user's auth.json,
     /// refreshed each run and dropped when they have signed out.
     static func isolatedHome() -> String? {
@@ -143,7 +156,7 @@ struct CodexEngine: ChatEngine {
         let lower = message.lowercased()
         if lower.contains("login") || lower.contains("log in") || lower.contains("sign in") || lower.contains("401")
             || lower.contains("unauthorized") || lower.contains("auth") {
-            return "Codex isn't signed in. Open Terminal, run `codex login`, and sign in with ChatGPT once."
+            return "Codex isn't signed in. Sign in with ChatGPT from Settings → AI, or run `codex login` in Terminal."
         }
         return message
     }
@@ -156,13 +169,13 @@ struct CodexEngine: ChatEngine {
 /// it never waits, agent text as deltas, file changes as notes to reload.
 private final class AppServerReader: AgentLineReader {
     let root: String
-    let prompt: String
+    let input: [[String: Any]]
     private var startedTurn = false
     private var sawDelta = false
 
-    init(root: String, prompt: String) {
+    init(root: String, input: [[String: Any]]) {
         self.root = root.hasSuffix("/") ? root : root + "/"
-        self.prompt = prompt
+        self.input = input
     }
 
     func read(_ line: String, send: (String) -> Void) -> [AgentLine] {
@@ -183,7 +196,7 @@ private final class AppServerReader: AgentLineReader {
         if !startedTurn, let thread = threadID(json) {
             startedTurn = true
             send(CodexEngine.json(["method": "turn/start", "id": 3,
-                                   "params": ["threadId": thread, "input": [["type": "text", "text": prompt]]]]))
+                                   "params": ["threadId": thread, "input": input]]))
             return []
         }
         switch method {

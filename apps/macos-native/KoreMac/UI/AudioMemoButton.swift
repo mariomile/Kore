@@ -111,7 +111,7 @@ struct AudioMemoButton: View {
         } label: {
             KoreIcon(name: recorder.recording ? "Stop" : "Microphone", size: 16)
                 .foregroundStyle(recorder.recording ? MacTokens.destructive : hovering ? MacTokens.textSecondary : MacTokens.textMuted)
-                .frame(width: 30, height: 30)
+                .frame(width: 32, height: 32)
                 .background(Circle().fill(hovering || recorder.recording ? MacTokens.surfaceHover : .clear))
                 .contentShape(Circle())
         }
@@ -178,8 +178,7 @@ private struct RecordingPanel: View {
                 }
             }
         }
-        .padding(MacTokens.space3)
-        .frame(width: 240)
+        .popoverCard(width: 240)
     }
 
     static func clock(_ t: TimeInterval) -> String {

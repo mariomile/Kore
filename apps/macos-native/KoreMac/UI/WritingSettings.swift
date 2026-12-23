@@ -12,6 +12,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
     @AppStorage(MacAppearance.defaultBulletKey) private var defaultBullet = true
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
+    @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     @AppStorage(QuickEntry.enabledKey) private var quickEntry = true
     @AppStorage(DailyLayoutPref.key) private var dailyLayout = DailyLayoutPref.page.rawValue
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
@@ -41,6 +42,7 @@ struct WritingSettings: View {
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", "Pressing Return at the end of a heading starts a new bullet.", isOn: $bulletAfterHeading)
+            SettingsSwitch("Smooth caret animation", "Animate the text cursor as it moves while editing.", isOn: $smoothCaret)
             SettingsSwitch("Quick Entry", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
             if quickEntry {
                 LabeledRow("Quick Entry shortcut", "Click the shortcut, then press the key combination you want to use anywhere.") {
@@ -369,12 +371,12 @@ struct SettingsMenu: View {
     }
 }
 
-/// Tauri's settings input: a bordered field on the page surface.
+/// Tauri's settings input: a bordered field on the page surface. Without a width it fills the room it is in.
 struct SettingsTextField: View {
     let placeholder: String
     @Binding var text: String
     var mono = false
-    var width: CGFloat = 240
+    var width: CGFloat? = 240
     var secure = false
 
     var body: some View {

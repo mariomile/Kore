@@ -158,11 +158,8 @@ struct BulkPropertySheet: View {
                     .disabled(value == nil)
             }
         }
-        .padding(MacTokens.space5)
-        .frame(width: 440)
+        .dialogCard(width: 440)
         .background(MacTokens.surface)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bulk.property")
     }
 
     private func commit() {

@@ -15,13 +15,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches:
-      [
-        claude/project-thread-95ndvb,
-        claude/project-thread-6x8yp8,
-        claude/project-thread-6ny9ez,
-        claude/project-thread-yi82l7,
-      ]
+    branches: [claude/project-thread-95ndvb]
     paths:
       [
         'apps/macos-native/**',
@@ -86,6 +80,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Content too wide for its panel or page keeps its start.
+      - name: Leading edges
+        run: |
+          node --test scripts/check-native-edges.test.mjs
+          node scripts/check-native-edges.mjs apps/macos-native/KoreMac apps/ios-native/KoreNative/Design
       - name: Pick the flows
         id: flows
         env:
@@ -274,6 +273,10 @@ jobs:
                       print(base64.b64encode(src.read_bytes()).decode())
                       print("SHOT-END")
           PY
+          # Why the app quit, when it did.
+          for report in $(ls -t ~/Library/Logs/DiagnosticReports/Kore*.ips 2>/dev/null | head -3); do
+            echo "::group::$(basename "$report")"; head -c 12000 "$report"; echo; echo "::endgroup::"
+          done
       - name: Motion demo (screen recording)
         if: always()
         run: |

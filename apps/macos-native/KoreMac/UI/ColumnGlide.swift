@@ -52,6 +52,7 @@ class PageCard: NSView {
     }
     /// The room the sidebar column takes before the card.
     private var lead: CGFloat?
+    private var sideOpen: Bool?
     /// How much wider the last change of size left the card.
     private var lastResize: CGFloat = 0
 
@@ -78,13 +79,14 @@ class PageCard: NSView {
         super.setFrameSize(size)
     }
 
-    /// The sidebar's room as the layout now has it: a change sets the card moving,
-    /// in this same turn. The springs go on with the new frame, whichever of
+    /// The sidebar's room as the layout now has it: opening or closing it sets
+    /// the card moving, in this same turn. A drag of its edge does not: there
+    /// the card is under the pointer, and a spring would trail it. The springs go on with the new frame, whichever of
     /// the two the layout brings first, so the card is never drawn in its new
     /// place before it starts from the old one.
-    func follow(lead new: CGFloat) {
-        defer { lead = new }
-        guard let old = lead, old != new, window != nil, !MacTokens.reduceMotion, let layer else { return }
+    func follow(lead new: CGFloat, open: Bool) {
+        defer { lead = new; sideOpen = open }
+        guard let old = lead, old != new, sideOpen != open, window != nil, !MacTokens.reduceMotion, let layer else { return }
         // How far each edge starts from its place: the leading one moves, the trailing one stays.
         let edge = old - new
         let wider = -edge

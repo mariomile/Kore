@@ -93,7 +93,7 @@ struct NotesPage: View {
             } else if layout == "cards" {
                 // Tauri's grid: cards one step above the sunken ground, dealt
                 // into columns so each is as tall as what it shows.
-                ScrollView {
+                PageScroll {
                     VStack(alignment: .leading, spacing: MacTokens.space4) {
                         if case .folder(let folder) = scope { subfolders(of: folder) }
                         CardColumns(items: FolderCardItem.all(notes, folderFiles)) { $0.card }
@@ -756,11 +756,11 @@ struct NoteMenu: View {
     }
 }
 
-/// The page's own filter: a small search pill.
+/// The page's own filter: a small search pill. Without a width it fills the room it is in.
 struct FilterField: View {
     @Binding var text: String
     var placeholder = "Filter notes"
-    var width: CGFloat = 176
+    var width: CGFloat? = 176
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {

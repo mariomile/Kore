@@ -7,6 +7,18 @@ import Foundation
 /// it as one typed change, so it is one undo step. What a block is lives in
 /// `BlockModel`.
 enum BlockOps {
+    /// A span of the note and what replaces it.
+    typealias Edit = (range: NSRange, replacement: String)
+
+    /// The lines of `range`, and whether the last one ends with a newline.
+    static func lines(of range: NSRange, in text: NSString) -> (lines: [String], newline: Bool) {
+        // (To a String, `\r\n` holds no `\n`.)
+        var lines = text.substring(with: range).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let newline = lines.count > 1 && lines.last == ""
+        if newline { lines.removeLast() }
+        return (lines, newline)
+    }
+
     struct Move: Equatable {
         /// The span the edit replaces, and what replaces it.
         let range: NSRange
@@ -104,14 +116,15 @@ enum BlockOps {
     // MARK: Duplicate, delete, copy
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
-    /// A table's copy keeps a blank line between: right under the first, a
-    /// second table would read as more of its rows. Ids are not copied
+    /// A table's or a callout's copy keeps a blank line between: right under
+    /// the first, the second would read as more of it. Ids are not copied
     /// (`PageBlocks.copied`).
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
         var copy = PageBlocks.copied(text.substring(with: block), in: text)
-        let isTable = EditorSyntax.table(text, text.lineRange(for: NSRange(location: block.location, length: 0))) != nil
+        let first = text.lineRange(for: NSRange(location: block.location, length: 0))
+        let runsOn = EditorSyntax.table(text, first) != nil || EditorSyntax.callout(text, first) != nil
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
-        if isTable { copy = "\n" + copy }
+        if runsOn { copy = "\n" + copy }
         return (NSMaxRange(block), copy)
     }
 
@@ -148,7 +161,7 @@ enum BlockOps {
     /// Date (block-action "Date"): the line becomes a to-do due `day`
     /// (`YYYY-MM-DD`): its marker turns into `- [ ] `, a date it has is
     /// replaced, else `[[day]]` goes at its end, before a trailing `^id`.
-    static func dated(_ line: NSRange, day: String, in text: NSString) -> (range: NSRange, replacement: String) {
+    static func dated(_ line: NSRange, day: String, in text: NSString) -> Edit {
         var content = text.substring(with: line)
         if content.hasSuffix("\n") { content.removeLast() }
         let range = NSRange(location: line.location, length: (content as NSString).length)
@@ -173,11 +186,18 @@ enum BlockOps {
     // MARK: Copy link
 
     /// "Copy link to line" (copy-block-link.ts): the `^id` to append to the
-    /// block's first line when it has none (nil when it has one: only that
-    /// line changes, one undo step) and the `[[note#^id]]` to copy. nil for a
-    /// code fence or a table, which have no line of their own to name.
+    /// block's first line, a callout's last, when it has none (nil when it has
+    /// one: only that line changes, one undo step) and the `[[note#^id]]` to
+    /// copy. nil for a code fence or a table, which have no line of their own to name.
     static func linkToLine(_ line: NSRange, note stem: String, in text: NSString, fences: [NSRange]? = nil) -> (append: (at: Int, text: String)?, link: String)? {
-        let head = BlockModel.head(of: line, in: text, fences: fences)
+        var head = BlockModel.head(of: line, in: text, fences: fences)
+        // An id after `> [!NOTE]` would be the callout's title: its last line
+        // takes it, unless that is the title, a code fence or a table row.
+        if let callout = EditorSyntax.callout(text, head) {
+            head = text.lineRange(for: NSRange(location: NSMaxRange(callout.block) - 1, length: 0))
+            guard head.location > callout.block.location,
+                  text.substring(with: head).range(of: #"^[ \t>]*(```|\|)"#, options: .regularExpression) == nil else { return nil }
+        }
         let fences = fences ?? BlockModel.fences(in: text)
         guard head.length > 0, !fences.contains(where: { NSLocationInRange(head.location, $0) }),
               EditorSyntax.table(text, head) == nil else { return nil }
@@ -195,9 +215,9 @@ enum BlockOps {
 
     /// The edit that gives `line` the marker `prefix` in place of the one it
     /// had, keeping its text; a list keeps its depth, a heading, quote or
-    /// paragraph (`keepIndent` false) moves to the margin. Turn into, and
-    /// the slash menu's block kinds.
-    static func retyped(_ line: NSRange, prefix: String, keepIndent: Bool = true, in text: NSString) -> (range: NSRange, replacement: String) {
+    /// paragraph (`keepIndent` false) moves to the margin. The slash menu's
+    /// block kinds, and Turn into on any block but a callout (`turned`).
+    static func retyped(_ line: NSRange, prefix: String, keepIndent: Bool = true, in text: NSString) -> Edit {
         var lineText = line.length > 0 ? text.substring(with: line) : ""
         if lineText.hasSuffix("\n") { lineText.removeLast() }
         let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
@@ -209,11 +229,10 @@ enum BlockOps {
 
     /// The edit that turns `block` into a code block: its lines, markers
     /// and depth gone, inside a ``` fence.
-    static func fenced(_ block: NSRange, in text: NSString) -> (range: NSRange, replacement: String) {
-        var body = text.substring(with: block)
-        let newline = body.hasSuffix("\n")
-        if newline { body.removeLast() }
-        let lines = body.components(separatedBy: "\n").map { line -> String in
+    static func fenced(_ block: NSRange, in text: NSString) -> Edit {
+        // A callout's code is what it holds, without its `[!NOTE]`.
+        let (body, newline) = opened(block, in: text).map { ($0.lines, $0.newline) } ?? lines(of: block, in: text)
+        let lines = body.map { line -> String in
             let rest = line.drop { $0 == " " || $0 == "\t" }
             return rest.range(of: markerPattern, options: .regularExpression).map { String(rest[$0.upperBound...]) } ?? String(rest)
         }

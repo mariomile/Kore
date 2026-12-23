@@ -129,7 +129,7 @@ struct VersionHistoryView: View {
             }
             .frame(maxWidth: .infinity)
             list
-                .frame(width: 300)
+                .panelWidth(300)
                 .padding(MacTokens.space2)
         }
         .background(MacTokens.surface)

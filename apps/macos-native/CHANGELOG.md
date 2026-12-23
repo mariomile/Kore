@@ -7,6 +7,26 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.46 (2026-12-23)
+
+> Your canvases, edited in place, and more ways to ask your AI
+
+### New
+- **[Info] Turn into has Callout:** one click puts a block in a callout, and Text or a list opens it back.
+- **[BoardView] Edit a canvas:** select cards and arrows to colour, shape, resize or delete them, pull an arrow from one card to another, and undo any of it.
+- **[Bot] More ways into your AI:** sign in to ChatGPT, Claude Code and Codex from Settings, or chat through the Cursor CLI, which only reads.
+- **[Image] Photos and files in the chat:** attach them or paste them into the message.
+- Choose the transcription model for each provider.
+- Your own MCP servers can join the chats you send, one switch per vault. Automations stay on Kore's tools.
+- A smooth caret that glides as you write, on or off in Settings.
+
+### Fixed
+- The block handle stands beside a card, not over its icon.
+- On a canvas, two fingers pan and ⌘-scroll or a pinch zooms where the pointer is.
+- Long options, menus and dialogs no longer lose their left side.
+- The sidebar stays whole at every width: pages with no room move into a ••• menu, and pulled past its narrowest it closes to the strip; the same edge opens it again. Its icons line up on one axis, in full screen too.
+- The window buttons stay in place when the theme changes, and a note's title no longer draws over its text.
+
 ## 0.2.45 (2026-12-23)
 
 > Pages inside your notes, as cards you open in place

@@ -46,7 +46,7 @@ struct BaseScreen: View {
         let view = state.current
         let shown = database.view.layout
         let source = page.source(database)
-        return ScrollView {
+        return PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 viewBar(view: view, shown: shown, filters: database.view.filters.count + database.view.advanced.count)
                     .padding(.horizontal, Tokens.space4)

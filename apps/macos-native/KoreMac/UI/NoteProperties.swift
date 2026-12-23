@@ -350,7 +350,7 @@ private struct PropertyValue: View {
                                  rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in
                                      set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
                                  } },
-                                 close: { picking = false })
+                                 close: { picking = false }, width: ChoicePicker.width(showing: choices))
                 }
         case "date":
             Button { picking = true } label: { dateFace }
@@ -451,7 +451,7 @@ private struct RelationField: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Add a note to \(line.name)")
                 .popover(isPresented: $picking, arrowEdge: .bottom) {
-                    NoteLinkPicker(type: line.target) { note in
+                    NotePicker(prompt: "Link a note", type: line.target) { note in
                         picking = false
                         let link = "[[\(Self.name(of: note))]]"
                         guard !links.contains(link) else { return }
@@ -500,36 +500,6 @@ private struct NoteChip: View {
         .padding(.leading, 6).padding(.trailing, 4).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
         .onPointer { hovering = $0 }
-    }
-}
-
-/// The notes a relation can point at: a filter field over the vault (or the
-/// field's type), most recent first.
-private struct NoteLinkPicker: View {
-    let type: String?
-    let pick: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var query = ""
-
-    var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let pool = type.flatMap { $0.isEmpty ? nil : store.notes(ofType: $0) } ?? store.notes
-        let notes = q.isEmpty
-            ? Array(pool.sorted { $0.modified > $1.modified }.prefix(8))
-            : Array(pool.filter { $0.matches(q) }.prefix(8))
-        VStack(alignment: .leading, spacing: 2) {
-            FilterField(text: $query, placeholder: "Link a note", width: 248)
-                .padding(.bottom, MacTokens.space1)
-            ForEach(notes) { note in
-                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
-                    .padding(.horizontal, MacTokens.space1)
-            }
-            if notes.isEmpty {
-                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
-            }
-        }
-        .padding(MacTokens.space3)
-        .frame(width: 272)
     }
 }
 
@@ -689,8 +659,7 @@ private struct AddPropertyForm: View {
                     .disabled(NoteField.key(for: name).isEmpty)
             }
         }
-        .padding(MacTokens.space3)
-        .frame(width: 280)
+        .popoverCard(width: 280)
         .onAppear { focused = true }
     }
 
@@ -837,7 +806,7 @@ struct PickRow: View {
             HStack {
                 Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted) }
+                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1) }
             }
             .frame(minHeight: MacTokens.rowSingle)
             .contentShape(Rectangle())

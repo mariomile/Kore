@@ -335,6 +335,8 @@ final class MacNoteTextView: NSTextView {
     }
 
     var onLink: ((String) -> Void)?
+    /// The gliding caret, while Smooth caret animation is on (SmoothCaret.swift).
+    var smoothCaret: MacSmoothCaret?
     var onToggleTask: ((Int) -> Void)?
     /// ⌘⇧J: the AI menu on the selection.
     var onAIMenu: (() -> Void)?
@@ -401,6 +403,7 @@ final class MacNoteTextView: NSTextView {
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         if took { onFocus() }
+        followCaretSoon()
         return took
     }
 
@@ -534,6 +537,7 @@ final class MacNoteTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
         guard window != nil, let clip = enclosingScrollView?.contentView else { return }
@@ -852,8 +856,16 @@ final class MacNoteTextView: NSTextView {
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
         if textContainerInset != inset {
             textContainerInset = inset
-            // The text's height moved: let the view resize, which places the footer again.
-            DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
+            // The text's height moved: let the view resize, which places the
+            // footer again. A short note keeps its page's height, so no
+            // resize lays its lines out under a header that grew: ask for it.
+            DispatchQueue.main.async { [weak self] in
+                self?.sizeToFit()
+                self?.textLayoutManager?.textViewportLayoutController.layoutViewport()
+                // The caret stays where the line was until it is asked too.
+                self?.updateInsertionPointStateAndRestartTimer(true)
+                self?.followCaretSoon()
+            }
         }
         placeEmbedsSoon()
     }
@@ -1336,6 +1348,12 @@ final class MacNoteTextView: NSTextView {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
         updateSelectedPicture()
+        followCaretSoon()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        defer { followCaretSoon() }
+        return super.resignFirstResponder()
     }
 
     // MARK: Pictures

@@ -997,10 +997,7 @@ final class NoteTextView: UITextView {
             let top = (emptyLastLineBottom() ?? rect.maxY) - height
             return CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: top, width: rect.width, height: height)
         }
-        let font: UIFont? = textStorage.length == 0 ? typingAttributes[.font] as? UIFont
-            : textStorage.attribute(.font, at: min(max(0, offset - (offset == textStorage.length ? 1 : 0)), textStorage.length - 1), effectiveRange: nil) as? UIFont
-        // A hidden marker's collapsed font says nothing: the body's then.
-        let height = ((font.map { $0.pointSize > 1 ? $0 : nil } ?? nil) ?? (typingAttributes[.font] as? UIFont))?.lineHeight ?? rect.height
+        let height = lettersFont(at: offset)?.lineHeight ?? rect.height
         if rect.height > height + 1 {
             rect.origin.y = rect.maxY - height
             rect.size.height = height
@@ -1013,6 +1010,20 @@ final class NoteTextView: UITextView {
             rect.origin.x += kern / 2
         }
         return rect
+    }
+
+    /// The font of the letters a caret stands with: the next letter's, and at a
+    /// line's end the last one's when it is taller. A line's break keeps the
+    /// body's font, which stood a short caret low after a title's last letter. A
+    /// hidden marker's collapsed font says nothing: what is typed next then.
+    private func lettersFont(at offset: Int) -> UIFont? {
+        let text = textStorage.string as NSString
+        let atLineEnd = offset == text.length || text.character(at: offset) == 10
+        let last = atLineEnd && offset > 0 && text.character(at: offset - 1) != 10 ? offset - 1 : nil
+        let fonts = [last, offset < text.length ? offset : nil].compactMap { $0 }
+            .compactMap { textStorage.attribute(.font, at: $0, effectiveRange: nil) as? UIFont }
+            .filter { $0.pointSize > 1 }
+        return fonts.max { $0.lineHeight < $1.lineHeight } ?? typingAttributes[.font] as? UIFont
     }
 
     /// The tint and handles of a selection start and end where the caret

@@ -36,6 +36,22 @@ final class CaretRectTests: XCTestCase {
         }
     }
 
+    /// After a heading's last letter the caret is the one that stands between
+    /// its letters, with a line under it or none: it was the body's, low.
+    func testTheCaretKeepsItsHeightAfterAHeadingsLastLetter() {
+        for (id, title) in [("CAR-33a", "# Gaps"), ("CAR-33b", "## Gaps"), ("CAR-33c", "### Gaps")] {
+            for rest in ["", "\n", "\n\nBody."] {
+                let h = EditorHarness(title + "|" + rest)
+                let end = h.caretRect
+                h.caret(h.view.selectedRange.location - 1)
+                let between = h.caretRect
+                XCTAssertEqual(end.minY, between.minY, accuracy: 0.5, "\(id) \(rest.debugDescription): caret \(end), between its letters \(between)")
+                XCTAssertEqual(end.height, between.height, accuracy: 0.5, "\(id) \(rest.debugDescription): caret \(end), between its letters \(between)")
+                h.tearDown()
+            }
+        }
+    }
+
     /// UIKit places the caret again while the keyboard comes up: at the
     /// note's end, or at another word near the finger. The first keyboard
     /// after a launch takes longer than 0.6 s: the tapped place holds until

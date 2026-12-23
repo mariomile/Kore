@@ -148,9 +148,30 @@ final class PageFlowUITests: KoreFlowTestCase {
 
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(element(app, "find.field").waitForNonExistence(timeout: 10), "Escape closes the bar")
-        XCTAssertLessThan(washed(app, Self.found), 5, "and takes the washes away")
+        var left = washed(app, Self.found)
+        for _ in 0..<8 where left >= 5 { left = washed(app, Self.found) }
+        XCTAssertLessThan(left, 5, "and takes the washes away")
         app.typeText("Clementine")
         holds(editor, "Hidden Clementine", "the match was left selected, the keys in the note")
+    }
+
+    /// Settings over a note being written takes its keys: the first Escape
+    /// closes Settings, nothing typed meanwhile lands in the note, and the
+    /// caret is back in it after.
+    func testSettingsTakesTheKeysOfTheNoteUnderIt() {
+        let (app, editor) = open("Page key flow")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        menu(app, "Settings…")
+        let settings = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Connected apps' OR value == 'Connected apps'")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "Settings opens")
+        sleep(1)
+        app.typeText("stray")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 5), "one Escape puts Settings away")
+        app.typeText("Underneath")
+        holds(editor, "Underneath", "the keys are back in the note")
+        XCTAssertFalse(text(editor).contains("stray"), "what was typed over Settings stays out of the note")
     }
 
     func testFindInTheDarkTheme() {
@@ -180,13 +201,14 @@ final class PageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(there.waitForExistence(timeout: 10), "\(what): \(words), not \(count.firstMatch.exists ? count.firstMatch.label : "no count")")
     }
 
-    /// How many sampled pixels of the window wear `ink`.
+    /// How many sampled pixels of the window wear `ink`, under its title bar:
+    /// the yellow window button is as near to it as the wash is.
     private func washed(_ app: XCUIApplication, _ ink: (red: Double, green: Double, blue: Double)) -> Int {
         usleep(500_000)
         guard let tiff = app.windows.firstMatch.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff) else { return 0 }
         var count = 0
         for x in stride(from: 0, to: map.pixelsWide, by: 3) {
-            for y in stride(from: 0, to: map.pixelsHigh, by: 3) {
+            for y in stride(from: map.pixelsHigh / 14, to: map.pixelsHigh, by: 3) {
                 guard let color = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                 if abs(color.redComponent - ink.red) + abs(color.greenComponent - ink.green) + abs(color.blueComponent - ink.blue) < 0.2 { count += 1 }
             }

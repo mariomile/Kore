@@ -55,7 +55,7 @@ private struct PageMenu: View {
     /// The note's text, read once as the menu opens.
     @State private var text = ""
 
-    private var path: String? { session.notePath(of: route) }
+    private var path: String? { session.writtenPath(on: route) }
 
     /// The page whose agents show: the note, or the folder.
     private var agentsPage: PageAgents.Page? {

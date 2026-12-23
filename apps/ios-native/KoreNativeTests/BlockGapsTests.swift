@@ -57,6 +57,83 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(without("A", "B", in: "A\n\n\nB\n\nC\n"), "C\n")
     }
 
+    /// `text` once the blocks holding `lines` are dropped at the start of the
+    /// line holding `target`, or at the end of the text; nil when they stay.
+    private func dropping(_ lines: String..., before target: String?, in text: String) -> String? {
+        let ns = text as NSString
+        let blocks = lines.map { BlockModel.block(at: ns.lineRange(for: ns.range(of: $0)), in: ns) }
+        let place = target.map { ns.lineRange(for: ns.range(of: $0)).location } ?? ns.length
+        guard let move = BlockOps.relocate(blocks, to: place, in: ns) else { return nil }
+        let result = ns.replacingCharacters(in: move.edit.range, with: move.edit.replacement) as NSString
+        for (start, line) in zip(move.starts, lines) {
+            XCTAssertTrue(result.substring(from: start).hasPrefix(line), "\(line) starts at \(start) of \(result.debugDescription)")
+        }
+        return result as String
+    }
+
+    func testABlockDraggedKeepsOneBreakOnEachSide() {
+        let text = "A\n\nB\n\nC\n\nD\n"
+        XCTAssertEqual(dropping("B", before: "D", in: text), "A\n\nC\n\nB\n\nD\n")
+        XCTAssertEqual(dropping("C", before: "B", in: text), "A\n\nC\n\nB\n\nD\n")
+        XCTAssertEqual(dropping("A", before: nil, in: text), "B\n\nC\n\nD\n\nA\n")
+        XCTAssertEqual(dropping("D", before: "A", in: text), "D\n\nA\n\nB\n\nC\n")
+        XCTAssertEqual(dropping("C", before: "A", in: "A\n\nB\n\nC"), "C\n\nA\n\nB", "with no final newline")
+        XCTAssertEqual(dropping("A", before: nil, in: "A\n\nB"), "B\n\nA")
+        XCTAssertNil(dropping("B", before: "C", in: text), "right where it is")
+        XCTAssertEqual(dropping("C", before: "B", in: "---\ntags: [a]\n---\nB\n\nC\n"), "---\ntags: [a]\n---\nC\n\nB\n")
+        // A drop on the blank line itself, right under the block above it.
+        let ns = text as NSString
+        XCTAssertEqual(BlockOps.relocate([NSRange(location: 3, length: 2)], to: 8, in: ns).map { ns.replacingCharacters(in: $0.edit.range, with: $0.edit.replacement) },
+                       "A\n\nC\n\nB\n\nD\n")
+    }
+
+    func testItemsAndLinesThatTouchStayTogetherWhenDragged() {
+        XCTAssertEqual(dropping("- c", before: "- b", in: "- a\n- b\n- c\n"), "- a\n- c\n- b\n")
+        XCTAssertEqual(dropping("- a", before: nil, in: "- a\n- b\n- c"), "- b\n- c\n- a")
+        XCTAssertEqual(dropping("a", before: nil, in: "a\nb\nc"), "b\nc\na")
+        XCTAssertEqual(dropping("- x", before: "- b", in: "- a\n- b\n\nP\n\n- x\n"), "- a\n- x\n- b\n\nP\n", "an item on its own joins the list")
+        XCTAssertEqual(dropping("P", before: "- b", in: "- a\n- b\n\nP\n"), "- a\n\nP\n\n- b\n", "a paragraph never reads as the item above it")
+        XCTAssertEqual(dropping("- a", before: nil, in: "- a\n\t- one\n- b\n"), "- b\n- a\n\t- one\n", "with its children")
+    }
+
+    func testBlocksDraggedTogetherLandInOrder() {
+        let text = "A\n\nB\n\nC\n\nD\n"
+        XCTAssertEqual(dropping("A", "C", before: nil, in: text), "B\n\nD\n\nA\n\nC\n")
+        XCTAssertEqual(dropping("B", "D", before: "A", in: text), "B\n\nD\n\nA\n\nC\n")
+        XCTAssertEqual(dropping("- a", "- c", before: nil, in: "- a\n- b\n- c\n- d"), "- b\n- d\n- a\n- c")
+        XCTAssertNil(dropping("B", "C", before: "D", in: text))
+        XCTAssertEqual(dropping("- a", "\t- one", before: nil, in: "- a\n\t- one\n- b\n"), "- b\n- a\n\t- one\n", "a child in its picked parent")
+    }
+
+    /// Whatever the note, a drag or a delete keeps every other line, in order.
+    func testDragsAndDeletesLoseNoLine() {
+        var random = SystemRandomNumberGenerator()
+        let pieces = ["A", "B", "- a", "\t- b", "> q", "# H", "", "", ""]
+        let words = { (text: String) in text.components(separatedBy: "\n").filter { !BlockModel.isBlank($0) } }
+        for _ in 0..<2000 {
+            let lines = (0..<Int.random(in: 1...8, using: &random)).enumerated().map { index, _ in
+                let piece = pieces.randomElement(using: &random)!
+                return piece.isEmpty ? "" : piece + "\(index)"
+            }
+            let text = lines.joined(separator: "\n") + (Bool.random(using: &random) ? "\n" : "")
+            let ns = text as NSString
+            let blocks = BlockModel.blocks(in: NSRange(location: 0, length: ns.length), of: ns) { line in
+                BlockModel.isBlank(ns.substring(with: line)) ? nil : BlockModel.block(at: line, in: ns)
+            }
+            let picked = blocks.filter { _ in Int.random(in: 0..<3, using: &random) == 0 }
+            guard !picked.isEmpty else { continue }
+            let taken = picked.flatMap { words(ns.substring(with: $0)) }
+            let stay = words(text).filter { !taken.contains($0) }
+            let left = BlockOps.removals(of: picked, in: ns).reversed().reduce(ns) { $0.replacingCharacters(in: $1, with: "") as NSString }
+            XCTAssertEqual(words(left as String), stay, "deleting \(taken) from \(text.debugDescription)")
+            let target = (blocks.map(\.location) + [ns.length]).randomElement(using: &random)!
+            guard let move = BlockOps.relocate(picked, to: target, in: ns) else { continue }
+            let moved = ns.replacingCharacters(in: move.edit.range, with: move.edit.replacement)
+            XCTAssertEqual(words(moved).filter { !taken.contains($0) }, stay, "dragging \(taken) in \(text.debugDescription)")
+            XCTAssertEqual(words(moved).filter { taken.contains($0) }, taken, "dragging \(taken) in \(text.debugDescription)")
+        }
+    }
+
     func testTheCaretLeavesTheBreakABlockLeft() {
         let left = "A\n\nC\n" as NSString
         XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 2, in: left), 3)

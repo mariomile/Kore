@@ -114,14 +114,14 @@ extension EditorSession {
             guard NSMaxRange(sel) < text.length, let below = block(at: NSMaxRange(sel), in: text) else { return false }
             target = NSMaxRange(below)
         }
-        guard let move = BlockOps.relocate(sel, to: target, in: text), editStaysInZoom(move.range) else { return false }
+        guard let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
+              editStaysInZoom(move.edit.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        guard replace(move.range, with: move.replacement) else { return false }
-        renumber(around: move.caret)
+        guard replace(move.edit.range, with: move.edit.replacement) else { return false }
+        renumber(around: landed)
         blockMode = true
-        // relocate's caret is where the moved text now starts.
-        view.setSelectedRange(NSRange(location: move.caret, length: min(sel.length, (view.string as NSString).length - move.caret)))
+        view.setSelectedRange(NSRange(location: landed, length: min(sel.length, (view.string as NSString).length - landed)))
         return true
     }
 

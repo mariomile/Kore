@@ -65,24 +65,69 @@ enum BlockOps {
 
     // MARK: Drag
 
-    /// The block at `block` taken out and put back at the line starting at
-    /// `target` (a block drag): nil when `target` is inside the block or
-    /// leaves it where it is. The caret lands at the block's new start.
-    static func relocate(_ block: NSRange, to target: Int, in text: NSString) -> Move? {
-        guard target < block.location || target > NSMaxRange(block) else { return nil }
-        let whole = NSUnionRange(block, NSRange(location: target, length: 0))
+    /// Blocks set down somewhere else in their note: the edit, and where each
+    /// of them starts once it is in.
+    struct Relocation {
+        let edit: Edit
+        let starts: [Int]
+    }
+
+    /// `blocks` taken out and set down together, in order, at the line
+    /// starting at `target` (a block drag); nil when they stay where they are.
+    /// No empty line stays where they were (`removals`), and a block that
+    /// stood apart from its neighbours stands apart where it lands, except
+    /// beside an item when it is one. `piece` may rewrite a block's Markdown
+    /// for its place, between the lines `next` and `previous`.
+    static func relocate(_ blocks: [NSRange], to target: Int, in text: NSString,
+                         piece: (_ block: String, _ next: String?, _ previous: String?) -> String = { block, _, _ in block }) -> Relocation? {
         // Work with every line ending in a newline; a note without a final
         // one gets it back off at the end.
-        let lastOpen = NSMaxRange(whole) == text.length && !text.hasSuffix("\n")
-        let span = (text.substring(with: whole) + (lastOpen ? "\n" : "")) as NSString
-        let inner = NSRange(location: block.location - whole.location,
-                            length: block.length + (lastOpen && NSMaxRange(block) == text.length ? 1 : 0))
-        let moved = span.substring(with: inner)
-        let rest = span.replacingCharacters(in: inner, with: "") as NSString
-        let at = target < block.location ? 0 : rest.length
-        var out = rest.replacingCharacters(in: NSRange(location: at, length: 0), with: moved)
-        if lastOpen { out.removeLast() }
-        return Move(range: whole, replacement: out, caret: whole.location + at, firstNumber: nil)
+        let open = text.length > 0 && !text.hasSuffix("\n")
+        let whole = open ? text.appending("\n") as NSString : text
+        // An item picked with one it holds goes along in it.
+        let blocks = blocks.sorted { ($0.location, -$0.length) < ($1.location, -$1.length) }.reduce(into: [NSRange]()) { blocks, block in
+            if let last = blocks.last, block.location < NSMaxRange(last) { return }
+            let isLast = open && NSMaxRange(block) == text.length
+            blocks.append(NSRange(location: block.location, length: block.length + (isLast ? 1 : 0)))
+        }
+        let target = open && target == text.length ? whole.length : target
+        guard let first = blocks.first, !blocks.contains(where: { target > $0.location && target < NSMaxRange($0) }) else { return nil }
+
+        let gone = removals(of: blocks, in: whole)
+        let kept = gone.reversed().reduce(whole) { $0.replacingCharacters(in: $1, with: "") as NSString }
+        let at = target - gone.reduce(0) { $0 + max(0, min(target, NSMaxRange($1)) - $1.location) }
+        let properties = BlockModel.protectedRanges(kept).frontmatter.map(NSMaxRange) ?? 0
+        let previous = at > properties ? kept.substring(with: kept.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
+        let next = at < kept.length ? kept.substring(with: kept.lineRange(for: NSRange(location: at, length: 0))) : nil
+
+        let isApart = blocks.contains { block in
+            [block.location - 1, NSMaxRange(block)].allSatisfy { $0 < 0 || $0 >= whole.length || BlockGaps.blankLine(at: $0, in: whole) != nil }
+        }
+        // The blank line between two blocks that end up side by side.
+        let gap = { (above: String?, below: String?) -> String in
+            guard isApart, let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below) else { return "" }
+            return BlockModel.isItem(above) && BlockModel.isItem(below) ? "" : "\n"
+        }
+        var landed = "", above = previous
+        var starts: [Int] = []
+        for block in blocks {
+            let moved = piece(whole.substring(with: block), next, previous)
+            landed += gap(above, moved)
+            starts.append(at + (landed as NSString).length)
+            landed += moved
+            above = moved
+        }
+        landed += gap(above, next)
+
+        var result = kept.replacingCharacters(in: NSRange(location: at, length: 0), with: landed) as NSString
+        if open { result = result.substring(to: result.length - 1) as NSString }
+        // Nothing changed before the first of the two places, or after the last.
+        let low = min(gone.first?.location ?? first.location, target)
+        let high = min(max(gone.last.map(NSMaxRange) ?? first.location, target), text.length)
+        let range = NSRange(location: low, length: high - low)
+        let replacement = result.substring(with: NSRange(location: low, length: result.length - (text.length - high) - low))
+        guard replacement != text.substring(with: range) else { return nil }
+        return Relocation(edit: (range, replacement), starts: starts)
     }
 
     // MARK: Indent

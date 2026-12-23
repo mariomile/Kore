@@ -560,12 +560,12 @@ extension EditorSession {
             view.gripDragging = false
             view.showDrop(at: nil)
             dropTarget = nil
-            guard let target, let move = BlockOps.relocate(block, to: target, in: text),
-                  editStaysInZoom(move.range) else { return }
+            guard let target, let move = BlockOps.relocate([block], to: target, in: text), let landed = move.starts.first,
+                  editStaysInZoom(move.edit.range) else { return }
             onBlock(line) { view, _ in
-                guard self.replace(move.range, with: move.replacement) else { return }
-                view.setSelectedRange(NSRange(location: move.caret, length: 0))
-                self.renumber(around: move.caret)
+                guard self.replace(move.edit.range, with: move.edit.replacement) else { return }
+                view.setSelectedRange(NSRange(location: landed, length: 0))
+                self.renumber(around: landed)
                 // The list the block left counts on too.
                 let left = target > block.location ? block.location : NSMaxRange(block)
                 if left < (view.string as NSString).length { self.renumber(around: left) }

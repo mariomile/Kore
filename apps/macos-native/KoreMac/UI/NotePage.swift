@@ -210,7 +210,10 @@ struct NoteHeader: View {
                 // A weekly note's subject: the week, its days, ‹ This week ›.
                 MacWeekHeader(week: week)
             } else if let title {
+                // As high as a title written in the text, its properties as far under it.
                 NoteTitleField(path: path, title: title)
+                    .padding(.top, MacTokens.space1 - MacTokens.space3)
+                    .padding(.bottom, MacTokens.space1)
             }
             // The note's properties under its title, as Tauri's note page
             // (under a note's own `# ` heading, the editor lays them out).

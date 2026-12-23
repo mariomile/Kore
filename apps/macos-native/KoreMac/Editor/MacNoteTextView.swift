@@ -74,8 +74,8 @@ extension NSTextLayoutFragment {
     }
 
     /// The room above a note's first line that TextKit drops, for what draws
-    /// in it (a picture, a card's edge, a table's header); 0 on any other
-    /// line. The text starts that much lower on the page (`layoutColumn`).
+    /// in it (a picture, a card's edge, a table's header) and for the title;
+    /// 0 on any other line. The text starts that much lower on the page (`layoutColumn`).
     var openingRoom: CGFloat {
         guard let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
               let string = (textElement as? NSTextParagraph)?.attributedString else { return 0 }
@@ -95,7 +95,7 @@ extension NSAttributedString {
     /// a text's first.
     var openingRoom: CGFloat {
         guard length > 0, let style = attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
-        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage]
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage, .macTitle]
         return drawn.contains { attribute($0, at: 0, effectiveRange: nil) != nil } ? style.paragraphSpacingBefore + style.lineSpacing : 0
     }
 }
@@ -2065,9 +2065,12 @@ final class MacNoteTextView: NSTextView {
 final class MacLinkCardFragment: NSTextLayoutFragment {
     var url = ""
 
+    /// The block gap over the card, part of the fragment.
+    private var gap: CGFloat { textLineFragments.first?.typographicBounds.minY ?? 0 }
+
     /// Where the card draws, in the text container.
     var cardRect: CGRect {
-        CGRect(x: 0, y: layoutFragmentFrame.minY, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width,
+        CGRect(x: 0, y: layoutFragmentFrame.minY + gap, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width,
                height: MacMarkdownStyler.cardHeight)
     }
 
@@ -2079,7 +2082,7 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
     override func draw(at point: CGPoint, in context: CGContext) {
         let width = max(0, (textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width))
         let height = MacMarkdownStyler.cardHeight
-        let box = CGRect(x: point.x, y: point.y, width: width, height: height)
+        let box = CGRect(x: point.x, y: point.y + gap, width: width, height: height)
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }

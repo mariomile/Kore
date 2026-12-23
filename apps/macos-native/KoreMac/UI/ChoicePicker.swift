@@ -88,6 +88,8 @@ struct ChoicePicker: View {
             }
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
+            // The arrow of a card above its value is a safe area, which a list scrolls under.
+            .clipped()
         }
         .panelWidth(width)
         .accessibilityIdentifier("picker")

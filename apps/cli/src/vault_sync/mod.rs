@@ -415,7 +415,7 @@ impl<R: Runner> VaultSync<R> {
     fn replay(&self, journal: &mut Journal, report: &mut SyncReport) -> Result<(), CliError> {
         let mut kept = Vec::with_capacity(journal.operations.len());
         for operation in journal.operations.drain(..) {
-            let output = self.inner.run(&operation.args, operation.stdin.as_deref());
+            let output = self.run_inner(&operation);
             if output.success && self.commit(&operation)? {
                 report.replayed += 1;
                 kept.push(operation);
@@ -478,6 +478,16 @@ impl<R: Runner> VaultSync<R> {
         output.success
     }
 
+    /// Run `operation` as whoever asked for it, so the CLI's rules for agents
+    /// hold here and in a replay too.
+    fn run_inner(&self, operation: &Operation) -> RunOutput {
+        let stdin = operation.stdin.as_deref();
+        match &operation.agent {
+            Some(agent) => self.inner.run_as(&operation.args, stdin, agent, None),
+            None => self.inner.run(&operation.args, stdin),
+        }
+    }
+
     fn write(&self, operation: Operation) -> RunOutput {
         let _tree = self.tree.write().unwrap_or_else(|err| err.into_inner());
         let mut journal = self.journal.lock().unwrap_or_else(|err| err.into_inner());
@@ -488,8 +498,7 @@ impl<R: Runner> VaultSync<R> {
                 eprintln!("kore sync: {err}");
             }
         }
-        // The host signs the commit itself, so its child keeps no journal.
-        let output = self.inner.run(&operation.args, operation.stdin.as_deref());
+        let output = self.run_inner(&operation);
         if !output.success {
             return output;
         }
@@ -557,7 +566,7 @@ impl<R: Runner> VaultSync<R> {
         };
         if operation.is_read() {
             let _tree = self.tree.read().unwrap_or_else(|err| err.into_inner());
-            return self.inner.run(args, stdin);
+            return self.run_inner(&operation);
         }
         self.write(operation)
     }

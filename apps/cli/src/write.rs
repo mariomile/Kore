@@ -121,7 +121,7 @@ pub const AGENT_ENV: &str = "KORE_AGENT";
 /// Set alongside [`AGENT_ENV`]: the agent's commit address.
 pub const AGENT_EMAIL_ENV: &str = "KORE_AGENT_EMAIL";
 
-/// Set alongside [`AGENT_ENV`]: the graph root the journal lives in.
+/// The graph root the journal lives in; unset when the caller keeps none.
 pub const AGENT_GRAPH_ENV: &str = "KORE_AGENT_GRAPH";
 
 /// The graph-relative journal of notes agents wrote, which the app reads to

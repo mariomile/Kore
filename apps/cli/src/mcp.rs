@@ -110,6 +110,9 @@ pub trait Runner {
 pub struct ProcessRunner {
     pub exe: PathBuf,
     pub graph: PathBuf,
+    /// Whether a tool call's child records what its agent reads and writes.
+    /// Off behind [`crate::vault_sync::VaultSync`], which signs the commit itself.
+    pub records: bool,
 }
 
 impl Runner for ProcessRunner {
@@ -146,13 +149,16 @@ impl ProcessRunner {
         match agent {
             Some(agent) => command
                 .env(crate::write::AGENT_ENV, &agent.name)
-                .env(crate::write::AGENT_EMAIL_ENV, &agent.email)
-                .env(crate::write::AGENT_GRAPH_ENV, &self.graph),
+                .env(crate::write::AGENT_EMAIL_ENV, &agent.email),
             None => command
                 .env_remove(crate::write::AGENT_ENV)
-                .env_remove(crate::write::AGENT_EMAIL_ENV)
-                .env_remove(crate::write::AGENT_GRAPH_ENV),
+                .env_remove(crate::write::AGENT_EMAIL_ENV),
         };
+        if agent.is_some() && self.records {
+            command.env(crate::write::AGENT_GRAPH_ENV, &self.graph);
+        } else {
+            command.env_remove(crate::write::AGENT_GRAPH_ENV);
+        }
         command
             .arg("--graph")
             .arg(&self.graph)
@@ -859,10 +865,12 @@ mod tests {
         call(&server, "claim_task", arguments.clone());
         call(&server, "list_tasks", json!({ "assignee": "me" }));
         let calls = recorder.calls.borrow();
-        assert_eq!(calls[0].0, ["task", "--why=They asked", "--", "claim_task"]);
+        let (id, call) = calls[0].0.split_last().unwrap();
+        assert_eq!(call, ["task", "--why=They asked", "claim_task"]);
+        assert_eq!(id.strip_prefix("--new-id=").map(str::len), Some(6));
         let stdin = calls[0].1.as_deref().unwrap();
         assert_eq!(serde_json::from_str::<Value>(stdin).unwrap(), arguments);
-        assert_eq!(calls[1].0, ["task", "--", "list_tasks"]);
+        assert_eq!(calls[1].0, ["task", "list_tasks"]);
 
         let reader = Server::new(&recorder, true);
         let names = tool_names(&reader);

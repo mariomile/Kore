@@ -106,6 +106,7 @@ fn write_as_agent(graph: &Graph, proposal: &Proposal) -> Result<crate::mcp::RunO
     let runner = ProcessRunner {
         exe: std::env::current_exe()?,
         graph: graph.root.clone(),
+        records: true,
     };
     let output = runner.run_as(&args, stdin.as_deref(), &proposal.agent, None);
     if !output.success {

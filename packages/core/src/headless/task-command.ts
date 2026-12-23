@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { toAppError } from '../errors'
-import { noteFileStemForTitle, notePath } from '../graph/paths'
+import { collisionStem, noteFileStemForTitle, notePath } from '../graph/paths'
 import { call } from '../ipc/invoke'
+import { newBlockId } from '../markdown/block-ids'
 import { OPEN_TASK_BOXES } from '../tasks/shared-task'
 import { TASK_TOOLS } from '../tasks/task-tools'
 import {
@@ -20,6 +21,7 @@ const requestSchema = z.discriminatedUnion('kind', [
     tool: z.string(),
     arguments: z.unknown(),
     agent: z.string().nullable(),
+    newId: z.string().nullable(),
   }),
   z.object({ kind: z.literal('checkEdit'), before: z.string(), after: z.string() }),
 ])
@@ -46,8 +48,7 @@ const fileTaskVault: TaskVault = {
       if (toAppError(error).kind !== 'notFound') {
         throw error
       }
-      const path = notePath(noteFileStemForTitle(TASKS_NOTE))
-      return await call('task_note_create', { path, source: `# ${TASKS_NOTE}\n` }, noteSchema)
+      return await createTasksNote()
     }
   },
   edit: async <Result>(path: string, edit: (source: string) => TaskEdit<Result>) => {
@@ -60,6 +61,21 @@ const fileTaskVault: TaskVault = {
     }
     throw new TaskToolError(`${path} keeps changing. Try again.`)
   },
+}
+
+/** A new Tasks note, under the first name that no private note holds. */
+async function createTasksNote(): Promise<TaskNote> {
+  const stem = noteFileStemForTitle(TASKS_NOTE)
+  for (let ordinal = 1; ; ordinal += 1) {
+    const note = await call(
+      'task_note_create',
+      { path: notePath(collisionStem(stem, ordinal)), source: `# ${TASKS_NOTE}\n` },
+      noteSchema.nullable(),
+    )
+    if (note !== null) {
+      return note
+    }
+  }
 }
 
 async function findNote(reference: string): Promise<TaskNote> {
@@ -98,5 +114,6 @@ async function answer(request: z.output<typeof requestSchema>): Promise<unknown>
   return await tool.run(fileTaskVault, request.arguments, {
     agent: request.agent,
     now: new Date(),
+    newId: request.newId ?? newBlockId(),
   })
 }

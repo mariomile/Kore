@@ -254,6 +254,10 @@ enum Command {
     Task {
         /// The tool's name
         tool: String,
+        /// The id for the task this call names, when it has none: a call run
+        /// again on a newer vault names it the same
+        #[arg(long, hide = true)]
+        new_id: Option<String>,
     },
     /// Append a markdown block to a note (after one blank line)
     Append {
@@ -764,7 +768,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             in_note,
             undo,
         } => commands::done::run(&graph, cli.json, text, in_note.as_deref(), *undo),
-        Command::Task { tool } => commands::task::run(&graph, tool),
+        Command::Task { tool, new_id } => commands::task::run(&graph, tool, new_id.as_deref()),
         Command::Append { note, text, stdin } => {
             commands::append::run(&graph, cli.json, note, text.as_deref(), *stdin)
         }
@@ -789,6 +793,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             let runner = mcp::ProcessRunner {
                 exe: std::env::current_exe()?,
                 graph: graph.root.clone(),
+                records: !*sync,
             };
             let runner: vault_sync::AnyRunner = if *sync {
                 Box::new(start_sync(&graph.root, runner, *sync_every)?)
@@ -835,6 +840,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             let runner = mcp::ProcessRunner {
                 exe: std::env::current_exe()?,
                 graph: graph.root.clone(),
+                records: false,
             };
             let sync = vault_sync::VaultSync::open(&graph.root, runner, Default::default())?;
             let mut report = if *confirm_deletions {

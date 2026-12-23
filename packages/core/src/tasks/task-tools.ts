@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { newBlockId } from '../markdown/block-ids'
 import { parseNote } from '../markdown/extract'
 import { pasteTaskBlock } from '../markdown/task-move'
 import {
@@ -235,7 +234,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
         throw new TaskToolError('`after_approval` needs `approve: true`.')
       }
       const assignee = assigneeArgument(args.assignee, args, caller)
-      const id = newBlockId()
+      const id = caller.newId
       const lines = newSharedTask(
         {
           text: args.text,

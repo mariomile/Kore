@@ -8,11 +8,12 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use kore_graph_paths::eviction_placeholder;
 use rusqlite::{params, Connection};
 
 use crate::error::CliError;
 use crate::keys::fold_key;
-use crate::note_file::{checked_note_path, parse_note_meta, walk_notes};
+use crate::note_file::{checked_note_path, ensure_not_private, parse_note_meta, walk_notes};
 use crate::paths::{daily_path, parse_calendar_date};
 
 /// What a `<note>` argument resolved to.
@@ -114,6 +115,12 @@ fn collect_paths(conn: &Connection, sql: &str, key: &str) -> Result<Vec<String>,
     Ok(paths)
 }
 
+/// Whether an indexed note is still at its path, evicted by iCloud or not.
+fn on_disk(root: &Path, rel_path: &str) -> bool {
+    let absolute = root.join(rel_path);
+    absolute.is_file() || eviction_placeholder(&absolute).is_some_and(|path| path.is_file())
+}
+
 /// The index-free fallback: derive every note's title/aliases from disk and
 /// match the same fold keys (`walk_notes` returns paths sorted, so the
 /// deterministic-first-match rule holds here too).
@@ -190,9 +197,13 @@ pub fn resolve_note(
         Some(conn) => index_lookup(conn, &key)?,
         None => Vec::new(),
     };
+    matches.retain(|rel_path| on_disk(root, rel_path));
     if matches.is_empty() {
         matches = scan_lookup(root, &key)?;
     }
+    // A title several notes share names the public one: a private twin
+    // answers only when it is the one meant.
+    matches.sort_by_key(|rel_path| ensure_not_private(root, rel_path).is_err());
     match matches.split_first() {
         None => {
             if let Some(conn) = conn {
@@ -241,7 +252,24 @@ fn near_misses(conn: &Connection, key: &str) -> Result<Vec<String>, CliError> {
 
 #[cfg(test)]
 mod tests {
-    use super::as_graph_path;
+    use super::{as_graph_path, resolve_note};
+
+    #[test]
+    fn a_note_moved_since_the_index_was_built_is_found_where_it_is() {
+        let vault = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(vault.path().join("New")).expect("mkdir");
+        std::fs::write(vault.path().join("New/plan.md"), "# Plan\n").expect("write");
+        let index = rusqlite::Connection::open_in_memory().expect("index");
+        index
+            .execute_batch(
+                "CREATE TABLE notes (id TEXT, path TEXT, kind TEXT);
+                 CREATE TABLE note_claims (note_path TEXT, key TEXT, tier INTEGER);
+                 INSERT INTO note_claims VALUES ('Old/plan.md', 'plan', 1);",
+            )
+            .expect("schema");
+        let found = resolve_note("Plan", vault.path(), Some(&index)).expect("found");
+        assert_eq!(found.rel_path(), "New/plan.md");
+    }
 
     #[test]
     fn explicit_paths_accept_root_and_nested_notes_only() {

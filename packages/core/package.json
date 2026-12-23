@@ -17,6 +17,7 @@
     "./cloud": "./src/cloud/index.ts",
     "./cloud/note-rules": "./src/cloud/note-rules.ts",
     "./cloud/file-rules": "./src/cloud/file-rules.ts",
+    "./markdown/block-ids": "./src/markdown/block-ids.ts",
     "./markdown/edit": "./src/markdown/edit.ts",
     "./x/post-card": "./src/x/post-card.ts",
     "./connectors/readwise": "./src/connectors/readwise.ts",

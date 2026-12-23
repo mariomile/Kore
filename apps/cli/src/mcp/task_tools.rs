@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use super::tools::{Effect, Invocation, Tool};
 
 /// Written by the core's `task-command.test.ts`, which fails when it is stale.
-const CATALOG: &str = include_str!("task-tools.json");
+const CATALOG: &str = include_str!("task-tools.gen.json");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,9 +59,24 @@ pub(crate) fn only_reads(name: &str) -> bool {
 }
 
 /// `kore task <tool>` with the arguments as they came, on stdin: the core
-/// checks them.
+/// checks them. The id of a task it names is chosen here, so that the synced
+/// host can run the call again and later calls still find the task.
 fn invocation(tool: &Tool, args: &Map<String, Value>) -> Result<Invocation, String> {
-    let mut invocation = Invocation::new("task").positionals(&[tool.name.to_string()]);
+    let mut invocation = Invocation::new("task").subcommand(tool.name);
+    if tool.effect != Effect::Read {
+        invocation = invocation.option("new-id", Some(new_block_id()));
+    }
     invocation.stdin = Some(Value::Object(args.clone()).to_string());
     Ok(invocation)
+}
+
+/// A block id as the core's `newBlockId` makes them.
+fn new_block_id() -> String {
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut random = [0u8; 6];
+    getrandom::fill(&mut random).expect("the OS random number generator is unavailable");
+    random
+        .iter()
+        .map(|byte| char::from(ALPHABET[usize::from(*byte) % ALPHABET.len()]))
+        .collect()
 }

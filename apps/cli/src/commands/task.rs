@@ -26,13 +26,19 @@ const APPROVE_TAG: &str = "#approve";
 const NOT_FOUND: &str = "notFound";
 
 /// Run `tool` with the JSON arguments on stdin and print its JSON result.
-pub fn run(graph: &Graph, tool: &str) -> Result<(), CliError> {
+pub fn run(graph: &Graph, tool: &str, new_id: Option<&str>) -> Result<(), CliError> {
     let arguments: Value = serde_json::from_str(&read_stdin()?)
         .map_err(|err| CliError::Usage(format!("the arguments are not JSON: {err}")))?;
     let agent = current_agent()
         .map(|agent| agent.name)
         .filter(|name| name != UNNAMED);
-    let request = json!({ "kind": "tool", "tool": tool, "arguments": arguments, "agent": agent });
+    let request = json!({
+        "kind": "tool",
+        "tool": tool,
+        "arguments": arguments,
+        "agent": agent,
+        "newId": new_id,
+    });
     print_json(&ask_core(&graph.root, &request)?)
 }
 
@@ -115,8 +121,13 @@ fn serve(root: &Path, command: &str, args: &Value) -> Result<Value, CliError> {
         "task_note_create" => {
             let NewNoteArgs { path, source } = parse(args)?;
             match atomic_create(&checked_note_path(root, &path)?, &source) {
-                // Another agent just made it: its note is the one.
-                Ok(()) | Err(CreateError::Exists) => note(root, &path),
+                Ok(()) => note(root, &path),
+                // Another agent just made it: its note is the one. A private
+                // note there is nobody's to use, and the core picks the next name.
+                Err(CreateError::Exists) => match note(root, &path) {
+                    Err(CliError::Private(_)) => Ok(Value::Null),
+                    found => found,
+                },
                 Err(CreateError::Other(err)) => Err(err.into()),
             }
         }
@@ -232,5 +243,22 @@ mod tests {
         std::fs::write(dir.path().join("notes/tasks.md"), "# Tasks\n\n- [ ] One\n").unwrap();
         let again = serve(dir.path(), "task_note_create", &args).unwrap();
         assert_eq!(again["source"], "# Tasks\n\n- [ ] One\n");
+    }
+
+    #[test]
+    fn a_private_tasks_note_leaves_the_name_to_a_public_one() {
+        let dir = vault();
+        let private = "---\nprivate: true\n---\n# Tasks\n";
+        std::fs::write(dir.path().join("notes/tasks.md"), private).unwrap();
+        let create = |path: &str| {
+            let args = json!({ "path": path, "source": "# Tasks\n" });
+            serve(dir.path(), "task_note_create", &args).unwrap()
+        };
+        assert_eq!(create("notes/tasks.md"), Value::Null);
+        assert_eq!(create("notes/tasks-2.md")["path"], "notes/tasks-2.md");
+        assert_eq!(
+            note(dir.path(), "Tasks").unwrap()["path"],
+            "notes/tasks-2.md"
+        );
     }
 }

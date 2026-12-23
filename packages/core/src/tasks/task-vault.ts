@@ -1,4 +1,4 @@
-import { newBlockId } from '../markdown/block-ids'
+import { isTemplatePath } from '../graph/paths'
 import { compareTaskPriority, type TaskPriority } from '../indexing/task-priority'
 import {
   isAssigneeName,
@@ -54,11 +54,13 @@ export interface TaskVault {
   edit<Result>(path: string, edit: (source: string) => TaskEdit<Result>): Promise<Result>
 }
 
-/** Who is calling, and when. */
+/** Who is calling, when, and with what new id. */
 export interface TaskCaller {
   /** The connection's name; null for the vault's owner key. */
   readonly agent: string | null
   readonly now: Date
+  /** A fresh block id, for the task of this call that has none. */
+  readonly newId: string
 }
 
 /** A refusal the agent should read, not a crash. */
@@ -103,9 +105,11 @@ export interface FoundTask {
   readonly task: SharedTask
 }
 
-/** Every task of `notes`, open or not. */
+/** Every task of `notes`, open or not; a template's checkboxes are not tasks. */
 export function tasksIn(notes: readonly TaskNote[]): FoundTask[] {
-  return notes.flatMap((note) => readSharedTasks(note.source).map((task) => ({ note, task })))
+  return notes
+    .filter(({ path }) => !isTemplatePath(path))
+    .flatMap((note) => readSharedTasks(note.source).map((task) => ({ note, task })))
 }
 
 /** A task as the agent reads it; the user's own has `assignee: "user"`. */
@@ -189,7 +193,7 @@ export async function changeTask(
   patch: (task: SharedTask) => TaskPatch,
 ): Promise<TaskView> {
   const { note, task: seen } = await findTask(vault, reference)
-  const id = seen.id ?? newBlockId()
+  const id = seen.id ?? caller.newId
   const changed = await vault.edit(note.path, (source) => {
     const task = sameTask(readSharedTasks(source), seen)
     if (task === undefined) {
@@ -228,17 +232,17 @@ export function openTasksOf(notes: readonly TaskNote[], agent: string): TaskView
  * user may close: agents finish those with complete_task, the user approves in Kore.
  */
 export function refuseApproval(before: string, after: string): void {
-  const waiting = (task: SharedTask) => task.needsApproval && isOpenTask(task)
-  const left = readSharedTasks(after).filter(waiting)
-  const closed = readSharedTasks(before)
-    .filter(waiting)
-    .find(
-      (task) =>
-        !left.some(({ id, text }) => (task.id === null ? text === task.text : id === task.id)),
-    )
-  if (closed !== undefined) {
-    throw new TaskToolError(
-      `Only the user can close "${closed.text}" (#approve). Use complete_task to send it for their ok, or update_task to change it.`,
-    )
+  const waiting = (source: string) =>
+    readSharedTasks(source).filter((task) => task.needsApproval && isOpenTask(task))
+  const left = waiting(after)
+  // Each one needs its own line afterwards: a twin or a decoy can't stand for two.
+  for (const task of waiting(before)) {
+    const kept = left.findIndex(({ id, text }) => id === task.id && text === task.text)
+    if (kept === -1) {
+      throw new TaskToolError(
+        `Only the user can close "${task.text}" (#approve). Use complete_task to send it for their ok, or update_task to change it.`,
+      )
+    }
+    left.splice(kept, 1)
   }
 }

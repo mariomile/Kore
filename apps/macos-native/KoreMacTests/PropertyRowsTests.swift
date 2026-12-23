@@ -195,9 +195,10 @@ import XCTest
 
     func testALongNameEndsBeforeItsValue() async throws {
         let drawing = try await draw("a_text: Empty\nthe_harbour_master_on_duty_tonight: Empty\n", dark: false, unfolded: false)
-        XCTAssertNotNil(drawing.span(name(2)), "the name is drawn")
-        XCTAssertNil(drawing.span(CGRect(x: Self.column - 13, y: 2 * Self.pitch, width: 13, height: PropertyRowMetrics.height)), "nothing of it reaches its value")
-        XCTAssertTrue(drawing.pixels(value(2)) == drawing.pixels(value(1)), "the value is drawn as beside a short name")
+        let row = 3 // under Tags, a_text and the checkbox, which shows even when empty
+        XCTAssertNotNil(drawing.span(name(row)), "the name is drawn")
+        XCTAssertNil(drawing.span(CGRect(x: Self.column - 13, y: CGFloat(row) * Self.pitch, width: 13, height: PropertyRowMetrics.height)), "nothing of it reaches its value")
+        XCTAssertTrue(drawing.pixels(value(row)) == drawing.pixels(value(1)), "the value is drawn as beside a short name")
     }
 
     func testADateKoreCannotReadShowsAsWritten() async throws {

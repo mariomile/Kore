@@ -44,6 +44,19 @@ struct OutsideHeader: View {
     }
 }
 
+extension OutsideFile.Kind {
+    /// What the file's tab shows beside its name.
+    var icon: String {
+        switch self {
+        case .note: "Note"
+        case .canvas: "BoardView"
+        case .pdf: "Book"
+        case .web: "Globe"
+        case .image: "Image"
+        }
+    }
+}
+
 /// "Downloads · Not in your vault", and what differs from it: a locked file,
 /// one that went, one the vault has.
 private struct OutsidePlace: View {

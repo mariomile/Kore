@@ -137,10 +137,10 @@ final class EndToEndTests: XCTestCase {
         return image.image
     }
 
-    private func wait(_ what: String, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+    private func wait(_ what: @autoclosure () -> String, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
         let end = Date.now.addingTimeInterval(seconds)
         while !condition(), Date.now < end { p(0.25) }
-        XCTAssertTrue(condition(), what, file: file, line: line)
+        XCTAssertTrue(condition(), what(), file: file, line: line)
     }
 
     private func button(_ start: String, in host: XCUIApplication) -> XCUIElement {
@@ -399,7 +399,8 @@ final class EndToEndTests: XCTestCase {
         try share(Self.post, as: "second-of-two", again: true) { pick(note: "Garden plan 8") }
         letKoreTakeTheShare()
         wait("the link is in the first note", 30) { read("Notes/Garden plan 7.md").contains("https://www.swift.org/about/") }
-        wait("the post's words are in the second", 40) { read("Notes/Garden plan 8.md").contains("Four more years") }
+        wait("the post's link is in the second", 30) { read("Notes/Garden plan 8.md").contains("266031293945503744") }
+        wait("and its words: \(read("Notes/Garden plan 8.md"))", 40) { read("Notes/Garden plan 8.md").contains("Four more years") }
     }
 
     /// The widget cannot read the vault on an iPhone, so the vault is closed

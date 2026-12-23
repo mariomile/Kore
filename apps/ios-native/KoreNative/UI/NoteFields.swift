@@ -124,6 +124,9 @@ final class NoteChromeModel {
     /// The title carries the chevron, so the properties need none of their own.
     var foldsFromTitle: Bool { hasProperties && (titleFold != nil || inlineName != nil) }
     @ObservationIgnored var titleFoldChanged: () -> Void = {}
+    /// Writes what the open value editor holds, now. Its page leaves the screen
+    /// only once its sheet has slid away: too late for the cell behind it.
+    @ObservationIgnored var writeTyped: () -> Void = {}
 
     @ObservationIgnored var vault: Vault?
     /// The app's store, for the note's types and pins (nil on a bare editor).

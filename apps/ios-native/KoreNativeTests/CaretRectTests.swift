@@ -50,6 +50,8 @@ final class CaretRectTests: XCTestCase {
                 h.tearDown()
             }
         }
+        assertFullCaret("### Gaps `x`|\n\nBody.", id: "CAR-33d")
+        assertFullCaret("Words[^1]|\n\n[^1]: Note", id: "CAR-33e")
     }
 
     /// UIKit places the caret again while the keyboard comes up: at the

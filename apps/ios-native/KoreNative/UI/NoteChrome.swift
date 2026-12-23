@@ -1013,17 +1013,23 @@ final class NoteTextView: UITextView {
     }
 
     /// The font of the letters a caret stands with: the next letter's, and at a
-    /// line's end the last one's when it is taller. A line's break keeps the
-    /// body's font, which stood a short caret low after a title's last letter. A
-    /// hidden marker's collapsed font says nothing: what is typed next then.
+    /// line's end the tallest in that line, so a small footnote or code word
+    /// there doesn't shrink it. The break only counts on a line with no letters:
+    /// it keeps the body's font, which gave a heading a caret of another height
+    /// after its last letter. A hidden marker's collapsed font says nothing:
+    /// what is typed next then.
     private func lettersFont(at offset: Int) -> UIFont? {
         let text = textStorage.string as NSString
-        let atLineEnd = offset == text.length || text.character(at: offset) == 10
-        let last = atLineEnd && offset > 0 && text.character(at: offset - 1) != 10 ? offset - 1 : nil
-        let fonts = [last, offset < text.length ? offset : nil].compactMap { $0 }
-            .compactMap { textStorage.attribute(.font, at: $0, effectiveRange: nil) as? UIFont }
-            .filter { $0.pointSize > 1 }
-        return fonts.max { $0.lineHeight < $1.lineHeight } ?? typingAttributes[.font] as? UIFont
+        let next = offset < text.length ? textStorage.attribute(.font, at: offset, effectiveRange: nil) as? UIFont : nil
+        var tallest: UIFont?
+        if offset == text.length || text.character(at: offset) == 10 {
+            let start = text.lineRange(for: NSRange(location: offset, length: 0)).location
+            textStorage.enumerateAttribute(.font, in: NSRange(location: start, length: offset - start)) { value, _, _ in
+                guard let font = value as? UIFont, font.pointSize > 1, font.lineHeight > tallest?.lineHeight ?? 0 else { return }
+                tallest = font
+            }
+        }
+        return tallest ?? next.flatMap { $0.pointSize > 1 ? $0 : nil } ?? typingAttributes[.font] as? UIFont
     }
 
     /// The tint and handles of a selection start and end where the caret

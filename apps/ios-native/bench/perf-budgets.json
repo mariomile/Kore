@@ -140,6 +140,12 @@
       "budget": 0,
       "target": 0
     },
+    "dailyPostTypeDropped": {
+      "label": "Daily, typing right under a saved post, frames missed",
+      "unit": "frames",
+      "budget": 3,
+      "target": 0
+    },
     "memoryIdleMb": {
       "label": "Memory, idle after launch",
       "unit": "MB",

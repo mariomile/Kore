@@ -8,7 +8,15 @@ import {
   type FolderCount,
 } from './cache'
 import { describeNote } from './note'
-import { AFTER_MIGRATIONS, HISTORY_DAYS, MIGRATIONS, SCHEMA } from './schema'
+import {
+  AFTER_MIGRATIONS,
+  BLOCK_ID_NOTES,
+  HISTORY_DAYS,
+  MIGRATIONS,
+  OPEN_TASK_NOTES,
+  SCHEMA,
+} from './schema'
+import { storedPaths } from './spelling'
 import type { FeedRead } from './sync'
 
 /** A live note as the store returns it. */
@@ -464,6 +472,34 @@ export class NoteStore {
       .bind(`text : ${quoted}`, quoted, limit)
       .all<NoteRow>()
     return results.map(toStored)
+  }
+
+  /** Live notes with an open checkbox, by path; see {@link OPEN_TASK_NOTES}. */
+  async withOpenTasks(): Promise<StoredNote[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM notes INDEXED BY notes_open_tasks
+         WHERE ${OPEN_TASK_NOTES} ORDER BY path`,
+      )
+      .all<NoteRow>()
+    return results.map(toStored)
+  }
+
+  /** Live notes that spell the block id `^id`; see {@link BLOCK_ID_NOTES}. */
+  async withBlockId(id: string): Promise<StoredNote[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM notes INDEXED BY notes_block_ids
+         WHERE ${BLOCK_ID_NOTES} AND instr(source, ?1) > 0 ORDER BY path`,
+      )
+      .bind(` ^${id}`)
+      .all<NoteRow>()
+    return results.map(toStored)
+  }
+
+  /** Which of `paths` have a row, live or deleted, byte for byte. */
+  async stored(paths: readonly string[]): Promise<ReadonlySet<string>> {
+    return await storedPaths(this.#db, 'notes', paths)
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */

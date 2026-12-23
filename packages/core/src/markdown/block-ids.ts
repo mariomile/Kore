@@ -18,7 +18,8 @@ const ID_ONLY_RE = /^[ \t]*\^[\da-z-]+[ \t]*$/i
  */
 const HIDDEN_TAIL_RE = /(?:^|[ \t])\^[\da-z-]{4,}[ \t]*$/i
 const LIST_ITEM_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
-const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+/** A code fence, also one nested in a list item or opening one (``- ```sh``). */
+const FENCE_RE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}|~{3,})/
 
 /** True for a string Obsidian accepts as a block id. */
 export function isBlockId(id: string): boolean {
@@ -123,7 +124,8 @@ export function blockIdSpans(body: string): { from: number; to: number }[] {
   return spans
 }
 
-function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced: boolean }> {
+/** Each line of a note, told apart by whether it is inside fenced code. */
+export function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced: boolean }> {
   let fence: string | null = null
   for (const line of lines) {
     const open = FENCE_RE.exec(line)?.[1]
@@ -143,7 +145,8 @@ function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced:
   }
 }
 
-function indentOf(line: string): number {
+/** A line's indent in columns; a tab counts as four. */
+export function indentOf(line: string): number {
   return (/^[ \t]*/.exec(line)?.[0] ?? '').replaceAll('\t', '    ').length
 }
 

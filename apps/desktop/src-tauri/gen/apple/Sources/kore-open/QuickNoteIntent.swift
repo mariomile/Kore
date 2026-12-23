@@ -19,7 +19,7 @@ import Foundation
   struct QuickNoteIntent: AppIntent {
     static var title: LocalizedStringResource = "Add quick note"
     static var description = IntentDescription(
-      "Append a one-line note to today's daily note in Kore.")
+      "Append a one-line note to today's daily note in Kore T.")
     static var openAppWhenRun = false
 
     /// Apple's default is `.alwaysAllowed` (runs on a locked device), and
@@ -37,8 +37,12 @@ import Foundation
     func perform() async throws -> some IntentResult & ProvidesDialog {
       // `spoolText` folds whitespace to one line and returns false when
       // nothing printable remains — reprompt instead of claiming "Saved".
-      guard try CaptureInbox.spoolText(text, source: "ios-intent") else {
-        throw $text.needsValueError("What do you want to note down?")
+      do {
+        guard try CaptureInbox.spoolText(text, source: "ios-intent") else {
+          throw $text.needsValueError("What do you want to note down?")
+        }
+      } catch CaptureInboxError.movedToNewKore {
+        return .result(dialog: "Not saved. Your notes are moving to the new Kore.")
       }
       return .result(dialog: "Saved")
     }

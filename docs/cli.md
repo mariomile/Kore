@@ -510,6 +510,19 @@ database and the keys live in that account.
   binary, or its path in `KORE_CLOUD_SCRIPT`. Build it with
   `pnpm --filter @kore/cloud build:setup` (it lands in `apps/cloud/dist/`).
 
+### `kore task <tool>`
+
+Runs one of the task tools the user's agents share, on the vault's files:
+`list_tasks`, `read_task`, `create_task`, `claim_task`, `update_task`,
+`complete_task`. JSON arguments come on stdin, the JSON result on stdout. They
+are the same tools Kore Cloud serves (`packages/core/src/tasks/task-tools.ts`),
+run from `kore-indexer.mjs` like [`kore index`](#kore-index---rebuild---embed---json).
+A task is a checkbox line in a note, so no index is needed; private notes are
+never read. A write lands only on the text the tool read, so two agents never
+both take a task. A refusal exits `2`; `3` when no one task or note answers the
+name given. [`kore tasks`](#kore-tasks---all---limit-n---json) is another command: it prints the
+checkboxes in the search index.
+
 ### `kore index [--rebuild] [--embed] [--json]`
 
 Builds or refreshes `.kore/index.sqlite` with no app running, so every
@@ -1055,7 +1068,9 @@ more than once). That is the guard: an agent passes the text it read, so an
 edit never lands on a note that changed since (typed in the app, edited by
 another agent); it re-reads and retries. An empty `--old` appends `--new` to
 the end of the body. Frontmatter is out of reach (use `set`); private notes
-are refused (exit `3`). Text sent with LF line breaks is written in a CRLF
+are refused (exit `3`). An agent's edit that would close a task only the user
+may close (`#approve`) exits `2`; that check runs `kore-indexer.mjs`, so an
+agent needs it next to `kore` to edit a note with such a task. Text sent with LF line breaks is written in a CRLF
 note's own ending.
 
 ```jsonc
@@ -1122,13 +1137,14 @@ fails (not found, private, no index) comes back as a tool result with
 |---|---|
 | `vault_guide` | `guide` |
 | `search`, `read_note`, `read_notes`, `today`, `backlinks`, `links`, `note_properties` | `search`, `show`, `read`, `today`, `backlinks`, `links`, `properties` |
-| `list_notes`, `recent_notes`, `list_tags`, `collection`, `list_tasks`, `graph_info` | `list`, `recent`, `tags`, `collection`, `tasks`, `info` |
+| `list_notes`, `recent_notes`, `list_tags`, `collection`, `graph_info` | `list`, `recent`, `tags`, `collection`, `info` |
 | `explain_note`, `path_between_notes`, `grep_notes`, `list_skills`, `load_skill`, `active_note` | `explain`, `route`, `grep`, `skills`, `skills <name>`, `active` |
 | `note_neighborhood`, `check_coverage` | `neighborhood`, `coverage` |
 | `graph_lint` | `lint` |
 | `draw_canvas` | `canvas` |
 | `capture`, `append_to_note`, `edit_note`, `create_note`, `set_properties` | `capture`, `append --stdin`, `edit`, `new` (body on stdin), `set` |
-| `tag_note`, `untag_note`, `complete_task` | `tag`, `untag`, `done` |
+| `tag_note`, `untag_note` | `tag`, `untag` |
+| `list_tasks`, `read_task`, `create_task`, `claim_task`, `update_task`, `complete_task` | `task <tool>` (arguments on stdin) |
 | `remember` | `capture` (to today's daily, or `--to <note>`) |
 | `library_sources`, `library_files`, `library_grep`, `library_read` | `library sources`, `library files`, `library grep`, `library read` (stdio only) |
 | `open_note` | `open --show [--highlight=…]` (stdio only: shows the note in the app) |

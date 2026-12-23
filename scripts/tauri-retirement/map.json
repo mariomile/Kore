@@ -1,5 +1,5 @@
 {
-  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why' or 'na: why'. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
+  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why (thread building it)' or 'na: why'. A gap closes when its fix has shipped with a test on the real app. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs with a UI flow among them, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
   "capabilities": {
     "vault-open": {
       "title": "Open, create, switch and forget a vault",
@@ -79,7 +79,10 @@
           "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
           "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt"
         ],
-        "untested": "creating, renaming and deleting a folder"
+        "untested": "creating, renaming and deleting a folder",
+        "gaps": [
+          "a PDF or an HTML page in a folder's grid shows its glyph; Tauri shows the first page and the page itself (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -87,6 +90,9 @@
         "tests": [
           "apps/ios-native/KoreNativeUITests/FolderPagesTests.swift#testDoneOnALevelReturnsToTheSheetAndTheNoteGoesThere",
           "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
+        ],
+        "gaps": [
+          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
         ]
       },
       "items": [
@@ -109,7 +115,8 @@
         "code": ["apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"],
         "tests": [
           "apps/macos-native/KoreMacUITests/SearchFlowUITests.swift#testAQuoteFindsTheNoteThatSaysItFirst",
-          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testAnUnlinkedMentionLinksFromTheNotesFoot"
+          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testAnUnlinkedMentionLinksFromTheNotesFoot",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testASearchIsSavedRecalledAndRemoved"
         ]
       },
       "ios": {
@@ -145,14 +152,11 @@
       "title": ".kore/index.sqlite and vectors that kore mcp reads",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "0.2.44 runs the bundled kore index after each change; waits for the clean-Mac probes to pass on it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/AgentIndex.swift"],
         "tests": [
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testTheBundledKoreIndexesAVault"
-        ],
-        "gaps": ["Without Node on the Mac nothing indexes: Tauri needed none"]
+        ]
       },
       "ios": {
         "status": "na",
@@ -164,8 +168,7 @@
       "title": "Search by meaning (local embeddings)",
       "area": "Vault",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/App/MacSemantic.swift",
           "apps/macos-native/KoreMac/App/AgentModel.swift#--download",
@@ -257,7 +260,10 @@
         "os-permission:ios.NSCameraUsageDescription",
         "os-permission:mac.NSCameraUsageDescription",
         "setting:describeAssets",
-        "editor-feature:vault-media"
+        "editor-feature:vault-media",
+        "editor-feature:pdf-card-dom",
+        "editor-feature:image-lightbox",
+        "editor-feature:lightbox-dialog"
       ]
     },
     "file-pages": {
@@ -313,7 +319,7 @@
           "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
           "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/devices/pair"
         ],
-        "why": "no Mac flow test syncs against a Worker yet"
+        "untested": "a sync with a real Worker: the flow stops at the pairing field on the clean Mac"
       },
       "ios": {
         "status": "covered",
@@ -356,9 +362,7 @@
       "title": "Tell Kore Cloud the Cloudflare plan (sets the space cap)",
       "area": "Sync",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/App/KoreCloudSetup.swift#/subscriptions",
           "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/storage/plan"
@@ -443,9 +447,7 @@
       "title": "GitHub sync and backup",
       "area": "Sync",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MT31Ad8Hxb5dXJq69QeaAK",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Sync/GitBackup.swift#class GitBackup"],
         "tests": [
           "apps/macos-native/KoreMacUITests/GitHubConnectFlowUITests.swift#testConnectGitHubWalksToTheSignInStep",
@@ -477,9 +479,7 @@
       "title": "Vault backup archive (notes + chats + index) and restore",
       "area": "Sync",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriManifest"],
         "tests": [
           "apps/macos-native/KoreMacUITests/BackupRestoreFlowUITests.swift#testAKoreAppBackupRestoresAsANewVaultWithItsChat",
@@ -510,7 +510,13 @@
         ],
         "tests": [
           "apps/macos-native/KoreMacUITests/ActivityUndoFlowUITests.swift#testUndoRefusesToOverwriteANoteMadeAtTheOldName",
-          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt"
+          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentWritesInTheOpenNoteAndItsMarkUndoesIt",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testTheSidebarCapsuleUndoesInTheDark",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentShowsANoteAtItsPassage"
+        ],
+        "gaps": [
+          "the reason an agent gave for its change (Kore-Why) is not shown, and a note or folder does not list the agents that worked on it this week (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8DpTDUeh7nEeEMPQ7KPt89n)"
         ]
       },
       "ios": {
@@ -542,16 +548,18 @@
         "setting:editorLineAuthors",
         "editor-feature:agent-live",
         "editor-feature:agent-show",
-        "editor-feature:line-authors"
+        "editor-feature:line-authors",
+        "editor-feature:agent-live-shading",
+        "editor-feature:agent-show-highlight",
+        "editor-feature:line-author-shading",
+        "editor-feature:agent-mark"
       ]
     },
     "chrome-capture": {
       "title": "Chrome extension captures (native messaging host + .kore/inbox)",
       "area": "Capture",
       "mac": {
-        "status": "progress",
-        "why": "0.2.44 ships the capture host, registers it with the browsers and drains the inbox; waits for the clean-Mac probes to pass on it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT816jJ2grRVU91WPEj5xaZBb",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/App/CaptureHost.swift",
           "apps/macos-native/KoreMac/App/CaptureInbox.swift"
@@ -617,7 +625,18 @@
         "settings-section:pasted-resources",
         "editor-feature:link-card",
         "editor-feature:link-mention",
-        "editor-feature:youtube-moments"
+        "editor-feature:youtube-moments",
+        "editor-feature:link-card-dom",
+        "editor-feature:link-preview-cards",
+        "editor-feature:link-mentions",
+        "editor-feature:link-look-glyph",
+        "editor-feature:link-layout-menu",
+        "editor-feature:link-paste-looks",
+        "editor-feature:card-press",
+        "editor-feature:youtube-previews",
+        "editor-feature:youtube-preview",
+        "editor-feature:widget-dom",
+        "editor-feature:use-mention-dom"
       ]
     },
     "share-sheet": {
@@ -690,10 +709,15 @@
       "title": "Voice memos, transcription, Siri and Live Activity",
       "area": "Capture",
       "mac": {
-        "status": "progress",
-        "why": "H5: transcription model only for the first provider, no custom model id",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton"]
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton",
+          "apps/macos-native/KoreMac/UI/SettingsAI.swift#setTranscriptionModel"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testTheAudioMemoStartsAndStopsFromTheMenuAndThePalette"
+        ],
+        "untested": "choosing a transcription model, and the text of a real recording"
       },
       "ios": {
         "status": "covered",
@@ -763,9 +787,7 @@
       "title": "kore CLI and kore mcp on a Mac without Tauri",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "0.2.44 ships kore and kore mcp built from master and keeps the recent vaults where kore mcp reads them; waits for the clean-Mac probes to pass on it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/Settings/MCPClients.swift#static var cliPath",
           "apps/macos-native/KoreMac/UI/VaultMenu.swift#kore/recent-graphs.json"
@@ -819,6 +841,7 @@
         "cli:sync",
         "cli:tag",
         "cli:tags",
+        "cli:task",
         "cli:tasks",
         "cli:today",
         "cli:untag",
@@ -831,9 +854,11 @@
         "mcp-tool:backlinks",
         "mcp-tool:capture",
         "mcp-tool:check_coverage",
+        "mcp-tool:claim_task",
         "mcp-tool:collection",
         "mcp-tool:complete_task",
         "mcp-tool:create_note",
+        "mcp-tool:create_task",
         "mcp-tool:draw_canvas",
         "mcp-tool:edit_note",
         "mcp-tool:explain_note",
@@ -856,6 +881,7 @@
         "mcp-tool:path_between_notes",
         "mcp-tool:read_note",
         "mcp-tool:read_notes",
+        "mcp-tool:read_task",
         "mcp-tool:recent_notes",
         "mcp-tool:remember",
         "mcp-tool:search",
@@ -863,6 +889,7 @@
         "mcp-tool:tag_note",
         "mcp-tool:today",
         "mcp-tool:untag_note",
+        "mcp-tool:update_task",
         "mcp-tool:vault_guide",
         "sidecar:kore"
       ]
@@ -917,9 +944,7 @@
       "title": "Add Kore to Claude Desktop, Claude Code, Cursor, Codex configs",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "writes the kore this app ships into the configs; waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"],
         "tests": [
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
@@ -990,9 +1015,7 @@
       "title": "Automations: schedules, events, script ticks, run locks",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/Chat/Routines.swift#class Routines",
           "apps/macos-native/KoreMac/Chat/RoutineEvents.swift"
@@ -1028,10 +1051,12 @@
       "title": "AI providers: API keys, ChatGPT sign-in, models, sign-in sheets",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "H1 ChatGPT sign-in excluded on Mac, H2 Cursor CLI missing, H3 Claude Code/Codex sign-in sends to Terminal",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/SettingsAI.swift"]
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/SettingsAI.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp"
+        ],
+        "untested": "a sign-in to ChatGPT, Claude Code, Codex or Cursor carried to its end: CI has no accounts"
       },
       "ios": {
         "status": "covered",
@@ -1064,7 +1089,11 @@
         "code": ["apps/macos-native/KoreMac/UI/ChatPage.swift#struct ChatPage"],
         "tests": [
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
-          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard"
+          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone"
+        ],
+        "gaps": [
+          "a table, a picture, a rule or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
         ]
       },
       "ios": {
@@ -1105,16 +1134,21 @@
         "chat-tool:list_tag_icons",
         "chat-tool:set_tag_icon",
         "chat-tool:set_note_type",
-        "chat-tool:set_tag_schema"
+        "chat-tool:set_tag_schema",
+        "editor-feature:use-editor-ai-menu",
+        "editor-feature:ai-preview-actions",
+        "editor-feature:editor-ai-keymap"
       ]
     },
     "chat-attachments": {
       "title": "Files and images attached to a chat",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "H4: Mac composer attaches notes only; the shared ChatAttachments code is not wired",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR"
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/ChatAttachmentViews.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testAnUploadedFileRidesTheNextMessage"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1130,23 +1164,16 @@
       "title": "Tauri chat history (chat_* tables) carried into Native",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "a Tauri backup's chats come back; waits for the full test run of 0.2.45, and for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriDatabase"],
         "tests": [
+          "apps/macos-native/KoreMacUITests/BackupRestoreFlowUITests.swift#testAKoreAppBackupRestoresAsANewVaultWithItsChat",
           "apps/macos-native/KoreMacTests/VaultBackupTests.swift#testAKoreAppBackupRestoresNotesChatsAndPausedAutomations"
         ]
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
-        "code": ["apps/ios-native/KoreNative/Move/TauriHandoff.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testEverythingTheOldAppHadIsHereWhenItIsDone",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": ["durable-table:chat_conversations", "durable-table:chat_messages"]
     },
@@ -1177,10 +1204,15 @@
       "title": "MCP servers for Kore's own chat, and the CLIs' own servers",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "H6: Mac always passes --strict-mcp-config, so the user's own Claude Code/Codex servers never load",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServer"]
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServer",
+          "apps/macos-native/KoreMac/Chat/McpServers.swift#kore.mac.ownMcpVaults"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp"
+        ],
+        "untested": "a chat that calls one of the user's own servers"
       },
       "ios": {
         "status": "na",
@@ -1197,9 +1229,7 @@
       "title": "Connectors (Granola, Readwise, X) and their settings",
       "area": "Integrations",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8Bh8JJMwY31yYCeLDEyjxYb",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"],
         "tests": [
           "apps/macos-native/KoreMacUITests/RetirementFlowUITests.swift#testAConnectorRunWritesItsNote"
@@ -1221,9 +1251,7 @@
       "title": "Calendar events in the daily, chosen calendars, contacts",
       "area": "Integrations",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT84b84h9kJESVHH8cA77dDDh",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore",
           "apps/macos-native/KoreMac/UI/SuggestedContactCard.swift"
@@ -1275,7 +1303,11 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce"
         ],
-        "untested": "filters, layouts, due dates and a reminder that arrives"
+        "untested": "filters, layouts, due dates and a reminder that arrives",
+        "gaps": [
+          "⌘⇧E does not open the task filters",
+          "[[ and # open no menu while a task is typed inline"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1362,7 +1394,43 @@
         "editor-feature:inline-title",
         "editor-feature:note-fields",
         "editor-feature:page-block",
-        "editor-feature:title-icon"
+        "editor-feature:title-icon",
+        "editor-feature:block-ids",
+        "editor-feature:block-zoom-decorations",
+        "editor-feature:date-chips",
+        "editor-feature:focus-mode-editor",
+        "editor-feature:heading-folds",
+        "editor-feature:note-inline-title",
+        "editor-feature:page-blocks",
+        "editor-feature:note-title-icon",
+        "editor-feature:editor-note-properties",
+        "editor-feature:callout-highlighter",
+        "editor-feature:callout-dom",
+        "editor-feature:use-callout-dom",
+        "editor-feature:use-date-chip-dom",
+        "editor-feature:markdown-preview",
+        "editor-feature:tag-actions-menu",
+        "editor-feature:branch-drag-out",
+        "editor-feature:block-drag-haptics",
+        "editor-feature:move-branch-picker",
+        "editor-feature:selection-bubble",
+        "editor-feature:formatting-toolbar-bridge",
+        "editor-feature:link-picker",
+        "editor-feature:link-selection",
+        "editor-feature:note-picker-row",
+        "editor-feature:use-editor-autocomplete",
+        "editor-feature:autocomplete-blur-dismiss",
+        "editor-feature:use-wiki-link-hover-preview",
+        "editor-feature:block-action-toolbar",
+        "editor-feature:block-swipe",
+        "editor-feature:block-swipe-mark",
+        "editor-feature:block-selection-taps",
+        "editor-feature:selection-shape",
+        "editor-feature:editor-input-traits",
+        "editor-feature:pointer-hover",
+        "editor-feature:note-arrival",
+        "editor-feature:note-editor",
+        "editor-feature:use-note-document"
       ]
     },
     "embeds": {
@@ -1382,7 +1450,13 @@
         "status": "covered",
         "code": ["apps/ios-native/KoreNative/UI/MarkdownStyler.swift#EmbedSyntax.embedFence"]
       },
-      "items": ["slash-items:embed", "editor-feature:iframe-card", "editor-feature:block-widget"]
+      "items": [
+        "slash-items:embed",
+        "editor-feature:iframe-card",
+        "editor-feature:block-widget",
+        "editor-feature:iframe-cards",
+        "editor-feature:mermaid-diagram"
+      ]
     },
     "collections": {
       "title": "Embedded collections, type views, All notes views and sorts",
@@ -1422,7 +1496,9 @@
         "setting:collectionSorts",
         "setting:collectionTableGroups",
         "setting:collectionViewModes",
-        "slash-items:collection"
+        "slash-items:collection",
+        "editor-feature:collection-fence-guard",
+        "editor-feature:collection-fence-removal"
       ]
     },
     "templates": {
@@ -1524,9 +1600,7 @@
       "title": "Obsidian compatibility: .obsidian config, bases, convert to Kore layout",
       "area": "Vault",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/ConvertSettings.swift#struct ConvertSettings",
           "apps/macos-native/KoreMac/Settings/ObsidianImportLinks.swift",
@@ -1564,12 +1638,11 @@
       "title": "Canvas boards",
       "area": "Pages",
       "mac": {
-        "status": "progress",
-        "why": "V1: cards only move, add and take text; no arrows, resize, delete, colour, shape",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8JDXwQnJTfWwonq5J4d7KZe",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/UI/CanvasPages.swift"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/CanvasAddFlowUITests.swift#testANewCanvasTakesAGroupATextCardAndANote"
+          "apps/macos-native/KoreMacUITests/CanvasAddFlowUITests.swift#testANewCanvasTakesAGroupATextCardAndANote",
+          "apps/macos-native/KoreMacUITests/CanvasEditFlowUITests.swift#testACardsColourShapeSizeArrowsAndGroupNameEditInPlace"
         ]
       },
       "ios": {
@@ -1628,9 +1701,7 @@
       "title": "Built-in browser and web clips",
       "area": "Pages",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage",
           "apps/macos-native/KoreMac/UI/BrowserPage.swift#contentText"
@@ -1671,8 +1742,16 @@
         "code": ["apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs"],
         "tests": [
           "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPageHidesComesBackAndStaysHiddenAfterARelaunch",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testPagesMoveByMenuAndByDragAndStayMoved",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testShelvesMoveByMenuAndByDragHideAndStaySo",
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
-          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt"
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows"
+        ],
+        "gaps": [
+          "a pinned daily note does not show in the Pinned shelf (its rows come from the notes list, which leaves dailies out) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)",
+          "a right-click on Back or Forward does not list the pages that way (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)"
         ]
       },
       "ios": {
@@ -1797,7 +1876,10 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/UI/Appearance.swift#AccentColor"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/DiagramFlowUITests.swift#testDiagramsDrawInTheDarkTheme"
+          "apps/macos-native/KoreMacUITests/DiagramFlowUITests.swift#testDiagramsDrawInTheDarkTheme",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testFlatRunsThePageToTheWindowsEdge",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testFlatIsPickedInAppearance",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testToggleThemeSwitchesLightAndDark"
         ]
       },
       "ios": {
@@ -1870,9 +1952,7 @@
       "title": "Carry Tauri settings.json, workspace layout and app state into Native",
       "area": "Migration",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/Settings/TauriSettingsImport.swift#enum TauriSettingsImport"
         ],
@@ -1882,14 +1962,8 @@
         ]
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
-        "code": ["apps/ios-native/KoreNative/Move/TauriPhoneSettings.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testAChoiceMadeHereWinsAndAnUnknownOneIsLeftOut",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": [
         "command:settings_load",
@@ -1898,6 +1972,27 @@
         "file:settings.json",
         "file:workspace-layout.json",
         "local-storage:kore.settings"
+      ]
+    },
+    "iphone-only-files": {
+      "title": "Carry what exists only on the iPhone: private notes, recordings, files Kore Cloud refuses",
+      "area": "Migration",
+      "mac": {
+        "status": "na",
+        "why": "the Mac keeps its vault folder: Native opens the same one"
+      },
+      "ios": {
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
+      },
+      "items": [
+        "command:native_handoff_status",
+        "command:native_handoff_withdraw",
+        "command:native_handoff_write",
+        "file:.kore/meta.json",
+        "file:.kore/workspace.json",
+        "file:handoff.json",
+        "file:tauri-handoff-imported.json"
       ]
     },
     "keychain": {
@@ -1911,14 +2006,8 @@
         "why": "Mac copies each Tauri \"kore\" item once on first use"
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf",
-        "code": ["apps/ios-native/KoreNative/Move/TauriSecrets.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testKeysSetUpHereStayAndSignInsAreNeverMixed",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": ["command:secret_delete", "command:secret_get", "command:secret_set"]
     },
@@ -1927,7 +2016,10 @@
       "area": "App",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#logs"]
+        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#logs"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testShowLogsOpensTheFolderWithTodaysFile"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -2061,10 +2153,10 @@
       "setting:activeAgentProfile": "apps/ios-native/KoreNative/Chat/AgentProfiles.swift#activeAgentProfile",
       "setting:agentRoutines": "apps/macos-native/KoreMac/Chat/Routines.swift#kore.mac.routines",
       "setting:mcpServers": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServers.shared",
-      "setting:ownMcpVaults": "gap: H6: Mac always passes --strict-mcp-config, so the user's own CLI servers never load",
+      "setting:ownMcpVaults": "apps/macos-native/KoreMac/Chat/McpServers.swift#kore.mac.ownMcpVaults",
       "setting:aiPrompts": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#struct PromptsSettings",
       "setting:connectors": "apps/ios-native/KoreNative/Connectors/ConnectorSettings.swift#enum ConnectorSettingsStore",
-      "setting:editorSmoothCaretAnimation": "gap: the caret never glides and there is no switch for it",
+      "setting:editorSmoothCaretAnimation": "apps/macos-native/KoreMac/Editor/SmoothCaret.swift#final class MacSmoothCaret",
       "setting:sidebarNav": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.sidebarNav",
       "setting:hiddenSidebarItems": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.hiddenSidebarItems",
       "setting:contextSidebarWidth": "na: no right sidebar, only splits (Mario 2026-12-18)",
@@ -2224,7 +2316,68 @@
       "chat-tool:list_tag_icons": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_tag_icons\"",
       "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
       "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
-      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\""
+      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\"",
+      "editor-feature:pdf-card-dom": "gap: a PDF alone on a line stays text; Tauri draws a card with its first page and name (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89nUJcScnLrJSXAXhuF8uv5)",
+      "editor-feature:image-lightbox": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.onOpenPicture",
+      "editor-feature:lightbox-dialog": "na: draws or mounts editor-feature:image-lightbox",
+      "editor-feature:link-card-dom": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-preview-cards": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-mentions": "na: draws or mounts editor-feature:link-mention",
+      "editor-feature:link-look-glyph": "na: draws or mounts editor-feature:link-layout-menu",
+      "editor-feature:link-layout-menu": "gap: a link in a note has no \"Show link as\" menu (Plain, Mention, Embed, Preview) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:link-paste-looks": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#LinkLooks.defaultLook(for: address)",
+      "editor-feature:card-press": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#func embeddedLink(at",
+      "editor-feature:youtube-previews": "apps/macos-native/KoreMac/Editor/MacVideoCard.swift",
+      "editor-feature:youtube-preview": "na: draws or mounts editor-feature:youtube-previews",
+      "editor-feature:widget-dom": "na: DOM helpers of the hand-built cards",
+      "editor-feature:iframe-cards": "na: draws or mounts editor-feature:iframe-card",
+      "editor-feature:mermaid-diagram": "apps/macos-native/KoreMac/Editor/MacWebCard.swift#mermaid-diagram.tsx",
+      "editor-feature:collection-fence-guard": "apps/macos-native/KoreMac/UI/CollectionEmbedCard.swift#struct CollectionEmbedCard",
+      "editor-feature:collection-fence-removal": "na: Tauri needs it on touch only; the Mac deletes the block from its grip",
+      "editor-feature:agent-live-shading": "na: draws or mounts editor-feature:agent-live",
+      "editor-feature:agent-show-highlight": "na: draws or mounts editor-feature:agent-show",
+      "editor-feature:line-author-shading": "na: draws or mounts editor-feature:line-authors",
+      "editor-feature:agent-mark": "apps/macos-native/KoreMac/Editor/MacAgentMarkViews.swift",
+      "editor-feature:use-editor-ai-menu": "apps/macos-native/KoreMac/Editor/AISelection.swift#Insert below",
+      "editor-feature:ai-preview-actions": "gap: Retry keeps the same model; Tauri also offers a retry with another one (thread cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR)",
+      "editor-feature:editor-ai-keymap": "na: draws or mounts editor-feature:use-editor-ai-menu",
+      "editor-feature:block-ids": "na: draws or mounts editor-feature:block-id",
+      "editor-feature:block-zoom-decorations": "na: draws or mounts editor-feature:block-zoom",
+      "editor-feature:date-chips": "na: draws or mounts editor-feature:date-chip",
+      "editor-feature:focus-mode-editor": "na: draws or mounts editor-feature:focus-mode",
+      "editor-feature:heading-folds": "na: draws or mounts editor-feature:heading-fold",
+      "editor-feature:note-inline-title": "na: draws or mounts editor-feature:inline-title",
+      "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
+      "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
+      "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
+      "editor-feature:callout-highlighter": "gap: a `> [!note]-` or `+` callout does not fold (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8YLzp4yXtDo4mdM6NnmnYnP)",
+      "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-mention-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:markdown-preview": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:tag-actions-menu": "gap: a click on a #tag in a note does nothing; Tauri offers Open and \"Turn this line into a #tag note\" (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:branch-drag-out": "gap: a block dragged by its grip cannot be dropped on a day in the sidebar or the calendar (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:block-drag-haptics": "gap: the trackpad does not knock as a dragged block changes gap and lands (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:move-branch-picker": "apps/macos-native/KoreMac/Editor/MoveToNote.swift#move-branch-picker",
+      "editor-feature:selection-bubble": "apps/macos-native/KoreMac/Editor/SelectionBar.swift#final class SelectionBar",
+      "editor-feature:formatting-toolbar-bridge": "na: the phone's keyboard bar",
+      "editor-feature:link-picker": "apps/macos-native/KoreMac/Editor/SelectionBar.swift#func showLinkPicker",
+      "editor-feature:link-selection": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:note-picker-row": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:use-editor-autocomplete": "apps/macos-native/KoreMac/Editor/MacLinkCompleter.swift",
+      "editor-feature:autocomplete-blur-dismiss": "na: draws or mounts editor-feature:use-editor-autocomplete",
+      "editor-feature:use-wiki-link-hover-preview": "apps/macos-native/KoreMac/UI/LinkPeek.swift",
+      "editor-feature:block-action-toolbar": "na: touch only; the Mac has the grip's menu",
+      "editor-feature:block-swipe": "na: touch only; the Mac selects blocks with the keyboard and the grip",
+      "editor-feature:block-swipe-mark": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:block-selection-taps": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:selection-shape": "apps/macos-native/KoreMac/Editor/BlockSelect.swift#selectedTextAttributes",
+      "editor-feature:editor-input-traits": "apps/macos-native/KoreMac/Editor/MacEditor.swift#MacAppearance.spellKey",
+      "editor-feature:pointer-hover": "na: works around a web engine that reports a resting pointer as moving",
+      "editor-feature:note-arrival": "na: hides the web editor's second drawing",
+      "editor-feature:note-editor": "na: mounts the features listed here",
+      "editor-feature:use-note-document": "na: ties the web editor to the save session (notes-io)"
     },
     "ios": {
       "setting:editorMarkdownSyntax": "na: Tauri iPhone has no switch for it",
@@ -2280,7 +2433,7 @@
       "setting:collectionTableGroups": "apps/ios-native/KoreNative/UI/TypeViewState.swift#tableGroup",
       "setting:collectionColumns": "apps/ios-native/KoreNative/UI/TypeViewState.swift#Hidden",
       "setting:collectionViewModes": "apps/ios-native/KoreNative/UI/TypeViewState.swift#layout",
-      "setting:collectionSavedViews": "apps/ios-native/KoreNative/UI/TypeTable.swift#vault.savedViews",
+      "setting:collectionSavedViews": "apps/ios-native/KoreNative/UI/TypeCollection.swift#vault.savedViews",
       "setting:collectionActiveViewId": "apps/ios-native/KoreNative/UI/TypeViewState.swift#\"activeView\"",
       "setting:taskFilters": "apps/ios-native/KoreNative/UI/TasksScreen.swift#\"kore.tasks.filters\"",
       "setting:taskView": "apps/ios-native/KoreNative/UI/TasksScreen.swift#\"kore.tasks.view\"",
@@ -2319,7 +2472,7 @@
       "route:note": "apps/ios-native/KoreNative/UI/NoteEditor.swift#struct NoteEditorScreen",
       "route:allNotes": "apps/ios-native/KoreNative/UI/NoteList.swift#struct NoteListScreen",
       "route:notes": "apps/ios-native/KoreNative/UI/NotesHome.swift#struct PlaceIcon: View",
-      "route:search": "apps/ios-native/KoreNative/UI/GlobalSearch.swift#struct PullToSearch: View",
+      "route:search": "apps/ios-native/KoreNative/UI/PullToSearch.swift#struct PullToSearch",
       "route:tasks": "apps/ios-native/KoreNative/UI/TasksScreen.swift#struct TasksScreen",
       "route:chat": "apps/ios-native/KoreNative/UI/ChatScreen.swift#struct ChatScreen",
       "route:insights": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
@@ -2391,7 +2544,68 @@
       "chat-tool:list_tag_icons": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_tag_icons\"",
       "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
       "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
-      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\""
+      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\"",
+      "editor-feature:pdf-card-dom": "apps/ios-native/KoreNative/UI/EmbedBlocks.swift#pdfPage(file",
+      "editor-feature:image-lightbox": "apps/ios-native/KoreNative/UI/EditorImages.swift#final class ImageLightbox",
+      "editor-feature:lightbox-dialog": "na: draws or mounts editor-feature:image-lightbox",
+      "editor-feature:link-card-dom": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-preview-cards": "na: draws or mounts editor-feature:link-card",
+      "editor-feature:link-mentions": "na: draws or mounts editor-feature:link-mention",
+      "editor-feature:link-look-glyph": "na: draws or mounts editor-feature:link-layout-menu",
+      "editor-feature:link-layout-menu": "apps/ios-native/KoreNative/UI/LinkLookMenu.swift#LinkLooks.markdown",
+      "editor-feature:link-paste-looks": "apps/ios-native/KoreNative/UI/NoteEditorMedia.swift#LinkLooks.defaultLook(for: address)",
+      "editor-feature:card-press": "apps/ios-native/KoreNative/UI/LinkCards.swift#final class LinkCard",
+      "editor-feature:youtube-previews": "apps/ios-native/KoreNative/UI/InlinePlayer.swift#final class InlinePlayer",
+      "editor-feature:youtube-preview": "na: draws or mounts editor-feature:youtube-previews",
+      "editor-feature:widget-dom": "na: DOM helpers of the hand-built cards",
+      "editor-feature:iframe-cards": "na: draws or mounts editor-feature:iframe-card",
+      "editor-feature:mermaid-diagram": "apps/ios-native/KoreNative/UI/MarkdownStyler.swift#case mermaid(String)",
+      "editor-feature:collection-fence-guard": "apps/ios-native/KoreNative/UI/CollectionEmbed.swift#struct CollectionEmbedView",
+      "editor-feature:collection-fence-removal": "apps/ios-native/KoreNative/UI/BlockVerbs.swift#case .delete: \"Delete\"",
+      "editor-feature:agent-live-shading": "na: draws or mounts editor-feature:agent-live",
+      "editor-feature:agent-show-highlight": "na: draws or mounts editor-feature:agent-show",
+      "editor-feature:line-author-shading": "na: draws or mounts editor-feature:line-authors",
+      "editor-feature:agent-mark": "apps/ios-native/KoreNative/UI/AgentInkViews.swift",
+      "editor-feature:use-editor-ai-menu": "apps/ios-native/KoreNative/UI/AskAI.swift#struct AskAISheet",
+      "editor-feature:ai-preview-actions": "apps/ios-native/KoreNative/UI/AskAI.swift#Retry with another model",
+      "editor-feature:editor-ai-keymap": "na: draws or mounts editor-feature:use-editor-ai-menu",
+      "editor-feature:block-ids": "na: draws or mounts editor-feature:block-id",
+      "editor-feature:block-zoom-decorations": "na: draws or mounts editor-feature:block-zoom",
+      "editor-feature:date-chips": "na: draws or mounts editor-feature:date-chip",
+      "editor-feature:focus-mode-editor": "na: draws or mounts editor-feature:focus-mode",
+      "editor-feature:heading-folds": "na: draws or mounts editor-feature:heading-fold",
+      "editor-feature:note-inline-title": "na: draws or mounts editor-feature:inline-title",
+      "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
+      "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
+      "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
+      "editor-feature:callout-highlighter": "apps/ios-native/KoreNative/UI/HeadingFolds.swift#Callouts with a fold marker",
+      "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:use-mention-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:markdown-preview": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
+      "editor-feature:tag-actions-menu": "apps/ios-native/KoreNative/UI/TagActionsMenu.swift#Turn this line into a",
+      "editor-feature:branch-drag-out": "apps/ios-native/KoreNative/UI/DayDrop.swift#final class DayDrop",
+      "editor-feature:block-drag-haptics": "apps/ios-native/KoreNative/UI/BlockDrag.swift#Haptics.impact(.medium)",
+      "editor-feature:move-branch-picker": "apps/ios-native/KoreNative/UI/NoteEditorBlocks.swift#func moveBranches",
+      "editor-feature:selection-bubble": "na: a pointer surface; the phone has the bar over its keyboard (formatting-toolbar-bridge)",
+      "editor-feature:formatting-toolbar-bridge": "apps/ios-native/KoreNative/UI/FormatBar.swift#final class FormatBar",
+      "editor-feature:link-picker": "apps/ios-native/KoreNative/UI/NoteEditorFormat.swift#func linkSelection",
+      "editor-feature:link-selection": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:note-picker-row": "na: draws or mounts editor-feature:link-picker",
+      "editor-feature:use-editor-autocomplete": "apps/ios-native/KoreNative/UI/NoteEditorSuggestions.swift",
+      "editor-feature:autocomplete-blur-dismiss": "na: draws or mounts editor-feature:use-editor-autocomplete",
+      "editor-feature:use-wiki-link-hover-preview": "na: a hover card; a phone has no pointer",
+      "editor-feature:block-action-toolbar": "apps/ios-native/KoreNative/UI/BlockActionBar.swift",
+      "editor-feature:block-swipe": "apps/ios-native/KoreNative/UI/BlockMark.swift#final class BlockMark",
+      "editor-feature:block-swipe-mark": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:block-selection-taps": "na: draws or mounts editor-feature:block-swipe",
+      "editor-feature:selection-shape": "apps/ios-native/KoreNative/UI/SelectionDisplay.swift#final class SelectionDisplay",
+      "editor-feature:editor-input-traits": "apps/ios-native/KoreNative/UI/NoteEditor.swift#view.spellCheckingType",
+      "editor-feature:pointer-hover": "na: works around a web engine that reports a resting pointer as moving",
+      "editor-feature:note-arrival": "na: hides the web editor's second drawing",
+      "editor-feature:note-editor": "na: mounts the features listed here",
+      "editor-feature:use-note-document": "na: ties the web editor to the save session (notes-io)"
     }
   },
   "ui_text_reasons": {

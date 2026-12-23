@@ -181,8 +181,12 @@ class Inventory:
         for rel in walk(f'{DESKTOP}/src/editor', '.ts'):
             if re.search(r'use-[a-z-]+-slash-items\.ts$', rel):
                 self.add('slash-items', rel.split('/')[-1][4:-15], rel, 1)
-        for rel in walk(f'{DESKTOP}/src/editor', '-plugin.ts'):
-            self.add('editor-feature', rel.split('/')[-1][:-len('-plugin.ts')], rel, 1)
+        # Every editor file that draws or takes input, one item each: a PDF's card
+        # and a video's player share a plugin, and one answer for both hid a gap.
+        for rel in walk(f'{DESKTOP}/src/editor', ('.ts', '.tsx')):
+            if rel.endswith(('.tsx', '-plugin.ts', '-dom.ts')) or re.search(r'createElement\(|addEventListener\(', read(rel)):
+                name = os.path.splitext(os.path.basename(rel))[0]
+                self.add('editor-feature', name.removesuffix('-plugin'), rel, 1)
 
     def deep_links(self):
         rel = f'{DESKTOP}/src/lib/deep-links/parse.ts'
@@ -238,6 +242,11 @@ class Inventory:
         text = read(rel)
         for m in re.finditer(r'name: "([a-z_]+)"', text):
             self.add('mcp-tool', m.group(1), rel, lineno(text, m.start()))
+        rel = 'apps/cli/src/mcp/task-tools.gen.json'
+        text = read(rel)
+        for tool in json.loads(text):
+            name = tool['name']
+            self.add('mcp-tool', name, rel, lineno(text, text.index(f'"name": "{name}"')))
         rel = 'apps/cli/src/mcp/prompts.rs'
         text = before_tests(read(rel))
         for m in re.finditer(r'Prompt \{\s*name: "([a-z_]+)"', text):
@@ -343,8 +352,8 @@ def open_points(entry):
         notes.append(f'no release gate runs {", ".join(entry["ungated"])}')
     if entry.get('untested'):
         notes.append(f'untested: {entry["untested"]}')
-    if entry['status'] == 'covered' and not entry.get('tests'):
-        notes.append('no end-to-end test')
+    if entry['status'] == 'covered' and not entry['flows'] and not entry['ungated']:
+        notes.append('no UI flow on the real app')
     return entry['status'] + (': ' + '; '.join(notes) if notes else '')
 
 

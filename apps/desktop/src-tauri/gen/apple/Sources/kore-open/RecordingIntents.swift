@@ -16,7 +16,7 @@ import Foundation
   struct StartRecordingIntent: AppIntent {
     static var title: LocalizedStringResource = "Start recording"
     static var description = IntentDescription(
-      "Start recording an audio memo that Kore transcribes into your daily note.")
+      "Start recording an audio memo that Kore T transcribes into your daily note.")
     static var openAppWhenRun = true
 
     @MainActor
@@ -29,7 +29,7 @@ import Foundation
 
   struct StopRecordingSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Stop recording"
-    static var description = IntentDescription("Stop the audio memo Kore is recording.")
+    static var description = IntentDescription("Stop the audio memo Kore T is recording.")
     static var openAppWhenRun = false
 
     @MainActor

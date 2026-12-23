@@ -562,8 +562,8 @@ describe('projectNoteClaims (via buildIndexedNote)', () => {
       const titleOf = (path: string, source: string) => parseNote({ path, source }).title
       expect(titleOf('Jobs/CV Adatum.md', '# Mario Miletta\n\nHead of Product')).toBe('CV Adatum')
       expect(titleOf('CRM/People/Mario Miletta.md', '# mario miletta')).toBe('mario miletta')
-      expect(titleOf('Jobs/CV Adatum.md', '---\ntitle: Cohere CV\n---\n# Mario Miletta')).toBe(
-        'Cohere CV',
+      expect(titleOf('Jobs/CV Adatum.md', '---\ntitle: Adatum CV\n---\n# Mario Miletta')).toBe(
+        'Adatum CV',
       )
       expect(titleOf('daily/2026-12-07.md', '# Monday')).toBe('Monday')
       expect(titleOf('01jf3z5w6k8m9n0p1q2r3s4t5v.md', '# Fresh idea')).toBe('Fresh idea')

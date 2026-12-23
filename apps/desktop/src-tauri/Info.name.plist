@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The name macOS shows is Kore T while the file stays Kore.app: the updater
+     replaces the app where it is, and agents run the CLI inside it by path.
+     Finder reads the localized name (en.lproj/InfoPlist.strings) only while
+     CFBundleDisplayName equals the file name, so productName stays Kore. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Kore T</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
+</dict>
+</plist>

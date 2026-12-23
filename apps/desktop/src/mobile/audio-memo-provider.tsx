@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createNativeOnDeviceTranscriber, errorMessage, type GraphInfo } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { useAudioMemoPipeline, type PendingAudioCapture } from '@/hooks/use-audio-memo-pipeline'
 import { isNativeShell } from '@/lib/platform'
 import { useRouter } from '@/routing/router'
@@ -89,7 +90,7 @@ const MobileAudioMemoContext = createContext<MobileAudioMemoContextValue | null>
 /** Auto-stop cap: bounds the transcription payload (desktop parity). */
 const MAX_DURATION_MS = 10 * 60_000
 
-const MIC_DENIED_REASON = 'Microphone access was denied. Allow it for Kore in the Settings app.'
+const MIC_DENIED_REASON = `Microphone access was denied. Allow it for ${APP_NAME} in the Settings app.`
 
 interface MobileAudioMemoProviderProps {
   graph: GraphInfo

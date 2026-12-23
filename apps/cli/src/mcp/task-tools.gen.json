@@ -1,0 +1,284 @@
+[
+  {
+    "name": "list_tasks",
+    "description": "The open tasks of the user and their agents, most urgent first, each with who has it, its state (todo, doing, to_approve = waits for the user’s ok, deferred), due date, priority and note. Look at `assignee: \"me\"` when you start a session, and here before you create a task someone may already have.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assignee": {
+          "description": "\"me\", \"user\" (the person whose vault this is) or an agent’s name; default all",
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "todo",
+            "doing",
+            "to_approve",
+            "deferred"
+          ]
+        },
+        "due_by": {
+          "description": "YYYY-MM-DD: only tasks due on or before it",
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        "note": {
+          "description": "Only tasks in this note: a date, path or title",
+          "type": "string"
+        },
+        "query": {
+          "description": "Only tasks whose text has all these words",
+          "type": "string"
+        },
+        "include_checklists": {
+          "description": "Also plain checkboxes in notes, with no person, date or priority",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Maximum results (default 50)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "agent": {
+          "description": "Your own name, as the user calls you (\"Ada\"). Pass it when several agents share this connection; otherwise the connection’s name is used.",
+          "type": "string"
+        }
+      }
+    },
+    "writes": false
+  },
+  {
+    "name": "read_task",
+    "description": "One task with its details and everything agents wrote on it, closed tasks included (by id). Read it before you start working on it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "The task’s id from list_tasks, or its exact words"
+        }
+      },
+      "required": [
+        "task"
+      ]
+    },
+    "writes": false
+  },
+  {
+    "name": "create_task",
+    "description": "Record something to do, for yourself, another agent or the user. It becomes a checkbox in the note of its project, or in the Tasks note when you name none. Check list_tasks first so the same task is not there twice.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What to do, in one line, in the user’s language"
+        },
+        "assignee": {
+          "type": "string",
+          "description": "\"me\", \"user\" (the person whose vault this is) or another agent’s name"
+        },
+        "due": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "description": "YYYY-MM-DD"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^([01]?\\d|2[0-3]):[0-5]\\d$",
+          "description": "HH:MM, 24 hours; needs a due date"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium"
+          ]
+        },
+        "note": {
+          "description": "The project’s note: a date, path or title",
+          "type": "string"
+        },
+        "details": {
+          "description": "What whoever takes it needs to know, one line each; link long text as [[Note]]",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "approve": {
+          "description": "True when only the user may close it: anything sent, published, paid or deleted for them",
+          "type": "boolean"
+        },
+        "after_approval": {
+          "description": "With approve: the last step once the user says yes, such as \"send it to Lume\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "agent": {
+          "description": "Your own name, as the user calls you (\"Ada\"). Pass it when several agents share this connection; otherwise the connection’s name is used.",
+          "type": "string"
+        },
+        "why": {
+          "description": "One short sentence on why, in the user’s language. Kore shows it next to the change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "assignee"
+      ]
+    },
+    "writes": true
+  },
+  {
+    "name": "claim_task",
+    "description": "Say you are working on a task, before you start: it becomes yours, in progress. Refused when another agent has it, so two never do the same work; `already_yours` means a session under your name started it, so read it first. Take one of the user’s own tasks only when they asked you to.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "The task’s id from list_tasks, or its exact words"
+        },
+        "agent": {
+          "description": "Your own name, as the user calls you (\"Ada\"). Pass it when several agents share this connection; otherwise the connection’s name is used.",
+          "type": "string"
+        },
+        "why": {
+          "description": "One short sentence on why, in the user’s language. Kore shows it next to the change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ]
+    },
+    "writes": true
+  },
+  {
+    "name": "update_task",
+    "description": "Change your open task, or write on anyone’s. Leave a comment when you make progress, get stuck or stop halfway, so whoever reads it next knows where it stands. Give it to someone else with `assignee` and a comment that says what is left.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "The task’s id from list_tasks, or its exact words"
+        },
+        "comment": {
+          "description": "What happened, in one or two sentences",
+          "type": "string",
+          "minLength": 1
+        },
+        "assignee": {
+          "description": "Hand it over: \"user\" or an agent’s name. Needs a comment",
+          "type": "string"
+        },
+        "state": {
+          "description": "Close a task with complete_task instead",
+          "type": "string",
+          "enum": [
+            "todo",
+            "doing",
+            "deferred"
+          ]
+        },
+        "text": {
+          "description": "New words for the task",
+          "type": "string",
+          "minLength": 1
+        },
+        "due": {
+          "description": "YYYY-MM-DD, or null to clear it",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "description": "YYYY-MM-DD"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([01]?\\d|2[0-3]):[0-5]\\d$",
+              "description": "HH:MM, 24 hours; needs a due date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "high",
+                "medium"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent": {
+          "description": "Your own name, as the user calls you (\"Ada\"). Pass it when several agents share this connection; otherwise the connection’s name is used.",
+          "type": "string"
+        },
+        "why": {
+          "description": "One short sentence on why, in the user’s language. Kore shows it next to the change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ]
+    },
+    "writes": true
+  },
+  {
+    "name": "complete_task",
+    "description": "Close your task and write what came out of it. Close one of the user’s own only when they asked you to do it. A task marked `approve` does not close: it goes to the user for their ok (state to_approve), and after that comes back to you if a last step is left.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "The task’s id from list_tasks, or its exact words"
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What you did and where the result is, in one or two sentences; link notes as [[Note]]"
+        },
+        "agent": {
+          "description": "Your own name, as the user calls you (\"Ada\"). Pass it when several agents share this connection; otherwise the connection’s name is used.",
+          "type": "string"
+        },
+        "why": {
+          "description": "One short sentence on why, in the user’s language. Kore shows it next to the change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "outcome"
+      ]
+    },
+    "writes": true
+  }
+]

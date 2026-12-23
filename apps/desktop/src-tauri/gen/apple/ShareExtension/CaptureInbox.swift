@@ -73,6 +73,9 @@ enum CaptureInboxError: Error {
     /// A shared file is over `maxFileBytes`: too big to keep in a vault that
     /// Git backs up (GitHub refuses files over 100 MB).
     case fileTooLarge
+    /// The new Kore took this app's notes, or is about to: what is saved here
+    /// now would stay behind.
+    case movedToNewKore
 }
 
 /// Field caps in UTF-16 code units — the unit zod's `.max()` counts on the
@@ -261,7 +264,18 @@ enum CaptureInbox {
         else {
             throw CaptureInboxError.containerUnavailable
         }
+        guard !hasMoved(container) else {
+            throw CaptureInboxError.movedToNewKore
+        }
         return container.appendingPathComponent(inboxDir, isDirectory: true)
+    }
+
+    /// Whether the handoff to Kore Native waits in `container` or was taken
+    /// (`HANDOFF_DIR` and `IMPORTED_MARKER` in the Rust `native_handoff.rs`).
+    static func hasMoved(_ container: URL) -> Bool {
+        ["tauri-handoff", "tauri-handoff-imported.json"].contains { name in
+            FileManager.default.fileExists(atPath: container.appendingPathComponent(name).path)
+        }
     }
 
     // MARK: - field shaping

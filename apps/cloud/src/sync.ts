@@ -1,6 +1,7 @@
 import { isMassDeletion, pairMoves } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
+import { onePerNote } from './spelling'
 import type { DeletionPressure } from './cache'
 import type { NoteStore, WriteRequest } from './store'
 
@@ -266,6 +267,18 @@ export async function applyPush<
   }
 }
 
+/** `answer` with each result under its path as the device `sent` it (`spelling.ts`). */
+export function asSent<Outcome>(
+  answer: PushResponse<Outcome>,
+  sent: readonly { path: string }[],
+): PushResponse<Outcome> {
+  const results = answer.results.map((result, index) => ({
+    ...result,
+    path: sent[index]?.path ?? result.path,
+  }))
+  return { ...answer, results }
+}
+
 async function push(request: Request, store: NoteStore, device: string | null): Promise<Response> {
   let body: unknown
   try {
@@ -277,18 +290,18 @@ async function push(request: Request, store: NoteStore, device: string | null): 
   if (typeof parsed === 'string') {
     return badRequest(parsed)
   }
-  return json(
-    await applyPush({
-      writes: parsed.writes,
-      rejections: parsed.writes.map(rejectWrite),
-      isDeletion: (write) => write.source === null,
-      isCreation: (write) => write.source !== null && write.baseVersion === 0,
-      confirmDeletions: parsed.confirmDeletions,
-      pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
-      hold: (held) => store.holdDeletions(held),
-      apply: (accepted) => store.writeMany(accepted),
-    }),
-  )
+  const writes = await onePerNote(parsed.writes, (paths) => store.stored(paths))
+  const answer = await applyPush({
+    writes,
+    rejections: writes.map(rejectWrite),
+    isDeletion: (write) => write.source === null,
+    isCreation: (write) => write.source !== null && write.baseVersion === 0,
+    confirmDeletions: parsed.confirmDeletions,
+    pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+    hold: (held) => store.holdDeletions(held),
+    apply: (accepted) => store.writeMany(accepted),
+  })
+  return json(asSent(answer, parsed.writes))
 }
 
 const DEFAULT_VERSIONS = 50

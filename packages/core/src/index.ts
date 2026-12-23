@@ -35,6 +35,7 @@ export {
 } from './cloud/app'
 export {
   startVaultCloudSync,
+  type SettledCloudSync,
   type VaultCloudSync,
   type VaultCloudSyncOptions,
 } from './cloud/vault-sync'

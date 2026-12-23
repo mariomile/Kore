@@ -16,6 +16,7 @@
  */
 
 import { parseNote } from '../markdown'
+import { withoutBlockIds } from '../markdown/block-ids'
 import { dueDateLinkInContent } from '../markdown/task-due'
 
 /** A parsed repeat rule: every N days/weeks/months/years. */
@@ -223,7 +224,8 @@ export function nextOccurrenceAppends(
     if (previous.raw.slice(3) !== next.raw.slice(3)) {
       continue
     }
-    const content = taskMarkerContent(previous.raw)
+    // The id names the finished occurrence; two lines with one id would be one task.
+    const content = withoutBlockIds(taskMarkerContent(previous.raw))
     const repeat = taskContentRepeat(content)
     if (repeat === null) {
       continue

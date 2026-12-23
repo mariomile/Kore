@@ -8,7 +8,8 @@ import {
 } from '@kore/core/cloud/file-rules'
 import { z } from 'zod'
 import { RESERVE_SEQ, seqAt } from './store'
-import { DELETION_WINDOW_MS, MAX_PUSH_WRITES, applyPush, feedPage } from './sync'
+import { onePerNote, storedPaths } from './spelling'
+import { DELETION_WINDOW_MS, MAX_PUSH_WRITES, applyPush, asSent, feedPage } from './sync'
 
 /**
  * Attachments (PDFs, images, audio) in Kore Cloud, the same two-way sync as
@@ -216,6 +217,11 @@ export class FileStore {
     })
   }
 
+  /** Which of `paths` have a row, live or deleted, byte for byte. */
+  async stored(paths: readonly string[]): Promise<ReadonlySet<string>> {
+    return await storedPaths(this.#db, 'files', paths)
+  }
+
   /** Whether a live file is at `path`. */
   async has(path: string): Promise<boolean> {
     const row = (await this.#rows([path])).get(path)
@@ -290,10 +296,11 @@ async function push(request: Request, store: FileStore, bucket: R2Bucket): Promi
   if (!parsed.success) {
     return json({ error: z.prettifyError(parsed.error) }, 400)
   }
-  const { writes } = parsed.data
-  if (new Set(writes.map((write) => write.path)).size !== writes.length) {
+  const sent = parsed.data.writes
+  if (new Set(sent.map((write) => write.path)).size !== sent.length) {
     return json({ error: 'a path appears twice in one push' }, 400)
   }
+  const writes = await onePerNote(sent, (paths) => store.stored(paths))
   const rejections = await Promise.all(
     writes.map(async (write) => {
       const reason = rejectFileWrite(write)
@@ -307,18 +314,17 @@ async function push(request: Request, store: FileStore, bucket: R2Bucket): Promi
       return reason
     }),
   )
-  return json(
-    await applyPush({
-      writes,
-      rejections,
-      isDeletion: (write) => write.hash === null,
-      isCreation: (write) => write.hash !== null && write.baseVersion === 0,
-      confirmDeletions: parsed.data.confirmDeletions === true,
-      pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
-      hold: (held) => store.holdDeletions(held),
-      apply: (accepted) => store.writeMany(accepted),
-    }),
-  )
+  const answer = await applyPush({
+    writes,
+    rejections,
+    isDeletion: (write) => write.hash === null,
+    isCreation: (write) => write.hash !== null && write.baseVersion === 0,
+    confirmDeletions: parsed.data.confirmDeletions === true,
+    pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+    hold: (held) => store.holdDeletions(held),
+    apply: (accepted) => store.writeMany(accepted),
+  })
+  return json(asSent(answer, sent))
 }
 
 async function putBlob(

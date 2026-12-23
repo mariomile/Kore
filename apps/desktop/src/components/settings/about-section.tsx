@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { APP_NAME } from '@/lib/app-name'
 import { Sparkles } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { openWhatsNew } from '@/components/whats-new/whats-new-store'
@@ -16,7 +17,7 @@ export function AboutSection(): ReactElement {
     <SettingsSection id="about">
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-text">Kore</div>
+          <div className="text-sm font-medium text-text">{APP_NAME}</div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <span className="text-sm text-text-secondary tabular-nums">

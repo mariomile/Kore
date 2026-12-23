@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MobileStorageInfo } from '@kore/core'
+import { setBridge, type MobileStorageInfo } from '@kore/core'
 import { fireEvent } from '@/test-utils/fire-event'
 import { MobileOnboardingScreen } from './onboarding-screen'
 import { MobileApp } from './mobile-app'
@@ -48,6 +48,15 @@ function setStorage(info: MobileStorageInfo): void {
 }
 
 beforeEach(() => {
+  setBridge({
+    invoke: async (command) => {
+      if (command === 'native_handoff_status') {
+        return { available: false, imported: false }
+      }
+      throw new Error(`unexpected command ${command}`)
+    },
+    listen: async () => () => {},
+  })
   storageResolving.current = false
   setStorage({
     localRoot: '/Documents',
@@ -58,6 +67,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup()
+  setBridge(null)
   vi.clearAllMocks()
 })
 
@@ -166,7 +176,7 @@ describe('MobileOnboardingScreen', () => {
       .element(page.getByText('Turn on iCloud Drive to keep your notes synced between devices.'))
       .toBeVisible()
     await expect
-      .element(page.getByText('Sign in to iCloud on this device, then reopen Kore.'))
+      .element(page.getByText('Sign in to iCloud on this device, then reopen Kore T.'))
       .toBeVisible()
     await expect
       .element(page.getByRole('button', { name: 'Or, use this device only' }))

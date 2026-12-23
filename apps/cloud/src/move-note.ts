@@ -3,6 +3,7 @@ import { rewritePathLinksForMove } from '@kore/core/indexing/rename'
 import type { Caller } from './caller'
 import type { Refuse } from './cyber-brain-tools'
 import { MAX_SOURCE_BYTES, byteLength } from './note'
+import { sameFile } from './spelling'
 import type { NoteStore, StoredNote, WriteRequest } from './store'
 
 /**
@@ -59,12 +60,14 @@ export interface MovedNote extends MoveResult {
 export async function moveNote(
   store: NoteStore,
   from: string,
-  to: string,
+  destination: string,
   caller: Caller,
   refuse: Refuse,
   /** The note's text at `to`, when the move rewrites it in the same batch (a throw moves nothing); its text at `from` otherwise. */
   rewrite?: (source: string) => string,
 ): Promise<MovedNote> {
+  // One spelling for every new path (`spelling.ts`); `from` is taken as it is stored.
+  const to = destination.normalize('NFC')
   const by = { author: caller.agent, why: caller.why ?? null }
   for (const [key, path] of [
     ['from', from],
@@ -78,6 +81,9 @@ export async function moveNote(
   }
   if (from === to) {
     refuse('`from` and `to` are the same path.')
+  }
+  if (sameFile(from, to)) {
+    refuse('`from` and `to` differ only in capitals, which is one file on a Mac.')
   }
   const note = await store.get(from)
   if (note === null) {

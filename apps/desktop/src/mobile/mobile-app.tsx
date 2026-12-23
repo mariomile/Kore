@@ -3,6 +3,7 @@ import { installBackgroundFlush } from '@/lib/background-flush'
 import { releaseBootSplash } from '@/lib/boot-splash'
 import { MobileAudioMemoProvider } from '@/mobile/audio-memo-provider'
 import { MobileErrorBoundary } from '@/mobile/mobile-error-boundary'
+import { NativeMoveScreen } from '@/mobile/native-move-screen'
 import { MobileOnboardingScreen } from '@/mobile/onboarding-screen'
 import { MobileShell } from '@/mobile/mobile-shell'
 import { MobileStatusLayer } from '@/mobile/status-layer'
@@ -13,6 +14,7 @@ import {
   useKeyboardFieldReveal,
   useKeyboardHeightVar,
 } from '@/mobile/use-keyboard'
+import { useNativeMove } from '@/mobile/use-native-move'
 import { useTaskCheckboxHaptics } from '@/mobile/use-task-haptics'
 import { CaptureProvider } from '@/providers/capture-provider'
 import { CloudSyncProvider } from '@/providers/cloud-sync-provider'
@@ -40,6 +42,9 @@ import { EmbeddingsSync } from '@/components/embeddings-sync'
  */
 export function MobileApp(): ReactElement {
   const { status, graph, error, needsOnboarding } = useGraph()
+  const open = status === 'ready' ? graph : null
+  const move = useNativeMove(open)
+  const moveScreen = open !== null || move.screen?.phase === 'moved' ? move.screen : null
   useKeyboardHeightVar()
   useKeyboardFieldReveal()
   useKeyboardCaretReveal()
@@ -61,11 +66,12 @@ export function MobileApp(): ReactElement {
   // picks up from the native launch screen: the shell waits briefly for its
   // first editor (the daily note); onboarding and the error state show at
   // once.
-  const splashRelease =
-    status === 'ready' && graph
-      ? 'shell'
-      : needsOnboarding || status === 'choosing'
-        ? 'screen'
+  const splashRelease = move.deciding
+    ? null
+    : moveScreen !== null || needsOnboarding || status === 'choosing'
+      ? 'screen'
+      : open !== null
+        ? 'shell'
         : null
   useLayoutEffect(() => {
     if (splashRelease !== null) {
@@ -73,41 +79,58 @@ export function MobileApp(): ReactElement {
     }
   }, [splashRelease])
 
-  if (status === 'ready' && graph) {
+  if (move.deciding) {
+    return <AppBootScreen />
+  }
+
+  // Instead of the workspace, not over it: while the notes move (and after)
+  // nothing here may sync them or let them be edited.
+  if (moveScreen !== null) {
+    return (
+      <NativeMoveScreen
+        state={moveScreen}
+        onOpenNative={move.openNative}
+        onRetry={move.retry}
+        onStay={move.stay}
+      />
+    )
+  }
+
+  if (open !== null) {
     return (
       <MobileErrorBoundary>
-        <RouterProvider key={graph.root}>
+        <RouterProvider key={open.root}>
           {/* Same engine, contracts, and triggers as desktop (Plan 12) — the
               controller owns resume/edit/online; mobile adds only the
               plain-language status pill (step 10). */}
-          <SyncProvider graph={graph}>
+          <SyncProvider graph={open}>
             {/* Kore Cloud (Plan 34): instant two-way sync once this phone
                 joined with the Mac's pairing code, alongside GitHub. */}
-            <CloudSyncProvider graph={graph}>
+            <CloudSyncProvider graph={open}>
               {/* Link capture (Plan 11, iOS share extension): relay the App
                 Group inbox + drain on launch and on every resume. */}
-              <CaptureProvider graph={graph}>
+              <CaptureProvider graph={open}>
                 {/* Same chat session engine as desktop (Plan 23): the
                   conversation and composer draft live here so the Chat tab
                   survives tab switches. */}
                 {/* Readwise, Granola …: same loop as desktop, resumed on foreground. */}
-                <ConnectorSyncProvider graph={graph}>
-                  <ChatProvider graph={graph}>
+                <ConnectorSyncProvider graph={open}>
+                  <ChatProvider graph={open}>
                     {/* Native recording over the shared capture pipeline — the
                     mobile leg of desktop's audio memos. Mounted here so the
                     queue, the reconciler, and the orphan scan survive tab
                     switches. */}
-                    <MobileAudioMemoProvider graph={graph}>
+                    <MobileAudioMemoProvider graph={open}>
                       <MobileShell />
                       <MobileStatusLayer />
-                      <DailyWidgetSync graph={graph} />
+                      <DailyWidgetSync graph={open} />
                       {/* Semantic search (Plan 09), the same sync as the Mac's;
                       it pauses while the app is off screen. */}
                       <EmbeddingsSync />
                       {/* Mounted beside the shell (not inside the daily screen)
                       so a live recording's sheet survives tab switches. */}
                       <RecordingDrawer />
-                      <KoreCloudPairing graph={graph} />
+                      <KoreCloudPairing graph={open} />
                     </MobileAudioMemoProvider>
                   </ChatProvider>
                 </ConnectorSyncProvider>

@@ -47,6 +47,7 @@ mod liquid_glass;
 mod logs;
 mod mcp_clients;
 mod menu;
+mod native_handoff;
 mod network;
 mod oauth_loopback;
 mod opened_urls;
@@ -522,6 +523,9 @@ pub fn run() {
             capture::capture_inbox_import,
             capture_shared::capture_shared_inbox_relay,
             capture_shared::share_targets_write,
+            native_handoff::native_handoff_write,
+            native_handoff::native_handoff_status,
+            native_handoff::native_handoff_withdraw,
             capture::capture_screenshot_promote,
             capture::capture_link_preview,
             capture_fetch::capture_meta_fetch,

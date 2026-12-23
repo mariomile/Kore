@@ -327,6 +327,18 @@ describe('Readwise highlights', () => {
     ).not.toBeNull()
   })
 
+  it('leaves a note where it is when only the capitals of its path would change', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    await connect()
+    await call('/readwise/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ folder: 'Input/readwise', properties: { category: false } }),
+    })
+    await call('/readwise/apply', { method: 'POST' })
+    const note = await store.get('Input/Readwise/Books/The Almanack of Naval Ravikant.md')
+    expect(note?.source).not.toContain('category:')
+  })
+
   it("merges into the Obsidian plugin's note, adding only what it lacks", async () => {
     const { connect, store } = await setup([NAVAL])
     const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'

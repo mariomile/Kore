@@ -315,6 +315,15 @@ export {
 } from '../graph/attachment-index'
 export { createAsset, importAsset } from '../graph/assets'
 export { exportGraphBackup, restoreGraphBackup } from '../graph/backup'
+export {
+  handoffVaults,
+  nativeHandoffStatus,
+  withdrawNativeHandoff,
+  writeNativeHandoff,
+  type HandoffVault,
+  type NativeHandoff,
+  type NativeHandoffStatus,
+} from '../graph/native-handoff'
 export { assetFileName } from '../graph/asset-names'
 export {
   newNoteId,

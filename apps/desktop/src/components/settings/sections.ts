@@ -1,3 +1,4 @@
+import { APP_NAME } from '@/lib/app-name'
 import type { SettingsRouteGroup } from '@/routing/route'
 
 /**
@@ -105,7 +106,7 @@ export const SETTINGS_GROUPS = [
   },
   {
     id: 'about',
-    title: 'About Kore',
+    title: `About ${APP_NAME}`,
     description: 'Version, updates and privacy.',
     sections: [{ id: 'about', title: 'About' }],
   },

@@ -1,3 +1,4 @@
+import { errorMessage } from '../errors'
 import { createDeletionHold, isMassDeletion, pairMoves } from '../sync/mass-deletion'
 import { MASS_DELETION_REASON, heldPaths } from './client'
 import type { CloudPathState } from './sync-state'
@@ -280,7 +281,7 @@ export function createPathSync<
         await task()
         emit(paused ?? { state: 'idle', syncedAt: offUntil === null ? now() : null })
       } catch (cause) {
-        emit({ state: 'offline', message: cause instanceof Error ? cause.message : String(cause) })
+        emit({ state: 'offline', message: errorMessage(cause) })
       }
     })
     tail = run

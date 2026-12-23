@@ -181,7 +181,7 @@ fn relay_shared_spools(shared_inbox: &Path, root: &Path) -> AppResult<u32> {
 /// `None` when it is unavailable (non-iOS platforms; a build without the App
 /// Group entitlement).
 #[cfg(target_os = "ios")]
-fn shared_container_dir() -> Option<PathBuf> {
+pub(crate) fn shared_container_dir() -> Option<PathBuf> {
     use objc2_foundation::{NSFileManager, NSString};
     let manager = NSFileManager::defaultManager();
     let group = NSString::from_str(SHARED_GROUP_ID);
@@ -193,7 +193,7 @@ fn shared_container_dir() -> Option<PathBuf> {
 /// Only iOS has a share extension; every other platform's capture producers
 /// write the graph inbox directly.
 #[cfg(not(target_os = "ios"))]
-fn shared_container_dir() -> Option<PathBuf> {
+pub(crate) fn shared_container_dir() -> Option<PathBuf> {
     None
 }
 

@@ -87,6 +87,13 @@ describe('move_note', () => {
     expect(await store.get('b/y.md')).toBeNull()
   })
 
+  it('refuses a change of capitals only: on a Mac both names are one file', async () => {
+    await seed({ 'Ideas/growth trick.md': '# Growth\n' })
+    const { error } = await move('Ideas/growth trick.md', 'ideas/Growth Trick.md')
+    expect(error).toBe(true)
+    expect(await store.get('Ideas/growth trick.md')).not.toBeNull()
+  })
+
   it('refuses paths that are not notes or could escape or hide one', async () => {
     await seed({ 'a.md': '# A\n' })
     for (const to of [

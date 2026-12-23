@@ -34,6 +34,14 @@ export function isSyncedFilePath(path: string): boolean {
   return isAttachmentPath(path)
 }
 
+/**
+ * The same path with its accents spelled the other ways Unicode allows. Kore
+ * Cloud may hold several of them, while iOS and macOS keep one file for all.
+ */
+export function otherSpellings(path: string): string[] {
+  return ['NFC', 'NFD'].map((form) => path.normalize(form)).filter((other) => other !== path)
+}
+
 /** The lowercase hex SHA-256 of `bytes`, the blob's address. */
 export async function fileHash(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))

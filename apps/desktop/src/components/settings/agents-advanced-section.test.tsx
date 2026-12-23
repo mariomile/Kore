@@ -182,7 +182,7 @@ describe('AgentsAdvancedSection', () => {
     await renderSection()
     for (const [title, when] of [
       ['On this Mac', 'While this Mac is on'],
-      ['Without Kore Cloud', 'While Kore is open'],
+      ['Without Kore Cloud', 'While Kore T is open'],
     ] as const) {
       await expect.element(page.getByRole('heading', { name: title })).toBeVisible()
       await expect.element(page.getByText(when, { exact: true })).toBeVisible()

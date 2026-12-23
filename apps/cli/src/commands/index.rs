@@ -1,25 +1,18 @@
 //! `kore index` — build or refresh the search index without the app: run
-//! the bundled core indexer on [`crate::engine`] and serve its native
+//! the bundled core on [`crate::engine`] and serve its native
 //! commands with [`crate::indexer::Host`].
 
 use std::path::Path;
 use std::time::Instant;
 
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::commands::output::print_json;
-use crate::commands::script::{find_script, Script};
+use crate::commands::script::run_core;
 use crate::commands::warn;
 use crate::embed;
-use crate::engine;
 use crate::error::CliError;
 use crate::indexer::Host;
-
-const INDEXER: Script = Script {
-    file: "kore-indexer.mjs",
-    variable: "KORE_INDEXER",
-    build: "pnpm --filter @kore/core build:indexer",
-};
 
 /// Run one headless index pass over `root` and print what it wrote. With
 /// `embed`, the pass also refreshes the semantic vectors when the model is here.
@@ -32,13 +25,12 @@ pub fn run(root: &Path, json: bool, rebuild: bool, embed: bool) -> Result<(), Cl
         }
     }
     let started = Instant::now();
-    let args: &[&str] = if rebuild { &["--rebuild"] } else { &[] };
-    let script = std::fs::read_to_string(find_script(&INDEXER)?)?;
-    let code = engine::run(&script, args, |command, args| {
-        // The core writes these with JSON.stringify.
-        let args: Value = serde_json::from_str(args).unwrap_or_default();
-        host.reply(command, &args).to_string()
-    })?;
+    let args: &[&str] = if rebuild {
+        &["index", "--rebuild"]
+    } else {
+        &["index"]
+    };
+    let code = run_core(args, |command, args| host.reply(command, args))?;
     let elapsed_ms = started.elapsed().as_millis() as u64;
     let stats = host.stats();
     match code {

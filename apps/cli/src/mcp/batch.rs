@@ -37,11 +37,11 @@ pub(super) fn commit_tool() -> Tool {
         name: COMMIT_TOOL,
         description: "Commit this session's writes as one git commit, signed with your name, when a batch of writes is done. Writes wait for it: log_episode commits them too, and anything left is committed after five quiet minutes or when the session ends, so no write is lost; call commit to close a batch sooner, with a message saying what the batch was.",
         effect: Effect::Add,
-        properties: || json!({
+        properties: json!({
             "message": { "type": "string", "description": "What the batch did, one line (e.g. \"dream of 2026-12-06\")" }
         }),
-        required: &[],
-        build: |_| Err("commit is answered by the server".to_string()),
+        required: vec![],
+        build: |_, _| Err("commit is answered by the server".to_string()),
     }
 }
 

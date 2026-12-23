@@ -10,6 +10,7 @@ import {
 } from './connector-settings'
 import { moveNote } from './move-note'
 import { deleteSetting, dropLease, readSetting, saveSetting, takeLease } from './settings-row'
+import { sameFile } from './spelling'
 import type { NoteStore, StoredNote } from './store'
 
 /**
@@ -181,7 +182,7 @@ function targetOf(
 }
 
 /**
- * The first free path for the target (the note's own counts as free); null
+ * The first free path for the target (the note's own, whatever its capitals, stays); null
  * when none is. A kept file name stays as it is; a new one, and any
  * same-name sibling, is spelled as the source spells its own.
  */
@@ -196,7 +197,10 @@ async function freePath(
       ordinal === 1 && !target.renamed ? target.stem : spec.fileName(target.stem, ordinal)
     const name = `${stem}.md`
     const candidate = target.dir === '' ? name : `${target.dir}/${name}`
-    if (candidate === current || (await store.get(candidate)) === null) {
+    if (sameFile(candidate, current)) {
+      return current
+    }
+    if ((await store.get(candidate)) === null) {
       return candidate
     }
   }

@@ -43,7 +43,7 @@ struct ShareView: View {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 7) {
                         KoreMark()
-                        Text("Save to Kore").font(.headline)
+                        Text("Save to Kore T").font(.headline)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -243,8 +243,8 @@ private struct LinkPreview: View {
             return selection
         }
         switch kind {
-        case .video: return "The video\u{2019}s transcript is saved when Kore opens."
-        default: return description.map { "\($0)\u{2026}" } ?? "The page\u{2019}s text is saved when Kore opens."
+        case .video: return "The video\u{2019}s transcript is saved when Kore T opens."
+        default: return description.map { "\($0)\u{2026}" } ?? "The page\u{2019}s text is saved when Kore T opens."
         }
     }
 }
@@ -269,7 +269,7 @@ private struct PostCardPreview: View {
             if let words = text, !words.isEmpty {
                 Text(words).font(.subheadline).foregroundColor(KoreColor.secondary).lineLimit(5)
             } else {
-                Text("The post\u{2019}s words and photos are saved when Kore opens.")
+                Text("The post\u{2019}s words and photos are saved when Kore T opens.")
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
             }
@@ -317,7 +317,7 @@ private struct PostPreview: View {
             if let words = text, !words.isEmpty {
                 Text(words).font(.subheadline).foregroundColor(KoreColor.text).lineLimit(4)
             } else {
-                Text("The post draws in full once Kore opens.")
+                Text("The post draws in full once Kore T opens.")
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
             }
@@ -525,7 +525,7 @@ struct NotePicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 if notes.isEmpty {
                     Text(state.targets.notes.isEmpty
-                        ? "Open Kore once and your notes appear here."
+                        ? "Open Kore T once and your notes appear here."
                         : "No note matches \u{201C}\(query)\u{201D}.")
                         .font(.subheadline)
                         .foregroundColor(KoreColor.secondary)
@@ -792,8 +792,8 @@ private struct ShareResult: View {
                 .background(Circle().fill(saved ? KoreColor.successSoft : KoreColor.active))
             Text(saved ? savedTitle : "Couldn\u{2019}t save")
                 .font(.title3.weight(.semibold))
-            if failure == .fileTooLarge {
-                Text("Files over 100 MB can\u{2019}t go in the vault.")
+            if let message = failure?.message {
+                Text(message)
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
                     .multilineTextAlignment(.center)

@@ -5,6 +5,7 @@ import {
   type MenuItemOptions,
   type PredefinedMenuItemOptions,
 } from '@tauri-apps/api/menu'
+import { APP_NAME } from '@/lib/app-name'
 import { APP_COMMANDS } from '@/lib/commands/app-commands'
 import { isMainWindow } from '@/lib/windows/window-role'
 import { bindingToAccelerator } from './accelerator'
@@ -75,19 +76,19 @@ function separator(): AppMenuEntry {
 export function appMenuLayout(): AppSubmenuLayout[] {
   return [
     {
-      text: 'Kore',
+      text: APP_NAME,
       entries: [
-        predefined({ About: null }, 'About Kore'),
+        predefined({ About: null }, `About ${APP_NAME}`),
         separator(),
         command('settings.open', 'Settings…'),
         separator(),
         predefined('Services'),
         separator(),
-        predefined('Hide', 'Hide Kore'),
+        predefined('Hide', `Hide ${APP_NAME}`),
         predefined('HideOthers'),
         predefined('ShowAll'),
         separator(),
-        predefined('Quit', 'Quit Kore'),
+        predefined('Quit', `Quit ${APP_NAME}`),
       ],
     },
     {

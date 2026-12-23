@@ -44,6 +44,7 @@ pub mod skills;
 pub mod sources;
 pub mod tag;
 pub mod tags;
+pub mod task;
 pub mod tasks;
 pub mod today;
 

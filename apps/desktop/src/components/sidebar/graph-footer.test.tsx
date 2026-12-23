@@ -69,7 +69,7 @@ describe('GraphFooter update button', () => {
   it('restarts when ready and retries when an install fails', async () => {
     update.state = { phase: 'ready', version: '0.129.0', dismissed: false }
     const readyView = await renderFooter()
-    await readyView.getByRole('button', { name: 'Restart to open Kore 0.129.0' }).click()
+    await readyView.getByRole('button', { name: 'Restart to open Kore T 0.129.0' }).click()
     expect(update.restart).toHaveBeenCalledTimes(1)
     await readyView.unmount()
 

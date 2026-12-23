@@ -19,7 +19,7 @@ describe('WhatsNewReleases', () => {
   it('starts at the installed version and pages through older ones', async () => {
     render(<WhatsNewReleases current="0.189.0" since={null} dateFormat="mdy" />)
 
-    const installed = page.getByRole('article', { name: 'Kore 0.189.0' })
+    const installed = page.getByRole('article', { name: 'Kore T 0.189.0' })
     await expect.element(installed).toHaveTextContent('Installed')
     await expect.element(installed).toHaveTextContent('Change in 0.189')
     // A release newer than the running build is not listed.

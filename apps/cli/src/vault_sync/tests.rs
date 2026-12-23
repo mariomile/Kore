@@ -352,6 +352,8 @@ fn subcommands_are_reads_only_when_listed() {
     assert!(!is_read(&args(&["guide", "--init"])));
     assert!(!is_read(&args(&["capture", "x"])));
     assert!(!is_read(&args(&["edit", "x"])));
+    assert!(is_read(&args(&["task", "--", "list_tasks"])));
+    assert!(!is_read(&args(&["task", "--", "claim_task"])));
 }
 
 /// The Mac's clone gains `count` more notes, pushed, and the host takes them in.
@@ -446,4 +448,62 @@ fn moving_a_folder_is_not_a_wipe() {
 fn mac_pull_has(fixture: &Fixture, path: &str) -> bool {
     git(&fixture.mac, &["pull", "--quiet", "--ff-only"]);
     fixture.mac.join(path).exists()
+}
+
+/// Plays `kore task`: ticks a task as the agent that asked, and remembers who.
+struct FakeTasks {
+    root: PathBuf,
+    callers: Mutex<Vec<Option<String>>>,
+}
+
+impl FakeTasks {
+    fn write(&self, args: &[String], agent: Option<&str>) -> RunOutput {
+        if args[0] == "task" {
+            self.callers.lock().unwrap().push(agent.map(str::to_string));
+            let path = self.root.join("daily/2026-11-04.md");
+            let body = fs::read_to_string(&path).unwrap() + &args[2] + "\n";
+            fs::write(path, body).unwrap();
+        }
+        RunOutput {
+            success: true,
+            text: "{}".into(),
+        }
+    }
+}
+
+impl Runner for FakeTasks {
+    fn run(&self, args: &[String], _stdin: Option<&str>) -> RunOutput {
+        self.write(args, None)
+    }
+
+    fn run_as(
+        &self,
+        args: &[String],
+        _stdin: Option<&str>,
+        agent: &AgentIdentity,
+        _client: Option<&str>,
+    ) -> RunOutput {
+        self.write(args, Some(&agent.name))
+    }
+}
+
+#[test]
+fn an_agents_call_runs_as_that_agent_with_the_same_id_in_a_replay_too() {
+    let fixture = fixture();
+    let cli = FakeTasks {
+        root: fixture.host.clone(),
+        callers: Mutex::new(Vec::new()),
+    };
+    let sync = VaultSync::open(&fixture.host, cli, SyncOptions::default()).unwrap();
+    git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
+    let ada = AgentIdentity::for_caller(Some("Ada"));
+    let call = args(&["task", "claim_task", "--new-id=abc123"]);
+    assert!(sync.run_as(&call, None, &ada, None).success);
+    mac_capture(&fixture, "- later on the mac");
+    let remote = fixture.remote.to_str().unwrap();
+    git(&fixture.host, &["remote", "set-url", "origin", remote]);
+    assert_eq!(sync.sync().unwrap().replayed, 1);
+    let ada = Some("Ada".to_string());
+    assert_eq!(*sync.inner.callers.lock().unwrap(), [ada.clone(), ada]);
+    assert!(mac_pull(&fixture).ends_with("- later on the mac\n--new-id=abc123\n"));
 }

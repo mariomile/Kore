@@ -40,6 +40,16 @@ final class EditorFuzzTests: XCTestCase {
 
     enum Op: CaseIterable { case type, ret, backspace, move, selectType, selectDelete, tab, shiftTab, toggle, checklist, bullets, numbers, heading, bold, paste, cut, undo, redo, moveUp, moveDown }
 
+    /// The simulator's pasteboard keeps a file open for each text cut or
+    /// pasted: two thousand sequences need more than a process starts with.
+    override func setUp() {
+        super.setUp()
+        var limit = rlimit()
+        guard getrlimit(RLIMIT_NOFILE, &limit) == 0 else { return }
+        limit.rlim_cur = min(rlim_t(OPEN_MAX), limit.rlim_max)
+        setrlimit(RLIMIT_NOFILE, &limit)
+    }
+
     func testRandomEditSequences() {
         let env = ProcessInfo.processInfo.environment
         let count = Int(env["KORE_FUZZ_SEQUENCES"] ?? "") ?? 2000

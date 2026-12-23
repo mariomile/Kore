@@ -359,10 +359,16 @@ struct CanvasPage: View {
     /// touch, and a change made elsewhere meanwhile, is kept.
     private func write(_ change: (inout [String: Any]) -> Void) {
         guard editable else { return session.notify("This canvas is read only") }
-        guard let before = try? Data(contentsOf: vault.url(for: path)) else { saveFailed(); return }
         do {
-            guard let after = try CanvasEdit.apply(change, to: before) else { return }
-            if save(after) { history = Array((history + [(before, after)]).suffix(Self.undoDepth)) }
+            var step: (before: Data, after: Data)?
+            try vault.changeFile(path) { before in
+                guard let after = try CanvasEdit.apply(change, to: before) else { return nil }
+                step = (before, after)
+                return after
+            }
+            guard let step else { return }
+            history = Array((history + [step]).suffix(Self.undoDepth))
+            load()
         } catch { saveFailed() }
     }
     static let undoDepth = 50
@@ -371,18 +377,20 @@ struct CanvasPage: View {
     /// someone else changed it since: that would throw their change away.
     private func undo() {
         guard let last = history.popLast() else { return }
-        guard (try? Data(contentsOf: vault.url(for: path))) == last.after else {
-            history = []
-            session.notify("This canvas changed elsewhere, so there’s nothing to undo")
-            return
-        }
-        if save(last.before) { select(nil) }
-    }
-
-    private func save(_ data: Data) -> Bool {
-        guard (try? vault.replaceFile(at: path, with: data)) != nil else { saveFailed(); return false }
-        load()
-        return true
+        do {
+            var undone = false
+            try vault.changeFile(path) { now in
+                undone = now == last.after
+                return undone ? last.before : nil
+            }
+            guard undone else {
+                history = []
+                session.notify("This canvas changed elsewhere, so there’s nothing to undo")
+                return
+            }
+            load()
+            select(nil)
+        } catch { saveFailed() }
     }
 
     private func saveFailed() { session.notify("Couldn’t save the canvas", failed: true) }

@@ -95,8 +95,9 @@ struct CanvasCardView: View, Equatable {
                 .padding(.horizontal, MacTokens.space4)
                 .padding(.vertical, MacTokens.space3)
                 .task(id: file) {
-                    let lines = (outside.map { try? $0.linked(file)?.text() } ?? (try? store.vault.read(file))).map { NotePreview.readable($0, title: (((file as NSString).lastPathComponent) as NSString).deletingPathExtension) } ?? []
-                    noteText = lines.prefix(8).joined(separator: "\n")
+                    let text = if let outside { try? outside.linked(file)?.text() } else { try? store.vault.read(file) }
+                    let title = ((file as NSString).lastPathComponent as NSString).deletingPathExtension
+                    noteText = text.map { NotePreview.readable($0, title: title).prefix(8).joined(separator: "\n") } ?? ""
                 }
             } else {
                 HStack(spacing: MacTokens.space2) {

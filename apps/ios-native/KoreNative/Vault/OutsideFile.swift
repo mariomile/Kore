@@ -21,12 +21,13 @@ struct OutsideFile: Hashable, Sendable {
     init?(_ url: URL) {
         guard url.isFileURL, let kind = Self.kind(of: url.pathExtension) else { return nil }
         self.kind = kind
-        self.url = url.resolvingSymlinksInPath().standardizedFileURL
+        self.url = url.asOnDisk
     }
 
     init?(path: String) { self.init(URL(fileURLWithPath: path)) }
 
-    private static func kind(of ext: String) -> Kind? {
+    /// What Kore shows a file as, by its extension; nil when it has no page for it.
+    static func kind(of ext: String) -> Kind? {
         if ["md", "markdown", "txt"].contains(ext.lowercased()) { return .note }
         return switch VaultFile.Kind(extension: ext) {
         case .canvas: .canvas
@@ -69,13 +70,17 @@ struct OutsideFile: Hashable, Sendable {
     /// Copies the file into `folder` of `vault` under its own name, or the
     /// next free one ("loop 2.pdf"), and returns the copy's path. Text becomes
     /// a note, with the pictures it shows. `holding` is what the page has now,
-    /// for edits not on disk yet and a file that is gone.
+    /// for edits not on disk yet and a file that is gone. Text Kore can't
+    /// read, or that is too long for a note, is copied as the file it is.
     func copy(into vault: Vault, folder: String, holding: Data? = nil) throws -> String {
-        guard kind == .note else { return try vault.keep(name, in: folder) { target in
+        guard let text = kind == .note ? words(holding) : nil else { return try vault.keep(name, in: folder) { target in
             if let holding { try holding.write(to: target, options: .withoutOverwriting) } else { try FileManager.default.copyItem(at: url, to: target) }
         } }
-        let text = try holding.map { String(decoding: $0, as: UTF8.self) } ?? text()
         return try vault.writeNewNote(takingPictures(of: text, into: vault), named: (name as NSString).deletingPathExtension, in: folder)
+    }
+
+    private func words(_ holding: Data?) -> String? {
+        if let holding { String(data: holding, encoding: .utf8) } else { try? text() }
     }
 
     private static let pictures = try! NSRegularExpression(pattern: #"!\[\[([^\]|#\n]+)|!\[[^\]\n]*\]\(<?([^)>\n]+?)>?(?:\s+"[^"\n]*")?\)"#)
@@ -95,12 +100,25 @@ struct OutsideFile: Hashable, Sendable {
     }
 }
 
+extension URL {
+    /// Where a file really is: past any link, in the letters the disk has for
+    /// it (`~/documents` is `~/Documents` on a Mac), so one file has one path.
+    var asOnDisk: URL {
+        let real = resolvingSymlinksInPath()
+        #if canImport(Darwin)
+        if let path = try? real.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath {
+            return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+        }
+        #endif
+        return real.standardizedFileURL
+    }
+}
+
 extension Vault {
     /// The vault path of a file that is in this vault, nil for any other
     /// and for the vault's hidden folders, which hold no pages.
     func path(holding url: URL) -> String? {
-        let top = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-        let parts = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let top = root.asOnDisk.pathComponents, parts = url.asOnDisk.pathComponents
         guard parts.count > top.count, Array(parts.prefix(top.count)) == top else { return nil }
         let inside = parts.dropFirst(top.count)
         return inside.contains { $0.hasPrefix(".") } ? nil : inside.joined(separator: "/")

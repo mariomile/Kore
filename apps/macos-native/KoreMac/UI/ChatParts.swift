@@ -127,7 +127,7 @@ private struct ChatModelPopover: View {
 
     private func row<Content: View>(picked: Bool, id: String, action: @escaping () -> Void,
                                     @ViewBuilder _ content: () -> Content) -> some View {
-        MenuRow(picked: picked, action: action, content: content())
+        ModelMenuRow(picked: picked, action: action, content: content())
             .accessibilityIdentifier(id)
             .accessibilityAddTraits(picked ? .isSelected : [])
     }
@@ -154,7 +154,7 @@ struct ModelSectionHead: View {
 }
 
 /// One row of the model menu: the surface ramp marks hover and the pick.
-private struct MenuRow<Content: View>: View {
+private struct ModelMenuRow<Content: View>: View {
     let picked: Bool
     let action: () -> Void
     let content: Content

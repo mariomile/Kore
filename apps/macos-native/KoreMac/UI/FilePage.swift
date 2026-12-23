@@ -167,7 +167,9 @@ struct SandboxedPage: NSViewRepresentable {
         view.underPageBackgroundColor = .white
         let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         Task {
-            if let list = await WebSandbox.blockEveryLoad() { view.configuration.userContentController.add(list) }
+            // With no rules nothing is drawn: a page never loads unguarded.
+            guard let rules = await WebSandbox.blockEveryLoad() else { return }
+            view.configuration.userContentController.add(rules)
             view.loadHTMLString(html, baseURL: nil)
         }
         return view

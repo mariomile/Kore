@@ -22,7 +22,7 @@ extension MacRoute {
         case .trash: "Trash"
         case .base: "LayoutGrid"
         case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
-        case .outside(let path): OutsideFile(path: path)?.kind.icon ?? "Note"
+        case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension)?.icon ?? "Note"
         case .library: "Book"
         case .browser: "Globe"
         case .launcher: "SplitRight"

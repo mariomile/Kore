@@ -157,15 +157,14 @@ struct RecentFolders {
     /// vault's own new-note folder filling in.
     func list(in tree: FolderTree, chosen: String) -> [String] {
         var listed = [chosen]
-        for folder in known(in: tree) where !listed.contains(folder) { listed.append(folder) }
+        for folder in used(in: tree) + [tree.newNoteFolder].filter(tree.contains) where !listed.contains(folder) { listed.append(folder) }
         return Array(listed.prefix(Self.shown))
     }
 
-    /// The last folder something went in, if the vault still has it, else
-    /// the vault's own new-note folder.
-    func last(in tree: FolderTree) -> String { known(in: tree).first ?? "" }
+    /// The last folder something went in, if the vault still has it.
+    func last(in tree: FolderTree) -> String? { used(in: tree).first }
 
-    private func known(in tree: FolderTree) -> [String] {
-        ((defaults?.stringArray(forKey: Self.recentKey) ?? []) + [tree.newNoteFolder]).filter(tree.contains)
+    private func used(in tree: FolderTree) -> [String] {
+        (defaults?.stringArray(forKey: Self.recentKey) ?? []).filter(tree.contains)
     }
 }

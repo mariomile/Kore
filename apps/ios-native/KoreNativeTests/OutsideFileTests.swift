@@ -78,6 +78,51 @@ final class OutsideFileTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
     }
 
+    func testTheSameLinesChangedTwiceAreAsked() throws {
+        let file = try XCTUnwrap(OutsideFile(write("one, theirs\n", "Downloads/a.md")))
+        XCTAssertEqual(try file.home.saveEdit("one, mine\n", to: file.path, base: "one\n"), .clash(theirs: "one, theirs\n"))
+        XCTAssertEqual(try text("Downloads/a.md"), "one, mine\n")
+    }
+
+    #if canImport(Darwin)
+    /// An app that writes while Kore waits for the file is merged, not written over.
+    func testAWriteThatLandsWhileKoreWaitsIsKept() throws {
+        let url = try write("a\n\nb\n\nc\n", "Downloads/a.md")
+        let file = try XCTUnwrap(OutsideFile(url))
+        let holding = expectation(description: "held"), saved = expectation(description: "saved")
+        DispatchQueue.global().async {
+            NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: nil) { place in
+                holding.fulfill()
+                Thread.sleep(forTimeInterval: 0.5)
+                try? Data("a\n\nb\n\nc, theirs\n".utf8).write(to: place)
+            }
+        }
+        wait(for: [holding], timeout: 5)
+        DispatchQueue.global().async {
+            _ = try? file.home.saveEdit("a, mine\n\nb\n\nc\n", to: file.path, base: "a\n\nb\n\nc\n")
+            saved.fulfill()
+        }
+        wait(for: [saved], timeout: 5)
+        XCTAssertEqual(try text("Downloads/a.md"), "a, mine\n\nb\n\nc, theirs\n")
+    }
+
+    func testTheVaultsFileIsKnownInAnyCase() throws {
+        _ = try write("x", "Vault/Projects/a.md")
+        let other = disk.appendingPathComponent("vault/projects/A.md")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: other.path), "this disk tells the cases apart")
+        XCTAssertEqual(vault.path(holding: other), "Projects/a.md")
+    }
+    #endif
+
+    func testALockedFileIsNeverWritten() throws {
+        try XCTSkipIf(geteuid() == 0, "root may write anything")
+        let url = try write("one", "Downloads/a.md")
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+        let file = try XCTUnwrap(OutsideFile(url))
+        XCTAssertThrowsError(try file.home.saveEdit("two", to: file.path, base: "one"))
+        XCTAssertEqual(try text("Downloads/a.md"), "one")
+    }
+
     func testAFileThatIsGoneIsNeverMadeAgain() throws {
         let url = try write("one", "Downloads/a.md")
         let file = try XCTUnwrap(OutsideFile(url))
@@ -121,7 +166,8 @@ final class OutsideFileTests: XCTestCase {
         let url = try write("{}", "Downloads/board.canvas")
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         let file = try XCTUnwrap(OutsideFile(url))
-        try file.home.replaceFile(at: file.path, with: Data("{\"nodes\":[]}".utf8))
+        try file.home.changeFile(file.path) { XCTAssertEqual($0, Data("{}".utf8)); return Data("{\"nodes\":[]}".utf8) }
+        try file.home.changeFile(file.path) { _ in nil }
         XCTAssertEqual(try text("Downloads/board.canvas"), "{\"nodes\":[]}")
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.folder.path).filter { $0.contains("board") }, ["board.canvas"])
@@ -133,7 +179,7 @@ final class OutsideFileTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "outside-\(UUID().uuidString)"))
         let recent = RecentFolders(defaults: defaults)
         let tree = FolderTree(folders: ["Inbox", "Projects"], notes: [], newNoteFolder: "Inbox")
-        XCTAssertEqual(recent.last(in: tree), "Inbox")
+        XCTAssertNil(recent.last(in: tree), "nothing went anywhere yet")
         recent.remember("Projects")
         XCTAssertEqual(recent.last(in: tree), "Projects")
         recent.remember("Deleted since")
@@ -164,6 +210,16 @@ final class OutsideFileTests: XCTestCase {
         XCTAssertThrowsError(try file.copy(into: vault, folder: ""))
         XCTAssertEqual(try file.copy(into: vault, folder: "", holding: Data("on screen".utf8)), "a.md")
         XCTAssertEqual(try text("Vault/a.md"), "on screen")
+    }
+
+    /// Text Kore has no way to show is still a file to keep, byte by byte.
+    func testTextKoreCannotReadIsCopiedAsItIs() throws {
+        let latin = Data([0x63, 0x61, 0x66, 0xE9])
+        try latin.write(to: downloads.appendingPathComponent("latin.txt"))
+        let file = try XCTUnwrap(OutsideFile(downloads.appendingPathComponent("latin.txt")))
+        XCTAssertEqual(try file.copy(into: vault, folder: "Projects"), "Projects/latin.txt")
+        XCTAssertEqual(try file.copy(into: vault, folder: "Projects", holding: latin), "Projects/latin 2.txt")
+        XCTAssertEqual(try Data(contentsOf: vault.url(for: "Projects/latin 2.txt")), latin)
     }
 
     /// The note's pictures come along, or the copy would show none.

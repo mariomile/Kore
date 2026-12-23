@@ -9,7 +9,8 @@ struct VaultFolderPicker: View {
     let pick: (String) -> Void
     let close: () -> Void
     @State private var tree: FolderTree?
-    @State private var last = ""
+    @State private var last: String?
+    @State private var rows: [FolderPickerRow] = []
     @State private var query = ""
     @State private var lit = 0
 
@@ -17,18 +18,20 @@ struct VaultFolderPicker: View {
     private static let lastGap = MacTokens.space2
 
     var body: some View {
-        let rows = tree.map { FolderPickerRow.rows(in: $0, last: last, query: query) } ?? []
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
                 KeyField(text: $query, placeholder: "Find a folder", weight: .regular, accessibilityLabel: "Find a folder",
-                         submit: { choose(lit, in: rows) }, cancel: close, keys: { key in
+                         submit: { choose(lit) }, cancel: close, keys: { key in
                              switch key {
                              case .down: lit = min(lit + 1, max(0, rows.count - 1))
                              case .up: lit = max(lit - 1, 0)
                              }
                          })
-                    .onChange(of: query) { lit = 0 }
+                    .onChange(of: query) {
+                        lit = 0
+                        list()
+                    }
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
@@ -38,7 +41,7 @@ struct VaultFolderPicker: View {
                     .padding(.horizontal, 10)
                     .frame(height: 32)
             } else {
-                list(rows).frame(height: tree == nil ? Self.tallest : min(Self.tallest, Self.height(of: rows)))
+                folders.frame(height: tree == nil ? Self.tallest : min(Self.tallest, Self.height(of: rows)))
             }
         }
         .menuCard(width: 288)
@@ -52,15 +55,18 @@ struct VaultFolderPicker: View {
                 return (tree, RecentFolders().last(in: tree))
             }.value
             (tree, last) = (found, recent)
+            list()
         }
     }
 
-    private func list(_ rows: [FolderPickerRow]) -> some View {
+    private func list() { rows = tree.map { FolderPickerRow.rows(in: $0, last: last, query: query) } ?? [] }
+
+    private var folders: some View {
         ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        Button { choose(index, in: rows) } label: { FolderPickerRowView(row: row, lit: index == lit) }
+                        Button { choose(index) } label: { FolderPickerRowView(row: row, lit: index == lit) }
                             .buttonStyle(.korePlain)
                             .onHover { if $0 { lit = index } }
                             .accessibilityIdentifier("folderpicker.row")
@@ -88,7 +94,7 @@ struct VaultFolderPicker: View {
         CGFloat(rows.count) * FolderPickerRowView.height + (rows.contains(where: \.isLast) ? lastGap : 0)
     }
 
-    private func choose(_ index: Int, in rows: [FolderPickerRow]) {
+    private func choose(_ index: Int) {
         guard rows.indices.contains(index) else { return }
         close()
         pick(rows[index].folder)
@@ -110,7 +116,7 @@ struct FolderPickerRow: Identifiable, Equatable {
 
     /// With nothing typed, the last folder, the vault's top and every folder
     /// under its parent; else the ones that match, best first.
-    static func rows(in tree: FolderTree, last: String, query: String) -> [FolderPickerRow] {
+    static func rows(in tree: FolderTree, last: String?, query: String) -> [FolderPickerRow] {
         func parent(of folder: String) -> String? {
             let parts = folder.split(separator: "/")
             return parts.count > 1 ? String(parts[parts.count - 2]) : nil
@@ -121,8 +127,10 @@ struct FolderPickerRow: Identifiable, Equatable {
         func under(_ folder: String, depth: Int) -> [FolderPickerRow] {
             tree.subfolders(of: folder).flatMap { [FolderPickerRow(folder: $0, depth: depth)] + under($0, depth: depth + 1) }
         }
-        let lastNote = [parent(of: last), "Last used"].compactMap(\.self).joined(separator: " \u{00B7} ")
-        return [FolderPickerRow(folder: last, note: lastNote, isLast: true), FolderPickerRow(folder: "")] + under("", depth: 0)
+        let ready = last.map {
+            FolderPickerRow(folder: $0, note: [parent(of: $0), "Last used"].compactMap(\.self).joined(separator: " \u{00B7} "), isLast: true)
+        }
+        return [ready, FolderPickerRow(folder: "")].compactMap(\.self) + under("", depth: 0)
     }
 }
 

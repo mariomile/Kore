@@ -17,7 +17,7 @@ struct OutsideHeader: View {
     private var file: OutsideFile { watch.file }
     private var route: MacRoute { .outside(file.url.path) }
     /// A vault file with no page of its own (a `.txt`): there is nothing to add.
-    private var vaultPath: String? { store.vault.path(holding: file.url) }
+    let vaultPath: String?
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {

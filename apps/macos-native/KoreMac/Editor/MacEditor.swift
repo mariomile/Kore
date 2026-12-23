@@ -811,7 +811,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Saves run one after another off the main thread: typing never waits
     /// for the disk.
-    private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
+    private static let vaultSaves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
+    /// Files outside the vault wait for the apps that hold them, on their own.
+    private static let outsideSaves = DispatchQueue(label: "app.kore.native.mac.save-outside", qos: .userInitiated)
+    private var saves: DispatchQueue { outside == nil ? Self.vaultSaves : Self.outsideSaves }
     /// Writes queued and not yet done.
     private var saving = 0
     /// Keeps a write queued behind a failed one from merging its lines away.
@@ -833,7 +836,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A rename, move or delete waits for this write before it takes the file.
         let file = vault.url(for: path)
         MainActor.assumeIsolated { NoteWrites.shared.began(file) }
-        Self.saves.async {
+        saves.async {
             let started = CACurrentMediaTime()
             // As Kore's note session saves: edits on other lines merge in,
             // the same lines changed two ways ask (Vault.saveEdit).
@@ -917,7 +920,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             saving += 1
             let file = vault.url(for: path)
             MainActor.assumeIsolated { NoteWrites.shared.began(file) }
-            Self.saves.async {
+            saves.async {
                 let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated { NoteWrites.shared.ended(file, landed: written) }
@@ -1041,7 +1044,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             view.subviews.forEach(save)
         }
         windows.compactMap(\.contentView).forEach(save)
-        saves.sync {}
+        vaultSaves.sync {}
+        outsideSaves.sync {}
     }
 
     func checkDisk() {

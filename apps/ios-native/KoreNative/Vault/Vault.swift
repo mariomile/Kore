@@ -266,13 +266,17 @@ struct Vault: Sendable {
     /// in between is read and decided again, never replaced unread.
     func change(_ path: String, _ next: (String?) throws -> String) throws {
         let target = url(for: path)
+        if outside != nil {
+            try Self.inPlace(target) { place in
+                // Gone from its folder: never made again.
+                guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
+                try Self.swapIn(Data(next(onDisk).utf8), at: place)
+            }
+            return Vault.wrote(target)
+        }
         for _ in 0..<3 {
             let onDisk = try Self.existingText(target)
             let text = try next(onDisk)
-            if outside != nil {
-                guard onDisk != nil else { throw CocoaError(.fileNoSuchFile) }
-                return try Self.writeInPlace(Data(text.utf8), to: target)
-            }
             if onDisk != nil {
                 try text.write(to: target, atomically: true, encoding: .utf8)
                 Vault.wrote(target)
@@ -292,39 +296,59 @@ struct Vault: Sendable {
         throw CocoaError(.fileWriteFileExists)
     }
 
-    /// Writes a file another app owns: all of the text or none of it, with
-    /// the file's own dates, tags and permissions. A folder Kore may not
-    /// write in takes the text straight into the file. iCloud Drive and any
-    /// other app holding the file are told, so none writes at the same time.
-    private static func writeInPlace(_ data: Data, to target: URL) throws {
+    /// Changes a file's bytes from what it holds now (a canvas after an
+    /// edit). Nil from `next` leaves the file as it is.
+    func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
+        let target = url(for: path)
+        if outside != nil {
+            try Self.inPlace(target) { place in
+                if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
+            }
+        } else {
+            guard let data = try next(Data(contentsOf: target)) else { return }
+            try data.write(to: target, options: .atomic)
+        }
+        Vault.wrote(target)
+    }
+
+    /// Reads and writes a file another app may hold too. iCloud Drive and any
+    /// app that has it open wait meanwhile, so none writes between the two.
+    /// One that doesn't let go in time fails this write, never the next.
+    private static func inPlace(_ target: URL, _ body: (URL) throws -> Void) throws {
         #if canImport(Darwin)
+        let coordinator = NSFileCoordinator()
+        let limit = DispatchWorkItem { coordinator.cancel() }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3, execute: limit)
+        defer { limit.cancel() }
         var refused: NSError?
         var failure: Error?
-        NSFileCoordinator().coordinate(writingItemAt: target, options: .forReplacing, error: &refused) { place in
-            do { try swapIn(data, at: place) } catch { failure = error }
+        coordinator.coordinate(writingItemAt: target, options: .forMerging, error: &refused) { place in
+            do { try body(place) } catch { failure = error }
         }
         if let error = refused ?? failure { throw error }
         #else
-        try swapIn(data, at: target)
+        try body(target)
         #endif
     }
 
+    /// Puts `data` in place of a file: all of it or none, with the file's own
+    /// dates, tags and permissions. In a folder Kore may not write in, it goes
+    /// straight into the file, which gets its old bytes back if that fails.
     private static func swapIn(_ data: Data, at target: URL) throws {
         let fm = FileManager.default
+        // A swap only asks the folder: a locked file stays as it is.
+        guard fm.isWritableFile(atPath: target.path) else { throw CocoaError(.fileWriteNoPermission) }
         if let place = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true) {
             defer { try? fm.removeItem(at: place) }
             let next = place.appendingPathComponent(target.lastPathComponent)
-            if (try? data.write(to: next)) != nil, (try? fm.replaceItemAt(target, withItemAt: next)) != nil { return }
+            try data.write(to: next)
+            if (try? fm.replaceItemAt(target, withItemAt: next)) != nil { return }
         }
-        try data.write(to: target)
-    }
-
-    /// Puts `data` in place of a file that is there (a canvas after an edit).
-    func replaceFile(at path: String, with data: Data) throws {
-        let target = url(for: path)
-        guard outside == nil else { return try Self.writeInPlace(data, to: target) }
-        try data.write(to: target, options: .atomic)
-        Vault.wrote(target)
+        let old = try Data(contentsOf: target)
+        do { try data.write(to: target) } catch {
+            try? old.write(to: target)
+            throw error
+        }
     }
 
     /// Takes moved lines back out of `path` (an undone move), only where

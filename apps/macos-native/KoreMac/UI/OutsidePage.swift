@@ -8,12 +8,15 @@ struct OutsidePage: View {
     /// From the disk's top.
     let path: String
     @Environment(\.pageVisibility) private var visibility
+    @Environment(VaultStore.self) private var store
     @State private var watch: OutsideWatch?
+    /// Its path in the vault, for a file that is in it already.
+    @State private var vaultPath: String?
 
     var body: some View {
         Group {
             if let watch {
-                OutsideFilePage(watch: watch)
+                OutsideFilePage(watch: watch, vaultPath: vaultPath)
             } else if OutsideFile(path: path) == nil {
                 EmptyState(icon: "Paperclip", title: "Kore can\u{2019}t show this file", detail: "Open it in its own app.")
             } else {
@@ -22,7 +25,11 @@ struct OutsidePage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Made once per page, not each time its view is: it holds the file open.
-        .onAppear { if watch == nil { watch = OutsideFile(path: path).map(OutsideWatch.init) } }
+        .onAppear {
+            guard watch == nil, let file = OutsideFile(path: path) else { return }
+            vaultPath = store.vault.path(holding: file.url)
+            watch = OutsideWatch(file)
+        }
         // A network folder tells nobody of a change: look again on the way back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in watch?.check() }
     }
@@ -30,23 +37,31 @@ struct OutsidePage: View {
 
 private struct OutsideFilePage: View {
     let watch: OutsideWatch
+    let vaultPath: String?
     @Environment(MacSession.self) private var session
     @State private var showsCode = false
+    @State private var adding = false
     @State private var handle = EditorHandle()
     /// The file was here while this page was open: once it goes, the page
     /// keeps showing it.
     @State private var shown = false
 
     private var file: OutsideFile { watch.file }
+    /// Changes are taken only where they can be saved.
+    private var editable: Bool { watch.state == .writable && !adding }
 
     var body: some View {
         let lost = watch.state == .gone && !shown
         VStack(spacing: 0) {
-            OutsideHeader(watch: watch, lost: lost, showsCode: $showsCode) { folder in
+            OutsideHeader(watch: watch, vaultPath: vaultPath, lost: lost, showsCode: $showsCode) { folder in
                 // The words typed last go in the file and in its copy.
                 handle.flush()
                 let holding = handle.session?.textView.map { Data($0.string.utf8) } ?? (watch.state == .gone ? watch.contents() : nil)
-                Task { await session.addToVault(file, in: folder, holding: holding) }
+                adding = true
+                Task {
+                    await session.addToVault(file, in: folder, holding: holding)
+                    adding = false
+                }
             }
             .padding(.bottom, file.kind == .note ? 0 : MacTokens.space2)
             if lost {
@@ -65,9 +80,9 @@ private struct OutsideFilePage: View {
     @ViewBuilder private var content: some View {
         switch file.kind {
         case .note:
-            OutsideNote(watch: watch, handle: handle).pageFade()
+            OutsideNote(watch: watch, handle: handle, editable: editable).pageFade()
         case .canvas:
-            CanvasPage(path: file.path, outside: file, editable: watch.state != .readOnly, revision: watch.revision)
+            CanvasPage(path: file.path, outside: file, editable: editable, revision: watch.revision)
         case .pdf:
             PDFViewer(url: file.url, revision: watch.revision).pageFade()
         case .image:
@@ -102,9 +117,8 @@ private struct OutsidePicture: View {
             if let image {
                 Image(nsImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: image.size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
-                    .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+                    .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
                     .accessibilityLabel(watch.file.name)
             } else if failed {
                 EmptyState(icon: "Image", title: "Kore can\u{2019}t read this picture", detail: "Open it in its own app.")
@@ -153,6 +167,7 @@ private struct OutsideWebPage: View {
 private struct OutsideNote: View {
     let watch: OutsideWatch
     let handle: EditorHandle
+    let editable: Bool
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var opening: Opening?
@@ -181,8 +196,8 @@ private struct OutsideNote: View {
     }
 
     private func editor(_ opensWithTitle: Bool) -> some View {
-        let properties = OutsideProperties(path: file.path, editable: watch.state != .readOnly).environment(session).environment(store)
-        return MacEditor(path: file.path, vault: store.vault, outside: file, editable: watch.state != .readOnly,
+        let properties = OutsideProperties(path: file.path, editable: editable).environment(session).environment(store)
+        return MacEditor(path: file.path, vault: store.vault, outside: file, editable: editable,
                          header: opensWithTitle ? AnyView(EmptyView()) : AnyView(properties),
                          titleAccessory: opensWithTitle ? AnyView(properties) : nil,
                          onLink: { session.openLink($0, from: file) },

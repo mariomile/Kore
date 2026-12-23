@@ -9,11 +9,16 @@ extension MacSession {
         guard let store else { waitingFiles.append(url); return }
         NSApp.activate()
         showsSettings = false
-        if let path = store.vault.path(holding: url), let page = Self.page(of: path) { return bringForward(page) }
-        guard let file = OutsideFile(url) else {
+        guard let page = Self.page(for: url, in: store.vault) else {
             return notify("Kore can\u{2019}t show \u{201C}\(url.lastPathComponent)\u{201D}", failed: true)
         }
-        bringForward(.outside(file.url.path))
+        bringForward(page)
+    }
+
+    /// A file of the vault is its own page, any other one opens where it is.
+    private static func page(for url: URL, in vault: Vault) -> MacRoute? {
+        if let path = vault.path(holding: url), let page = page(of: path) { return page }
+        return OutsideFile(url).map { .outside($0.url.path) }
     }
 
     /// The files opened while Kore had no vault yet.
@@ -37,8 +42,8 @@ extension MacSession {
             if let fragment = BlockIds.fragment(of: name) {
                 NotificationCenter.default.post(name: .koreRevealOffset, object: file.path, userInfo: ["fragment": fragment])
             }
-        } else if let beside = file.linked(target) {
-            go(.outside(beside.url.path))
+        } else if let store, let beside = file.linked(target), let page = Self.page(for: beside.url, in: store.vault) {
+            go(page)
         } else if linkedNote(bare) != nil || Self.dayFormatter.date(from: bare) != nil {
             openLink(target)
         } else if !openFile(bare) {
@@ -51,12 +56,9 @@ extension MacSession {
     /// not saved yet and a file that is gone.
     func addToVault(_ file: OutsideFile, in folder: String, holding: Data?) async {
         guard let store else { return }
-        let vault = store.vault
         do {
-            let path = try await Task.detached(priority: .userInitiated) { try file.copy(into: vault, folder: folder, holding: holding) }.value
-            RecentFolders().remember(folder)
-            if file.kind == .note { store.noteChangedOnDisk(path) } else { Vault.filesChanged([path]) }
-            guard let page = Self.page(of: path) else { return }
+            let path = try await store.add(file, to: folder, holding: holding)
+            guard let page = Self.page(for: store.vault.url(for: path), in: store.vault) else { return }
             replace(.outside(file.url.path), with: page)
             notify("Added to \(folder.isEmpty ? "your vault" : FolderTree.name(of: folder)). This is the copy.", seconds: 4.2)
         } catch {

@@ -425,6 +425,8 @@ struct CollectionEmbedView: View {
 
     private func card(_ row: TypeRow, fields: [SchemaProperty]) -> some View {
         let filled = fields.filter { !TypeLens.cell(row, $0).text.isEmpty }.prefix(2)
+        // The status that ends a note may be a field the card doesn't show.
+        let finished = TypeTableModel.finished(row, source.type?.properties ?? fields)
         return Button { openRow(row.note) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)
@@ -432,7 +434,7 @@ struct CollectionEmbedView: View {
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                ForEach(Array(filled), id: \.key) { cell(row, $0) }
+                ForEach(Array(filled), id: \.key) { TypeValue(row: row, property: $0, finished: finished, role: .secondary) }
             }
             .padding(Tokens.space2)
             .frame(maxWidth: .infinity, alignment: .leading)

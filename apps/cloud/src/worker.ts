@@ -15,6 +15,7 @@ import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
+import { retireCopies } from './spelling'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
 import { syncBookmarks } from './x-bookmarks'
@@ -320,6 +321,10 @@ export default {
   },
   /** The cron setup installs (every 15 minutes): the X bookmark, Readwise and Granola syncs. */
   async scheduled(_controller, env, ctx) {
+    // Before the syncs, which look their notes up by path; a failure waits for the next run.
+    await storeFor(env)
+      .then(() => retireCopies(env.DB))
+      .catch((cause: unknown) => console.error('copies stay', cause))
     // Each keeps its own error for its status route; one failing never stops the others.
     await Promise.allSettled([syncX(env, ctx), syncHighlights(env, ctx), syncMeetings(env, ctx)])
   },

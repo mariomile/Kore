@@ -64,14 +64,10 @@ final class EditorImages {
         observers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    static func isWeb(_ source: String) -> Bool {
-        source.lowercased().hasPrefix("http://") || source.lowercased().hasPrefix("https://")
-    }
-
     /// The file an embed points at (nil for the web or a missing file).
     func fileURL(_ source: String) -> URL? {
         let decoded = source.removingPercentEncoding ?? source
-        if !folder.isEmpty, !decoded.hasPrefix("/"), !decoded.contains(".."), !Self.isWeb(source) {
+        if !folder.isEmpty, !decoded.hasPrefix("/"), !decoded.contains(".."), !ImageEmbed.isWeb(source) {
             let beside = vault.url(for: folder + "/" + decoded)
             if FileManager.default.fileExists(atPath: beside.path) { return beside }
         }
@@ -89,7 +85,7 @@ final class EditorImages {
     private func file(_ source: String) -> File? {
         if let file = files[source] { return file }
         if missing.contains(source) || fetching.contains(source) { return nil }
-        let web = Self.isWeb(source)
+        let web = ImageEmbed.isWeb(source)
         guard let url = web ? Self.diskFile(source) : fileURL(source), let size = Self.headerSize(url) else {
             if web { fetch(source); return nil }
             missing.insert(source)

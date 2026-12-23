@@ -16,7 +16,7 @@ struct AudioMemoPanel: View {
         VStack(spacing: Tokens.space4) {
             switch recorder.failure {
             case .notAllowed:
-                problem("Allow the microphone for Kore Native in Settings to record a memo.", fix: "Open Settings") {
+                problem("Allow the microphone for Kore in Settings to record a memo.", fix: "Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
             case .notStarted:

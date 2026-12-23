@@ -87,10 +87,7 @@ struct TypeProperty: Equatable, Identifiable {
     mutating func moveOptions(fromOffsets source: IndexSet, toOffset destination: Int) {
         alignStoredOptions()
         var pairs = Array(zip(options, storedOptions))
-        let moving = source.sorted().map { pairs[$0] }
-        for i in source.sorted(by: >) { pairs.remove(at: i) }
-        let at = destination - source.filter { $0 < destination }.count
-        pairs.insert(contentsOf: moving, at: at)
+        pairs.relocate(fromOffsets: source, toOffset: destination)
         options = pairs.map(\.0)
         storedOptions = pairs.map(\.1)
     }
@@ -346,6 +343,11 @@ struct TypeDefinition: Equatable {
     var template: String?
     /// `folder:` as stored (may end in `/{title}`): where its new notes are born.
     var folder: String?
+    /// `views:`, the type's saved views in tab order; none while its page shows the live one.
+    var views: [SavedView] = []
+    /// `views` as read: a save writes them only when they changed here, so
+    /// a view made meanwhile on the other device stays.
+    var storedViews: [SavedView] = []
 
     var path: String { "tags/" + NoteType.fold(tag) + ".md" }
 }
@@ -377,8 +379,10 @@ extension TypeDefinition {
         let yaml = NoteText.splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0
         let map = yaml.map(TypeYAML.parse) ?? [:]
         let marker = (map["kore"] as? String) ?? (map["lore"] as? String)
+        let views = TypeViews.parse(map["views"])
         return TypeDefinition(tag: tag, properties: properties(map["properties"]), needsConversion: marker != "tag", icon: storedIcon(map), parents: storedParents(map),
-                              template: storedString(map, "template"), folder: storedFolder(map))
+                              template: storedString(map, "template"), folder: storedFolder(map),
+                              views: views, storedViews: views)
     }
 
     /// A string key as core's tag-type schema reads it: a non-empty string, else none.
@@ -606,6 +610,9 @@ extension TypeDefinition {
         if Self.storedParents(stored) != parents {
             Self.replace(&lines, key: "extends", with: parents.isEmpty ? nil : ["extends:"] + parents.map { "  - " + Self.scalar($0) })
         }
+        if views != storedViews {
+            Self.replace(&lines, key: "views", with: views.isEmpty ? nil : TypeViews.yaml(views))
+        }
         guard lines != before || yaml == nil else { return original }
         let out: String
         if let yaml {
@@ -666,5 +673,15 @@ struct TypeChoice: Identifiable, Equatable {
             out.append(TypeChoice(key: folded, name: last.prefix(1).uppercased() + last.dropFirst(), icon: nil))
         }
         return out
+    }
+}
+
+extension Array {
+    /// A list's own drag, without SwiftUI: `destination` counts the places
+    /// before the move.
+    mutating func relocate(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let moving = source.map { self[$0] }
+        for index in source.reversed() { remove(at: index) }
+        insert(contentsOf: moving, at: destination - source.filter { $0 < destination }.count)
     }
 }

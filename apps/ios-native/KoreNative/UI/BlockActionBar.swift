@@ -75,16 +75,23 @@ struct BlockActionBar: View {
 /// How many blocks are selected, in the middle of the page's top bar.
 struct BlockSelectionCount: View {
     @State private var model = BlockSelectionModel.shared
+    /// What the selection held, while its count fades out.
+    @State private var lastCount = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Text("\(model.state.count) selected")
+        Text("\(model.active ? model.state.count : lastCount) selected")
             .font(.kore(.headline))
             .monospacedDigit()
             .foregroundStyle(Color(token: Tokens.text))
             .lineLimit(1)
             .contentTransition(.numericText())
+            // A selection starts at its number, never counting from the last one's.
+            .transaction(value: model.active) { $0.animation = nil }
             .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: model.state.count)
+            .onChange(of: model.state.count, initial: true) { _, count in
+                if count > 0 { lastCount = count }
+            }
             .accessibilityIdentifier("block-selection-count")
     }
 }

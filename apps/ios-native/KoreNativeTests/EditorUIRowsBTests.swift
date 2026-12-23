@@ -450,15 +450,17 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(muted(h, NSRange(location: at(h, "| 1111"), length: 1)), "SYN-27: the caret row shows its raw pipes")
     }
 
-    func testSYN28_frontmatterFoldsAwayAndShowsRawYAMLOnTheCaret() {
+    func testSYN28_theCaretNeverOpensTheProperties() {
         let h = opened("---\ntags: [a]\n---\nbody\nmore")
         defer { h.tearDown() }
-        h.caret((h.text as NSString).length)
         let fm = range(h, "---\ntags: [a]\n---\n")
-        XCTAssertTrue(hidden(h, fm), "SYN-28: the properties are folded away from the caret")
-        h.caret(at(h, "tags"))
-        XCTAssertTrue(muted(h, NSRange(location: at(h, "tags"), length: 4)), "SYN-28: raw YAML shows on the caret, muted")
-        XCTAssertTrue(isMono(font(h, at(h, "tags"))) || (font(h, at(h, "tags"))?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) ?? false), "SYN-28: in monospace")
+        for place in [(h.text as NSString).length, NSMaxRange(fm), at(h, "tags"), 0] {
+            h.caret(place)
+            XCTAssertGreaterThanOrEqual(h.view.selectedRange.location, NSMaxRange(fm), "SYN-28: the caret asked at \(place) stays in the text")
+            XCTAssertTrue(hidden(h, fm), "SYN-28: no raw YAML with the caret asked at \(place)")
+        }
+        h.select(NSRange(location: 0, length: (h.text as NSString).length))
+        XCTAssertEqual(h.marked, "---\ntags: [a]\n---\n[body\nmore]", "SYN-28: all of it is all of the text")
     }
 
     func testSYN29_hiddenRunsKeepZeroWidthAtEveryDynamicTypeSize() {
@@ -588,11 +590,8 @@ final class EditorUIRowsBTests: XCTestCase {
         guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
         let fm = BlockModel.protectedRanges(h.text as NSString).frontmatter
         XCTAssertNotNil(fm, "BLK-09: setup, the frontmatter is protected")
-        // The properties open under the caret: a hold on their YAML lifts nothing.
-        h.caret(at(h, "tags"))
-        EditorHarness.spin(0.1)
+        // The properties are not drawn: a hold on their place lifts nothing of them.
         let original = h.text
-        XCTAssertGreaterThan(rect(h, at(h, "tags")).height, 10, "BLK-09: setup, the YAML is open under the caret")
         let lifted = blocks.begin(at: CGPoint(x: 8, y: point(h, at(h, "tags")).y))
         if lifted { blocks.track(.changed, at: CGPoint(x: 8, y: point(h, at(h, "more")).y)); blocks.track(.ended, at: CGPoint(x: 8, y: point(h, at(h, "more")).y)); EditorHarness.spin(0.9) }
         XCTAssertEqual(h.text, original, "BLK-09: dragging the properties changes nothing (lifted: \(lifted))")

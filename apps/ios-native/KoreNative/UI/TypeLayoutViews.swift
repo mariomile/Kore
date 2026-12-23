@@ -743,7 +743,6 @@ struct TypeGallery: View {
     let rows: [TypeRow]
     let searching: Bool
     let open: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
 
     var body: some View {
         if rows.isEmpty {
@@ -751,16 +750,10 @@ struct TypeGallery: View {
                 .padding(.top, 40)
                 .frame(maxWidth: .infinity)
         } else {
-            HStack(alignment: .top, spacing: Tokens.space3) {
-                ForEach(0..<2, id: \.self) { column in
-                    LazyVStack(spacing: Tokens.space3) {
-                        ForEach(Array(rows.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { row in
-                            Button { open(row.note) } label: { card(row) }
-                                .buttonStyle(KorePressStyle())
-                                .accessibilityLabel(row.note.displayTitle)
-                        }
-                    }
-                }
+            CardColumns(items: rows, content: { .note($0.note) }) { row in
+                Button { open(row.note) } label: { NoteLookReader(note: row.note) { card(row, $0) } }
+                    .buttonStyle(KorePressStyle())
+                    .accessibilityLabel(row.note.displayTitle)
             }
             .padding(.horizontal, Tokens.screenMargin)
             .padding(.top, Tokens.space1)
@@ -768,18 +761,10 @@ struct TypeGallery: View {
         }
     }
 
-    private func card(_ row: TypeRow) -> some View {
-        let preview = CardPreviews.shared.preview(row.note, vault: store.vault)
-        return VStack(alignment: .leading, spacing: 0) {
-            if let source = preview.picture, let image = CardPreviews.shared.picture(source, vault: store.vault, width: 200) {
-                let ratio = image.size.width / max(image.size.height, 1)
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(ratio, contentMode: .fit)
-                    .frame(minHeight: 96, maxHeight: 288)
-                    .overlay(Image(uiImage: image).resizable().scaledToFill())
-                    .clipped()
-                    .accessibilityHidden(true)
+    private func card(_ row: TypeRow, _ look: NoteLook?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let picture = look?.picture {
+                NotePicture(picture: picture)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)

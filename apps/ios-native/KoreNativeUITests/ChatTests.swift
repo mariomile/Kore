@@ -48,6 +48,25 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Only the tasks"].exists, "the steering message joined the conversation")
     }
 
+    /// The answer goes on while the user is in another app: back in Kore it is
+    /// already whole. The simulator only has iOS's short time; the longer one
+    /// needs a real iPhone.
+    func testTheAnswerGoesOnInAnotherApp() {
+        app.buttons["Chat"].firstMatch.tap()
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Ask your notes anything…'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the composer")
+        field.tap()
+        app.typeText("Plan my day, slowly")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5), "the answer is on its way")
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 24)
+        app.activate()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.waitForExistence(timeout: 2), "the whole answer is there")
+        XCTAssertFalse(app.buttons["Stop"].firstMatch.exists, "nothing was left to wait for")
+        shot("chat-back-from-another-app")
+    }
+
     /// Typing on a new chat: the header stays below the status bar, the
     /// composer above the keys, and the suggestions between them.
     func testTheKeyboardLeavesTheHeaderAndTheComposerInSight() {

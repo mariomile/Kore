@@ -437,8 +437,10 @@ extension NoteEditor.Coordinator {
         guard EditorPrefs.startWithBullet, stored != "# " else { return stored }
         let (yaml, body) = NoteText.splitFrontmatter(stored)
         guard body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return stored }
-        let head = yaml == nil ? "" : String(stored[..<body.startIndex])
-        return head + "- "
+        guard yaml != nil else { return "- " }
+        // A file may end at the closing `---`: a bullet on that line would open it again.
+        let head = String(stored[..<body.startIndex])
+        return head + (head.hasSuffix("\n") ? "- " : "\n- ")
     }
 
     /// What is saved: a body that is only an empty bullet reads as empty,

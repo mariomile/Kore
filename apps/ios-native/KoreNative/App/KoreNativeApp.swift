@@ -487,7 +487,6 @@ struct KoreNativeApp: App {
         withTransaction(transaction) { showSearch = shown }
     }
 
-    /// Tapping the tab you are on goes back to its first screen.
     /// Tauri's double tap on a tab: Daily lands on today with the caret at
     /// its end, Notes opens All notes searching, Tasks focuses its search.
     private func doubleTap(_ item: AppTab) {

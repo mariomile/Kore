@@ -277,8 +277,8 @@ struct AddMeetingSheet: View {
             }
             HStack(spacing: MacTokens.space2) {
                 Spacer()
-                PillAction("Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
-                PillAction(saving ? "Adding…" : "Add to daily note", .accent, action: submit)
+                SettingsButton(title: "Cancel", kind: .quiet) { done(nil) }.keyboardShortcut(.cancelAction)
+                SettingsButton(title: saving ? "Adding…" : "Add to daily note", kind: .primary, action: submit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }

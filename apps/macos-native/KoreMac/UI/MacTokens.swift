@@ -166,7 +166,7 @@ enum MacTokens {
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
     /// Settings > Appearance > Text size > Interface steps every cut.
-    private static func scaled(_ size: CGFloat) -> CGFloat {
+    static func scaled(_ size: CGFloat) -> CGFloat {
         (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
     }
 

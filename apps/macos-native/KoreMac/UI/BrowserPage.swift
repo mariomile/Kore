@@ -26,14 +26,6 @@ import WebKit
             }
         }
 
-        var detail: String {
-            switch self {
-            case .duckduckgo: "Private search, the default"
-            case .google: "google.com"
-            case .bing: "bing.com"
-            }
-        }
-
         var home: String {
             switch self {
             case .duckduckgo: "https://duckduckgo.com/"

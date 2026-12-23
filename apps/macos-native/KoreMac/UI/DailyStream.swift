@@ -6,7 +6,6 @@ enum DailyLayoutPref: String, CaseIterable, Identifiable {
     case page, stream
     var id: String { rawValue }
     var label: String { self == .page ? "One day per page" : "Continuous" }
-    var detail: String { self == .page ? "Move between days with ‹ ›" : "Every day in one scroll" }
 
     static let key = "kore.mac.dailyLayout"
     static var current: DailyLayoutPref { DailyLayoutPref(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .page }

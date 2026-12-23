@@ -9,48 +9,53 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
     /// Shares out the width it is given instead of taking its own.
     let fills: Bool
     let label: (Option) -> String
+    /// Each word in a face of its own (the note's fonts).
+    let face: ((Option) -> Font)?
     @Namespace private var thumb
 
-    init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String) {
+    init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String, face: ((Option) -> Font)? = nil) {
         self.options = options
         self._selected = selected
         self.fills = fills
         self.label = label
+        self.face = face
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(options) { option in
-                Segment(title: label(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
+                Segment(title: label(option), face: face?(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
                     withAnimation(MacTokens.snappy) { selected = option.rawValue }
                 }
             }
         }
         .padding(2)
-        .background(Capsule().fill(MacTokens.surfaceActive))
+        .background(Capsule().fill(MacTokens.surfaceHover))
         .fixedSize(horizontal: !fills, vertical: true)
     }
 
     private struct Segment: View {
         let title: String
+        let face: Font?
         let lit: Bool
         let fills: Bool
         let thumb: Namespace.ID
         let action: () -> Void
+        @Environment(\.colorScheme) private var scheme
         @State private var hovering = false
 
         var body: some View {
             Button(action: action) {
                 Text(title)
-                    .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
+                    .font(face ?? MacTokens.secondary)
                     .foregroundStyle(lit ? MacTokens.text : hovering ? MacTokens.text : MacTokens.textSecondary)
                     .lineLimit(1)
                     .padding(.horizontal, fills ? MacTokens.space1 : MacTokens.space3)
-                    .frame(minWidth: fills ? 0 : 64, maxWidth: fills ? .infinity : nil)
-                    .frame(height: 26)
+                    .frame(maxWidth: fills ? .infinity : nil)
+                    .frame(height: 24)
                     .background {
                         if lit {
-                            Capsule().fill(MacTokens.surface)
+                            Capsule().fill(scheme.raised)
                                 .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
                                 .matchedGeometryEffect(id: "thumb", in: thumb)
                         }
@@ -143,17 +148,17 @@ struct PreviewCard<Preview: View>: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: MacTokens.space2) {
-                let frame = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                let frame = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 preview
-                    .frame(height: 60)
+                    .frame(height: 62)
                     .frame(maxWidth: .infinity)
                     .clipShape(frame)
                     .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
-                    .padding(3)
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .padding(4)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(lit ? MacTokens.accent : hovering ? MacTokens.textMuted.opacity(0.35) : .clear, lineWidth: lit ? 2 : 1))
                 Text(label)
-                    .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
+                    .font(MacTokens.secondary)
                     .foregroundStyle(lit ? MacTokens.text : MacTokens.textSecondary)
                     .lineLimit(1)
             }

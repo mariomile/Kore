@@ -37,7 +37,7 @@ struct SimilarNotesPage: View {
     @ViewBuilder private var content: some View {
         if !semantic {
             EmptyState(icon: "Search", title: "Search by meaning is off",
-                       detail: "Turn on Semantic search in Settings → Search to see notes close to this one.")
+                       detail: "Turn on Find notes by meaning in Settings, Vault, to see notes close to this one.")
             SettingsButton(title: "Open Settings", kind: .link) { session.showsSettings = true }
                 .frame(maxWidth: .infinity)
         } else if let found {

@@ -60,10 +60,10 @@ struct MacAwayCard: View {
 
     private func actions(_ away: [AgentRun], _ agents: [(agent: String, runs: [AgentRun])]) -> some View {
         HStack(spacing: 2) {
-            PillAction("See changes", .filled) { session.go(.activity) }
+            SettingsButton(title: "See changes") { session.go(.activity) }
                 .padding(.trailing, 2)
-            PillAction("Keep") { withAnimation(MacTokens.snappy) { ink.keep(away.map(\.id)) } }
-            PillAction("Undo") {
+            SettingsButton(title: "Keep", kind: .quiet) { withAnimation(MacTokens.snappy) { ink.keep(away.map(\.id)) } }
+            SettingsButton(title: "Undo", kind: .quiet) {
                 if agents.count == 1 { undo(agents[0]) } else { undoing = true }
             }
             .popover(isPresented: $undoing, arrowEdge: .bottom) {

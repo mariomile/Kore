@@ -161,10 +161,10 @@ private struct RecordingPanel: View {
                 .frame(height: 40)
                 HStack {
                     // Its word, not its capsule, stands on the panel's margin.
-                    PillAction("Cancel") { recorder.cancel() }
+                    SettingsButton(title: "Cancel", kind: .quiet) { recorder.cancel() }
                         .padding(.leading, -MacTokens.space3)
                     Spacer()
-                    PillAction("Save", .accent) { recorder.finish() }
+                    SettingsButton(title: "Save", kind: .primary) { recorder.finish() }
                         .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("memo.save")
                 }
@@ -173,7 +173,7 @@ private struct RecordingPanel: View {
                     .font(MacTokens.font(MacTokens.textXs))
                     .foregroundStyle(MacTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                PillAction("OK", .filled) { recorder.denied = false }
+                SettingsButton(title: "OK") { recorder.denied = false }
             } else {
                 HStack(spacing: MacTokens.space2) {
                     ProgressView().controlSize(.small)

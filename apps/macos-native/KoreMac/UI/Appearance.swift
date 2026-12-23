@@ -153,7 +153,6 @@ enum NoteTextSize: String, CaseIterable, Identifiable {
     case small, medium, large
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
-    var detail: String { switch self { case .small: "Compact"; case .medium: "Default"; case .large: "Comfortable" } }
     /// Prose size; headings keep their steps above it.
     var scale: CGFloat {
         switch self {

@@ -5,6 +5,9 @@ enum Episodes {
     private static let statuses = ["Planned", "In progress", "Blocked", "Done"]
     private static let subjects = ["Paper boats", "Night garden", "A long walk along the river with everyone from the old school", "Tin roof", "Blue door", "Salt and rope", "Window seat"]
 
+    /// The type's view as it is before anyone touches it, whatever the test before left.
+    static let arguments = ["-kore.type.view.episode", "table", "-kore.type.sorts.episode", "()", "-kore.type.tableGroup.episode", "", "-kore.type.hidden.episode", "()"]
+
     static func write(_ count: Int, to vault: String) throws {
         let files = FileManager.default
         try? files.removeItem(atPath: vault + "/Episodes")

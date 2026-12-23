@@ -56,9 +56,11 @@ final class ChatKeyboardUITests: XCTestCase {
         let row = app.buttons["Add"].firstMatch.frame
         drag(from: CGVector(dx: app.frame.midX, dy: row.midY), by: 160)
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4), "a pull on the composer's row lowers the keyboard")
+        XCTAssertTrue(field.waitForExistence(timeout: 2), "and Chat stays open")
         type()
         drag(from: CGVector(dx: field.frame.midX, dy: field.frame.midY), by: 200)
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4), "a pull on the text field lowers the keyboard")
+        XCTAssertTrue(field.waitForExistence(timeout: 2), "and Chat stays open")
 
         type()
         app.typeText("What is open today?")

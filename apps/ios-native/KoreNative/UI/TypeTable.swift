@@ -116,6 +116,7 @@ struct TypeTable: View {
         actions.peek = { peeking = $0 }
         actions.move = { moving = $0 }
         actions.delete = { deleting = $0 }
+        actions.share = { [vault = store.vault] in NoteShare.show($0, in: vault) }
         actions.isReadOnly = { source?.readOnly.contains($0.key) == true }
         return actions
     }

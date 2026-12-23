@@ -26,8 +26,16 @@ struct TypeTablePlot {
         let width: CGFloat
         /// The options' colours, once for every row.
         let colors: [String: String]
+        /// Holds a day by which something has to happen.
+        let deadline: Bool
         var id: String { property.key }
         var trailing: Bool { property.type == "number" }
+
+        init(_ property: SchemaProperty, width: CGFloat) {
+            (self.property, self.width) = (property, width)
+            colors = property.shownColors
+            deadline = TypeTableModel.isDeadline(property)
+        }
     }
 
     static let titleWidth: CGFloat = 172
@@ -35,7 +43,7 @@ struct TypeTablePlot {
     static let groupHeight: CGFloat = 52
     static let rowHeight: CGFloat = 52
     static let cellPadding: CGFloat = 9
-    private static let titleLines = 3
+    static let titleLines = 3
     private static let rowPadding: CGFloat = 7
     private static let widest: CGFloat = 210
     private static let narrowest: CGFloat = 64
@@ -43,6 +51,8 @@ struct TypeTablePlot {
     let properties: [SchemaProperty]
     let grouping: SchemaProperty?
     let lines: [TypeLine]
+    /// The same lines, each group's notes under its head.
+    let stretches: [TypeStretch]
     /// The columns that stay put beside Title.
     let pinned: [Column]
     /// The columns that slide.
@@ -50,7 +60,14 @@ struct TypeTablePlot {
     let titleStays: Bool
     /// Each note's row height, by row.
     let heights: [String: CGFloat]
-    let window: LineWindow
+    /// Where each note of a stretch sits, by stretch.
+    let windows: [String: LineWindow]
+    /// Where each sliding column sits, from the first one's edge.
+    let slidingWindow: LineWindow
+    /// Where the sliding columns start.
+    let slidingLeft: CGFloat
+    /// How tall the notes and their groups' heads are.
+    let height: CGFloat
     /// Notes that are over, whose dates are never late.
     let finished: Set<String>
     /// What the columns of numbers add up to, by field key.
@@ -60,7 +77,7 @@ struct TypeTablePlot {
     /// for a list, which lays itself out.
     @MainActor init(rows: [TypeRow], properties: [SchemaProperty], lens: SavedView, hidden: Set<String>, folded: Set<String>, frozen: String, widths: [String: CGFloat]?) {
         let lines = TypeTableModel.lines(rows, lens: lens, properties: properties, folded: folded)
-        let columns = TypeTableModel.columns(properties, hidden: hidden, lens: lens).map { Column(property: $0, width: widths?[$0.key] ?? Self.narrowest, colors: $0.shownColors) }
+        let columns = TypeTableModel.columns(properties, hidden: hidden, lens: lens).map { Column($0, width: widths?[$0.key] ?? Self.narrowest) }
         let staying = columns.firstIndex { $0.id == frozen }.map { $0 + 1 } ?? 0
         let heights: [String: CGFloat] = widths == nil ? [:] : Dictionary(rows.map { ($0.id, Self.height($0)) }, uniquingKeysWith: { first, _ in first })
         self.properties = properties
@@ -72,10 +89,17 @@ struct TypeTablePlot {
         titleStays = !frozen.isEmpty
         finished = Set(rows.lazy.filter { TypeTableModel.finished($0, properties) }.map(\.id))
         totals = widths == nil ? [:] : Dictionary(columns.compactMap { column in TypeTableModel.total(rows, column.property).map { (column.id, $0) } }, uniquingKeysWith: { first, _ in first })
-        window = LineWindow(heights: widths == nil ? [] : lines.map { line in
-            if case .note(let row) = line { heights[row.id] ?? Self.rowHeight } else { Self.groupHeight }
-        })
+        slidingWindow = LineWindow(heights: sliding.map(\.width))
+        slidingLeft = pinned.reduce(Self.titleWidth) { $0 + $1.width }
+        stretches = TypeTableModel.stretches(lines)
+        windows = widths == nil ? [:] : Dictionary(stretches.map { stretch in
+            (stretch.id, LineWindow(heights: stretch.rows.map { heights[$0.id] ?? Self.rowHeight }))
+        }, uniquingKeysWith: { first, _ in first })
+        height = windows.values.reduce(0) { $0 + $1.height } + CGFloat(stretches.filter { $0.lane != nil }.count) * Self.groupHeight
     }
+
+    /// From Title's edge to the last column's.
+    var width: CGFloat { slidingLeft + slidingWindow.height }
 
     var columns: [Column] { pinned + sliding }
 
@@ -94,7 +118,13 @@ struct TypeTablePlot {
         let font = Tokens.role(.control, .medium), title = row.note.displayTitle
         if measured.font != font { measured = (font, [:]) }
         if let known = measured.heights[title] { return known }
-        let lines = min(titleLines, lineCount(title, font, titleWidth - Tokens.space4 - cellPadding))
+        let room = titleWidth - Tokens.space4 - cellPadding
+        // Most titles need no measure: even in capitals they fit the two lines a plain row holds.
+        if 2 * font.lineHeight + 2 * rowPadding <= rowHeight {
+            let longest = title.split(separator: " ").map(\.utf16.count).max() ?? 0
+            if CGFloat(title.utf16.count + longest) * font.pointSize * 0.75 < 2 * room { return rowHeight }
+        }
+        let lines = min(titleLines, lineCount(title, font, room))
         let height = max(rowHeight, (CGFloat(lines) * font.lineHeight).rounded(.up) + 2 * rowPadding)
         measured.heights[title] = height
         return height

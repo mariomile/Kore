@@ -8,28 +8,10 @@ struct TypeList: View {
     let actions: TypeRowActions
     @Environment(VaultStore.self) private var store
 
-    private struct Stretch: Identifiable {
-        let lane: BoardLane?
-        let folded: Bool
-        var rows: [TypeRow]
-        var id: String { lane?.id ?? "" }
-    }
-
-    private var stretches: [Stretch] {
-        plot.lines.reduce(into: []) { stretches, line in
-            switch line {
-            case .group(let lane, let folded): stretches.append(Stretch(lane: lane, folded: folded, rows: []))
-            case .note(let row):
-                if stretches.isEmpty { stretches.append(Stretch(lane: nil, folded: false, rows: [])) }
-                stretches[stretches.count - 1].rows.append(row)
-            }
-        }
-    }
-
     var body: some View {
         let columns = plot.columns.map(\.property)
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-            ForEach(stretches) { stretch in
+            ForEach(plot.stretches) { stretch in
                 Section {
                     ForEach(stretch.rows) { row in
                         Button { actions.open(row.note) } label: {

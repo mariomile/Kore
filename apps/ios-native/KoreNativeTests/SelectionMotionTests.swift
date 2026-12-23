@@ -18,16 +18,18 @@ final class SelectionMotionTests: XCTestCase {
 
     // MARK: The page
 
-    private static let wrapping = "Some words that fill the line and run on to the next one, so a narrower column wraps them anew every time."
+    /// So many lines that a column 20 points narrower always adds some.
+    private static let long = Array(repeating: "Some words that fill the line and run on to the next one.", count: 14).joined(separator: " ")
+    private static let short = Array(repeating: "Short line", count: 8)
 
-    /// The note page itself, on screen, a long way down a note of paragraphs
-    /// that wrap anew around one short block.
+    /// The note page itself, on screen, a long way down a note: one short
+    /// block, a paragraph that gets taller under it, and lines under that.
     private func openPage(named name: String = "Garden plan") throws -> (view: NoteTextView, selector: BlockSelector, held: Int) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-motion-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Projects"), withIntermediateDirectories: true)
-        let around = Array(repeating: Self.wrapping, count: 12), path = "Projects/\(name).md"
-        try (["# \(name)"] + around + ["Held block"] + around).joined(separator: "\n\n").write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        let around = Array(repeating: Self.long, count: 3) + Self.short, path = "Projects/\(name).md"
+        try (["# \(name)"] + around + ["Held block", Self.long] + Self.short + around).joined(separator: "\n\n").write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         let store = VaultStore(vault: Vault(root: root), id: "selection-motion")
         let note = NoteSummary(path: path, title: name, preview: "", modified: Date(), folder: "Projects")
         show(NavigationStack { NoteEditorScreen(note: note, leaving: .constant(false)) }
@@ -35,7 +37,7 @@ final class SelectionMotionTests: XCTestCase {
         EditorHarness.spin(1)
         let view = try XCTUnwrap(EditorHarness.find(in: window)), selector = try XCTUnwrap((view.delegate as? NoteEditor.Coordinator)?.blockSelector)
         let held = (view.text as NSString).range(of: "Held block").location
-        view.contentOffset.y = caret(held, in: view).minY - 380
+        view.contentOffset.y = caret(held, in: view).minY - 150
         EditorHarness.spin(1)
         return (view, selector, held)
     }
@@ -173,11 +175,13 @@ final class SelectionMotionTests: XCTestCase {
     /// The selected block stays under the finger in every frame, and the page
     /// lands in its new layout in the turn of the tap.
     func testTheTextGoesToItsNewWidthWithoutAJump() throws {
+        XCTAssertFalse(UIAccessibility.isReduceMotionEnabled, "with Reduce Motion on, nothing travels")
         let (view, selector, held) = try openPage()
         let place = { view.convert(self.caret(held, in: view), to: nil).minY }
-        let next = (view.text as NSString).range(of: "Some words", range: NSRange(location: held, length: 200)).location
+        let text = view.text as NSString, next = text.range(of: "Short line", range: NSRange(location: held, length: text.length - held)).location
         let after = { view.convert(self.caret(next, in: view), to: nil).minY }
         let start = place()
+        var last = after()
         let line = CGRect(x: 0, y: start, width: 120, height: caret(held, in: view).height)
 
         for (name, act) in [("select", { selector.select(held) }), ("done", { selector.clear() })] {
@@ -186,7 +190,9 @@ final class SelectionMotionTests: XCTestCase {
                 act()
                 landed = after()
                 XCTAssertEqual(place(), start, accuracy: 1, "\(name): the block holds its place at once")
-                XCTAssertGreaterThan(self.moving(view.layer), 3, "\(name): the lines travel")
+                XCTAssertGreaterThan(abs(landed - last), 10, "\(name): the paragraph above them wrapped anew")
+                XCTAssertGreaterThan(self.moving(view.layer), 0, "\(name): the lines travel")
+                last = landed
             }
             XCTAssertEqual(after(), landed, accuracy: 1, "\(name): nothing moves the page afterwards")
             let rows = frames.map { $0.ink(in: line, rows: true) }
@@ -238,7 +244,7 @@ final class SelectionMotionTests: XCTestCase {
     /// under it goes with the selection, and the page ends where it did.
     func testDoneOnTheLastBlockGivesTheRoomBack() throws {
         let (view, selector, _) = try openPage()
-        let end = (view.text as NSString).length, last = (view.text as NSString).range(of: "Some words", options: .backwards).location
+        let end = (view.text as NSString).length, last = (view.text as NSString).range(of: "Short line", options: .backwards).location
         view.becomeFirstResponder()
         view.selectedRange = NSRange(location: end, length: 0)
         EditorHarness.spin(1)

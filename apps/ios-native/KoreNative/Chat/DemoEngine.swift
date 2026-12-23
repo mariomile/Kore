@@ -107,6 +107,14 @@ struct DemoEngine: ChatEngine {
                     let question = history.last { $0.role == .user }?.text ?? ""
                     let asksTable = question.localizedCaseInsensitiveContains("table")
                     let answer = asksTable ? Self.tables : question.localizedCaseInsensitiveContains("card") ? Self.embeds : Self.answer
+                    // Time for a test to go to another app and come back.
+                    if question.localizedCaseInsensitiveContains("slowly") {
+                        for _ in 0..<15 {
+                            continuation.yield(.began("search_notes", notes: []))
+                            try await Task.sleep(for: .seconds(1))
+                            continuation.yield(.ended)
+                        }
+                    }
                     if asksTable {
                         continuation.yield(.text("I'll count the notes of each type first."))
                         continuation.yield(.began("search_notes", notes: []))

@@ -74,8 +74,8 @@ final class KeyboardCornersTests: XCTestCase {
 
     func testProperty() throws {
         try write("---\nkore: tag\nproperties:\n  - name: Site\n    key: site\n    type: text\n---\n# Company\n", to: "tags/company.md")
-        try write("---\ntags: [company]\nsite: example.com\n---\n# Corner shop\n\nA typed note.\n", to: "Notes/Corner shop.md")
-        launch(at: "open?path=Notes/Corner%20shop.md")
+        try write("---\ntags: [company]\nsite: example.com\n---\n# Corner shop\n\nA typed note.\n", to: "Projects/Corner shop.md")
+        launch(at: "open?path=Projects/Corner%20shop.md")
         tap(app.buttons["properties-summary"].firstMatch)
         tap(app.buttons["Site, example.com"].firstMatch)
         checkCorners("property")

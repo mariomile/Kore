@@ -85,15 +85,20 @@ extension FileActions {
     /// Asks before a selection goes, then does what `trash` does.
     static func trashAsking(_ notes: [NoteSummary], store: VaultStore, session: MacSession, then: @escaping () -> Void) {
         let one = notes.count == 1
+        let onlyHere = one && (try? store.vault.read(notes[0].path)).map { !CloudSyncEngine.sends($0) } ?? false
+        let place = one ? (session.hasRecentlyDeleted && !onlyHere ? "Recently deleted" : trashFolderName) : trashName(in: session)
         session.show(ConfirmDialog(title: "Move \(one ? "1 note" : "\(notes.count) notes") to Trash?",
-                                   message: "You can bring \(one ? "it" : "them") back from \(trashName(in: session)).", ok: "Move to Trash", kind: .danger) {
+                                   message: "You can bring \(one ? "it" : "them") back from \(place).", ok: "Move to Trash", kind: .danger) {
             then()
             trash(notes, store: store, session: session)
         })
     }
 
-    /// Where what was trashed is found again: Recently deleted is Kore Cloud's page.
+    private static let trashFolderName = "the vault’s trash folder"
+
+    /// Where several notes are found again: Recently deleted is Kore Cloud's
+    /// page, and a private note never got there.
     private static func trashName(in session: MacSession) -> String {
-        session.hasRecentlyDeleted ? "Recently deleted" : "the vault’s trash folder"
+        session.hasRecentlyDeleted ? "Recently deleted, private ones from \(trashFolderName)" : trashFolderName
     }
 }

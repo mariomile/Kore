@@ -227,7 +227,7 @@ private struct PageMenu: View {
             }
                 .disabled(sharing)
         } else {
-            MenuRow(icon: "Globe", title: sharing ? "Publishing…" : "Share with private link") { share(path, nil) }
+            MenuRow(icon: "Globe", title: sharing ? "Sharing…" : "Share with private link") { share(path, nil) }
                 .disabled(sharing)
         }
     }

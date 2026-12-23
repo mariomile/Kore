@@ -209,14 +209,22 @@ import XCTest
             wait()
             try expectStacked(page, "undo")
         }
-        try fold(page.properties, to: 6, "shown")
+        try fold(page.properties, to: 8, "shown")
         try fold(page.properties, to: 1, "hidden")
         try press(#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertNewline(_:)))
         try undo()
         try press(#selector(NSResponder.moveToRightEndOfLine(_:)), #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveLeft(_:)),
                   #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)))
         try undo()
-        try fold(page.properties, to: 6, "shown again")
+        // A guess taken from the spelling bar rewrites a word of the title,
+        // the caret far from it.
+        let word = (view.string as NSString).range(of: "Harbour")
+        view.insertText("Harbor", replacementRange: word)
+        wait()
+        try expectStacked(page, "a word of the title corrected")
+        try undo()
+        XCTAssertTrue(view.string.hasPrefix(Self.fields + "# Harbour plan"))
+        try fold(page.properties, to: 8, "shown again")
         try fold(page.links, to: 7, "backlinks opened")
         try fold(page.properties, to: 1, "hidden again")
         try fold(page.links, to: 3, "backlinks closed")

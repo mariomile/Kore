@@ -255,7 +255,8 @@ private struct TabPages: View {
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
-                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, covered: session.isCovered,
+                  session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -315,6 +316,8 @@ private struct KeptPages: NSViewRepresentable {
     let sideOpen: Bool
     let column: CGFloat?
     let look: MacLook
+    /// A dialog or Settings lies over the pages.
+    let covered: Bool
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
@@ -427,7 +430,8 @@ private struct KeptPages: NSViewRepresentable {
         container.place(boxes, tree: tree, focus: focus)
         let arrived = hosts.front != front
         hosts.front = front
-        if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
+        container.covered = covered
+        if arrived, !covered, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {

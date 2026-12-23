@@ -1,0 +1,43 @@
+import AppKit
+import XCTest
+@testable import Kore_Native
+
+/// The page's keys under Settings or a dialog: Esc and typing went on into
+/// the note under the card.
+@MainActor final class PaneKeysTests: XCTestCase {
+    func testACoveredPageLetsGoOfTheKeysAndHasThemBack() {
+        let pane = UUID(), text = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let area = PaneArea(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let window = NSWindow(contentRect: area.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = area
+        let box = PaneBox(content: text, pane: pane)
+        area.addSubview(box)
+        area.place([pane: box], tree: nil, focus: pane)
+        window.makeFirstResponder(text)
+
+        area.covered = true
+        XCTAssertFalse(window.firstResponder === text, "the note under the card has no keys")
+        area.covered = false
+        XCTAssertTrue(window.firstResponder === text, "they come back once it is gone")
+    }
+
+    /// Keys that were elsewhere (the sidebar) stay there.
+    func testAPageWithoutTheKeysTakesNone() {
+        let pane = UUID(), text = NSTextView(), side = NSTextView()
+        let area = PaneArea(frame: NSRect(x: 0, y: 0, width: 600, height: 400)), content = NSView(frame: area.frame)
+        let window = NSWindow(contentRect: area.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = content
+        content.addSubview(area)
+        content.addSubview(side)
+        let box = PaneBox(content: text, pane: pane)
+        area.addSubview(box)
+        area.place([pane: box], tree: nil, focus: pane)
+        window.makeFirstResponder(side)
+
+        area.covered = true
+        area.covered = false
+        XCTAssertTrue(window.firstResponder === side)
+    }
+}

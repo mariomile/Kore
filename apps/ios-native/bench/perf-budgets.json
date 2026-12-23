@@ -46,6 +46,27 @@
       "budget": 30,
       "target": 30
     },
+    "noteSave": {
+      "label": "One note saved in a vault of 5,000, to the frame after the list has it",
+      "budget": 50,
+      "target": 50
+    },
+    "taskTick": {
+      "label": "One task ticked, to the frame after the lists have it",
+      "budget": 50,
+      "target": 50
+    },
+    "searchInSync": {
+      "label": "First answer to a search while 200 synced notes are read, against a quiet one",
+      "unit": "times",
+      "budget": 2,
+      "target": 2
+    },
+    "storeStallMax": {
+      "label": "Saving, ticking and syncing 200 notes, longest main-thread stretch",
+      "budget": 50,
+      "target": 50
+    },
     "scrollFrameP95": {
       "label": "Scroll 300 KB note, 95th percentile frame",
       "budget": 19.2,

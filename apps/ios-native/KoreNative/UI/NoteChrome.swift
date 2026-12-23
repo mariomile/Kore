@@ -828,20 +828,30 @@ final class NoteTextView: UITextView {
     /// coordinates: below the fields under the title, below a card's edge.
     func inkTop(under range: NSRange) -> CGFloat? {
         if let titleLine, titleLine.location == range.location, let belowTitle, !belowTitle.isHidden { return belowTitle.frame.maxY }
-        return lineBottom(range, card: true).map { $0 + textContainerInset.top }
+        // Past the screen TextKit reads zero or guesses: the paragraphs' own heights say where.
+        let shown = textOnScreen(around: 0).map { NSLocationInRange(range.location, $0) } ?? false
+        let top = shown ? nil : fill.map { $0.heights.above(range.location) + drift }
+        return lineBottom(range, card: true, top: top).map { $0 + textContainerInset.top }
+    }
+
+    /// Lays out the lines on screen now. Restyled, they wait for the next pass
+    /// and their place reads zero until then: a mark stood over the title.
+    func layOutShown() {
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
     }
 
     /// Where the laid-out line holding `range` ends, in the text container,
-    /// or with `card` the card it is the last line of.
-    private func lineBottom(_ range: NSRange, card: Bool = false) -> CGFloat? {
+    /// or with `card` the card it is the last line of. `top` is where the line
+    /// starts when TextKit has not placed it.
+    private func lineBottom(_ range: NSRange, card: Bool = false, top: CGFloat? = nil) -> CGFloat? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         var bottom: CGFloat?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
-            let frame = fragment.layoutFragmentFrame
+            let frame = fragment.layoutFragmentFrame, top = top ?? frame.minY
             // The title's line, without the room left under it.
-            bottom = frame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
-            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last { bottom = frame.minY + marker.cardHeight(part) }
+            bottom = top + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
+            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last { bottom = top + marker.cardHeight(part) }
             return false
         }
         return bottom
@@ -1068,12 +1078,14 @@ final class NoteTextView: UITextView {
             caretHeld = held
         }
         updateCaret()
+        followOutline()
         return became
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         updateCaret()
+        followOutline()
         return resigned
     }
 
@@ -1249,8 +1261,9 @@ final class NoteTextView: UITextView {
     /// The note's section headings, read again when nobody is typing.
     var sections: [OutlineEntry]?
 
-    /// Told the name of the section on screen at every step of a scroll, nil
-    /// for none: the note has no section, or the keyboard is up.
+    /// Told the name of the section on screen at every step of a scroll and as
+    /// the note takes or leaves the caret; nil for none: the note has no
+    /// section, or it is being typed in.
     var onSection: ((String?) -> Void)?
     private weak var outlinePanel: OutlinePanel?
 

@@ -1454,6 +1454,7 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-11: setup")
         guard let mark = inkMarks(h).first, let footer = h.view.footer else { return XCTFail("AGT-11: no mark or no footer") }
         XCTAssertLessThanOrEqual(mark.maxY, footer.frame.minY + 1, "AGT-11: the footer starts under the mark")
+        XCTAssertGreaterThan(mark.minY, footer.frame.minY - 120, "AGT-11: past the screen, the mark waits by its line, not at the top")
     }
 
     func testAGT06_keystrokeWorkP95IsUnder8ms() {

@@ -101,6 +101,7 @@ final class AgentInkMarks {
         guard let view else { return }
         let text = view.textStorage.string as NSString
         let unseen = styler.inkPlaces.isEmpty ? [] : styler.unseen(text)
+        if !styler.inkPlaces.isEmpty { view.layOutShown() }
         // A fold or an edit since `refresh` can have put a mark's line away.
         let marks = styler.inkPlaces.compactMap { place -> (start: Int, top: CGFloat, run: AgentRun)? in
             guard place.start < text.length, !unseen.holds(place.start),

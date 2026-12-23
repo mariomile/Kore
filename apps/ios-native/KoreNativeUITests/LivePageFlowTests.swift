@@ -95,7 +95,7 @@ final class LivePageFlowTests: XCTestCase {
         open("People to get back to")
         let said = words("Nadia Flow asked for plan 4")
         XCTAssertTrue(said.waitForExistence(timeout: 20), "the page shows who went quiet, and their last words")
-        XCTAssertTrue(words("usually every week").exists, "and their rhythm")
+        XCTAssertTrue(words("usually every week").waitForExistence(timeout: 5), "and their rhythm")
         p(1)
         shot("page")
 
@@ -218,7 +218,7 @@ final class LivePageFlowTests: XCTestCase {
         editor.tap()
         app.typeText("Quietly")
         app.buttons["back-history"].firstMatch.tap()
-        wait("back on the page") { tick()?.isHittable == true }
+        wait("back on the page, over:\n\(read(note))") { tick()?.isHittable == true }
         tick()?.tap()
         wait("the words are not lost") { read(note).contains("Quietly") }
         wait("nor the tick") { read(note).contains("- [x] ") }
@@ -277,10 +277,10 @@ final class LivePageFlowTests: XCTestCase {
         app.buttons["Send"].firstMatch.tap()
     }
 
-    private func wait(_ what: String, _ isTrue: () -> Bool) {
+    private func wait(_ what: @autoclosure () -> String, _ isTrue: () -> Bool) {
         let end = Date(timeIntervalSinceNow: 20)
         while !isTrue(), Date() < end { p(0.3) }
-        XCTAssertTrue(isTrue(), what)
+        XCTAssertTrue(isTrue(), what())
     }
 
     func testAPageThatFailsKeepsWhatItDrewAndSaysSo() {

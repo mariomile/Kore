@@ -595,7 +595,7 @@ private struct PageCorner: View {
             NoteFindCorner()
         } else if !visibility.split {
             PaneCorner(pane: page.pane, route: page.route, split: false)
-                .frame(height: MacTokens.titleBar)
+                .frame(height: PaneCorner.bar(of: page.route))
                 .padding(.trailing, PaneCorner.inset)
         }
     }
@@ -640,6 +640,14 @@ struct PaneCorner: View {
     static func room(for route: MacRoute) -> CGFloat {
         let buttons: CGFloat = PageMenuButton.shows(route) ? 2 : 1
         return buttons * 28 + (buttons - 1) * 2 + inset + MacTokens.space2
+    }
+    /// The height of the top line these buttons share with the page's own:
+    /// a page with a title and tools there is taller than a note's.
+    static func bar(of route: MacRoute) -> CGFloat {
+        switch route {
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .graph, .memory: MacTokens.pageBar
+        default: MacTokens.titleBar
+        }
     }
     let pane: MacPane.ID
     let route: MacRoute

@@ -127,6 +127,11 @@ enum DatePrefs {
         }
     }
 
+    /// `November`, or `November 2025` with its year.
+    static func monthName(_ date: Date, year: Bool) -> String {
+        formatter(year ? "MMMM yyyy" : "MMMM").string(from: date)
+    }
+
     /// `Mon, Nov 23` / `Mon 23 Nov` / the key (`formatWeekdayShortDate`).
     static func weekdayShortDate(_ date: Date, _ format: DateFormat = dateFormat) -> String {
         switch format {

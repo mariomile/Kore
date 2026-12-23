@@ -470,6 +470,22 @@ struct MacMarkdownText: View {
     /// sources, never the user's own notes.
     var sources = false
     @State private var titles = ReplyTitles()
+    /// Words to mark in it: what a search looked for.
+    var marks: [String] = []
+    /// What was read of it: other marks alone parse nothing again.
+    @State private var read = Reading()
+
+    private final class Reading {
+        let blocks = Once<String, [Block]>()
+        private var lines: [String: AttributedString] = [:]
+
+        func inline(_ text: String, make: () -> AttributedString) -> AttributedString {
+            if let line = lines[text] { return line }
+            let line = make()
+            lines[text] = line
+            return line
+        }
+    }
 
     @ViewBuilder var body: some View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
@@ -477,7 +493,7 @@ struct MacMarkdownText: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            let blocks = Self.blocks(markdown, streaming: streaming, embeds: embeds)
+            let blocks = marks.isEmpty ? Self.blocks(markdown, streaming: streaming, embeds: embeds) : read.blocks(markdown) { Self.blocks(markdown, embeds: embeds) }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block, arriving: streaming && index == blocks.count - 1)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
@@ -545,6 +561,8 @@ struct MacMarkdownText: View {
                 headFont: MacTokens.font(size - 1, .semibold), headInk: MacTokens.textSecondary,
                 font: MacTokens.font(size - 1), ink: MacTokens.text), inline: inline)
                 .equatable()
+                // Its cells are compared by the table alone: other marks are another table.
+                .id(marks)
         case .embed(.note(let path)):
             ChatContextNoteRow(path: path, card: true)
         case .embed(.pictures(let pictures)):
@@ -580,7 +598,10 @@ struct MacMarkdownText: View {
     private func title(_ target: String) -> String? { store.flatMap { titles.title(target, in: $0) } }
     private func path(_ target: String) -> String? { store.flatMap { titles.path(target, in: $0) } }
 
-    private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
+    private func inline(_ text: String) -> AttributedString {
+        guard !marks.isEmpty else { return Self.inline(text, title: title) }
+        return read.inline(text) { Self.inline(text, title: title) }.marking(marks)
+    }
 
     static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""

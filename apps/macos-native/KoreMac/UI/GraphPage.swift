@@ -32,7 +32,7 @@ struct GraphPage: View {
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .frame(height: 56)
+                .frame(height: MacTokens.pageBar)
                 .clipped()
             GeometryReader { geo in
                 canvas

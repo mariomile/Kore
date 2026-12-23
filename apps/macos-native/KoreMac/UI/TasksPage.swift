@@ -83,7 +83,7 @@ struct TasksPage: View {
                             .accessibilityIdentifier("tasks.new")
                     }
                 }
-                .frame(height: 56)
+                .frame(height: MacTokens.pageBar)
                 if searching { FilterField(text: $filter, placeholder: "Search or #tag…", width: 220).padding(.bottom, MacTokens.space2) }
                 ScrollView(.horizontal) { views }
                     .scrollIndicators(.never)

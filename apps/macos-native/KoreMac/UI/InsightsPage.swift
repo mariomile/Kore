@@ -21,7 +21,7 @@ struct InsightsPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 PageTitle("Insights", count: "\(store.notes.count) notes")
-                    .frame(height: 56)
+                    .frame(height: MacTokens.pageBar)
                 totals
                 section("Writing activity") { heatmap }
                 if !linked.isEmpty {

@@ -244,12 +244,13 @@ struct CollectionPage: View {
 struct TypeGlyph: View {
     let type: NoteType
     var size: CGFloat = 16
+    var tint = MacTokens.textSecondary
 
     var body: some View {
         if let glyph = type.glyph {
             Text(glyph).font(.system(size: size * 0.95))
         } else {
-            KoreIcon(name: type.symbol ?? "Note", size: size).foregroundStyle(MacTokens.textSecondary)
+            KoreIcon(name: type.symbol ?? "Note", size: size).foregroundStyle(tint)
         }
     }
 }

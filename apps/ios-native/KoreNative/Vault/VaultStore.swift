@@ -54,7 +54,7 @@ final class VaultStore {
     /// All notes says so and offers Try again, as Kore's does.
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
-    var types: [NoteType] = []
+    var types: [NoteType] = [] { didSet { typeCounts = nil } }
     /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.

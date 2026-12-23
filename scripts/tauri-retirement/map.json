@@ -146,14 +146,11 @@
       "title": ".kore/index.sqlite and vectors that kore mcp reads",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "0.2.44 runs the bundled kore index after each change; waits for the clean-Mac probes to pass on it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/AgentIndex.swift"],
         "tests": [
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testTheBundledKoreIndexesAVault"
-        ],
-        "gaps": ["Without Node on the Mac nothing indexes: Tauri needed none"]
+        ]
       },
       "ios": {
         "status": "na",
@@ -165,8 +162,7 @@
       "title": "Search by meaning (local embeddings)",
       "area": "Vault",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/App/MacSemantic.swift",
           "apps/macos-native/KoreMac/App/AgentModel.swift#--download",
@@ -770,9 +766,7 @@
       "title": "kore CLI and kore mcp on a Mac without Tauri",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "0.2.44 ships kore and kore mcp built from master and keeps the recent vaults where kore mcp reads them; waits for the clean-Mac probes to pass on it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/Settings/MCPClients.swift#static var cliPath",
           "apps/macos-native/KoreMac/UI/VaultMenu.swift#kore/recent-graphs.json"
@@ -929,9 +923,7 @@
       "title": "Add Kore to Claude Desktop, Claude Code, Cursor, Codex configs",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "writes the kore this app ships into the configs; waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"],
         "tests": [
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"

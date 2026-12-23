@@ -151,6 +151,20 @@ final class BlockGapsTests: XCTestCase {
         }
     }
 
+    /// The slash menu and the format bar make an item of a line under a break.
+    func testALineMadeAnItemUnderAListJoinsIt() {
+        for (before, old, marker, after, number) in [
+            ("1. a\n\n", 0, "2. ", "1. a\n2. ", 2), ("- a\n\nword", 0, "- ", "- a\n- word", 1), ("- a\n\n## word", 3, "- [ ] ", "- a\n- [ ] word", 1),
+            ("1. a\n\nword", 0, "## ", "1. a\n\n## word", 2), ("1. a\n\n\nword", 0, "1. ", "1. a\n\n\n1. word", 1), ("words\n\n", 0, "- ", "words\n\n- ", 1), ("", 0, "- ", "- ", 1),
+        ] {
+            let text = before as NSString, line = text.lineRange(for: NSRange(location: text.length, length: 0))
+            let edit = BlockGaps.marking(NSRange(location: line.location, length: old), with: marker, in: text)
+            XCTAssertEqual(text.replacingCharacters(in: edit.range, with: edit.text), after)
+            XCTAssertEqual(edit.caret, (after as NSString).range(of: marker, options: .backwards).upperBound)
+            XCTAssertEqual(BlockGaps.nextNumber(on: line, in: text), number, before.debugDescription)
+        }
+    }
+
     /// Mid-line keys and forward Delete are the text view's own.
     func testOrdinaryTypingIsLeftAlone() {
         let text = "words\n\nmore words\n\nend" as NSString

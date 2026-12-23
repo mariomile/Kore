@@ -15,7 +15,10 @@ final class Perf {
     func begin(_ name: String) {}
     func end(_ name: String, bytes: Int? = nil) {}
     func record(_ name: String, ms: Double, bytes: Int? = nil) {}
-    static func msSinceProcessStart() -> Double { 0 }
+}
+
+extension ProcessInfo {
+    static func msSinceStart() -> Double { 0 }
 }
 
 /// Nobody to remind.

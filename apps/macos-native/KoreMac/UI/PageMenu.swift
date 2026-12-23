@@ -323,8 +323,7 @@ private struct LivePageMenu: View {
                 .padding(.bottom, MacTokens.space1)
             }
         }
-        .padding(6)
-        .frame(width: 296)
+        .menuCard(width: 296)
         .task { file = await store.livePage(at: path) }
     }
 

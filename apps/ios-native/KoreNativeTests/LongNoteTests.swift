@@ -169,12 +169,18 @@ final class LongNoteTests: XCTestCase {
             let h = EditorHarness(raw: "A line above.\n\n" + post + "\n" + post + "\n- [ ] A task\n", selection: NSRange(location: 3, length: 0))
             defer { h.tearDown() }
             let first = try XCTUnwrap(PostBlock.at((h.text as NSString).range(of: "- **Ada").location, in: h.text as NSString))
+            let before = h.text
             if selected { h.select(first.range) } else { h.caret(NSMaxRange(first.range) + 1) }
             h.type("H")
             XCTAssertFalse(h.coordinator.styler.needsFullRestyle, "the next key styles its line alone")
             h.type("i there")
             XCTAssertTrue(h.text.contains("\nHi there\n"), h.text)
             assertStyledWhole(h, selected ? "typed on the post" : "typed under it")
+            let typed = h.text
+            while h.view.undoManager?.canUndo == true { h.undo() }
+            XCTAssertEqual(h.text, before, "Undo takes all of it back")
+            while h.view.undoManager?.canRedo == true { h.redo() }
+            XCTAssertEqual(h.text, typed, "and Redo brings it back")
         }
     }
 

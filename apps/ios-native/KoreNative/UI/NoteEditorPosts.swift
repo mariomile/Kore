@@ -88,11 +88,18 @@ extension NoteEditor.Coordinator {
     }
 
     private func write(_ edit: PostBlock.Edit, in view: UITextView) {
-        // Read by the edit itself. Set after it, the next key paid for the whole
-        // page (50 ms): a line that only comes in is styled with its neighbours.
-        if edit.range.length > 0 { styler.needsFullRestyle = true }
-        if edit.range.length > 0 || !edit.text.isEmpty { view.edit(edit.range, edit.text) }
-        view.selectedRange = NSRange(location: edit.caret, length: 0)
+        if edit.range == view.selectedRange, edit.range.length == 0, !edit.text.isEmpty {
+            // Where the caret stands, the way a key goes in: any other edit makes
+            // the keyboard read the note and draw its keys again (50 ms).
+            view.insertText(edit.text)
+        } else {
+            // Read by the edit itself. Set after it, the next key paid for the whole
+            // page: a line that only comes in is styled with its neighbours.
+            if edit.range.length > 0 { styler.needsFullRestyle = true }
+            if edit.range.length > 0 || !edit.text.isEmpty { view.edit(edit.range, edit.text) }
+        }
+        let caret = NSRange(location: edit.caret, length: 0)
+        if view.selectedRange != caret { view.selectedRange = caret }
         textViewDidChange(view)
         (view as? NoteTextView)?.revealCaret()
     }

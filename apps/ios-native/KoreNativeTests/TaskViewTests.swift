@@ -112,6 +112,16 @@ final class TaskViewTests: XCTestCase {
         XCTAssertFalse(board.lists(ticked), "no ticked tasks were asked for")
     }
 
+    func testABoardCountsWhatOnePersonHas() {
+        let note = "- [?] Proposal @ada ^t7k2m9\n- [ ] Report @bo ^t7k2m8\n- [ ] Call the bank ^t7k2m7\n- [ ] milk\n"
+        let open = TaskText.extract(note, path: "Plan.md", title: "Plan", modified: now, openOnly: true)
+        func board(_ person: TaskPerson) -> TaskBoard {
+            TaskBoard.make(TaskBoard.Source(tasks: 1, notes: 1, layout: 0, day: now, person: person), open: open, done: nil, layout: layout, paths: ["Plan.md"]) { _ in nil }
+        }
+        XCTAssertEqual(board(.everyone).people.map { "\($0.person.title) \($0.count)" }, ["Everyone 3", "You 2", "Agents 2", "ada 1", "bo 1"])
+        XCTAssertEqual(board(.agent("bo")).counts[.all], 1)
+    }
+
     func testPriorityIsOneOrTwoBangsBeforeASpaceOrTheEnd() {
         let raws = ["! a": 1, "!! a": 2, "\t!\ta": 1, "!": 1, "!!\r": 2, "!!! a": 0, "!a": 0, "a !": 0, "": 0, "é ! a": 0]
         for (text, level) in raws {

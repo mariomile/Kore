@@ -273,21 +273,44 @@ final class VaultStore {
     /// Ticks the task in its file. False when the line moved or vanished
     /// under us (the list then reloads from disk).
     func toggle(_ task: TaskItem) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.toggleTask(task) }
+        await changeTasks([task]) { _ = try $0.toggleTask($1) }.failed == 0
     }
 
-    /// Runs a change to a task's note off the main thread. False when the
-    /// line moved under us (the list then reloads from disk). Told to the
-    /// open editor and every list as any write made here is.
-    private func write(_ task: TaskItem, _ change: @escaping @Sendable () throws -> Void) async -> Bool {
-        let ok = await Task.detached(priority: .userInitiated) { (try? change()) != nil }.value
-        guard ok else {
-            await loadTasks()
-            return false
+    /// Runs a change to each task's line off the main thread. A line that
+    /// moved under us counts as failed (the list then reloads from disk).
+    /// Told to the open editor and every list as any write made here is.
+    func changeTasks(_ tasks: [TaskItem], _ edit: @escaping @Sendable (Vault, TaskItem) throws -> Void) async -> TaskBatch {
+        let vault = self.vault
+        let batch = await Task.detached(priority: .userInitiated) { vault.change(tasks) { try edit(vault, $0) } }.value
+        for rewrite in batch.rewrites { wrote(rewrite.path) }
+        if batch.failed > 0 { await loadTasks() }
+        return batch
+    }
+
+    /// Approves, sends back, hands over or comments on a task.
+    func take(_ step: TaskStep, on task: TaskItem) async -> TaskBatch {
+        await changeTasks([task]) { _ = try $0.take(step, on: $1) }
+    }
+
+    /// What an opened task shows: what is written under it, and the notes
+    /// linked there. Nil when the task is no longer where it was.
+    func thread(of task: TaskItem) async -> OpenedThread? {
+        let vault = self.vault
+        let found: (thread: TaskThread, paths: [(text: String, path: String)])? = await Task.detached(priority: .userInitiated) {
+            guard let thread = try? vault.thread(of: task) else { return nil }
+            return (thread, thread.links.compactMap { text in vault.resolve(link: text).map { (text, $0) } })
+        }.value
+        return found.map { found in
+            OpenedThread(found.thread, links: found.paths.compactMap { link in note(at: link.path).map { (link.text, $0) } })
         }
-        wrote(task.notePath)
-        return true
+    }
+
+    /// Takes a change back; false when one of its notes was edited since.
+    func undo(_ rewrites: [NoteRewrite]) async -> Bool {
+        let vault = self.vault
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(rewrites)) != nil }.value
+        if ok { for rewrite in rewrites { wrote(rewrite.path) } }
+        return ok
     }
 
     /// A write made here to `path`: the open editor and the lists pick it up
@@ -316,19 +339,16 @@ final class VaultStore {
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.
     func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.updateTask(task, text: text, due: due, time: time, priority: priority) }
+        await changeTasks([task]) { _ = try $0.updateTask($1, text: text, due: due, time: time, priority: priority) }.failed == 0
     }
 
     /// The task's line made a plain bullet.
     func convertTaskToBullet(_ task: TaskItem) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.convertTaskToBullet(task) }
+        await changeTasks([task]) { _ = try $0.convertTaskToBullet($1) }.failed == 0
     }
 
     func removeTask(_ task: TaskItem) async -> Bool {
-        let vault = self.vault
-        return await write(task) { _ = try vault.removeTask(task) }
+        await changeTasks([task]) { _ = try $0.removeTask($1) }.failed == 0
     }
 
     /// A new task at the end of `path`.
@@ -839,5 +859,26 @@ final class VaultStore {
         let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
         if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
         if noteTags[path] != tags { noteTags[path] = tags }
+    }
+}
+
+/// An opened task's thread as both apps show it: a detail that is only a
+/// link is the note itself, one tap away.
+struct OpenedThread {
+    let thread: TaskThread
+    let details: [String]
+    let notes: [NoteSummary]
+
+    init(_ thread: TaskThread, links: [(text: String, note: NoteSummary)]) {
+        self.thread = thread
+        let linked = Set(links.map { "[[\($0.text)]]" })
+        details = thread.notes.filter { !linked.contains($0) }
+        var seen: Set<String> = []
+        notes = links.map(\.note).filter { seen.insert($0.path).inserted }
+    }
+
+    /// What approving leaves the agent to do.
+    func lastStep(of task: TaskItem) -> String? {
+        thread.lastStep.map { "Then \(TaskPerson.name(of: task.assignee)): \(TaskText.plain($0))" }
     }
 }

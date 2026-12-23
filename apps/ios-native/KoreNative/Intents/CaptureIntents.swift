@@ -77,8 +77,8 @@ final class IntentInbox {
     /// Tasks opens its new-task sheet for today (the capture sheet's Task
     /// with nothing typed).
     var newTask = false
-    /// A task just captured with text: Tasks opens its edit sheet on it,
-    /// focused (Tauri's capture drawer).
+    /// A task Tasks opens: one just captured with text, in its edit sheet,
+    /// focused (Tauri's capture drawer), or one that waits for an ok.
     var editTask: TaskItem?
     /// A short notice at the bottom of the screen (a link that can't open yet).
     var notice: String?

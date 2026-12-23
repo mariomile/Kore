@@ -203,12 +203,13 @@ struct VaultTools: Sendable {
         let needle = words.lowercased().trimmingCharacters(in: .whitespaces)
         let pool: [TaskItem]
         if let ref, let path = resolve(ref) { pool = vault.tasks(in: path) }
-        else { pool = vault.todayFirstTasks(limit: 500) }
+        else { pool = vault.openTasks() }
         let matches = pool.filter { $0.text.lowercased() == needle }
         let candidates = matches.isEmpty ? pool.filter { $0.text.lowercased().contains(needle) } : matches
         guard candidates.count == 1, let task = candidates.first else {
             throw ToolError.noMatch(candidates.isEmpty ? "No open task matches \"\(words)\"." : "\(candidates.count) open tasks match \"\(words)\"; use more of its words or pass its note.")
         }
+        guard !task.waitsForApproval else { throw ToolError.noMatch("\"\(task.text)\" waits for the user's ok: they approve it in Tasks.") }
         _ = try writable(task.notePath)
         let before = try? vault.read(task.notePath)
         _ = try vault.toggleTask(task, onlyComplete: true)

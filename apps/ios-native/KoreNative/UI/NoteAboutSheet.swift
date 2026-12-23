@@ -11,6 +11,8 @@ struct NoteAboutSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tasks: [TaskItem] = []
     @State private var ticked: Set<String> = []
+    /// Tapped while it waits for an ok: Tasks opens it once this sheet is gone.
+    @State private var approving: TaskItem?
     @State private var decision: String?
     @State private var modified: Date?
     @State private var runs: [AgentRun] = []
@@ -36,6 +38,7 @@ struct NoteAboutSheet: View {
         // The sheet is the raised surface; its cards sink into the app tone.
         .presentationBackground(Color(token: Tokens.surface))
         .task { load() }
+        .onDisappear { if let approving { IntentInbox.shared.editTask = approving } }
         .accessibilityIdentifier("note-about")
     }
 
@@ -76,7 +79,12 @@ struct NoteAboutSheet: View {
         section("Tasks") {
             VStack(spacing: 0) {
                 ForEach(tasks) { task in
-                    TaskRow(task: task, ticked: ticked.contains(task.id)) { tick(task) } open: { dismiss() }
+                    TaskRow(task: task, ticked: ticked.contains(task.id)) {
+                        if task.waitsForApproval { approving = task; dismiss() } else { tick(task) }
+                    } open: {
+                        if task.waitsForApproval { approving = task }
+                        dismiss()
+                    }
                 }
             }
         }

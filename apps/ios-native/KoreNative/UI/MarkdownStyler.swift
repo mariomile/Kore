@@ -1085,7 +1085,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s+.*$"#)
-    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[([ xX/>-])\] "#)
+    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[([ xX/?>-])\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
     private static let ordered = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\. "#)
     // Indented too: Obsidian clippings nest quotes inside list items.

@@ -180,7 +180,7 @@ final class BlockParser {
         if leaf.content[0] == 91 {
             leaf.reference = ReferenceParser(leaf)
             leaf.isTask = stack[stack.count - 1].kind == .listItem && leaf.content.count > 3 && leaf.content[2] == 93
-                && [32, 120, 88, 47, 62, 45].contains(leaf.content[1]) && [32, 9].contains(leaf.content[3])
+                && [32, 120, 88, 47, 62, 45, 63].contains(leaf.content[1]) && [32, 9].contains(leaf.content[3])
         }
         if hasPipe(leaf.content, 0) { leaf.table = TableParser() }
 

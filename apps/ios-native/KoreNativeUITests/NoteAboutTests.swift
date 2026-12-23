@@ -71,8 +71,8 @@ final class NoteAboutTests: XCTestCase {
         let ask = app.buttons["ask-about-note"].firstMatch
         XCTAssertTrue(ask.waitForExistence(timeout: 3))
         ask.tap()
-        let chip = app.buttons["Remove Project Atlas"].firstMatch
-        let opened = chip.waitForExistence(timeout: 5)
+        let scope = app.buttons["Chat about Project Atlas. Change"].firstMatch
+        let opened = scope.waitForExistence(timeout: 5)
         Thread.sleep(forTimeInterval: 0.6)
         shot("note-about-ask")
         XCTAssertTrue(opened, "Chat opens with the note attached")

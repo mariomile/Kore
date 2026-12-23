@@ -7,7 +7,8 @@ import Foundation
 /// daily note it sits in.
 ///
 /// - Inbox: undated tasks left in past daily notes.
-/// - Today: overdue, due today, or jotted in today's daily note.
+/// - Today: what waits for the user's ok, overdue, due today or jotted in
+///   today's daily note, and what the agents are working on.
 /// - Upcoming: one group per day for the next week, then Later.
 /// - Projects: tasks in regular notes, one group per note.
 /// - All: every open task by note.
@@ -43,8 +44,8 @@ enum TaskDates {
     private static let link = try! NSRegularExpression(pattern: #"\[\[(\d{4}-\d{2}-\d{2})\]\]"#)
     private static let timePrefix = try! NSRegularExpression(pattern: #"^[ \t]*@(\d{1,2}):(\d{2})(?!\d)"#)
     private static let day = try! NSRegularExpression(pattern: #"(\d{4}-\d{2}-\d{2})"#)
-    /// What may follow a due stamp on its line: a time, tags, links, a block id.
-    private static let tail = try! NSRegularExpression(pattern: #"^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:@repeat\([^)\n]*\)|#[^\s#]+|\[\[[^\]\n]+\]\]|\^[A-Za-z0-9-]+))*[ \t\r]*$"#)
+    /// What may follow a due stamp on its line: a time, tags, links, who has it, a block id.
+    private static let tail = try! NSRegularExpression(pattern: #"^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:\#(TaskStamps.closing)|@\#(TaskStamps.name)|\^[A-Za-z0-9-]+))*[ \t\r]*$"#)
     /// What may precede a due stamp written first: the line start or the
     /// task's marker, then an optional `!` or `!!`.
     private static let lead = try! NSRegularExpression(pattern: #"(?:^|\#(TaskMarks.box))[ \t]*(?:!{1,2}[ \t]+)?$"#)
@@ -148,7 +149,8 @@ enum TaskDates {
     }
 
     /// `[[date]]` and `@HH:MM` set (or removed, with nil) at the end of the
-    /// task line, replacing the due stamp already there.
+    /// task line, replacing the due stamp already there. `#approve` and the
+    /// `^id` stay last: an id names its line only from the end.
     static func settingDue(_ date: Date?, time: String? = nil, in line: String) -> String {
         var out = line
         if let stamp = dueStamp(line) {
@@ -157,12 +159,13 @@ enum TaskDates {
             while from > 0, [" ", "\t"].contains(ns.substring(with: NSRange(location: from - 1, length: 1))) { from -= 1 }
             out = ns.replacingCharacters(in: NSRange(location: from, length: stamp.full.upperBound - from), with: "")
         }
-        out = out.replacingOccurrences(of: #"[ \t]+$"#, with: "", options: .regularExpression)
+        var (head, tail) = TaskStamps.splitTail(out)
+        head = head.replacingOccurrences(of: #"[ \t]+$"#, with: "", options: .regularExpression)
         if let date {
-            out += " [[\(iso.string(from: date))]]"
-            if let time { out += " @\(time)" }
+            head += " [[\(iso.string(from: date))]]"
+            if let time { head += " @\(time)" }
         }
-        return out
+        return head + tail
     }
 }
 
@@ -175,29 +178,37 @@ struct TaskGroup: Identifiable {
     var tasks: [TaskItem]
     /// A note group of a pinned note.
     var pinned = false
+    /// Agents' tasks not started yet, in one row until it is opened.
+    var folded: [TaskItem] = []
+
+    var count: Int { tasks.count + folded.count }
 }
 
 /// Which groups the All view shows (the task filters drawer): the five
-/// buckets, on by default, and the completed history, off by default.
-/// Stored as a run of six 0/1 digits so one `@AppStorage` keeps it.
+/// buckets, on by default, and the completed history, off by default; and
+/// for every view, the bare checkboxes in notes, off by default.
+/// Stored as a run of 0/1 digits so one `@AppStorage` keeps it.
 struct TaskFilters: Equatable, RawRepresentable {
     var pinned = true, current = true, overdue = true, upcoming = true, other = true
-    var archived = false
+    var archived = false, checkboxes = false
 
     init() {}
 
     init?(rawValue: String) {
         let bits = Array(rawValue)
-        guard bits.count == 6, bits.allSatisfy({ $0 == "0" || $0 == "1" }) else { return nil }
+        // Six before the checkboxes had a filter.
+        guard (6...7).contains(bits.count), bits.allSatisfy({ $0 == "0" || $0 == "1" }) else { return nil }
         (pinned, current, overdue, upcoming, other, archived) = (bits[0] == "1", bits[1] == "1", bits[2] == "1", bits[3] == "1", bits[4] == "1", bits[5] == "1")
+        checkboxes = bits.count == 7 && bits[6] == "1"
     }
 
-    var rawValue: String { [pinned, current, overdue, upcoming, other, archived].map { $0 ? "1" : "0" }.joined() }
+    var rawValue: String { [pinned, current, overdue, upcoming, other, archived, checkboxes].map { $0 ? "1" : "0" }.joined() }
 }
 
 extension TaskView {
     /// `pinned`: the paths of pinned notes, for the All view's note groups.
-    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = [], projects: TaskProjects = .none) -> [TaskGroup] {
+    func groups(_ all: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), person: TaskPerson = .everyone, pinned: Set<String> = [], projects: TaskProjects = .none) -> [TaskGroup] {
+        let tasks = all.filter { (filters.checkboxes || $0.isListed) && person.shows($0) }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         // Many tasks share a few days: the calendar is asked once for each.
@@ -260,18 +271,27 @@ extension TaskView {
             }.map(\.element.1)
             return sorted.isEmpty ? [] : [TaskGroup(id: "inbox", title: "Inbox", notePath: nil, tasks: sorted)]
         case .today:
-            var overdue: [TaskItem] = [], due: [TaskItem] = []
+            var waiting: [TaskItem] = [], overdue: [TaskItem] = [], yours: [TaskItem] = [], working: [TaskItem] = [], unstarted: [TaskItem] = []
             for task in tasks {
                 let d = dates(task)
-                if let date = d.due {
-                    if date < today { overdue.append(task) } else if date == today { due.append(task) }
-                } else if d.daily == today {
-                    due.append(task)
+                if task.waitsForApproval, task.isListed {
+                    waiting.append(task)
+                } else if let due = d.due, due < today {
+                    overdue.append(task)
+                } else if task.assignee != nil, task.isInProgress {
+                    working.append(task)
+                } else if (d.due ?? d.daily) == today {
+                    if task.assignee == nil { yours.append(task) } else { unstarted.append(task) }
                 }
             }
             var groups: [TaskGroup] = []
+            if !waiting.isEmpty { groups.append(TaskGroup(id: "approve", title: "To approve", notePath: nil, tasks: Self.byPriority(waiting))) }
             if !overdue.isEmpty { groups.append(TaskGroup(id: "overdue", title: "Overdue", notePath: nil, tasks: Self.byPriority(overdue))) }
-            if !due.isEmpty { groups.append(TaskGroup(id: "today", title: "Today", notePath: nil, tasks: Self.byPriority(due))) }
+            // One or two are no longer than the row that would hold them.
+            let folds = person == .everyone && unstarted.count > 2
+            var day = TaskGroup(id: "today", title: "Today", notePath: nil, tasks: Self.byPriority(yours) + Self.byPriority(working))
+            if folds { day.folded = Self.byPriority(unstarted) } else { day.tasks += Self.byPriority(unstarted) }
+            if day.count > 0 { groups.append(day) }
             return groups
         case .upcoming:
             var byDay: [Date: [TaskItem]] = [:], later: [TaskItem] = []
@@ -334,9 +354,11 @@ extension TaskView {
     }
 
     /// How many of the open tasks each view holds, for the chips.
-    static func counts(_ open: [TaskItem], layout: DailyLayout, now: Date = .now, projects: TaskProjects) -> [TaskView: Int] {
-        Dictionary(uniqueKeysWithValues: allCases.filter { $0 != .done }.map { view in
-            (view, view == .all ? open.count : view.groups(open, layout: layout, now: now, projects: projects).reduce(0) { $0 + $1.tasks.count })
+    static func counts(_ open: [TaskItem], layout: DailyLayout, now: Date = .now, checkboxes: Bool = false, person: TaskPerson = .everyone, projects: TaskProjects) -> [TaskView: Int] {
+        var filters = TaskFilters()
+        filters.checkboxes = checkboxes
+        return Dictionary(uniqueKeysWithValues: allCases.filter { $0 != .done }.map { view in
+            (view, view.groups(open, layout: layout, now: now, filters: filters, person: person, projects: projects).reduce(0) { $0 + $1.count })
         })
     }
 
@@ -358,7 +380,7 @@ extension TaskView {
 extension Vault {
     /// Where a task sits in `source` now: by offset while that line still
     /// holds it, else the one task with the same line; anything else is stale.
-    private func offset(of task: TaskItem, in source: String) throws -> Int {
+    func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
         let matches = found.filter { $0.raw == task.raw }
@@ -366,9 +388,11 @@ extension Vault {
         return matches[0].offset
     }
 
-    /// One task line from its parts: words, `!` priority, due date and time.
-    static func taskLine(marker: String, words: String, due: Date?, time: String?, priority: Int) -> String {
-        var text = words.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+    /// One task line from its parts: words, `!` priority, who has it, due
+    /// date and time, and what stays last. A name that ends the words wins.
+    static func taskLine(marker: String, words: String, due: Date?, time: String?, priority: Int, stamps: TaskStamps = TaskStamps(), mention: String? = nil) -> String {
+        let typed = words.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        var text = TaskStamps.stamping(typed, with: stamps, mention: mention)
         if priority > 0 { text = String(repeating: "!", count: min(priority, 2)) + " " + text }
         return TaskDates.settingDue(due, time: due == nil ? nil : time, in: marker + " " + text)
     }
@@ -382,10 +406,13 @@ extension Vault {
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        let rebuilt = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
         let original = ns.substring(with: line)
+        var rebuilt = Self.taskLine(marker: box, words: text, due: due, time: time, priority: priority, stamps: TaskStamps(original),
+                                    mention: TaskStamps(task.editableWords).assignee)
+        // One on the list stays there when its date or priority goes.
+        if task.isListed, !isDaily(task.notePath) { rebuilt = TaskStamps.listing(rebuilt) }
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
-        let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
+        let next = ns.replacingCharacters(in: line, with: lead + rebuilt + ending)
         _ = try save(next, to: task.notePath, base: source)
         return next
     }
@@ -403,13 +430,16 @@ extension Vault {
         return next
     }
 
-    /// The task's whole line removed, its newline with it (task-edit.ts
-    /// `removeTaskLine`); lines under it stay.
+    /// The task removed. What is written under a shared one goes with it, as
+    /// it says nothing without its line; its subtasks stay, and so does all
+    /// that is under any other checkbox.
     func removeTask(_ task: TaskItem) throws -> String {
         let source = try read(task.notePath)
         let offset = try offset(of: task, in: source)
         let ns = source as NSString
-        let next = ns.replacingCharacters(in: ns.lineRange(for: NSRange(location: offset, length: 0)), with: "")
+        let line = ns.lineRange(for: NSRange(location: offset, length: 0))
+        let end = task.isDiscussed || task.stamps.id != nil ? TaskThread(at: offset, in: ns).end : NSMaxRange(line)
+        let next = ns.replacingCharacters(in: NSRange(location: line.location, length: end - line.location), with: "")
         _ = try save(next, to: task.notePath, base: source)
         return next
     }
@@ -417,28 +447,23 @@ extension Vault {
     /// Adds a new open task as the last line of `path`, creating the note
     /// (a day's daily) when there is none.
     func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
-        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
+        let line = Self.taskLine(marker: "[ ]", words: words, due: due, time: time, priority: priority)
+        try append("- " + (isDaily(path) ? line : TaskStamps.listing(line)), to: path)
     }
+
+    /// What is written in a daily is on the list as it is.
+    private func isDaily(_ path: String) -> Bool { NoteLayout.load(root: root).kind(of: path, definesTag: false) == .daily }
 }
 
 extension TaskItem {
-    /// The words to edit: Markdown kept; marker, priority and due stamp left out.
+    /// The words to edit: Markdown kept; marker, priority, due stamp and the
+    /// stamps of a shared task left out.
     var editableWords: String {
-        TaskDates.settingDue(nil, in: String(raw.dropFirst(3))).trimmingCharacters(in: .whitespaces)
+        TaskDates.settingDue(nil, in: TaskStamps.removing(from: String(raw.dropFirst(3)))).trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"^!{1,2}(?:[ \t]+|$)"#, with: "", options: .regularExpression)
     }
 
-    /// Kore's priority, written in the task as a leading bang run
-    /// (task-priority.ts): `!!` high (2), `!` medium (1), none (0).
-    var priority: Int {
-        // Every sort asks this of every task it compares: read by hand, no regex.
-        let space = UInt8(ascii: " "), tab = UInt8(ascii: "\t")
-        let content = raw.dropFirst(3).utf8.drop { $0 == space || $0 == tab }
-        let bangs = content.prefix { $0 == UInt8(ascii: "!") }.count, rest = content.dropFirst(bangs)
-        guard bangs == 1 || bangs == 2 else { return 0 }
-        // A line that ends in `\r\n` keeps its `\r`.
-        return rest.isEmpty || rest.first == space || rest.first == tab || rest.elementsEqual([UInt8(ascii: "\r")]) ? bangs : 0
-    }
+    var priority: Int { TaskMarks.priority(of: raw) }
 
     var due: Date? { TaskDates.due(raw) }
 

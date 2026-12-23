@@ -292,7 +292,7 @@ private struct EpisodeList: View {
     }
 
     private func subtitle(_ episode: MemoryEpisode) -> String {
-        var text = MemoryFormat.agentName(episode.agent)
+        var text = AgentLook.name(episode.agent)
         if let date = MemoryFormat.date(episode) { text += " · " + MemoryFormat.time(date) }
         if !episode.touched.isEmpty { text += " · " + (episode.touched.count == 1 ? "1 note" : "\(episode.touched.count) notes") }
         return text
@@ -357,7 +357,7 @@ private struct EpisodeDetail: View {
         if let minutes = episode.durationMin, minutes > 0 { parts.append("\(minutes) min") }
         return HStack(spacing: Tokens.space2) {
             AgentTile(agent: episode.agent, size: 22)
-            Text(([MemoryFormat.agentName(episode.agent)] + parts).joined(separator: " · "))
+            Text(([AgentLook.name(episode.agent)] + parts).joined(separator: " · "))
         }
         .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
         .accessibilityElement(children: .combine)

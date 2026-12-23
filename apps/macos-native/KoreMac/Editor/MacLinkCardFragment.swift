@@ -28,7 +28,7 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
     var url = ""
     /// The page's picture across the top: a Preview's (`layout: large`).
     var picture: MacCardPicture?
-    private var height: CGFloat { MacMarkdownStyler.cardHeight + (picture?.height ?? 0) }
+    private var height: CGFloat { MacMarkdownStyler.cardHeight(under: picture) }
 
     /// Where the card draws, in the text container.
     var cardRect: CGRect {

@@ -23,7 +23,7 @@ struct FolderFilesBar: View {
                     .padding(.leading, NotesTable.inset)
                     .padding(.trailing, MacTokens.space6)
                 }
-                .frame(height: 32)
+                .frame(height: MacTokens.space8)
                 .accessibilityIdentifier("folder.files")
             }
         }

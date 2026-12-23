@@ -350,9 +350,11 @@ struct Vault: Sendable {
     /// in `folder`, never over a file there. Nothing is written when it fails.
     func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            // No link could name a file with one.
+            .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        // A line turned into a note can be long: the file name stops where `titleStem` does.
-        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(100)).trimmingCharacters(in: .whitespaces)
+        // A line turned into a note can be long.
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2

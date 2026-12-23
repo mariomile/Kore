@@ -1059,6 +1059,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     static let cardHeight: CGFloat = 64
+    /// With the page's picture across its top.
+    static func cardHeight(under picture: MacCardPicture?) -> CGFloat { cardHeight + (picture?.height ?? 0) }
 
     /// The address of a line that is nothing but one http(s) link.
     static func cardURL(_ raw: String) -> String? {
@@ -1177,7 +1179,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     attrs[.macEmbed] = block
                 case .link(let url, let large):
                     let picture = large ? MacCardPicture(of: url, column: columnWidth) : nil
-                    let height = Self.cardHeight + (picture?.height ?? 0)
+                    let height = Self.cardHeight(under: picture)
                     p.minimumLineHeight = height; p.maximumLineHeight = height
                     attrs[.macCard] = url; attrs[.macURL] = url
                     attrs[.macCardPicture] = picture

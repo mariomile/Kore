@@ -8,12 +8,10 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
     /// become a note of its own that keeps the tag.
     func testAClickOnATagOpensItOrTurnsTheLineIntoANote() {
         let app = launch()
-        let daily = app.textViews.firstMatch
-        XCTAssertTrue(daily.waitForExistence(timeout: 30), "today's daily has its editor")
-        daily.click()
-        app.typeKey(.downArrow, modifierFlags: .command)
-        app.typeText("\r\r\r#tagturn Lunch with Sam\r\rAfter lunch.")
-        _ = waitForFile("#tagturn") { $0.contains("After lunch.") }
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "today's daily has its editor")
+        // Tomorrow's is a short one.
+        menu(app, "Next Day")
+        let daily = editor(app, holding: "After lunch.")
         start(of: "Lunch with Sam", app, in: daily).click()
         choose(app, "Turn this line into a #tagturn note", typed: "turn", shot: "tag-menu")
         let day = waitForFile("[[Lunch with Sam]] #tagturn") { !$0.isEmpty }
@@ -66,10 +64,9 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
         let target = Calendar.current.date(byAdding: .day, value: 10, to: .now) ?? .now
         format.dateFormat = "yyyy-MM-dd"
         let name = format.string(from: target)
-        let first = DateInterval(start: Calendar.current.startOfDay(for: .now), end: target).duration
-        print("[e2e] day drop: \(name), \(first) s ahead, labels \(days.allElementsBoundByIndex.map(\.label))")
+        print("[e2e] day drop: \(name), labels \(days.allElementsBoundByIndex.map(\.label))")
         format.dateFormat = "MMM d"
-        let cell = days.matching(NSPredicate(format: "label ENDSWITH %@", " " + format.string(from: target))).firstMatch
+        let cell = days.matching(NSPredicate(format: "label ENDSWITH %@ OR value ENDSWITH %@", " " + format.string(from: target), " " + format.string(from: target))).firstMatch
         XCTAssertTrue(cell.exists, "\(name) is among them")
         shot(app, "day-drop-card")
         let spot = cell.frame, window = app.windows.firstMatch
@@ -81,7 +78,7 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
         let landed = self.note(holding: "Daydrop task")
         XCTAssertEqual(landed?.path, "daily/\(name).md", "the block is in that day's note: \(landed?.text ?? "nowhere")")
         XCTAssertTrue(landed?.text.contains("Daydrop child") == true, "with what is nested under it")
-        XCTAssertFalse(file(holding: "Daydrop stays")?.contains("Daydrop task") ?? true, "and gone from here")
+        XCTAssertFalse(waitForFile("Daydrop stays") { !$0.contains("Daydrop task") }.contains("Daydrop task"), "and gone from here")
         XCTAssertFalse(days.firstMatch.exists, "the calendar left with the drag")
         element(app, "notice.undo").click()
         let back = waitForFile("Daydrop stays") { $0.contains("Daydrop task") }
@@ -98,10 +95,10 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
             quickOpen(app, title)
             sleep(1)
         }
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.rightClick()
-        choose(app, "Swipe flow alpha", typed: "swipe flow a", shot: "history-back")
+        app.buttons.matching(NSPredicate(format: "label == 'Back'")).firstMatch.rightClick()
+        choose(app, "Swipe flow alpha", typed: "swipe", shot: "history-back")
         XCTAssertTrue(editor(app, holding: "Swipeflow alpha body").exists, "two pages back at once")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Forward'")).firstMatch.rightClick()
+        app.buttons.matching(NSPredicate(format: "label == 'Forward'")).firstMatch.rightClick()
         choose(app, "Peek target", typed: "peek", shot: "history-forward")
         XCTAssertTrue(editor(app, holding: "The peeked note").exists, "and two ahead")
     }

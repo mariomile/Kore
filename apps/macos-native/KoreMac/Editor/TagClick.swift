@@ -40,7 +40,7 @@ extension EditorSession {
             if note == nil { session.notify("Couldn\u{2019}t make a note from this line.", failed: true) }
             return note?.path
         }
-        guard let made, replace(line, with: TagLineConversion.link(converted, to: made).line) else { return }
+        guard let made, replace(line, with: converted.link(to: made).line) else { return }
         flush()
         MainActor.assumeIsolated { MacSession.current?.go(.note(made)) }
     }

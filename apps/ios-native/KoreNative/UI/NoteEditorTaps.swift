@@ -454,7 +454,7 @@ extension NoteEditor.Coordinator {
             Vault.wrote(vault.url(for: created))
         }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
-        let linked = TagLineConversion.link(converted, to: created)
+        let linked = converted.link(to: created)
         view.edit(line, linked.line)
         Haptics.notify(.success)
         flush()

@@ -42,7 +42,7 @@ extension EditorSession {
         guard editStaysInZoom(branch), carry(branch, to: note.path) else { NSSound.beep(); return }
     }
 
-    /// A block let go on a day of a calendar (DayDrop): it goes to the end of
+    /// A block let go on a day of a calendar (MacDayDrop): it goes to the end of
     /// that day's note, made if there is none, and a due task comes due then.
     func drop(_ block: NSRange, on day: Date, copying: Bool) {
         guard let view = textView else { return }
@@ -60,7 +60,7 @@ extension EditorSession {
             session?.notify("\(copying ? "Copied" : "Moved") to \(DayMove.name(of: day)): \(words)") { [weak view, weak session] in
                 // Only while it is the last thing done: anything typed since comes first on ⌘Z.
                 guard let undo = view?.undoManager, undo.canUndo, undo.undoActionName == name else {
-                    session?.notify("The note changed since, so this can\u{2019}t be undone.", failed: true)
+                    session?.notify("This can\u{2019}t be undone any more.", failed: true)
                     return
                 }
                 undo.undo()
@@ -89,10 +89,9 @@ extension EditorSession {
         changedOnDisk(target)
         view.undoManager?.beginUndoGrouping()
         if !copying {
-            let gone = BlockOps.removal(of: block, in: text)
-            if replace(gone, with: ""), storage.length > 0 { renumber(around: min(gone.location, storage.length - 1)) }
+            let place = takeOut(block)
             retargetOwnLinks(links)
-            view.setSelectedRange(NSRange(location: min(gone.location, storage.length), length: 0))
+            view.setSelectedRange(NSRange(location: min(place, storage.length), length: 0))
         }
         registerMoveUndo(landing, in: target)
         view.undoManager?.endUndoGrouping()
@@ -121,7 +120,9 @@ extension EditorSession {
                 }
                 return
             }
-            session.changedOnDisk(other)
+            // Once this step is whole: the other note's editor, when one is
+            // open in the window, empties the undo they share as it reloads.
+            DispatchQueue.main.async { session.changedOnDisk(other) }
             session.registerMoveUndo(next, in: other, added: !added)
         }
     }

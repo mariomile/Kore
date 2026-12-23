@@ -25,13 +25,13 @@ final class LastGapsTests: XCTestCase {
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Rome"))
         calendar.firstWeekday = 2
         let wednesday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2031, month: 3, day: 26, hour: 15)))
-        let days = SidebarDayDrop.comingWeeks(from: wednesday, calendar: calendar).flatMap { $0 }.map { calendar.dateComponents([.month, .day], from: $0) }
+        let days = SidebarDayDrop.comingWeeks(from: wednesday, calendar: calendar).flatMap { $0 }.map { "\(calendar.component(.month, from: $0))/\(calendar.component(.day, from: $0))" }
         XCTAssertEqual(days.count, 35)
-        XCTAssertEqual(days.first, DateComponents(month: 3, day: 24))
+        XCTAssertEqual(days.first, "3/24")
         // Past the night the clocks change, every day is still there once.
-        XCTAssertEqual(days[6], DateComponents(month: 3, day: 30))
-        XCTAssertEqual(days[7], DateComponents(month: 3, day: 31))
-        XCTAssertEqual(days.last, DateComponents(month: 4, day: 27))
+        XCTAssertEqual(days[6], "3/30")
+        XCTAssertEqual(days[7], "3/31")
+        XCTAssertEqual(days.last, "4/27")
     }
 
     func testTheDayUnderThePointerIsItsShareOfTheGrid() {
@@ -67,11 +67,57 @@ final class LastGapsTests: XCTestCase {
         XCTAssertEqual(DayMove.words(of: "- [ ] Pay the rent\n\t- by bank"), "Pay the rent")
     }
 
+    /// The day's own editor is open in the same window: it reloads as the
+    /// block lands and leaves, and Undo still brings the block back.
+    func testUndoOfADropBringsTheBlockBackWithTheDayOpenBeside() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("day-drop-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        let day = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2031, month: 3, day: 5)))
+        let daily = vault.naming.daily.path(for: day)
+        try FileManager.default.createDirectory(at: vault.url(for: daily).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "Already here.\n".write(to: vault.url(for: daily), atomically: true, encoding: .utf8)
+        try "Pay the rent\n\nStays.\n".write(to: vault.url(for: "Source.md"), atomically: true, encoding: .utf8)
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let source = EditorSession(path: "Source.md", vault: vault), beside = EditorSession(path: daily, vault: vault)
+        let views = [source, beside].enumerated().map { index, session in
+            let view = MacNoteTextView(usingTextLayoutManager: true)
+            view.frame = NSRect(x: index * 400, y: 0, width: 400, height: 400)
+            view.allowsUndo = true
+            view.delegate = session
+            session.textView = view
+            view.textLayoutManager?.delegate = session.layout
+            session.layout.host = view
+            view.textStorage?.delegate = session.styler
+            window.contentView?.addSubview(view)
+            session.load()
+            return view
+        }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
+        settle()
+
+        source.drop((views[0].string as NSString).range(of: "Pay the rent\n"), on: day, copying: false)
+        settle()
+        XCTAssertFalse(views[0].string.contains("Pay the rent"), "gone from its note")
+        XCTAssertTrue(views[1].string.contains("Pay the rent"), "and shown in the day beside")
+        views[0].undoManager?.undo()
+        settle()
+        XCTAssertTrue(views[0].string.contains("Pay the rent"), "Undo brings it back")
+        XCTAssertFalse(views[1].string.contains("Pay the rent"), "and takes it out of the day")
+        XCTAssertFalse(try vault.read(daily).contains("Pay the rent"))
+        [source, beside].forEach { $0.stopWatching() }
+    }
+
     /// A title already taken got a numbered file: the link opens that one and
     /// reads as the title.
     func testATaggedLineLinksTheNoteItMade() {
         let line = TagLineConversion.convert(line: "- Lunch with Sam #meeting", tag: "meeting")
-        XCTAssertEqual(TagLineConversion.link(line, to: "notes/Lunch with Sam.md").line, "- [[Lunch with Sam]] #meeting")
-        XCTAssertEqual(TagLineConversion.link(line, to: "notes/Lunch with Sam 2.md").line, "- [[Lunch with Sam 2|Lunch with Sam]] #meeting")
+        XCTAssertEqual(line.link(to: "notes/Lunch with Sam.md").line, "- [[Lunch with Sam]] #meeting")
+        XCTAssertEqual(line.link(to: "notes/Lunch with Sam 2.md").line, "- [[Lunch with Sam 2|Lunch with Sam]] #meeting")
+        // A second tag stays in the title, which a link can't be written with.
+        let food = TagLineConversion.convert(line: "Lunch #meeting #food", tag: "meeting")
+        XCTAssertEqual(food.link(to: "notes/Lunch food.md").line, "[[Lunch food|Lunch #food]] #meeting")
     }
 }

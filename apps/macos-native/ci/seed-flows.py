@@ -168,6 +168,7 @@ import card_files
 card_files.write(root / "Card flow")
 # The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
 # drop on a day, and a file in the folder the project type keeps its notes in.
+(daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
 (root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\n#tagclick\n\nAfter it.\n")
 for theme in ("light", "dark"):
     (root / f"Link look {theme}.md").write_text(f"# Link look {theme}\n\nBefore the {theme} link.\n\n[Example site](https://example.com/look)\n\nAfter it.\n")

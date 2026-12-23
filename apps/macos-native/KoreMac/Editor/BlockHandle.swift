@@ -307,6 +307,16 @@ extension EditorSession {
         }
     }
 
+    /// Takes `block` out of the note; the list it leaves counts on. Returns
+    /// where it was.
+    @discardableResult
+    func takeOut(_ block: NSRange) -> Int {
+        guard let storage = textView?.textStorage else { return block.location }
+        let gone = BlockOps.removal(of: block, in: storage.string as NSString)
+        if replace(gone, with: ""), storage.length > 0 { renumber(around: min(gone.location, storage.length - 1)) }
+        return min(gone.location, storage.length)
+    }
+
     /// Runs `change` as one undo step with the caret on `line`, a card's
     /// too; the caret then stands where the page shows it.
     private func onBlock(_ line: NSRange, removes: Bool = false, _ change: (NSTextView, NSString) -> Void) {

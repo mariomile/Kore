@@ -464,13 +464,13 @@ final class MacSession {
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
     func goBack(_ steps: Int = 1) {
-        guard let previous = tabs[active].back.dropLast(steps - 1).last else { return }
+        guard steps > 0, let previous = tabs[active].back.dropLast(steps - 1).last else { return }
         ActionSignpost.begin(previous.signpost)
         tabs[active].goBack(steps)
     }
 
     func goForward(_ steps: Int = 1) {
-        guard let next = tabs[active].forward.dropLast(steps - 1).last else { return }
+        guard steps > 0, let next = tabs[active].forward.dropLast(steps - 1).last else { return }
         ActionSignpost.begin(next.signpost)
         tabs[active].goForward(steps)
     }

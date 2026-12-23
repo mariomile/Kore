@@ -197,16 +197,12 @@ final class GesturesTests: XCTestCase {
         let notes = app.buttons["Notes"].firstMatch
         let daily = app.buttons["Daily"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 5), "the bar")
-        // Hold Notes, slide to Daily, let go: Daily is open, no menu left over it.
+        // Hold Notes, slide to Daily, let go on the bar: Daily's menu stays.
         notes.press(forDuration: 0.6, thenDragTo: daily, withVelocity: .slow, thenHoldForDuration: 0.5)
         p(0.6)
         let menu = any("tab-hold-menu")
-        XCTAssertFalse(menu.exists, "letting go after a slide closes the menu")
-        XCTAssertTrue(daily.isSelected, "on the tab under the finger")
-        // Held still, the menu stays for a tap.
-        daily.press(forDuration: 0.8)
         XCTAssertTrue(menu.waitForExistence(timeout: 3), "the held tab's menu")
-        XCTAssertTrue(app.staticTexts["Recent days"].exists, "with Daily's days")
+        XCTAssertTrue(app.staticTexts["Recent days"].exists, "the menu followed the finger to Daily")
         shot("g-tab-slide")
         let yesterday = app.buttons["tab-hold-Yesterday"].firstMatch
         XCTAssertTrue(yesterday.exists, "Daily's recent days")

@@ -215,35 +215,13 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(web)
         web.configuration.userContentController.add(WebEmbedPage.WeakMessages(self), name: WebEmbedPage.sizeHandler)
-        note("init")
         load()
-    }
-
-    /// [DEBUG-syn30]
-    private func note(_ what: String) {
-        let pid = web.responds(to: NSSelectorFromString("_webProcessIdentifier")) ? "\(web.value(forKey: "_webProcessIdentifier") ?? "?")" : "-"
-        print("[DEBUG-syn30] \(Int(CACurrentMediaTime() * 1000)) card \(ObjectIdentifier(self).hashValue % 10000) \(what) pid=\(pid) win=\(window != nil) scene=\(window?.windowScene != nil) frame=\(Int(web.frame.width))x\(Int(web.frame.height)) loading=\(web.isLoading)")
-        fflush(stdout)
-    }
-    deinit { print("[DEBUG-syn30] \(Int(CACurrentMediaTime() * 1000)) card \(ObjectIdentifier(self).hashValue % 10000) deinit"); fflush(stdout) }
-    override func didMoveToWindow() { super.didMoveToWindow(); note("window") }
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { note("start") }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { note("commit") }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { note("fail \(error)") }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { note("failProvisional \(error)") }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { note("TERMINATED"); webView.reload() }
-    func probe() {
-        note("probe")
-        web.evaluateJavaScript("document.readyState + ' ' + (window.host ? host.getBoundingClientRect().height : 'nohost') + ' ' + document.visibilityState") { [weak self] value, error in
-            self?.note("js \(value ?? "nil") \(error.map { "\($0)" } ?? "")")
-        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
     func stop() {
-        note("stop")
         web.configuration.userContentController.removeScriptMessageHandler(forName: WebEmbedPage.sizeHandler)
         web.stopLoading()
     }
@@ -304,14 +282,12 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     // MARK: Delegates
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        note("height \(message.body)")
         guard let height = message.body as? Double, height > 0 else { return }
         onHeight?(spec.key, CGFloat(height))
     }
 
     /// The theme may have changed (or the card joined its page) while it loaded.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        note("finish")
         if case .html = spec.source { ink() }
     }
 

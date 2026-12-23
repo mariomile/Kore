@@ -333,7 +333,7 @@ extension TaskView {
 extension Vault {
     /// Where a task sits in `source` now: by offset while that line still
     /// holds it, else the one task with the same line; anything else is stale.
-    private func offset(of task: TaskItem, in source: String) throws -> Int {
+    func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
         let matches = found.filter { $0.raw == task.raw }
@@ -349,7 +349,8 @@ extension Vault {
     }
 
     /// Rewrites one task line with new words, due date and time, and
-    /// priority, found the way a tick finds it.
+    /// priority, found the way a tick finds it. An embed the words still hold
+    /// keeps its stored snapshot.
     func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> String {
         let source = try read(task.notePath)
         let offset = try offset(of: task, in: source)
@@ -357,7 +358,8 @@ extension Vault {
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        let rebuilt = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
+        let typed = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
+        let rebuilt = InlineEmbeds.restoringSnapshots(in: typed, from: task.raw)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
         let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
@@ -392,14 +394,18 @@ extension Vault {
     /// Adds a new open task as the last line of `path`, creating the note
     /// (a day's daily) when there is none.
     func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
-        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
+        // With no day picked, one linked in the words stays the due date.
+        let linked = due == nil ? TaskDates.dueStamp(words) : nil
+        let day = due ?? linked.flatMap { TaskDates.iso.date(from: $0.date) }
+        try append(Self.taskLine(marker: "- [ ]", words: words, due: day, time: time ?? linked?.time, priority: priority), to: path)
     }
 }
 
 extension TaskItem {
-    /// The words to edit: Markdown kept; marker, priority and due stamp left out.
+    /// The words to edit: Markdown kept; marker, priority, due stamp and an
+    /// embed's stored snapshot left out (`updateTask` puts the snapshot back).
     var editableWords: String {
-        TaskDates.settingDue(nil, in: String(raw.dropFirst(3))).trimmingCharacters(in: .whitespaces)
+        TaskDates.settingDue(nil, in: InlineEmbeds.hidingSnapshots(in: String(raw.dropFirst(3)))).trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"^!{1,2}(?:[ \t]+|$)"#, with: "", options: .regularExpression)
     }
 

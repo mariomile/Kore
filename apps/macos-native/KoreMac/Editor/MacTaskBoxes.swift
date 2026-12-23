@@ -1,0 +1,110 @@
+import AppKit
+
+/// A task's drawn box beyond its click: the right-click menu of its five
+/// states (Obsidian's marks, `NoteMarks`) and a checkbox for VoiceOver and
+/// UI tests, since the text alone would read `- [/]`.
+extension MacNoteTextView {
+    /// What the text only draws, on screen, as elements VoiceOver and UI
+    /// tests can name and press: `control` says what a line's fragment, whose
+    /// line starts at the given offset, draws.
+    func drawnControls(_ control: (MacMarkerFragment, Int) -> DrawnControl?) -> [NSAccessibilityElement] {
+        guard let manager = textLayoutManager, let content = manager.textContentManager, let window, let storage = textStorage,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
+        let text = storage.string as NSString
+        var found: [NSAccessibilityElement] = []
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
+            guard let line = fragment as? MacMarkerFragment else { return true }
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            guard let drawn = control(line, start) else { return true }
+            let rect = drawn.frame.offsetBy(dx: fragment.layoutFragmentFrame.minX + textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
+            let element = DrawnControlElement()
+            let raw = text.substring(with: text.paragraphRange(for: NSRange(location: start, length: 0)))
+            element.press = { [weak self] in
+                guard let self, self.stillReads(raw, at: start) else { return NSSound.beep() }
+                drawn.press()
+            }
+            element.setAccessibilityRole(drawn.role)
+            element.setAccessibilityLabel(drawn.label)
+            element.setAccessibilityValue(drawn.value)
+            element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
+            element.setAccessibilityParent(self)
+            found.append(element)
+            return true
+        }
+        return found
+    }
+
+    /// Each task's drawn box on screen, a checkbox named by its words and
+    /// valued by its state: the text view alone would read `- [/]`.
+    func drawnTaskBoxes() -> [NSAccessibilityElement] {
+        let text = string as NSString
+        return drawnControls { fragment, start in
+            guard let state = fragment.marker?.kind.task, let box = fragment.markerFrame else { return nil }
+            let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text))
+            let words = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? ""
+            return DrawnControl(frame: box, role: .checkBox, label: "Task " + words, value: state.title) { [weak self] in self?.onToggleTask?(start) }
+        }
+    }
+
+    /// The box's menu: the five states, the task's own ticked.
+    func taskMenu(lineStart: Int) -> NSMenu? {
+        guard onSetTask != nil, let storage = textStorage else { return nil }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
+        let raw = text.substring(with: line)
+        guard let current = ListItem.parse(raw)?.kind.task else { return nil }
+        let menu = NSMenu(title: "Task")
+        // The box's states alone: no AutoFill or Writing Tools after them.
+        menu.allowsContextMenuPlugIns = false
+        menu.automaticallyInsertsWritingToolsItems = false
+        for state in NoteMarks.TaskState.allCases {
+            let item = NSMenuItem(title: state.title, action: #selector(taskStateAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.state = state == current ? .on : .off
+            item.representedObject = TaskPick(line: line.location, raw: raw, state: state)
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// Whether the line at `start` is still the one read before: a sync may
+    /// have moved the lines while a menu was open or VoiceOver sat on a box.
+    private func stillReads(_ line: String, at start: Int) -> Bool {
+        let text = string as NSString
+        return start < text.length && text.substring(with: text.paragraphRange(for: NSRange(location: start, length: 0))) == line
+    }
+
+    fileprivate final class TaskPick: NSObject {
+        let line: Int, raw: String, state: NoteMarks.TaskState
+        init(line: Int, raw: String, state: NoteMarks.TaskState) { self.line = line; self.raw = raw; self.state = state }
+    }
+
+    @objc private func taskStateAction(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? TaskPick else { return }
+        guard stillReads(pick.raw, at: pick.line) else { return NSSound.beep() }
+        onSetTask?(pick.line, pick.state)
+    }
+}
+
+/// Something a line draws that acts on a press: its place in the line's
+/// fragment, and how VoiceOver names it.
+struct DrawnControl {
+    let frame: CGRect
+    let role: NSAccessibility.Role
+    let label: String
+    var value: String?
+    let press: @MainActor () -> Void
+}
+
+/// A drawn control VoiceOver can press.
+private final class DrawnControlElement: NSAccessibilityElement {
+    var press: (@MainActor () -> Void)?
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityPerformPress() -> Bool {
+        guard let press else { return false }
+        // Accessibility asks on the main thread.
+        MainActor.assumeIsolated { press() }
+        return true
+    }
+}

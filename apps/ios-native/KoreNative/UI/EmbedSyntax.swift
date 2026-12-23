@@ -22,7 +22,7 @@ enum EmbedSyntax {
     static func wikiKind(_ target: String) -> WikiKind {
         let file = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? target
         let ext = (file as NSString).pathExtension.lowercased()
-        if EditorSyntax.imageExtensions.contains(ext) { return .image }
+        if ImageEmbed.extensions.contains(ext) { return .image }
         // A dot inside a title ("v1.2 plan") is not an extension.
         if ext.isEmpty || ext == "md" || ext == "markdown" || ext.count > 5 || ext.contains(" ") { return .note }
         return .file
@@ -233,13 +233,6 @@ enum EmbedSyntax {
         opener.trimmingCharacters(in: .whitespaces) == "```math"
     }
 
-    // MARK: Cards
-
-    /// A fence drawn as a card (a diagram, a formula, a type's view, an embed), not as code.
-    static func isCardFence(_ opener: String) -> Bool {
-        isMermaidFence(opener) || isMathFence(opener) || ["```collection", "```embed"].contains(opener.trimmingCharacters(in: .whitespaces))
-    }
-
     // MARK: Sub pages
 
     /// A page is a list item whose first line ends with `^page-xxxxxx`
@@ -274,7 +267,7 @@ enum EmbedSyntax {
 
     /// Inline Markdown as a reader sees it.
     static func plain(_ text: String) -> String {
-        var s = text
+        var s = InlineEmbeds.reading(text)
         s = s.replacingOccurrences(of: #"\[\[([^\[\]|]+)\|([^\[\]]*)\]\]"#, with: "$2", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[\[([^\[\]]+)\]\]"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)\s]*(?:\s+"[^"]*")?\)"#, with: "$1", options: .regularExpression)

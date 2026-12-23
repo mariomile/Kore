@@ -33,7 +33,6 @@ final class EditorContentTests: XCTestCase {
     /// Leaving the note: the flush the page does, and the write it starts.
     private func settle(_ h: EditorHarness) {
         h.coordinator.flush()
-        h.landed()
         EditorHarness.spin(0.15)
     }
 

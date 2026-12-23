@@ -29,7 +29,7 @@ struct TypedNoteHeader: View {
                 // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
                 row(types)
             }
-            if !model.relocating, let misplaced = NoteType.home(of: types.filter { $0.path != model.path }, outside: folder) {
+            if let misplaced = types.first(where: { !$0.holds(folder: folder) && model.path != $0.path }) {
                 moveBar(misplaced)
             }
             if model.isPrivate { privateMark }

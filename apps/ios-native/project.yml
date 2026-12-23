@@ -60,7 +60,6 @@ targets:
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
           - Inter-Italic.ttf
-          - Inter-SemiBoldItalic.ttf
         NSMicrophoneUsageDescription: Kore listens when you tap the mic, to turn your voice into text.
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
         NSContactsUsageDescription: Kore suggests people from your contacts when you link a note, and makes their note with their email and phone.
@@ -109,6 +108,13 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            WebPagePicture.swift,
+            CardFile.swift,
+            CardItem.swift,
+            CardPictures.swift,
+            CardPreview.swift,
+            CardPreviews.swift,
+            CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
@@ -129,7 +135,6 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
-            NetworkReturn.swift,
             LinkContent.swift,
             XPostShare.swift,
             ArticleText.swift,
@@ -147,6 +152,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
           ]
       - path: KoreNative/Intents
       - KoreNative/Search/SearchQuery.swift
@@ -195,6 +201,13 @@ targets:
       - path: KoreNative/Vault
         excludes: [
             VaultStore.swift,
+            WebPagePicture.swift,
+            CardFile.swift,
+            CardItem.swift,
+            CardPictures.swift,
+            CardPreview.swift,
+            CardPreviews.swift,
+            CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
@@ -215,7 +228,6 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
-            NetworkReturn.swift,
             LinkContent.swift,
             XPostShare.swift,
             PostSnapshot.swift,
@@ -226,6 +238,7 @@ targets:
             BaseRun.swift,
             BaseFileEdit.swift,
             BlockMoveLinks.swift,
+            TaskMove.swift,
             # The sheet's own ShareLook, in ShareChoices.swift.
             ShareLook.swift,
             ShareTargetList.swift,
@@ -274,8 +287,6 @@ targets:
     platform: iOS
     sources:
       - path: KoreNativeUITests
-      # What the app writes while something moves, read by MotionCheck.
-      - path: KoreNative/Perf/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

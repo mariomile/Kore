@@ -232,7 +232,7 @@ struct KoreSegmented<Value: Hashable>: View {
                     }
                     .font(.kore(.control, selection == option.value ? .medium : .regular))
                     .foregroundStyle(Color(token: selection == option.value ? Tokens.text : Tokens.textSecondary))
-                    .padding(.horizontal, option.title == nil ? Tokens.space3 : Tokens.space4)
+                    .padding(.horizontal, fullWidth ? Tokens.space1 : option.title == nil ? Tokens.space3 : Tokens.space4)
                     .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 36)
                     .background {
                         if selection == option.value {
@@ -390,7 +390,7 @@ struct KoreSheet<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 content()
                     .padding(.horizontal, KoreLayout.margin)
                     .padding(.bottom, Tokens.space6)
@@ -461,7 +461,7 @@ struct KoreLinkRow<Destination: View>: View {
     @ViewBuilder var destination: () -> Destination
 
     var body: some View {
-        NavigationLink { destination().pageSurface() } label: { row.padding(.horizontal, Tokens.rowPadding) }
+        NavigationLink(destination: destination) { row.padding(.horizontal, Tokens.rowPadding) }
             .buttonStyle(KorePressStyle())
     }
 }

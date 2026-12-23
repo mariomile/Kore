@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings > Writing (Tauri's Writing group): Editor, Date & time, Daily
@@ -11,6 +12,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
     @AppStorage(MacAppearance.defaultBulletKey) private var defaultBullet = true
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
+    @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     @AppStorage(QuickEntry.enabledKey) private var quickEntry = true
     @AppStorage(DailyLayoutPref.key) private var dailyLayout = DailyLayoutPref.page.rawValue
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
@@ -40,7 +42,13 @@ struct WritingSettings: View {
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", "Pressing Return at the end of a heading starts a new bullet.", isOn: $bulletAfterHeading)
-            SettingsSwitch("Quick Entry ⇧⌘/", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
+            SettingsSwitch("Smooth caret animation", "Animate the text cursor as it moves while editing.", isOn: $smoothCaret)
+            SettingsSwitch("Quick Entry", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
+            if quickEntry {
+                LabeledRow("Quick Entry shortcut", "Click the shortcut, then press the key combination you want to use anywhere.") {
+                    QuickEntryShortcutField()
+                }
+            }
         }
         .onChange(of: marks) { _, _ in MacAppearance.changed() }
         .onChange(of: lineAuthors) { _, _ in MacAppearance.changed() }
@@ -237,6 +245,8 @@ private struct DailyNotesSettings: View {
         do {
             try DailyLayout.save(folder: chosen, format: format, root: store.vault.root)
             store.reloadDaily()
+            // The phones follow the new daily setup through Kore Cloud.
+            LayoutPublisher.shared.publish(store.vault, to: session.cloud?.client)
             folder = store.daily.folder
             format = store.daily.format
             failure = nil
@@ -342,17 +352,7 @@ struct SettingsMenu: View {
                 Button(label) { selection = value }
             }
         } label: {
-            HStack {
-                Text(options.first { $0.0 == selection }?.1 ?? selection)
-                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: 4)
-                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: width, height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
-            .contentShape(Rectangle())
+            SettingsMenuLabel(text: options.first { $0.0 == selection }?.1 ?? selection, width: width) {}
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -361,12 +361,34 @@ struct SettingsMenu: View {
     }
 }
 
-/// Tauri's settings input: a bordered field on the page surface.
+/// What a Settings menu shows closed: the pick, after its mark when it has one.
+struct SettingsMenuLabel<Mark: View>: View {
+    let text: String
+    let width: CGFloat
+    @ViewBuilder let mark: Mark
+
+    var body: some View {
+        HStack {
+            mark
+            Text(text)
+                .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Spacer(minLength: 4)
+            KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 32)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+        .contentShape(Rectangle())
+    }
+}
+
+/// Tauri's settings input: a bordered field on the page surface. Without a width it fills the room it is in.
 struct SettingsTextField: View {
     let placeholder: String
     @Binding var text: String
     var mono = false
-    var width: CGFloat = 240
+    var width: CGFloat? = 240
     var secure = false
 
     var body: some View {
@@ -383,6 +405,73 @@ struct SettingsTextField: View {
             .padding(.horizontal, 10)
             .frame(width: width, height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+/// Tauri's QuickEntryShortcutField: click, then press the chord; Esc cancels.
+private struct QuickEntryShortcutField: View {
+    @State private var chord = QuickEntry.shortcut
+    @State private var recording = false
+    @State private var error: String?
+    @State private var monitor: Any?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: MacTokens.space1) {
+            Button { recording ? stop() : start() } label: {
+                HStack(spacing: MacTokens.space4) {
+                    Text(recording ? "Press shortcut…" : chord.label)
+                        .font(recording ? MacTokens.font(MacTokens.textXs) : Font(MacTokens.mono(12)))
+                        .foregroundStyle(recording ? MacTokens.textMuted : MacTokens.text)
+                    Text(recording ? "Esc to cancel" : "Change")
+                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                }
+                .padding(.horizontal, 10)
+                .frame(minWidth: 176, minHeight: 26)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surface))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(recording ? MacTokens.accent : MacTokens.textMuted.opacity(0.22), lineWidth: recording ? 2 : 1)
+                    .allowsHitTesting(false))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.korePlain)
+            .accessibilityIdentifier("settings.quickEntryShortcut")
+            .accessibilityLabel("Quick Entry shortcut")
+            .accessibilityValue(recording ? "Press shortcut" : chord.label)
+            if let error {
+                Text(error).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+            }
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        error = nil
+        QuickEntry.shared.suspend(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated { record(event) }
+            return nil
+        }
+    }
+
+    private func record(_ event: NSEvent) {
+        if event.keyCode == 53 { stop(); return } // Esc
+        guard let next = QuickEntryShortcut(event: event) else {
+            // A modifier alone keeps the recorder armed, as on Tauri.
+            if QuickEntryShortcut.isModifier(event) { return }
+            error = "Use a letter, number, arrow, or punctuation key with Command, Ctrl, or Alt."
+            return
+        }
+        chord = next
+        QuickEntry.shared.setShortcut(next)
+        stop()
+    }
+
+    private func stop() {
+        guard recording || monitor != nil else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording { recording = false; QuickEntry.shared.suspend(false) }
     }
 }

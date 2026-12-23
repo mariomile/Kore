@@ -174,10 +174,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             return rect.minY < visible.maxY
         }
 
-        // Frontmatter stays put; a fence, a table, a post's card or a callout moves as one piece.
+        // Frontmatter stays put; a fence, a table or a post's card moves as one piece.
         var pieces = protected.fences
         for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
-            if let piece = BlockModel.whole(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
+            if let piece = BlockModel.atom(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
         }
         var units: [Unit] = []
         for line in lines {

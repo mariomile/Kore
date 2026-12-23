@@ -5,17 +5,11 @@ import Foundation
 /// `> [!NOTE]` line, so it stays a callout in Obsidian too.
 extension BlockOps {
     /// The edits, in text order, that turn `blocks` (in text order) into
-    /// callouts. Neighbours (`runs`) share one callout and stay as written
-    /// inside it; a block on its own gives it its words, without its marker,
-    /// and the lines under it.
+    /// callouts. Blocks with nothing but blank lines between them share one
+    /// callout and stay as written inside it; a block on its own gives it its
+    /// words, without its marker, and the lines under it. A quote goes in
+    /// whole. Atoms, callouts and pages (whose lines are the page) stay out.
     static func callouts(from blocks: [NSRange], in text: NSString, fences: [NSRange]? = nil) -> [Edit] {
-        runs(of: blocks, in: text, fences: fences).map { callout(around: $0, in: text) }
-    }
-
-    /// `blocks` (in text order) as what goes around them takes them: those
-    /// with nothing but blank lines between them together, a quote whole.
-    /// Atoms, callouts and pages (whose lines are the page) stay out.
-    static func runs(of blocks: [NSRange], in text: NSString, fences: [NSRange]? = nil) -> [[NSRange]] {
         let fences = fences ?? BlockModel.fences(in: text)
         var runs: [[NSRange]] = []
         for picked in blocks {
@@ -28,7 +22,7 @@ extension BlockOps {
             let between = NSRange(location: NSMaxRange(last), length: max(0, block.location - NSMaxRange(last)))
             if BlockModel.isBlank(text.substring(with: between)) { runs[runs.count - 1].append(block) } else { runs.append([block]) }
         }
-        return runs
+        return runs.map { callout(around: $0, in: text) }
     }
 
     /// One callout around `blocks`, at their depth (under a list item it
@@ -93,9 +87,6 @@ extension BlockOps {
         let words = lines.drop { BlockModel.isBlank($0) }
         return (block, depth, words.isEmpty ? [""] : Array(words), newline)
     }
-
-    /// What ends a callout above it without a blank line between.
-    private static let startsBlock = #"^[ \t]*(#{1,6} |[-*+] |1\. |```)"#
 
     /// The first line of a code block, a table or a quote: a marker on it would break it.
     private static let standsAlone = #"^[ \t]*(```|\||>)"#

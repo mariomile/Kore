@@ -193,7 +193,7 @@ struct NotesHomeList: View, Equatable {
     @State private var dragging: String?
 
     var body: some View {
-        let pinnedNotes = store.notes.filter(\.pinned)
+        let pinnedNotes = store.notes.pinnedInOrder
         let pins = store.shownPins
         let empty = pins.isEmpty && pinnedNotes.isEmpty
         VStack(alignment: .leading, spacing: 0) {
@@ -831,17 +831,11 @@ struct TypeNotesView: View {
     /// cards), other notes as the Notes tab's cards, two columns dealt row
     /// by row so the order still reads left to right.
     private func cards(_ notes: [NoteSummary]) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            ForEach(0..<2, id: \.self) { column in
-                LazyVStack(spacing: Tokens.space3) {
-                    ForEach(Array(notes.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { note in
-                        if type.isFolderNoteHome {
-                            folderCard(note)
-                        } else {
-                            NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note, type: type) }
-                        }
-                    }
-                }
+        CardColumns(items: notes, content: { .note($0) }) { note in
+            if type.isFolderNoteHome {
+                folderCard(note)
+            } else {
+                NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note, type: type) }
             }
         }
         .padding(.horizontal, Tokens.screenMargin)

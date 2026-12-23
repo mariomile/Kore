@@ -319,66 +319,6 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(h.file.hasPrefix("> [!note]- T"), "SYN-26: the fold sign survives a save")
     }
 
-    /// What a title hides stays hidden under the title's own ink: its date's
-    /// chip was drawn over the raw date, and its links showed their brackets.
-    func testSYN26c_calloutTitleHidesItsInlineMarks() {
-        let title = "Trip [[2031-03-04]] with [[Ada Moss|Ada]], **maps**, `code` and [the guide](https://example.com/guide)"
-        let h = opened("> [!note] \(title)\n> body [[2031-03-04]]\nlast")
-        defer { h.tearDown() }
-        h.caret((h.text as NSString).length)
-        for syntax in ["[[2031-03-04]]", "[[Ada Moss|", "**", "`", "](https://example.com/guide)"] {
-            XCTAssertTrue(hidden(h, range(h, syntax)), "SYN-26: \(syntax) stays hidden in the title")
-        }
-        XCTAssertEqual((attribute(h, .koreChips, 0) as? DateChips)?.chips.contains { !$0.label.isEmpty }, true, "SYN-26: the date draws as its chip")
-        XCTAssertEqual(ink(h, at(h, "Trip")), rgba(MarkdownStyler.calloutTone("note"), h), "SYN-26: the words keep the callout's ink")
-        XCTAssertTrue(["Trip", "Ada]]", "maps", "the guide"].allSatisfy { font(h, at(h, $0)).map(MarkdownStyler.isHeavy) ?? false }, "SYN-26: the whole title reads semibold")
-        h.caret(at(h, "with"))
-        XCTAssertTrue(muted(h, NSRange(location: at(h, "[[Ada Moss|"), length: 11)), "SYN-26: the caret's line shows them muted")
-    }
-
-    func testSYN03b_boldInsideItalicAndItalicInsideBold() {
-        let h = opened("*\"one **two** three\"* and **four *five* six**\n***seven*** __eight__ _nine *ten*_ **_eleven *twelve*_**\nlast")
-        defer { h.tearDown() }
-        h.caret((h.text as NSString).length)
-        let text = h.text as NSString
-        for i in 0..<text.length where text.character(at: i) == 42 || text.character(at: i) == 95 {
-            XCTAssertTrue(hidden(h, NSRange(location: i, length: 1)), "SYN-03: the mark at \(i) is hidden")
-        }
-        let italic = { (word: String) in self.font(h, self.at(h, word))?.fontDescriptor.symbolicTraits.contains(.traitItalic) ?? false }
-        let heavy = { (word: String) in self.font(h, self.at(h, word)).map(MarkdownStyler.isHeavy) ?? false }
-        for word in ["one", "three", "nine", "ten"] { XCTAssertTrue(italic(word) && !heavy(word), "SYN-03: \(word) is italic") }
-        for word in ["four", "six", "eight"] { XCTAssertTrue(heavy(word) && !italic(word), "SYN-03: \(word) is bold") }
-        for word in ["two", "five", "seven", "eleven", "twelve"] { XCTAssertTrue(heavy(word) && italic(word), "SYN-03: \(word) is both") }
-        let link = opened("See https://example.com/_my_dir_/x now\nlast")
-        defer { link.tearDown() }
-        link.caret((link.text as NSString).length)
-        XCTAssertFalse(hidden(link, range(link, "_my_dir_")), "SYN-03: an address keeps its underscores")
-    }
-
-    func testSHP16b_aDividerDrawsAHairlineAndShowsItsMarksOnTheCaretLine() {
-        for mark in ["---", "* * *", "___"] {
-            let h = opened("above\n\n\(mark)\n\nlast")
-            defer { h.tearDown() }
-            h.caret((h.text as NSString).length)
-            let line = range(h, mark)
-            XCTAssertNotNil(attribute(h, .koreRule, line.location), "SHP-16: \(mark) draws as a hairline")
-            XCTAssertNil(attribute(h, .koreMarker, line.location), "SHP-16: \(mark) is no list item")
-            XCTAssertEqual(ink(h, line.location)[3], 0, "SHP-16: the marks of \(mark) are out of sight")
-            let place = rect(h, at(h, "last")).minY
-            h.caret(line.location)
-            XCTAssertTrue(muted(h, line), "SHP-16: \(mark) shows muted on the caret's line")
-            XCTAssertNil(attribute(h, .koreRule, line.location), "SHP-16: no hairline over \(mark)")
-            XCTAssertEqual(rect(h, at(h, "last")).minY, place, accuracy: 0.5, "SHP-16: nothing moves as the caret comes")
-        }
-        let h = opened("- item\n* * *\nwords\n\nlast")
-        defer { h.tearDown() }
-        let indent = { (word: String) in (self.attribute(h, .paragraphStyle, self.at(h, word)) as? NSParagraphStyle)?.headIndent }
-        XCTAssertEqual(indent("words"), indent("last"), "SHP-16: the words under a divider are no list item's")
-        h.caret(NSMaxRange(range(h, "* * *")))
-        h.ret()
-        XCTAssertFalse(h.marked.contains("* |"), "SHP-16: Return after a divider starts no bullet")
-    }
-
     /// Tauri #980: a callout is a tinted block rounded on every corner, with
     /// no bar of its ink down the left edge.
     func testSYN26b_calloutIsATintedBlockWithNoSideBar() {

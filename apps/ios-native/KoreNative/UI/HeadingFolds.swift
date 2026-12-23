@@ -9,18 +9,7 @@ import UIKit
 /// identical headings come before it), so it survives edits elsewhere,
 /// reloads and syncs; renaming a folded heading unfolds it.
 enum HeadingFolds {
-    struct Section: Equatable {
-        /// The heading's line.
-        let line: NSRange
-        /// The lines under it, up to the next heading at its level or above.
-        let body: NSRange
-        let key: String
-        /// A `> [!kind]-` callout: folded until a tap opens it.
-        var startsFolded = false
-
-        /// Folded now: a remembered tap flips how it starts.
-        func isFolded(_ toggled: Set<String>) -> Bool { toggled.contains(key) != startsFolded }
-    }
+    typealias Section = FoldSection
 
     /// The title line's chevron: it folds the note's properties, not its text.
     static let properties = "properties"
@@ -73,52 +62,22 @@ enum HeadingFolds {
     /// The start of a bullet's key: its fold is its marker, not a memory.
     static let listKey = "list:"
 
-    /// Callouts with a fold marker: the head line, the rest of the callout
-    /// as the body. Keyed by kind and title, counted like headings.
+    /// Callouts with a fold sign, fences skipped.
     private static func callouts(_ text: NSString, scan: NoteScan) -> [Section] {
         guard scan.hasCallout else { return [] }
-        var out: [Section] = []
-        var seen: [String: Int] = [:]
         var fenced = false
-        var location = 0
-        for line in scan.lines where line.location >= location {
-            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
-            if raw.hasPrefix("```") { fenced.toggle(); continue }
-            guard !fenced, raw.contains("[!"),
-                  let m = EditorSyntax.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)),
-                  m.range(at: 2).length == 1,
-                  let callout = EditorSyntax.callout(text, line), callout.first else { continue }
-            let marker = (raw as NSString).substring(with: m.range(at: 2))
-            let base = "callout:" + (raw as NSString).substring(with: m.range(at: 1)).lowercased() + ":" + (raw as NSString).substring(with: m.range(at: 3)).trimmingCharacters(in: .whitespaces)
-            let n = seen[base, default: 0]
-            seen[base] = n + 1
-            let start = NSMaxRange(line)
-            out.append(Section(line: line, body: NSRange(location: start, length: max(0, NSMaxRange(callout.block) - start)), key: "\(base):\(n)", startsFolded: marker == "-"))
-            location = NSMaxRange(callout.block)
+        let heads = scan.lines.filter { line in
+            let raw = text.substring(with: line)
+            if raw.hasPrefix("```") { fenced.toggle(); return false }
+            return !fenced && raw.contains("[!")
         }
-        return out
+        return FoldSection.callouts(in: text, heads: heads)
     }
 
     private static func level(_ line: String) -> Int? {
         let hashes = line.prefix { $0 == "#" }.count
         guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
         return hashes
-    }
-
-    // MARK: Memory
-
-    private static let storageKey = "kore.headingFolds"
-
-    /// The keys folded in `path`, as last left.
-    static func read(_ path: String) -> Set<String> {
-        let all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] ?? [:]
-        return Set(all[path] ?? [])
-    }
-
-    static func write(_ folded: Set<String>, for path: String) {
-        var all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] ?? [:]
-        all[path] = folded.isEmpty ? nil : folded.sorted()
-        UserDefaults.standard.set(all, forKey: storageKey)
     }
 }
 
@@ -145,19 +104,14 @@ final class XByline: NSObject {
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
-    private static let pattern = try! NSRegularExpression(pattern:
-        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
 
     init?(_ line: String) {
-        let ns = line as NSString
-        guard let m = Self.pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
-        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
-        // A path with spaces is written in angle brackets, as Markdown allows.
-        avatar = group(1) ?? group(2)
-        name = group(3) ?? ""
-        handle = group(4) ?? ""
-        date = group(5)
-        pill = group(7) ?? group(6)
+        guard let parts = EditorSyntax.xBylineParts(line) else { return nil }
+        avatar = parts.avatar
+        name = parts.name
+        handle = parts.handle
+        date = parts.date
+        pill = parts.pill
     }
 
     func draw(in rect: CGRect, images: EditorImages?, traits: UITraitCollection) {

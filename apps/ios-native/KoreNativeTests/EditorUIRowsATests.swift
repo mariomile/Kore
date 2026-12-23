@@ -274,26 +274,6 @@ final class EditorUIRowsATests: XCTestCase {
         }
     }
 
-    /// A double tap on a word selected the note's last one: UIKit looks for
-    /// the tap again as the note takes the keyboard, before the next layout pass.
-    func testSEL30_aTapIsFoundWhereItWasAsTheNoteTakesTheKeyboard() throws {
-        final class Touch: UIEvent { override var type: UIEvent.EventType { .touches } }
-        let h = EditorHarness("Ship the beta to early readers.\n\nThe launch date moves if a test finds a blocker.\n|")
-        defer { h.tearDown() }
-        _ = h.view.resignFirstResponder()
-        EditorHarness.spin(0.5)
-        let word = (h.text as NSString).range(of: "beta")
-        let inside = try XCTUnwrap(h.view.position(from: h.view.beginningOfDocument, offset: word.location + 2))
-        let caret = h.view.caretRect(for: inside), point = CGPoint(x: caret.midX, y: caret.midY)
-        func found() throws -> Int {
-            h.view.offset(from: h.view.beginningOfDocument, to: try XCTUnwrap(h.view.closestPosition(to: point)))
-        }
-        XCTAssertEqual(try found(), word.location + 2, "SEL-30: with the keyboard down")
-        _ = h.view.hitTest(point, with: Touch())
-        XCTAssertTrue(h.view.becomeFirstResponder())
-        XCTAssertEqual(try found(), word.location + 2, "SEL-30: as the note takes the keyboard")
-    }
-
     func testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning() {
         let text = longNote(lines: 200)
         let h = EditorHarness(raw: text, selection: NSRange(location: 4000, length: 0))

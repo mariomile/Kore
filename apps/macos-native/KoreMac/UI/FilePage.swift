@@ -9,7 +9,10 @@ import WebKit
 struct FilePage: View {
     let path: String
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var code = false
+    /// The sandboxed page has drawn: until then its placeholder stands in.
+    @State private var drawn = false
 
     private var kind: VaultFile.Kind { VaultFile.Kind(extension: (path as NSString).pathExtension) }
     private var url: URL { store.vault.url(for: path) }
@@ -31,7 +34,7 @@ struct FilePage: View {
                     }
                     .foregroundStyle(MacTokens.textMuted)
                     .help("Its scripts run apart from Kore: they can’t read your notes or post data anywhere.")
-                    PillToggle(options: ["Page", "Code"], selected: code ? 1 : 0) { code = $0 == 1 }
+                    PillToggle(options: ["Page", "Code"], selected: code ? 1 : 0) { code = $0 == 1; drawn = false }
                 }
                 Button { NSWorkspace.shared.open(url) } label: {
                     HStack(spacing: 6) {
@@ -48,7 +51,9 @@ struct FilePage: View {
                 .fixedSize()
             }
             .padding(.leading, NotesTable.inset)
-            .padding(.trailing, 28)
+            // A lone pane's split button sits in this corner: its controls
+            // stop the same gap before it as a note's do.
+            .padding(.trailing, visibility.split ? 28 : PaneCorner.room(for: .file(path)))
             .frame(height: 56)
             Group {
                 if !FileManager.default.fileExists(atPath: url.path) {
@@ -57,7 +62,13 @@ struct FilePage: View {
                     switch kind {
                     case .pdf: PDFViewer(url: url)
                     case .web:
-                        if code { HTMLSource(url: url) } else { SandboxedPage(url: url) }
+                        if code {
+                            HTMLSource(url: url)
+                        } else {
+                            SandboxedPage(url: url, drawn: $drawn)
+                                .opacity(drawn ? 1 : 0)
+                                .overlay { if !drawn { FilePlaceholder(name: (path as NSString).lastPathComponent) } }
+                        }
                     case .image:
                         if let image = NSImage(contentsOf: url) {
                             Image(nsImage: image).resizable().scaledToFit()
@@ -72,7 +83,7 @@ struct FilePage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(MacTokens.surface)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
             .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, 28)
@@ -128,11 +139,9 @@ private struct PDFViewer: NSViewRepresentable {
 /// with no base URL, and a content rule blocks any request it makes.
 private struct SandboxedPage: NSViewRepresentable {
     let url: URL
-    /// Every load but the page's own document is blocked: no images, scripts,
-    /// fonts, fetches or sockets from anywhere.
-    private static let rules = #"[{"trigger":{"url-filter":".*","resource-type":["image","style-sheet","script","font","raw","svg-document","media","popup","ping","fetch","websocket","other"]},"action":{"type":"block"}}]"#
+    @Binding var drawn: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(drawn: $drawn) }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -141,8 +150,8 @@ private struct SandboxedPage: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.underPageBackgroundColor = .white
         let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-sandbox", encodedContentRuleList: Self.rules) { list, _ in
-            if let list { view.configuration.userContentController.add(list) }
+        Task {
+            if let list = await WebSandbox.blockEveryLoad() { view.configuration.userContentController.add(list) }
             view.loadHTMLString(html, baseURL: nil)
         }
         return view
@@ -152,9 +161,31 @@ private struct SandboxedPage: NSViewRepresentable {
 
     /// The page stays the page: a link it follows opens nowhere.
     final class Coordinator: NSObject, WKNavigationDelegate {
+        @Binding var drawn: Bool
+        init(drawn: Binding<Bool>) { _drawn = drawn }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            withAnimation(MacTokens.fade) { drawn = true }
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
         }
+    }
+}
+
+/// What stands in while a page draws: its name on the theme's surface,
+/// never a white rectangle.
+private struct FilePlaceholder: View {
+    let name: String
+
+    var body: some View {
+        VStack(spacing: MacTokens.space2) {
+            KoreIcon(name: "Globe", size: 20).foregroundStyle(MacTokens.textMuted)
+            Text(name).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MacTokens.surface)
     }
 }
 

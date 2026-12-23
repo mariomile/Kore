@@ -21,6 +21,24 @@ enum BlockModel {
     }
 
     static func width(of line: String) -> Int { width(line.prefix { $0 == " " || $0 == "\t" }) }
+
+    /// The indent's width of the line at `line`, nil when it is blank: what a
+    /// walk over many lines asks, without copying each.
+    static func width(ofLine line: NSRange, in text: NSString) -> Int? {
+        var width = 0
+        for at in line.location..<NSMaxRange(line) {
+            switch text.character(at: at) {
+            case 32: width += 1
+            case 9: width += 4
+            case 10, 13: return nil
+            case 33...126: return width
+            // Rare first characters (a no-break space, a letter with an accent).
+            default: return isBlank(text.substring(with: line)) ? nil : width
+            }
+        }
+        return nil
+    }
+
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6} "#, options: .regularExpression) != nil }
@@ -41,35 +59,35 @@ enum BlockModel {
 
     private static let notBlank = CharacterSet.whitespacesAndNewlines.inverted
 
+    /// The note's properties, both `---` lines included; it reads no further.
+    static func frontmatter(_ text: NSString) -> NSRange? {
+        let isMark = { (line: NSRange) in text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) == "---" }
+        guard text.length > 0 else { return nil }
+        let first = text.lineRange(for: NSRange(location: 0, length: 0))
+        guard isMark(first) else { return nil }
+        var end = NSMaxRange(first)
+        while end < text.length {
+            let line = text.lineRange(for: NSRange(location: end, length: 0))
+            end = NSMaxRange(line)
+            if isMark(line) { break }
+        }
+        return NSRange(location: 0, length: end)
+    }
+
     /// The frontmatter and the code fences, as the styler finds them: the
     /// parts of a note a drag or a block op never splits.
     static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
-        var frontmatter: NSRange?
+        let frontmatter = frontmatter(text)
         var fences: [NSRange] = []
         var fenceStart: Int?
-        var location = 0
-        var first = true
+        var location = frontmatter.map(NSMaxRange) ?? 0
         while location < text.length {
             let line = text.lineRange(for: NSRange(location: location, length: 0))
             // Only a line that can be a fence is copied: most are prose, and
             // copying every line of a long note cost a frame per key.
             let lead = text.rangeOfCharacter(from: notBlank, options: [], range: line)
             let mark = lead.location == NSNotFound ? unichar(0) : text.character(at: lead.location)
-            let trimmed = mark == 0x60 || mark == 0x2D ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            if first, trimmed == "---" {
-                // Up to the closing `---`.
-                var next = NSMaxRange(line)
-                while next < text.length {
-                    let inner = text.lineRange(for: NSRange(location: next, length: 0))
-                    next = NSMaxRange(inner)
-                    if text.substring(with: inner).trimmingCharacters(in: .whitespacesAndNewlines) == "---" { break }
-                }
-                frontmatter = NSRange(location: 0, length: next)
-                location = next
-                first = false
-                continue
-            }
-            first = false
+            let trimmed = mark == 0x60 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
             if trimmed.hasPrefix("```") {
                 if let start = fenceStart {
                     fences.append(NSRange(location: start, length: NSMaxRange(line) - start))
@@ -116,9 +134,8 @@ enum BlockModel {
         var cursor = end
         while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
-            let t = text.substring(with: next)
-            if isBlank(t) { cursor = NSMaxRange(next); continue }
-            guard self.width(of: t) > width else { break }
+            guard let indent = self.width(ofLine: next, in: text) else { cursor = NSMaxRange(next); continue }
+            guard indent > width else { break }
             // A fence nested under the item comes whole, whatever its lines' indent.
             // (Never less than the line: a stale fence must not stall the walk.)
             let whole = fences.first { $0.location == next.location }.map { NSUnionRange($0, next) } ?? next
@@ -218,7 +235,7 @@ enum BlockModel {
         let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
         let top = line(first.location)
         guard width(of: top) == 0, width(of: line(second.location)) == 0 else { return false }
-        let body = text.hasPrefix("---") ? protectedRanges(text).frontmatter.map(NSMaxRange) ?? 0 : 0
+        let body = text.hasPrefix("---") ? frontmatter(text).map(NSMaxRange) ?? 0 : 0
         guard first.location >= body else { return false }
         if isHeading(top), isBlank(text.substring(with: NSRange(location: body, length: first.location - body))) { return false }
         if first.location > body {
@@ -420,5 +437,18 @@ enum BlockModel {
             j += 1
         }
         return end
+    }
+}
+
+// Beside the list markers it reads: the widgets and the share sheet compile `Vault/` without them.
+extension BlockIds {
+    /// The hidden `^id` at the end of `line`, from where the caret stops: an
+    /// empty item keeps the space of its marker.
+    static func tail(of line: String) -> NSRange? {
+        guard let hidden = hiddenTail(line) else { return nil }
+        let marker = line.range(of: BlockModel.listPattern, options: .regularExpression).map { (line[$0] as NSString).length } ?? 0
+        guard !hidden.idOnly || marker > 0 else { return nil }
+        let start = max(hidden.start, marker)
+        return NSRange(location: start, length: (line as NSString).length - start)
     }
 }

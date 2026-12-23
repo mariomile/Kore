@@ -890,10 +890,6 @@ final class NoteTextView: UITextView {
         let became = super.becomeFirstResponder()
         PerfBench.enter()
         defer { PerfBench.leave() }
-        // Once focused, TextKit finds every point at the end of the note
-        // until it lays its viewport out again. UIKit looks for the tap's
-        // place before that: a double tap could select the note's last word.
-        if became { textLayoutManager?.textViewportLayoutController.layoutViewport() }
         // The tap's place went in before the note had the focus, when the
         // editor does not yet step the caret over a hidden list marker.
         if became, caretHeld > 0 {

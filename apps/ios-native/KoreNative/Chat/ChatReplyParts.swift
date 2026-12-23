@@ -73,6 +73,18 @@ struct ChatThinking: Codable, Hashable, Sendable {
     }
 }
 
+/// Puts a reply's words together as they arrive.
+enum ReplyWords {
+    /// `text` with `delta` after it. What the model says after a step is a new
+    /// paragraph, one blank line below: the engines send the two pieces with
+    /// nothing, a newline or a blank line in between.
+    static func adding(_ delta: String, to text: String, afterStep: Bool) -> String {
+        guard afterStep, !text.isEmpty else { return text + delta }
+        let newlines = text.reversed().prefix { $0.isNewline }.count
+        return text + String(repeating: "\n", count: max(0, 2 - newlines)) + delta.drop { $0.isNewline }
+    }
+}
+
 /// The notes that rode along with a question: the ones attached to it.
 enum ContextSources {
     /// Paths in the "(Attached notes: [[Title]] (path: a/b.md), ...)" line the
@@ -84,12 +96,20 @@ enum ContextSources {
         var rest = question[range.upperBound...]
         while let open = rest.range(of: "(path: ") {
             let after = rest[open.upperBound...]
-            guard let close = after.firstIndex(of: ")") else { break }
-            let path = String(after[..<close])
+            // Up to the next note or the line's end: a name may hold a ")".
+            guard let close = after.range(of: "), [[") ?? after.range(of: "))", options: .backwards) else { break }
+            let path = String(after[..<close.lowerBound])
             if !path.isEmpty, seen.insert(path).inserted { out.append(path) }
-            rest = after[close...]
+            rest = after[close.lowerBound...]
         }
         return out
+    }
+
+    /// Every note the conversation carried, once each, first seen first
+    /// (core transcript.ts conversationContextNotes): the "Notes in this chat" tally.
+    static func conversation(_ messages: [ChatMessage]) -> [String] {
+        var seen = Set<String>()
+        return messages.flatMap { $0.sources ?? [] }.filter { seen.insert($0).inserted }
     }
 
     /// "1 note" / "3 notes".
@@ -155,6 +175,6 @@ enum ChatDiff {
 enum ReasoningModels {
     static func openAI(_ model: String) -> Bool {
         if model.hasPrefix("gpt-5-chat") { return false }
-        return ["o1", "o3", "o4", "gpt-5"].contains { model.hasPrefix($0) }
+        return ["o1", "o3", "o4", "gpt-5", "gpt-6"].contains { model.hasPrefix($0) }
     }
 }

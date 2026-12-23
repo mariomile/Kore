@@ -101,8 +101,8 @@ final class NoteChromeModel {
     var inlineName: String?
     /// The note shows as its own page (not a day in Daily).
     @ObservationIgnored var isPage = false
-    /// Lays the page out again now: the header or the fields under the
-    /// title changed height (a fold opened, a field added).
+    /// Lays the page out again now: the header, the fields under the title
+    /// or the footer changed height (a fold opened, a field added).
     @ObservationIgnored var relayout: () -> Void = {}
     /// Runs a change that opens or closes a section of the page (the
     /// properties, On this day): the page follows it in the same frame.

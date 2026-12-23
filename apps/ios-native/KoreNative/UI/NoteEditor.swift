@@ -353,9 +353,7 @@ struct NoteEditor: UIViewRepresentable {
                 }
                 // Its own height, whatever room the frame gives it: that is what is measured.
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
-                    DispatchQueue.main.async { view?.relayoutChrome() }
-                }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak c] _ in c?.chrome.relayout() }
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .repaintsWithAppearance().ignoresSafeArea(.keyboard))
                 footer.view.backgroundColor = .clear
@@ -391,10 +389,6 @@ struct NoteEditor: UIViewRepresentable {
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
                     view.setNeedsLayout()
                 }
-                c.chrome.relayout = { [weak view] in
-                    guard let view, view.window != nil else { return }
-                    view.relayoutChrome()
-                }
                 let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
                 header.view.backgroundColor = .clear
                 // Laid in the text, not the screen: the keyboard must not push it up.
@@ -413,6 +407,12 @@ struct NoteEditor: UIViewRepresentable {
                     c.styler.setTitleRoom(height, in: view.textStorage)
                 }
             }
+        }
+        // SwiftUI hands over a new height while the page is being laid out:
+        // the page follows in that pass, or in its next one off screen.
+        c.chrome.relayout = { [weak view] in
+            guard let view else { return }
+            if view.window != nil { view.relayoutChrome() } else { view.chromeChanged() }
         }
         c.chrome.fold = { [weak view] change in
             guard let view, view.window != nil else { return change() }

@@ -446,7 +446,7 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         c.styler.images = c.images
-        c.styler.folded = HeadingFolds.read(path)
+        c.styler.folded = FoldMemory.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }

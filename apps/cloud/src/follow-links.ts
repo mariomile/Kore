@@ -126,9 +126,11 @@ export function followLinks(source: string, { path, name }: LinkMove): FollowedL
   return { source: text, left }
 }
 
-/** Whether `to` would close the YAML quotes the link at `at` is written in. */
+/**
+ * Whether `to` may close the YAML quotes the link at `at` is written in: it
+ * holds a quote the line has before the link too.
+ */
 function endsQuotes(source: string, at: number, to: string): boolean {
   const line = source.slice(source.lastIndexOf('\n', at) + 1, at)
-  const quote = /(?:^|[\s[,])(['"])[^'"]*$/.exec(line)?.[1]
-  return quote !== undefined && to.includes(quote)
+  return ['"', "'"].some((quote) => to.includes(quote) && line.includes(quote))
 }

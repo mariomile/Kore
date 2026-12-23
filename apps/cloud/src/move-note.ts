@@ -99,8 +99,10 @@ export async function moveNote(
     refuse(`"${to}" has no wiki-link spelling (it holds [, ], |, # or a line break).`)
   }
   const { name } = move
+  // At the vault's top only `[[/Plan]]` is a path: `[[Plan]]` is the name.
+  const oldPath = from.includes('/') ? move.path.from : `/${move.path.from}`
   const [byPath, byName] = await Promise.all([
-    store.mentioning(move.path.from, MAX_CANDIDATES),
+    store.mentioning(oldPath, MAX_CANDIDATES),
     name === null ? [] : store.mentioning(name.from, MAX_CANDIDATES),
   ])
   const linkers = new Map([...byPath, ...byName].map((linker) => [linker.path, linker]))
@@ -127,9 +129,7 @@ export async function moveNote(
     }
     rewrites.push({ path: linker.path, source, baseVersion: linker.version, ...by })
   }
-  const spellings = [move.path.from, ...(name === null ? [] : [name.from])].map(
-    (link) => `[[${link}]]`,
-  )
+  const spellings = [oldPath, ...(name === null ? [] : [name.from])].map((link) => `[[${link}]]`)
   for (const other of others.slice(MAX_LINK_REWRITES)) {
     failed.push({
       path: other.path,

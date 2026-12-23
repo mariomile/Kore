@@ -27,9 +27,9 @@ export function longestAscii(text: string): string {
   )
 }
 
-/** `target` up to the first character a link may escape or accent, as SQLite's `lower` has it. */
+/** `target` up to the first character a link may escape or accent, as SQLite's `lower` has it, without spaces. */
 export function linkStart(target: string): string {
-  return /^[a-z0-9 /-]*/.exec(target.toLowerCase())?.[0] ?? ''
+  return /^[a-z0-9 /-]*/.exec(target.toLowerCase())?.[0].replaceAll(' ', '') ?? ''
 }
 
 /** Whether `source` spells a `[[target]]` link, whole: `[[Plan]]`, never `[[Planning]]`. */

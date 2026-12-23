@@ -500,7 +500,7 @@ export class NoteStore {
       return []
     }
     // Narrowed before the limit: many notes hold a common word, few link to it.
-    return (await this.containing(target, limit * 2, linkStart(target)))
+    return (await this.containing(target, limit * 2, target))
       .filter((note) => spellsLink(note.source, target))
       .slice(0, limit)
   }
@@ -509,12 +509,13 @@ export class NoteStore {
    * Live notes whose body (`notes_fts`) or frontmatter (`notes_meta`) holds
    * the words of `phrase` in order: two index lookups, never a walk of the
    * vault. Tokens only, so callers check the exact spelling on each hit.
-   * With `linkedFrom`, only notes with a wiki link that starts so.
+   * With `link`, only notes with a wiki link that starts as `[[link]]` does,
+   * as far as SQLite can compare it, and those that spell it so first.
    */
   async containing(
     phrase: string,
     limit: number,
-    linkedFrom: string | null = null,
+    link: string | null = null,
   ): Promise<StoredNote[]> {
     const quoted = phraseOf(phrase)
     const { results } = await this.#db
@@ -523,11 +524,11 @@ export class NoteStore {
            SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1
            UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
          ) AND +deleted = 0
-         AND (?4 IS NULL OR instr(lower(source), '[[' || ?4) > 0
-           OR instr(lower(source), '[[ ' || ?4) > 0 OR instr(lower(source), '[[/' || ?4) > 0)
-         LIMIT ?3`,
+         AND (?4 IS NULL OR instr(replace(lower(source), ' ', ''), '[[' || ?4) > 0
+           OR instr(replace(lower(source), ' ', ''), '[[/' || ?4) > 0)
+         ORDER BY instr(source, '[[' || ?5) = 0 LIMIT ?3`,
       )
-      .bind(`text : ${quoted}`, quoted, limit, linkedFrom)
+      .bind(`text : ${quoted}`, quoted, limit, link === null ? null : linkStart(link), link)
       .all<NoteRow>()
     return results.map(toStored)
   }

@@ -30,7 +30,9 @@ struct PropertyKeyboard {
     let leads: Bool
     let take: () -> Void
     let step: (PropertyStep) -> Void
-    /// The pointer came onto the value.
+    /// A key brought the keyboard to the value.
+    let lead: () -> Void
+    /// The pointer is on the value.
     let point: () -> Void
 }
 
@@ -282,9 +284,11 @@ struct PropertyValueBox<Content: View>: View {
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
             .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press, hold: $hold))
             .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: hold == .keys && !picking))
-            .onPointer { over in
-                hovering = over
-                if over { keyboard.point() }
+            .onPointerMove { place in
+                hovering = place != nil
+                if place != nil { keyboard.point() }
             }
+            // Its ring on, no other value stays lit under a pointer at rest.
+            .onChange(of: hold) { _, now in if now == .keys { keyboard.lead() } }
     }
 }

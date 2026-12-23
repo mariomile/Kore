@@ -15,6 +15,7 @@ struct DateField: View {
     @State private var month: Date
     /// The arrows moved last: the lit day wears the keyboard's ring.
     @State private var walks = false
+    @State private var rest = PointerRest()
     @State private var overClear = false
 
     private static let cell: CGFloat = 32
@@ -50,7 +51,7 @@ struct DateField: View {
                                     isToday: calendar.isDateInToday(date),
                                     isHeld: day.map { calendar.isDate($0, inSameDayAs: date) } ?? false,
                                     isLit: date == lit, ring: walks,
-                                    pick: { choose(date) }, point: { lit = date; walks = false })
+                                    pick: { choose(date) }, point: { point(at: date) })
                         }
                     }
                 }
@@ -124,6 +125,13 @@ struct DateField: View {
         lit = next
         month = next
         walks = true
+        rest = PointerRest()
+    }
+
+    private func point(at date: Date) {
+        guard lit != date || walks, rest.moved() else { return }
+        lit = date
+        walks = false
     }
 
     /// Always six weeks: the card keeps its size from month to month.
@@ -178,7 +186,7 @@ private struct DayCell: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { if $0 { point() } }
+        .onPointerMove { if $0 != nil { point() } }
         .accessibilityLabel(date.formatted(Self.spoken))
         .accessibilityIdentifier(isLit ? "calendar.lit" : "calendar.day")
         .accessibilityAddTraits(isHeld ? .isSelected : [])

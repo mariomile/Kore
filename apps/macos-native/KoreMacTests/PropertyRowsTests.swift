@@ -307,6 +307,39 @@ import XCTest
         window.makeFirstResponder(nil)
     }
 
+    /// As a card closes, the row that comes under the pointer hears it, though
+    /// nobody moved it: the ring stays the only mark.
+    func testAPointerAtRestLightsNoRowBesideTheRing() async throws {
+        let ringed = 6, under = 9 // select and date
+        for keys in [false, true] {
+            let host = try await panel("", dark: false), window = try XCTUnwrap(host.window)
+            func views<Kind: NSView>(_ kind: Kind.Type, _ row: Int) -> [Kind] {
+                MacSession.descendants(of: host).compactMap { $0 as? Kind }.filter { view in
+                    let frame = view.convert(view.bounds, to: host), middle = (CGFloat(row) + 0.5) * Self.pitch
+                    return frame.minX > 100 && (host.isFlipped ? frame : NSRect(x: frame.minX, y: host.bounds.height - frame.maxY, width: frame.width, height: frame.height)).insetBy(dx: 0, dy: 1).contains(NSPoint(x: Self.column + 20, y: middle))
+                }
+            }
+            if keys {
+                let value = try XCTUnwrap(views(PropertyValueKeys.Catcher.self, ringed).first)
+                XCTAssertTrue(window.makeFirstResponder(value))
+                value.keyDown(with: try XCTUnwrap(LiveWindow.events(LiveWindow.right, in: window).first))
+                try await Task.sleep(for: .milliseconds(300))
+                XCTAssertEqual(value.hold, .keys)
+            }
+            let resting = try drawing(of: host).pixels(value(under))
+            let place = host.convert(NSPoint(x: Self.column + 20, y: (CGFloat(under) + 0.5) * Self.pitch), to: nil)
+            let move = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            let sensors = views(PointerSense.Sensor.self, under)
+            XCTAssertFalse(sensors.isEmpty, "the row hears the pointer")
+            for sensor in sensors { sensor.mouseMoved(with: move) }
+            try await Task.sleep(for: .milliseconds(300))
+            let lit = try drawing(of: host).pixels(value(under)) != resting
+            print("Executed rows at rest: keys \(keys) lit \(lit)")
+            XCTAssertEqual(lit, !keys, keys ? "beside a ring it lights nothing" : "without one the row lights")
+        }
+    }
+
     func testTheKeyboardWalksTheValuesAndGoesBackToTheNote() {
         let order = ["tags", "owner", "due"]
         XCTAssertEqual(PropertyCursor.step(.next, from: "tags", in: order), .value("owner"))

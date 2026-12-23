@@ -20,4 +20,10 @@ import XCTest
             }
         }
     }
+
+    func testAPointerThatStaysWhereTheKeysFoundItHasNotMoved() {
+        let rest = PointerRest(at: NSPoint(x: 40, y: 60))
+        XCTAssertFalse(rest.moved(to: NSPoint(x: 40, y: 60)))
+        XCTAssertTrue(rest.moved(to: NSPoint(x: 40, y: 61)))
+    }
 }

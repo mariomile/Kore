@@ -55,18 +55,34 @@ final class ChatController {
     /// that can't be read now) never joins: its title and path would reach a
     /// cloud model in the message itself.
     func showSplit(_ notes: [NoteSummary], vault: Vault) {
-        let shared = notes.filter { note in (try? vault.read(note.path)).map { !NoteText.isPrivate($0) } ?? false }
+        let shared = notes.filter { Self.shareable($0.path, in: vault) }
         if shared.map(\.path) != splitNotes.map(\.path) { splitNotes = shared }
+    }
+
+    /// Whether a cloud model may hear of the note at all.
+    private static func shareable(_ path: String, in vault: Vault) -> Bool {
+        (try? vault.read(path)).map { !NoteText.isPrivate($0) } ?? false
     }
     /// Extra instructions for the whole conversation (Tauri's
     /// setInstructions): a folder's "Ask about" names itself here.
     var instructions = ""
+    /// The line to a cloud provider; tests answer in its place.
+    @ObservationIgnored var wire = ModelWire.live
+    /// Where the last reply can go on from, should it end on an error.
+    @ObservationIgnored private var kept: Kept?
+    private struct Kept {
+        /// The reply as it stood at the checkpoint, or as it began.
+        var reply: ChatMessage
+        let model: ChatModelChoice
+        var checkpoint: ReplyCheckpoint?
+    }
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
 
     func newChat() {
         stop()
+        kept = nil
         current = Conversation(title: "New chat")
         instructions = ""
         attached = []
@@ -96,9 +112,10 @@ final class ChatController {
 
     func open(_ id: UUID) {
         // The chat on screen, picked while it answers, goes on answering: the
-        // history doesn't have this reply yet.
+        // history doesn't have the whole reply yet.
         guard !(streaming && id == current.id), let conversation = history.conversation(id) else { return }
         stop()
+        kept = nil
         current = conversation
         instructions = ""
         attached = []
@@ -130,11 +147,31 @@ final class ChatController {
         respond(vault: vault, onWrite: onWrite)
     }
 
-    /// Asks again after an error, from the last question.
+    /// Goes on after an error. The same model takes the reply up from its last
+    /// finished step. Another one, or the app opened again since, starts over
+    /// from the question, told what is already saved, so it isn't saved twice.
     func retry(vault: Vault, onWrite: @escaping (String) -> Void) {
-        guard !streaming, current.messages.last?.role == .assistant else { return }
+        guard !streaming, var reply = current.messages.last, reply.role == .assistant else { return }
         current.messages.removeLast()
-        respond(vault: vault, onWrite: onWrite)
+        if let kept = resumable(reply, vault: vault), let checkpoint = kept.checkpoint {
+            reply.unsay(since: kept.reply)
+            reply.error = nil
+            respond(with: reply, from: checkpoint, vault: vault, onWrite: onWrite)
+        } else {
+            let cloud = !model.onDevice
+            let note = ChatRetry.note(after: reply) { line in cloud && line.paths.contains { !Self.shareable($0, in: vault) } }
+            respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), telling: note, vault: vault, onWrite: onWrite)
+        }
+    }
+
+    /// What is kept of `reply`, when the chat's model may have it back: not
+    /// once a note in its steps has been made private, or can't be told.
+    private func resumable(_ reply: ChatMessage, vault: Vault) -> Kept? {
+        guard let kept, kept.reply.id == reply.id, kept.model == model else { return nil }
+        let shareable = model.onDevice || reply.activity.allSatisfy { line in
+            !VaultTools.unnamedSources.contains(line.tool) && line.paths.allSatisfy { Self.shareable($0, in: vault) }
+        }
+        return shareable ? kept : nil
     }
 
     /// Ends the reply here, keeping what it wrote: the composer is free at
@@ -153,7 +190,22 @@ final class ChatController {
         history.save(current)
     }
 
-    private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
+    /// Saves the chat as it stands, should iOS close the app before the reply
+    /// ends: opened again, it has the steps so far, their Undo and Retry.
+    private func saveUnfinished() {
+        var unfinished = current
+        unfinished.updated = Date()
+        if let last = unfinished.messages.indices.last {
+            unfinished.messages[last].thinking?.settle(at: Date())
+            unfinished.messages[last].error = ChatError.interrupted.localizedDescription
+        }
+        history.save(unfinished)
+    }
+
+    /// Streams the answer into `reply`, which may hold what an earlier try
+    /// did. `note` goes to the model after the question, not in the chat.
+    private func respond(with reply: ChatMessage = ChatMessage(role: .assistant, text: ""), from checkpoint: ReplyCheckpoint? = nil, telling note: String? = nil,
+                         vault: Vault, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
         let today = Date.now.formatted(date: .complete, time: .omitted)
         let memoryKit = !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil
@@ -171,9 +223,11 @@ final class ChatController {
             engine = host.engine(system: system, model: model.model, effort: effort ?? ChatSettings.effort)
         } else if var config = model.config, let key = AIStore.shared.apiKey(for: config) ?? (config.provider == .chatgpt ? "" : nil) {
             config.model = model.model
-            engine = ProviderEngine.make(config, key: key, system: system, effort: effort)
+            engine = ProviderEngine.make(config, key: key, system: system, effort: effort, wire: wire, from: checkpoint)
         } else {
-            current.messages.append(ChatMessage(role: .assistant, text: "", error: ChatError.noKey.localizedDescription))
+            var reply = reply
+            reply.error = ChatError.noKey.localizedDescription
+            current.messages.append(reply)
             return
         }
         // A chat keeps what it started with when the default changes later.
@@ -182,16 +236,24 @@ final class ChatController {
         let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
         // Private notes never reach a cloud model, also as quoted in earlier
         // on-device answers of this conversation.
-        let asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
+        var asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
+        if let note, let last = asked.indices.last { asked[last].text += note }
         let sources = ContextSources.paths(in: current.messages.last { $0.role == .user }?.text ?? "")
-        current.messages.append(ChatMessage(role: .assistant, text: "", onDevice: model.onDevice ? true : nil,
-                                            thinking: ChatThinking(startedAt: Date()), sources: sources.isEmpty ? nil : sources))
+        var reply = reply
+        reply.onDevice = model.onDevice ? true : nil
+        reply.thinking = reply.thinking ?? ChatThinking(startedAt: Date())
+        reply.sources = sources.isEmpty ? nil : sources
+        kept = Kept(reply: reply, model: model, checkpoint: checkpoint)
+        current.messages.append(reply)
         let index = current.messages.count - 1
         streaming = true
         progress = ChatProgress()
+        saveUnfinished()
+        let time = BackgroundTime("kore.chat.reply")
         replyTask = Task {
+            defer { time.end() }
             // The model did something since its last words.
-            var stepped = false
+            var stepped = !reply.activity.isEmpty
             do {
                 for try await event in engine.reply(to: asked, tools: tools) {
                     // The note is written, whatever became of the reply.
@@ -213,6 +275,12 @@ final class ChatController {
                     }
                     current.messages[index].thinking?.settle(at: Date())
                     switch event {
+                    case .checkpoint(let checkpoint):
+                        kept?.checkpoint = checkpoint
+                        kept?.reply = current.messages[index]
+                    case .again:
+                        if let kept { current.messages[index].unsay(since: kept.reply) }
+                        stepped = true
                     // An empty piece opens a block; its words are still to come.
                     case .text(""): break
                     case .text(let delta):
@@ -220,12 +288,18 @@ final class ChatController {
                         stepped = false
                     case .activity(let line):
                         current.messages[index].activity.append(line)
+                        saveUnfinished()
                         stepped = stepped || line.aside != true
                     case .began, .ended, .reasoning, .wrote: break
                     }
                 }
+                if !Task.isCancelled { kept = nil }
             } catch {
-                if !Task.isCancelled { current.messages[index].error = error.localizedDescription }
+                if !Task.isCancelled {
+                    current.messages[index].error = error.localizedDescription
+                    // Too long, say: the same request would be refused again.
+                    if (error as? LLM.Failure)?.isRefusal == true { kept = nil }
+                }
             }
             guard !Task.isCancelled else { return }
             endReply()
@@ -247,6 +321,8 @@ final class ChatController {
             return error.localizedDescription
         }
         current.messages[m].activity[a].undone = true
+        // The model still counts it as done: Retry starts over instead.
+        if kept?.reply.id == message.id { kept = nil }
         history.save(current)
         for path in Set(changes.map(\.path)) { noteChanged(path) }
         return nil

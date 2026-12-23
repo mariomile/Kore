@@ -71,6 +71,13 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     var thinking: ChatThinking? = nil
     /// On a reply: paths of the notes that rode along with the question.
     var sources: [String]? = nil
+
+    /// Takes back the words and thoughts that came after `earlier`; the steps
+    /// taken stay.
+    mutating func unsay(since earlier: ChatMessage) {
+        text = earlier.text
+        thinking = earlier.thinking
+    }
 }
 
 struct Conversation: Codable, Hashable, Identifiable, Sendable {
@@ -208,6 +215,20 @@ enum ChatEvent: Sendable {
     case reasoning(String)
     /// A tool changed a note: the screens showing it reload.
     case wrote(String)
+    /// What was said so far stands. With a checkpoint the reply can also go on
+    /// from here later; a CLI, which keeps its own rounds, has none to give.
+    case checkpoint(ReplyCheckpoint?)
+    /// The connection dropped and the engine asks again: what the model said
+    /// since the last checkpoint is coming a second time.
+    case again
+}
+
+/// A reply's finished rounds as its provider takes them back, so Retry goes on
+/// from there. Kept in memory only.
+struct ReplyCheckpoint: @unchecked Sendable {
+    /// JSON values on the wire of one model. Nothing changes them once here,
+    /// which is what makes them safe to pass between tasks.
+    let messages: [[String: Any]]
 }
 
 extension AsyncThrowingStream.Continuation where Element == ChatEvent {
@@ -226,14 +247,14 @@ extension AsyncThrowingStream.Continuation where Element == ChatEvent {
 }
 
 enum ChatError: LocalizedError {
-    case noKey, http(Int, String), refused, appleUnavailable(String), cutOff, tooManySteps
+    case noKey, refused, appleUnavailable(String), cutOff, tooManySteps, interrupted
 
     var errorDescription: String? {
         switch self {
         case .noKey: "Add an AI provider in Settings to use a cloud model."
-        case .http(let code, let message): message.isEmpty ? "The request failed (\(code))." : message
         case .refused: "Claude declined to answer this one."
         case .appleUnavailable(let why): why
+        case .interrupted: "Kore was closed before the answer was finished."
         case .cutOff: "The answer was too long and stopped early."
         case .tooManySteps: "Claude looked through too many notes without an answer. Try a narrower question."
         }
@@ -253,7 +274,17 @@ extension ChatEngine {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    for try await event in events { if case .text(let chunk) = event { continuation.yield(chunk) } }
+                    var said = false
+                    for try await event in events {
+                        switch event {
+                        case .text(let chunk):
+                            said = said || !chunk.isEmpty
+                            continuation.yield(chunk)
+                        // Words already handed over can't be taken back.
+                        case .again where said: throw ModelWire.cut
+                        default: break
+                        }
+                    }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
             }

@@ -249,9 +249,10 @@ final class ChatController {
         streaming = true
         progress = ChatProgress()
         saveUnfinished()
-        let time = BackgroundTime("kore.chat.reply")
+        let time = BackgroundTime("Answering your question", saying: progress.now.outside)
         replyTask = Task {
-            defer { time.end() }
+            var failed = false
+            defer { time.end(done: !failed) }
             // The model did something since its last words.
             var stepped = !reply.activity.isEmpty
             do {
@@ -266,7 +267,10 @@ final class ChatController {
                     guard !Task.isCancelled else { continue }
                     var next = progress
                     next.take(event)
-                    if next != progress { progress = next }
+                    if next != progress {
+                        progress = next
+                        time.say(next.now.outside)
+                    }
                     // Anything but the summary means the model moved on.
                     if case .reasoning(let delta) = event {
                         stepped = true
@@ -296,6 +300,7 @@ final class ChatController {
                 if !Task.isCancelled { kept = nil }
             } catch {
                 if !Task.isCancelled {
+                    failed = true
                     current.messages[index].error = error.localizedDescription
                     // Too long, say: the same request would be refused again.
                     if (error as? LLM.Failure)?.isRefusal == true { kept = nil }

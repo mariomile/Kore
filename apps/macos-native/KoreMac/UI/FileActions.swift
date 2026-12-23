@@ -217,7 +217,7 @@ extension FileActions {
     /// False when nothing was written: no change, or the write failed.
     @discardableResult
     static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) -> Bool {
-        if session.livePath == path, let handle = session.liveHandle {
+        if let handle = session.liveEditor(of: path) {
             handle.rewrite(change)
             return true
         }
@@ -230,6 +230,8 @@ extension FileActions {
             guard next != text else { return false }
             _ = try vault.save(next, to: path, base: text)
             store.noteChangedOnDisk(path)
+            // An editor of the note in another pane shows it too.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
             return true
         } catch {
             fail(error, doing: "change the note")

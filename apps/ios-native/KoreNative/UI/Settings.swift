@@ -821,6 +821,7 @@ private struct DailyNotesSheet: View {
         do {
             try DailyLayout.save(folder: chosen, format: format, root: store.vault.root)
             store.reloadDaily()
+            Task { [store] in await store.load() }
             dismiss()
         } catch {
             failure = error.localizedDescription

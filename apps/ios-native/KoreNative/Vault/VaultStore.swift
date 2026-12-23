@@ -19,7 +19,22 @@ final class VaultStore {
         byPath = index
         return index[path].map { notes[$0] }
     }
-    /// Bumped on every change to `notes`: lists derived from it (a sorted,
+    /// The pinned daily notes: `notes` lists no day, the Pinned shelf does.
+    private var pinnedDays: [NoteSummary] = [] { didSet { notesVersion &+= 1 } }
+    /// What the Pinned shelf lists, notes and days, in its order.
+    var pinned: [NoteSummary] { (notes.filter(\.pinned) + pinnedDays).pinnedInOrder }
+    /// The day a daily note's path is for, or nil for any other note.
+    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
+    /// How a pinned row reads: a day by its date and the sun (PinnedNoteGlyph), a note by its title.
+    func pinnedRow(_ note: NoteSummary) -> (day: Date?, icon: String, title: String) {
+        guard let day = dailyDate(of: note.path) else { return (nil, "Note", note.displayTitle) }
+        return (day, "Sun", DatePrefs.dayLabel(day))
+    }
+    /// Whether the listed note or the day at `path` is pinned; nil for a file no list holds.
+    func isPinned(note path: String) -> Bool? {
+        note(at: path)?.pinned ?? (daily.day(of: path) == nil ? nil : pinnedDays.contains { $0.path == path })
+    }
+    /// Bumped on every change to `notes` or the pinned days: lists derived from it (a sorted,
     /// filtered page) key their cache on this instead of redoing the work
     /// on every draw.
     private(set) var notesVersion = 0
@@ -65,6 +80,7 @@ final class VaultStore {
     }
 
     /// Reads the daily folder and format again, after Settings changed them.
+    /// `load` then lists what became a day, or a note.
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
@@ -118,12 +134,13 @@ final class VaultStore {
         }
         #endif
         await showStored()
-        let (listed, layout) = await Task.detached(priority: .utility) { [weak self] in
+        let (listed, days, layout) = await Task.detached(priority: .utility) { [weak self] in
             let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
             // After the first read, which finds the daily notes' place.
-            return (notes, NoteLayout.load(root: vault.root))
+            return (notes, vault.pinnedDays(), NoteLayout.load(root: vault.root))
         }.value
         notes = listed
+        pinnedDays = days
         shapes = [:]
         self.layout = layout
         loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
@@ -155,8 +172,9 @@ final class VaultStore {
     func showStored() async {
         guard !loaded else { return }
         let vault = self.vault
-        guard let stored = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes() }).value, !loaded else { return }
+        guard let (stored, days) = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes().map { ($0, vault.storedPinnedDays()) } }).value, !loaded else { return }
         notes = stored
+        pinnedDays = days
         loaded = true
     }
 
@@ -458,6 +476,20 @@ final class VaultStore {
         didSave(path: note.path, text: text)
     }
 
+    /// Shows the pinned notes in this order at once; the files, written
+    /// next (`pinned: <place>`), say the same.
+    func showPinOrder(_ paths: [String]) {
+        let places = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, Double($0)) })
+        let placed = { (note: NoteSummary) -> NoteSummary in
+            guard let place = places[note.path] else { return note }
+            var note = note
+            note.pinOrder = place
+            return note
+        }
+        notes = notes.map(placed)
+        pinnedDays = pinnedDays.map(placed)
+    }
+
     // MARK: File actions (rename, move, delete)
 
     /// Where the files this app renamed, moved, trashed or put back went, in order.
@@ -557,7 +589,7 @@ final class VaultStore {
     /// A note left the vault (deleted here, or by sync): its row goes.
     func noteRemovedOnDisk(_ path: String) {
         vault.index?.wrote([path])
-        forgetShapes { $0 == path }
+        forget { $0 == path }
         notes.removeAll { $0.path == path }
         conflicts.removeAll { $0.path == path }
         noteTags[path] = nil
@@ -589,12 +621,12 @@ final class VaultStore {
         if folder == destination { revive(folder) }
         fileMoves.append((folder, destination))
         let prefix = folder + "/"
-        forgetShapes { $0.hasPrefix(prefix) }
+        forget { $0.hasPrefix(prefix) }
         var moved: [NoteSummary] = []
         notes = notes.map { note in
             guard note.path.hasPrefix(prefix) else { return note }
             let path = destination + "/" + note.path.dropFirst(prefix.count)
-            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases)
+            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases, pinOrder: note.pinOrder)
             moved.append(next)
             return next
         }
@@ -614,6 +646,9 @@ final class VaultStore {
             }
         }
         relinked.forEach(noteChangedOnDisk)
+        // Days that moved may be notes now, and the other way round.
+        if daily.folder == folder || daily.folder.hasPrefix(prefix) || folder.hasPrefix(daily.folder + "/")
+            || daily.folder == destination || destination.hasPrefix(daily.folder + "/") { await load() }
     }
 
     /// Moves a folder and the notes in it to the vault's trash.
@@ -625,7 +660,7 @@ final class VaultStore {
         fileMoves.append((folder, trashed))
         let prefix = folder + "/"
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
-        forgetShapes { $0.hasPrefix(prefix) }
+        forget { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
         conflicts.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
@@ -643,7 +678,7 @@ final class VaultStore {
             next[new] = at
             saveOpens(next)
         }
-        forgetShapes { $0 == old }
+        forget { $0 == old }
         notes.removeAll { $0.path == old }
         conflicts.removeAll { $0.path == old }
         noteTags[old] = nil
@@ -738,23 +773,25 @@ final class VaultStore {
         let vault = self.vault
         let gone = Set(removed).union(changed)
         await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
-        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary]
+        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], days: [NoteSummary]
         // Merged off the main thread too, and again when the list changed
         // meanwhile: the answer is older than it.
         repeat {
             asked = notesVersion
             let listed = notes
-            (read, next) = await Task.detached(priority: .userInitiated) {
+            (read, next, days) = await Task.detached(priority: .userInitiated) {
                 let read = changed.compactMap { row(vault, $0) }
-                return (read, listed.replacing(gone, with: read.map(\.note)))
+                return (read, listed.replacing(gone, with: read.map(\.note)), vault.pinnedDays())
             }.value
         } while asked != notesVersion
         let rows = read
-        forgetShapes(where: gone.contains)
+        forget(where: gone.contains)
         var tags = noteTags
         for path in gone { tags[path] = nil }
         for (note, found) in rows where !found.isEmpty { tags[note.path] = found }
         notes = next
+        // Only the days sync touched: the rest are listed as they are.
+        pinnedDays += days.filter { gone.contains($0.path) }
         noteTags = tags
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
@@ -779,10 +816,12 @@ final class VaultStore {
     @ObservationIgnored private var readings: [String: Task<Void, Never>] = [:]
 
     /// Notes gone from their path, or replaced there: whatever is saved at it
-    /// next is new, and a read still under way is no longer theirs.
-    private func forgetShapes(where gone: (String) -> Bool) {
+    /// next is new, a read still under way is no longer theirs, and a day's
+    /// pin goes with it.
+    private func forget(where gone: (String) -> Bool) {
         shapes = shapes.filter { !gone($0.key) }
         for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
+        if pinnedDays.contains(where: { gone($0.path) }) { pinnedDays.removeAll { gone($0.path) } }
     }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
@@ -827,7 +866,7 @@ final class VaultStore {
         next.removeAll { $0.path == path }
         var tags: [String]?
         if read.kind == .note {
-            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned)
+            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned, pinOrder: read.frontmatter.pin.order)
             note.aliases = read.aliases
             next.insert(note, at: 0)
             let members = read.tags.filter(\.isMember).map(\.key)
@@ -835,9 +874,21 @@ final class VaultStore {
             Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
         }
         if next != notes { notes = next }
+        showPin(of: read)
         let known = conflicts.first { $0.path == path }
         let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
         if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
         if noteTags[path] != tags { noteTags[path] = tags }
+    }
+
+    /// A saved day joins the pinned ones, takes its new place, or leaves:
+    /// typing in a day already there changes no list.
+    private func showPin(of read: IndexedNote) {
+        let pin = read.frontmatter.pin, shown = pinnedDays.first { $0.path == read.path }
+        let isPinned = read.kind == .daily && pin.isPinned
+        guard isPinned != (shown != nil) || (isPinned && shown?.pinOrder != pin.order) else { return }
+        var next = pinnedDays.filter { $0.path != read.path }
+        if isPinned { next.append(NoteSummary(path: read.path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: read.path), pinned: true, pinOrder: pin.order)) }
+        pinnedDays = next
     }
 }

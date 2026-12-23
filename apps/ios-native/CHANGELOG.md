@@ -7,13 +7,21 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.48 (2026-12-23)
+
+### New
+- While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
+
+### Fixed
+- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
+- A quote is set in and grey, without the line at its left, as on the Mac.
+
 ## 0.3.47 (2026-12-22)
 
 ### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
 - Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
 - Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.
-- While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
 - Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
 
 ### Faster
@@ -27,8 +35,6 @@ words for the person using the app: what they can now do, what works better.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 - Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
 - Swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
-- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
-- A quote is set in and grey, without the line at its left, as on the Mac.
 
 ## 0.3.46 (2026-12-22)
 

@@ -212,7 +212,7 @@ final class SavedPostTests: XCTestCase {
         XCTAssertEqual(PostBlock.selected(h.view.selectedRange, in: h.text as NSString)?.range.location, first.range.location)
         let display = try XCTUnwrap(GlyphInk.selectionDisplay(in: h.view))
         let drawn = ([display.highlightView as UIView] + display.handleViews.map { $0 as UIView }).filter { $0.window != nil && !$0.isHidden && $0.layer.mask == nil }
-        XCTAssertEqual(drawn.map { "\(type(of: $0))" }, [])
+        XCTAssertEqual(drawn.map { "\(type(of: $0))" }, [], h.view.selectionDisplay.state)
     }
 
     /// A touch in the room between two posts, or on the page under the last

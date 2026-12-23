@@ -5,7 +5,7 @@ import SwiftUI
 /// every open window.
 struct AppearanceSettings: View {
     @AppStorage(MacAppearance.themeKey) private var theme = KoreTheme.system.rawValue
-    @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.indigo.rawValue
+    @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.gray.rawValue
     @AppStorage(MacAppearance.customAccentKey) private var customAccent = MacAppearance.customAccentDefault
     @AppStorage(MacLook.key) private var look = MacLook.standard
     @AppStorage(GlassIntensity.key) private var glassIntensity = GlassIntensity.regular.rawValue
@@ -124,7 +124,7 @@ private struct CardGridInset: ViewModifier {
     }
 }
 
-/// Kore's sixteen accents and the one picked by hand, as one row of dots.
+/// Kore's grey, the sixteen hues and the one picked by hand, as one row of dots.
 private struct AccentDots: View {
     let selected: String
     let pick: (KoreAccent) -> Void
@@ -151,10 +151,8 @@ private struct AccentDots: View {
 
         var body: some View {
             Button(action: action) {
-                Circle()
-                    .fill(fill)
+                swatch
                     .frame(width: 22, height: 22)
-                    .overlay { if lit { KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.textOnAccent) } }
                     .scaleEffect(hovering ? 1.12 : 1)
                     .frame(maxWidth: .infinity)
                     .frame(height: 32)
@@ -166,6 +164,18 @@ private struct AccentDots: View {
             .accessibilityLabel(name)
             .accessibilityAddTraits(lit ? .isSelected : [])
             .animation(MacTokens.snappy, value: hovering)
+        }
+
+        /// Grey is half black and half white, so a check would be lost on it:
+        /// picked, it wears a ring.
+        @ViewBuilder private var swatch: some View {
+            if accent == .gray {
+                GraySwatch()
+                    .overlay { Circle().inset(by: -3).strokeBorder(lit ? MacTokens.accent : .clear, lineWidth: 2) }
+            } else {
+                Circle().fill(fill)
+                    .overlay { if lit { KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.textOnAccent) } }
+            }
         }
 
         /// Your own shows a colour wheel until it is picked, then its colour.

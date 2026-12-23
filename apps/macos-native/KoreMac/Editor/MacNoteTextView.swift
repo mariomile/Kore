@@ -177,7 +177,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         var fills: [MacChip: CGColor] = [:]
         var ink = NSColor.labelColor
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            fills[.accent] = MacTokens.ns(.accentSoft).cgColor
+            fills[.accent] = MacTokens.tagFillNS.cgColor
             fills[.neutral] = MacTokens.chipNS.cgColor
             fills[.mention] = MacTokens.ns(.surfaceActive).cgColor
             ink = MacTokens.ns(.text)

@@ -78,9 +78,8 @@ struct GraphPage: View {
             Toggle(isOn: $daily) {
                 Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)
             }
-            .toggleStyle(.switch)
+            .toggleStyle(.kore)
             .controlSize(.mini)
-            .tint(MacTokens.accent)
             .fixedSize()
         }
     }

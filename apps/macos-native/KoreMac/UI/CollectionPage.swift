@@ -362,13 +362,17 @@ private struct CollectionLane: View {
     let create: ([String: FrontmatterValue]) -> Void
     @State private var targeted = false
 
+    /// About to receive a card with a grey accent, whose soft fill alone is
+    /// close to the lane's own tone.
+    private var marked: Bool { targeted && MacTokens.isNeutral }
+
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             HStack(spacing: MacTokens.space2) {
                 if let option = column.option {
                     Circle().fill(MacTokens.optionDot(OptionColor.of(option, colors: field.shownColors))).frame(width: 7, height: 7)
                 }
-                Text(column.label).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                Text(column.label).font(MacTokens.row).foregroundStyle(marked ? MacTokens.text : MacTokens.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
                 Text("\(column.rows.count)").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                 Button {
@@ -398,6 +402,10 @@ private struct CollectionLane: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
             .fill(targeted ? MacTokens.accentSoft : MacTokens.surfaceApp))
+        .overlay {
+            RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+                .strokeBorder(marked ? MacTokens.accentMark : .clear, lineWidth: 1.5)
+        }
         .dropDestination(for: String.self) { paths, _ in
             for path in paths {
                 guard let from = lanes.first(where: { $0.rows.contains { $0.note.path == path } }),

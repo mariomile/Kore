@@ -46,6 +46,7 @@ struct DayHeader: View {
     let day: Date
 
     var body: some View {
+        let isToday = Calendar.current.isDateInToday(day)
         VStack(alignment: .leading, spacing: 0) {
             // Each week opens from its first day: a quiet eyebrow over
             // Monday's subject, the only week marker (daily-day-heading.tsx).
@@ -53,17 +54,23 @@ struct DayHeader: View {
                 WeekEyebrow(week: IsoWeek(date: day))
                     .padding(.bottom, MacTokens.space2)
             }
-            Text(Self.label(day))
-                .font(MacTokens.title)
-                .kerning(-0.02 * MacTokens.textSubject)
-                .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
-                .padding(.bottom, MacTokens.space3)
+            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
+                Text(Self.label(day))
+                    .font(MacTokens.title)
+                    .kerning(-0.02 * MacTokens.textSubject)
+                    .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
+                // A grey accent can't tell today's title from another day's.
+                if isToday, MacTokens.isNeutral {
+                    Text("Today").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary).fixedSize()
+                }
+            }
+            .padding(.bottom, MacTokens.space3)
             // The day's meetings, under the date and before the text.
             // No divider under the pills (design system): space separates
             // the heading from the text.
             DayEventPills(day: day)
             // What agents did since you last wrote, over today's text only.
-            if Calendar.current.isDateInToday(day) { MacAwayCard().padding(.top, MacTokens.space3) }
+            if isToday { MacAwayCard().padding(.top, MacTokens.space3) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)

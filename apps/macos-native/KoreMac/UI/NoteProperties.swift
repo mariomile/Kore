@@ -523,7 +523,7 @@ struct PropertyDisplay: View {
             ForEach(tags, id: \.self) { tag in
                 Text(tag).font(MacTokens.control).foregroundStyle(MacTokens.accentSoftText)
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.accentSoft))
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.tagFill))
             }
         }
     }

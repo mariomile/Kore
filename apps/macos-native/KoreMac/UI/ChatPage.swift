@@ -680,7 +680,7 @@ struct MacMarkdownText: View {
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = MacTokens.accent
-            out[run.range].underlineStyle = nil
+            out[run.range].underlineStyle = MacTokens.linkLine
         }
         // `#tags` in the accent, as the editor draws them.
         let plain = String(out.characters)

@@ -771,10 +771,11 @@ extension IncomingBacklinks {
     /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
     /// its words in the link colour, never with its brackets.
     @MainActor static func readable(_ context: String) -> AttributedString {
-        if let known = readableMade[context] { return known }
+        let key = "\(MacInks.shared.version) \(context)"
+        if let known = readableMade[key] { return known }
         let made = makeReadable(context)
         if readableMade.count > 2000 { readableMade.removeAll(keepingCapacity: true) }
-        readableMade[context] = made
+        readableMade[key] = made
         return made
     }
 
@@ -790,6 +791,7 @@ extension IncomingBacklinks {
             let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? String(inner)
             var link = AttributedString(shown)
             link.foregroundColor = MacTokens.accent
+            link.underlineStyle = MacTokens.linkLine
             out += link
             rest = rest[close.upperBound...]
         }

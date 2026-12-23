@@ -9,7 +9,7 @@ import SwiftUI
 enum MacTokens {
     // MARK: Colours
 
-    enum Ink { case surface, surfaceApp, surfaceHover, surfaceActive, text, textSecondary, textMuted, accent, accentFill, accentSoft, accentSoftText, textOnAccent }
+    enum Ink { case surface, surfaceApp, surfaceHover, surfaceActive, text, textSecondary, textMuted, accent, accentFill, accentSoft, accentSoftText, accentMark, linkUnderline, textOnAccent }
 
     private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
         NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
@@ -32,9 +32,33 @@ enum MacTokens {
 
     /// A colour that follows the window's light or dark appearance.
     static func ns(_ ink: Ink) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return KoreAccent.ink(ink, accent: MacAppearance.accent, dark: isDark) ?? MacAppearance.schemeInks?[ink] ?? (isDark ? dark : light)[ink]!
+        NSColor(name: nil) { resolved(ink, $0) }
+    }
+
+    private static func resolved(_ ink: Ink, _ appearance: NSAppearance) -> NSColor {
+        resolve(ink, scheme: MacAppearance.schemeInks, dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+    }
+
+    /// `ink` in a colour scheme with the accent in use. The grey accent is the
+    /// scheme's own text (colors.css `data-accent='gray'`), but in Space, which
+    /// brings its purple. `accentMark` is a quiet line in the accent: grey when
+    /// the accent is, else the accent itself. `linkUnderline` is the line under
+    /// a link in running text: only a grey accent needs one, a hue says it by
+    /// itself. Clear, not absent, so a new accent shows without styling again.
+    private static func resolve(_ ink: Ink, scheme: [Ink: NSColor]?, dark isDark: Bool) -> NSColor {
+        func own(_ ink: Ink) -> NSColor { scheme?[ink] ?? (isDark ? dark : light)[ink]! }
+        let accent = MacAppearance.accent
+        guard accent == .gray, scheme?[.accent] == nil else {
+            if ink == .linkUnderline { return .clear }
+            let ink = ink == .accentMark ? .accent : ink
+            return KoreAccent.ink(ink, accent: accent, dark: isDark) ?? own(ink)
+        }
+        return switch ink {
+        case .accent, .accentFill, .accentSoftText: own(.text)
+        case .accentSoft: own(.text).withAlphaComponent(isDark ? 0.17 : 0.13)
+        case .accentMark, .linkUnderline: AccentMix.mix(own(.textMuted), toward: own(.text), isDark ? 0.19 : 0.12)
+        case .textOnAccent: isDark ? own(.surfaceApp) : .white
+        default: own(ink)
         }
     }
 
@@ -44,7 +68,7 @@ enum MacTokens {
     /// Settings' scheme previews paint each theme in its own colours.
     static func ink(_ ink: Ink, theme: KoreTheme, dark: Bool) -> Color {
         _ = MacInks.shared.version  // a new accent repaints the previews too
-        return Color(nsColor: KoreAccent.ink(ink, accent: MacAppearance.accent, dark: dark) ?? theme.inks?[ink] ?? (dark ? Self.dark : light)[ink]!)
+        return Color(nsColor: resolve(ink, scheme: theme.inks, dark: dark))
     }
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
@@ -62,7 +86,27 @@ enum MacTokens {
     static var accentFill: Color { MacInks.shared.tone(.accentFill) }
     static var accentSoft: Color { MacInks.shared.tone(.accentSoft) }
     static var accentSoftText: Color { MacInks.shared.tone(.accentSoftText) }
+    static var accentMark: Color { MacInks.shared.tone(.accentMark) }
     static var textOnAccent: Color { MacInks.shared.tone(.textOnAccent) }
+
+    /// A grey accent is in use, for views that then add a quiet mark.
+    @MainActor static var isNeutral: Bool {
+        _ = MacInks.shared.version
+        return MacAppearance.isNeutral
+    }
+    /// The line under a link's words, for the editor and for SwiftUI's text.
+    static let linkUnderlineNS = ns(.linkUnderline)
+    static var linkLine: Text.LineStyle { Text.LineStyle(pattern: .solid, color: MacInks.shared.tone(.linkUnderline)) }
+    /// A bare address is underlined under a hue too, in its wash.
+    static let addressUnderlineNS = NSColor(name: nil) { appearance in
+        resolved(MacAppearance.isNeutral ? .accentMark : .accentSoft, appearance)
+    }
+    /// A tag's pill: with a grey accent the resting fill, or it would read as
+    /// a filter that is on.
+    @MainActor static var tagFill: Color { isNeutral ? surfaceActive : accentSoft }
+    static let tagFillNS = NSColor(name: nil) { appearance in
+        resolved(MacAppearance.isNeutral ? .surfaceActive : .accentSoft, appearance)
+    }
 
     /// `--destructive`, `--warning`, `--success`.
     static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))

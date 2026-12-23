@@ -77,7 +77,8 @@ enum TauriSettingsImport {
     private static let strings: [(String, String, Set<String>)] = [
         ("theme", MacAppearance.themeKey, Set(KoreTheme.allCases.map(\.rawValue))),
         ("visualTheme", MacLook.key, Set(MacLook.allCases.map(\.rawValue))),
-        ("accentColor", MacAppearance.accentKey, Set(KoreAccent.allCases.map(\.rawValue))),
+        // Tauri stores its default, indigo, whether or not it was chosen.
+        ("accentColor", MacAppearance.accentKey, Set(KoreAccent.allCases.filter { $0 != .indigo }.map(\.rawValue))),
         ("glassIntensity", GlassIntensity.key, Set(GlassIntensity.allCases.map(\.rawValue))),
         ("uiRadius", UICorners.key, Set(UICorners.allCases.map(\.rawValue))),
         ("uiDensity", UIDensity.key, Set(UIDensity.allCases.map(\.rawValue))),

@@ -1569,12 +1569,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                         continue
                     }
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macLink: target, .cursor: NSCursor.pointingHand], range: shown)
+                    underline(s, shown)
                 case .link:
                     guard free(r) else { continue }
                     taken.append(r)
                     let label = m.range(at: 1), dest = m.range(at: 2)
                     let href = text.substring(with: dest)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .cursor: NSCursor.pointingHand], range: label)
+                    underline(s, label)
                     if href.hasPrefix("http") { s.addAttribute(.macURL, value: href, range: label) } else { s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label) }
                     hide(NSRange(location: r.location, length: 1))
                     hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
@@ -1618,10 +1620,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     guard free(r) else { continue }
                     taken.append(r)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macURL: text.substring(with: r),
-                                     .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: MacTokens.ns(.accentSoft)], range: r)
+                                     .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: MacTokens.addressUnderlineNS], range: r)
                 }
             }
         }
+    }
+
+    /// The line under a link's words (`MacTokens.linkUnderlineNS`).
+    private func underline(_ s: NSTextStorage, _ range: NSRange) {
+        s.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: MacTokens.linkUnderlineNS], range: range)
     }
 
     private static func footnoteFont(_ size: CGFloat) -> NSFont { MacAppearance.noteFont(size * 0.7, .semibold) }

@@ -6,7 +6,11 @@ name: Native core
 on:
   push:
     branches: ['claude/**']
-    paths: ['apps/ios-native/**', 'apps/native-core/**', '.github/workflows/native-core.yml']
+    paths:
+      - 'apps/ios-native/**'
+      - 'apps/native-core/**'
+      - 'fixtures/graph-path-classification.json'
+      - '.github/workflows/native-core.yml'
   workflow_dispatch:
 
 concurrency:

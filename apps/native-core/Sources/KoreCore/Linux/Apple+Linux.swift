@@ -1,4 +1,3 @@
-#if os(Linux)
 import Foundation
 import os
 
@@ -41,4 +40,3 @@ enum Keychain {
         secrets.withLock { $0[account] = value.flatMap { $0.isEmpty ? nil : $0 } }
     }
 }
-#endif

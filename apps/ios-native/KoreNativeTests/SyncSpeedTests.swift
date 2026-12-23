@@ -46,12 +46,12 @@ private actor CountingCloud: CloudNotesAPI {
 final class SyncSpeedTests: XCTestCase {
     private var temp: URL!
 
-    override func setUp() async throws {
+    override func setUpWithError() throws {
         temp = FileManager.default.temporaryDirectory.appendingPathComponent("speed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temp.appendingPathComponent("vault"), withIntermediateDirectories: true)
     }
 
-    override func tearDown() async throws { try? FileManager.default.removeItem(at: temp) }
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: temp) }
 
     private var vault: Vault { Vault(root: temp.appendingPathComponent("vault", isDirectory: true)) }
 

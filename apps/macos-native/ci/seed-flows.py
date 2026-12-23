@@ -201,3 +201,12 @@ git("commit", "-qm", "Kore sync")
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per theme with only its text filled in.
+(root / "tags").mkdir(exist_ok=True)
+fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),
+          ("stage", "Stage", "select"), ("papers", "Papers", "relations"), ("insured", "Insured", "checkbox")]
+(root / "tags" / "berth.md").write_text("---\nkore: tag\nproperties:\n" + "".join(
+    f"  - key: {key}\n    name: {name}\n    type: {kind}\n" + ("    options: [Booked, Moored, Left]\n" if kind == "select" else "")
+    for key, name, kind in fields) + "---\n# berth\n")
+for theme in ("light", "dark"):
+    (root / f"Berth flow {theme}.md").write_text(f"---\ntags: [berth]\nquay: Dock\nagent:\n---\n# Berth flow {theme}\n\nThe berth is ready.\n")

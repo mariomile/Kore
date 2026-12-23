@@ -105,7 +105,9 @@ final class TypeTableTests: XCTestCase {
         p(1)
         app.typeText(" and friend")
         app.buttons["cell-done"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn' AND label CONTAINS 'Grace Hopper'")).firstMatch.waitForExistence(timeout: 2), "says the save failed")
+        let pill = app.buttons["operation-pill"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 2), "says the save failed")
+        XCTAssertTrue(pill.label.contains("Grace Hopper"), pill.label)
         XCTAssertEqual(role.value as? String, "Mentor", "the old value is back")
         XCTAssertEqual(try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8), before)
         shot("type-table-cell-failed")

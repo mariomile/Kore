@@ -73,16 +73,8 @@ struct TypeTable: View {
             loaded = true
         }
         .sheet(item: $editing) { target in
-            NavigationStack {
-                PropertyEditor(field: field(target), model: cellModel(target.note))
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { editing = nil } label: { Label("Done", image: "Check") }
-                                .accessibilityIdentifier("cell-done")
-                        }
-                    }
-            }
-            .presentationDetents([.medium, .large])
+            CellEditor(field: field(target), model: cellModel(target.note)) { editing = nil }
+                .presentationDetents([.medium, .large])
         }
         .sheet(item: $peeking) { note in
             ScrollView { NotePreview(note: note).frame(maxWidth: .infinity, alignment: .leading) }
@@ -211,6 +203,30 @@ struct TypeTable: View {
 
     static func values(of text: String) -> [String: FrontmatterValue] {
         Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
+    }
+}
+
+/// A cell's value in its sheet. Done writes it before the sheet goes, so the
+/// table behind already shows it.
+private struct CellEditor: View {
+    let field: NoteField
+    /// One for as long as the sheet is up, while the table behind draws again.
+    @State var model: NoteChromeModel
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            PropertyEditor(field: field, model: model)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            model.writeTyped()
+                            close()
+                        } label: { Label("Done", image: "Check") }
+                            .accessibilityIdentifier("cell-done")
+                    }
+                }
+        }
     }
 }
 

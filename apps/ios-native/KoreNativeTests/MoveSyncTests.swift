@@ -211,6 +211,19 @@ final class CapitalsTests: XCTestCase {
 
     private var listed: [String] { vault.markdownPaths().map(\.path) }
 
+    /// The iPhone simulator looks names up with capitals told apart, but its
+    /// files are on the Mac's disk, which holds one name for both. A real
+    /// iPhone keeps two files; a real Mac finds one under either name.
+    private func diskIsNeitherDevice() throws -> Bool {
+        let folder = temp.appendingPathComponent("disk", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "a".write(to: folder.appendingPathComponent("name"), atomically: true, encoding: .utf8)
+        let other = folder.appendingPathComponent("Name")
+        guard !FileManager.default.fileExists(atPath: other.path) else { return false }
+        try? "b".write(to: other, atomically: true, encoding: .utf8)
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1
+    }
+
     /// Another device's move, landing here on the text agreed before it.
     private func pull(_ text: String) async throws -> (CloudSyncEngine, MoveCloud) {
         let cloud = MoveCloud()
@@ -228,6 +241,7 @@ final class CapitalsTests: XCTestCase {
     }
 
     func testAMoveOfCapitalsKeepsTheFileUnderItsNewName() async throws {
+        try XCTSkipIf(diskIsNeitherDevice(), "the simulator's disk is neither an iPhone's nor a Mac's")
         let (sync, cloud) = try await pull("one\n")
         _ = try await sync.sync()
         XCTAssertEqual(listed, [new])

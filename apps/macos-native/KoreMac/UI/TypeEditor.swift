@@ -26,6 +26,7 @@ struct MacTypeEditor: View {
     @State private var draft = TypeDefinition(tag: "", properties: [], isNew: true)
     @State private var original = TypeDefinition(tag: "", properties: [], isNew: true)
     @State private var failure: String?
+    @State private var isRebinding = false
     @State private var loaded = false
     /// Renamed keys some notes still hold: Save asks whether to move them.
     @State private var pendingMoves: [KeyMove]?
@@ -507,28 +508,35 @@ struct MacTypeEditor: View {
             failure = "#\(suggestion.key) already has its own settings."
             return
         }
-        do {
-            if draft.isNew {
-                var definition = draft
-                definition.tag = suggestion.key
-                try vault.save(definition)
-                store.noteChangedOnDisk(definition.path)
-            } else {
-                try vault.save(draft)
-                let from = draft.path
-                let next = try vault.move(from, toFolder: (target.path as NSString).deletingLastPathComponent)
-                store.noteRemovedOnDisk(from)
-                store.noteChangedOnDisk(next)
-                session.follow(from: from, to: next)
+        guard !isRebinding else { return }
+        isRebinding = true
+        let draft = draft
+        Task {
+            defer { isRebinding = false }
+            do {
+                if draft.isNew {
+                    var definition = draft
+                    definition.tag = suggestion.key
+                    try vault.save(definition)
+                    store.noteChangedOnDisk(definition.path)
+                } else {
+                    try vault.save(draft)
+                    let from = draft.path, folder = (target.path as NSString).deletingLastPathComponent
+                    let moved = try await Task.detached(priority: .userInitiated) { try vault.move(from, toFolder: folder) }.value
+                    store.noteRemovedOnDisk(from)
+                    store.noteChangedOnDisk(moved.path)
+                    session.follow(from: from, to: moved.path)
+                    await store.relinked(moved.relinked)
+                }
+                Task { await store.reloadTypes() }
+                original = draft
+                dialogGuard.shouldClose = nil
+                dismiss()
+                session.go(.type(suggestion.key))
+                DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
+            } catch {
+                failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
             }
-            Task { await store.reloadTypes() }
-            original = draft
-            dialogGuard.shouldClose = nil
-            dismiss()
-            session.go(.type(suggestion.key))
-            DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
-        } catch {
-            failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
         }
     }
 

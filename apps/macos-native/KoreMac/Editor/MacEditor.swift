@@ -352,6 +352,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// The text this editor last read from or wrote to disk.
     private var base = ""
+    /// The note's `# ` title when its links last knew it (`settleTitle`).
+    private var settledTitle: String?
     private var pending: DispatchWorkItem?
     private var dirty = false
     private var watch: NSObjectProtocol?
@@ -527,6 +529,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let text = (try? vault.read(path)) ?? ""
         MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
+        settledTitle = TitleRename.title(of: text)
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
@@ -630,6 +633,34 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         slash.hide()
         links.hide()
         flush()
+        settleTitle()
+    }
+
+    /// A new `# ` title is whole once the caret leaves the note, never a
+    /// letter at a time: the links that went by the old one follow then.
+    private func settleTitle() {
+        guard let old = titleLeft() else { return }
+        let path = place, title = settledTitle
+        MainActor.assumeIsolated {
+            guard let store = MacSession.current?.store else { return }
+            Task { [weak self] in
+                guard await !store.followTitle(of: path, from: old), let self, self.settledTitle == title else { return }
+                // Asked again the next time the caret leaves the note.
+                self.settledTitle = old
+            }
+        }
+    }
+
+    /// The title the note's links still go by, when it has a new one, which
+    /// counts as settled from here on.
+    private func titleLeft() -> String? {
+        guard retiredBy == nil, let text = textView?.string, let title = TitleRename.title(of: text), title != settledTitle else { return nil }
+        let old = settledTitle
+        settledTitle = title
+        // A day's name is its date, and a `title:` property names the note over its first line.
+        guard vault.naming.daily.date(of: place) == nil,
+              NoteTitleField.source(text: text, path: place, naming: vault.naming) != .frontmatter else { return nil }
+        return old
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -1034,12 +1065,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     /// Quitting writes what every open note still holds, and waits for it.
+    /// The links to a note whose title just changed follow before it ends.
     static func saveAll() {
         for editor in all {
             editor.closePostWords()
             editor.flush()
         }
         saves.sync {}
+        for editor in all {
+            if let old = editor.titleLeft() { _ = try? editor.vault.followTitle(of: editor.place, from: old) }
+        }
     }
 
     // MARK: The note moves or goes
@@ -1080,6 +1115,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private func reloadFromDisk() {
         modified = mtime()
         guard let disk = try? vault.read(path), disk != base else { return }
+        // A title written elsewhere took its links along there. One typed
+        // here has not yet, whatever else changed in the note.
+        let title = TitleRename.title(of: disk)
+        if title != TitleRename.title(of: base) { settledTitle = title }
         base = disk
         if disk != textView?.string { set(disk) }
     }

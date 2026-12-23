@@ -130,6 +130,7 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Bin flow" / "- Trashflow harbor.md").write_text("# - Trashflow harbor\n")
 for name in ("Trashflow lantern", "Trashflow kept", "Movedflow ferry", "Movedflow anchor"):
     (root / "Bin flow" / f"{name}.md").write_text(f"# {name}\n\nA line under it.\n")
+(root / "Movedflow guide.md").write_text("# Movedflow guide\n\n[[Movedflow ferry]] and [[Bin flow/Movedflow ferry|the boat]]\n")
 # Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
 # settings.json with one type-event automation behind a gate script.
 here = root.parent

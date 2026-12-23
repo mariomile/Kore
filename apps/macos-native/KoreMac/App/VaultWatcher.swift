@@ -28,8 +28,9 @@ final class VaultWatcher {
         guard stream == nil else { return }
         // Every "this note changed on disk" (this watcher, a Kore Cloud pull)
         // refreshes its row, tags and links in the list.
+        // One of a batch the list already took in is not read twice.
         listening = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [store] note in
-            guard let path = note.object as? String else { return }
+            guard let path = note.object as? String, note.userInfo?["listed"] as? Bool != true else { return }
             MainActor.assumeIsolated { store.noteChangedOnDisk(path) }
         }
         // FSEvents can drop what changed while the Mac slept (a sync tool or

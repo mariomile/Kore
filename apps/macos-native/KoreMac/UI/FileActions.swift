@@ -120,7 +120,8 @@ enum FileMenu {
                 do {
                     let moved = try await Task.detached(priority: .userInitiated) { try vault.move(path, toFolder: folder) }.value
                     Vault.filesChanged([path])
-                    session.follow(from: path, to: moved)
+                    session.follow(from: path, to: moved.path)
+                    await store.relinked(moved.relinked)
                 } catch { FileActions.fail(error, doing: "move the file") }
             }
         }

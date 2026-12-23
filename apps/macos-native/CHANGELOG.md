@@ -13,6 +13,7 @@ words for the person using the app.
 
 ### Fixed
 - **[Note] Pages follow their note:** rename or move a note or a folder and every tab, split and Back lead to it in its new place, and keep saving there. A note deleted on another device or by another app closes its page and Kore says so; words you had just typed are saved first.
+- **[Link] Links follow every rename and move:** links by name or by path, with their own words, to a heading or a block, in properties, tables and canvases, and pictures in a folder you move. A link to another note with the same name stays on that note.
 
 ## 0.2.50 (2026-12-23)
 

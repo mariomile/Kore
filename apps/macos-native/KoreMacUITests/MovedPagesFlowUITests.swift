@@ -52,6 +52,9 @@ final class MovedPagesFlowUITests: KoreFlowTestCase {
         field.typeText("Movedflow launch\r")
 
         wait("the file has the new name") { self.text("\(self.folder)/Movedflow launch.md") != nil }
+        wait("the links to it follow, by name and by path") {
+            self.text("Movedflow guide.md")?.contains("[[Movedflow launch]] and [[\(self.folder)/Movedflow launch|the boat]]") == true
+        }
         let renamed = tab(app, "Movedflow launch")
         XCTAssertTrue(renamed.waitForExistence(timeout: 5), "the tab behind has it too")
         XCTAssertFalse(tab(app, "Movedflow ferry").exists, "and no tab has the old one")

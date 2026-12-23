@@ -294,8 +294,22 @@ struct Vault: Sendable {
 
     /// Writes a file another app owns: all of the text or none of it, with
     /// the file's own dates, tags and permissions. A folder Kore may not
-    /// write in takes the text straight into the file.
+    /// write in takes the text straight into the file. iCloud Drive and any
+    /// other app holding the file are told, so none writes at the same time.
     private static func writeInPlace(_ data: Data, to target: URL) throws {
+        #if canImport(Darwin)
+        var refused: NSError?
+        var failure: Error?
+        NSFileCoordinator().coordinate(writingItemAt: target, options: .forReplacing, error: &refused) { place in
+            do { try swapIn(data, at: place) } catch { failure = error }
+        }
+        if let error = refused ?? failure { throw error }
+        #else
+        try swapIn(data, at: target)
+        #endif
+    }
+
+    private static func swapIn(_ data: Data, at target: URL) throws {
         let fm = FileManager.default
         if let place = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true) {
             defer { try? fm.removeItem(at: place) }

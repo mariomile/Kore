@@ -29,6 +29,7 @@ import XCTest
         session = MacSession.current ?? MacSession()
         let window = LiveWindow.make(NotePage(path: "Log.md").environment(store).environment(session), size: NSSize(width: 900, height: 600), in: self)
         try await LiveWindow.live(1)
+        watch(window)
         return window
     }
 
@@ -42,22 +43,24 @@ import XCTest
         for event in try LiveWindow.events(keys, in: window) { window.sendEvent(event) }
     }
 
-    /// The names of the values VoiceOver and the flows can find.
-    private func spoken(in window: NSWindow) -> [String] {
-        var found: [String] = []
-        func walk(_ thing: Any, _ depth: Int) {
-            guard depth < 60, let one = thing as? NSAccessibilityProtocol else { return }
-            if one.accessibilityIdentifier() == "property.focused" { found.append(one.accessibilityLabel() ?? "") }
-            for child in one.accessibilityChildren() ?? [] { walk(child, depth + 1) }
+    /// Who took the keyboard, and from where in the code: for a failure's words.
+    private var moves: [String] = []
+
+    private func watch(_ window: NSWindow) {
+        let watch = window.observe(\.firstResponder) { [weak self] window, _ in
+            let place = Thread.callStackSymbols.dropFirst(3).prefix(14).map { $0.split(separator: " ", maxSplits: 3).last.map(String.init) ?? "" }
+            MainActor.assumeIsolated { self?.moves.append("to \(LiveWindow.name(window.firstResponder)) by \(place.joined(separator: " < "))") }
         }
-        if let content = window.contentView { walk(content, 0) }
-        return found
+        addTeardownBlock { watch.invalidate() }
     }
 
-    private func expectHeld(_ row: PropertyValueKeys.Catcher, _ name: String, in window: NSWindow, _ step: String) {
-        XCTAssertTrue(window.firstResponder === row, "\(step): the keyboard is on \(name), not on \(LiveWindow.name(window.firstResponder))")
+    private func expectHeld(_ row: PropertyValueKeys.Catcher, _ name: String, in window: NSWindow, _ step: String) throws {
+        XCTAssertTrue(try value(name, in: window) === row, "\(step): \(name) is still the view it was")
+        XCTAssertTrue(window.firstResponder === row, "\(step): the keyboard is on \(name), not on \(LiveWindow.name(window.firstResponder)): \(moves)")
         XCTAssertEqual(row.hold, .keys, "\(step): \(name) wears its ring")
-        XCTAssertEqual(spoken(in: window), [name], "\(step): the one value that is spoken")
+        XCTAssertTrue(row.isAccessibilityElement(), "\(step): \(name) is what VoiceOver reads")
+        print("Executed rows \(step) \(name): \(moves.joined(separator: " | "))")
+        moves = []
     }
 
     // MARK: Changes
@@ -69,16 +72,15 @@ import XCTest
             window.makeFirstResponder(row)
             try press(LiveWindow.right, in: window)
             try await LiveWindow.live(0.3)
-            expectHeld(row, name, in: window, "before")
+            try expectHeld(row, name, in: window, "before")
             let head = session.liveHead
             try press(key, in: window)
             XCTAssertNotEqual(session.liveHead, head, "\(name): the panel has the change in the turn of the key")
-            let story = try await LiveWindow.live(1)
-            print("Executed rows change \(name): \(story.joined(separator: " | "))")
-            expectHeld(row, name, in: window, "changed")
+            try await LiveWindow.live(1)
+            try expectHeld(row, name, in: window, "changed")
             // Nothing typed on a value reaches the note.
             try press("x", in: window)
-            expectHeld(row, name, in: window, "typed on")
+            try expectHeld(row, name, in: window, "typed on")
         }
         XCTAssertTrue(session.liveText.hasSuffix("---\n# Log\n\nThe berth is ready.\n"), session.liveText.debugDescription)
         XCTAssertTrue(session.liveHead.contains("holder: Quay\ninsured: true\n---"), "until and stage are gone: \(session.liveHead.debugDescription)")
@@ -103,10 +105,9 @@ import XCTest
                 try await LiveWindow.live(0.1)
             }
             XCTAssertTrue(session.liveHead.contains(now), "\(name): picked, and in the panel: \(session.liveHead.debugDescription)")
-            let story = try await LiveWindow.live(1.2)
-            print("Executed rows pick \(name): \(story.joined(separator: " | "))")
+            try await LiveWindow.live(1.2)
             XCTAssertFalse(card.isVisible, "\(name): the pick closes the card")
-            expectHeld(row, name, in: window, "picked")
+            try expectHeld(row, name, in: window, "picked")
         }
     }
 }

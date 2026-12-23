@@ -279,6 +279,12 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReconnectTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatModelMenuTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

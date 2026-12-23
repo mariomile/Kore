@@ -207,9 +207,12 @@ final class VaultIndex: @unchecked Sendable {
     /// Drops the file: the notes hold everything in it. On `queue`.
     private func startOver() {
         writer = nil
-        Self.delete(file)
-        // After the file: a question asked meanwhile cannot keep it open.
-        state.withLockUnchecked { ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false) }
+        // Closed, then deleted, in one hold of the lock: a question asked
+        // meanwhile cannot open the old file again.
+        state.withLockUnchecked {
+            ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false)
+            Self.delete(file)
+        }
     }
 
     private struct Unreadable: Error {}

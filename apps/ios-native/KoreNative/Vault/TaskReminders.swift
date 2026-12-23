@@ -39,8 +39,10 @@ enum TaskReminders {
     }
 
     /// Makes the pending notifications exactly the open tasks whose due time
-    /// is still ahead.
-    static func reschedule(_ tasks: [TaskItem]) async {
+    /// is still ahead. A task an agent has is its to remember, until it
+    /// waits for the user.
+    static func reschedule(_ open: [TaskItem]) async {
+        let tasks = open.filter { $0.isListed && $0.isYours }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         #if os(iOS)

@@ -1,0 +1,171 @@
+import Foundation
+
+/// One dated line under a task: who wrote it, when, and what.
+struct TaskComment: Hashable, Sendable {
+    /// `YYYY-MM-DD HH:MMZ`, in UTC.
+    let at: String
+    let by: String
+    let text: String
+
+    /// How the user signs in the note, so an agent reads who it was.
+    static let user = "User"
+    private static let line = try! NSRegularExpression(pattern: #"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}Z), ([^:]{1,60}): (.*)$"#)
+
+    private static let stamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm'Z'"
+        return formatter
+    }()
+
+    init?(_ words: String) {
+        // Every line of every note under a task is asked: digits first.
+        guard let first = words.utf8.first, (48...57).contains(first) else { return nil }
+        let ns = words as NSString
+        guard let match = Self.line.firstMatch(in: words, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        (at, by, text) = (ns.substring(with: match.range(at: 1)), ns.substring(with: match.range(at: 2)), ns.substring(with: match.range(at: 3)))
+    }
+
+    /// What the user says now.
+    init(saying text: String, now: Date) {
+        at = Self.stamp.string(from: now)
+        by = Self.user
+        self.text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    var date: Date? { Self.stamp.date(from: at) }
+    var isUser: Bool { by == Self.user }
+    var markdown: String { "\(at), \(by): \(text)" }
+}
+
+/// What is nested under a task's line: its details and comments, without the
+/// tasks nested there and what is under them (`readSharedTasks`).
+struct TaskThread: Equatable, Sendable {
+    private(set) var details: [String] = []
+    private(set) var comments: [TaskComment] = []
+    /// The words under the task end here, before its first subtask: where a comment goes.
+    private(set) var end: Int
+
+    private static let taskLine = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\#(TaskMarks.box)(?:[ \t]|$)"#)
+    /// A line that starts a block of its own; any other continues the paragraph above it.
+    private static let blockStart = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]|#{1,6}[ \t]|>|```|~~~|\||(?:[-*_][ \t]*){3,}$)"#)
+    private static let bullet = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+"#)
+
+    /// The thread of the task whose line holds `offset`.
+    init(at offset: Int, in source: NSString) {
+        let line = source.lineRange(for: NSRange(location: offset, length: 0))
+        end = NSMaxRange(line)
+        let depth = Self.indent(source.substring(with: line))
+        var next = end, last = end, wraps = true, foundSubtask = false, subtask: Int?
+        while next < source.length {
+            let range = source.lineRange(for: NSRange(location: next, length: 0))
+            next = NSMaxRange(range)
+            let text = source.substring(with: range).trimmingCharacters(in: .newlines)
+            if text.allSatisfy(\.isWhitespace) { wraps = false; continue }
+            let indent = Self.indent(text)
+            if indent <= depth, !(wraps && !Self.matches(Self.blockStart, text)) { break }
+            if let outer = subtask, indent <= outer, range.location != last || Self.matches(Self.blockStart, text) { subtask = nil }
+            defer { last = next }
+            if subtask != nil { continue }
+            if Self.matches(Self.taskLine, text) {
+                if !foundSubtask { foundSubtask = true; end = range.location }
+                subtask = indent
+                continue
+            }
+            if !foundSubtask { end = next }
+            let words = Self.bullet.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "")
+                .trimmingCharacters(in: .whitespaces)
+            if let comment = TaskComment(words) { comments.append(comment) } else if !words.isEmpty { details.append(words) }
+        }
+    }
+
+    /// The step an agent still has to do once the user approves (`Then: …`).
+    var lastStep: String? {
+        details.first { $0.lowercased().hasPrefix("then: ") }.map { String($0.dropFirst(6)) }
+    }
+
+    /// The details without the last step.
+    var notes: [String] { details.filter { !$0.lowercased().hasPrefix("then: ") } }
+
+    private static func matches(_ pattern: NSRegularExpression, _ text: String) -> Bool {
+        pattern.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+    }
+
+    private static func indent(_ line: String) -> Int {
+        line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+    }
+}
+
+/// What the user does with a task that an agent has, or gives to one.
+enum TaskStep: Equatable, Sendable {
+    /// Closes finished work, or sends it back to the agent for its last step.
+    case approve
+    case sendBack(String)
+    /// To an agent, or to the user with nil.
+    case handOver(to: String?, String)
+    case comment(String)
+}
+
+extension Vault {
+    /// What is written under `task`.
+    func thread(of task: TaskItem) throws -> TaskThread {
+        let source = try read(task.notePath)
+        return TaskThread(at: try offset(of: task, in: source), in: source as NSString)
+    }
+
+    /// Takes `step` on the task in its note, and returns the note's new text.
+    func take(_ step: TaskStep, on task: TaskItem, now: Date = .now) throws -> String {
+        let source = try read(task.notePath)
+        let next = try Self.taking(step, at: offset(of: task, in: source), in: source, now: now)
+        _ = try save(next, to: task.notePath, base: source)
+        return next
+    }
+
+    static func taking(_ step: TaskStep, at offset: Int, in source: String, now: Date) -> String {
+        switch step {
+        case .approve:
+            // The next occurrence of a repeating task waits for an ok too:
+            // it is made while the line still asks for one.
+            let left = TaskThread(at: offset, in: source as NSString).lastStep != nil
+            let closed = marking(left ? "[/]" : "[x]", at: offset, in: source)
+            let text = left ? saying("Approved", at: offset, in: closed, now: now)
+                : TaskRepeats.occurrences(from: source, to: closed).map { (closed as NSString).replacingCharacters(in: $0.range, with: $0.text) } ?? closed
+            return rewriting(at: offset, in: text, TaskStamps.approving)
+        case .sendBack(let why):
+            return saying(why, at: offset, in: marking("[/]", at: offset, in: source), now: now)
+        case .handOver(let name, let why):
+            let given = rewriting(at: offset, in: marking("[ ]", at: offset, in: source)) { TaskStamps.listing(TaskStamps.assigning(name, in: $0)) }
+            return saying(why, at: offset, in: given, now: now)
+        case .comment(let words):
+            return saying(words, at: offset, in: source, now: now)
+        }
+    }
+
+    private static func marking(_ box: String, at offset: Int, in source: String) -> String {
+        (source as NSString).replacingCharacters(in: NSRange(location: offset, length: 3), with: box)
+    }
+
+    /// The task's line, from its box on, through `change`; its ending kept.
+    private static func rewriting(at offset: Int, in source: String, _ change: (String) -> String) -> String {
+        let ns = source as NSString
+        var start = 0, end = 0, contentsEnd = 0
+        ns.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: offset, length: 0))
+        let range = NSRange(location: offset, length: contentsEnd - offset)
+        return ns.replacingCharacters(in: range, with: change(ns.substring(with: range)))
+    }
+
+    /// A comment of the user's under the task, before its subtasks.
+    private static func saying(_ words: String, at offset: Int, in source: String, now: Date) -> String {
+        let ns = source as NSString
+        let line = ns.lineRange(for: NSRange(location: offset, length: 0))
+        let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
+        let outer = lead.prefix { $0 == " " || $0 == "\t" }
+        let indent = outer + String(repeating: " ", count: lead.count - outer.count)
+        let ending = source.contains("\r\n") ? "\r\n" : "\n"
+        let at = TaskThread(at: offset, in: ns).end
+        let opens = at > 0 && ns.character(at: at - 1) != 10 ? ending : ""
+        return ns.replacingCharacters(in: NSRange(location: at, length: 0), with: "\(opens)\(indent)- \(TaskComment(saying: words, now: now).markdown)\(ending)")
+    }
+}

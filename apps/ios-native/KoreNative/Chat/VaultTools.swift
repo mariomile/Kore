@@ -203,7 +203,7 @@ struct VaultTools: Sendable {
         let needle = words.lowercased().trimmingCharacters(in: .whitespaces)
         let pool: [TaskItem]
         if let ref, let path = resolve(ref) { pool = vault.tasks(in: path) }
-        else { pool = vault.todayFirstTasks(limit: 500) }
+        else { pool = vault.openTasks() }
         let matches = pool.filter { $0.text.lowercased() == needle }
         let candidates = matches.isEmpty ? pool.filter { $0.text.lowercased().contains(needle) } : matches
         guard candidates.count == 1, let task = candidates.first else {

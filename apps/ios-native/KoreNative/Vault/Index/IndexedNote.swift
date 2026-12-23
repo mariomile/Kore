@@ -4,7 +4,7 @@ import Foundation
 /// `buildIndexedNote` (packages/core/src/markdown/extract.ts and
 /// indexing/indexed-note.ts). VaultIndexTests holds the two to the same
 /// answers on one vault, so a rule changed there has to change here. One
-/// difference is meant: Obsidian's `[/]`, `[>]` and `[-]` are tasks here.
+/// difference is meant: Obsidian's `[/]`, `[>]`, `[-]` and `[?]` are tasks here.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
     static let projection = 2
@@ -39,6 +39,11 @@ struct IndexedNote {
         var checked: Bool
         /// How many list items it sits under.
         var depth: Int
+        /// More than a line of a checklist: it has a person, an id, a date
+        /// or a priority (`isListedTask`, packages/core/src/tasks/shared-task.ts).
+        var isShared = false
+        /// What was last said under it, when it is shared.
+        var update: String?
     }
 
     struct Property: Equatable {
@@ -88,7 +93,7 @@ struct IndexedNote {
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
-        for task in tasks { hasher.combine(task.raw); }
+        for task in tasks { hasher.combine(task.raw); hasher.combine(task.update) }
         for link in links { hasher.combine(link.target); }
         for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
         return hasher.finalize()
@@ -387,13 +392,19 @@ private struct BodyReader {
     }
 
     func tasks() -> [IndexedNote.Task] {
-        taskNodes.compactMap { node in
+        lazy var source = body as NSString
+        return taskNodes.compactMap { node in
             let marker = slice(node.from, min(node.from + 3, units.count))
             guard marker.range(of: TaskMarks.box, options: .regularExpression) != nil else { return nil }
             let end = units[node.from...].firstIndex(of: 10) ?? units.count
+            let raw = slice(node.from, end), stamps = TaskStamps(raw)
+            // Only an agent or the user's answer to one signs a comment.
+            let isAgents = stamps.id != nil || stamps.assignee != nil
             return .init(
-                offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
-                checked: TaskMarks.closed(in: marker), depth: node.depth)
+                offset: node.from + offset, raw: raw, text: plain.string(node.from, end),
+                checked: TaskMarks.closed(in: marker), depth: node.depth,
+                isShared: stamps.lists(raw),
+                update: isAgents ? TaskThread(at: node.from, in: source).comments.last?.text : nil)
         }
     }
 

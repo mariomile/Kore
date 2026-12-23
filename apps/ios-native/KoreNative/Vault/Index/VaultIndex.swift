@@ -13,7 +13,7 @@ import os
 /// background; a question asked before that is done waits for it.
 final class VaultIndex: @unchecked Sendable {
     /// Raise when the tables change: the file starts over.
-    private static let schema = 4
+    private static let schema = 6
     /// Notes read and saved together. An interrupted first read resumes
     /// after the last batch.
     private static let batch = 256
@@ -448,7 +448,7 @@ final class VaultIndex: @unchecked Sendable {
         CREATE INDEX attachments_path ON attachments(path);
         CREATE TABLE tasks (
           note_path TEXT NOT NULL, marker_offset INTEGER NOT NULL, raw TEXT NOT NULL, text TEXT NOT NULL, checked INTEGER NOT NULL,
-          depth INTEGER NOT NULL);
+          depth INTEGER NOT NULL, is_shared INTEGER NOT NULL, last_comment TEXT);
         CREATE INDEX tasks_note ON tasks(note_path);
         CREATE INDEX tasks_open ON tasks(checked) WHERE checked = 0;
         CREATE VIRTUAL TABLE search_fts USING fts5(title, body);
@@ -499,8 +499,8 @@ final class VaultIndex: @unchecked Sendable {
         for property in note.properties { try db.run("INSERT INTO note_properties VALUES (?, ?, ?, ?)", path, .text(property.key), .text(property.value), .text(property.kind)) }
         for asset in note.attachments { try db.run("INSERT INTO attachments VALUES (?, ?)", path, .text(asset)) }
         for task in note.tasks {
-            try db.run("INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?)", path, .int(Int64(task.offset)), .text(task.raw), .text(task.text),
-                       .int(task.checked ? 1 : 0), .int(Int64(task.depth)))
+            try db.run("INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?)", path, .int(Int64(task.offset)), .text(task.raw), .text(task.text),
+                       .int(task.checked ? 1 : 0), .int(Int64(task.depth)), .int(task.isShared ? 1 : 0), .optional(task.update))
         }
     }
 

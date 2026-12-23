@@ -172,17 +172,19 @@ struct PropertyValueKeys: NSViewRepresentable {
         override func keyDown(with event: NSEvent) {
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return }
             used(by: .keyDown)
+            // Held, Return and Space open a value once: a checkbox would flicker.
+            func open() { if !event.isARepeat { press(.open) } }
             switch event.specialKey {
             case .tab?: step(event.modifierFlags.contains(.shift) ? .previous : .next)
             case .backTab?, .upArrow?: step(.previous)
             case .downArrow?: step(.next)
             case .leftArrow?: press(.left)
             case .rightArrow?: press(.right)
-            case .carriageReturn?, .enter?: press(.open)
+            case .carriageReturn?, .enter?: open()
             case .delete?, .backspace?, .deleteForward?: press(.clear)
             default:
                 if event.keyCode == 53 { step(.leave) }
-                else if event.characters == " " { press(.open) }
+                else if event.characters == " " { open() }
                 else if let digit = event.characters.flatMap({ Int($0) }) { press(.digit(digit)) }
             }
         }

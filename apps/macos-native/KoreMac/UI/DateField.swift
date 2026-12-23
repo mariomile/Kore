@@ -113,7 +113,8 @@ struct DateField: View {
         case .carriageReturn?, .enter?: choose(lit)
         default:
             guard event.characters == " " else { return false }
-            choose(lit)
+            // Held since it opened the card, it picks nothing (as Return in `CardKeys`).
+            if !event.isARepeat { choose(lit) }
         }
         return true
     }

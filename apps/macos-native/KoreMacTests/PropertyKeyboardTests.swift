@@ -93,6 +93,11 @@ import XCTest
             try LiveWindow.type("\r")
             try await LiveWindow.live(1.2)
             let card = try XCTUnwrap(window.childWindows?.first, "\(name): Return opens its card")
+            let head = session.liveHead
+            try LiveWindow.type("\r", held: true)
+            try await LiveWindow.live(0.3)
+            XCTAssertEqual(session.liveHead, head, "\(name): the same Return, held, picks nothing")
+            XCTAssertTrue(card.isVisible, "\(name): nor closes the card")
             for key in keys {
                 try LiveWindow.type(String(key))
                 try await LiveWindow.live(0.1)

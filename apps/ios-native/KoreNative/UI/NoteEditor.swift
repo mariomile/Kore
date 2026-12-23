@@ -404,12 +404,16 @@ struct NoteEditor: UIViewRepresentable {
                 header.safeAreaRegions = []
                 c.hosts.append(header)
                 view.header = header.view
-                let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
-                fields.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                fields.safeAreaRegions = []
-                c.hosts.append(fields)
-                view.belowTitle = fields.view
+                // Empty without a title line in the text: made for the first one.
+                c.addFields = { [weak c, weak view] in
+                    guard let c, let view else { return }
+                    let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
+                    fields.view.backgroundColor = .clear
+                    // Laid in the text, not the screen: the keyboard must not push it up.
+                    fields.safeAreaRegions = []
+                    c.hosts.append(fields)
+                    view.belowTitle = fields.view
+                }
                 // The room under the title is its spacing after, set by the styler.
                 view.onTitleRoom = { [weak c, weak view] height in
                     guard let c, let view else { return }
@@ -650,6 +654,9 @@ struct NoteEditor: UIViewRepresentable {
         var hosts: [UIViewController] = []
         /// Puts the backlinks and "On this day" under the note, once.
         var addFooter: (() -> Void)?
+        /// Puts the type, tags and fields under the text's title line; nil on
+        /// a page without them.
+        var addFields: (() -> Void)?
         /// The "On this day" the footer was last laid out with.
         var shownOnThisDay: OnThisDay?
         weak var textView: UITextView?

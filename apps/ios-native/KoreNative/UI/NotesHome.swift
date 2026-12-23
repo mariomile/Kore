@@ -525,7 +525,7 @@ struct FolderTreeView: View {
     /// Folders from the note and attachment paths, each counting the notes below it.
     private var tree: [String: Node] {
         var nodes: [String: Node] = ["": Node(path: "")]
-        func add(_ folder: String, counts: Bool) {
+        func add(_ folder: String, notes: Int) {
             var path = ""
             for segment in folder.split(separator: "/") {
                 let parent = path
@@ -534,11 +534,14 @@ struct FolderTreeView: View {
                     nodes[path] = Node(path: path)
                     nodes[parent]?.children.append(path)
                 }
-                if counts { nodes[path]?.count += 1 }
+                nodes[path]?.count += notes
             }
         }
-        for note in store.notes where !note.folder.isEmpty { add(note.folder, counts: true) }
-        for folder in fileFolders { add(folder, counts: false) }
+        // Each folder's path is split once, however many notes it holds.
+        var held: [String: Int] = [:]
+        for note in store.notes where !note.folder.isEmpty { held[note.folder, default: 0] += 1 }
+        for (folder, notes) in held { add(folder, notes: notes) }
+        for folder in fileFolders { add(folder, notes: 0) }
         return nodes
     }
 

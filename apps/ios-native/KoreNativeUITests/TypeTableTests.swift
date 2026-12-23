@@ -139,4 +139,78 @@ final class TypeTableTests: XCTestCase {
         tap("Atlas", 1.5)
         XCTAssertFalse(app.buttons["View: Table"].firstMatch.exists, "a row opens its note")
     }
+
+    /// Drags the finger right across `element`, as to bring back the columns before it.
+    private func dragRight(on element: XCUIElement) {
+        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: element.frame.midY))
+        from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: 230, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+        p(1)
+    }
+
+    private func dragLeft(on element: XCUIElement) {
+        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 330, dy: element.frame.midY))
+        from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: -230, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+        p(1)
+    }
+
+    /// Opens the app again on a type of these tests' own, wider than any
+    /// iPhone's screen, so they run on every test vault, and a note that shows it.
+    private func openWithAWideType() throws {
+        let files = [
+            "tags/voyage.md": "---\nkore: tag\nproperties:\n"
+                + ["Harbor", "Captain", "Cargo", "Weather"].map { "  - name: \($0)\n    key: \($0.lowercased())\n    type: text\n" }.joined()
+                + "---\n# Voyage\n",
+            "Voyages/North Sea.md": "---\ntags: [voyage]\nharbor: Bergen\n---\n# North Sea\n",
+            "Voyages/Sideways.md": "# Sideways\n\n```collection\ntag: voyage\nview: table\n```\n",
+        ]
+        app.terminate()
+        for (path, text) in files {
+            let file = URL(fileURLWithPath: vault).appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.buttons["Notes"].firstMatch.tap()
+        p(1.2)
+    }
+
+    /// A swipe right on a wide table moves its columns and never closes the
+    /// page; the screen's edge still goes back.
+    func testASwipeRightMovesTheTableAndKeepsThePage() throws {
+        try openWithAWideType()
+        tap("Voyage")
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3), "a type opens as a table")
+        let harbor = cell("North Sea", "harbor")
+        XCTAssertTrue(harbor.waitForExistence(timeout: 3), "the table shows its fields")
+        let rest = harbor.frame.minX
+        dragLeft(on: harbor)
+        XCTAssertLessThan(harbor.frame.minX, rest - 40, "the fields slid left")
+        dragRight(on: harbor)
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.exists, "the page is still open")
+        XCTAssertEqual(harbor.frame.minX, rest, accuracy: 2, "the fields came back")
+        dragRight(on: harbor)
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.exists, "at the first column too")
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(forDuration: 0.02, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForNonExistence(timeout: 3), "the edge swipe goes back")
+    }
+
+    /// The same inside a note opened from its row (the zoom transition, with
+    /// swipes of its own).
+    func testASwipeRightOnATableInsideANoteKeepsTheNote() throws {
+        try openWithAWideType()
+        tap("All notes")
+        tap("Sideways", 2)
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Title'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the table is in the note")
+        let rest = title.frame.minX
+        dragLeft(on: title)
+        XCTAssertLessThan(title.frame.minX, rest - 40, "the fields slid left")
+        dragRight(on: title)
+        XCTAssertTrue(title.exists, "the note is still open")
+        XCTAssertEqual(title.frame.minX, rest, accuracy: 2, "the fields came back")
+        dragRight(on: title)
+        XCTAssertTrue(title.exists, "at the first column too")
+    }
 }

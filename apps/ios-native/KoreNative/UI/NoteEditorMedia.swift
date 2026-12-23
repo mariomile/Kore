@@ -25,7 +25,7 @@ extension NoteEditor.Coordinator {
         guard !offsets.isEmpty else { (view as? NoteTextView)?.chromeChanged(); return }
         styler.restyleLines(view.textStorage, at: Array(offsets))
         // Pictures change the page's height: the headings moved.
-        (view as? NoteTextView)?.outlineChanged()
+        (view as? NoteTextView)?.chromeChanged()
     }
 
     /// Many arrive at once (the network returned): the note draws again once.

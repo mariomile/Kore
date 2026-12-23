@@ -176,6 +176,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         // The left edge is the system's swipe back.
         guard pan.location(in: view.window).x > 24 else { return false }
         if needsFocus, !view.isFirstResponder, !active { return false }
+        // A wide table or board in the note scrolls under the finger.
+        if pan.startsOnSidewaysScroller { return false }
         return blockLine(at: point) != nil
     }
 

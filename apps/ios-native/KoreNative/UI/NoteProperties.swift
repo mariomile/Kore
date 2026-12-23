@@ -552,7 +552,7 @@ struct NoteFieldList: View {
                     footerButton("Add a property", icon: "Plus") { model.present(.addProperty) }
                     if folded > 0 {
                         footerButton(unfolded ? "Show less" : "\(folded) empty", icon: "ChevronDown", turned: !unfolded) {
-                            unfolded.toggle()
+                            model.folds { unfolded.toggle() }
                         }
                     }
                 }

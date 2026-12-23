@@ -125,11 +125,9 @@ private struct CardBlock: View {
         case let .paragraph(text):
             line(text)
         case let .quote(text):
-            HStack(alignment: .top, spacing: Tokens.space2) {
-                Capsule().fill(Color(token: Tokens.surfaceActive)).frame(width: 3)
-                line(text, color: Color(token: Tokens.textSecondary))
-            }
-            .fixedSize(horizontal: false, vertical: true)
+            // Set in and quieter, as in the note.
+            line(text, color: Color(token: Tokens.textSecondary))
+                .padding(.leading, Tokens.space3)
         case let .bullet(text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•").font(.inter(Self.size)).foregroundStyle(Color(token: Tokens.textMuted))

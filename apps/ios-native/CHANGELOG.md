@@ -7,19 +7,37 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.47 (2026-12-22)
+## 0.3.48 (2026-12-23)
 
 ### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
 - Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
 - Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.
 - Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
+- While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
+- What you share is finished with Kore closed: the page's title, text and pictures are in the note when you open it.
+- Pulling down for search draws the search field out of the row at the top, and search opens right under your finger. Cancel puts it back.
+
+### Faster
+- Search and backlinks answer at once while a sync is still bringing notes in.
+- Saving a note or ticking a task no longer redraws the screens behind the one you are on.
+- The tools above the keyboard are ready before you tap: the first tap into a note has less to wait for.
+- The share sheet saves as soon as you tap Save, shows it on the button and closes right after.
+- A sync that brings in many notes gets less in the way of what you are doing, and long task lists are put in order faster.
 
 ### Fixed
 - A double tap on a word selects that word, never the last one of the note.
-- Sliding along the tab bar closes its menu when you let go, with no extra tap.
+- The cursor stays where you tapped while the keyboard comes up, however slow it is.
+- Holding a tab, or sliding along the tab bar, shows its menu only while your finger is down: letting go always closes it. Let go on a row to open it.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
 - Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
+- On a type's page, swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
+- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
+- A quote is set in and grey, without the line at its left, as on the Mac.
+- Sharing from an app that is busy no longer opens on "Couldn't save".
+- Pulling down for search no longer moves or shakes the note.
+- Hiding or showing a note's properties moves the text smoothly with them: the rows never show over the words.
+- Opening On this day or the backlinks at the end of a page brings their rows into view, and closing them leaves the page where it is.
 
 ## 0.3.46 (2026-12-22)
 

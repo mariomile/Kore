@@ -78,6 +78,35 @@ enum AgentActivity {
         return (String(decoding: bytes, as: UTF8.self), from + UInt64(bytes.count))
     }
 
+    // MARK: Lines
+
+    /// Shorter lines match too much of a note to be told apart.
+    private static let minLine = 3
+
+    /// Where a write's `lines` stand in a note's text, without their line
+    /// breaks. A line with no word in it (`---`, a fence) is never one, and
+    /// neither is one of the frontmatter's.
+    static func lineRanges(in text: String, lines: [String]) -> [NSRange] {
+        let wanted = Set(lines.filter { $0.utf16.count >= minLine && $0.contains { $0.isLetter || $0.isNumber } })
+        guard !wanted.isEmpty else { return [] }
+        let whole = text as NSString
+        var ranges: [NSRange] = []
+        var location = NoteFrontmatter(text).bodyOffset
+        while location < whole.length {
+            let (content, next) = line(at: location, in: whole)
+            if wanted.contains(whole.substring(with: content).trimmingCharacters(in: .whitespaces)) { ranges.append(content) }
+            location = next
+        }
+        return ranges
+    }
+
+    /// The line at `location` without its line break, and where the next starts.
+    private static func line(at location: Int, in text: NSString) -> (content: NSRange, next: Int) {
+        var start = 0, next = 0, end = 0
+        text.getLineStart(&start, end: &next, contentsEnd: &end, for: NSRange(location: location, length: 0))
+        return (NSRange(location: start, length: end - start), next)
+    }
+
     // MARK: Passages
 
     /// Inline syntax the editor may or may not show: left out on both sides.
@@ -137,12 +166,10 @@ enum AgentActivity {
         var blocks: [(start: Int, text: NSString, at: [Int])] = []
         var location = 0
         while location < whole.length {
-            let line = whole.lineRange(for: NSRange(location: location, length: 0))
-            var content = line
-            while content.length > 0, [10, 13].contains(whole.character(at: NSMaxRange(content) - 1)) { content.length -= 1 }
+            let (content, next) = line(at: location, in: whole)
             let n = normalize(whole.substring(with: content))
             blocks.append((content.location, n.text as NSString, n.at))
-            location = NSMaxRange(line)
+            location = next
         }
         var ranges: [NSRange] = []
         for passage in passages {

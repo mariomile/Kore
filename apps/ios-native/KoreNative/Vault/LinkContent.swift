@@ -344,31 +344,48 @@ extension PendingSourceNotes {
     /// them, merged with what was edited since. A note in another vault
     /// waits, as does one the network failed, one made private and one its
     /// open page is reading; one moved or deleted meanwhile is left as it is.
-    /// `wrote` hears each path, on the caller's task.
-    func fill(in vault: Vault, read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read, wrote: (String) async -> Void) async {
-        for item in items() where holds(item, in: vault) {
-            guard !Task.isCancelled else { return }
-            // Read by its open page, now or since this round began.
-            guard await !Self.held.contains(item.note.id), waits(item) else { continue }
-            do {
-                // The note may be gone by the time the page has answered.
-                if let content = try await read(item.note, vault), holds(item, in: vault) {
-                    if let card = item.card {
-                        let base = try vault.read(item.path)
-                        // Its own line only: the same post shared twice is two lines.
-                        if let at = Self.line(card, in: base) {
-                            _ = try vault.save(base.replacingCharacters(in: at, with: XPostCard.indented(item.note.block(with: content), by: XPostCard.indent(of: card))), to: item.path, base: base)
-                        }
-                    } else {
-                        _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
-                    }
-                    await wrote(item.path)
+    /// Several are read at once, so a page slow to answer holds nobody back
+    /// (a share's wake gives the reading a few seconds); one at a time is
+    /// written. `wrote` hears each path, on the caller's task.
+    func fill(in vault: Vault, read: @escaping @Sendable (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read, wrote: (String) async -> Void) async {
+        var waiting = items().filter { holds($0, in: vault) }[...]
+        await withTaskGroup(of: (Item, SourceNote.Content?)?.self) { group in
+            func readNext() {
+                guard !Task.isCancelled, let item = waiting.popFirst() else { return }
+                group.addTask {
+                    // Read by its open page, now or since this round began.
+                    guard await !Self.held.contains(item.note.id), waits(item) else { return nil }
+                    // One the network failed waits for the next round.
+                    do { return (item, try await read(item.note, vault)) } catch { return nil }
                 }
-                remove(item)
-            } catch {
-                continue
+            }
+            for _ in 0..<Self.atOnce { readNext() }
+            while let answer = await group.next() {
+                if let (item, content) = answer { await write(content, for: item, in: vault, wrote: wrote) }
+                readNext()
             }
         }
+    }
+
+    private static let atOnce = 4
+
+    private func write(_ content: SourceNote.Content?, for item: Item, in vault: Vault, wrote: (String) async -> Void) async {
+        do {
+            // The note may be gone by the time the page has answered.
+            if let content, holds(item, in: vault) {
+                if let card = item.card {
+                    let base = try vault.read(item.path)
+                    // Its own line only: the same post shared twice is two lines.
+                    if let at = Self.line(card, in: base) {
+                        _ = try vault.save(base.replacingCharacters(in: at, with: XPostCard.indented(item.note.block(with: content), by: XPostCard.indent(of: card))), to: item.path, base: base)
+                    }
+                } else {
+                    _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+                }
+                await wrote(item.path)
+            }
+            remove(item)
+        } catch {}
     }
 
     private func holds(_ item: Item, in vault: Vault) -> Bool {

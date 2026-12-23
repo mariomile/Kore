@@ -64,19 +64,19 @@ struct TauriMoveSheet: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: Tokens.space2) {
-            VStack(alignment: .leading, spacing: Tokens.space2) {
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            HStack(spacing: Tokens.space2) {
                 Text(title).font(.kore(.title)).foregroundStyle(Color(token: Tokens.text))
                     .accessibilityAddTraits(.isHeader)
-                Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                KoreIconButton(icon: "Close", label: "Close", kind: .content) { dismiss() }
+                    .disabled(running)
+                    .opacity(running ? 0 : 1)
             }
-            .contentTransition(.opacity)
-            Spacer(minLength: 0)
-            KoreIconButton(icon: "Close", label: "Close", kind: .content) { dismiss() }
-                .disabled(running)
-                .opacity(running ? 0 : 1)
+            Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .contentTransition(.opacity)
         .padding(.leading, Tokens.cardInset)
     }
 

@@ -155,6 +155,7 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/AgentIndex.swift"],
         "tests": [
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testTheBundledKoreIndexesAVault"
         ]
       },
@@ -793,6 +794,7 @@
           "apps/macos-native/KoreMac/UI/VaultMenu.swift#kore/recent-graphs.json"
         ],
         "tests": [
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testRecordsTheVaultInTheListTheKoreAppAndKoreMcpRead",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
         ]
@@ -947,6 +949,7 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"],
         "tests": [
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
         ]
       },

@@ -20,6 +20,9 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary]
     @State private var filter = ""
+    /// The notes whose text says `filter`, with the words they say it in: the
+    /// index's answer, which joins the titles a moment later.
+    @State private var said: [String: String] = [:]
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
@@ -51,7 +54,7 @@ struct NotesPage: View {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
             let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
-            let files: [VaultFile], tagged: Int, below: Bool
+            let files: [VaultFile], tagged: Int, below: Bool, said: [String: String]
         }
         var key: Key?
         var tagged: [NoteSummary] = []
@@ -66,7 +69,7 @@ struct NotesPage: View {
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
-                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }())
+                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }(), said: said)
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
             if filter.isEmpty { Self.kept[scope] = listing }
@@ -132,10 +135,29 @@ struct NotesPage: View {
             }
             await loadFiles()
         }
+        .task(id: BodyFilter(scope: scope, text: filterText, notes: store.notesVersion)) { await readBodies() }
         // Files moved or removed here, or brought by a sync.
         .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk).receive(on: RunLoop.main)) { _ in
             Task { await loadFiles() }
         }
+    }
+
+    /// What the text search answers for: asked again when a note changes.
+    private struct BodyFilter: Equatable {
+        let scope: Scope, text: String, notes: Int
+    }
+
+    private var filterText: String { filter.trimmingCharacters(in: .whitespaces) }
+
+    private func readBodies() async {
+        // One letter starts a word in nearly every note.
+        guard case .folder(let folder) = scope, filterText.count > 1 else {
+            if !said.isEmpty { said = [:] }
+            return
+        }
+        let found = await store.words(saying: filterText, under: folder)
+        guard !Task.isCancelled else { return }
+        said = found
     }
 
     private func loadFiles() async {
@@ -252,8 +274,13 @@ struct NotesPage: View {
     }
 
     private var listedNotes: [NoteSummary] {
-        let q = filter.trimmingCharacters(in: .whitespaces)
-        let list = q.isEmpty ? scoped : scoped.filter { $0.matches(q) }
+        let q = filterText
+        let list = q.isEmpty ? scoped : scoped.compactMap { note in
+            guard let words = said[note.path] else { return note.matches(q) ? note : nil }
+            var note = note
+            note.preview = words
+            return note
+        }
         if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
         return list.sorted { $0.modified > $1.modified }
     }
@@ -264,7 +291,7 @@ struct NotesPage: View {
         let found: [VaultFile]
         switch scope {
         case .folder(let folder):
-            let q = filter.trimmingCharacters(in: .whitespaces)
+            let q = filterText
             found = files.filter { $0.folder == folder && (q.isEmpty || $0.name.localizedStandardContains(q)) }
         case .all where show == ShowMenu.everything: found = files
         case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []

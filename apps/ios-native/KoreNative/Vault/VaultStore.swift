@@ -187,10 +187,25 @@ final class VaultStore {
     /// One search, without touching `searchResults`: the All notes list and
     /// the global search sheet each run their own.
     func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> [NoteSummary] {
-        let vault = self.vault, parsed = ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips)
+        await results(of: ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips))
+    }
+
+    /// Every note under `folder` that says `query`, and the words it says it
+    /// with, by path: what a folder's own filter adds to titles and first
+    /// lines. A keystroke stops the one before it.
+    func words(saying query: String, under folder: String) async -> [String: String] {
+        cancelSearch()
+        var parsed = ParsedSearchQuery.parse(query)
+        if !folder.isEmpty { parsed.filters.paths.append(folder + "/") }
+        let found = await results(of: parsed, limit: .max)
+        return Dictionary(found.map { ($0.path, $0.preview) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func results(of parsed: ParsedSearchQuery, limit: Int = 100) async -> [NoteSummary] {
+        let vault = self.vault
         while !Task.isCancelled {
             // Nil when another page's keystroke stopped it: this one still wants its answer.
-            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed) }).value { return found }
+            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed, limit: limit) }).value { return found }
         }
         return []
     }

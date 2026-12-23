@@ -20,7 +20,7 @@ words for the person using the app.
 - Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
 
 ### Fixed
-- Lock from AI, or a property added, on a daily note changes that day, never the note you had open before.
+- Locking a daily note, or sharing it with a private link, no longer changes the note you had open before.
 - Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
 - Tables in a chat answer draw as tables, and each step keeps its own paragraph.
 - Bold inside italic, and italic inside bold, draw as both.

@@ -83,7 +83,7 @@ export async function moveNote(
     refuse('`from` and `to` are the same path.')
   }
   if (sameFile(from, to)) {
-    refuse('`from` and `to` differ only in capitals, which is one file on Mac and iPhone.')
+    refuse('`from` and `to` differ only in capitals, which is one file on a Mac.')
   }
   const note = await store.get(from)
   if (note === null) {

@@ -87,7 +87,7 @@ describe('move_note', () => {
     expect(await store.get('b/y.md')).toBeNull()
   })
 
-  it('refuses a change of capitals only: on a Mac or an iPhone both names are one file', async () => {
+  it('refuses a change of capitals only: on a Mac both names are one file', async () => {
     await seed({ 'Ideas/growth trick.md': '# Growth\n' })
     const { error } = await move('Ideas/growth trick.md', 'ideas/Growth Trick.md')
     expect(error).toBe(true)

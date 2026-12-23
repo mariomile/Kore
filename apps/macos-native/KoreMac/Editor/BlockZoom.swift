@@ -53,6 +53,7 @@ extension EditorSession {
             layer.add(fade, forKey: "zoom")
         }
         styler.setZoom(range, in: storage)
+        MainActor.assumeIsolated { find?.noteChanged() }
         view.zoomBar = range.map { breadcrumb(above: $0, in: storage.string as NSString) }
         let selection = view.selectedRange()
         if let range, !NSLocationInRange(selection.location, range) {

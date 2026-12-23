@@ -137,7 +137,7 @@ struct TaskEntity: AppEntity {
         notePath = task.notePath
         offset = task.offset
         raw = task.raw
-        text = task.text
+        text = task.shownText
         // A daily note reads as its day, not 2026-12-04.
         noteTitle = NoteSummary(path: task.notePath, title: task.noteTitle, preview: "", modified: task.noteModified, folder: "").displayTitle
     }

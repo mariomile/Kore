@@ -18,7 +18,7 @@ struct WhatsNewView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 content
                     .padding(.horizontal, Tokens.screenMargin)
                     .padding(.top, Tokens.space2)

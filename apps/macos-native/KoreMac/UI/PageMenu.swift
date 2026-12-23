@@ -103,7 +103,7 @@ private struct PageMenu: View {
                     }
                     let folded = PropertyPanelPrefs.shared.isFolded(path)
                     MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
-                        run { PropertyPanelPrefs.shared.toggleFold(path) }
+                        run { PageFold.perform { PropertyPanelPrefs.shared.toggleFold(path) } }
                     }
                 }
                 gap
@@ -114,8 +114,7 @@ private struct PageMenu: View {
                 footer(foot)
             }
         }
-        .padding(6)
-        .frame(width: 296)
+        .menuCard(width: 296)
         .task(id: path) {
             guard let path else { return }
             text = session.currentText(of: path) ?? ""

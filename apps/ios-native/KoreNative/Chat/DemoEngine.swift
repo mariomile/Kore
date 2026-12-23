@@ -18,6 +18,27 @@ struct DemoEngine: ChatEngine {
     - Get Friday's launch ready
     """
 
+    /// The answer to a question that names a table: words, a step, then words
+    /// and tables with sides, marks, a link and a long column.
+    private static let tables = """
+    Here's what the vault holds, **by type**.
+
+    | Type | Notes |
+    |---|---:|
+    | Book | 42 |
+    | Person | 128 |
+    | Project | To check |
+
+    ### What to do next
+
+    | Tag | Notes | Advice |
+    |---|---:|---|
+    | `type/goal` | 26 | **Goal**. Has a due date, a state and linked projects, so it reads well as a table of its own. |
+    | `type/output` | 139 | **Output**. Split what was shipped from what is only a draft first, see [[Project Atlas|Atlas]]. |
+
+    That's all of them.
+    """
+
     private static let wrote = ["Projects/Project Atlas.md", "Projects/Garden.md", "Knowledge/Writing well.md", "Inbox/Recipes.md", "Inbox/Ideas for the weekend.md", "People/Ada Lovelace.md"]
 
     /// Harness only, `-KoreDemoTools YES`: runs the memory and collection tools
@@ -84,7 +105,12 @@ struct DemoEngine: ChatEngine {
                         try await Task.sleep(for: .milliseconds(1200))
                     }
                     var chunk = ""
-                    for (i, word) in Self.answer.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
+                    let asksTable = history.last { $0.role == .user }?.text.localizedCaseInsensitiveContains("table") == true
+                    if asksTable {
+                        continuation.yield(.text("I'll count the notes of each type first."))
+                        continuation.yield(.activity(ToolActivity(tool: "search_notes", summary: "Looked through notes")))
+                    }
+                    for (i, word) in (asksTable ? Self.tables : Self.answer).split(separator: " ", omittingEmptySubsequences: false).enumerated() {
                         chunk += (i == 0 ? "" : " ") + word
                         // Two or three words per delta, as a model's tokens arrive.
                         if i % 3 == 2 {

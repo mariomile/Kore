@@ -55,9 +55,10 @@ enum TaskText {
         }
     }
 
-    /// The task's words without Markdown: `[[a|b]]` reads b, `[t](u)` reads t.
+    /// The task's words without Markdown: `[[a|b]]` reads b, `[t](u)` reads t,
+    /// and a post or picture is left out (`TaskItem.embeds`).
     static func plain(_ markdown: String) -> String {
-        var s = markdown
+        var s = InlineEmbeds.split(markdown).words
         let rules: [(String, String)] = [
             (#"\[\[([^\]|]+)\|([^\]]+)\]\]"#, "$2"),
             (#"\[\[([^\]]+)\]\]"#, "$1"),

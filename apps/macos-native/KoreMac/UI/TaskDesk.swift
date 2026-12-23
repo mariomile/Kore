@@ -182,7 +182,10 @@ final class TaskDesk {
         static let delete = Change(name: "Delete Task", told: true) { _ = try $0.removeTask($1) }
         static let bullet = Change(name: "Convert to Bullet") { _ = try $0.convertTaskToBullet($1) }
         static func words(_ words: String) -> Change {
-            Change(name: "Edit Task") { _ = try $0.updateTask($1, text: words, due: $1.due, time: $1.dueTime, priority: $1.priority) }
+            Change(name: "Edit Task") { vault, task in
+                _ = try vault.updateTask(task, text: words, due: task.linkedDay(in: words) ?? task.due,
+                                         time: task.linkedTime(in: words) ?? task.dueTime, priority: task.priority)
+            }
         }
         static func due(_ day: Date?) -> Change {
             Change(name: "Schedule Task") {

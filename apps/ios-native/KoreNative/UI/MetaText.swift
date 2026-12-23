@@ -34,7 +34,7 @@ enum MetaText {
 
     /// The pieces of `line`, its list or task marker read off the front.
     static func pieces(_ line: String) -> [Piece] {
-        var rest = line.trimmingCharacters(in: .whitespaces)
+        var rest = InlineEmbeds.reading(line).trimmingCharacters(in: .whitespaces)
         var out: [Piece] = []
         if let marker = rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
             out.append(.task(done: TaskMarks.closed(in: rest[marker])))

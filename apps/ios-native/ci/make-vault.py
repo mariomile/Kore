@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """A small synthetic vault for CI screenshots: folders, tags, two types, daily notes with
 tasks (one overdue, one due tomorrow), a private note. No real content."""
-import datetime, os, sys
+import datetime, os, pathlib, sys
+
+import card_files
 
 root = sys.argv[1]
 today = datetime.date.today()
@@ -25,6 +27,8 @@ notes = {
     "tags/person.md": "---\nkore: tag\n---\n# Person\n",
     "Journal.md": "---\nprivate: true\n---\n# Journal\n\nPrivate thoughts stay on the phone.\n",
 }
+# First, so the notes below stay the newest (FileCardTests).
+card_files.write(pathlib.Path(root) / "Card flow")
 for path, text in notes.items():
     full = os.path.join(root, path)
     os.makedirs(os.path.dirname(full), exist_ok=True)

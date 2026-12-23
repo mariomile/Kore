@@ -76,7 +76,7 @@ struct PersonalitiesSettings: View {
         active = profile?.slug
         // A pinned agent CLI also steers the chat's model, as on the desktop.
         if let kind = profile?.provider, let host = HostEngines.all.first(where: { $0.id == kind }) {
-            ChatSettings.model = ChatModelChoice(providerID: host.id, model: profile?.model ?? host.models.first?.id ?? "default")
+            ChatSettings.model = ChatModelChoice(providerID: host.id, model: host.modelID(profile?.model))
         }
     }
 
@@ -416,7 +416,9 @@ private struct RoutineEditor: View {
 /// Settings > AI in Kore > Tools (Tauri's mcp-section.tsx): MCP servers the
 /// chat's Claude Code and Codex runs may use. Tokens go to the Keychain.
 struct McpToolsSettings: View {
+    @Environment(MacSession.self) private var session
     @State private var servers = McpServers.shared
+    @State private var ownMcp = false
     @State private var adding = false
     @State private var name = ""
     @State private var remote = false
@@ -453,6 +455,13 @@ struct McpToolsSettings: View {
                     }
                 }
             }
+            if let root = session.store?.vault.root.path {
+                SettingsSwitch("Let Kore chat use your own MCP servers and connectors",
+                               "In this vault, Claude Code and Codex chat also get the servers and connectors you set up in those apps, like Gmail or Granola. Your messages and the notes the agent reads can reach them. Private notes stay locked, unless a server reads your files itself.",
+                               isOn: $ownMcp)
+                    .onAppear { ownMcp = OwnMcp.optedIn(root) }
+                    .onChange(of: ownMcp) { _, on in OwnMcp.set(root, on) }
+            }
         }
     }
 
@@ -465,6 +474,7 @@ struct McpToolsSettings: View {
             }
             if remote {
                 SettingsTextField(placeholder: "https://mcp.example.com/mcp", text: $url, mono: true, width: 420)
+                    .accessibilityLabel("Server URL")
             } else {
                 SettingsTextField(placeholder: "npx -y @modelcontextprotocol/server-github", text: $command, mono: true, width: 420)
             }

@@ -43,9 +43,22 @@ struct CloudAccess: Codable, Equatable, Sendable {
     private static let account = "kore-cloud-device"
     #endif
 
+    /// Harness only: a debug build of the Mac started with
+    /// `-KoreDemoKoreCloudURL` and `-KoreDemoKoreCloudKey` is on that test
+    /// Cloud, and leaves the login keychain as it is.
+    static var demo: CloudAccess? {
+        #if DEBUG && os(macOS)
+        guard let url = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudURL"),
+              let key = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudKey") else { return nil }
+        return CloudAccess(url: url, key: key, deviceId: "demo", deviceName: "Mac")
+        #else
+        return nil
+        #endif
+    }
+
     static var saved: CloudAccess? {
-        get { Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
-        set { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account) }
+        get { demo ?? Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
+        set { if demo == nil { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account) } }
     }
 }
 
@@ -157,11 +170,13 @@ struct CloudDevices: Decodable, Sendable {
 }
 
 /// An agent approved on Kore Cloud's consent page (`GET /agents`).
-struct CloudAgent: Decodable, Identifiable, Sendable {
+struct CloudAgent: Decodable, Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     /// Where it signed in from (`claude.ai`, `chatgpt.com`); absent on older Workers.
     let host: String?
+    /// What it was let in to do; absent on older Workers.
+    var access: AgentAccess? = nil
 }
 
 enum CloudError: LocalizedError {
@@ -365,16 +380,24 @@ struct CloudClient: Sendable {
               let url = link.queryItems?.first(where: { $0.name == "url" })?.value,
               let code = link.queryItems?.first(where: { $0.name == "code" })?.value?.lowercased(),
               code.range(of: "^[0-9a-f]{16,128}$", options: .regularExpression) != nil,
-              let worker = URLComponents(string: url), let host = worker.host,
+              let worker = origin(url) else { return nil }
+        return (worker, code)
+    }
+
+    /// A Worker's address as an origin (`https://host`), or nil when a key
+    /// must not go there: only https, except a `wrangler dev` Worker on this
+    /// machine in debug builds.
+    static func origin(_ url: String) -> String? {
+        guard let worker = URLComponents(string: url), let scheme = worker.scheme?.lowercased(), let host = worker.host?.lowercased(),
               worker.user == nil, worker.password == nil else { return nil }
-        var secure = worker.scheme == "https"
+        var secure = scheme == "https"
         #if DEBUG
-        secure = secure || (worker.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+        secure = secure || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
         #endif
         guard secure else { return nil }
         let port = worker.port.map { ":\($0)" } ?? ""
-        let printedHost = host.contains(":") ? "[\(host)]" : host
-        return ("\(worker.scheme!)://\(printedHost)\(port)", code)
+        let printedHost = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        return "\(scheme)://\(printedHost)\(port)"
     }
 
     /// Trades a pairing code for this device's own key. The code works once.

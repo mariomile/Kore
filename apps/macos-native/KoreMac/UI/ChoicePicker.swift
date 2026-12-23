@@ -28,14 +28,16 @@ struct PickerChoice: Identifiable {
 /// The picker Kore opens from a "+" or a value (Tauri's cmdk popovers:
 /// note-type-picker.tsx, property option pickers): a search field, the
 /// choices grouped under quiet headings (space, never lines), arrows move
-/// the lit row, Return picks it, Esc closes.
+/// the lit row, Return picks it, Esc closes. The field and the rows share
+/// their edges: the lit row is as wide as the field, glyph under glyph.
 struct ChoicePicker: View {
     let prompt: String
     let empty: String
     /// The rows for what is typed.
     let rows: (String) -> [PickerChoice]
     let close: () -> Void
-    var width: CGFloat = 256
+    var width: CGFloat = Self.widths.lowerBound
+    private static let widths: ClosedRange<CGFloat> = 256...400
     @State private var query = ""
     @State private var lit = 0
 
@@ -43,7 +45,7 @@ struct ChoicePicker: View {
         let shown = rows(query.trimmingCharacters(in: .whitespaces))
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: MacTokens.space2) {
-                KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
+                KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 16)
                 KeyField(text: $query, placeholder: prompt, weight: .regular, accessibilityLabel: prompt,
                          submit: { choose(lit, in: shown) }, cancel: close, keys: { key in
                              switch key {
@@ -57,14 +59,14 @@ struct ChoicePicker: View {
             .frame(height: 28)
             .background(Capsule().fill(MacTokens.surfaceHover))
             .padding(MacTokens.space2)
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, choice in
                         if let section = choice.section, index == 0 || shown[index - 1].section != section {
                             Text(section)
                                 .font(MacTokens.meta)
                                 .foregroundStyle(MacTokens.textMuted)
-                                .padding(.horizontal, MacTokens.space2)
+                                .padding(.horizontal, MacTokens.space3)
                                 .padding(.top, index == 0 ? 0 : MacTokens.space2)
                                 .padding(.bottom, 2)
                         }
@@ -78,17 +80,25 @@ struct ChoicePicker: View {
                     if shown.isEmpty {
                         Text(empty).font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                            .padding(.horizontal, MacTokens.space2)
+                            .padding(.horizontal, MacTokens.space3)
                     }
                 }
-                .padding(.horizontal, MacTokens.space1)
-                .padding(.bottom, MacTokens.space1)
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
             }
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: width)
+        .panelWidth(width)
         .accessibilityIdentifier("picker")
+    }
+
+    /// The width that shows the longest of `options` whole, within reason:
+    /// past the widest, the badge shortens in its middle.
+    static func width(showing options: [String]) -> CGFloat {
+        let widest = options.map(OptionBadge.width).max() ?? 0
+        let whole = widest + ChoiceRow.besideBadge + 2 * MacTokens.space2
+        return min(max(whole, widths.lowerBound), widths.upperBound)
     }
 
     private func choose(_ index: Int, in shown: [PickerChoice]) {
@@ -100,6 +110,10 @@ struct ChoicePicker: View {
 }
 
 private struct ChoiceRow: View {
+    /// What a row holds besides its option's badge: the insets, the check and the gaps
+    /// around the spacer (its own least length and the stack's two).
+    static let besideBadge = 2 * MacTokens.space3 + 3 * MacTokens.space2 + checkSize
+    private static let checkSize: CGFloat = 12
     let choice: PickerChoice
     let lit: Bool
 
@@ -113,17 +127,18 @@ private struct ChoiceRow: View {
                 KoreIcon(name: name, size: 14).foregroundStyle(MacTokens.textSecondary).frame(width: 16)
                 Text(choice.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
             case .option(let colors):
-                OptionBadge(option: choice.title, colors: colors)
+                // Options often differ at their end (`… #2`): that stays.
+                OptionBadge(option: choice.title, colors: colors, fits: true).truncationMode(.middle)
             }
             Spacer(minLength: MacTokens.space2)
             if let trailing = choice.trailing {
                 Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
             }
             if choice.picked {
-                KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.accent)
+                KoreIcon(name: "Check", size: Self.checkSize).foregroundStyle(MacTokens.accent)
             }
         }
-        .padding(.horizontal, MacTokens.space2)
+        .padding(.horizontal, MacTokens.space3)
         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(lit ? MacTokens.surfaceActive : .clear))
         .contentShape(Rectangle())

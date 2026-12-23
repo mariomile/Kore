@@ -27,6 +27,34 @@ final class CalloutTests: XCTestCase {
         XCTAssertEqual(under, MacBlock.inner, accuracy: 1.5)
     }
 
+    /// Turn into keeps a nested item's callout in its list, indented.
+    func testACalloutUnderAnItemDrawsAsOne() {
+        let storage = NSTextStorage(string: "- Plan\n\t> [!NOTE]\n\t> one\n\t- two\n")
+        let styler = MacMarkdownStyler()
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        let one = (storage.string as NSString).range(of: "\t> one")
+        let block = storage.attribute(.macBlock, at: one.location, effectiveRange: nil) as? MacBlock
+        XCTAssertEqual(block?.kind, "note")
+        XCTAssertEqual(block?.last, true)
+    }
+
+    /// Under the title's own ink, what its inline marks hide stays hidden.
+    func testATitleHidesItsInlineMarks() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage(string: "Intro.\n\n> [!note] Trip [[2031-03-04]] with [[Ada Moss|Ada]] and **maps**\n> Body.\n")
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        let text = storage.string as NSString
+        for mark in ["[[2031", "[[Ada Moss|", "**"] {
+            let range = text.range(of: mark)
+            for index in [range.location, range.location + 1] {
+                XCTAssertEqual(storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor, .clear, mark)
+            }
+        }
+        XCTAssertNotNil(storage.attribute(.macChipLabel, at: text.range(of: "2031").location, effectiveRange: nil), "the date draws as its chip")
+    }
+
     func testABulletInsideACalloutDrawsAsABullet() {
         let styler = MacMarkdownStyler()
         let storage = NSTextStorage(string: Self.note)

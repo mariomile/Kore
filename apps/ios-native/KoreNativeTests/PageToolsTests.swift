@@ -174,8 +174,10 @@ final class PageToolsTests: XCTestCase {
         XCTAssertEqual(replies, [true, false])
         XCTAssertEqual(began, ["make_page", "make_page"])
         XCTAssertEqual(lines.map(\.failed), [false], "a page sent back for a fix is not the person's to know")
-        XCTAssertEqual(ActivityRuns.blocks([ToolActivity(tool: "search_notes", summary: "Searched")] + lines).count, 2)
-        XCTAssertEqual(ActivityRuns.touched(lines), [])
+        let search = ToolActivity(tool: "search_notes", summary: "Searched"), failed = ToolActivity(tool: "change_page", summary: "", failed: true)
+        XCTAssertEqual(ActivityRuns.steps([search] + lines + [failed]), [search, failed])
+        XCTAssertEqual(ActivityRuns.pages([search] + lines + [failed]), lines)
+        XCTAssertEqual(ActivityRuns.changed(lines), [])
     }
 
     // MARK: Undo

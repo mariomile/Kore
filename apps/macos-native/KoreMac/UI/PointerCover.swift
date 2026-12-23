@@ -31,7 +31,7 @@ extension View {
     }
 }
 
-private struct PointerSense: NSViewRepresentable {
+struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?
 
@@ -54,6 +54,8 @@ private struct PointerSense: NSViewRepresentable {
 
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        /// Nor does it stand between VoiceOver and the buttons of its row.
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -65,13 +67,34 @@ private struct PointerSense: NSViewRepresentable {
             guard over else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.over, let window = self.window else { return }
-                if !self.visibleRect.contains(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { self.over = false }
+                if !self.holds(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { self.over = false }
             }
         }
 
         override func mouseEntered(with event: NSEvent) { follow(event) }
         override func mouseMoved(with event: NSEvent) { follow(event) }
-        override func mouseExited(with event: NSEvent) { over = false }
+        override func mouseExited(with event: NSEvent) {
+            guard over, rests else { over = false; return }
+            // Read once more when the layout behind this exit is done.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.over else { return }
+                self.over = self.rests
+            }
+        }
+
+        /// Still under the pointer: a layout can take the area away and send an
+        /// exit while the pointer rests on it, which shut a row's × as it was reached.
+        private var rests: Bool {
+            guard NSApp.isActive, let window,
+                  NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+            else { return false }
+            return holds(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
+
+        /// Inside this view's own edges and on screen. AppKit counts a view as
+        /// visible past its edges, so a row's area is as large as its list and
+        /// every row there hears the pointer on one of them.
+        func holds(_ point: NSPoint) -> Bool { bounds.contains(point) && visibleRect.contains(point) }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -79,8 +102,9 @@ private struct PointerSense: NSViewRepresentable {
         }
 
         private func follow(_ event: NSEvent) {
-            over = lands(event)
-            if over { move?(convert(event.locationInWindow, from: nil)) }
+            let point = convert(event.locationInWindow, from: nil)
+            over = holds(point) && lands(event)
+            if over { move?(point) }
         }
 
         /// The pointer is on this page, not on a card laid over the window.

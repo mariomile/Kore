@@ -122,7 +122,7 @@ extension VaultStore {
     nonisolated static func excerpt(of note: NoteSummary, in vault: Vault, characters limit: Int = 400) -> String {
         guard let text = try? vault.read(note.path) else { return note.preview }
         let lines = NoteText.splitFrontmatter(text).1.components(separatedBy: "\n").compactMap { raw -> String? in
-            var line = raw.trimmingCharacters(in: .whitespaces)
+            var line = InlineEmbeds.reading(raw).trimmingCharacters(in: .whitespaces)
             for prefix in [#"^#{1,6}\s+"#, #"^[-*+]\s+(\#(TaskMarks.box)\s+)?"#, #"^\d+[.)]\s+"#, #"^>\s?"#] {
                 if let r = line.range(of: prefix, options: .regularExpression) { line.removeSubrange(r) }
             }

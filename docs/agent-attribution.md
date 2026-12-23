@@ -84,6 +84,10 @@ Kore-Why: Logged the call
   `NoteUndo` (his line alone where both changed one; a note it cannot take apart is
   left as it is), and says how many of his lines stayed.
 - **Why** shows the reasons the run's writes gave, joined with ` · `.
+- Kore Native for Mac reads both: this history (`AgentCommits.week`) and the
+  change feed below. A commit of writes it pulled itself is not counted again
+  (`AgentInk.merged`). It commits an agent's notes two seconds after a write,
+  so that what the owner types next is not in the agent's commit.
 
 ### On a client without git (Kore Native)
 

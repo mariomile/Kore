@@ -6,7 +6,7 @@ the test runner can read the vault but not write it.
 A new flow adds its notes here, never to the workflow. A flow that needs an
 environment variable calls `flow_env(name, value)`: the test reads it as `name`.
 """
-import datetime, json, os, pathlib, shutil, sqlite3, struct, subprocess, sys, tempfile, zipfile, zlib
+import datetime, json, os, pathlib, shutil, sqlite3, struct, subprocess, sys, tempfile, time, zipfile, zlib
 
 
 def flow_env(name, value):
@@ -186,6 +186,24 @@ def git(*args):
 (root / "Undo flow.md").write_text("# Undo flow\n\nWritten before the agent.\n")
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
+# What agents wrote this week and why (AgentInkFlowUITests), as the backup
+# commits it. Before the rename: the newest sitting is ActivityUndoFlowUITests'.
+week = root / "Agentweek flow"
+week.mkdir(exist_ok=True)
+plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
+for name in ("Agentwhy flow", "Agentback flow"):
+    (week / f"{name}.md").write_text(plan % name)
+git("add", "-A")
+git("commit", "-qm", "Kore sync")
+for agent, why, name, text in [
+    ("Claude", "You asked who still has to send a logo", "Agentwhy flow", plan % "Agentwhy flow" + "- Ask Giulia for the logos\n- Book the demo room\n"),
+    ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
+    ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
+    ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
+]:
+    (week / f"{name}.md").write_text(text)
+    git("add", "-A")
+    git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")

@@ -87,7 +87,7 @@ enum ActivityLog {
     }
 
     /// The identity the vault's repository commits the owner's work as.
-    private static func identity(_ root: URL) -> (name: String, email: String)? {
+    static func identity(_ root: URL) -> (name: String, email: String)? {
         guard let name = NoteGit.git(["config", "user.name"], in: root)?.trimmingCharacters(in: .whitespacesAndNewlines),
               let email = NoteGit.git(["config", "user.email"], in: root)?.trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
@@ -99,7 +99,7 @@ enum ActivityLog {
         guard !lines.isEmpty else { return nil }
         let head = lines.removeFirst().split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
         guard head.count >= 4, let seconds = TimeInterval(head[1]) else { return nil }
-        let agent = head.count > 4 ? head[4].split(separator: "\u{1d}").first.map { $0.trimmingCharacters(in: .whitespaces) } : nil
+        let agent = head.count > 4 ? NoteGit.trailer(head[4]) : nil
         let files = lines.compactMap { line -> ActivityFile? in
             let parts = line.split(separator: "\t").map(String.init)
             guard parts.count >= 2, let status = parts.first?.first else { return nil }

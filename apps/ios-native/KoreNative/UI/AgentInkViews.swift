@@ -26,7 +26,7 @@ struct AwayCard: View {
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .lineLimit(1)
                 }
-                Text(AgentInk.summary(away).joined(separator: " "))
+                Text(ink.awaySummary.joined(separator: " "))
                     .font(.inter(15))
                     .foregroundStyle(Color(token: Tokens.text))
                     .fixedSize(horizontal: false, vertical: true)

@@ -37,6 +37,7 @@ final class AgentsLive {
         feed.onEvent = { [weak self] event in
             self?.book.apply(event)
             self?.refresh()
+            if event.kind == .write { GitBackup.shared.agentWrote() }
         }
         feed.onShow = { [weak self] request in self?.show(request) }
         visibility = NotificationCenter.default.addObserver(forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -155,6 +156,32 @@ final class AgentsLive {
                 book.drop(write, of: agent)
                 refresh()
             }
+        }
+    }
+}
+
+extension MacSession {
+    /// Takes back `runs`, all of one agent (Tauri's UndoSittingDialog): asks
+    /// first, then puts each note back as it was before them, keeping what
+    /// was written since.
+    func undo(_ runs: [AgentRun]) {
+        guard let store, let agent = runs.first?.agent else { return }
+        let paths = Set(runs.flatMap(\.paths))
+        let alert = NSAlert()
+        alert.messageText = "Undo \(agent)'s changes?"
+        alert.informativeText = "\(paths.count) note\(paths.count == 1 ? " goes" : "s go") back to how \(paths.count == 1 ? "it was" : "they were") before \(agent) worked. What you wrote since stays."
+        alert.addButton(withTitle: "Undo")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let vault = store.vault
+        Task {
+            // Saves under way land first, so the undo sees them.
+            for path in paths { _ = await NoteWrites.shared.settled(vault.url(for: path)) }
+            let result = AgentInk.shared.undo(runs, in: vault)
+            for path in result.changed {
+                if Vault.present(vault.url(for: path)) { store.noteChangedOnDisk(path) } else { store.noteRemovedOnDisk(path) }
+            }
+            notify(result.words, failed: !result.left.isEmpty)
         }
     }
 }

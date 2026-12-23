@@ -9,15 +9,13 @@ import UIKit
 /// text never runs under it.
 @MainActor
 final class AgentInkMarks {
-    private struct Mark { let line: String; let run: AgentRun }
-
     private weak var view: NoteTextView?
     private let path: String
     private let vault: Vault
     private let styler: MarkdownStyler
     /// Saves what is typed and not on disk yet.
     private let flush: () -> Void
-    private var marks: [Mark] = []
+    private var marks: [InkedStretch] = []
     private var hosts: [UIHostingController<AnyView>] = []
     private var pending: DispatchWorkItem?
     private var observer: NSObjectProtocol?
@@ -51,32 +49,8 @@ final class AgentInkMarks {
     /// Finds the marked lines, makes room under them, and places the marks.
     func refresh() {
         guard let view else { return }
-        let runs = AgentInk.shared.runs(touching: path)
-        var next: [Mark] = []
-        if !runs.isEmpty {
-            let lines = (view.textStorage.string as String).components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            var taken = Set<String>()
-            for run in runs {
-                let added = Set(run.addedLines(path))
-                guard !added.isEmpty else { continue }
-                // Stretches of the run's lines (blank lines between keep a
-                // stretch going); the mark goes under each stretch's last.
-                var last: String?
-                for line in lines {
-                    if line.isEmpty { continue }
-                    if added.contains(line), !taken.contains(line) {
-                        last = line
-                    } else if let end = last {
-                        next.append(Mark(line: end, run: run))
-                        taken.insert(end)
-                        last = nil
-                    }
-                }
-                if let end = last { next.append(Mark(line: end, run: run)); taken.insert(end) }
-            }
-        }
-        marks = next
-        styler.setInkRoom(Dictionary(next.map { ($0.line, Self.room) }, uniquingKeysWith: { a, _ in a }), in: view.textStorage)
+        marks = AgentInk.stretches(of: AgentInk.shared.runs(touching: path), in: path, text: view.textStorage.string)
+        styler.setInkRoom(Dictionary(marks.map { ($0.line, Self.room) }, uniquingKeysWith: { a, _ in a }), in: view.textStorage)
         DispatchQueue.main.async { [weak self] in self?.place() }
     }
 

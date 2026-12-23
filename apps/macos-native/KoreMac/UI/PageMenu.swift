@@ -4,8 +4,9 @@ import SwiftUI
 /// The page's ••• in its pane's corner (Mario 2026-12-18, "niente sidebar,
 /// solo split"): what the right sidebar used to hold for the page in front.
 /// Asking about it and its local graph open in a split beside it; its
-/// versions cover it; its actions run here. The foot says who wrote it last,
-/// how long it is, what links to it and when it was made.
+/// versions cover it; its actions run here. Under them, the agents that
+/// worked on it this week; the foot says who wrote it last, how long it is,
+/// what links to it and when it was made.
 struct PageMenuButton: View {
     let route: MacRoute
     let pane: MacPane.ID
@@ -33,6 +34,7 @@ struct PageMenuButton: View {
         .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
         .iconHelp("More")
+        .accessibilityIdentifier("page.more")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             PageMenu(route: route, pane: pane) { open = false }
                 .environment(session)
@@ -54,6 +56,12 @@ private struct PageMenu: View {
     @State private var text = ""
 
     private var path: String? { session.notePath(of: route) }
+
+    /// The page whose agents show: the note, or the folder.
+    private var agentsPage: PageAgents.Page? {
+        if case .folder(let folder) = route { return .folder(folder) }
+        return path.map(PageAgents.Page.note)
+    }
 
     private var isNote: Bool {
         if case .note = route { return true }
@@ -102,6 +110,7 @@ private struct PageMenu: View {
                 gap
                 actions(path)
             }
+            if let agentsPage { PageAgents(page: agentsPage) }
             if let foot {
                 gap
                 footer(foot)

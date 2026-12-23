@@ -3,41 +3,69 @@ import SwiftUI
 
 /// The agent's sign after its last line (agent-mark.ts): a caret and a
 /// turning arc while it writes; settled, a quiet avatar that opens onto its
-/// name and Undo on hover or a click.
+/// name and what can be done on hover or a click.
 struct AgentMark: View, Equatable {
-    enum Kind: Equatable { case writing, written(canUndo: Bool), showing }
+    enum Kind {
+        case writing
+        /// Settled this sitting: Undo takes back these writes.
+        case written([AgentPresence.Write])
+        /// A run still inked: when, Keep, Undo and, when it said so, Why.
+        case inked(AgentRun, why: String?)
+        case showing
+    }
     /// How wide the mark is now, for its host to pass on every other click.
     final class Drawn { var width: CGFloat = 0 }
 
     let agent: String
     let kind: Kind
-    /// What Undo takes back.
-    let writes: [AgentPresence.Write]
     /// The drawer opens to the avatar's left, the line ending near the edge.
     let opensLeft: Bool
     let drawn: Drawn
     @State private var hovering = false
     /// Opened with a click or the keyboard, not by the pointer over it.
     @State private var pinned = false
+    /// Its reason in place of its name.
+    @State private var reading = false
     private var open: Bool { hovering || pinned }
 
     nonisolated static func == (one: AgentMark, other: AgentMark) -> Bool {
-        one.agent == other.agent && one.kind == other.kind && one.opensLeft == other.opensLeft
-            && one.writes.map(\.id) == other.writes.map(\.id)
+        guard one.agent == other.agent, one.opensLeft == other.opensLeft else { return false }
+        return switch (one.kind, other.kind) {
+        case (.writing, .writing), (.showing, .showing): true
+        case (.written(let mine), .written(let theirs)): mine.map(\.id) == theirs.map(\.id)
+        case (.inked(let mine, let why), .inked(let theirs, let theirWhy)):
+            mine.id == theirs.id && mine.endMs == theirs.endMs && mine.writes.count == theirs.writes.count && why == theirWhy
+        default: false
+        }
     }
 
     private static let avatar: CGFloat = 16
     private static let inset: CGFloat = 2
 
     /// Its width while closed.
-    static func restingWidth(_ kind: Kind) -> CGFloat { avatar + 2 * inset + (kind == .writing ? 6 : 0) }
+    static func restingWidth(_ kind: Kind) -> CGFloat { avatar + 2 * inset + (isWriting(kind) ? 6 : 0) }
 
-    private var canUndo: Bool { kind == .written(canUndo: true) }
+    /// The room its drawer opens into when the page has it.
+    static func openWidth(_ kind: Kind) -> CGFloat {
+        if case .inked = kind { 460 } else { 260 }
+    }
+
+    private static func isWriting(_ kind: Kind) -> Bool {
+        if case .writing = kind { true } else { false }
+    }
+
+    private var opens: Bool {
+        switch kind {
+        case .writing, .showing: false
+        case .written(let writes): writes.contains { $0.undo != nil }
+        case .inked: true
+        }
+    }
 
     private var label: String {
         switch kind {
         case .writing: "\(agent) is writing"
-        case .written: "Written by \(agent)"
+        case .written, .inked: "Written by \(agent)"
         case .showing: "\(agent) showed you this"
         }
     }
@@ -45,10 +73,10 @@ struct AgentMark: View, Equatable {
     var body: some View {
         HStack(spacing: 0) {
             if opensLeft { drawer }
-            if kind == .writing { AgentPulse(kind: .caret).frame(width: 2, height: 18).padding(.trailing, MacTokens.space1) }
+            if Self.isWriting(kind) { AgentPulse(kind: .caret).frame(width: 2, height: 18).padding(.trailing, MacTokens.space1) }
             // A button, so the keyboard and VoiceOver open it too.
             Button { withAnimation(MacTokens.snappy) { pinned.toggle() } } label: {
-                AgentAvatar(agent: agent, size: Self.avatar, working: kind == .writing)
+                AgentAvatar(agent: agent, size: Self.avatar, working: Self.isWriting(kind))
             }
             .buttonStyle(.korePlain)
             .accessibilityLabel(label)
@@ -56,12 +84,13 @@ struct AgentMark: View, Equatable {
         }
         .padding(Self.inset)
         .background {
-            if open && canUndo {
+            if open && opens {
                 Capsule().fill(MacTokens.surface).overlay { Capsule().strokeBorder(MacTokens.border) }.transition(.opacity)
             }
         }
         .contentShape(Capsule())
         .onPointer { over in withAnimation(MacTokens.snappy) { (hovering, pinned) = (over, false) } }
+        .onChange(of: open) { if !open { reading = false } }
         .help(label)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -71,14 +100,32 @@ struct AgentMark: View, Equatable {
     }
 
     @ViewBuilder private var drawer: some View {
-        if open && canUndo {
+        if open && opens {
             HStack(spacing: 6) {
-                Text(agent)
-                    .font(MacTokens.meta)
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .lineLimit(1)
-                AgentUndoButton(what: "what \(agent) wrote here", id: "agent.mark.undo") {
-                    MacSession.current?.agents.undo(writes, of: agent)
+                switch kind {
+                case .writing, .showing: EmptyView()
+                case .written(let writes):
+                    words(agent)
+                    undoButton("Undo what \(agent) wrote here") { MacSession.current?.agents.undo(writes, of: agent) }
+                case .inked(let run, let why):
+                    let who = "\(agent) · \(DatePrefs.time(Date(timeIntervalSince1970: Double(run.endMs) / 1000)))"
+                    if reading, let why {
+                        // Never narrower than the name was: the drawer would
+                        // slide out from under the pointer and close.
+                        ZStack(alignment: .leading) {
+                            words(who).hidden()
+                            words("\u{201C}\(why)\u{201D}").help(why)
+                        }
+                    } else {
+                        words(who)
+                    }
+                    AgentButton(title: "Keep", says: "Keep what \(agent) wrote", id: "agent.mark.keep") { AgentInk.shared.keep([run.id]) }
+                    undoButton("Undo \(agent)\u{2019}s changes") { MacSession.current?.undo([run]) }
+                    if why != nil {
+                        AgentButton(title: "Why", says: "Why \(agent) wrote this", id: "agent.mark.why", isOn: reading) {
+                            withAnimation(MacTokens.snappy) { reading.toggle() }
+                        }
+                    }
                 }
             }
             .padding(.leading, opensLeft ? 0 : MacTokens.space2)
@@ -86,12 +133,24 @@ struct AgentMark: View, Equatable {
             .transition(.opacity)
         }
     }
+
+    private func words(_ text: String) -> some View {
+        Text(text)
+            .font(MacTokens.meta)
+            .foregroundStyle(MacTokens.textSecondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("agent.mark.words")
+    }
+
+    private func undoButton(_ says: String, _ undo: @escaping () -> Void) -> some View {
+        AgentButton(title: "Undo", says: says, id: "agent.mark.undo", action: undo)
+    }
 }
 
 /// Holds a mark over the text. Its room for the open drawer lets clicks
 /// through to the words under it.
 final class AgentMarkHost: NSHostingView<AgentMark> {
-    static let size = NSSize(width: 260, height: 24)
+    static let height: CGFloat = 24
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let x = convert(point, from: superview).x

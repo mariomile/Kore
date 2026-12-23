@@ -546,8 +546,12 @@ actor CloudSyncEngine {
             if before.map({ !NoteMerge.same($0, change.source ?? "") }) ?? (change.source != nil) {
                 let at = change.updatedAt.flatMap { try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
                     ?? change.updatedAt.flatMap { try? Date($0, strategy: .iso8601) } ?? Date()
-                agentWrites.append(AgentWrite(path: change.path, agent: agent, why: change.why, atMs: Int64(at.timeIntervalSince1970 * 1000),
-                                              seq: change.seq, before: before, after: change.source))
+                let write = AgentWrite(path: change.path, agent: agent, why: change.why, atMs: Int64(at.timeIntervalSince1970 * 1000),
+                                       seq: change.seq, before: before, after: change.source)
+                agentWrites.append(write)
+                // Before the note is on disk: a backup that finds it there
+                // first would sign it as the owner's.
+                try? AgentJournal.record([write], in: vault.root)
             }
         }
         let local = read(change.path)

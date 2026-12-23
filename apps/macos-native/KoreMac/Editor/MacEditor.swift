@@ -946,8 +946,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func refreshInk() {
         guard let text = textView?.string, !text.isEmpty else { return }
         let (path, root, showAll) = (path, vault.root, LineAuthors.showAll)
+        let inked = MainActor.assumeIsolated { AgentInk.shared.runs(touching: path) }
         Self.blames.async {
-            let lines = LineAuthors.lines(of: path, content: text, root: root, showAll: showAll)
+            let lines = LineAuthors.lines(of: path, content: text, root: root, showAll: showAll, inked: inked)
             DispatchQueue.main.async { [weak self] in
                 guard let self, let view = self.textView, let storage = view.textStorage, view.string == text else { return }
                 let had = !self.styler.overlays.isEmpty

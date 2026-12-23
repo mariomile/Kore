@@ -3,8 +3,9 @@ import AppKit
 /// Agents in an open note (Tauri's agent-live-plugin.ts and
 /// agent-show-plugin.ts). The lines an agent wrote arrive as ink, wiped in
 /// left to right in the accent and drying into the page's own colour, with
-/// its avatar after the last one; passages an agent shows are lit by a pen,
-/// swept in under the words. All of it is laid over or under the text and
+/// its avatar after the last one, which stays after what it wrote lately
+/// (AgentInk) until kept; passages an agent shows are lit by a pen, swept in
+/// under the words. All of it is laid over or under the text and
 /// none is written to the file: the note stays the person's page.
 @MainActor
 final class MacAgentMarks {
@@ -15,34 +16,40 @@ final class MacAgentMarks {
         /// The note's writer now, not one that moved on to another note.
         let isHere: Bool
         var last: NSRange
-        var kind: AgentMark.Kind {
-            isHere ? .writing : .written(canUndo: writes.contains { $0.undo != nil })
-        }
+    }
+
+    /// Lines in a row that a run still inked wrote here.
+    private struct Inked {
+        let run: AgentRun
+        /// Its place among the run's.
+        let index: Int
+        let why: String?
+        var last: NSRange
     }
 
     /// One avatar to lay after a line.
     private struct Mark {
-        enum ID: Hashable { case wrote(String), shows }
+        enum ID: Hashable { case wrote(String), inked(String, Int), shows }
         let id: ID
         let agent: String
         let kind: AgentMark.Kind
         let after: NSRange
-        let writes: [AgentPresence.Write]
     }
 
     private let path: String
     private unowned let session: EditorSession
     private var view: MacNoteTextView? { session.textView }
-    private var watch: NSObjectProtocol?
+    private var watches: [NSObjectProtocol] = []
 
     private var written: [Written] = []
+    private var inked: [Inked] = []
     private var show: AgentShowRequest?
     private var passages: [NSRange] = []
     /// The request the note already scrolled to, and the one its pen swept.
     private var scrolledTo = 0
     private var sweptFor = 0
     /// Writes whose ink has played, or that were here before the note opened.
-    private var inked = Set<Int>()
+    private var played = Set<Int>()
 
     private var hosts: [Mark.ID: AgentMarkHost] = [:]
     private var strokes: [AgentPenStroke] = []
@@ -55,13 +62,21 @@ final class MacAgentMarks {
     init(path: String, session: EditorSession) {
         self.path = path
         self.session = session
-        watch = NotificationCenter.default.addObserver(forName: .koreAgentsChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update() }
-        }
+        watches = [
+            NotificationCenter.default.addObserver(forName: .koreAgentsChanged, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            },
+            NotificationCenter.default.addObserver(forName: .koreAgentInkChanged, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.update()
+                    self?.session.refreshInk()
+                }
+            },
+        ]
     }
 
     deinit {
-        if let watch { NotificationCenter.default.removeObserver(watch) }
+        for watch in watches { NotificationCenter.default.removeObserver(watch) }
     }
 
     // MARK: What there is to draw
@@ -72,8 +87,15 @@ final class MacAgentMarks {
         guard let view, let agents = MacSession.current?.agents else { return }
         let writers = agents.picture.filter { agent in agent.writes.contains { $0.path == path } }
         show = agents.shown.flatMap { $0.path == path ? $0 : nil }
-        guard show != nil || !writers.isEmpty || !hosts.isEmpty || !strokes.isEmpty else { return }
+        let runs = AgentInk.shared.runs(touching: path)
+        guard show != nil || !writers.isEmpty || !runs.isEmpty || !written.isEmpty || !inked.isEmpty || !hosts.isEmpty || !strokes.isEmpty else { return }
         let text = view.string
+        var stretches: [String: Int] = [:]
+        inked = AgentInk.stretches(of: runs, in: path, text: text).map { stretch in
+            let index = stretches[stretch.run.id, default: 0]
+            stretches[stretch.run.id] = index + 1
+            return Inked(run: stretch.run, index: index, why: stretch.whys.isEmpty ? nil : stretch.whys.joined(separator: " · "), last: stretch.range)
+        }
         passages = show.map { AgentActivity.passageRanges(in: text, passages: $0.passages) } ?? []
         written = writers.compactMap { agent in
             let writes = agent.writes.filter { $0.path == path }
@@ -91,8 +113,9 @@ final class MacAgentMarks {
 
     /// An edit about to be made: marks ride along until the text is read again.
     func edited(_ range: NSRange, _ replacement: String?) {
-        guard let replacement, !written.isEmpty else { return }
-        for index in written.indices { written[index].last = written[index].last.following(range, replacedBy: (replacement as NSString).length) }
+        guard let length = replacement.map({ ($0 as NSString).length }) else { return }
+        for index in written.indices { written[index].last = written[index].last.following(range, replacedBy: length) }
+        for index in inked.indices { inked[index].last = inked[index].last.following(range, replacedBy: length) }
     }
 
     /// The person typed here: what an agent was showing has done its work.
@@ -113,21 +136,21 @@ final class MacAgentMarks {
     /// Lays everything where the text is now: after an edit, a scroll or a
     /// new width, once the text is laid out.
     func place() {
-        guard show != nil || !written.isEmpty || !hosts.isEmpty || !strokes.isEmpty, let view else { return }
+        guard show != nil || !written.isEmpty || !inked.isEmpty || !hosts.isEmpty || !strokes.isEmpty, let view else { return }
+        let laid = marks(in: view.string as NSString)
         // Before the page is measured: right after the note got shorter (an
         // Undo) there is no page to measure, and nothing asks again.
-        clearGone()
+        clearGone(but: Set(laid.map(\.id)))
         guard let visible = view.embedRange else { return }
         placePen(in: view, visible)
         playInk(in: view, visible)
-        placeMarks(in: view, visible)
+        place(laid, in: view, visible)
         view.agentViews = strokes + Array(hosts.values)
     }
 
     /// Takes away the avatars and the pen of what is no longer there.
-    private func clearGone() {
-        var kept = Set(written.map { Mark.ID.wrote($0.agent.agent) })
-        if show != nil, !passages.isEmpty { kept.insert(.shows) } else { clearPen() }
+    private func clearGone(but kept: Set<Mark.ID>) {
+        if !kept.contains(.shows) { clearPen() }
         for (id, host) in hosts where !kept.contains(id) {
             host.removeFromSuperview()
             hosts[id] = nil
@@ -135,11 +158,28 @@ final class MacAgentMarks {
         view?.agentViews = strokes + Array(hosts.values)
     }
 
-    private func placeMarks(in view: MacNoteTextView, _ visible: NSRange) {
-        var marks = written.map { Mark(id: .wrote($0.agent.agent), agent: $0.agent.agent, kind: $0.kind, after: $0.last, writes: $0.writes) }
-        if let show, let last = passages.last {
-            marks.append(Mark(id: .shows, agent: show.agent, kind: .showing, after: last, writes: []))
+    /// The avatars to lay, one to a line: who is writing there now, else the
+    /// ink's, which knows when and why, else what was written this sitting.
+    private func marks(in text: NSString) -> [Mark] {
+        let live = written.map { one in
+            Mark(id: .wrote(one.agent.agent), agent: one.agent.agent, kind: one.isHere ? .writing : .written(one.writes), after: one.last)
         }
+        let ink = inked.map { one in
+            Mark(id: .inked(one.run.id, one.index), agent: one.run.agent, kind: .inked(one.run, why: one.why), after: one.last)
+        }
+        let writing = Set(written.filter(\.isHere).map { Mark.ID.wrote($0.agent.agent) })
+        var lines = Set<Int>()
+        var marks = (live.filter { writing.contains($0.id) } + ink + live.filter { !writing.contains($0.id) }).filter { mark in
+            let end = min(mark.after.location, text.length)
+            return lines.insert(text.lineRange(for: NSRange(location: end, length: 0)).location).inserted
+        }
+        if let show, let last = passages.last {
+            marks.append(Mark(id: .shows, agent: show.agent, kind: .showing, after: last))
+        }
+        return marks
+    }
+
+    private func place(_ marks: [Mark], in view: MacNoteTextView, _ visible: NSRange) {
         for mark in marks {
             guard visible.touches(mark.after), let box = view.wordBoxes(for: mark.after).last else {
                 hosts[mark.id]?.isHidden = true
@@ -147,8 +187,11 @@ final class MacAgentMarks {
             }
             // Opens into the room it has: to the left when the line ends near the edge.
             let x = box.maxX + MacTokens.space1
-            let left = view.bounds.maxX - x < AgentMarkHost.size.width
-            let root = AgentMark(agent: mark.agent, kind: mark.kind, writes: mark.writes, opensLeft: left, drawn: hosts[mark.id]?.rootView.drawn ?? .init())
+            let resting = AgentMark.restingWidth(mark.kind)
+            let (after, before, wanted) = (view.bounds.maxX - x, x + resting, AgentMark.openWidth(mark.kind))
+            let left = after < wanted && before > after
+            let size = NSSize(width: min(wanted, left ? before : after), height: AgentMarkHost.height)
+            let root = AgentMark(agent: mark.agent, kind: mark.kind, opensLeft: left, drawn: hosts[mark.id]?.rootView.drawn ?? .init())
             let host = hosts[mark.id] ?? AgentMarkHost(rootView: root)
             // Scrolling lays it again and again: SwiftUI hears only a change.
             if host.rootView != root { host.rootView = root }
@@ -157,8 +200,8 @@ final class MacAgentMarks {
                 hosts[mark.id] = host
             }
             host.isHidden = false
-            let origin = NSPoint(x: left ? x + AgentMark.restingWidth(mark.kind) - AgentMarkHost.size.width : x, y: box.midY - AgentMarkHost.size.height / 2)
-            let frame = NSRect(origin: origin, size: AgentMarkHost.size)
+            let origin = NSPoint(x: left ? before - size.width : x, y: box.midY - size.height / 2)
+            let frame = NSRect(origin: origin, size: size)
             if host.frame != frame { host.frame = frame }
         }
     }
@@ -218,15 +261,15 @@ final class MacAgentMarks {
     /// Each write's lines play once, when they are first on the page.
     private func playInk(in view: MacNoteTextView, _ visible: NSRange) {
         let now = AgentActivityFeed.shared.now()
-        for write in written.flatMap(\.writes) where !inked.contains(write.id) {
+        for write in written.flatMap(\.writes) where !played.contains(write.id) {
             guard now - write.atMs < Self.freshMs, !MacTokens.reduceMotion else {
-                inked.insert(write.id)
+                played.insert(write.id)
                 continue
             }
             let ranges = AgentActivity.lineRanges(in: view.string, lines: write.lines)
             // Not on the page yet: the file is still being read again.
             guard !ranges.isEmpty else { continue }
-            inked.insert(write.id)
+            played.insert(write.id)
             for range in ranges where visible.touches(range) {
                 guard let ink = AgentInkView(of: range, in: view) else { continue }
                 view.addSubview(ink)

@@ -10,12 +10,11 @@ struct MacAwayCard: View {
     @State private var ink = AgentInk.shared
     @State private var undoing = false
     @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
 
     var body: some View {
         let away = ink.away
         if !away.isEmpty {
-            let agents = Self.byAgent(away)
+            let agents = AgentInk.byAgent(away)
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 HStack(spacing: MacTokens.space2) {
                     HStack(spacing: -4) {
@@ -26,7 +25,7 @@ struct MacAwayCard: View {
                         .foregroundStyle(MacTokens.textMuted)
                         .lineLimit(1)
                 }
-                Text(AgentInk.summary(away).joined(separator: " "))
+                Text(ink.awaySummary.joined(separator: " "))
                     .font(MacTokens.row)
                     .foregroundStyle(MacTokens.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -37,13 +36,13 @@ struct MacAwayCard: View {
                         withAnimation(MacTokens.snappy) { ink.keep(away.map(\.id)) }
                     }
                     SettingsButton(title: "Undo", icon: "Undo") {
-                        if agents.count == 1 { undo(agents[0]) } else { undoing = true }
+                        if agents.count == 1 { session.undo(agents[0].runs) } else { undoing = true }
                     }
                     .popover(isPresented: $undoing, arrowEdge: .bottom) {
                         ChoicePicker(prompt: "Undo whose changes?", empty: "No agent.", rows: { query in
                             agents.filter { query.isEmpty || $0.agent.localizedStandardContains(query) }.map { entry in
                                 PickerChoice(id: entry.agent, title: entry.agent, face: .icon("Undo"),
-                                             trailing: "\(entry.runs.count) run\(entry.runs.count == 1 ? "" : "s")") { undo(entry) }
+                                             trailing: "\(entry.runs.count) run\(entry.runs.count == 1 ? "" : "s")") { session.undo(entry.runs) }
                             }
                         }, close: { undoing = false }, width: 240)
                     }
@@ -58,39 +57,6 @@ struct MacAwayCard: View {
             .accessibilityIdentifier("away.card")
             .transition(.opacity)
         }
-    }
-
-    /// Tauri's UndoSittingDialog: asks first, then puts each note back as
-    /// it was before the agent, keeping what was written since.
-    private func undo(_ entry: (agent: String, runs: [AgentRun])) {
-        let notes = Set(entry.runs.flatMap(\.paths)).count
-        let alert = NSAlert()
-        alert.messageText = "Undo \(entry.agent)'s changes?"
-        alert.informativeText = "\(notes) note\(notes == 1 ? "" : "s") go back to how \(notes == 1 ? "it was" : "they were") before \(entry.agent) worked. What you wrote since stays."
-        alert.addButton(withTitle: "Undo")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let vault = store.vault
-        Task {
-            // Saves under way land first, so the undo sees them.
-            for path in Set(entry.runs.flatMap(\.paths)) { _ = await NoteWrites.shared.settled(vault.url(for: path)) }
-            let result = ink.undo(entry.runs, in: vault)
-            for path in result.changed {
-                if Vault.present(vault.url(for: path)) { store.noteChangedOnDisk(path) } else { store.noteRemovedOnDisk(path) }
-            }
-            session.notify(result.words, failed: !result.left.isEmpty)
-        }
-    }
-
-    /// The runs per agent, in the order agents last worked.
-    static func byAgent(_ away: [AgentRun]) -> [(agent: String, runs: [AgentRun])] {
-        var order: [String] = []
-        var runs: [String: [AgentRun]] = [:]
-        for run in away {
-            if runs[run.agent] == nil { order.append(run.agent) }
-            runs[run.agent, default: []].append(run)
-        }
-        return order.map { ($0, runs[$0] ?? []) }
     }
 
     /// "9:41", or "yesterday 9:41" for a run that started before today.

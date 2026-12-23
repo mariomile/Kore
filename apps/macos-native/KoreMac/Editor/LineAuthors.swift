@@ -3,13 +3,12 @@ import AppKit
 /// Who wrote each line (Tauri's line-author-shading, Plan 33 A3), from the
 /// vault's Git history: `git blame` over the text as shown, then each
 /// commit's `Kore-Agent` trailer. An agent's lines get a light wash in that
-/// agent's own hue: for a day after the run (agent ink), or always with
-/// Settings > Writing > Show who wrote each line. The owner's lines stay plain.
+/// agent's own hue: while its run is inked (AgentInk: a day, until kept), or
+/// always with Settings > Writing > Show who wrote each line. The owner's
+/// lines stay plain.
 enum LineAuthors {
     static let showAllKey = "kore.mac.lineAuthors"
     static var showAll: Bool { UserDefaults.standard.bool(forKey: showAllKey) }
-    /// How long a run stays inked (AGENT_INK_WINDOW_MS).
-    static let window: TimeInterval = 24 * 60 * 60
 
     struct Line: Sendable {
         let index: Int
@@ -17,10 +16,11 @@ enum LineAuthors {
         let host: Bool
     }
 
-    /// The lines of `content` an agent (or the Kore host) last wrote; empty
-    /// without Git, a repository, or any such line.
-    static func lines(of path: String, content: String, root: URL, showAll: Bool, now: Date = .now) -> [Line] {
-        guard NoteGit.available, FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) else { return [] }
+    /// The lines of `content` an agent last wrote, in one of its `inked` runs
+    /// or, with `showAll`, whenever (the Kore host's too); empty without Git,
+    /// a repository, or any such line.
+    static func lines(of path: String, content: String, root: URL, showAll: Bool, inked: [AgentRun]) -> [Line] {
+        guard showAll || !inked.isEmpty, NoteGit.available, FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) else { return [] }
         let shown = FileManager.default.temporaryDirectory.appendingPathComponent("kore-blame-\(UUID().uuidString).md")
         guard (try? content.write(to: shown, atomically: true, encoding: .utf8)) != nil else { return [] }
         defer { try? FileManager.default.removeItem(at: shown) }
@@ -44,8 +44,12 @@ enum LineAuthors {
                 time = t
             }
         }
-        let since = now.timeIntervalSince1970 - window
-        let wanted = Set(byLine.filter { $0.1 != String(repeating: "0", count: 40) && (showAll || $0.2 >= since) }.map(\.1))
+        // A commit's time is in whole seconds.
+        func isInked(_ time: TimeInterval, by agent: String? = nil) -> Bool {
+            let ms = Int64(time) * 1000
+            return inked.contains { $0.startMs < ms + 1000 && ms <= $0.endMs && (agent == nil || AgentIdentity($0.agent).name == agent) }
+        }
+        let wanted = Set(byLine.filter { $0.1 != String(repeating: "0", count: 40) && (showAll || isInked($0.2)) }.map(\.1))
         guard !wanted.isEmpty,
               let log = NoteGit.git(["log", "--no-walk", "--format=%H%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1e"] + Array(wanted), in: root)
         else { return [] }
@@ -57,8 +61,9 @@ enum LineAuthors {
             if !agent.isEmpty { writers[fields[0]] = (agent, false) }
             else if fields[1] == "Kore host", showAll { writers[fields[0]] = ("Kore host", true) }
         }
-        return byLine.compactMap { index, commit, _ in
-            writers[commit].map { Line(index: index, agent: $0.0, host: $0.1) }
+        return byLine.compactMap { index, commit, time in
+            guard let (agent, host) = writers[commit], showAll || isInked(time, by: agent) else { return nil }
+            return Line(index: index, agent: agent, host: host)
         }
     }
 

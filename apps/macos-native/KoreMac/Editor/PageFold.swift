@@ -15,11 +15,13 @@ import SwiftUI
 
     /// Runs `change`, which folds or unfolds a section. Every page on screen
     /// takes part: two panes on one note share its folds. What stands under
-    /// the section in its own view travels on the page's spring.
-    static func perform(_ change: () -> Void) {
+    /// the section in its own view travels on the page's spring. A section
+    /// opened at the page's end comes up into view, unless it opens `inPlace`:
+    /// one row of it, which stays under the pointer.
+    static func perform(inPlace: Bool = false, _ change: () -> Void) {
         ActionSignpost.begin("pageFold")
         let shown = pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !$0.embedded }
-        for page in shown { page.beginFold() }
+        for page in shown { page.beginFold(inPlace: inPlace) }
         withAnimation(MacTokens.smooth, change)
         for page in shown {
             page.drawSections()
@@ -37,6 +39,8 @@ struct PageFoldStart {
     /// Where the properties end, under the title.
     let edge: CGFloat
     let scroll: CGFloat
+    /// Nothing scrolls to show what opened.
+    let inPlace: Bool
     /// The page is being laid out for the fold right now.
     var isLanding = false
 
@@ -72,13 +76,13 @@ extension MacNoteTextView {
     }
 
     /// Remembers how the page stands before a section changes height.
-    func beginFold() {
+    func beginFold(inPlace: Bool) {
         guard let scroll = enclosingScrollView else { return }
         let clip = scroll.contentView
         // Pressed again while the last fold still brings its rows up.
         scroll.stopGlide()
         let start = PageFoldStart(heights: heights { $0.frame.height }, room: roomOverText,
-                                  edge: foldEdge, scroll: clip.bounds.minY)
+                                  edge: foldEdge, scroll: clip.bounds.minY, inPlace: inPlace)
         foldStart = start
         // A change that left every height alone leaves nothing to follow.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -130,7 +134,7 @@ extension MacNoteTextView {
 
         if abs(moved) > 0.5 {
             if start.isInSight { travel(moved) }
-        } else if let footer, landed.footer > start.heights.footer {
+        } else if let footer, !start.inPlace, landed.footer > start.heights.footer {
             // Opened at the page's end: enough of it comes up into view, and
             // the line that was clicked stays on screen. With the footer's top
             // out of sight, that is its last section's, where the footer ended.

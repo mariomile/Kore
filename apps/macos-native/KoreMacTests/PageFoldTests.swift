@@ -151,9 +151,9 @@ import XCTest
         session.backlinksOpen = false
         let links = (1...3).map { number in
             Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
-                     context: "- Moored beside [[Harbour plan]] all week", date: Date(timeIntervalSince1970: Double(number)))
+                     quotes: [SourceQuote(offset: 0, pieces: [.words("Moored beside "), .here("Harbour plan"), .words(" all week")])], date: Date(timeIntervalSince1970: Double(number)))
         }
-        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(links: links).environment(session)))
+        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(page: "Harbour plan.md", links: links).environment(session)))
         defer { page.window.close() }
         let footer = try XCTUnwrap(page.text.footer), closed = footer.frame.height
         XCTAssertLessThan(closed, MacTokens.space8 + 40, "folded, the header line is all there is")
@@ -175,6 +175,37 @@ import XCTest
         }
         wait(1)
         XCTAssertEqual(footer.frame.height, closed, accuracy: 0.5)
+    }
+
+    /// One source folded, at the end of a page scrolled all the way down: its
+    /// lines go, and its row stays under the pointer.
+    func testFoldingOneSourceLeavesItsRowInPlace() throws {
+        let session = MacSession.current ?? MacSession(), wasOpen = session.backlinksOpen, home = "Fold flow.md"
+        session.backlinksOpen = true
+        let links = (1...12).map { number in
+            Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
+                     quotes: [SourceQuote(offset: 0, pieces: [.words("Moored beside "), .here("Harbour plan")])], date: Date(timeIntervalSince1970: Double(number)))
+        }
+        defer {
+            session.fold(links.map(\.id), on: home, false)
+            session.backlinksOpen = wasOpen
+        }
+        let page = page(lines: 40, footer: AnyView(IncomingBacklinks(page: home, links: links).environment(session)))
+        defer { page.window.close() }
+        let footer = try XCTUnwrap(page.text.footer), clip = page.scroll.contentView, full = footer.frame.height
+        clip.setBoundsOrigin(NSPoint(x: 0, y: max(0, page.text.frame.height - clip.bounds.height)))
+        page.scroll.reflectScrolledClipView(clip)
+        wait()
+        let place = footer.frame.minY - clip.bounds.minY
+        session.fold([links[11].id], on: home, true)
+        XCTAssertLessThan(footer.frame.height, full - 20, "its lines go in the turn of the click")
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1, "the page stays still")
+        wait(0.6)
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
+        session.fold([links[11].id], on: home, false)
+        XCTAssertEqual(footer.frame.height, full, accuracy: 0.5)
+        wait(0.6)
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1, "nor does it move when they come back")
     }
 
     /// Content taller than its host hangs from the host's top.

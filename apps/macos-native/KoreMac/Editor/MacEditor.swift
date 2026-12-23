@@ -421,10 +421,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let fragment = note.userInfo?["fragment"] as? String {
+                if let spot = note.userInfo?["spot"] as? NoteSpot {
                     // This editor has the note open already: the link lands here.
-                    _ = MacSession.current?.takeLinkFragment(for: self.path)
-                    self.land(on: fragment)
+                    _ = MacSession.current?.takeLanding(for: self.path)
+                    self.land(on: spot)
                 } else if let offset = note.userInfo?["offset"] as? Int {
                     self.reveal(offset)
                 }
@@ -537,9 +537,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
         refreshInk()
-        if !embedded, let fragment = MainActor.assumeIsolated({ MacSession.current?.takeLinkFragment(for: path) }) {
+        if !embedded, let spot = MainActor.assumeIsolated({ MacSession.current?.takeLanding(for: path) }) {
             // After the first layout, so the line has a place to scroll to.
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: fragment) } }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: spot) } }
         }
     }
 
@@ -1042,7 +1042,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 extension Notification.Name {
     /// An editor put its note's text in its view (the object is the path).
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
-    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
+    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`, or
+    /// land it on `userInfo["spot"]`, a `NoteSpot`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
     /// Where a note's editor (object: its path) is being read: the character
     /// at its view's top third, `userInfo["offset"]` (the outline's section).

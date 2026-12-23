@@ -61,7 +61,7 @@ on:
 # newest push waits for it. On a feature branch only the newest run matters.
 # Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:

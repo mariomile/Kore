@@ -310,6 +310,12 @@ targets:
       - path: ../ios-native/KoreNativeTests/ReplyLinksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
+      # And finding a note: the days a list is split into, filters by name, folders.
+      - path: ../ios-native/KoreNativeTests/DayGroupsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SearchHelpTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/FolderTreeTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
         group: Shared

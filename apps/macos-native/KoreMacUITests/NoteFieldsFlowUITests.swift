@@ -154,14 +154,15 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(show.waitForExistence(timeout: 5), "the properties are one line")
             sleep(1)
             let place = show.frame.minY
-            func check(_ step: String) {
+            // `over`: the blank lines written above the title, which push the whole page down.
+            func check(_ step: String, over blank: Int = 0) {
                 sleep(1)
                 shot(app, "folds-\(theme)-\(step)")
                 let isOpen = hide.exists, last = isOpen ? hide : show
                 // The first field, under the tags' row.
                 let first = isOpen ? named(app, "description") : show
-                XCTAssertTrue((editor.value as? String ?? "").contains("\n# \(title)\n"), "\(step): the title is as it was: \(String(describing: editor.value))")
-                XCTAssertEqual(first.frame.minY, place + (isOpen ? 32 : 0), accuracy: 12, "\(step): the properties are right under the title")
+                XCTAssertTrue((editor.value as? String ?? "").contains("---\n" + String(repeating: "\n", count: blank) + "# \(title)\n"), "\(step): the title is as it was: \(String(describing: editor.value))")
+                XCTAssertEqual(first.frame.minY, place + (isOpen ? 32 : 0) + CGFloat(blank) * 32, accuracy: 12, "\(step): the properties are right under the title")
                 XCTAssertGreaterThan(links.frame.minY, last.frame.maxY, "\(step): the backlinks are under the properties")
             }
             func press(_ keys: (XCUIKeyboardKey, XCUIElement.KeyModifierFlags)...) { for (key, flags) in keys { app.typeKey(key, modifierFlags: flags) } }
@@ -175,8 +176,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             hide.click()
             check("hidden")
             clickText()
+            // Out of the bullet, up to the title's first letter, and Return there.
             press((.downArrow, .command), (.return, []), (.downArrow, []), (.upArrow, []), (.return, []))
-            check("returns")
+            check("returns", over: 1)
             app.typeKey("z", modifierFlags: .command)
             press((.rightArrow, .command), (.return, []))
             check("undone")

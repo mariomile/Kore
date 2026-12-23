@@ -56,6 +56,25 @@ struct PropertyHomeView: NSViewRepresentable {
     }
 }
 
+/// The card a value opens. The keyboard comes to the value before the card is
+/// up, which also writes a value being typed elsewhere: closing the card gives
+/// the keyboard back to whoever had it, and from macOS 27 a window and its
+/// popovers share one first responder, so a value that asks for it under an
+/// open card takes the caret out of the card's field.
+@Observable @MainActor final class PropertyCard {
+    @ObservationIgnored fileprivate weak var value: NSView?
+
+    private var isUp = false
+
+    var isOpen: Bool {
+        get { isUp }
+        set {
+            if newValue, !isUp, let value { value.window?.makeFirstResponder(value) }
+            isUp = newValue
+        }
+    }
+}
+
 /// A value that is not typed in place, under the keyboard: Return or Space
 /// opens it, Tab and the arrows pass it. AppKit holds the keyboard here
 /// because the panel sits inside the note's text view: a key or a menu
@@ -64,6 +83,7 @@ struct PropertyValueKeys: NSViewRepresentable {
     enum Key: Equatable { case open, clear, left, right, digit(Int) }
 
     let keyboard: PropertyKeyboard
+    var card: PropertyCard? = nil
     let name: String
     let press: (Key) -> Void
     /// Whether the keyboard is on the value and in use.
@@ -77,6 +97,7 @@ struct PropertyValueKeys: NSViewRepresentable {
         view.press = press
         view.focus = focus
         view.setAccessibilityLabel(name)
+        card?.value = view
         view.asked = keyboard.asked
     }
 
@@ -174,13 +195,12 @@ struct PropertyValueTone: View {
 }
 
 /// A picked value (a date, an option, a relation, stars): one box the pointer
-/// and the keyboard both act on. Opening its picker brings the keyboard to it,
-/// which writes a value being typed elsewhere.
+/// and the keyboard both act on.
 struct PropertyValueBox<Content: View>: View {
     let name: String
     let keyboard: PropertyKeyboard
-    /// Its picker is open.
-    var picking = false
+    /// The one its picker is in, when it has one.
+    var card: PropertyCard? = nil
     /// The whole box answers a click.
     var clickable = true
     let press: (PropertyValueKeys.Key) -> Void
@@ -189,14 +209,14 @@ struct PropertyValueBox<Content: View>: View {
     @State private var focused = false
 
     var body: some View {
+        let picking = card?.isOpen ?? false
         content()
             .frame(maxWidth: .infinity, minHeight: PropertyRowMetrics.height, alignment: .leading)
-            .background(PropertyValueKeys(keyboard: keyboard, name: name, press: press) { focused = $0 })
+            .background(PropertyValueKeys(keyboard: keyboard, card: card, name: name, press: press) { focused = $0 })
             .background(PropertyValueTone(hovering: hovering && clickable && !keyboard.leads, picking: picking, focused: focused && !picking))
             .onPointer { over in
                 hovering = over
                 if over { keyboard.point() }
             }
-            .onChange(of: picking) { _, open in if open { keyboard.take() } }
     }
 }

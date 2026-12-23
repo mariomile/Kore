@@ -1168,7 +1168,7 @@ struct CollectionGrid: View {
 
     var body: some View {
         ScrollView {
-            CardColumns(items: rows) { row in
+            CardColumns(items: rows, content: { .note($0.note) }) { row in
                 NoteCard(note: row.note) { CardPropertyChips(row: row, properties: properties) }
             }
             .padding(.leading, NotesTable.inset)

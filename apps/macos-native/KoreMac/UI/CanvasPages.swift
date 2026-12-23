@@ -155,16 +155,14 @@ private struct CanvasTile: View {
         .onPointer { hovering = $0 }
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)
-            thumbnail = await Task.detached {
-                (try? String(contentsOf: url, encoding: .utf8)).flatMap { try? CanvasDocument.parse($0) }.flatMap(CanvasLibrary.thumbnail)
-            }.value
+            thumbnail = await Task.detached { CanvasLibrary.thumbnail(at: url) }.value
             loaded = true
         }
     }
 }
 
 /// A board's shapes fitted into the card: groups as outlines, cards as tinted blocks, edges as lines.
-private struct CanvasThumbnail: View {
+struct CanvasThumbnail: View {
     let thumbnail: CanvasLibrary.Thumbnail
 
     var body: some View {

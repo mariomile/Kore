@@ -362,9 +362,7 @@
       "title": "Tell Kore Cloud the Cloudflare plan (sets the space cap)",
       "area": "Sync",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/App/KoreCloudSetup.swift#/subscriptions",
           "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/storage/plan"
@@ -449,9 +447,7 @@
       "title": "GitHub sync and backup",
       "area": "Sync",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MT31Ad8Hxb5dXJq69QeaAK",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/Sync/GitBackup.swift#class GitBackup"],
         "tests": [
           "apps/macos-native/KoreMacUITests/GitHubConnectFlowUITests.swift#testConnectGitHubWalksToTheSignInStep",
@@ -484,7 +480,7 @@
       "area": "Sync",
       "mac": {
         "status": "progress",
-        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "why": "waits for the clean-Mac flow",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
         "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriManifest"],
         "tests": [
@@ -565,9 +561,7 @@
       "title": "Chrome extension captures (native messaging host + .kore/inbox)",
       "area": "Capture",
       "mac": {
-        "status": "progress",
-        "why": "0.2.44 ships the capture host, registers it with the browsers and drains the inbox; waits for the clean-Mac probes to pass on it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT816jJ2grRVU91WPEj5xaZBb",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/App/CaptureHost.swift",
           "apps/macos-native/KoreMac/App/CaptureInbox.swift"
@@ -717,13 +711,15 @@
       "title": "Voice memos, transcription, Siri and Live Activity",
       "area": "Capture",
       "mac": {
-        "status": "progress",
-        "why": "H5: transcription model only for the first provider, no custom model id",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton"],
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton",
+          "apps/macos-native/KoreMac/UI/SettingsAI.swift#setTranscriptionModel"
+        ],
         "tests": [
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testTheAudioMemoStartsAndStopsFromTheMenuAndThePalette"
-        ]
+        ],
+        "untested": "choosing a transcription model, and the text of a real recording"
       },
       "ios": {
         "status": "covered",
@@ -1021,9 +1017,7 @@
       "title": "Automations: schedules, events, script ticks, run locks",
       "area": "Agents",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/Chat/Routines.swift#class Routines",
           "apps/macos-native/KoreMac/Chat/RoutineEvents.swift"
@@ -1059,10 +1053,12 @@
       "title": "AI providers: API keys, ChatGPT sign-in, models, sign-in sheets",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "H1 ChatGPT sign-in excluded on Mac, H2 Cursor CLI missing, H3 Claude Code/Codex sign-in sends to Terminal",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/SettingsAI.swift"]
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/SettingsAI.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp"
+        ],
+        "untested": "a sign-in to ChatGPT, Claude Code, Codex or Cursor carried to its end: CI has no accounts"
       },
       "ios": {
         "status": "covered",
@@ -1150,9 +1146,11 @@
       "title": "Files and images attached to a chat",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "H4: Mac composer attaches notes only; the shared ChatAttachments code is not wired",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR"
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/ChatAttachmentViews.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testAnUploadedFileRidesTheNextMessage"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1169,7 +1167,7 @@
       "area": "AI",
       "mac": {
         "status": "progress",
-        "why": "a Tauri backup's chats come back; waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "why": "a Tauri backup's chats come back; waits for the clean-Mac flow",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
         "code": ["apps/macos-native/KoreMac/Settings/VaultBackup.swift#tauriDatabase"],
         "tests": [
@@ -1215,10 +1213,15 @@
       "title": "MCP servers for Kore's own chat, and the CLIs' own servers",
       "area": "AI",
       "mac": {
-        "status": "progress",
-        "why": "H6: Mac always passes --strict-mcp-config, so the user's own Claude Code/Codex servers never load",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-        "code": ["apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServer"]
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServer",
+          "apps/macos-native/KoreMac/Chat/McpServers.swift#kore.mac.ownMcpVaults"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp"
+        ],
+        "untested": "a chat that calls one of the user's own servers"
       },
       "ios": {
         "status": "na",
@@ -1236,7 +1239,7 @@
       "area": "Integrations",
       "mac": {
         "status": "progress",
-        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "why": "waits for the clean-Mac flow",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8Bh8JJMwY31yYCeLDEyjxYb",
         "code": ["apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"],
         "tests": [
@@ -1259,9 +1262,7 @@
       "title": "Calendar events in the daily, chosen calendars, contacts",
       "area": "Integrations",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT84b84h9kJESVHH8cA77dDDh",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore",
           "apps/macos-native/KoreMac/UI/SuggestedContactCard.swift"
@@ -1610,9 +1611,7 @@
       "title": "Obsidian compatibility: .obsidian config, bases, convert to Kore layout",
       "area": "Vault",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/ConvertSettings.swift#struct ConvertSettings",
           "apps/macos-native/KoreMac/Settings/ObsidianImportLinks.swift",
@@ -1650,12 +1649,11 @@
       "title": "Canvas boards",
       "area": "Pages",
       "mac": {
-        "status": "progress",
-        "why": "V1: cards only move, add and take text; no arrows, resize, delete, colour, shape",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8JDXwQnJTfWwonq5J4d7KZe",
+        "status": "covered",
         "code": ["apps/macos-native/KoreMac/UI/CanvasPages.swift"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/CanvasAddFlowUITests.swift#testANewCanvasTakesAGroupATextCardAndANote"
+          "apps/macos-native/KoreMacUITests/CanvasAddFlowUITests.swift#testANewCanvasTakesAGroupATextCardAndANote",
+          "apps/macos-native/KoreMacUITests/CanvasEditFlowUITests.swift#testACardsColourShapeSizeArrowsAndGroupNameEditInPlace"
         ]
       },
       "ios": {
@@ -1714,9 +1712,7 @@
       "title": "Built-in browser and web clips",
       "area": "Pages",
       "mac": {
-        "status": "progress",
-        "why": "waits for the full test run of 0.2.45",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage",
           "apps/macos-native/KoreMac/UI/BrowserPage.swift#contentText"
@@ -1968,7 +1964,7 @@
       "area": "Migration",
       "mac": {
         "status": "progress",
-        "why": "waits for the full test run of 0.2.45, and for the clean-Mac flow",
+        "why": "waits for the clean-Mac flow",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
         "code": [
           "apps/macos-native/KoreMac/Settings/TauriSettingsImport.swift#enum TauriSettingsImport"
@@ -2188,10 +2184,10 @@
       "setting:activeAgentProfile": "apps/ios-native/KoreNative/Chat/AgentProfiles.swift#activeAgentProfile",
       "setting:agentRoutines": "apps/macos-native/KoreMac/Chat/Routines.swift#kore.mac.routines",
       "setting:mcpServers": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServers.shared",
-      "setting:ownMcpVaults": "gap: H6: Mac always passes --strict-mcp-config, so the user's own CLI servers never load",
+      "setting:ownMcpVaults": "apps/macos-native/KoreMac/Chat/McpServers.swift#kore.mac.ownMcpVaults",
       "setting:aiPrompts": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#struct PromptsSettings",
       "setting:connectors": "apps/ios-native/KoreNative/Connectors/ConnectorSettings.swift#enum ConnectorSettingsStore",
-      "setting:editorSmoothCaretAnimation": "gap: the caret never glides and there is no switch for it",
+      "setting:editorSmoothCaretAnimation": "apps/macos-native/KoreMac/Editor/SmoothCaret.swift#final class MacSmoothCaret",
       "setting:sidebarNav": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.sidebarNav",
       "setting:hiddenSidebarItems": "apps/macos-native/KoreMac/App/SidebarArrangement.swift#kore.mac.hiddenSidebarItems",
       "setting:contextSidebarWidth": "na: no right sidebar, only splits (Mario 2026-12-18)",

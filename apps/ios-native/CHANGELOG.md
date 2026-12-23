@@ -17,6 +17,7 @@ words for the person using the app: what they can now do, what works better.
 
 ### Faster
 - The share sheet saves as soon as you tap Save, shows it on the button and closes right after.
+- A sync that brings in many notes gets less in the way of what you are doing, and long task lists are put in order faster.
 
 ### Fixed
 - The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.

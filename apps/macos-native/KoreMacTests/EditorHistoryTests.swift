@@ -76,8 +76,11 @@ import XCTest
         let keys = try XCTUnwrap(window.undoManager)
         tick(one)
         tick(two)
+        tick(two)
         keys.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [ ] task\n"], "the last one first")
+        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [x] task\n"], "the last one first")
+        keys.undo()
+        XCTAssertEqual(text(two), "- [ ] task\n")
         keys.undo()
         XCTAssertEqual(text(one), "- [ ] task\n", "each tick has a step of its own")
         keys.redo()
@@ -103,7 +106,39 @@ import XCTest
         window.makeFirstResponder(nil)
         tick(one)
         try type("later", in: one)
-        XCTAssertEqual(window.undoManager?.canUndo, false)
+        window.undoManager?.undo()
         XCTAssertEqual(text(one), "- [x] task\nlater")
+    }
+
+    /// A block dragged from the note with the keys: it lands there, the keys
+    /// follow it, and it leaves here. Undo gives it back before it goes there.
+    func testABlockThatMovedGoesBackInTwoSteps() throws {
+        try type("x", in: one)
+        let view = try XCTUnwrap(two.textView)
+        view.insertText("block\n", replacementRange: NSRange(location: 0, length: 0))
+        window.makeFirstResponder(view)
+        turn()
+        one.textView?.insertText("", replacementRange: NSRange(location: 0, length: 11))
+        turn()
+        XCTAssertEqual([text(one), text(two)], ["x", "block\n- [ ] task\n"])
+        two.history.manager.undo()
+        XCTAssertEqual([text(one), text(two)], ["- [ ] task\nx", "block\n- [ ] task\n"])
+        two.history.manager.undo()
+        XCTAssertEqual(text(two), "- [ ] task\n")
+    }
+
+    /// Ticked here from the window, then the keys came here and another note
+    /// was ticked: the window's step is not that note's.
+    func testAStepNeverReachesThroughToAThirdPlace() throws {
+        window.makeFirstResponder(nil)
+        tick(one)
+        window.makeFirstResponder(one.textView)
+        tick(two)
+        window.undoManager?.undo()
+        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [x] task\n"])
+        one.history.manager.undo()
+        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [ ] task\n"])
+        one.history.manager.undo()
+        XCTAssertEqual(text(one), "- [ ] task\n")
     }
 }

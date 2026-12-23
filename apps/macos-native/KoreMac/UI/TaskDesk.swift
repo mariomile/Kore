@@ -320,8 +320,8 @@ final class TaskDesk {
     /// runs once, whichever asks first.
     private func undoable(_ rewrites: [NoteRewrite], named name: String) -> @MainActor () -> Void {
         let step = UndoStep()
-        // The window's: a popover's own manager goes when it closes.
-        let manager = NSApp.mainWindow?.undoManager
+        // The main window's: a popover's own manager goes when it closes.
+        let manager = NSApp.mainWindow.flatMap(EditorHistory.reached)
         let undo: @MainActor () -> Void = { [weak self, weak manager] in
             manager?.removeAllActions(withTarget: step)
             self?.enqueue {

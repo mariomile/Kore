@@ -29,11 +29,20 @@ final class EditorHistory {
         if let groups { NotificationCenter.default.removeObserver(groups) }
     }
 
+    /// Where ⌘Z goes in `window` now, for a step about to be left there: the
+    /// note with the keys, else the window. The step becomes that note's last,
+    /// so the ones it left elsewhere no longer stand for its last edit.
+    static func reached(in window: NSWindow) -> UndoManager? {
+        guard let note = (window.firstResponder as? MacNoteTextView)?.session?.history else { return window.undoManager }
+        note.dropSteps()
+        return note.manager
+    }
+
     /// The text of `view`, this history's editor, changed.
     func changed(in view: NSView) {
         if stepping { return }
         guard let window = view.window, window.firstResponder !== view, !manager.isUndoing, !manager.isRedoing else { return dropSteps() }
-        guard !stepped, let keys = (window.firstResponder as? MacNoteTextView)?.undoManager ?? window.undoManager else { return }
+        guard !stepped, let keys = Self.reached(in: window) else { return }
         if keys !== elsewhere { dropSteps() }
         elsewhere = keys
         stepped = true

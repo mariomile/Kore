@@ -289,6 +289,7 @@ struct KoreNativeApp: App {
             .onChange(of: session.generation) { old, _ in
                 guard old > 0 else { return }
                 tabs.reset()
+                bar.show()
             }
             .task { while await NetworkReturn.wait() { fillSourceNotes() } }
             .onChange(of: store.loaded) { _, loaded in

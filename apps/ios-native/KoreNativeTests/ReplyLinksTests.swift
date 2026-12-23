@@ -14,7 +14,7 @@ final class ReplyLinksTests: XCTestCase {
     }
 
     func testADayInANotesTitleStaysPartOfItsLink() throws {
-        for title in ["Bakery - one oven - impact 2026-12-21", "2026-12-21 Bakery", "2026-12-21-0930-one-oven"] {
+        for title in ["Bakery - one oven - impact 2026-12-21", "2026-12-21 Bakery"] {
             let reply = try read("Still open. [[\(title)]] and more")
             XCTAssertEqual(reply.words, "Still open. \(title) and more")
             XCTAssertEqual(reply.opens, [title])
@@ -42,5 +42,40 @@ final class ReplyLinksTests: XCTestCase {
     func testAPathWithSpacesIsALink() {
         XCTAssertEqual(markdown("[Oven](Notes/The oven 2026-12-21.md)"), "[Oven](<Notes/The oven 2026-12-21.md>)")
         XCTAssertEqual(markdown("[sic](see the note)"), "[sic](see the note)")
+    }
+
+    func testANoteReadsAsItsTitleAndNotItsFileName() throws {
+        let titles = ["2026-12-21-0930-one-oven": "One oven for two shops", "Notes/plan.md": "The plan"]
+        func words(_ text: String) -> String { ReplyLinks.markdown(text, dayLabel: { _ in nil }) { titles[$0] } }
+        XCTAssertEqual(words("[[2026-12-21-0930-one-oven]]"), "[One oven for two shops](kore-note://2026-12-21-0930-one-oven)")
+        XCTAssertEqual(words("[[2026-12-20-1010-costs-and-mills]]"), "[Costs and mills](kore-note://2026-12-20-1010-costs-and-mills)", "no such note: the name, readable")
+        XCTAssertEqual(words("[plan.md](Notes/plan.md) [our plan](Notes/plan.md)"), "[The plan](Notes/plan.md) [our plan](Notes/plan.md)")
+        XCTAssertEqual(words("[[2026-12-21-0930-one-oven|the oven]]"), "[the oven](kore-note://2026-12-21-0930-one-oven)")
+    }
+
+    private func sources(_ text: String) -> [String] {
+        let read = ReplySources(text) { $0 == "2026-12-21" }
+        return [read.text] + read.notes.map(\.target)
+    }
+
+    func testNotesAfterTheWordsAreTheirSources() {
+        XCTAssertEqual(sources("Still open. [[One oven]] [[Two shops]]"), ["Still open.", "One oven", "Two shops"])
+        XCTAssertEqual(sources("Still open. [[One oven]], [Two](Notes/Two shops.md)."), ["Still open.", "One oven", "Notes/Two shops.md"])
+        XCTAssertEqual(sources("Still open ([[One oven]])."), ["Still open.", "One oven"])
+        XCTAssertEqual(sources("**Mill** — [[One oven]]"), ["**Mill**", "One oven"])
+        XCTAssertEqual(sources("Two prices left [[One oven]] [[Two shops]]."), ["Two prices left.", "One oven", "Two shops"])
+        XCTAssertEqual(sources("In [[Costs]] all is well. [[costs]] [[Mill]] [[Mill]]"), ["In [[Costs]] all is well.", "Mill"], "each note once")
+    }
+
+    func testANoteInsideASentenceStaysThere() {
+        for text in ["The price is in [[Costs]].", "See [[Costs]], [[Mill]].", "The list [[Costs]]", "Closed. [[Costs]] says why.", "[[Costs]]",
+                     "Due. [[2026-12-21]]", "Quoted. `[[Costs]] [[Mill]]`", "Online. https://example.com/a.md", "No notes (at all)."] {
+            XCTAssertEqual(sources(text), [text])
+        }
+    }
+
+    func testALongRowFoldsOnlyWhenItHidesTwoOrMore() {
+        func fold(_ count: Int) -> Int { ReplySources("Done. " + (1...count).map { "[[N\($0)]]" }.joined(separator: " ")) { _ in false }.fold }
+        XCTAssertEqual([1, 4, 5].map(fold), [1, 4, 3])
     }
 }

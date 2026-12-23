@@ -466,6 +466,7 @@ struct MacMarkdownText: View {
     /// Its pictures and note cards are the vault's; a file from elsewhere
     /// shows their names.
     var embeds = true
+    @State private var titles = ReplyTitles()
 
     @ViewBuilder var body: some View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
@@ -475,7 +476,7 @@ struct MacMarkdownText: View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             let blocks = Self.blocks(markdown, streaming: streaming, embeds: embeds)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block)
+                view(block, arriving: streaming && index == blocks.count - 1)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
             }
         }
@@ -488,21 +489,21 @@ struct MacMarkdownText: View {
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    @ViewBuilder private func view(_ block: Block) -> some View {
+    @ViewBuilder private func view(_ block: Block, arriving: Bool) -> some View {
         switch block {
         case .heading(let text, let level):
-            Text(Self.inline(text))
+            Text(inline(text))
                 .font(MacTokens.font(level == 1 ? MacTokens.textLg : MacTokens.textBase, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .padding(.top, MacTokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 Text(marker).font(MacTokens.font(size)).foregroundStyle(MacTokens.textMuted).frame(minWidth: 12, alignment: .leading)
-                Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(4)
+                words(text, arriving: arriving, lineSpacing: 4)
             }
             .padding(.leading, CGFloat(depth) * MacTokens.space4)
         case .quote(let text):
-            Text(Self.inline(text))
+            Text(inline(text))
                 .font(MacTokens.font(size))
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.horizontal, MacTokens.space3)
@@ -516,11 +517,11 @@ struct MacMarkdownText: View {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
                     KoreIcon(name: MacBlock.icon(for: kind), size: 16)
-                    Text(Self.inline(title)).font(MacTokens.font(size, .semibold))
+                    Text(inline(title)).font(MacTokens.font(size, .semibold))
                 }
                 .foregroundStyle(tint)
                 if !text.isEmpty {
-                    Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
+                    Text(inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
                 }
             }
             .padding(.horizontal, MacTokens.space3)
@@ -539,7 +540,7 @@ struct MacMarkdownText: View {
             ReplyTableView(table: table, style: ReplyTableStyle(
                 band: MacTokens.surfaceHover, radius: MacTokens.radiusLg,
                 headFont: MacTokens.font(size - 1, .semibold), headInk: MacTokens.textSecondary,
-                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: Self.inline)
+                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: inline)
                 .equatable()
         case .embed(.note(let path)):
             ChatContextNoteRow(path: path, card: true)
@@ -549,9 +550,32 @@ struct MacMarkdownText: View {
             // A pause in the answer: a short tone mark, never a full-width line.
             Capsule().fill(MacTokens.surfaceHover).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
         case .paragraph(let text):
-            Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
+            words(text, arriving: arriving, lineSpacing: 5)
         }
     }
+
+    /// A paragraph's or a point's words, the notes named after them in a row
+    /// below. While it is still `arriving` they wait: the next word may make
+    /// them part of a sentence.
+    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+        let sources = ReplySources(text) { MacMarkdownStyler.isoDay($0) != nil }
+        return VStack(alignment: .leading, spacing: 3) {
+            if !sources.text.isEmpty {
+                Text(inline(sources.text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(lineSpacing)
+            }
+            if !sources.notes.isEmpty, !arriving {
+                ReplySourcesRow(sources: sources, size: size - 1) { ReplyLinks.name($0, title: title) }
+                    // The next point stays further off than its own notes.
+                    .padding(.bottom, MacTokens.space1)
+            }
+        }
+    }
+
+    private func title(_ target: String) -> String? {
+        MacSession.current?.store.flatMap { titles.title(target, in: $0) }
+    }
+
+    private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
 
     static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
@@ -624,8 +648,8 @@ struct MacMarkdownText: View {
     nonisolated(unsafe) private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#)
 
     /// Inline Markdown, its notes and days as links that open them.
-    static func inline(_ text: String) -> AttributedString {
-        let linked = ReplyLinks.markdown(ReplyEmbed.words(text)) { MacMarkdownStyler.isoDay($0).map(MacMarkdownStyler.chipLabel) }
+    private static func inline(_ text: String, title: (String) -> String?) -> AttributedString {
+        let linked = ReplyLinks.markdown(ReplyEmbed.words(text), dayLabel: { MacMarkdownStyler.isoDay($0).map(MacMarkdownStyler.chipLabel) }, title: title)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {

@@ -117,26 +117,20 @@ final class AIResultModel {
 
     init(prompt: AIPrompt) { self.prompt = prompt }
 
-    /// The default provider streams one answer; without one, the chat's agent CLI.
+    /// The default model answers: on the device, from its provider, or as an agent CLI.
     func start(_ selection: String, vault: Vault) {
         task?.cancel()
         text = ""
         error = nil
         let rendered = AIBuiltIns.render(prompt.body, selection: selection)
         let stream: AsyncThrowingStream<String, Error>
-        if let config = AIStore.shared.defaultProvider, AIStore.shared.apiKey(for: config) != nil || config.provider == .chatgpt {
+        let choice = ChatSettings.model
+        if choice.onDevice {
+            stream = AppleEngine.stream(system: LLMWire.transformSystemPrompt, prompt: rendered)
+        } else if let config = choice.config, AIStore.shared.apiKey(for: config) != nil || config.provider == .chatgpt {
             stream = LLM.stream(config, system: LLMWire.transformSystemPrompt, prompt: rendered)
         } else if let engine = MacChatEngine.make(system: LLMWire.transformSystemPrompt + " Do not use any tools.", profile: nil, vault: vault) {
-            let replies = engine.reply(to: [ChatMessage(role: .user, text: rendered)], tools: VaultTools(vault: vault, allowPrivate: false))
-            stream = AsyncThrowingStream { continuation in
-                let inner = Task {
-                    do {
-                        for try await event in replies { if case .text(let chunk) = event { continuation.yield(chunk) } }
-                        continuation.finish()
-                    } catch { continuation.finish(throwing: error) }
-                }
-                continuation.onTermination = { _ in inner.cancel() }
-            }
+            stream = engine.text(for: rendered, tools: VaultTools(vault: vault, allowPrivate: false))
         } else {
             error = "Install Claude Code or Codex, or add a provider in Settings > AI in Kore."
             return

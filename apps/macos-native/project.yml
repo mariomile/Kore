@@ -271,6 +271,8 @@ targets:
       # So are the cards' pictures.
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

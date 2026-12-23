@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Settings > AI in Kore (Tauri's ai-providers-section.tsx, ai-chat-section.tsx,
-/// audio-memos-section.tsx): who answers, how it works, voice memos. Keys go
+/// audio-memos-section.tsx): the models, who answers, how it works, voice memos. Keys go
 /// to the Keychain through the shared AIStore.
 struct AISettings: View {
     @Environment(MacSession.self) private var session
@@ -12,9 +12,7 @@ struct AISettings: View {
     @State private var instructions = ChatSettings.customInstructions
 
     var body: some View {
-        DirectionHero(from: ["Logo-claude", "Logo-openai", "Logo-gemini"], to: ["Kore"])
-            .padding(.top, -MacTokens.space4)
-            .padding(.bottom, MacTokens.space8)
+        ModelSettings(store: store)
         SettingsSection("Who answers") {
             ForEach(CLISignIn.allCases) { flow in CLIAccountRow(flow: flow) }
             CLIRow(name: "Cursor", logo: "MarkCursor", installed: cursor,
@@ -79,6 +77,7 @@ struct AISettings: View {
         }
         .task {
             cursor = await Task.detached { CursorEngine.installed }.value
+            await store.findHosts()
         }
     }
 }
@@ -239,6 +238,7 @@ private struct CLIAccountRow: View {
     private func refresh() async {
         let flow = flow
         installed = await Task.detached { flow.installed }.value
+        await AIStore.shared.findHosts()
         guard installed == true else { status = nil; return }
         do {
             let read = try await flow.status()
@@ -290,13 +290,12 @@ private struct CLIAccountRow: View {
     }
 }
 
-/// A provider added with a key: its mark, key hint, model menu, Default, remove.
+/// A provider added with a key or a plan: its mark, how it is paid, remove.
 private struct ProviderRow: View {
     let config: AIProviderConfig
     let store: AIStore
 
     var body: some View {
-        let isDefault = store.defaultProvider?.id == config.id
         HStack(spacing: MacTokens.space3) {
             SettingsTile(icon: "Sparkles", image: config.info.logo)
             VStack(alignment: .leading, spacing: 1) {
@@ -310,15 +309,6 @@ private struct ProviderRow: View {
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
             Spacer(minLength: MacTokens.space2)
-            SettingsMenu(selection: Binding(get: { config.model }, set: { store.setDefaultModel(config.id, $0) }),
-                         options: store.models(for: config).map { ($0.id, $0.label) }, width: 190)
-            if isDefault {
-                Text("Default").font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.accentSoftText)
-                    .padding(.horizontal, 8).frame(height: 22)
-                    .background(Capsule().fill(MacTokens.accentSoft))
-            } else {
-                SettingsButton(title: "Make default", kind: .link) { store.makeDefault(config.id) }
-            }
             StripButton(icon: "Close", help: "Remove \(config.label)") { remove() }
         }
         .padding(.horizontal, MacTokens.space4)
@@ -390,7 +380,7 @@ private struct AddProvider: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
                         SettingsButton(title: "Add", kind: .primary, disabled: AICatalog.requiresKey(id) && key.trimmingCharacters(in: .whitespaces).isEmpty) {
                             _ = store.add(provider: id, model: model.isEmpty ? (AICatalog.info(id).models.first?.id ?? "") : model,
-                                          baseURL: id == .openAICompatible ? baseURL : nil, apiKey: key, makeDefault: store.providers.isEmpty)
+                                          baseURL: id == .openAICompatible ? baseURL : nil, apiKey: key, makeDefault: false)
                             done()
                         }
                         SettingsButton(title: "Cancel", action: done)
@@ -412,7 +402,7 @@ private struct AddProvider: View {
                 let chosen = try await ChatGPTAuth.connect(wantedModel: model)
                 // Cancel closed the form while the page was still open.
                 guard !Task.isCancelled else { return }
-                _ = store.add(provider: .chatgpt, model: chosen, baseURL: nil, apiKey: "", makeDefault: store.providers.isEmpty)
+                _ = store.add(provider: .chatgpt, model: chosen, baseURL: nil, apiKey: "", makeDefault: false)
                 done()
             } catch {
                 problem = error.localizedDescription

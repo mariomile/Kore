@@ -89,7 +89,8 @@ struct PropertyHomeView: NSViewRepresentable {
         NotificationCenter.default.removeObserver(self, name: NSPopover.didCloseNotification, object: nil)
         // After what AppKit and SwiftUI do then.
         DispatchQueue.main.async { [weak self] in
-            guard let self, let value = self.value else { return }
+            // Opened again meanwhile, the keyboard is for its new card.
+            guard let self, !self.isUp, let value = self.value else { return }
             value.takeIfFree()
             value.used(by: self.lastUse)
         }

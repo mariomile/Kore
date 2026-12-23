@@ -17,10 +17,12 @@ final class AgentInkTests: XCTestCase {
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    private var todayPath: String {
-        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-        return "daily/\(day).md"
+    /// The date `days` from today, as ci/make-vault.py writes it.
+    private func day(_ days: Double) -> String {
+        Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now + days * 86_400)
     }
+
+    private var todayPath: String { "daily/\(day(0)).md" }
 
     private func read(_ path: String) -> String { (try? String(contentsOfFile: "\(vault)/\(path)", encoding: .utf8)) ?? "" }
 
@@ -46,7 +48,7 @@ final class AgentInkTests: XCTestCase {
         let seed = NSTemporaryDirectory() + "ink-seed-\(UUID().uuidString).json"
         let runs: [[String: Any]] = [
             ["path": todayPath, "agent": "Claude", "why": "Logged the dentist call from your inbox", "minutesAgo": 40, "added": "- [ ] Book the dentist"],
-            ["path": "Projects/Project Atlas.md", "agent": "ChatGPT", "why": "Added the interviews you asked for", "minutesAgo": 25, "added": "- [ ] Interview five customers [[2026-12-14]]"],
+            ["path": "Projects/Project Atlas.md", "agent": "ChatGPT", "why": "Added the interviews you asked for", "minutesAgo": 25, "added": "- [ ] Interview five customers [[\(day(4))]]"],
         ]
         try? JSONSerialization.data(withJSONObject: runs + more).write(to: URL(fileURLWithPath: seed))
         app.launchArguments = ["-KoreVaultPath", vault, "-KoreAgentInkSeed", seed, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme]

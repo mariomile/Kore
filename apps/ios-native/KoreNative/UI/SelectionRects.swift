@@ -2,7 +2,7 @@ import UIKit
 
 /// A selection's highlight starts where a line's words start, as Craft
 /// draws it: a list item's or quote's line inside a selection lit from the
-/// page's edge spilled over the bullet, the checkbox and the quote bar.
+/// page's edge spilled over the bullet, the checkbox and the indent.
 extension NoteTextView {
     /// The lines `rects` light, each from its text's column. The line the
     /// selection starts on is lit from the `start` caret when that stands

@@ -7,6 +7,25 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.48 (2026-12-23)
+
+### New
+- While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
+- What you share is finished with Kore closed: the page's title, text and pictures are in the note when you open it.
+- Pulling down for search draws the search field out of the row at the top, and search opens right under your finger. Cancel puts it back.
+
+### Faster
+- The share sheet saves as soon as you tap Save, shows it on the button and closes right after.
+- A sync that brings in many notes gets less in the way of what you are doing, and long task lists are put in order faster.
+
+### Fixed
+- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
+- A quote is set in and grey, without the line at its left, as on the Mac.
+- Sharing from an app that is busy no longer opens on "Couldn't save".
+- Pulling down for search no longer moves or shakes the note.
+- Hiding or showing a note's properties moves the text smoothly with them: the rows never show over the words.
+- Opening On this day or the backlinks at the end of a page brings their rows into view, and closing them leaves the page where it is.
+
 ## 0.3.47 (2026-12-23)
 
 ### New

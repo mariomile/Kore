@@ -11,7 +11,8 @@ struct LineAgents: Equatable, Sendable {
     private(set) var lines: [String] = []
     private(set) var agents: [String?] = []
 
-    private init(_ text: String, by agent: String?) {
+    /// `text`, every line of it `agent`'s (nil: the owner's).
+    init(_ text: String, by agent: String?) {
         lines = Self.split(text)
         agents = Array(repeating: agent, count: lines.count)
     }

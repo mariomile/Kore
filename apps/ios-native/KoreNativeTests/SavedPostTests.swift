@@ -89,7 +89,6 @@ final class SavedPostTests: XCTestCase {
             let parts = fragments(h).compactMap(\.card)
             XCTAssertEqual(parts.filter(\.first).count, 1, "one card, indent \(indent.debugDescription)")
             XCTAssertEqual(parts.filter(\.last).count, 1)
-            XCTAssertFalse(parts.contains(where: \.rule), "its words are no plain quote")
             XCTAssertTrue(parts.allSatisfy { $0.inset > 0 && $0.inset == parts[0].inset })
             XCTAssertNotNil(fragments(h).first { $0.card?.first == true }?.byline, "the byline drawn as X does")
             XCTAssertEqual(fragments(h).filter { $0.card != nil }.flatMap(\.imageFrames).count, 1)
@@ -118,7 +117,7 @@ final class SavedPostTests: XCTestCase {
         let all = fragments(h), parts = all.compactMap(\.card)
         XCTAssertEqual(parts.filter(\.first).count, 1)
         XCTAssertEqual(parts.filter(\.last).count, 1)
-        XCTAssertFalse(parts.contains { $0.rule || $0.inset == 0 }, "one card under its parent, no plain quote")
+        XCTAssertFalse(parts.contains { $0.inset == 0 }, "one card under its parent")
         XCTAssertNotNil(all.first { $0.card?.first == true }?.byline)
         XCTAssertEqual(all.filter { $0.marker?.kind == .bullet }.count, 2, "its parent and the empty item")
         XCTAssertTrue(h.view.isHidden(NSRange(location: (h.text as NSString).range(of: "\n-\n").location + 1, length: 1)), "no dash shows")
@@ -129,7 +128,7 @@ final class SavedPostTests: XCTestCase {
     func testWhatIsNoCardNorBullet() throws {
         let h = try editor("Words\n-\n\n" + byline + "  - child\n    > its quote\n- [ ] Reply to [Ada](https://x.com/ada/status/2)\n    > her words\n")
         defer { h.tearDown() }
-        XCTAssertFalse(fragments(h).contains { $0.card != nil && $0.card?.rule != true })
+        XCTAssertFalse(fragments(h).contains { $0.card != nil })
         XCTAssertEqual(fragments(h).filter { $0.marker != nil }.count, 3, "the byline, its child and the task: the dash is none")
     }
 

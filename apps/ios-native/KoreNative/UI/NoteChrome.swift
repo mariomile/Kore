@@ -188,6 +188,10 @@ final class NoteTextView: UITextView {
     private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if focusedSinceTouch, event?.type == .touches {
+            focusedSinceTouch = false
+            layOutShown()
+        }
         if let found = cardMenu?(point) {
             cardMenuButton.frame = found.rect
             cardMenuButton.menu = found.menu
@@ -884,6 +888,13 @@ final class NoteTextView: UITextView {
         return offset(from: word.start, to: closest) <= 1 ? word.start : word.end
     }
 
+    /// The note took the focus and no finger came down since. Once focused,
+    /// TextKit finds every point at the end of the note until it lays its
+    /// viewport out again: a double tap whose second touch came before that
+    /// selected the note's last word. The next touch lays it out, so the focus
+    /// itself pays nothing (the first tap's place is held, see `caretHeld`).
+    private var focusedSinceTouch = false
+
     /// Until when the caret stays where the tap that opened the note for
     /// editing put it.
     private var caretHeld: CFTimeInterval = 0
@@ -943,10 +954,7 @@ final class NoteTextView: UITextView {
         let became = super.becomeFirstResponder()
         PerfBench.enter()
         defer { PerfBench.leave() }
-        // Once focused, TextKit finds every point at the end of the note
-        // until it lays its viewport out again. UIKit looks for the tap's
-        // place before that: a double tap could select the note's last word.
-        if became { textLayoutManager?.textViewportLayoutController.layoutViewport() }
+        if became { focusedSinceTouch = true }
         // The tap's place went in before the note had the focus, when the
         // editor does not yet step the caret over a hidden list marker.
         if became, caretHeld > 0 {

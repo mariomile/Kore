@@ -274,8 +274,9 @@ final class EditorUIRowsATests: XCTestCase {
         }
     }
 
-    /// A double tap on a word selected the note's last one: UIKit looks for
-    /// the tap again as the note takes the keyboard, before the next layout pass.
+    /// A double tap on a word selected the note's last one: the first tap
+    /// gives the note the keyboard, and the second touch can come before the
+    /// next layout pass.
     func testSEL30_aTapIsFoundWhereItWasAsTheNoteTakesTheKeyboard() throws {
         final class Touch: UIEvent { override var type: UIEvent.EventType { .touches } }
         let h = EditorHarness("Ship the beta to early readers.\n\nThe launch date moves if a test finds a blocker.\n|")
@@ -291,7 +292,8 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertEqual(try found(), word.location + 2, "SEL-30: with the keyboard down")
         _ = h.view.hitTest(point, with: Touch())
         XCTAssertTrue(h.view.becomeFirstResponder())
-        XCTAssertEqual(try found(), word.location + 2, "SEL-30: as the note takes the keyboard")
+        _ = h.view.hitTest(point, with: Touch())
+        XCTAssertEqual(try found(), word.location + 2, "SEL-30: the second touch, as the note takes the keyboard")
     }
 
     func testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning() {

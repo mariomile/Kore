@@ -16,6 +16,12 @@ shot() {
   sleep 9
   xcrun simctl io "$DEVICE" screenshot "shots/iphone-$name-$mode.png"
 }
+# tap <test>…: tests of SitePicturesTests, which write their own pictures.
+tap() {
+  TEST_RUNNER_KORE_VAULT="$vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$mode \
+    xcodebuild test-without-building -xctestrun "$tests" -destination "id=$DEVICE" -parallel-testing-enabled NO \
+    "${@/#/-only-testing:KoreNativeUITests/SitePicturesTests/}" 2>&1 | grep -E "error:|Test Case .*(passed|failed)" | cut -c1-3000
+}
 for mode in light dark; do
   xcrun simctl ui "$DEVICE" appearance $mode
   [ $mode = light ] && shot warmup -KoreStartURL korenative://today
@@ -24,8 +30,10 @@ for mode in light dark; do
   shot note -KoreStartURL "korenative://open?path=Knowledge/Offline%20first.md"
   shot project -KoreStartURL "korenative://open?path=Projects/Project%20Atlas.md"
   shot search -KoreStartURL "korenative://search?q=offline"
-  TEST_RUNNER_KORE_VAULT="$vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$mode \
-    xcodebuild test-without-building -xctestrun "$tests" -destination "id=$DEVICE" -parallel-testing-enabled NO \
-    -only-testing:KoreNativeUITests/SitePicturesTests 2>&1 | grep -E "error:|Test Case .*(passed|failed)" | cut -c1-3000
+  tap testCards testTypeViews testChat
 done
+# The pull that opens search, filmed; the launch before it is cut by hand.
+xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force "shots/iphone-pull-search-$mode.mp4" & film=$!
+tap testPullToSearch
+kill -INT $film; wait $film
 rm -f shots/iphone-warmup-*

@@ -1,6 +1,7 @@
 import XCTest
 
-/// The website's iPhone pictures that take a tap: the note cards and the chat.
+/// The website's iPhone pictures that take a tap: the note cards, a type's
+/// table and board, the chat, and the pull that opens search for its clip.
 /// iphone.sh copies this file into KoreNativeUITests; the demo engine answers.
 final class SitePicturesTests: XCTestCase {
     private let app = XCUIApplication()
@@ -27,6 +28,35 @@ final class SitePicturesTests: XCTestCase {
         row.tap()
         Thread.sleep(forTimeInterval: 3)
         try shot("cards")
+    }
+
+    func testTypeViews() throws {
+        launch(["-KoreStartURL", "korenative://all"])
+        let row = app.buttons.matching(NSPredicate(format: "label == 'Project' OR label BEGINSWITH 'Project, ' OR label BEGINSWITH 'Type Project'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
+        row.tap()
+        let views = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'View: '")).firstMatch
+        XCTAssertTrue(views.waitForExistence(timeout: 8), app.debugDescription)
+        Thread.sleep(forTimeInterval: 2)
+        try shot("table")
+        views.tap()
+        let board = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'By status'")).firstMatch
+        XCTAssertTrue(board.waitForExistence(timeout: 5), app.debugDescription)
+        board.tap()
+        Thread.sleep(forTimeInterval: 3)
+        try shot("board")
+    }
+
+    /// Recorded by iphone.sh: a slow pull on a note, then a few words.
+    func testPullToSearch() {
+        launch(["-KoreStartURL", "korenative://open?path=Knowledge/Offline%20first.md"])
+        Thread.sleep(forTimeInterval: 1.5)
+        let top = app.coordinate(withNormalizedOffset: .zero)
+        top.withOffset(CGVector(dx: 210, dy: 360)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 210, dy: 560)),
+                                                          withVelocity: 180, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 1)
+        for letter in "ridge" { app.typeText(String(letter)); Thread.sleep(forTimeInterval: 0.08) }
+        Thread.sleep(forTimeInterval: 2)
     }
 
     func testChat() throws {

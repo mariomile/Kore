@@ -7,6 +7,7 @@
 //   drive <pid> at <x> <y>        a click on a point of the screen
 //   drive <pid> type <text>
 //   drive <pid> click <label>     the first element whose name starts with it
+//   drive <pid> drag <label> <label>  a slow drag from one element to under another
 //   drive <pid> park              the pointer in a corner, off every row
 //   drive <pid> tree              every named element
 import AppKit
@@ -55,6 +56,19 @@ func press(_ code: CGKeyCode, text: String? = nil, flags: CGEventFlags = []) {
 }
 
 let window = (value(app, "AXWindows") as? [AXUIElement])?.first
+
+/// The first element of the window whose name starts with `label`.
+func named(_ label: String) -> AXUIElement {
+    var hit: AXUIElement?
+    _ = walk(window ?? app) { element, _ in
+        guard words(element).contains(where: { $0.hasPrefix(label) }), frame(element).height > 0 else { return false }
+        hit = element
+        return true
+    }
+    guard let hit else { print("nothing named \(label)"); exit(1) }
+    return hit
+}
+
 switch args[2] {
 case "trusted":
     exit(AXIsProcessTrusted() ? 0 : 1)
@@ -79,14 +93,22 @@ case "key":
     press(codes[args[3]]!, flags: args.count > 4 ? held[args[4]]! : [])
 case "type":
     for character in args[3] { press(0, text: String(character)) }
-case "click":
-    var hit: AXUIElement?
-    _ = walk(window ?? app) { element, _ in
-        guard words(element).contains(where: { $0.hasPrefix(args[3]) }), frame(element).height > 0 else { return false }
-        hit = element
-        return true
+case "drag":
+    let from = frame(named(args[3])), to = frame(named(args[4]))
+    let start = CGPoint(x: from.minX + 40, y: from.midY), end = CGPoint(x: to.minX + 60, y: to.midY + 150)
+    mouse(.mouseMoved, start); usleep(500_000)
+    mouse(.leftMouseDown, start); usleep(250_000)
+    for step in 1...100 {
+        let part = Double(step) / 100, eased = part * part * (3 - 2 * part)
+        CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged,
+                mouseCursorPosition: CGPoint(x: start.x + (end.x - start.x) * eased, y: start.y + (end.y - start.y) * eased),
+                mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(14_000)
     }
-    guard let hit else { print("nothing named \(args[3])"); exit(1) }
+    usleep(400_000)
+    mouse(.leftMouseUp, end)
+case "click":
+    let hit = named(args[3])
     // The left end: a wide row's middle can hold something else.
     let box = frame(hit), point = CGPoint(x: box.minX + min(24, box.width / 2), y: box.midY)
     print("click \(words(hit)) at \(point)")

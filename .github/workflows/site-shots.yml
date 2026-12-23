@@ -78,7 +78,7 @@ jobs:
       - name: Pictures into the log (full size, base64)
         if: always()
         run: |
-          for shot in shots/*.png; do
+          for shot in shots/*; do
             [ -f "$shot" ] || continue
-            echo "SHOT-BEGIN $(basename "$shot")"; base64 -i "$shot" | tr -d '\n'; echo; echo "SHOT-END"
+            echo "SHOT-BEGIN $(basename "$shot")"; base64 -b 100000 -i "$shot"; echo "SHOT-END"
           done

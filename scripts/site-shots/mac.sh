@@ -31,6 +31,8 @@ shot() {
   screencapture -x -o -l "$(drive window)" "shots/mac-$1-$mode.png"
   echo "mac-$1-$mode"
 }
+# film <name> <seconds>: the window as a clip, in the background, with the pointer.
+film() { screencapture -x -v -C -V "$2" -R80,50,1280,791 "shots/mac-$1-$mode.mov" & camera=$!; sleep 1.5; }
 # The palette's field: a click, because after a click on the page ⌘K leaves
 # the keys where they were.
 palette() { drive key k cmd; sleep 1; drive at 400 198; sleep 0.5; drive type "$1"; sleep 2; }
@@ -47,13 +49,21 @@ for each in light dark; do
   open_note "Project Atlas"; shot project
   [ $mode = light ] && drive tree | head -90
   drive click "sidebar.type.project"; sleep 2.5; shot table
+  for view in board calendar timeline; do drive click "type.view.$view"; sleep 2.5; shot $view; done
   drive key d cmd; sleep 1.5; palette "offline"; shot search
   drive key escape; sleep 1
   open_note "Project Atlas"; drive key '\' opt+cmd; sleep 1.5; drive key j cmd; sleep 2
-  drive click "chat.composer"; sleep 0.5; drive type "What should I do today?"; drive key return; sleep 10; shot chat
+  drive click "chat.composer"; sleep 0.5; drive type "What should I do today?"
+  [ $mode = dark ] && film chat-stream 13
+  drive key return; [ $mode = dark ] && wait $camera || sleep 10
+  shot chat
   kill $pid; sleep 2
   start $each
   open_note "Offline first"; drive click "Incoming backlinks"; sleep 1.5; shot note
   kill $pid; sleep 2
 done
-kill $screen
+# Last, because it changes the vault: a card taken to the next lane.
+start dark
+drive click "sidebar.type.project"; sleep 2; drive click "type.view.board"; sleep 1; drive park; sleep 2
+film board-drag 8; drive drag "Winter guide" "Done"; wait $camera; shot dragged
+kill $pid; kill $screen

@@ -10,7 +10,8 @@ extension MacSession {
         NSApp.activate()
         showsSettings = false
         guard let page = Self.page(for: url, in: store.vault) else {
-            return notify("Kore can\u{2019}t show \u{201C}\(url.lastPathComponent)\u{201D}", failed: true)
+            notify("Kore can\u{2019}t show \u{201C}\(url.lastPathComponent)\u{201D}", failed: true)
+            return
         }
         bringForward(page)
     }

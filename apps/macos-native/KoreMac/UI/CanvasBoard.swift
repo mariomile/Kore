@@ -358,7 +358,7 @@ struct CanvasPage: View {
     /// Changes the file's JSON as it is on disk now: every key Kore doesn't
     /// touch, and a change made elsewhere meanwhile, is kept.
     private func write(_ change: (inout [String: Any]) -> Void) {
-        guard editable else { return session.notify("This canvas is read only") }
+        guard editable else { session.notify("This canvas is read only"); return }
         do {
             var step: (before: Data, after: Data)?
             try vault.changeFile(path) { before in

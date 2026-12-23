@@ -590,7 +590,7 @@ struct NoteMenu: View {
             },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
-            .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },
+            .button("Move to Trash", destructive: true) { FileActions.trash([note], store: store, session: session) },
         ]
     }
 }

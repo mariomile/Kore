@@ -895,7 +895,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// outside the vault has no attachments folder to keep it in.
     func takesFiles() -> Bool {
         guard outside != nil else { return true }
-        MainActor.assumeIsolated { MacSession.current?.notify("Add this file to the vault to keep pictures in it", failed: true) }
+        MainActor.assumeIsolated { _ = MacSession.current?.notify("Add this file to the vault to keep pictures in it", failed: true) }
         return false
     }
 

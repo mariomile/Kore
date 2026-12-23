@@ -176,7 +176,7 @@ private struct OutsideMenu: View {
     }
 
     private func openInApp() {
-        guard let url = app.url else { return session.notify("Couldn\u{2019}t open \(app.name)", failed: true) }
+        guard let url = app.url else { session.notify("Couldn\u{2019}t open \(app.name)", failed: true); return }
         NSWorkspace.shared.open([file.url], withApplicationAt: url, configuration: NSWorkspace.OpenConfiguration())
     }
 }

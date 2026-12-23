@@ -108,6 +108,11 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
 (root / "Heading flow.md").write_text("# Heading flow\n\nHeading body.\n")
 (root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
+# Move to Trash (TrashFlowUITests), high enough in the sidebar to click: a note that is only a title, as a quick capture leaves it, and two more.
+(root / "Bin flow").mkdir(exist_ok=True)
+(root / "Bin flow" / "- Trashflow harbor.md").write_text("# - Trashflow harbor\n")
+for name in ("Trashflow lantern", "Trashflow kept"):
+    (root / "Bin flow" / f"{name}.md").write_text(f"# {name}\n\nA line under it.\n")
 # Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
 # settings.json with one type-event automation behind a gate script.
 here = root.parent
@@ -174,6 +179,8 @@ subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "i
 flow_env("KORE_UITEST_RANK_VAULT", rank)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
+# Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-cursor.py", "seed", root], check=True)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)

@@ -334,7 +334,10 @@ private struct TemplatesSettings: View {
 
     private func remove(_ template: NoteTemplates.Entry) async {
         guard let store = session.store else { return }
-        if (try? NoteTemplates.trash(template.path, in: store.vault)) != nil { store.noteChangedOnDisk(template.path) }
+        if (try? NoteTemplates.trash(template.path, in: store.vault)) != nil {
+            store.noteChangedOnDisk(template.path)
+            session.leave([template.path])
+        }
         store.onLocalChange?(nil)
         templates = NoteTemplates.list(in: store.vault)
     }

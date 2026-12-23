@@ -190,7 +190,7 @@ private struct PageMenu: View {
         }
         if isNote, let note {
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { Task { _ = try? await store.trash(note) } }
+                run { FileActions.trash([note], store: store, session: session) }
             }
         }
     }

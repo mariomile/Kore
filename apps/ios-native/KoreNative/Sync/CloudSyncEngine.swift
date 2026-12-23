@@ -727,13 +727,35 @@ actor CloudSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return
         }
-        for change in removals { try land(change) }
+        // Capitals tell notes apart in Kore Cloud, not on a Mac's disk.
+        let staying = removals.isEmpty ? [:] : Dictionary(
+            Set(state.paths).subtracting(removals.map(\.path)).map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for change in removals {
+            if change.source == nil, let kept = staying[change.path.lowercased()], try respell(change.path, as: kept) { continue }
+            try land(change)
+        }
         for twin in state.deferredTwins {
             if try landTwin(twin) { _ = state.takeDeferred(twin) }
         }
         state.setCursor(cursor)
         state.joining = false
         state.save()
+    }
+
+    /// The old path of a move that changed only capitals is the note itself:
+    /// its file takes the new name instead of going to the trash. False when
+    /// the two are files of their own.
+    private func respell(_ path: String, as kept: String) throws -> Bool {
+        let old = vault.url(for: path), new = vault.url(for: kept)
+        let number = { (url: URL) in
+            try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
+        }
+        guard let file = number(old), file == number(new) else { return false }
+        guard rename(old.path, new.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        state.forget(path)
+        removed.insert(path)
+        changed.insert(kept)
+        return true
     }
 
     private func isOwnDeletion(_ change: CloudChange) -> Bool {

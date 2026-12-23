@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// A saved X post is one closed block on the real app: the caret passes over
@@ -51,6 +52,16 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(words.waitForExistence(timeout: 5), "its words are a field")
         words.typeText(" And more.")
         shot(app, "post-words")
+        let map = app.windows.firstMatch.screenshot().image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }
+        let window = app.windows.firstMatch.frame
+        /// How light a card is in its byline, between the name and the day.
+        func light(_ index: Int) -> CGFloat? {
+            guard let map else { return nil }
+            let card = posts.element(boundBy: index).frame, scale = CGFloat(map.pixelsWide) / window.width
+            return map.colorAt(x: Int((card.midX - window.minX) * scale), y: Int((card.minY + 24 - window.minY) * scale))?
+                .usingColorSpace(.sRGB)?.brightnessComponent
+        }
+        XCTAssertEqual(light(0) ?? 0, light(1) ?? 1, accuracy: 0.02, "no highlight shows through the card")
         let done = app.buttons["post-words-done"].firstMatch
         XCTAssertTrue(done.exists, "Done closes it")
         done.click()
@@ -60,9 +71,8 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
 
         // A click between the two posts makes a line there.
         let upper = posts.element(boundBy: 0).frame, lower = posts.element(boundBy: 1).frame
-        let window = app.windows.firstMatch
-        let spot = window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: upper.midX - window.frame.minX, dy: lower.minY - window.frame.minY))
+        let spot = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: upper.midX - window.minX, dy: lower.minY - window.minY))
         spot.click()
         editor.typeText("Between them")
         sleep(1)

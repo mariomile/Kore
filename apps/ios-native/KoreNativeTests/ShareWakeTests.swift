@@ -64,6 +64,31 @@ final class ShareWakeTests: XCTestCase {
         let urls = await asked.urls
         XCTAssertEqual(urls, [page, second])
     }
+
+    /// A wake has a few seconds: the first page never answers in them.
+    @MainActor
+    func testASlowPageHoldsNoOtherShareBack() async throws {
+        let vault = Vault(root: root.appendingPathComponent("vault", isDirectory: true))
+        let inbox = ShareInbox(folder: root.appendingPathComponent("inbox", isDirectory: true))
+        let pending = PendingSourceNotes(folder: root.appendingPathComponent("pending", isDirectory: true))
+        let second = try XCTUnwrap(URL(string: "https://example.com/b"))
+        let slow = page
+        try inbox.add(.init(content: link(slow), place: .new(title: "First", folder: "Notes")))
+        try inbox.add(.init(content: link(second), place: .new(title: "Second", folder: "Notes")))
+
+        let finished = await BackgroundSync.run(limit: .seconds(2)) {
+            await ShareArrivals.take(into: vault, inbox: inbox, pending: pending) { note, _ in
+                if note.url == slow { try await Task.sleep(for: .seconds(60)) }
+                return .init(body: .article("All of \(note.url.lastPathComponent)."), author: nil)
+            }
+            return true
+        }
+
+        XCTAssertFalse(finished)
+        XCTAssertTrue(try vault.read("Notes/second.md").contains("All of b."))
+        XCTAssertTrue(try vault.read("Notes/first.md").contains(slow.absoluteString), "its link is there")
+        XCTAssertEqual(pending.items().map(\.note.url), [slow], "and the page is read the next time")
+    }
 }
 
 private actor Asked {

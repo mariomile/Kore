@@ -253,6 +253,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     // MARK: Wiki link preview
 
+    /// The `[[link]]` a hold at `point` previews. A link with no note yet has
+    /// nothing to show: a hold there is its block's.
+    func heldLink(at point: CGPoint, in view: UITextView) -> (target: String, note: NoteSummary)? {
+        guard let target = link(at: point, in: view), let note = resolve(target) else { return nil }
+        return (target, note)
+    }
+
     @objc func longPressed(_ g: UILongPressGestureRecognizer) {
         // A hold on a task's box: its states (Obsidian's marks), shown once
         // the finger lifts, so the lift's own touch can't dismiss the menu.
@@ -266,8 +273,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             if [.ended, .cancelled, .failed].contains(g.state) { heldTask = nil }
             return
         }
-        guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),
-              let note = resolve(target), let source = try? vault.read(note.path) else { return }
+        guard g.state == .began, let view = textView, let (target, note) = heldLink(at: g.location(in: view), in: view),
+              let source = try? vault.read(note.path) else { return }
         let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""
         guard let window = view.window, let hit = view.closestPosition(to: g.location(in: view)) else { return }
         Haptics.impact(.medium)

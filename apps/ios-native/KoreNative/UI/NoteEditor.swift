@@ -541,7 +541,7 @@ struct NoteEditor: UIViewRepresentable {
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
+            return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil

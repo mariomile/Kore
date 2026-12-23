@@ -274,6 +274,8 @@ extension NoteEditor.Coordinator {
     /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         if other === linkTap || other === linkDoubleTap { return false }
+        // The block's press goes first (BlockDrag's own rule), and leaves the links to us.
+        if other.delegate is BlockDrag { return false }
         return (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
     }
 

@@ -85,7 +85,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return false }
         let point = g.location(in: view)
         if view.isFirstResponder, point.x > view.textContainerInset.left + 20 { return false }
-        // A hold on a link asks how it reads (LinkLookMenu), never lifts its block.
+        // A hold on a link previews its note or asks how it reads (LinkLookMenu), never lifts its block.
         if skip?(point) == true { return false }
         return collect(at: point, in: view)
     }

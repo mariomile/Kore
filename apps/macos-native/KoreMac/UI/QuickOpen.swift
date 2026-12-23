@@ -338,8 +338,8 @@ private struct QuickRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { print("[kore-mac] pointer swiftui palette row \($0)"); hovering = $0 }
-        .onPointer { print("[kore-mac] pointer appkit palette row \($0)") }
+        // SwiftUI's own hover never fired on these rows on macOS 27.3, with the pointer resting on one.
+        .onPointer { hovering = $0 }
     }
 }
 

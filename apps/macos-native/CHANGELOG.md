@@ -24,8 +24,10 @@ words for the person using the app.
 - The block handle stands beside a card, not over its icon.
 - On a canvas, two fingers pan and ⌘-scroll or a pinch zooms where the pointer is.
 - Long options, menus and dialogs no longer lose their left side.
+- The sidebar stays whole at every width: pages with no room move into a ••• menu, and pulled past its narrowest it closes to the strip; the same edge opens it again. Its icons line up on one axis, in full screen too.
+- The window buttons stay in place when the theme changes, and a note's title no longer draws over its text.
 
-## 0.2.45 (2026-12-22)
+## 0.2.45 (2026-12-23)
 
 > Pages inside your notes, as cards you open in place
 
@@ -53,7 +55,7 @@ words for the person using the app.
 - With a split open, a note picked in the palette opens in the pane you were in, not in the one under your click.
 - Restoring a backup says where the vault went.
 - VoiceOver reads the menus that show only an icon.
-- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names.
+- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names, the × of a saved search.
 - The palette keeps saved searches in sight, above the recent notes.
 
 ## 0.2.44 (2026-12-22)

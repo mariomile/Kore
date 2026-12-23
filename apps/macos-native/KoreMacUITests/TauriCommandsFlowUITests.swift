@@ -164,27 +164,6 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
-    /// TEMPORARY: what a palette row and a sidebar row hear under the pointer.
-    func testPointerProbe() throws {
-        let app = launch()
-        for name in ["Archive", "People"] {
-            let row = app.buttons[name].firstMatch
-            print("[e2e] probe \(name) \(row.exists)")
-            if row.exists { rest(on: row); sleep(1); shot(app, "probe-sidebar-\(name)") }
-        }
-        _ = search(app)
-        sleep(1)
-        for name in ["Project Atlas", "Recipes"] {
-            let row = words(app, name)
-            print("[e2e] probe \(name) \(row.exists)")
-            if row.exists { rest(on: row); sleep(1); shot(app, "probe-palette-\(name)") }
-        }
-        let folder = URL(fileURLWithPath: String(cString: try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
-        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
-        let text = try String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)
-        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(160) { print("[e2e] \(line)") }
-    }
-
     func testASearchIsSavedRecalledAndRemoved() {
         let app = launch()
         var field = search(app)
@@ -198,7 +177,6 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         for _ in 0..<20 where !(save.exists && save.frame.maxY < foot) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
         sleep(1)
-        print("[e2e] save row \(save.frame) in \(app.windows.firstMatch.frame)")
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")
         XCTAssertEqual(field.value as? String, "is:daily", "the search stays open on it")
@@ -212,8 +190,14 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         field = search(app)
-        rest(on: words(app, "is:daily"))
-        app.buttons["Remove saved search “is:daily”"].firstMatch.click()
+        let kept = words(app, "is:daily"), remove = app.buttons["Remove saved search “is:daily”"].firstMatch
+        rest(on: kept)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "the row under the pointer shows its ×")
+        shot(app, "saved-search-hover")
+        rest(on: remove)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "the × stays under the pointer that came for it")
+        shot(app, "saved-search-remove")
+        remove.click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
         app.typeKey(.escape, modifierFlags: [])
         rest(on: words(app, "Archive"))

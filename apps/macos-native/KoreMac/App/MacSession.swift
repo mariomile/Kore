@@ -991,8 +991,14 @@ final class MacSession {
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
         guard let path = writtenPath(on: route) else { return }
-        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
-        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        guard let text = currentText(of: path) else {
+            notify("There is nothing to summarize yet", failed: true)
+            return
+        }
+        guard !NoteText.isPrivate(text) else {
+            notify("This note is private: AI never reads it", failed: true)
+            return
+        }
         chatDraft = "Summarize [[\(linkName(of: path))]]"
         go(.chat)
     }

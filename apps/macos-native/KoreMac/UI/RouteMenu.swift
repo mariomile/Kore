@@ -58,7 +58,7 @@ struct RouteFileItems: View {
     private var copyTitle: String {
         switch route {
         case .folder: "Copy folder path"
-        case .note, .today, .day: "Copy note path"
+        case .note: "Copy note path"
         default: "Copy path"
         }
     }
@@ -67,8 +67,6 @@ struct RouteFileItems: View {
         guard let root = session.store?.vault.root else { return nil }
         switch route {
         case .note(let path), .canvas(let path), .file(let path), .base(let path, _): return root.appendingPathComponent(path)
-        // A day not written yet has no file to show.
-        case .today, .day: return session.notePath(of: route).map(root.appendingPathComponent).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         case .folder(let folder): return root.appendingPathComponent(folder, isDirectory: true)
         default: return nil
         }

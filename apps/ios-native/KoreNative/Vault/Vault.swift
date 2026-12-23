@@ -99,13 +99,17 @@ struct Vault: Sendable {
         }
     }
 
-    /// The pinned daily notes, which no list of notes holds. `waiting` for the
-    /// writes under way is for every thread but the main one.
-    func pinnedDays(waiting: Bool = true) -> [NoteSummary] {
-        let sql = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
-        if !waiting { return index?.rowsNow(sql, [], { NoteSummary($0) }) ?? [] }
-        guard let index, let days = try? index.current(sql, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
+    private static let pinnedDaysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
+
+    /// The pinned daily notes, which no list of notes holds.
+    func pinnedDays() -> [NoteSummary] {
+        guard let index, let days = try? index.current(Self.pinnedDaysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
         return days
+    }
+
+    /// The pinned days an earlier listing stored, beside `storedNotes`.
+    func storedPinnedDays() -> [NoteSummary] {
+        index?.rowsNow(Self.pinnedDaysQuery, [], { NoteSummary($0) }) ?? []
     }
 
     /// A widget or the share sheet has no index, and the app's may fail (a

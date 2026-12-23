@@ -103,6 +103,9 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the pinned day shows")
         XCTAssertLessThan(element(app, "sidebar.pinned.Pin flow alpha").frame.minY, row.frame.minY, "after the numbered pins")
         XCTAssertLessThan(row.frame.minY, element(app, "sidebar.pinned.Recipes").frame.minY, "before a later title")
+        // From a note just open: its editor must not take the day's change.
+        element(app, "sidebar.pinned.Pin flow alpha").click()
+        sleep(1)
         row.click()
         XCTAssertTrue(named(app, "Feb 3").waitForExistence(timeout: 10), "the row opens the day")
         shot(app, "sidebar-pinned-day")
@@ -114,10 +117,11 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         unpin.click()
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "unpinned, it leaves the shelf")
 
-        quickOpen(app, "Pin or unpin")
+        quickOpen(app, ">Pin or unpin")
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the command pins the day in front")
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/2026-02-03.md"), encoding: .utf8).contains("pinned: true\n"), "the day's file says so")
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("Knowledge/Pin flow alpha.md"), encoding: .utf8).contains("pinned: 1\n"), "the note open before keeps its own")
     }
 
     func testTheArrangedSidebarInDark() {

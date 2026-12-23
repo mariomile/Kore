@@ -222,11 +222,11 @@ struct NotesHomeList: View, Equatable {
                         .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
                 }
                 ForEach(pinnedNotes) { note in
-                    let day = store.dailyDate(of: note.path)
-                    PlaceRow(icon: day == nil ? "Note" : "Sun", title: day.map { DatePrefs.dayLabel($0) } ?? note.displayTitle, editing: editing, unpin: {
+                    let shown = store.pinnedRow(note)
+                    PlaceRow(icon: shown.icon, title: shown.title, editing: editing, unpin: {
                         Task { await store.setPinned(false, note: note) }
                     }) {
-                        if let day { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { openNote(note) }
+                        if let day = shown.day { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { openNote(note) }
                     }
                 }
                 if editing || empty {

@@ -213,8 +213,6 @@ final class MacSession {
             if isFolded { foldedSources[page, default: []].formUnion(sources) } else { foldedSources[page]?.subtract(sources) }
         }
     }
-    func look(of note: NoteSummary) -> SourceLook { store?.look(of: note) ?? SourceLook(title: note.sourceTitle) }
-
 
     /// The sidebar's width now, as its edge is dragged (`SidebarDrag`).
     private(set) var sidebarWidth = MacSession.keptSidebarWidth

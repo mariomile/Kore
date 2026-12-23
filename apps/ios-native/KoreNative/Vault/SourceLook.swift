@@ -17,7 +17,7 @@ struct SourceLook: Hashable, Sendable {
 struct FootItem: Identifiable {
     let note: NoteSummary
     let look: SourceLook
-    /// At the right end: what the note is and when it is from.
+    /// At the right end: when the note is from, and on the Mac what it is.
     var detail = ""
     var quotes: [SourceQuote] = []
     var id: String { note.path }

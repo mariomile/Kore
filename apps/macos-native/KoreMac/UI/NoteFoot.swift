@@ -41,6 +41,7 @@ import SwiftUI
             incoming = found
             mentions.removeAll { arrived.contains($0.id) }
             fresh = arrived
+            arrived.forEach { phases[$0] = nil }
             session.backlinksOpen = true
         }
         Task {

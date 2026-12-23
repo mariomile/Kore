@@ -60,6 +60,7 @@ enum FootMetrics {
     /// Where a row's title starts, and the lines under it.
     static let words = MacTokens.sidebarIcon + gap
     static let gap: CGFloat = 10
+    static let pill: CGFloat = 26
 }
 
 /// Points down over what is open, right beside what is folded.
@@ -256,7 +257,7 @@ private struct FootRowHead: View {
             .foregroundStyle(link.phase == .failed ? MacTokens.destructive : isLit ? MacTokens.text : MacTokens.textSecondary)
             .padding(.leading, 9)
             .padding(.trailing, 11)
-            .frame(height: 26)
+            .frame(height: FootMetrics.pill)
             .background(Capsule().fill(isLit ? MacTokens.surfaceActive : .clear))
             .contentShape(Capsule())
         }

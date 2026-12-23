@@ -14,11 +14,6 @@ struct IncomingBacklinks: View {
     @Environment(\.pageVisibility) private var visibility
     @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
     @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
-    /// How many sources are drawn: the first ones open in the turn of the
-    /// click, in one movement; a long list adds the rest a batch a frame, so
-    /// no run-loop turn lays out all of them (150 took 255 ms in one turn).
-    @State private var drawn = Self.batch
-    private static let batch = 12
     /// A page kept out of sight reads the choice it last showed, not the
     /// session's: opening the list on one page does not lay out the lists
     /// of every kept page (6 of them took 220 ms in the bench).
@@ -40,17 +35,15 @@ struct IncomingBacklinks: View {
                     isOpen: open, options: options) {
             session.backlinksOpen.toggle()
         } rows: {
-            Group {
-                ForEach(BacklinkSort.sorted(links, by: sort).prefix(drawn)) { link in
-                    SourceRow(link: link, page: page, isOpen: !folded.contains(link.id), isFresh: fresh.contains(link.id),
-                              field: BacklinkSort.parts(sort).field)
-                        .equatable()
-                        .transition(.foldReveal)
-                }
+            BatchedRows(items: BacklinkSort.sorted(links, by: sort)) { link in
+                SourceRow(link: link, page: page, isOpen: !folded.contains(link.id), isFresh: fresh.contains(link.id),
+                          field: BacklinkSort.parts(sort).field)
+                    .equatable()
+                    .transition(.foldReveal)
             }
             .opacity(isSorting ? 0 : 1)
         }
-        .task(id: open ? links.count : -1) { await drawTheRest() }
+        .onChange(of: open, initial: true) { if visibility.front { held = session.backlinksOpen } }
     }
 
     private var options: [MenuAction] {
@@ -72,17 +65,6 @@ struct IncomingBacklinks: View {
         ascending = next.ascending
         DispatchQueue.main.async { withAnimation(MacTokens.fade) { isSorting = false } }
     }
-
-    /// The sources past the first batch, one batch a frame while the list is open.
-    private func drawTheRest() async {
-        if visibility.front { held = session.backlinksOpen }
-        guard open else { drawn = Self.batch; return }
-        while drawn < links.count {
-            try? await Task.sleep(for: .milliseconds(16))
-            if Task.isCancelled || !open { return }
-            drawn += Self.batch
-        }
-    }
 }
 
 /// One source. Equal to itself while nothing it shows changes: a list that
@@ -93,6 +75,7 @@ private struct SourceRow: View, Equatable {
     let isOpen: Bool
     let isFresh: Bool
     let field: BacklinkSort.Field
+    @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -100,7 +83,7 @@ private struct SourceRow: View, Equatable {
     }
 
     var body: some View {
-        let look = session.look(of: link.note)
+        let look = store.look(of: link.note)
         let detail = link.detail(sortedBy: field, isDaily: look.day != nil)
         let shown = (field == .mentions ? [detail] : [look.kind, detail]).compactMap(\.self).joined(separator: " · ")
         FootRow(item: FootItem(note: link.note, look: look, detail: shown, quotes: link.quotes), isOpen: isOpen, isFresh: isFresh) {

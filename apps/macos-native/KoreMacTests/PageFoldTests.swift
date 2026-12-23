@@ -142,7 +142,12 @@ import XCTest
         XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
     }
 
-    /// Incoming backlinks (Mario 2026-12-23: it dropped in two movements, and
+    /// The rows ask it only for the look of a note: no file is read.
+    private func emptyStore() -> VaultStore {
+        VaultStore(vault: Vault(root: FileManager.default.temporaryDirectory.appending(path: "fold-\(UUID().uuidString)")), id: UUID().uuidString)
+    }
+
+    /// Incoming backlinks (it dropped in two movements, and
     /// its titles stayed when it closed): one click is one new height, and
     /// folded only its header line is left.
     func testTheBacklinksOpenAndCloseInOneStep() throws {
@@ -153,7 +158,7 @@ import XCTest
             Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
                      quotes: [SourceQuote(offset: 0, pieces: [.words("Moored beside "), .here("Harbour plan"), .words(" all week")])], date: Date(timeIntervalSince1970: Double(number)))
         }
-        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(page: "Harbour plan.md", links: links).environment(session)))
+        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(page: "Harbour plan.md", links: links).environment(session).environment(emptyStore())))
         defer { page.window.close() }
         let footer = try XCTUnwrap(page.text.footer), closed = footer.frame.height
         XCTAssertLessThan(closed, MacTokens.space8 + 40, "folded, the header line is all there is")
@@ -190,7 +195,7 @@ import XCTest
             session.fold(links.map(\.id), on: home, false)
             session.backlinksOpen = wasOpen
         }
-        let page = page(lines: 40, footer: AnyView(IncomingBacklinks(page: home, links: links).environment(session)))
+        let page = page(lines: 40, footer: AnyView(IncomingBacklinks(page: home, links: links).environment(session).environment(emptyStore())))
         defer { page.window.close() }
         let footer = try XCTUnwrap(page.text.footer), clip = page.scroll.contentView, full = footer.frame.height
         clip.setBoundsOrigin(NSPoint(x: 0, y: max(0, page.text.frame.height - clip.bounds.height)))

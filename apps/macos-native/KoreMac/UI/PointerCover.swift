@@ -31,7 +31,7 @@ extension View {
     }
 }
 
-private struct PointerSense: NSViewRepresentable {
+struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?
 
@@ -52,8 +52,13 @@ private struct PointerSense: NSViewRepresentable {
             }
         }
 
+        /// Without it a view is visible past its own edges, and every row's
+        /// area was the whole list: all of them heard the pointer on one.
+        override var clipsToBounds: Bool { get { true } set {} }
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        /// Nor does it stand between VoiceOver and the buttons of its row.
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()

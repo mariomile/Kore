@@ -12,12 +12,10 @@ final class TypeTableGridTests: XCTestCase {
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
-    private static let statuses = ["Planned", "In progress", "Blocked", "Done"]
-    private static let subjects = ["Paper boats", "Night garden", "A long walk along the river with everyone from the old school", "Tin roof", "Blue door", "Salt and rope", "Window seat"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        try writeEpisodes()
+        try Episodes.write(42, to: vault)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
@@ -31,64 +29,7 @@ final class TypeTableGridTests: XCTestCase {
 
     override func tearDownWithError() throws {
         app.terminate()
-        try? FileManager.default.removeItem(atPath: vault + "/Episodes")
-        try? FileManager.default.removeItem(atPath: vault + "/tags/episode.md")
-    }
-
-    /// 42 made-up notes of a made-up type.
-    private func writeEpisodes() throws {
-        let files = FileManager.default
-        try? files.removeItem(atPath: vault + "/Episodes")
-        try files.createDirectory(atPath: vault + "/Episodes", withIntermediateDirectories: true)
-        try files.createDirectory(atPath: vault + "/tags", withIntermediateDirectories: true)
-        try """
-        ---
-        kore: tag
-        icon: icon:rocket
-        folder: Episodes
-        properties:
-          - name: Status
-            key: status
-            type: status
-            options: [Planned, In progress, Blocked, Done]
-          - name: Priority
-            key: priority
-            type: select
-            options: [Low, Medium, High]
-          - name: Due
-            key: due
-            type: date
-          - name: Aired
-            key: aired
-            type: checkbox
-          - name: Minutes
-            key: minutes
-            type: number
-          - name: About
-            key: about
-            type: text
-        ---
-        # Episode
-        """.write(toFile: vault + "/tags/episode.md", atomically: true, encoding: .utf8)
-        let day = DateFormatter()
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.dateFormat = "yyyy-MM-dd"
-        for number in 1...42 {
-            let due = day.string(from: Date(timeIntervalSinceNow: Double(number * 2 - 9) * 86_400))
-            let title = Self.subjects[number % Self.subjects.count] + String(format: " %02d", number)
-            try """
-            ---
-            tags: [episode]
-            status: \(Self.statuses[number % 4])
-            priority: \(["Low", "Medium", "High"][number % 3])
-            due: \(due)
-            aired: \(number % 4 == 3)
-            minutes: \(12 + number)
-            about: A made up summary that runs long enough to need more than one line in the list, number \(number).
-            ---
-            # \(title)
-            """.write(toFile: vault + "/Episodes/\(title).md", atomically: true, encoding: .utf8)
-        }
+        Episodes.remove(from: vault)
     }
 
     private func pause(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }

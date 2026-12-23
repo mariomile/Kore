@@ -42,7 +42,7 @@ on:
         type: boolean
         default: false
       release:
-        description: Test a Release build, which AnimationTests needs
+        description: Test a Release build, which AnimationTests and TypeTableSpeedTests need
         type: boolean
         default: false
       full:

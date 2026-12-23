@@ -16,9 +16,9 @@ schemes="$1"; shift
 # testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
 # runs on the Mac before a release.
 own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
-# AnimationTests holds every motion to a 120 Hz frame, which only a Release
-# build can meet: the workflow's `release` input, or the Mac's speed gate.
-[ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests "
+# AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
+# which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
+[ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
 only=()
 if [ "$1" = all ]; then
   only+=(-only-testing:KoreNativeUITests -skip-testing:KoreNativeUITests/TourTests)

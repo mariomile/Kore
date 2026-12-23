@@ -10,11 +10,12 @@ struct TypeTableGrid: View {
     let commands: TypeViewCommands
     let actions: TypeRowActions
     @Environment(VaultStore.self) private var store
-    /// The lines to draw, by steps so scrolling rarely changes it.
+    /// The lines to draw. By small steps: the rows a scroll brings in are
+    /// spread over its frames, one or two in each.
     @State private var near = 0..<24
     @State private var paneWidth: CGFloat = 0
 
-    nonisolated private static let step = 8
+    nonisolated private static let step = 2
     /// Lines ready beyond the screen's edges, in points.
     nonisolated private static let reach: CGFloat = 400
 

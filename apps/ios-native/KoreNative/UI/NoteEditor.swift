@@ -30,7 +30,6 @@ struct NoteEditorScreen: View {
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         page
@@ -154,31 +153,10 @@ struct NoteEditorScreen: View {
 
     /// The note's own items: where it lives, and its actions.
     @ToolbarContentBuilder private var noteItems: some ToolbarContent {
-            // Where the note lives, centred in the bar (Tauri's two nearest
-            // folders, #863).
+            // Where the note lives (Tauri's two nearest folders, #863), then
+            // its title and section, centred in the bar.
             ToolbarItem(placement: .principal) {
-                // As on Tauri (screens/note.tsx): the folder until the note's
-                // own title scrolls away, then the title in its place. The
-                // title rises into the bar with the scroll, as a large title
-                // collapsing into it.
-                let collapse = chrome.titleCollapse
-                ZStack {
-                    if !note.folder.isEmpty {
-                        NoteBreadcrumb(folder: note.folder)
-                            .opacity(1 - collapse)
-                            .accessibilityHidden(chrome.pastTitle)
-                            .allowsHitTesting(!chrome.pastTitle)
-                    }
-                    Text(note.displayTitle)
-                        .font(.kore(.headline))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                        .opacity(collapse)
-                        .offset(y: reduceMotion ? 0 : (1 - collapse) * Tokens.space2)
-                        .accessibilityHidden(!chrome.pastTitle)
-                        .allowsHitTesting(false)
-                }
-                .animation(.linear(duration: 0.08), value: collapse)
+                NoteBarTitle(title: note.displayTitle, folder: note.folder, chrome: chrome)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
@@ -189,7 +167,7 @@ struct NoteEditorScreen: View {
                         Divider()
                     }
                     if chrome.hasOutline {
-                        Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
+                        Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
                     }
                     Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
                     // As Tauri's iPhone: the page goes quiet, the keyboard
@@ -476,10 +454,10 @@ struct NoteEditor: UIViewRepresentable {
             return c.paste(in: view)
         }
         c.layout.host = view
-        let rail = OutlineRail()
-        rail.onJump = { [weak view] in view?.reveal($0) }
-        rail.current = { [weak view] in view?.currentSection() }
-        view.outline = rail
+        view.onSection = { [weak c] in
+            guard let c, c.chrome.section != $0 else { return }
+            c.chrome.section = $0
+        }
         view.textLayoutManager?.delegate = c.layout
 
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))

@@ -544,26 +544,27 @@ final class EndToEndTests: XCTestCase {
         shot("plain-tags")
     }
 
-    func test19TheOutlineFollowsTheScrollAndOpensInPlace() throws {
+    func test19TheBarNamesTheSectionAndOpensTheOutline() throws {
         try open(note: "Reading log")
-        let rail = app.buttons["Show note outline"].firstMatch
-        XCTAssertTrue(rail.waitForExistence(timeout: 5), "the outline")
-        let first = rail.value as? String
+        let bar = app.navigationBars.firstMatch, title = app.buttons["note-bar-title"].firstMatch
+        XCTAssertTrue(bar.buttons["Open folder Notes"].waitForExistence(timeout: 5), "the folder in the bar at first")
         for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "scrolled, the title and its section")
         p(1.5)
-        let now = rail.value as? String ?? ""
-        XCTAssertTrue(now.hasPrefix("Chapter") && now != first, "the section on screen, not \(first ?? "none"): \(now)")
+        let now = title.value as? String ?? ""
+        XCTAssertTrue(now.hasPrefix("Chapter"), "the section on screen: \(now)")
         shot("outline-follows")
-        let dashes = rail.frame
-        rail.tap()
+        title.tap()
         let row = app.buttons[now].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5) && row.isSelected, "the list opens on \(now)")
         p(1)
         shot("outline-open")
-        XCTAssertEqual(app.otherElements["outline-panel"].firstMatch.frame.midY, dashes.midY, accuracy: 2, "centred on the dashes")
+        let panel = app.otherElements["outline-panel"].firstMatch.frame
+        XCTAssertEqual(panel.midX, bar.frame.midX, accuracy: 2, "centred under the bar")
+        XCTAssertEqual(panel.minY, bar.frame.maxY, accuracy: 12, "it drops from the bar")
         let chapter = now.split(separator: " ").last.flatMap { Int($0) } ?? 0
         app.buttons["Chapter \(chapter + 2)"].firstMatch.tap()
-        wait("the page goes to the heading picked") { (rail.value as? String) == "Chapter \(chapter + 2)" }
+        wait("the page goes to the heading picked") { (title.value as? String) == "Chapter \(chapter + 2)" }
         XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the list folds back")
     }
 

@@ -8,6 +8,16 @@ every version this way, and after an update a toast names the headline change.
 words for the person using the app: what they can now do, what works better.
 
 ## 0.3.47 (2026-12-23)
+## 0.3.48 (2026-12-23)
+
+### New
+- While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
+
+### Fixed
+- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
+- A quote is set in and grey, without the line at its left, as on the Mac.
+
+## 0.3.47 (2026-12-22)
 
 ### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.

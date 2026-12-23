@@ -185,7 +185,7 @@ final class NoteTextView: UITextView {
     var takeBar: (() -> UIView?)?
 
     /// What takes touches in this view beside its text.
-    private var overText: [UIView] { [header, belowTitle, footer, zoomBar, outline].compactMap { $0 } }
+    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if let found = cardMenu?(point) {
@@ -406,7 +406,8 @@ final class NoteTextView: UITextView {
             NotificationCenter.default.removeObserver(editObserver)
             self.editObserver = nil
         }
-        guard window != nil else { return }
+        // The note went away: its list goes with it.
+        guard window != nil else { outlinePanel?.close(); return }
         editGeneration += 1
         editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: textStorage, queue: .main) { [weak self] _ in
             self?.editGeneration += 1
@@ -602,7 +603,7 @@ final class NoteTextView: UITextView {
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
         webEmbeds?.place()
-        placeOutline()
+        followOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
             // In the room kept for it under the header, then at the top of the screen as the page scrolls.
@@ -667,7 +668,7 @@ final class NoteTextView: UITextView {
         if zoomBar != nil { insets.top += Self.zoomBarHeight + 2 * Tokens.space2 }
         if let footer {
             let laidOut = textEnd().map { $0 + insets.top }
-            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)
+            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, inkReach))
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays
@@ -712,8 +713,20 @@ final class NoteTextView: UITextView {
     private var titleRoom: CGFloat = 0
     var onTitleRoom: ((CGFloat) -> Void)?
 
-    /// Where the laid-out line holding `range` ends, in the text container.
-    private func lineBottom(_ range: NSRange) -> CGFloat? {
+    /// How far down, in the text container, agent ink's mark under the note's
+    /// last line reaches: the footer starts below it.
+    var inkReach: CGFloat = 0 { didSet { if abs(inkReach - oldValue) > 0.5 { chromeChanged() } } }
+
+    /// Where a mark under the line holding `range` can start, in view
+    /// coordinates: below the fields under the title, below a card's edge.
+    func inkTop(under range: NSRange) -> CGFloat? {
+        if let titleLine, titleLine.location == range.location, let belowTitle, !belowTitle.isHidden { return belowTitle.frame.maxY }
+        return lineBottom(range, card: true).map { $0 + textContainerInset.top }
+    }
+
+    /// Where the laid-out line holding `range` ends, in the text container,
+    /// or with `card` the card it is the last line of.
+    private func lineBottom(_ range: NSRange, card: Bool = false) -> CGFloat? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         var bottom: CGFloat?
@@ -721,6 +734,7 @@ final class NoteTextView: UITextView {
             let frame = fragment.layoutFragmentFrame
             // The title's line, without the room left under it.
             bottom = frame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
+            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last { bottom = frame.minY + marker.cardHeight(part) }
             return false
         }
         return bottom
@@ -1074,26 +1088,34 @@ final class NoteTextView: UITextView {
         if there { hold(range.location) }
     }
 
-    // MARK: Outline rail
+    // MARK: Outline
 
-    /// The headings' jump list at the right edge (from one section, as Tauri).
-    var outline: OutlineRail? { didSet { oldValue?.removeFromSuperview(); outline.map(addSubview) } }
+    /// The note's section headings, read again when nobody is typing.
+    var sections: [OutlineEntry]?
 
-    func outlineChanged() {
-        chromeChanged()
+    /// Told the name of the section on screen at every step of a scroll, nil
+    /// for none: the note has no section, or the keyboard is up.
+    var onSection: ((String?) -> Void)?
+    private weak var outlinePanel: OutlinePanel?
+
+    private func followOutline() {
+        guard let sections, !sections.isEmpty, !isFirstResponder else {
+            picked = nil
+            onSection?(nil)
+            return
+        }
+        onSection?(currentSection().map { sections[$0].name } ?? "Outline")
     }
 
-    /// Pinned at the middle of the visible page as it scrolls; away while
-    /// the keyboard is up, so it never sits over the line being typed.
-    private func placeOutline() {
-        guard let outline else { return }
-        outline.isHidden = outline.entries.isEmpty || isFirstResponder
-        guard !outline.isHidden else { picked = nil; return }
-        let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
-        let height = outline.height(within: visible * 0.6)
-        outline.frame = CGRect(x: bounds.width - safeAreaInsets.right - OutlineRail.width, y: contentOffset.y + adjustedContentInset.top + (visible - height) / 2, width: OutlineRail.width, height: height)
-        bringSubviewToFront(outline)
-        outline.highlight(currentSection())
+    /// The jump list, under the bar. It is for reading: the keyboard goes
+    /// down first, and what was typed is in the list.
+    func openOutline() {
+        _ = resignFirstResponder()
+        guard let window, let sections, !sections.isEmpty else { return }
+        Haptics.selection()
+        let panel = OutlinePanel(entries: sections, now: currentSection()) { [weak self] in self?.reveal($0) }
+        panel.open(from: convert(CGPoint(x: bounds.midX, y: bounds.minY + adjustedContentInset.top), to: window), in: window)
+        outlinePanel = panel
     }
 
     /// Where the last jump went: its section stays lit until the person
@@ -1111,9 +1133,9 @@ final class NoteTextView: UITextView {
     /// Read from the line drawn there, never by placing each heading: that
     /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
-        guard let outline else { return nil }
         if isTracking { picked = nil }
-        if let picked { return outline.entries.lastIndex { $0.location <= picked } }
+        guard let sections else { return nil }
+        if let picked { return sections.lastIndex { $0.location <= picked } }
         let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let top = contentOffset.y + adjustedContentInset.top, last = max(0, contentSize.height - page)
         let end = last > 0 ? min(1, max(0, 1 - (last - top) / min(last, page))) : 0
@@ -1129,7 +1151,7 @@ final class NoteTextView: UITextView {
             return fragment.layoutFragmentFrame.maxY < y && fragment.rangeInElement.endLocation.compare(viewport.endLocation) == .orderedAscending
         }
         guard let offset else { return nil }
-        return outline.entries.lastIndex { $0.location <= offset }
+        return sections.lastIndex { $0.location <= offset }
     }
 
     /// Scrolls so the heading at `location` sits near the top of the page.

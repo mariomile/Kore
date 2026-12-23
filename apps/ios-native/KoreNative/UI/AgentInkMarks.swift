@@ -3,26 +3,30 @@ import UIKit
 
 /// Agent ink in a note (Tauri's line-author-shading.tsx): under the last
 /// line of each stretch an inked run wrote, a mark with who and when, Keep,
-/// Undo and Why. The lines a run wrote are the ones its text added over the
-/// text before it (`AgentRun.addedLines`) that the note still has. The
-/// mark sits in room the styler leaves under that line (`inkRoom`), so the
-/// text never runs under it.
+/// Undo and Why (`InkedLines` says which lines). The mark sits in room the
+/// styler leaves under that line (`inkPlaces`), so the text never runs under
+/// it. A write the page does not show, such as a property, has no mark: About
+/// this note and the away card name it.
 @MainActor
 final class AgentInkMarks {
-    private struct Mark { let line: String; let run: AgentRun }
-
     private weak var view: NoteTextView?
     private let path: String
     private let vault: Vault
     private let styler: MarkdownStyler
     /// Saves what is typed and not on disk yet.
     private let flush: () -> Void
-    private var marks: [Mark] = []
+    private var runs: [AgentRun] = []
+    /// What `runs` wrote here, worked out again only when they change.
+    private var inked: InkedLines?
+    /// Those lines in the text as last read.
+    private var read: (text: String, lines: InkedLines)?
+    /// Counts the readings: only the latest one's marks are placed.
+    private var turn = 0
+    /// The parts of the note its page did not show at the last look.
+    private var unseen: [NSRange] = []
     private var hosts: [UIHostingController<AnyView>] = []
     private var pending: DispatchWorkItem?
     private var observer: NSObjectProtocol?
-    /// Room under a marked line: the mark and a little air.
-    private static let room: CGFloat = 48
 
     init(view: NoteTextView, path: String, vault: Vault, styler: MarkdownStyler, flush: @escaping () -> Void) {
         self.view = view
@@ -41,55 +45,74 @@ final class AgentInkMarks {
 
     /// The text changed: look again once typing settles.
     func textChanged() {
-        guard !marks.isEmpty || !AgentInk.shared.runs(touching: path).isEmpty else { return }
+        guard !styler.inkPlaces.isEmpty || !AgentInk.shared.runs(touching: path).isEmpty else { return }
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.refresh() }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    /// Finds the marked lines, makes room under them, and places the marks.
+    /// The page may show other parts of the note: a fold, a zoom, or the caret
+    /// on a line that opens one.
+    func shownChanged() {
+        guard let view, read != nil, styler.unseen(view.textStorage.string as NSString) != unseen else { return }
+        mark()
+    }
+
+    /// Finds the runs' lines in the text as it is now and marks them. Compared
+    /// line by line off the main thread; only the latest reading counts.
     func refresh() {
         guard let view else { return }
-        let runs = AgentInk.shared.runs(touching: path)
-        var next: [Mark] = []
-        if !runs.isEmpty {
-            let lines = (view.textStorage.string as String).components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            var taken = Set<String>()
-            for run in runs {
-                let added = Set(run.addedLines(path))
-                guard !added.isEmpty else { continue }
-                // Stretches of the run's lines (blank lines between keep a
-                // stretch going); the mark goes under each stretch's last.
-                var last: String?
-                for line in lines {
-                    if line.isEmpty { continue }
-                    if added.contains(line), !taken.contains(line) {
-                        last = line
-                    } else if let end = last {
-                        next.append(Mark(line: end, run: run))
-                        taken.insert(end)
-                        last = nil
-                    }
-                }
-                if let end = last { next.append(Mark(line: end, run: run)); taken.insert(end) }
+        turn += 1
+        let now = AgentInk.shared.runs(touching: path)
+        if now != runs { inked = nil }
+        runs = now
+        guard !now.isEmpty else {
+            read = nil
+            return mark()
+        }
+        let turn = self.turn, path = self.path, text = view.textStorage.string, known = inked
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let inked = known ?? InkedLines(now, path: path)
+            let lines = inked.carried(to: text)
+            DispatchQueue.main.async {
+                guard let self, self.turn == turn else { return }
+                self.inked = inked
+                self.read = (text, lines)
+                self.mark()
             }
         }
-        marks = next
-        styler.setInkRoom(Dictionary(next.map { ($0.line, Self.room) }, uniquingKeysWith: { a, _ in a }), in: view.textStorage)
+    }
+
+    /// Makes room under the marked lines and places the marks. A text changed
+    /// since it was read keeps the marks it has: `textChanged` reads it again.
+    private func mark() {
+        guard let view else { return }
+        let text = view.textStorage.string
+        guard read == nil || read?.text == text else { return }
+        let whole = text as NSString, unseen = read == nil ? [] : styler.unseen(whole)
+        self.unseen = unseen
+        styler.setInkPlaces(read?.lines.places(in: text) { styler.inkSpot($0, in: whole, unseen: unseen) } ?? [], in: view.textStorage)
         DispatchQueue.main.async { [weak self] in self?.place() }
     }
 
     /// Puts each mark in the room under its line.
     func place() {
         guard let view else { return }
-        while hosts.count > marks.count { hosts.removeLast().view.removeFromSuperview() }
         let text = view.textStorage.string as NSString
+        let unseen = styler.inkPlaces.isEmpty ? [] : styler.unseen(text)
+        // A fold or an edit since `refresh` can have put a mark's line away.
+        let marks = styler.inkPlaces.compactMap { place -> (start: Int, top: CGFloat, run: AgentRun)? in
+            guard place.start < text.length, !unseen.holds(place.start),
+                  let run = runs.first(where: { $0.id == place.runId }),
+                  let top = view.inkTop(under: text.lineRange(for: NSRange(location: place.start, length: 0))) else { return nil }
+            return (place.start, top + Tokens.space1, run)
+        }
+        // TextKit leaves no room after a last line that ends the text: the page makes it.
+        var reach: CGFloat = 0
+        while hosts.count > marks.count { hosts.removeLast().view.removeFromSuperview() }
         let width = view.bounds.width - 2 * Tokens.space4
         for (index, mark) in marks.enumerated() {
-            guard let end = lineEnd(of: mark.line, in: text),
-                  let position = view.position(from: view.beginningOfDocument, offset: end) else { continue }
-            let caret = view.caretRect(for: position)
             let run = mark.run
             let content = AnyView(InkMark(run: run, onKeep: { [weak self] in
                 Haptics.selection()
@@ -117,29 +140,15 @@ final class AgentInkMarks {
                 hosts.append(host)
             }
             // Hugging its words, from where the line's text starts.
-            let start = view.position(from: view.beginningOfDocument, offset: lineStart(end, in: text)).map { view.caretRect(for: $0).minX } ?? Tokens.space4
+            let start = view.position(from: view.beginningOfDocument, offset: mark.start).map { view.caretRect(for: $0).minX } ?? Tokens.space4
             let x = min(max(Tokens.space4, start), Tokens.space4 + 40)
             let room = width - (x - Tokens.space4)
             let fit = host.sizeThatFits(in: CGSize(width: room, height: 200))
-            host.view.frame = CGRect(x: x, y: caret.maxY + 4, width: room, height: max(36, fit.height))
+            host.view.frame = CGRect(x: x, y: mark.top, width: room, height: max(36, fit.height))
+            if NSMaxRange(text.lineRange(for: NSRange(location: mark.start, length: 0))) == text.length {
+                reach = host.view.frame.maxY - view.textContainerInset.top
+            }
         }
-    }
-
-    /// Where the line holding `offset` starts.
-    private func lineStart(_ offset: Int, in text: NSString) -> Int {
-        text.lineRange(for: NSRange(location: max(0, offset - 1), length: 0)).location
-    }
-
-    /// Where the line reading `trimmed` ends, its last character's offset.
-    private func lineEnd(of trimmed: String, in text: NSString) -> Int? {
-        var location = 0
-        while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
-            var content = line
-            if content.length > 0, text.character(at: NSMaxRange(content) - 1) == 10 { content.length -= 1 }
-            if text.substring(with: content).trimmingCharacters(in: .whitespaces) == trimmed { return NSMaxRange(content) }
-            location = NSMaxRange(line)
-        }
-        return nil
+        view.inkReach = reach
     }
 }

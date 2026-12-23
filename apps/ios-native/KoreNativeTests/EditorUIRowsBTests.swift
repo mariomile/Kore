@@ -319,6 +319,19 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(h.file.hasPrefix("> [!note]- T"), "SYN-26: the fold sign survives a save")
     }
 
+    /// A plain quote is its indent and its quieter ink: no card, no rule beside it.
+    func testSYN39_quoteIsSetInWithNothingDrawnBesideIt() {
+        let h = opened("> Bring less\n> than you need\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        for words in ["Bring", "than"] {
+            let start = at(h, words)
+            XCTAssertNil(attribute(h, .koreCard, start), "SYN-39: nothing is drawn beside \(words)")
+            XCTAssertEqual((attribute(h, .paragraphStyle, start) as? NSParagraphStyle)?.headIndent, Tokens.space4, "SYN-39: \(words) is set in")
+            XCTAssertEqual(ink(h, start), rgba(Tokens.textSecondary, h), "SYN-39: \(words) is quieter")
+        }
+    }
+
     /// What a title hides stays hidden under the title's own ink: its date's
     /// chip was drawn over the raw date, and its links showed their brackets.
     func testSYN26c_calloutTitleHidesItsInlineMarks() {
@@ -1181,7 +1194,7 @@ final class EditorUIRowsBTests: XCTestCase {
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()
         EditorHarness.spin(0.1)
-        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "CON-15: the line the agent added is inked")
+        XCTAssertEqual(h.inkedLines, ["agent line"], "CON-15: the line the agent added is inked")
         h.save()
         XCTAssertEqual(h.file, "intro\nagent line\nmineX", "CON-15: the merged text is the file")
     }
@@ -1335,12 +1348,12 @@ final class EditorUIRowsBTests: XCTestCase {
         h.save()
         let ids = inkRun(h, before: "intro\nmine", after: "intro\nagent line\nmine", seq: 7_000_001)
         defer { AgentInk.shared.keep(ids) }
-        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-02: setup, the line is inked")
+        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-02: setup, the line is inked")
         // What the mark's Keep button does.
         AgentInk.shared.keep(ids)
         h.coordinator.inkMarks?.refresh()
         EditorHarness.spin(0.2)
-        XCTAssertTrue(h.coordinator.styler.inkRoom.isEmpty, "AGT-02: the mark and its room are gone, got \(h.coordinator.styler.inkRoom)")
+        XCTAssertTrue(h.inkedLines.isEmpty, "AGT-02: the mark and its room are gone, got \(h.inkedLines)")
         XCTAssertEqual(h.text, "intro\nagent line\nmine", "AGT-02: the text stays")
         h.save()
         XCTAssertEqual(h.file, "intro\nagent line\nmine", "AGT-02: and so does the file")
@@ -1352,12 +1365,12 @@ final class EditorUIRowsBTests: XCTestCase {
         h.save()
         let ids = inkRun(h, before: "intro\nmine", after: "intro\nagent line\nmine", seq: 7_000_002)
         defer { AgentInk.shared.keep(ids) }
-        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-03: setup")
+        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-03: setup")
         h.caret(at(h, "agent line") + 10)
         h.type("X")
         EditorHarness.spin(0.8)
         XCTAssertEqual(h.text, "intro\nagent lineX\nmine", "AGT-03: setup, the edit landed")
-        let keys = Set(h.coordinator.styler.inkRoom.keys)
+        let keys = Set(h.inkedLines)
         XCTAssertFalse(keys.contains("agent line"), "AGT-03: no mark waits for the old text of an edited line, got \(keys)")
         XCTAssertTrue(keys.isSubset(of: ["agent lineX"]), "AGT-03: the mark tracks the edited line or is gone, got \(keys)")
         let base = (h.view.textStorage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
@@ -1389,6 +1402,58 @@ final class EditorUIRowsBTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(m.frame.minY, caret.maxY, "AGT-05: the mark starts under the caret line")
             XCTAssertLessThanOrEqual(m.frame.maxY, next.minY + 1, "AGT-05: the mark ends before the next line (\(m.frame) vs next \(next))")
         }
+    }
+
+    /// The marks on the page, top to bottom.
+    private func inkMarks(_ h: EditorHarness) -> [CGRect] {
+        h.view.subviews.filter { NSStringFromClass(type(of: $0)).contains("Hosting") && $0 !== h.view.belowTitle && $0 !== h.view.header && $0 !== h.view.footer }
+            .map(\.frame).sorted { $0.minY < $1.minY }
+    }
+
+    func testAGT09_aPropertyAnAgentChangedPutsNoMarkOverTheTitle() {
+        let before = "---\ndescription: Old words\n---\n# Acme\n\nIntro\n\nMine"
+        let after = "---\ndescription: New words\n---\n# Acme\n\nIntro\nagent line\n\nMine"
+        let h = EditorHarness(raw: after, selection: NSRange(location: (after as NSString).length, length: 0), page: true)
+        defer { h.tearDown() }
+        let ids = inkRun(h, before: before, after: after, seq: 7_000_004)
+        defer { AgentInk.shared.keep(ids) }
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-09: the property has no mark, the line has one")
+        let marks = inkMarks(h)
+        XCTAssertEqual(marks.count, 1, "AGT-09: one mark on the page, got \(marks)")
+        XCTAssertGreaterThanOrEqual(marks.first?.minY ?? 0, rect(h, at(h, "agent line")).maxY, "AGT-09: it sits under its own line, clear of the title")
+    }
+
+    func testAGT10_aMarkSitsUnderTheWholeTableOrCalloutAndClearOfWhatFollows() {
+        for block in ["| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |", "> [!NOTE] Title\n> one\n> two"] {
+            let lines = block.components(separatedBy: "\n")
+            let after = "# Acme\n\n\(block)\n\nMine"
+            let before = after.replacingOccurrences(of: lines[2] + "\n", with: "")
+            let h = EditorHarness(raw: after, selection: NSRange(location: (after as NSString).length, length: 0))
+            defer { h.tearDown() }
+            let ids = inkRun(h, before: before, after: after, seq: 7_000_005)
+            defer { AgentInk.shared.keep(ids) }
+            EditorHarness.spin(0.3)
+            XCTAssertEqual(h.inkedLines, [lines.last!], "AGT-10: the mark goes under the whole block")
+            guard let mark = inkMarks(h).first else { XCTFail("AGT-10: no mark"); continue }
+            XCTAssertGreaterThanOrEqual(mark.minY, rect(h, at(h, lines.last!) + 2).maxY, "AGT-10: under the block's last line")
+            XCTAssertLessThanOrEqual(mark.maxY, rect(h, at(h, "Mine")).minY + 1, "AGT-10: clear of the next line")
+        }
+    }
+
+    func testAGT11_aMarkUnderTheLastLineIsClearOfTheFooter() {
+        let after = "# Acme\n\n" + (1...30).map { "Line \($0)\n" }.joined() + "agent line"
+        let h = EditorHarness(raw: after, selection: NSRange(location: 0, length: 0), page: true)
+        defer { h.tearDown() }
+        let ids = inkRun(h, before: after.replacingOccurrences(of: "\nagent line", with: ""), after: after, seq: 7_000_006)
+        defer { AgentInk.shared.keep(ids) }
+        EditorHarness.spin(0.3)
+        // The footer is made once the note is on screen.
+        for _ in 0..<20 where h.view.footer == nil { EditorHarness.spin(0.05) }
+        h.view.layoutIfNeeded()
+        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-11: setup")
+        guard let mark = inkMarks(h).first, let footer = h.view.footer else { return XCTFail("AGT-11: no mark or no footer") }
+        XCTAssertLessThanOrEqual(mark.maxY, footer.frame.minY + 1, "AGT-11: the footer starts under the mark")
     }
 
     func testAGT06_keystrokeWorkP95IsUnder8ms() {

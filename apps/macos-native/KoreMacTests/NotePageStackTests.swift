@@ -112,6 +112,7 @@ import XCTest
             if !panel.isHidden {
                 XCTAssertEqual(panel.frame.height, CGFloat(page.properties.count) * 28, accuracy: slack, "every row has its room: \(context)", file: file, line: line)
                 XCTAssertEqual(panel.frame.minY, above + MacTokens.space4, accuracy: slack, "the properties are right under the title: \(context)", file: file, line: line)
+                XCTAssertEqual(panel.frame.minY, panel.frame.minY.rounded(), "the rows stand on whole points: \(context)", file: file, line: line)
                 above = panel.frame.maxY
             }
         }

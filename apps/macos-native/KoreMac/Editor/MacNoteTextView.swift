@@ -963,7 +963,8 @@ final class MacNoteTextView: NSTextView {
         guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
         columnStale = false
         // Full width (Settings > Writing) stretches the text to a small edge margin.
-        let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
+        // Whole points: the rows over and under the text are sharp at 1x too.
+        let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2).rounded()
         let width = max(0, bounds.width - 2 * side)
         onColumnWidth?(width)
         let textHeight = laidOutTextHeight()
@@ -978,13 +979,13 @@ final class MacNoteTextView: NSTextView {
         // leaves out the last paragraph's spacing. The properties still take theirs.
         let overhang = max(0, (titlePanel?.bottom ?? 0) - textHeight)
         if let titlePanel {
-            titleAccessory?.frame = NSRect(x: side, y: headerHeight + titlePanel.top, width: width, height: titlePanel.height)
+            titleAccessory?.frame = NSRect(x: side, y: (headerHeight + titlePanel.top).rounded(), width: width, height: titlePanel.height)
         }
         footerHeight = footer.map { f -> CGFloat in
             let height = f.fittingSize.height
             // Hang the footer from the end of the text, never from the view's
             // bottom: opening it grows it downwards, and the view follows.
-            f.frame = NSRect(x: side, y: headerHeight + textHeight + overhang + MacTokens.space6, width: width, height: height)
+            f.frame = NSRect(x: side, y: (headerHeight + textHeight + overhang + MacTokens.space6).rounded(), width: width, height: height)
             return height + 2 * MacTokens.space6
         } ?? MacTokens.space6
         footerHeight += overhang

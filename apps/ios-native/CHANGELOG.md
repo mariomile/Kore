@@ -10,6 +10,15 @@ words for the person using the app: what they can now do, what works better.
 ## 0.3.49 (2026-12-23)
 
 ### New
+- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
+
+### Fixed
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
+- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
+
+## 0.3.48 (2026-12-23)
+
+### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
 - Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
 - Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.

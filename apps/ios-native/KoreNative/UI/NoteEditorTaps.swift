@@ -87,7 +87,7 @@ extension NoteEditor.Coordinator {
             bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
         }
         guard textView.isFirstResponder else { return }
-        if keepOutOfPosts(textView) { return }
+        if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
         // The caret never rests inside a hidden list marker.
         let selection = textView.selectedRange
@@ -138,7 +138,17 @@ extension NoteEditor.Coordinator {
     func textViewDidBeginEditing(_ textView: UITextView) {
         PerfBench.enter()
         defer { PerfBench.leave() }
+        if keepOutOfProperties(textView) { return }
         moveCaret(to: textView.selectedRange.location, in: textView)
+    }
+
+    /// The caret and a selection's edges stay in the text: the properties
+    /// above it are not drawn there. True when it moved them.
+    private func keepOutOfProperties(_ view: UITextView) -> Bool {
+        let proposed = view.selectedRange
+        guard view.markedTextRange == nil, let start = styler.textStart, proposed.location < start else { return false }
+        view.selectedRange = NSRange(location: start, length: max(NSMaxRange(proposed), start) - start)
+        return true
     }
 
     /// The note's sections, read again when nobody is typing (the bar names

@@ -746,7 +746,10 @@ final class NoteTextView: UITextView {
         if zoomBar != nil { insets.top += Self.zoomBarHeight + 2 * Tokens.space2 }
         if let footer {
             let laidOut = textEnd().map { $0 + insets.top }
-            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, inkReach))
+            // The fields' room is the title's spacing, which TextKit leaves out
+            // when the title is the note's last line: the footer clears them too.
+            let fieldsEnd = fieldsTop.map { $0 + fieldsHeight + Tokens.space4 } ?? 0
+            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, inkReach, fieldsEnd))
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays
@@ -767,17 +770,24 @@ final class NoteTextView: UITextView {
         onChromeLaidOut?()
     }
 
+    /// Where the fields start in the text, right under the title's own lines;
+    /// nil with no title or no field, or zoomed into a block.
+    private var fieldsTop: CGFloat? {
+        guard zoomBar == nil, let titleLine, belowTitle != nil, fieldsHeight > 0 else { return nil }
+        return lineBottom(titleLine)
+    }
+
     /// Places `belowTitle` under the title line and asks for that much room
     /// there (`makeTitleRoom`: the title's spacing after).
     private func placeBelowTitle(width: CGFloat) {
         guard let belowTitle else { return }
         var room: CGFloat = 0
-        if let titleLine, fieldsHeight > 0, let bottom = lineBottom(titleLine) {
+        if let fieldsTop {
             // On whole pixels: a fraction off each pass would restyle the
             // title and move the note under it every time.
             let scale = max(1, traitCollection.displayScale)
             room = (fieldsHeight * scale).rounded() / scale
-            belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: room)
+            belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + fieldsTop, width: width, height: room)
         }
         belowTitle.isHidden = room == 0
         if room != titleRoom {

@@ -198,12 +198,12 @@ final class EditorKeysTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.hasPrefix("|") && $0.hasSuffix("|") }, "RET-37: every table line stays a whole row, got \(h.text.debugDescription)")
     }
 
-    func testRET38_frontmatterLine() {
+    func testRET38_returnNeverSplitsTheProperties() {
         let h = EditorHarness("---\ntags: [a]|\n---\nbody")
         defer { h.tearDown() }
         h.ret()
         h.save()
-        XCTAssertTrue(h.file.contains("tags: [a]\n\n---\nbody"), "RET-38: plain newline inside the properties block, fence stays closed (file \(h.file.debugDescription))")
+        XCTAssertEqual(h.file, "---\ntags: [a]\n---\n\nbody", "RET-38: a caret asked into the properties stands in the text")
     }
 
     func testRET39_afterFrontmatter() {
@@ -426,7 +426,6 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("TYP-14 then Backspace deletes", "|", "a ->|") { $0.type("a -> "); $0.backspace(2) },
             EditorCase("TYP-14 never in inline code", "|", "`a -> |") { $0.type("`a -> ") },
             EditorCase("TYP-14 never in a code block", "```\n|\n```\n", "```\na -> |\n```\n") { $0.type("a -> ") },
-            EditorCase("TYP-14 never in the properties", "---\na: |\n---\nb", "---\na: x -> |\n---\nb") { $0.type("x -> ") },
             EditorCase("TYP-15 [] starts a task", "|", "- [ ] a|") { $0.type("[] a") },
             EditorCase("TYP-15 [x] starts a ticked one", "|", "- [x] a|") { $0.type("[x] a") },
             EditorCase("TYP-15 in a bullet", "- |", "- [ ] |") { $0.type("[] ") },

@@ -41,6 +41,21 @@ final class FakeWorker: @unchecked Sendable {
         listener = try NWListener(using: .tcp, on: .any)
     }
 
+    /// The apps let in, by grant id, and one request waiting (Worker 0.16.0):
+    /// its number is 47 and any answer ends it.
+    private var _agents: [String: [String: Any]] = [:]
+    private var _asking: String?
+    private var _answers: [String] = []
+    var agentIDs: [String] { lock.withLock { _agents.keys.sorted() } }
+    /// What the device answered: `allow 47 write`, `deny`.
+    var answers: [String] { lock.withLock { _answers } }
+
+    func letIn(_ id: String, name: String, host: String?, access: String?) {
+        lock.withLock { _agents[id] = ["id": id, "name": name, "host": host ?? NSNull(), "access": access ?? NSNull(), "createdAt": "2026-12-22T00:00:00Z"] }
+    }
+
+    func ask(_ id: String) { lock.withLock { _asking = id } }
+
     var devices: [Device] { lock.withLock { _devices } }
 
     /// The Mac removes every device from its list.
@@ -137,6 +152,14 @@ final class FakeWorker: @unchecked Sendable {
         case _ where path.hasPrefix("/devices/") && request.method != "GET":
             lock.withLock { _calls.append("\(request.method) \(path)") }
             return devices(request, path: path, caller: caller)
+        case ("GET", "/agents"):
+            return (200, json(["agents": lock.withLock { _agents.keys.sorted().compactMap { _agents[$0] } }]))
+        case ("DELETE", _) where path.hasPrefix("/agents/"):
+            let id = String(path.dropFirst("/agents/".count)).removingPercentEncoding ?? ""
+            lock.withLock { _agents[id] = nil }
+            return (204, Data())
+        case _ where path.hasPrefix("/approvals/"):
+            return approval(request, id: String(path.dropFirst("/approvals/".count)))
         case _ where failing && path.hasPrefix("/sync/"):
             return (500, json(["error": "down"]))
         case ("GET", "/devices"):
@@ -155,6 +178,20 @@ final class FakeWorker: @unchecked Sendable {
         default:
             return (404, json(["error": "not found"]))
         }
+    }
+
+    private func approval(_ request: Request, id: String) -> (Int, Data) {
+        guard lock.withLock({ _asking }) == id else { return (410, json(["error": "this request has ended"])) }
+        if request.method == "GET" {
+            return (200, json(["id": id, "name": "ChatGPT", "host": "chatgpt.com", "numbers": [12, 47, 83], "expiresAt": "2099-01-01T00:00:00Z"]))
+        }
+        let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+        let number = body?["number"] as? Int
+        lock.withLock {
+            _asking = nil
+            _answers.append([body?["decision"] as? String, number.map(String.init), body?["access"] as? String].compactMap(\.self).joined(separator: " "))
+        }
+        return number == nil || number == 47 ? (204, Data()) : (409, json(["error": "that is not the number on the page"]))
     }
 
     /// A device's own calls under /devices/: the push token, and leaving.

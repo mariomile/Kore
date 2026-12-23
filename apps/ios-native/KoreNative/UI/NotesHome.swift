@@ -807,7 +807,7 @@ struct TypeNotesView: View {
         let stored = values[note.path] ?? [:]
         guard let property = type.properties.first(where: { $0.type == "status" }) ?? type.properties.first(where: { $0.type == "select" }),
               let text = stored[property.key]?.items.first else { return nil }
-        return (text, OptionColor.of(text, colors: property.colors))
+        return (text, OptionColor.of(text, colors: property.shownColors))
     }
 
     private func noteRow(_ note: NoteSummary) -> some View {

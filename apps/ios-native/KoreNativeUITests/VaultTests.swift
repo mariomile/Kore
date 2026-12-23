@@ -55,7 +55,12 @@ final class VaultTests: XCTestCase {
 
     /// Settings is a pushed page: back until the Daily gear shows.
     private func closeSettings() {
-        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
+        // Back also opens a menu, so it isn't always listed as a plain button.
+        let back = app.descendants(matching: .any).matching(identifier: "back-history")
+        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable {
+            back.allElementsBoundByIndex.last { $0.isHittable }?.tap()
+            Thread.sleep(forTimeInterval: 0.8)
+        }
         p(1)
     }
 

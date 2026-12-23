@@ -15,7 +15,7 @@
     "count": 1,
     "why": "Not motion: the timeline's scale is picked and drawn anew."
   },
-  "size UI/TypeTable.swift": {
+  "size UI/TypeCells.swift": {
     "count": 1,
     "why": "Not motion: which edge a grid line is on."
   }

@@ -244,6 +244,8 @@ struct TypeViewOptionsSheet: View {
     var embedded = false
     /// The notes to offer filter values from, when not the type's (a base's rows).
     var members: [NoteSummary]?
+    /// The page to open on, with the list of options behind it.
+    var start: Page?
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
@@ -256,7 +258,7 @@ struct TypeViewOptionsSheet: View {
     private var groupChoices: [SchemaProperty] {
         switch layout {
         case .board: TypeBoardLayout.groupable(properties)
-        case .table, .timeline: TypeBoardLayout.tableGroupable(properties)
+        case .table, .list, .timeline: TypeBoardLayout.tableGroupable(properties)
         default: []
         }
     }
@@ -309,6 +311,7 @@ struct TypeViewOptionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .onAppear { if let start { path = [start] } }
         .task(id: store.revision) {
             let vault = store.vault, notes = members ?? store.notes(ofType: type.key)
             let values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: notes.map(\.path)) }.value
@@ -556,7 +559,7 @@ private struct TypeFieldFilterPage: View {
                         Button { toggle(filter) } label: {
                             HStack(spacing: Tokens.space2) {
                                 if colored {
-                                    Circle().fill(Color(token: Tokens.optionDot(OptionColor.of(value, colors: property.colors)))).frame(width: 8, height: 8)
+                                    Circle().fill(Color(token: Tokens.optionDot(OptionColor.of(value, colors: property.shownColors)))).frame(width: 8, height: 8)
                                 }
                                 Text(value).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                                 Spacer(minLength: Tokens.space2)

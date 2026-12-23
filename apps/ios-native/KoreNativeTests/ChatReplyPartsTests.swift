@@ -75,6 +75,7 @@ final class ChatReplyPartsTests: XCTestCase {
 
     func testReasoningSummaryOnlyForReasoningModels() {
         XCTAssertTrue(ReasoningModels.openAI("gpt-5.2"))
+        XCTAssertTrue(ReasoningModels.openAI("gpt-6.2-sol"))
         XCTAssertTrue(ReasoningModels.openAI("o4-mini"))
         XCTAssertFalse(ReasoningModels.openAI("gpt-5-chat-latest"))
         XCTAssertFalse(ReasoningModels.openAI("gpt-4o"))

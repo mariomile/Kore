@@ -1,7 +1,7 @@
 import XCTest
 
 /// The type page as a table, as Tauri's (bench/feedback/2026-12-09/tauri-reference,
-/// screenshots v30-type-table-*): the view pill, `#`, Title and one column per
+/// screenshots v30-type-table-*): the view pill, Title and one column per
 /// field, a row opening its note, and List bringing back the rows.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
@@ -95,7 +95,8 @@ final class TypeTableTests: XCTestCase {
         let folder = vault + "/CRM/People"
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
-        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        // A failed check leaves the test without running a `defer`, and the vault locked for the next one.
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
         let before = try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8)
         personTable()
         let role = cell("Grace Hopper", "role")
@@ -104,7 +105,9 @@ final class TypeTableTests: XCTestCase {
         p(1)
         app.typeText(" and friend")
         app.buttons["cell-done"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn' AND label CONTAINS 'Grace Hopper'")).firstMatch.waitForExistence(timeout: 2), "says the save failed")
+        let pill = app.buttons["operation-pill"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 2), "says the save failed")
+        XCTAssertTrue(pill.label.contains("Grace Hopper"), pill.label)
         XCTAssertEqual(role.value as? String, "Mentor", "the old value is back")
         XCTAssertEqual(try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8), before)
         shot("type-table-cell-failed")
@@ -115,7 +118,7 @@ final class TypeTableTests: XCTestCase {
         // The view is kept per type: an earlier run may have left Grid.
         if app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3), "the view pill")
-        XCTAssertTrue(shows("Title, Company"), "the header names the fields")
+        XCTAssertTrue(app.buttons["column-title"].firstMatch.exists && app.buttons["column-company"].firstMatch.exists, "the header names the fields")
         shot("v30-type-table")
         choose("Grid")
         XCTAssertTrue(app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 3), "Grid is kept")
@@ -129,7 +132,7 @@ final class TypeTableTests: XCTestCase {
         tap("Project")
         // The layout is kept per type: an earlier run may have left another.
         if !app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
-        XCTAssertTrue(shows("Title, Status"))
+        XCTAssertTrue(app.buttons["column-status"].firstMatch.exists)
         shot("v30-type-table-project")
         // The fields scroll sideways under Title.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))
@@ -191,8 +194,11 @@ final class TypeTableTests: XCTestCase {
         XCTAssertEqual(harbor.frame.minX, rest, accuracy: 2, "the fields came back")
         dragRight(on: harbor)
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.exists, "at the first column too")
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        edge.press(forDuration: 0.02, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+        // Slower than a flick: a busy test machine drops the flick's first
+        // points, and the drag then starts off the edge.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 1, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)), withVelocity: .default, thenHoldForDuration: 0)
+        shot("type-table-edge-swipe")
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForNonExistence(timeout: 3), "the edge swipe goes back")
     }
 

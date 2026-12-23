@@ -166,6 +166,43 @@ struct EmptyState: View {
     }
 }
 
+extension View {
+    /// Asks where to move the note in `moving`, and whether to delete the one
+    /// in `deleting`, then does it.
+    func movesAndDeletes(moving: Binding<NoteSummary?>, deleting: Binding<NoteSummary?>) -> some View {
+        modifier(MovesAndDeletes(moving: moving, deleting: deleting))
+    }
+}
+
+private struct MovesAndDeletes: ViewModifier {
+    @Binding var moving: NoteSummary?
+    @Binding var deleting: NoteSummary?
+    @Environment(VaultStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $moving) { note in
+                FolderPicker(current: note.folder) { folder in
+                    Task {
+                        do { _ = try await store.move(note, toFolder: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
+                    }
+                }
+                .environment(store)
+            }
+            .confirmationDialog("Delete \(deleting?.displayTitle ?? "")?",
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { note in
+                Button("Delete", role: .destructive) {
+                    Task {
+                        do { _ = try await store.trash(note) } catch { Operations.shared.fail("Trashing note", error.localizedDescription) }
+                    }
+                }
+            } message: { _ in
+                Text("It moves to the vault's trash, where you can still find it.")
+            }
+    }
+}
+
 /// A note (row or card) that opens the note, grows into it (zoom
 /// transition) and, on a long press, shows the note itself with quick actions.
 struct NoteRowButton<Content: View>: View {
@@ -176,8 +213,8 @@ struct NoteRowButton<Content: View>: View {
     var swipe = false
     @ViewBuilder var content: () -> Content
     @Environment(VaultStore.self) private var store
-    @State private var moving = false
-    @State private var confirmDelete = false
+    @State private var moving: NoteSummary?
+    @State private var deleting: NoteSummary?
     @State private var offset: CGFloat = 0
     @State private var revealed = false
     @State private var swipes = RowSwipe.shared
@@ -191,8 +228,8 @@ struct NoteRowButton<Content: View>: View {
                     roundAction(note.pinned ? "PinOff" : "Pin", label: note.pinned ? "Unpin" : "Pin", tint: Tokens.surfaceActive, ink: Tokens.text) {
                         Task { await store.setPinned(!note.pinned, note: note) }
                     }
-                    roundAction("FolderMove", label: "Move", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = true }
-                    roundAction("Trash", label: "Delete", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { confirmDelete = true }
+                    roundAction("FolderMove", label: "Move", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = note }
+                    roundAction("Trash", label: "Delete", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { deleting = note }
                 }
                 .padding(.trailing, Tokens.space2)
                 .opacity(min(1, -offset / Self.actionsWidth))
@@ -203,27 +240,7 @@ struct NoteRowButton<Content: View>: View {
         .gesture(HorizontalPan(isEnabled: swipe, changed: dragChanged, ended: dragEnded))
         // One row open at a time: another row sliding open closes this one.
         .onChange(of: swipes.open) { _, open in if revealed, open != note.id { close() } }
-        .sheet(isPresented: $moving) {
-            FolderPicker(current: note.folder) { folder in
-                Task {
-                    do { _ = try await store.move(note, toFolder: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
-                }
-            }
-            .environment(store)
-        }
-        .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                Task {
-                    do {
-                        _ = try await store.trash(note)
-                    } catch {
-                        Operations.shared.fail("Trashing note", error.localizedDescription)
-                    }
-                }
-            }
-        } message: {
-            Text("It moves to the vault's trash, where you can still find it.")
-        }
+        .movesAndDeletes(moving: $moving, deleting: $deleting)
     }
 
     @ViewBuilder private var tappable: some View {
@@ -238,8 +255,8 @@ struct NoteRowButton<Content: View>: View {
                 .accessibilityAction(named: note.pinned ? "Unpin" : "Pin") {
                     Task { await store.setPinned(!note.pinned, note: note) }
                 }
-                .accessibilityAction(named: "Move") { moving = true }
-                .accessibilityAction(named: "Delete") { confirmDelete = true }
+                .accessibilityAction(named: "Move") { moving = note }
+                .accessibilityAction(named: "Delete") { deleting = note }
         } else {
             Button(action: tap) { content() }
                 .buttonStyle(RowPressStyle())
@@ -264,11 +281,11 @@ struct NoteRowButton<Content: View>: View {
             Button {
                 Task { await store.setPinned(!note.pinned, note: note) }
             } label: { Label(note.pinned ? "Unpin" : "Pin", image: note.pinned ? "PinOff" : "Pin") }
-            Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
+            Button { moving = note } label: { Label("Move to…", image: "FolderMove") }
             NoteActions(note: note)
                 .environment(store)
             Divider()
-            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
+            Button(role: .destructive) { deleting = note } label: { Label("Delete", image: "Trash") }
         } preview: {
             // The preview is hosted outside this view's environment: without
             // passing the store in, a long press crashed the app.
@@ -326,13 +343,9 @@ struct NoteActions: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        Button {
-            UIPasteboard.general.string = "[[\(name)]]"
-        } label: { Label("Copy Link", image: "Link") }
-        // The note as text, never its `id:` block; the name is the subject (Mail).
-        let text = (try? store.vault.read(note.path)).map { String(NoteText.splitFrontmatter($0).1.drop(while: \.isWhitespace)) } ?? ""
-        ShareLink(item: text, subject: Text(name), preview: SharePreview(name)) {
+        let name = NoteShare.name(note)
+        Button { NoteShare.copyLink(note) } label: { Label("Copy Link", image: "Link") }
+        ShareLink(item: NoteShare.text(note, in: store.vault), subject: Text(name), preview: SharePreview(name)) {
             Label("Share", image: "Share")
         }
     }
@@ -411,7 +424,7 @@ extension View {
             // The last row scrolls clear of the floating tab bar.
             .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
     }
 }
 

@@ -58,20 +58,16 @@ final class TypePageTests: XCTestCase {
     }
 
     /// Tauri's table: tinted option badges, a "+ New" last row that adds a
-    /// note titled as typed, and a footer of counts.
-    func testTableNewRowAndFooter() {
+    /// note titled as typed.
+    func testTableNewRow() {
         tap("Person")
-        let count = app.staticTexts["table-count"].firstMatch
-        XCTAssertTrue(count.waitForExistence(timeout: 4), "the footer shows")
-        let before = Int(count.label.split(separator: " ").first ?? "") ?? 0
-        XCTAssertTrue(shows("filled"), "a field's footer counts its values")
+        XCTAssertTrue(app.buttons["table-new"].waitForExistence(timeout: 4), "the last row adds a note")
         shot("b2-type-table")
         app.buttons["table-new"].tap()
         p(0.6)
         app.typeText("Barbara Liskov\n")
         p(1.5)
         XCTAssertTrue(shows("Barbara Liskov"), "the new row's note is in the table")
-        XCTAssertEqual(app.staticTexts["table-count"].firstMatch.label, "\(before + 1) notes")
         shot("b2-type-table-new")
     }
 

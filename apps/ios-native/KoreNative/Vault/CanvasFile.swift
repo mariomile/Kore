@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// A `.canvas` file (JSON Canvas 1.0, as Obsidian writes it), read the way

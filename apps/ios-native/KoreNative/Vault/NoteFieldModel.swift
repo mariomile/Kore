@@ -52,7 +52,7 @@ struct NoteField: Identifiable, Equatable {
         var fields: [NoteField] = []
         for property in schemas.flatMap(\.properties) where !fields.contains(where: { $0.key == property.key }) {
             guard let kind = kind(of: property.type) else { continue }
-            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], typed: true, colors: property.colors))
+            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], typed: true, colors: property.shownColors))
         }
         for (key, value) in values where !reserved.contains(key) && !fields.contains(where: { $0.key == key }) {
             fields.append(NoteField(key: key, name: key, kind: inferred(value), options: [], target: nil, value: value))

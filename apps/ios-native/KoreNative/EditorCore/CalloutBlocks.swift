@@ -94,9 +94,6 @@ extension BlockOps {
         return (block, depth, words.isEmpty ? [""] : Array(words), newline)
     }
 
-    /// What ends a callout above it without a blank line between.
-    private static let startsBlock = #"^[ \t]*(#{1,6} |[-*+] |1\. |```)"#
-
     /// The first line of a code block, a table or a quote: a marker on it would break it.
     private static let standsAlone = #"^[ \t]*(```|\||>)"#
 

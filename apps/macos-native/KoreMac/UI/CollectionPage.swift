@@ -1030,7 +1030,7 @@ private struct DateCell: View {
             .popover(isPresented: $picks, arrowEdge: .bottom) {
                 DateField(day: NoteProperties.isoDay.date(from: value?.text ?? ""),
                           pick: { write(.string(NoteProperties.isoDay.string(from: $0))) },
-                          clear: { write(nil); picks = false })
+                          clear: { write(nil) }, close: { picks = false })
             }
     }
 }

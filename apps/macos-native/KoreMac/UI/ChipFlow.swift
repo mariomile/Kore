@@ -82,12 +82,13 @@ extension View {
     }
 
     /// A chip's words give way at their end to the × over it, so a chip
-    /// under the pointer keeps its size and its neighbours their place.
+    /// under the pointer keeps its size and its neighbours their place. They
+    /// fade over some letters: over less than one, a letter looked cut.
     func chipEnd(fading: Bool) -> some View {
         mask {
             HStack(spacing: 0) {
                 Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: fading ? MacTokens.space2 : 0)
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: fading ? MacTokens.space4 : 0)
                 Color.clear.frame(width: fading ? MacTokens.space2 : 0)
             }
         }

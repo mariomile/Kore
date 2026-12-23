@@ -158,6 +158,7 @@ struct NoteProperties: View {
                     adding = false
                     addProperty(name: name, kind: kind, type: types.first)
                 }
+                .cardKeys { adding = false }
             }
     }
 
@@ -371,34 +372,6 @@ extension NoteProperties {
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
-}
-
-/// The calendar a date property is picked on.
-struct DateField: View {
-    let day: Date?
-    let pick: (Date) -> Void
-    /// The arrows walk the days, picking each, as soon as the calendar opens.
-    var focuses = false
-    let clear: () -> Void
-    @State private var shown = Date()
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            DatePicker("", selection: Binding(get: { shown }, set: { shown = $0; pick($0) }), displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .focused($focused)
-            if day != nil {
-                PickRow(title: "Clear", action: clear)
-            }
-        }
-        .padding(MacTokens.space3)
-        .onAppear {
-            shown = day ?? Date()
-            focused = focuses
-        }
-    }
 }
 
 /// Tauri's AddPropertyPopover: a name and a kind. On a typed note the

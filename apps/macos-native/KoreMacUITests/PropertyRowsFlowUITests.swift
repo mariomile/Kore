@@ -20,6 +20,14 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(on.label, name)
     }
 
+    /// The search of the card that is up. Typing in it, not in the app, also
+    /// says the caret is there.
+    private func card(_ app: XCUIApplication, _ why: String) -> XCUIElement {
+        let field = app.popovers.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), why)
+        return field
+    }
+
     private func open(_ theme: String, _ note: String) -> XCUIApplication {
         let app = launch(["-kore.mac.theme", theme])
         quickOpen(app, note)
@@ -71,8 +79,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
             app.typeKey(.downArrow, modifierFlags: [])
             isOn(app, "Stage")
             app.typeKey(.return, modifierFlags: [])
-            XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "Return opens the options")
-            app.typeText("moor\r")
+            card(app, "Return opens the options").typeText("moor\r")
             holds(note, "stage: Moored", "Return picks the option")
             still("option-picked")
             isOn(app, "Stage")
@@ -81,8 +88,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
             app.typeKey(.tab, modifierFlags: [])
             isOn(app, "Papers")
             app.typeKey(.return, modifierFlags: [])
-            XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "Return opens the notes")
-            app.typeText("tide tab")
+            card(app, "Return opens the notes").typeText("tide tab")
             app.typeText("\r")
             holds(note, "[[Tide table]]", "Return links the note")
             app.typeText("crane rot")
@@ -111,17 +117,37 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// The day `after` days from today, as a file keeps it.
+    private func day(_ after: Int) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        return format.string(from: Calendar.current.date(byAdding: .day, value: after, to: .now)!)
+    }
+
     func testTheArrowsWalkTheCalendar() {
-        let note = "Berth flow calendar", app = open("light", note)
-        app.buttons["Until"].firstMatch.click()
-        XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 5), "a click opens the calendar")
-        sleep(1)
-        app.typeKey(.rightArrow, modifierFlags: [])
-        shot(app, "rows-calendar-arrow")
-        holds(note, "until: 20", "the arrow picks the next day")
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "Esc closes it")
-        isOn(app, "Until")
+        let note = "Berth flow calendar"
+        for (index, theme) in ["light", "dark"].enumerated() {
+            let app = launch(["-kore.mac.theme", theme])
+            quickOpen(app, note)
+            if index == 0 {
+                let fold = app.buttons["6 empty"].firstMatch
+                XCTAssertTrue(fold.waitForExistence(timeout: 30), "the empty fields fold")
+                fold.click()
+            }
+            // Empty it starts from today, then from the day it holds.
+            app.buttons["Until"].firstMatch.click()
+            XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 5), "a click opens the calendar")
+            sleep(1)
+            shot(app, "rows-calendar-\(theme)")
+            app.typeKey(.rightArrow, modifierFlags: [])
+            shot(app, "rows-calendar-arrow-\(theme)")
+            app.typeKey(.return, modifierFlags: [])
+            holds(note, "until: \(day(index + 1))", "Return picks the next day")
+            XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "and closes the calendar")
+            isOn(app, "Until")
+            app.terminate()
+        }
     }
 
     func testTheMouseEditsPicksAndCancelsWithoutMovingARow() {
@@ -164,8 +190,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         // ones folded, it keeps its row, and no key reaches the note.
         isOn(app, "Papers")
         app.buttons["Stage"].firstMatch.click()
-        XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "a click opens the options")
-        app.typeText("left\r")
+        card(app, "a click opens the options").typeText("left\r")
         holds(note, "stage: Left", "the option is picked")
         app.buttons["Show less"].firstMatch.click()
         app.buttons["Stage"].firstMatch.click()
@@ -179,8 +204,12 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         holds(note, "# Berth flow mouse\n\nThe berth is ready.\n", "the note's text is as it was")
         app.buttons["5 empty"].firstMatch.click()
 
-        // Quitting halfway through a word keeps it.
+        // One click goes from an open card to the words of another value, and
+        // quitting halfway through them keeps them.
+        app.buttons["Stage"].firstMatch.click()
+        _ = card(app, "a click opens the options again")
         app.textFields["Holder"].firstMatch.click()
+        XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "a click elsewhere closes the card")
         app.typeText("South quay")
         app.typeKey("q", modifierFlags: .command)
         holds(note, "holder: South quay", "quitting writes what was being typed")

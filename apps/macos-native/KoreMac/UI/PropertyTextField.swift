@@ -191,6 +191,9 @@ final class PropertyTextView: NSTextView {
         scrollToVisible(bounds)
     }
 
+    /// One click goes from an open card to the words, as from any other row.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         typing?(true)
@@ -198,8 +201,9 @@ final class PropertyTextView: NSTextView {
     }
 
     override func resignFirstResponder() -> Bool {
-        guard super.resignFirstResponder() else { return false }
+        // Before the keyboard goes: a selection set after it brings the caret back.
         setSelectedRange(NSRange(location: 0, length: 0))
+        guard super.resignFirstResponder() else { return false }
         edits.removeAllActions()
         // Its row is going: the row itself writes the value.
         if !isLeavingWindow { typing?(false) }

@@ -87,13 +87,14 @@ final class DailyHeaderTests: XCTestCase {
             start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
             self.p(1)
         }
-        let search = app.textFields["Search anything…"]
+        // Search's own Cancel (the Notes tab keeps a search pill of its own).
+        let search = app.buttons["Cancel"]
         pull(60)
         XCTAssertFalse(search.exists, "a short pull lets go of search")
         pull(200)
         XCTAssertTrue(search.waitForExistence(timeout: 3), "a full pull opens search")
         shot("pull-search-open")
-        app.buttons["Cancel"].firstMatch.tap()
+        search.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 3), "Cancel closes search")
         p(0.6)
         shot("pull-search-cancelled")

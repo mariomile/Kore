@@ -19,8 +19,8 @@ final class ReplyMarksTests: XCTestCase {
 
     func testALinkOnItsWayReadsAsItsWords() {
         check([("See [", "See "), ("See [the pl", "See the pl"), ("See [the plan]", "See the plan"), ("See [the plan](https://exa", "See the plan"),
-               ("See [the plan](https://example.com) a", "See [the plan](https://example.com) a"), ("See [[Pro", "See Pro"), ("See [[Project Atlas]", "See Project Atlas"),
-               ("See [[Atlas|the pl", "See the pl"), ("See [[Atlas]] a", "See [[Atlas]] a"), ("**[the pl", "**the pl**"), ("**[", ""), ("Item [1] a", "Item [1] a")])
+               ("See [the plan](https://example.com) a", "See [the plan](https://example.com) a"), ("See [[Pro", "See [[Pro]]"), ("See [[Project Atlas]", "See [[Project Atlas]]"),
+               ("See [[Atlas|the pl", "See [[Atlas|the pl]]"), ("See [[Atlas]] a", "See [[Atlas]] a"), ("**[the pl", "**the pl**"), ("**[", ""), ("Item [1] a", "Item [1] a")])
     }
 
     func testABlocksOwnMarkWaitsForItsWords() {

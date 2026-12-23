@@ -182,7 +182,13 @@ extension MacSession {
     /// it (PR 937); one outside the vault does nothing. The rest is the web's.
     func openReadLink(_ url: URL) {
         if let target = ReplyLinks.target(of: url) {
-            openLink(target)
+            // The note whose title the link shows; a day, a heading or a note
+            // not made yet as the editor opens them.
+            if MacMarkdownStyler.isoDay(target) == nil, !target.contains("#"), let note = store?.resolve(target) {
+                go(.note(note.path))
+            } else {
+                openLink(target)
+            }
         } else if let scheme = url.scheme, scheme.lowercased() != "file" {
             openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
         } else if let store, let path = AnswerLinks.note(for: url.absoluteString, roots: [store.vault.root.path], resolve: { self.linkedNote($0)?.path }) {

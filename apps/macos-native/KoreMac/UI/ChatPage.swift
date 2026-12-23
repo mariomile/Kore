@@ -357,7 +357,7 @@ private struct ChatMessageView: View {
             if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
             ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
             if !message.text.isEmpty {
-                MacMarkdownText(markdown: message.text, streaming: streaming)
+                MacMarkdownText(markdown: message.text, streaming: streaming, sources: true)
             }
             // With their Undo, so once the answer has ended.
             let changed = streaming ? [] : ActivityRuns.changed(message.activity)
@@ -466,6 +466,9 @@ struct MacMarkdownText: View {
     /// Its pictures and note cards are the vault's; a file from elsewhere
     /// shows their names.
     var embeds = true
+    /// The notes named after the words stand in a row under them: an answer's
+    /// sources, never the user's own notes.
+    var sources = false
     @State private var titles = ReplyTitles()
 
     @ViewBuilder var body: some View {
@@ -558,7 +561,8 @@ struct MacMarkdownText: View {
     /// below. While it is still `arriving` they wait: the next word may make
     /// them part of a sentence.
     private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
-        let sources = ReplySources(text) { MacMarkdownStyler.isoDay($0) != nil }
+        let words = ReplyEmbed.words(text)
+        let sources = sources ? ReplySources(words, isDay: { MacMarkdownStyler.isoDay($0) != nil }, path: path) : ReplySources(words: words)
         return VStack(alignment: .leading, spacing: 3) {
             if !sources.text.isEmpty {
                 Text(inline(sources.text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(lineSpacing)
@@ -571,9 +575,10 @@ struct MacMarkdownText: View {
         }
     }
 
-    private func title(_ target: String) -> String? {
-        MacSession.current?.store.flatMap { titles.title(target, in: $0) }
-    }
+    /// The vault whose notes it names: none for a file from elsewhere.
+    private var store: VaultStore? { embeds ? MacSession.current?.store : nil }
+    private func title(_ target: String) -> String? { store.flatMap { titles.title(target, in: $0) } }
+    private func path(_ target: String) -> String? { store.flatMap { titles.path(target, in: $0) } }
 
     private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
 

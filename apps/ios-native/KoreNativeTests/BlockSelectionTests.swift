@@ -516,6 +516,26 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertFalse(h.coordinator.gestureRecognizer(hold, shouldBeRequiredToFailBy: press), "the block's never waits for the link's")
     }
 
+    // [DEBUG-h7k2] why a page read after editing said no on its link; never merged.
+    func testDebugHeldLinkOnAPage() {
+        for page in [false, true] {
+            let h = EditorHarness(raw: "one [[Two]] three\n\nfour", selection: NSRange(location: 0, length: 0), page: page)
+            _ = h.view.resignFirstResponder()
+            for wait in [0.05, 1.0] {
+                EditorHarness.spin(wait)
+                for (offset, dx) in [(6, 3.0), (7, 0.0), (7, 1.0), (8, 3.0)] {
+                    let rect = caret(h, offset), point = CGPoint(x: rect.minX + dx, y: rect.midY)
+                    let near = h.view.closestPosition(to: point).map { h.view.offset(from: h.view.beginningOfDocument, to: $0) } ?? -1
+                    var run = NSRange()
+                    let mark = h.view.textStorage.attribute(.koreLink, at: 7, effectiveRange: &run) as? String
+                    let rects = h.view.position(from: h.view.beginningOfDocument, offset: run.location).flatMap { start in h.view.position(from: start, offset: run.length).flatMap { h.view.textRange(from: start, to: $0) } }.map { h.view.selectionRects(for: $0).map(\.rect) } ?? []
+                    print("LINKTRACE page=\(page) wait=\(wait) at=\(offset)+\(dx) point=\(point) near=\(near) mark=\(mark ?? "none") run=\(run) rects=\(rects) typing=\(h.view.isFirstResponder) caret=\(h.coordinator.styler.caret ?? -1) link=\(h.coordinator.link(at: point, in: h.view) ?? "none")")
+                }
+            }
+            h.tearDown()
+        }
+    }
+
     /// The hold menu takes taps the moment the finger lets go, while the
     /// lifted card is still settling: the hold must not select a second time.
     func testAnActionTakenAsTheCardSettlesLeavesOnlyItsBlockSelected() {

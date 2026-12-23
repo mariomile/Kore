@@ -47,7 +47,7 @@ struct KoreMacApp: App {
             Button("New Note") { session.newNote(); NSApp.activate() }
             Button("Today") { session.go(.today); NSApp.activate() }
             Divider()
-            Button("Open Kore Native") { NSApp.activate() }
+            Button("Open Kore") { NSApp.activate() }
         } label: {
             Image("NotePlus-s").renderingMode(.template)
         }

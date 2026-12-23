@@ -1,4 +1,4 @@
-# Kore Native for Mac: what's new
+# Kore for Mac: what's new
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`

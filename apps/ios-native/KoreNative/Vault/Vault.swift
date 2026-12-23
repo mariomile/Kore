@@ -407,9 +407,9 @@ struct Vault: Sendable {
     /// The two notes a new vault starts with.
     private static let starterNotes = [
         ("Welcome.md", """
-        # Welcome to Kore Native
+        # Welcome to Kore
 
-        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+        Your notes are plain Markdown files in a folder you own.
 
         - [ ] Open a note, type, and go back
         - [x] Every change is saved to the vault on disk

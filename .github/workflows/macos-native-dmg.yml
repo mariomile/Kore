@@ -177,8 +177,9 @@ jobs:
           stage="$RUNNER_TEMP/dmg"; mkdir -p "$stage"
           cp -R "$APP" "$stage/"
           ln -s /Applications "$stage/Applications"
+          # getkore.xyz finds the newest DMG by this file name.
           dmg="$RUNNER_TEMP/Kore-Native-$VERSION.dmg"
-          hdiutil create -volname "Kore Native" -srcfolder "$stage" -ov -format UDZO "$dmg"
+          hdiutil create -volname "Kore" -srcfolder "$stage" -ov -format UDZO "$dmg"
           codesign --force --timestamp --keychain "$KC" --sign "$IDENTITY" "$dmg"
           xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/api-key.p8" \
             --key-id "$(printf '%s' "$API_KEY" | tr -d '\n\r ')" --issuer "$(printf '%s' "$API_ISSUER" | tr -d '\n\r ')" \
@@ -196,9 +197,9 @@ jobs:
         run: |
           set -euo pipefail
           tag=${TAG:-native-mac-v$VERSION-$(date -u +%Y%m%d%H%M)}
-          notes="Kore Native for Mac (SwiftUI prototype), signed and notarized. Apple Silicon. Installs next to Kore; both open the same vault. Built from ${GITHUB_SHA::8}."
+          notes="Kore for Mac, signed and notarized. Apple Silicon. Installs next to Kore T, the older app; both open the same vault. Built from ${GITHUB_SHA::8}."
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-            -f name="Kore Native for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
+            -f name="Kore for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
             -F prerelease=true -f make_latest=false --jq .id > release.id
           url=$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$DMG" \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url)
@@ -233,9 +234,9 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
             <channel>
-              <title>Kore Native for Mac</title>
+              <title>Kore for Mac</title>
               <item>
-                <title>Kore Native for Mac $VERSION</title>
+                <title>Kore for Mac $VERSION</title>
                 <pubDate>$when</pubDate>
                 <sparkle:version>$build</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
@@ -254,8 +255,8 @@ jobs:
           [[ "$id" =~ ^[0-9]+$ ]] || id=""
           if [ -z "$id" ]; then
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$feed" -f target_commitish="$GITHUB_SHA" \
-              -f name="Kore Native for Mac updates" \
-              -f body="The update feed Kore Native for Mac checks. Not an install: download the DMG from the newest native-mac release." \
+              -f name="Kore for Mac updates" \
+              -f body="The update feed Kore for Mac checks. Not an install: download the DMG from the newest native-mac release." \
               -F prerelease=true -f make_latest=false --jq .id)
           fi
           for old in $(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.name=="appcast.xml") | .id'); do

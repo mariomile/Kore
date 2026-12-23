@@ -34,7 +34,7 @@ struct UpdateCard: View {
                         .frame(height: 104)
                     HStack(spacing: 6) {
                         Circle().fill(MacTokens.accent).frame(width: 6, height: 6)
-                        Text("Kore Native \(story.version)")
+                        Text("Kore \(story.version)")
                             .font(MacTokens.font(MacTokens.textSm, .semibold))
                             .monospacedDigit()
                             .foregroundStyle(MacTokens.text)
@@ -73,8 +73,8 @@ struct UpdateCard: View {
                 }
             }
             .onHover { over in withAnimation(MacTokens.snappy) { hovering = over } }
-            .help(updates.isReady(story.version) ? "Kore Native \(story.version) is ready: see what's new" : "What's new in Kore Native \(story.version)")
-            .accessibilityLabel(updates.isReady(story.version) ? "Kore Native \(story.version) is ready to install. \(story.headline)" : "What's new in Kore Native \(story.version). \(story.headline)")
+            .help(updates.isReady(story.version) ? "Kore \(story.version) is ready: see what's new" : "What's new in Kore \(story.version)")
+            .accessibilityLabel(updates.isReady(story.version) ? "Kore \(story.version) is ready to install. \(story.headline)" : "What's new in Kore \(story.version). \(story.headline)")
             .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))
         }
     }

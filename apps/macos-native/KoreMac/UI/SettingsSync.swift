@@ -175,7 +175,7 @@ private struct StatusHero: View {
             return ("CloudOff", MacTokens.textMuted, "Sync is off", "Your notes stay on this device. Pick a way to sync below.")
         }
         if session.koreAppRunning {
-            return ("Cloud", MacTokens.textMuted, "Sync is on", "Kore is open and syncing this Mac, so this app waits for it to quit.")
+            return ("Cloud", MacTokens.textMuted, "Sync is on", "Kore T, the older app, is open and syncing this Mac, so Kore waits for it to quit.")
         }
         switch cloud.status {
         case .off: return ("CloudOff", MacTokens.textMuted, "Sync is off", "Your notes stay on this device. Pick a way to sync below.")
@@ -408,7 +408,7 @@ private struct KoreCloudSection: View {
                 }
                 if koreHasCloud {
                     // Kore set Kore Cloud up on this Mac: join it in one click.
-                    SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore set up on this Mac, as a device of its own. macOS asks once whether Kore Native may read Kore’s key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
+                    SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore T, the older app, set up on this Mac, as a device of its own. macOS asks once whether Kore may read its key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
                         SettingsButton(title: joining ? "Connecting…" : "Connect to Kore Cloud", icon: "Cloud", kind: .primary, disabled: joining) { joinKore() }
                     }
                 }
@@ -672,7 +672,7 @@ private struct BackupSection: View {
 
     var body: some View {
         SettingsSection("Backup") {
-            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault from a Kore Native or Kore app backup; existing files stay untouched.") {
+            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault from a backup made here or in Kore T, the older app; existing files stay untouched.") {
                 HStack(spacing: MacTokens.space2) {
                     SettingsButton(title: working == "export" ? "Exporting…" : "Export backup…", disabled: working != nil || session.store == nil) { export() }
                     SettingsButton(title: working == "restore" ? "Restoring…" : "Restore backup…", disabled: working != nil) { restore() }

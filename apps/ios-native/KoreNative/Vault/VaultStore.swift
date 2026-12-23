@@ -199,7 +199,7 @@ final class VaultStore {
         let found = await ask(!isBehind)
         guard !Task.isCancelled else { return }
         show(found)
-        guard isBehind, await vault.index?.settled() == true else { return }
+        guard isBehind, await vault.index?.settled() == true, !Task.isCancelled else { return }
         let settled = await ask(true)
         guard !Task.isCancelled, settled != found else { return }
         show(settled)
@@ -732,8 +732,9 @@ final class VaultStore {
     }
 
     /// What sync wrote, in one step: the rows are read off the main thread and
-    /// the list changes once, however many notes came down.
-    func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
+    /// the list changes once, however many notes came down. `row` is the
+    /// index's own; tests hold one back to change the list meanwhile.
+    func notesChangedOnDisk(_ changed: [String], removed: [String], row: @escaping @Sendable (Vault, String) -> (note: NoteSummary, tags: [String])? = { $0.indexed($1) }) async {
         let vault = self.vault
         let gone = Set(removed).union(changed)
         await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
@@ -744,14 +745,15 @@ final class VaultStore {
             asked = notesVersion
             let listed = notes
             (read, next) = await Task.detached(priority: .userInitiated) {
-                let read = changed.compactMap { vault.indexed($0) }
+                let read = changed.compactMap { row(vault, $0) }
                 return (read, listed.replacing(gone, with: read.map(\.note)))
             }.value
         } while asked != notesVersion
+        let rows = read
         forgetShapes(where: gone.contains)
         var tags = noteTags
         for path in gone { tags[path] = nil }
-        for (note, found) in read where !found.isEmpty { tags[note.path] = found }
+        for (note, found) in rows where !found.isEmpty { tags[note.path] = found }
         notes = next
         noteTags = tags
         revision += 1
@@ -759,7 +761,7 @@ final class VaultStore {
         await loadConflicts()
         Task.detached(priority: .background) {
             for path in removed { await NoteSearchIndex.remove(path) }
-            for (note, _) in read { await NoteSearchIndex.update(note) }
+            for (note, _) in rows { await NoteSearchIndex.update(note) }
         }
         TodayWidgetSync.refresh(vault)
     }

@@ -28,13 +28,16 @@ extension MacNoteTextView {
         return (fragment, block)
     }
 
-    /// The post a click at `point` asks for an empty line under: the upper of
-    /// two in a row for one in the room between them (a few points into each
-    /// card included), or the note's last block for one on the page under it.
-    private func postToWriteUnder(at point: NSPoint) -> PostBlock.Post? {
+    /// The upper of two posts in a row, for a click in the room between them:
+    /// it reaches `MacBlock.outer` into each card.
+    private func postAboveGap(at point: NSPoint) -> PostBlock.Post? {
         let reach = 3 * MacBlock.outer
-        if let above = PostBlock.gap(from: postCard(at: NSPoint(x: point.x, y: point.y - reach)),
-                                     to: postCard(at: NSPoint(x: point.x, y: point.y + reach))) { return above }
+        return PostBlock.gap(from: postCard(at: NSPoint(x: point.x, y: point.y - reach)),
+                             to: postCard(at: NSPoint(x: point.x, y: point.y + reach)))
+    }
+
+    /// The note's last block when it is a post and `point` is on the page under it.
+    private func lastPost(above point: NSPoint) -> PostBlock.Post? {
         guard let last = PostBlock.last(in: string as NSString), let card = postCard(last), point.y > card.maxY else { return nil }
         return last
     }
@@ -83,14 +86,15 @@ extension MacNoteTextView {
     /// A press on a post, or in the room it keeps; true when it was one.
     func pressPost(_ event: NSEvent) -> Bool {
         let point = convert(event.locationInWindow, from: nil)
-        if let post = post(at: point) {
+        let gap = isEditable ? postAboveGap(at: point) : nil
+        if gap == nil, let post = post(at: point) {
             placeGrip(at: point)
             let drags = isEditable && !grip.isHidden && grip.line.location == post.range.location
             pressedPost = PostPress(target: target(on: post, at: point), origin: event.locationInWindow, drags: drags)
             if drags { grip.mouseDown(with: event) }
             return true
         }
-        guard isEditable, let above = postToWriteUnder(at: point) else { return false }
+        guard isEditable, let above = gap ?? lastPost(above: point) else { return false }
         window?.makeFirstResponder(self)
         writeUnder(above)
         return true
@@ -147,7 +151,7 @@ extension MacNoteTextView {
 
     /// The caret never stands in a post and a selection takes it whole, but
     /// while a word is composed or a block verb runs.
-    var closesPosts: Bool { !hasMarkedText() && session?.caretRulesOff != true }
+    var closesPosts: Bool { postWords == nil && !hasMarkedText() && session?.caretRulesOff != true }
 
     /// The post the selection is.
     var selectedPost: PostBlock.Post? { PostBlock.selected(selectedRange(), in: string as NSString) }
@@ -269,20 +273,26 @@ extension MacNoteTextView {
         RichText.copy(PostBlock.plainText(of: post, in: text))
     }
 
-    /// Edit text: the post's words as fields on its card.
+    /// Edit text: the post's words as fields on its card. Meanwhile the note
+    /// has nothing selected: without the keyboard AppKit paints a selection in
+    /// its own grey, which the card's fill lets through.
     func editWords(ofPostAt start: Int) {
         postWords?.finish()
         guard isEditable, let styler, let post = PostBlock.at(start, in: string as NSString) else { return }
         hideGrip()
+        let before = selectedRange(), parked = NSRange(location: post.range.location, length: 0)
         postWords = MacPostWords(post: post, in: self, styler: styler) { [weak self] edit in
             guard let self else { return }
             postWords = nil
-            guard let edit else { return }
             // The caret a click just placed stays where it was put.
-            let selection = edit.moved(selectedRange())
-            type(edit.text, in: edit.range, caret: selection.location)
+            var selection = selectedRange() == parked ? before : selectedRange()
+            if let edit {
+                selection = edit.moved(selection)
+                type(edit.text, in: edit.range, caret: selection.location)
+            }
             setSelectedRange(selection)
         }
+        if postWords != nil { setSelectedRange(parked) }
     }
 }
 

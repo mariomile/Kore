@@ -472,34 +472,28 @@ final class MacNoteTextView: NSTextView {
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
     override func accessibilityChildren() -> [Any]? {
-        // Kept: AppKit holds no reference to an element it is handed.
-        bylineElements = postBylines()
-        pictureElements = drawnPictures()
-        boxElements = drawnTaskBoxes()
-        pageElements = drawnPages()
+        for kept in [bylineElements, pictureElements, boxElements, pageElements] { kept.startOver() }
+        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnPages()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements + pageElements
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + drawn
     }
-    private var bylineElements: [MacPostBylineElement] = []
-    private var pictureElements: [NSAccessibilityElement] = []
-    private var boxElements: [NSAccessibilityElement] = []
-    private var pageElements: [NSAccessibilityElement] = []
+    let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements()
 
     /// Each X post, named for VoiceOver by its byline ("X post by …"), which
     /// is drawn, not text: the text view alone would read its Markdown. Its
     /// frame is the card, as the pointer finds it: the byline's own line is
     /// hidden text, a point wide.
-    private func postBylines() -> [MacPostBylineElement] {
+    private func postBylines() -> [NSAccessibilityElement] {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager,
               let window else { return [] }
-        var found: [MacPostBylineElement] = []
+        var found: [NSAccessibilityElement] = []
         storage.enumerateAttribute(.macBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
             guard let byline = (value as? MacBlock)?.byline,
                   let location = content.location(content.documentRange.location, offsetBy: range.location),
                   let fragment = manager.textLayoutFragment(for: location) else { return }
             let card = PostBlock.at(range.location, in: storage.string as NSString).flatMap { self.postCard($0) }
             let rect = card ?? fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-            let element = MacPostBylineElement()
+            let element = self.bylineElements.next { MacPostBylineElement() }
             element.post = byline.post
             element.setAccessibilityRole(.button)
             element.setAccessibilityLabel("X post by \(byline.name) \(byline.handle)")
@@ -572,6 +566,7 @@ final class MacNoteTextView: NSTextView {
     private var placing = false
     private var needsTitlePlacement = false
     private var scrollWatch: NSObjectProtocol?
+    private(set) var undoWatch: UndoWatch?
 
     override func viewDidHide() {
         super.viewDidHide()
@@ -590,6 +585,7 @@ final class MacNoteTextView: NSTextView {
         followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
+        if undoWatch == nil { undoWatch = UndoWatch(self) }
         guard window != nil, let clip = enclosingScrollView?.contentView else { return }
         PageFold.add(self)
         if columnStale { layoutColumn() }
@@ -881,6 +877,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func didChangeText() {
+        undoWatch?.told()
         super.didChangeText()
         if bounds.height <= floorHeight + 1 { layoutColumnSoon() }
     }
@@ -2088,6 +2085,25 @@ final class FocusVeil: NSView {
         path.append(NSBezierPath(rect: hole).reversed)
         color.withAlphaComponent(0.7).setFill()
         path.fill()
+    }
+}
+
+/// What a text view draws and names for VoiceOver, one kind of it, top down.
+/// Each stays the same object from one question to the next, brought up to
+/// date: AppKit holds none of them, and VoiceOver on one that was replaced
+/// was on nothing.
+@MainActor final class DrawnElements {
+    private var kept: [NSAccessibilityElement] = []
+    private var used = 0
+
+    func startOver() { used = 0 }
+
+    func next<Element: NSAccessibilityElement>(_ make: () -> Element) -> Element {
+        defer { used += 1 }
+        if used < kept.count, let same = kept[used] as? Element { return same }
+        let made = make()
+        kept.append(made)
+        return made
     }
 }
 

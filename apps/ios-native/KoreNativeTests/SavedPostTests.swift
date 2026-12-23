@@ -215,7 +215,7 @@ final class SavedPostTests: XCTestCase {
         defer { h.tearDown() }
         let selector = try XCTUnwrap(h.coordinator.blockSelector)
         selector.select(first)
-        let state = selector.model.state
+        let state = BlockSelectionModel.shared.state
         XCTAssertEqual(BlockVerb.bar(state) + BlockVerb.more(state), [.move, .askAI, .zoom, .duplicate, .copy, .copyText, .editText])
         selector.copyWords()
         XCTAssertEqual(h.pasteboard, "Words of the post.")

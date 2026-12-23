@@ -30,7 +30,12 @@ final class TaskThreadSheetTests: XCTestCase {
         - [ ] A line of an old checklist
         """)
         write("Price list.md", "# Price list\n\nThree plans.\n")
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-kore.tasks.view", "today", "-kore.tasks.person", "", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        launch(["-kore.tasks.person", ""])
+    }
+
+    /// A setting among the arguments stays as launched, whatever is tapped.
+    private func launch(_ pinned: [String] = []) {
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-kore.tasks.view", "today", "-appearance.theme", env["KORE_SCHEME"] ?? "light"] + pinned
         app.launch()
         app.buttons["Tasks"].firstMatch.tap()
         XCTAssertTrue(row("Send the proposal to Lume").waitForExistence(timeout: 15))
@@ -81,14 +86,23 @@ final class TaskThreadSheetTests: XCTestCase {
         shot("today")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '3 not started'")).firstMatch.tap()
         XCTAssertTrue(row("Check the invoices").waitForExistence(timeout: 3))
+    }
 
-        app.buttons["Task filters"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Linus, 1"].firstMatch.waitForExistence(timeout: 3))
-        shot("filters")
-        app.buttons["Linus, 1"].firstMatch.tap()
-        app.buttons["Close"].firstMatch.tap()
+    func testFilterShowsOnePersonsTasks() {
+        launch()
+        choose("Linus, 1", shot: "filters")
         XCTAssertTrue(row("Send the proposal to Lume").waitForNonExistence(timeout: 3), "only Linus's tasks are left")
         XCTAssertTrue(row("Compare three suppliers").exists)
+        choose("Everyone, 7")
+        XCTAssertTrue(row("Send the proposal to Lume").waitForExistence(timeout: 3), "everyone's tasks are back")
+    }
+
+    private func choose(_ person: String, shot name: String? = nil) {
+        app.buttons["Task filters"].firstMatch.tap()
+        XCTAssertTrue(app.buttons[person].firstMatch.waitForExistence(timeout: 3))
+        if let name { shot(name) }
+        app.buttons[person].firstMatch.tap()
+        app.buttons["Close"].firstMatch.tap()
     }
 
     func testApproveHandsBackTheLastStepAndUndoes() {

@@ -43,6 +43,8 @@ struct TaskThreadSheet: View {
             }
             .padding(.top, Tokens.space2)
         }
+        // A page to read: the list and the tab bar never show through it.
+        .presentationBackground(Color(token: Tokens.surfaceApp))
         .task { await load() }
     }
 

@@ -91,13 +91,11 @@ struct TaskRowMeta: View {
                     .accessibilityLabel(TaskRow.priorityName(task.priority))
             }
             if let day = Self.day(of: task, context), let due = task.due {
-                Label { Text(day) } icon: { KoreIcon(name: "Calendar", size: 14) }
-                    .fixedSize()
+                fact(day, icon: "Calendar")
                     .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Calendar.current.isDateInToday(due) ? Tokens.accent : Tokens.textSecondary))
             }
             if let rule = task.repeatRule {
-                Label { Text(TaskRepeats.label(rule)) } icon: { KoreIcon(name: "Refresh", size: 14) }
-                    .fixedSize()
+                fact(TaskRepeats.label(rule), icon: "Refresh")
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
             if let update = task.update {
@@ -105,6 +103,15 @@ struct TaskRowMeta: View {
             }
         }
         .font(.kore(.secondary))
+    }
+
+    /// Not a `Label`: a List row sets its icon and words in columns of its own.
+    private func fact(_ words: String, icon: String) -> some View {
+        HStack(spacing: Tokens.space1) {
+            KoreIcon(name: icon, size: 14)
+            Text(words).lineLimit(1)
+        }
+        .fixedSize()
     }
 }
 

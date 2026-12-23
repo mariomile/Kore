@@ -177,6 +177,20 @@ import XCTest
         XCTAssertEqual(view.string, Self.fields + "Words")
     }
 
+    /// Move up stops at the title and at the properties: over the closing
+    /// fence the line became a property, gone from the page.
+    func testMovingALineUpStopsUnderThePropertiesAndTheTitle() throws {
+        for head in [Self.fields, Self.fields + "# Harbour plan\n"] {
+            let page = try page(head + "Words\nMore"), view = page.text
+            XCTAssertEqual(view.onMoveBlock?(true), true)
+            XCTAssertEqual(view.string, head + "More\nWords")
+            XCTAssertEqual(view.onMoveBlock?(true), false)
+            XCTAssertEqual(view.string, head + "More\nWords")
+            wait()
+            try expectStacked(page, "moved up")
+        }
+    }
+
     /// Deleting back from the title stops at the text's start: past it, the
     /// closing fence would go and the note's YAML would show as text.
     func testDeletingNeverReachesTheFrontmatter() throws {
@@ -246,8 +260,8 @@ import XCTest
         }
     }
 
-    private enum Step { case word, newline, backspace, wordBack, lineBack, forward, caret, top, select, selectAll, paste, undo, redo, properties, links }
-    private static let steps: [Step] = [.word, .word, .newline, .newline, .newline, .backspace, .backspace, .backspace, .wordBack, .lineBack, .forward,
+    private enum Step { case word, newline, backspace, wordBack, lineBack, forward, moveUp, moveDown, caret, top, select, selectAll, paste, undo, redo, properties, links }
+    private static let steps: [Step] = [.word, .word, .newline, .newline, .newline, .backspace, .backspace, .backspace, .wordBack, .lineBack, .forward, .moveUp, .moveUp, .moveDown,
                                         .caret, .caret, .top, .select, .selectAll, .paste, .undo, .undo, .redo, .properties, .links]
 
     private func act(_ step: Step, on page: Page, using random: inout Seeded) {
@@ -261,6 +275,7 @@ import XCTest
         case .wordBack: press(#selector(NSResponder.deleteWordBackward(_:)))
         case .lineBack: press(#selector(NSResponder.deleteToBeginningOfLine(_:)))
         case .forward: press(#selector(NSResponder.deleteForward(_:)))
+        case .moveUp, .moveDown: _ = view.onMoveBlock?(step == .moveUp)
         case .caret: view.setSelectedRange(NSRange(location: Int.random(in: 0...length, using: &random), length: 0))
         case .top: view.setSelectedRange(NSRange(location: 0, length: 0))
         case .select:

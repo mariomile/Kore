@@ -1302,7 +1302,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // Thematic break: Tauri's divider, a hairline across the column;
         // the caret on it shows the `---` as typed.
-        if Self.isRule(raw) {
+        if EditorSyntax.isRule(raw) {
             if active {
                 s.addAttributes(muted, range: content)
             } else {
@@ -1377,21 +1377,22 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
         (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
-        (try! NSRegularExpression(pattern: #"\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*"#), .boldItalic),
-        (try! NSRegularExpression(pattern: #"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"#), .bold),
-        (try! NSRegularExpression(pattern: #"(?<![\*\w])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\*\w])|(?<![_\w])_(?=\S)([^_\n]+?)(?<=\S)_(?![_\w])"#), .italic),
         (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
         (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
+        // Before the stars and underscores, tags and dates an address may hold.
+        (EditorSyntax.bareURL, .url),
+        (EditorSyntax.bold, .bold),
+        (EditorSyntax.italic, .italic),
+        (EditorSyntax.underscored, .italic),
         (try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#), .tag),
         (try! NSRegularExpression(pattern: #"(?<![\w/-])\d{4}-\d{2}-\d{2}(?:@\d{1,2}:\d{2})?(?![\w-])"#), .date),
-        (EditorSyntax.bareURL, .url),
     ]
 
     private enum Inline {
-        case code, footnote, wiki, link, bold, italic, boldItalic, strike, highlight, tag, date, url
+        case code, footnote, wiki, link, bold, italic, strike, highlight, tag, date, url
 
         /// Marks around words that may hold any of the others.
-        var wraps: Bool { [.bold, .italic, .boldItalic, .strike, .highlight].contains(self) }
+        var wraps: Bool { [.bold, .italic, .strike, .highlight].contains(self) }
     }
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
@@ -1422,14 +1423,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.kern, value: MacChip.padding + wanted - raw, range: NSRange(location: NSMaxRange(r) - 1, length: 1))
             if r.length > 1 { s.addAttribute(.kern, value: 0, range: NSRange(location: r.location, length: r.length - 1)) }
         }
-        // The marks around bold, struck or highlighted words, each used once
-        // (`***a***` is not `**` around `*a*` too). `paint` gets each run of
-        // `r` that shows, with its font.
-        var spent: [NSRange] = []
+        // The marks around bold, struck or highlighted words. `paint` gets
+        // each run of `r` that shows, with its font.
         func wrap(_ r: NSRange, mark: Int, _ paint: (NSRange, NSFont) -> Void) {
             let ends = [NSRange(location: r.location, length: mark), NSRange(location: NSMaxRange(r) - mark, length: mark)]
-            guard !ends.contains(where: { end in spent.contains { NSIntersectionRange($0, end).length > 0 } }) else { return }
-            spent += ends
             s.enumerateAttribute(.font, in: r) { value, run, _ in
                 if let font = value as? NSFont, font.pointSize > 1 { paint(run, font) }
             }
@@ -1500,15 +1497,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     hide(NSRange(location: r.location, length: 1))
                     hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
                     mention(s, text, link: r, label: label, href: href, active: active, base: base)
-                case .bold, .italic, .boldItalic:
+                case .bold, .italic:
                     let bold = MacAppearance.noteFont(base.pointSize, .semibold)
-                    wrap(r, mark: kind == .boldItalic ? 3 : kind == .bold ? 2 : 1) { run, was in
+                    let both = MacAppearance.noteItalic(base.pointSize, heavy: true)
+                    wrap(r, mark: kind == .bold ? 2 : 1) { run, was in
                         // Code, a day's chip and a footnote's number keep their own size.
                         guard was.pointSize == base.pointSize else { return }
-                        // Italic inside bold is both.
-                        let both = kind == .boldItalic || kind == .italic && was == bold && was != base
-                        s.addAttribute(.font, value: both ? NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask)
-                            : kind == .bold ? bold : MacAppearance.noteItalic(base.pointSize), range: run)
+                        // Italic inside bold is both, however deep.
+                        let italic = was == bold || was == both ? both : MacAppearance.noteItalic(base.pointSize)
+                        s.addAttribute(.font, value: kind == .bold ? bold : italic, range: run)
                     }
                 case .strike:
                     wrap(r, mark: 2) { run, _ in
@@ -1718,27 +1715,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return level
     }
 
-    /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
-    /// Called on every line, so a prose line is turned down at its first
-    /// character without copying it.
     /// A divider line's height: the hairline sits in its middle.
     static let ruleHeight: CGFloat = 24
-
-    static func isRule(_ raw: String) -> Bool {
-        var mark: UInt8 = 0
-        var count = 0
-        for byte in raw.utf8 {
-            if byte == 0x20 { continue }
-            if mark == 0 {
-                guard byte == UInt8(ascii: "-") || byte == UInt8(ascii: "*") || byte == UInt8(ascii: "_") else { return false }
-                mark = byte
-            } else if byte != mark {
-                return false
-            }
-            count += 1
-        }
-        return count >= 3
-    }
 }
 
 /// A list line's shape: its nesting, marker kind and marker length (indent
@@ -1759,7 +1737,7 @@ struct ListItem {
 
     static func parse(_ raw: String) -> ListItem? {
         let ns = raw as NSString
-        guard let m = pattern.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        guard !EditorSyntax.isRule(raw), let m = pattern.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) else { return nil }
         let indent = ns.substring(with: m.range(at: 1))
         // A tab is one level; spaces count two to a level (Obsidian's and Kore's lists).
         let depth = indent.filter { $0 == "\t" }.count + indent.filter { $0 == " " }.count / 2

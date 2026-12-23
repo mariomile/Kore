@@ -40,6 +40,8 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Knowledge" / "Note embed twice.md").write_text("# Note embed twice\n\n![[Embedded flow card]]\n\nBetween the two.\n\n![[Embedded flow card]]\n\nEnd.\n")
 # Task states, comments, footnotes (NoteMarksFlowUITests).
 (root / "Knowledge" / "Marks flow.md").write_text("# Marks flow\n\n- [ ] Write the landing\n- [/] Copy reviewed by Giulia\n- [-] Launch on Product Hunt\n- [>] Video demo\n\nThe launch moves to Friday[^1] because pricing is open. %%ask about the budget%%\n\n[^1]: Decided on the call of the 18th.\n")
+# Marks inside marks, a callout's title and a divider (NoteMarksFlowUITests).
+(root / "Knowledge" / "Trip flow.md").write_text("# Trip flow\n\n> [!tip] Booked [[2031-03-04]] with [[Ada Moss|Ada]]\n> Trains on [[2031-03-05]], see [the guide](https://example.com/guide).\n\n*\"Pack **light** and leave early\"*\n\nSome **bold with *both* inside** it.\n\n---\n\nAfter the line.\n")
 # Diagrams (DiagramFlowUITests): a flowchart, a chart and a formula, drawn with Pele and KaTeX.
 (root / "Diagram flow.md").write_text("# Diagram flow\n\nThe plan.\n\n```mermaid\nflowchart LR\n  F[\"Basics\"] --> B1[\"Block 1: read APIs\"]\n  B1 --> B2[\"Block 2: build\"]\n  B2 --> C[\"Cheatsheet\"]\n  classDef base fill:#e8f3ff,stroke:#2563eb,color:#0f172a;\n  class F base;\n```\n\nWhere the time goes.\n\n```mermaid\npie title Week\n  \"Build\" : 45\n  \"Review\" : 30\n  \"Meetings\" : 25\n```\n\n```math\nE = mc^2\n```\n\nThe end.\n")
 # Nested tags for the sidebar's tag tree (SidebarFlowUITests).

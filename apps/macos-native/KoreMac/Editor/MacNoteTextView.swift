@@ -1955,7 +1955,7 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
 
 
 /// A folded heading: the heading, then a "…" pill saying its section is shut.
-/// A `---` line as Tauri's divider: one hairline in the border ink across
+/// A `---` line as Tauri's divider: one hairline in the rule ink across
 /// the text column, the dashes themselves out of sight.
 final class MacRuleFragment: NSTextLayoutFragment {
     weak var host: NSView?
@@ -1971,7 +1971,7 @@ final class MacRuleFragment: NSTextLayoutFragment {
     override func draw(at point: CGPoint, in context: CGContext) {
         var ink = NSColor.gray.cgColor
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            ink = MacTokens.borderNS.cgColor
+            ink = MacTokens.ruleNS.cgColor
         }
         let padding = (host as? NSTextView)?.textContainer?.lineFragmentPadding ?? 0
         let mid = (textLineFragments.first?.typographicBounds.midY ?? layoutFragmentFrame.height / 2)

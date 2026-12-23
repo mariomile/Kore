@@ -92,6 +92,8 @@ enum MacTokens {
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
     }
     static let border = Color(nsColor: borderNS)
+    /// `--rule`: a `---` line's hairline, the theme's ink at 16%.
+    static let ruleNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.16) }
     /// `--border-strong`: the outline rail's dashes away from the section being read.
     static let borderStrongNS = NSColor(name: nil) { a in
         a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(0xFFFFFF, 0.14) : c(0x121317, 0.13)
@@ -149,8 +151,9 @@ enum MacTokens {
         fontLock.lock(); swiftFonts.removeAll(); fontLock.unlock()
     }
 
-    static func interItalic(_ size: CGFloat) -> NSFont {
-        NSFont(name: "InterVariableItalic-TextItalic", size: size)
+    /// Regular, or semibold for italic words inside bold ones.
+    static func interItalic(_ size: CGFloat, heavy: Bool = false) -> NSFont {
+        NSFont(name: heavy ? "InterVariableItalic-TextSemiBoldItalic" : "InterVariableItalic-TextItalic", size: size)
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
     }
 

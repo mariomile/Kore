@@ -253,6 +253,8 @@ targets:
     sources:
       - KoreMacTests
       # The sync engine is the iPhone's: so are the tests that keep notes safe.
+      - path: ../ios-native/KoreNativeTests/InlineEmbedsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/DeletionHoldTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift

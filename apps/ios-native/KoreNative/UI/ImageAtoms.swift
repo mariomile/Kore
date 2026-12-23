@@ -27,7 +27,7 @@ enum ImageAtoms {
     static func atoms(in text: NSString, range: NSRange) -> [Atom] {
         guard range.length > 0, text.range(of: "![", options: .literal, range: range).location != NSNotFound else { return [] }
         return embedPattern.matches(in: text as String, range: range).compactMap { m in
-            guard let embed = EditorSyntax.imageEmbed(text.substring(with: m.range)), isPicture(embed.source) else { return nil }
+            guard let embed = ImageEmbed.read(text.substring(with: m.range)), isPicture(embed.source) else { return nil }
             return Atom(range: m.range, source: embed.source, width: embed.width)
         }
     }
@@ -35,7 +35,7 @@ enum ImageAtoms {
     /// A picture file by its name, query and percent escapes aside.
     static func isPicture(_ source: String) -> Bool {
         let path = (source.removingPercentEncoding ?? source).components(separatedBy: "?")[0]
-        return EditorSyntax.imageExtensions.contains((path as NSString).pathExtension.lowercased())
+        return ImageEmbed.extensions.contains((path as NSString).pathExtension.lowercased())
     }
 
     /// The line's characters without its newline.

@@ -440,8 +440,7 @@ enum BlockModel {
     }
 }
 
-/// Here, not with the ids in Vault/: the widgets and the share sheet read ids
-/// and have no editor.
+// Beside the list markers it reads: the widgets and the share sheet compile `Vault/` without them.
 extension BlockIds {
     /// The hidden `^id` at the end of `line`, from where the caret stops: an
     /// empty item keeps the space of its marker.

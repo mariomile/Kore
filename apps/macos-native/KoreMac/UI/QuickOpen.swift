@@ -670,7 +670,7 @@ struct NotePreview: View {
                 comment = nil
             }
             if let preview = LinkLooks.preview(line) {
-                lines += web || LinkLooks.snapshot(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
+                lines += web || EmbedSnapshot.parse(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
                 continue
             }
             (line, comment) = Self.uncommented(line)

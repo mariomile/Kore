@@ -488,13 +488,7 @@ struct TaskRow: View {
             }
             .buttonStyle(KorePress(scale: 0.88))
             .onFirstTextLine(MacTokens.textXs)
-            if editing { field } else {
-                Text(task.words.isEmpty ? task.text : task.words)
-                    .font(MacTokens.row)
-                    .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
-                    .strikethrough(done, color: MacTokens.textMuted)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+            content
             if task.priority > 0, !done { PriorityFlag(priority: task.priority) }
             if let due = task.due { DueChip(due: due, done: done) }
             if let time = task.dueTime, !done { Text(time).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit() }
@@ -525,6 +519,23 @@ struct TaskRow: View {
         .popover(isPresented: Binding(get: { desk.panel?.row == task.id }, set: { if !$0 { desk.panel = nil } }), arrowEdge: .bottom) {
             if let panel = desk.panel { popover(panel).environment(store).environment(session) }
         }
+    }
+
+    /// Its words, or the field over them, then what it embeds, a line each.
+    private var content: some View {
+        let words = task.words, embeds = task.embeds
+        return VStack(alignment: .leading, spacing: 2) {
+            if editing { field } else if !words.isEmpty || embeds.isEmpty {
+                Text(words.isEmpty ? task.shownText : words)
+                    .font(MacTokens.row)
+                    .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
+                    .strikethrough(done, color: MacTokens.textMuted)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done, leads: words.isEmpty && !editing && $0 == 0).accessibilityAddTraits(selected ? .isSelected : []) }
+        }
+        // Two lines make a `rowDouble`; one line stays inside `rowSingle`.
+        .padding(.vertical, 5)
     }
 
     /// The words typed in place: the field lies over them, so the row wraps
@@ -563,6 +574,30 @@ struct TaskRow: View {
         return note.displayTitle
     }
 
+}
+
+/// A post, video or picture in a task, on one line under its words.
+private struct TaskEmbedLine: View {
+    let embed: InlineEmbed
+    let done: Bool
+    /// The task has no words of its own: this line reads as them.
+    let leads: Bool
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            switch embed.kind {
+            case .post:
+                Image("BrandX").resizable().scaledToFit().frame(width: 10, height: 10).frame(width: 12, height: 12)
+            case .video: KoreIcon(name: "Play", size: 12)
+            case .picture: KoreIcon(name: "Image", size: 12)
+            }
+            Text(embed.label).lineLimit(1).strikethrough(leads && done, color: MacTokens.textMuted)
+        }
+        .font(leads ? MacTokens.row : MacTokens.meta)
+        .foregroundStyle(done ? MacTokens.textMuted : leads ? MacTokens.text : MacTokens.textSecondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("task.embed")
+    }
 }
 
 /// A task's due date as a chip ("Fri, Dec 11"), red once it is past, as

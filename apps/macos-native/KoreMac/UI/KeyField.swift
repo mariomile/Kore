@@ -66,6 +66,13 @@ struct KeyField: NSViewRepresentable {
 
     static func dismantleNSView(_ field: Field, coordinator: Coordinator) { coordinator.links?.hide() }
 
+    /// A wrapping field fills its frame: at its own size, one line high, the
+    /// second line was cut and the first sat lower than the words it covers.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Field, context: Context) -> CGSize? {
+        guard wraps, let width = proposal.width, let height = proposal.height else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
     private func style(_ field: NSTextField) {
         let font = MacTokens.scaledInter(size, weight)
         field.font = font

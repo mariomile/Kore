@@ -352,8 +352,8 @@ def open_points(entry):
         notes.append(f'no release gate runs {", ".join(entry["ungated"])}')
     if entry.get('untested'):
         notes.append(f'untested: {entry["untested"]}')
-    if entry['status'] == 'covered' and not entry.get('tests'):
-        notes.append('no end-to-end test')
+    if entry['status'] == 'covered' and not entry['flows'] and not entry['ungated']:
+        notes.append('no UI flow on the real app')
     return entry['status'] + (': ' + '; '.join(notes) if notes else '')
 
 

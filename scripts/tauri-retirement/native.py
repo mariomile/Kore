@@ -7,8 +7,9 @@ speak for a whole page of features:
 - every behaviour item it owns (a setting, page, command, link, chat tool,
   editor feature: BEHAVIOUR_KINDS) has its own answer in map.json `native`:
   `path#needle` where that app does it, `gap: ...` or `na: ...`;
-- its `tests` exist and belong to a suite that something actually runs before
-  a release (a workflow on the owner branch, a release gate script);
+- its `tests` exist, belong to a suite that something actually runs before a
+  release (a workflow on the owner branch, a release gate script), and one of
+  them is a UI flow: unit tests alone do not prove it on the real app;
 - it lists no `gaps`, and nothing `untested`.
 """
 import glob, os, re
@@ -22,6 +23,7 @@ BEHAVIOUR_KINDS = {'ios': {'setting', 'route', 'deep-link', 'slash-items', 'edit
 BEHAVIOUR_KINDS['mac'] = BEHAVIOUR_KINDS['ios'] | {'app-command', 'editor-shortcut'}
 OWNER_BRANCH = {'mac': 'claude/project-thread-95ndvb', 'ios': 'claude/project-thread-8mb9ds'}
 UI_TESTS = {'mac': 'KoreMacUITests', 'ios': 'KoreNativeUITests'}
+UNIT_TESTS = {'mac': 'KoreMacTests', 'ios': 'KoreNativeTests'}
 RELEASE_GATES = {'mac': [], 'ios': ['apps/ios-native/scripts/*gate*.sh']}
 LIGHT = {'progress': 'amber', 'missing': 'red', 'dropped': 'grey', 'na': 'grey'}
 
@@ -46,28 +48,31 @@ def check_ref(root, ref):
 
 
 def gated_suites(platform, root):
-    """UI suites run before a release: {'*'} for the whole target, else `Class` and `Class/test` names."""
-    target = UI_TESTS[platform]
+    """What runs before a release: `Target`, `Target/Class` and `Target/Class/test` names."""
+    targets = f'{UI_TESTS[platform]}|{UNIT_TESTS[platform]}'
     runs = [text for path in glob.glob(os.path.join(root, '.github/workflows/*.yml'))
             if OWNER_BRANCH[platform] in (text := native_text(root, os.path.relpath(path, root)))]
     for pattern in RELEASE_GATES[platform]:
         runs += [native_text(root, os.path.relpath(p, root)) for p in glob.glob(os.path.join(root, pattern))]
     lines = [line for line in '\n'.join(runs).splitlines() if not line.lstrip().startswith('#')]
     # A selector built at run time (`/$class`, `/%s`) names nothing here, so it proves nothing.
-    names = re.findall(rf'-only-testing:{target}(?:/(\w+(?:/\w+)?))?(?![\w/$%])', '\n'.join(lines))
-    return {name or '*' for name in names}
+    text = '\n'.join(lines)
+    names = re.findall(rf'-only-testing:((?:{targets})(?:/\w+){{0,2}})(?![\w/$%])', text)
+    # A run that skips one suite of a target runs the rest of it.
+    return set(names) | set(re.findall(rf'-skip-testing:({targets})/', text))
 
 
 def check_test(platform, root, ref, gated):
-    """A test ref is `file#testName`; returns (problem, runs before a release)."""
+    """A test ref is `file#testName`; returns (problem, runs before a release, is a UI flow)."""
     rel, _, name = ref.partition('#')
     text = native_text(root, rel)
     declared = text and re.search(rf'\bfunc {re.escape(name)}\b', text)
     if not name or not declared:
-        return f'no test {name or "name"} in {rel}', False
+        return f'no test {name or "name"} in {rel}', False, False
     suite = re.findall(r'^(?:@\w+ )*(?:final )?(?:class|extension) (\w+)', text[:declared.start()], re.M)[-1]
-    in_target = f'/{UI_TESTS[platform]}/' in rel
-    return None, in_target and bool(gated & {'*', suite, f'{suite}/{name}'})
+    target = next((t for t in (UI_TESTS[platform], UNIT_TESTS[platform]) if f'/{t}/' in rel), None)
+    runs = bool(gated & {target, f'{target}/{suite}', f'{target}/{suite}/{name}'})
+    return None, runs, target == UI_TESTS[platform]
 
 
 def evaluate_entry(platform, entry, behaviours, answers, root, gated):
@@ -81,7 +86,7 @@ def evaluate_entry(platform, entry, behaviours, answers, root, gated):
         problems.append('covered needs the Native code that does it')
     problems += [err for ref in entry.get('code', []) if root and (err := check_ref(root, ref))]
 
-    gaps, unanswered, ungated = list(entry.get('gaps', [])), [], []
+    gaps, unanswered, ungated, flows = list(entry.get('gaps', [])), [], [], 0
     for item in behaviours if status in ('covered', 'progress') else []:
         answer = answers.get(item)
         if answer is None:
@@ -91,16 +96,17 @@ def evaluate_entry(platform, entry, behaviours, answers, root, gated):
         elif not answer.startswith('na: ') and root and (err := check_ref(root, answer)):
             problems.append(f'{item}: {err}')
     for ref in entry.get('tests', []) if root else []:
-        err, runs = check_test(platform, root, ref, gated)
+        err, runs, is_flow = check_test(platform, root, ref, gated)
         if err:
             problems.append(err)
         elif not runs:
             ungated.append(ref.partition('#')[2])
+        flows += is_flow and runs
 
-    proven = bool(entry.get('tests')) and not ungated and not entry.get('untested')
+    proven = flows > 0 and not ungated and not entry.get('untested')
     whole = not gaps and not unanswered
     light = LIGHT.get(status, 'red') if status != 'covered' else 'green' if proven and whole else 'amber'
-    return {**entry, 'gaps': gaps, 'unanswered': unanswered, 'ungated': ungated, 'light': light}, problems
+    return {**entry, 'gaps': gaps, 'unanswered': unanswered, 'ungated': ungated, 'flows': flows, 'light': light}, problems
 
 
 def evaluate(doc, items, roots):

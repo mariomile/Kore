@@ -99,8 +99,8 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
     /// come and go: title, properties, text, backlinks, none over another.
     func testEmptyLinesNeverMoveThePropertiesOfAnEmptyNote() {
         for theme in ["light", "dark"] {
-            let app = launch(["-kore.mac.theme", theme])
-            quickOpen(app, "Harbour plan")
+            let app = launch(["-kore.mac.theme", theme]), title = "Harbour plan \(theme)"
+            quickOpen(app, title)
             let editor = app.textViews.firstMatch, add = app.buttons["Add a property"].firstMatch
             XCTAssertTrue(add.waitForExistence(timeout: 30), "the properties show")
             let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Incoming backlink'")).firstMatch
@@ -108,7 +108,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             let place = add.frame.minY
             func check(_ step: String, _ ending: String) {
                 sleep(1)
-                XCTAssertTrue((editor.value as? String ?? "").hasSuffix("# Harbour plan" + ending), "\(step): the keys reached the note: \(String(describing: editor.value))")
+                XCTAssertTrue((editor.value as? String ?? "").hasSuffix("# \(title)" + ending), "\(step): the keys reached the note: \(String(describing: editor.value))")
                 shot(app, "empty-note-\(theme)-\(step)")
                 XCTAssertEqual(add.frame.minY, place, accuracy: 1, "\(step): the properties stay under the title")
                 XCTAssertGreaterThan(links.frame.minY, add.frame.maxY, "\(step): the backlinks are under the properties")

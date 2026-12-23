@@ -81,9 +81,11 @@ shutil.copytree(pathlib.Path(__file__).resolve().parents[3] / "crates/kit-script
 runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i % 3 + 1}\"\n" for i in range(12))
 (root / "Episode flow.md").write_text("---\ntype: episode\nagent: claude\ndate: 2026-12-21\nduration_min: 1\nby: user\nruns:\n" + runs + "---\n# Episode flow\n\nEpisode flow body.\n")
 # A title, its properties and nothing written yet, linked from two notes (NoteFieldsFlowUITests).
-(root / "Harbour plan.md").write_text("---\nstatus: active\nowner: Lina\narea: Harbour\ndue: 2031-03-04\n---\n# Harbour plan\n")
+# One per theme: the flow types in it, and the next launch opens what it left.
+for theme in ("light", "dark"):
+    (root / f"Harbour plan {theme}.md").write_text(f"---\nstatus: active\nowner: Lina\narea: Harbour\ndue: 2031-03-04\n---\n# Harbour plan {theme}\n")
 for title in ("Tide table", "Crane rota"):
-    (root / f"{title}.md").write_text(f"# {title}\n\nGoes with [[Harbour plan]].\n")
+    (root / f"{title}.md").write_text(f"# {title}\n\nGoes with [[Harbour plan light]] and [[Harbour plan dark]].\n")
 # Eight properties, four of them empty, over one empty bullet and two backlinks, in a
 # note named by a word no dictionary has (NoteFieldsFlowUITests). One per theme.
 for theme in ("light", "dark"):

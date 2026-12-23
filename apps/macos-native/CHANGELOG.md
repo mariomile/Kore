@@ -7,12 +7,15 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
-## 0.2.50 (2026-12-23)
+## 0.2.49 (2026-12-23)
 
-> Move to Trash closes the note at once, with Undo
+> Safer notes: Trash, Undo and renamed notes
 
 ### Fixed
 - **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file comes back with Undo, to the page you were on.
+- **[Undo] Undo and Redo are saved at once:** before, the file kept the undone change until the next key, and closing the note first lost the undo.
+- **[Notes] A change of capitals in a note's name:** synced from another device, it no longer moves the note to the Trash.
+- A note's card shows its picture right after Kore opens too.
 
 ## 0.2.48 (2026-12-23)
 

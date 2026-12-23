@@ -680,7 +680,6 @@ struct PaneLauncher: View {
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var highlight = 0
-    @FocusState private var focused: Bool
     /// The split is drawn: its two panes in place, this one still empty.
     @State private var opened = false
 
@@ -722,21 +721,17 @@ struct PaneLauncher: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         }
-        .onAppear { focused = true }
         .task(id: trimmed) { await refresh() }
     }
 
     private var field: some View {
         HStack(spacing: MacTokens.space2) {
             KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-            TextField("Open a note, a page or a chat…", text: $query)
-                .textFieldStyle(.plain)
-                .font(MacTokens.row)
-                .focused($focused)
-                .onSubmit { if let note = results.indices.contains(highlight) ? results[highlight] : results.first { open(note) } }
-                .onKeyPress(.downArrow) { step(1) }
-                .onKeyPress(.upArrow) { step(-1) }
-                .accessibilityLabel("Open in this pane")
+            // It comes in a turn after its pane, where `@FocusState` is dropped.
+            KeyField(text: $query, placeholder: "Open a note, a page or a chat…", size: MacTokens.textXs, weight: .regular,
+                     accessibilityLabel: "Open in this pane",
+                     submit: { if let note = results.indices.contains(highlight) ? results[highlight] : results.first { open(note) } },
+                     keys: { step($0 == .down ? 1 : -1) })
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(height: 40)
@@ -765,10 +760,9 @@ struct PaneLauncher: View {
         }
     }
 
-    private func step(_ by: Int) -> KeyPress.Result {
-        guard !results.isEmpty else { return .ignored }
+    private func step(_ by: Int) {
+        guard !results.isEmpty else { return }
         highlight = max(0, min(results.count - 1, highlight + by))
-        return .handled
     }
 
     private func refresh() async {

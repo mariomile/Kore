@@ -664,26 +664,19 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return (font?.pointSize ?? 12) < 1 ? 0 : value
     }
 
-    /// The frontmatter keeps its two fences and what is between them whatever
-    /// is typed: broken, the note's raw YAML shows as text. A delete stops at
-    /// the text's start, and words typed after a closing fence that ends the
-    /// file go on a line of their own. True when it made the edit itself.
-    private func keepsFrontmatter(from range: NSRange, _ replacement: String?) -> Bool {
-        guard let view = textView, let fm = styler.frontmatter else { return false }
-        let start = NSMaxRange(fm)
-        if view.isDeleting, range.location < start {
-            if NSMaxRange(range) > start { view.type("", in: NSRange(location: start, length: NSMaxRange(range) - start), caret: start) }
-            return true
+    /// No key reaches into the hidden properties; the app's own edits do
+    /// (`BlockModel.keepingProperties`). True when it made the edit itself.
+    private func keepsProperties(_ range: NSRange, _ replacement: String?) -> Bool {
+        guard let view = textView, view.isDeleting || range.length == 0,
+              let kept = BlockModel.keepingProperties(range, replacement ?? "", in: view.string as NSString) else { return false }
+        if kept.range.length > 0 || !kept.typed.isEmpty {
+            view.type(kept.typed, in: kept.range, caret: kept.range.location + (kept.typed as NSString).length)
         }
-        let text = view.string as NSString
-        guard range.location == start, start == text.length, text.character(at: start - 1) != 10,
-              let replacement, !replacement.isEmpty, !replacement.hasPrefix("\n") else { return false }
-        view.type("\n" + replacement, in: range, caret: start + 1 + (replacement as NSString).length)
         return true
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-        guard !keepsFrontmatter(from: range, replacementString) else { return false }
+        guard !keepsProperties(range, replacementString) else { return false }
         guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
         agentMarks.edited(range, replacementString)
         return true

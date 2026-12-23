@@ -382,10 +382,9 @@ final class MacNoteTextView: NSTextView {
     /// Where the properties stand in the text: under the title's own lines.
     private var titlePanel: TitlePanel?
 
-    private struct TitlePanel {
+    private struct TitlePanel: Equatable {
         let top, height: CGFloat
         var bottom: CGFloat { top + height }
-        func differs(from other: TitlePanel) -> Bool { abs(top - other.top) > 0.5 || abs(height - other.height) > 0.5 }
     }
     /// What sits above the text: the header, and the room the first line draws in.
     private var headerHeight: CGFloat = MacTokens.space6
@@ -788,16 +787,11 @@ final class MacNoteTextView: NSTextView {
             titleGapAsked = gap
             onTitleGap?(gap)
         }
-        let before = titlePanel
-        if height < 1 {
-            titlePanel = nil
-            if before != nil { layoutColumn() }
-        } else if let title, let end = wordsEnd(ofLineAt: title.location) {
-            let panel = TitlePanel(top: end + MacTokens.space4, height: height)
-            guard before?.differs(from: panel) ?? true else { return }
-            titlePanel = panel
-            layoutColumn()
-        }
+        let end = height < 1 ? nil : title.flatMap { wordsEnd(ofLineAt: $0.location) }
+        let panel = end.map { TitlePanel(top: $0 + MacTokens.space4, height: height) }
+        guard panel != titlePanel else { return }
+        titlePanel = panel
+        layoutColumn()
     }
 
     /// Where the words of the line at `location` end, in the text.
@@ -923,19 +917,18 @@ final class MacNoteTextView: NSTextView {
         headerHeight += openingRoom
         // A title that is the note's last line keeps no room under it: TextKit
         // leaves out the last paragraph's spacing. The properties still take theirs.
-        var textEnd = textHeight
+        let overhang = max(0, (titlePanel?.bottom ?? 0) - textHeight)
         if let titlePanel {
-            textEnd = max(textEnd, titlePanel.bottom)
             titleAccessory?.frame = NSRect(x: side, y: headerHeight + titlePanel.top, width: width, height: titlePanel.height)
         }
         footerHeight = footer.map { f -> CGFloat in
             let height = f.fittingSize.height
             // Hang the footer from the end of the text, never from the view's
             // bottom: opening it grows it downwards, and the view follows.
-            f.frame = NSRect(x: side, y: headerHeight + textEnd + MacTokens.space6, width: width, height: height)
+            f.frame = NSRect(x: side, y: headerHeight + textHeight + overhang + MacTokens.space6, width: width, height: height)
             return height + 2 * MacTokens.space6
         } ?? MacTokens.space6
-        footerHeight += textEnd - textHeight
+        footerHeight += overhang
         footerHold = hold(past: headerHeight + textHeight + footerHeight)
         footerHeight += footerHold
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)

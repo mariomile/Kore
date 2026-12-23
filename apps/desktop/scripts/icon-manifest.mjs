@@ -26,6 +26,7 @@ export const SOLAR_ICONS = {
   Home: 'home-2-linear',
   Command: 'command-linear',
   ExternalLink: 'square-share-line-linear',
+  Key: 'key-linear',
   Keyboard: 'keyboard-linear',
   MoreHorizontal: 'menu-dots-linear',
   Menu: 'hamburger-menu-linear',

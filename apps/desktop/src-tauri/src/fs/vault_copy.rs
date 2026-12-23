@@ -204,7 +204,7 @@ fn is_skipped(rel: &str, skip: &[String]) -> bool {
     })
 }
 
-fn copy_tree(
+pub(crate) fn copy_tree(
     root: &Path,
     destination: &str,
     renames: &[VaultCopyRename],

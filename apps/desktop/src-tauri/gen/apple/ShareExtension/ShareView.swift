@@ -792,8 +792,8 @@ private struct ShareResult: View {
                 .background(Circle().fill(saved ? KoreColor.successSoft : KoreColor.active))
             Text(saved ? savedTitle : "Couldn\u{2019}t save")
                 .font(.title3.weight(.semibold))
-            if failure == .fileTooLarge {
-                Text("Files over 100 MB can\u{2019}t go in the vault.")
+            if let message = failure?.message {
+                Text(message)
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
                     .multilineTextAlignment(.center)

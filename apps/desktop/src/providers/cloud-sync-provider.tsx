@@ -16,7 +16,6 @@ import {
   moveKoreCloudToVault,
   refreshKoreCloudPlan,
   refreshKoreCloudWorker,
-  startVaultCloudSync,
   type CloudSyncStatus,
   type GraphInfo,
   type KoreCloudAccess,
@@ -26,12 +25,11 @@ import {
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { setCloudFlusher } from '@/lib/cloud-flush'
-import { indexedDbCloudSyncState } from '@/lib/cloud-sync-state'
 import { loadKoreCloudWorker } from '@/lib/kore-cloud-bundle'
 import { isNativeShell } from '@/lib/platform'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { providerFetch } from '@/lib/provider-fetch'
-import { windowInUse } from '@/lib/window-in-use'
+import { startCloudSync } from '@/lib/start-cloud-sync'
 import { useGraph } from '@/providers/graph-provider'
 
 /**
@@ -139,21 +137,10 @@ export function CloudSyncProvider({
             }
           })
       }
-      const state = await indexedDbCloudSyncState(found)
-      const started = await startVaultCloudSync({
-        access: found,
-        generation: graph.generation,
-        fetch: providerFetch,
-        state: state.notes,
-        fileState: state.files,
-        isActive: windowInUse,
-        journalAgentWrites: !isMobileSurface(),
-        publishLayout: !isMobileSurface(),
-        onStatus: (next) => {
-          if (!cancelled) {
-            setStatus(next)
-          }
-        },
+      const started = await startCloudSync(graph, found, (next) => {
+        if (!cancelled) {
+          setStatus(next)
+        }
       })
       if (cancelled) {
         started.stop()

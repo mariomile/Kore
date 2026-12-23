@@ -1907,6 +1907,33 @@
         "local-storage:kore.settings"
       ]
     },
+    "iphone-only-files": {
+      "title": "Carry what exists only on the iPhone: private notes, recordings, files Kore Cloud refuses",
+      "area": "Migration",
+      "mac": {
+        "status": "na",
+        "why": "the Mac keeps its vault folder: Native opens the same one"
+      },
+      "ios": {
+        "status": "progress",
+        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8B6gsTkqMrKfEp5WknF7XiQ",
+        "code": ["apps/ios-native/KoreNative/Move/TauriFiles.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testEverythingTheOldAppHadIsHereWhenItIsDone",
+          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
+        ]
+      },
+      "items": [
+        "command:native_handoff_status",
+        "command:native_handoff_withdraw",
+        "command:native_handoff_write",
+        "file:.kore/meta.json",
+        "file:.kore/workspace.json",
+        "file:handoff.json",
+        "file:tauri-handoff-imported.json"
+      ]
+    },
     "keychain": {
       "title": "Secrets in the keychain, and the ones Tauri already holds",
       "area": "Migration",

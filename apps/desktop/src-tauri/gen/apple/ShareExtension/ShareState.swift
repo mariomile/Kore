@@ -38,6 +38,17 @@ enum ShareFailure: Equatable {
     case generic
     /// A shared file is over `CaptureInbox.maxFileBytes`.
     case fileTooLarge
+    /// This app's notes moved to the new Kore, which has its own share sheet.
+    case movedToNewKore
+
+    /// The line under "Couldn't save", when there is something to say.
+    var message: String? {
+        switch self {
+        case .generic: return nil
+        case .fileTooLarge: return "Files over 100 MB can\u{2019}t go in the vault."
+        case .movedToNewKore: return "Your notes are moving to the new Kore. Share to that one instead."
+        }
+    }
 }
 
 /// The share sheet's one flow: extract the shared item, let the user pick
@@ -259,6 +270,9 @@ final class ShareState: ObservableObject {
         } catch CaptureInboxError.fileTooLarge {
             saving = false
             update(.failed(.fileTooLarge))
+        } catch CaptureInboxError.movedToNewKore {
+            saving = false
+            update(.failed(.movedToNewKore))
         } catch {
             saving = false
             update(.failed(.generic))

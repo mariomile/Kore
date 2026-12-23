@@ -27,7 +27,7 @@ use crate::error::{AppError, AppResult};
 use crate::fs::GraphState;
 
 /// Graph-relative directory all chat attachments live under.
-const CHAT_ATTACHMENTS_DIR: &str = ".kore/chat-attachments";
+pub(crate) const CHAT_ATTACHMENTS_DIR: &str = ".kore/chat-attachments";
 
 /// Raster image extensions — the only attachments the webview renders.
 const RASTER_EXTENSIONS: [&str; 5] = ["jpeg", "jpg", "png", "webp", "gif"];

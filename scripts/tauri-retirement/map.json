@@ -1175,14 +1175,8 @@
         ]
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
-        "code": ["apps/ios-native/KoreNative/Move/TauriHandoff.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testEverythingTheOldAppHadIsHereWhenItIsDone",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": ["durable-table:chat_conversations", "durable-table:chat_messages"]
     },
@@ -1975,14 +1969,8 @@
         ]
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
-        "code": ["apps/ios-native/KoreNative/Move/TauriPhoneSettings.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testAChoiceMadeHereWinsAndAnUnknownOneIsLeftOut",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": [
         "command:settings_load",
@@ -2001,14 +1989,8 @@
         "why": "the Mac keeps its vault folder: Native opens the same one"
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8B6gsTkqMrKfEp5WknF7XiQ",
-        "code": ["apps/ios-native/KoreNative/Move/TauriFiles.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testEverythingTheOldAppHadIsHereWhenItIsDone",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": [
         "command:native_handoff_status",
@@ -2031,14 +2013,8 @@
         "why": "Mac copies each Tauri \"kore\" item once on first use"
       },
       "ios": {
-        "status": "progress",
-        "why": "Native takes over what the old iPhone app hands it; waits for the last Tauri iPhone build, which writes that handoff",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf",
-        "code": ["apps/ios-native/KoreNative/Move/TauriSecrets.swift"],
-        "tests": [
-          "apps/ios-native/KoreNativeTests/TauriMoveTests.swift#testKeysSetUpHereStayAndSignInsAreNeverMixed",
-          "apps/ios-native/KoreNativeUITests/TauriMoveFlowTests.swift#testAFreshAppBringsInTheOldOne"
-        ]
+        "status": "dropped",
+        "why": "Mario 2026-12-23: nothing moves over from the old iPhone app, Native there is already set up. Not proven: the importer passed only in the simulator"
       },
       "items": ["command:secret_delete", "command:secret_get", "command:secret_set"]
     },

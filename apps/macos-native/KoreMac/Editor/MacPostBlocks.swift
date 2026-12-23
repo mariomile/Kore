@@ -151,7 +151,7 @@ extension MacNoteTextView {
 
     /// The caret never stands in a post and a selection takes it whole, but
     /// while a word is composed or a block verb runs.
-    var closesPosts: Bool { !hasMarkedText() && session?.caretRulesOff != true }
+    var closesPosts: Bool { postWords == nil && !hasMarkedText() && session?.caretRulesOff != true }
 
     /// The post the selection is.
     var selectedPost: PostBlock.Post? { PostBlock.selected(selectedRange(), in: string as NSString) }
@@ -273,20 +273,26 @@ extension MacNoteTextView {
         RichText.copy(PostBlock.plainText(of: post, in: text))
     }
 
-    /// Edit text: the post's words as fields on its card.
+    /// Edit text: the post's words as fields on its card. Meanwhile the note
+    /// has nothing selected: without the keyboard AppKit paints a selection in
+    /// its own grey, which the card's fill lets through.
     func editWords(ofPostAt start: Int) {
         postWords?.finish()
         guard isEditable, let styler, let post = PostBlock.at(start, in: string as NSString) else { return }
         hideGrip()
+        let before = selectedRange(), parked = NSRange(location: post.range.location, length: 0)
         postWords = MacPostWords(post: post, in: self, styler: styler) { [weak self] edit in
             guard let self else { return }
             postWords = nil
-            guard let edit else { return }
             // The caret a click just placed stays where it was put.
-            let selection = edit.moved(selectedRange())
-            type(edit.text, in: edit.range, caret: selection.location)
+            var selection = selectedRange() == parked ? before : selectedRange()
+            if let edit {
+                selection = edit.moved(selection)
+                type(edit.text, in: edit.range, caret: selection.location)
+            }
             setSelectedRange(selection)
         }
+        if postWords != nil { setSelectedRange(parked) }
     }
 }
 

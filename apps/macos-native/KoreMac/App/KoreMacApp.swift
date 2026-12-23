@@ -185,11 +185,15 @@ enum MacReminders {
 struct NoteWindow: View {
     let path: String
     @Environment(MacSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
     @State private var visibility = PageVisibility(front: true)
 
     var body: some View {
         if let store = session.store, !path.isEmpty {
             NotePage(path: path)
+                .onChange(of: session.trashed) { before, now in
+                    if now.dropFirst(before.count).contains(where: MacRoute.note(path).isAbout) { dismiss() }
+                }
                 .overlay(alignment: .topTrailing) { NoteFindCorner() }
                 .environment(\.pageVisibility, visibility)
                 .environment(store)

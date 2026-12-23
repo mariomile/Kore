@@ -210,6 +210,9 @@ enum BlockOps {
 
     // MARK: Turn into
 
+    /// What starts a block of its own right under a quote, with no blank line between.
+    static let startsBlock = #"^[ \t]*(#{1,6} |[-*+] |1\. |```)"#
+
     /// A line's marker (`# `, `- [ ] `, `- `, `1. `, `> `) after its indent.
     static let markerPattern = #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#
 

@@ -304,6 +304,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
+        coordinator.closePostWords()
         coordinator.flush()
         coordinator.stopWatching()
         MainActor.assumeIsolated { coordinator.find?.close(returnKeys: false) }
@@ -408,6 +409,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 }
                 guard self.retiredBy == nil else { return }
                 if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
+                self.closePostWords()
                 self.flush()
                 self.retiredBy = taken
             }
@@ -705,7 +707,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
             }
         }
-        view.setSelectedRange(NSRange(location: min(at, storage.length), length: 0))
+        rest(at: min(at, storage.length))
         view.scrollRangeToVisible(view.selectedRange())
         return true
     }
@@ -836,6 +838,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     // Their lines landed beside ours. Typed since? The next
                     // save merges again from this base; else the page takes them.
                     self.modified = self.mtime()
+                    self.closePostWords()
                     if self.textView?.string == text, !self.dirty {
                         self.base = merged
                         self.set(merged)
@@ -864,6 +867,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// twice, this side's first, as sync merges them.
     func resolveClash(_ answer: ClashAnswer) {
         MainActor.assumeIsolated { NoteClashes.shared.settle(path) }
+        closePostWords()
         guard let clash, let view = textView else { return }
         self.clash = nil
         switch answer {
@@ -899,6 +903,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Replaces the whole text with `change(text)` as one undoable edit.
     func rewrite(_ change: (String) -> String) {
+        closePostWords()
         guard let view = textView, let storage = view.textStorage else { return }
         let old = storage.string
         let new = change(old)
@@ -985,8 +990,27 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         watch = nil
     }
 
+    /// Writes the words of a post open for editing into the note.
+    func closePostWords() { textView?.postWords?.finish() }
+
+    /// Quitting writes what every open note still holds, and waits for it.
+    static func saveAll(in windows: [NSWindow]) {
+        func save(_ view: NSView) {
+            if let session = (view as? MacNoteTextView)?.session {
+                session.closePostWords()
+                session.flush()
+            }
+            view.subviews.forEach(save)
+        }
+        windows.compactMap(\.contentView).forEach(save)
+        saves.sync {}
+    }
+
     private func checkDisk() {
         guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
+        // Words of a post open for editing go into the note first: its save merges them.
+        closePostWords()
+        guard !dirty else { return }
         reloadFromDisk()
     }
 
@@ -1015,7 +1039,10 @@ final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
     /// Writes the last keystrokes now (a vault-wide read is about to start).
-    func flush() { session?.flush() }
+    func flush() {
+        session?.closePostWords()
+        session?.flush()
+    }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
 }
 

@@ -78,6 +78,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
         group: Shared
+      # A saved X post as one closed block: the rules both editors share.
+      - path: ../ios-native/KoreNative/EditorCore/PostBlock.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
@@ -260,6 +263,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared

@@ -20,7 +20,8 @@ final class SelectionBar {
         hide()
         guard let view, view.window?.firstResponder === view else { return }
         let range = view.selectedRange()
-        guard range.length > 0,
+        // A saved post is one block: it has no words to format.
+        guard range.length > 0, view.selectedPost == nil,
               !(view.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.showWhenSettled(range) } }
         pending = work

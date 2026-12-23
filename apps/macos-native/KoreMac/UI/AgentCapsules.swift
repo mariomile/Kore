@@ -58,9 +58,7 @@ private struct AgentCapsule: View {
         .padding(.trailing, agent.canUndo ? MacTokens.space1 : 10)
         .frame(height: 28)
         .background {
-            Capsule().fill(MacTokens.surface)
-                .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                .overlay { Capsule().strokeBorder(MacTokens.border) }
+            BorderedCapsule(shadow: true)
                 .allowsHitTesting(false)
         }
         .animation(MacTokens.smooth, value: line)
@@ -81,6 +79,17 @@ private struct AgentCapsule: View {
             .truncationMode(.tail)
             .id(line)
             .transition(MacTokens.reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 5)), removal: .opacity))
+    }
+}
+
+/// The ground of an agent's capsule and of its open mark.
+struct BorderedCapsule: View {
+    var shadow = false
+
+    var body: some View {
+        Capsule().fill(MacTokens.surface)
+            .shadow(color: .black.opacity(shadow ? 0.06 : 0), radius: 2, y: 1)
+            .overlay { Capsule().strokeBorder(MacTokens.border) }
     }
 }
 

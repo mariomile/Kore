@@ -69,13 +69,11 @@ struct AgentRun: Identifiable, Equatable, Sendable {
 }
 
 /// Consecutive lines of a note that one run wrote (those between with no word
-/// in them keep them together).
+/// in them keep them together): where the last of them is.
 struct InkedStretch {
     let run: AgentRun
-    /// The last line, trimmed.
+    /// The last line, trimmed, and its place in the text.
     let line: String
-    /// The first line, which wears the mark, and all of them to the last.
-    let first: NSRange
     let range: NSRange
     /// The reasons its writes gave for these lines, in order, each once.
     let whys: [String]
@@ -176,7 +174,7 @@ final class AgentInk {
     }
 
     /// Where `runs` (newest first) wrote in the note at `path`, as it reads
-    /// now: a stretch is a run's lines in a row.
+    /// now: a stretch ends at the last of a run's lines in a row.
     nonisolated static func stretches(of runs: [AgentRun], in path: String, text: String) -> [InkedStretch] {
         guard !runs.isEmpty else { return [] }
         let whole = text as NSString
@@ -200,24 +198,21 @@ final class AgentInk {
             }
             var whys: [String] = []
             var last: InkedStretch?
-            // Newest first: a line two runs wrote is the later one's.
-            var mine = Set<String>()
             func close() {
                 guard let stretch = last else { return }
                 found.append(stretch)
+                taken.insert(stretch.line)
                 (last, whys) = (nil, [])
             }
             for (line, range) in lines {
                 if added.contains(line), !taken.contains(line) {
                     if let why = reasons[line], !why.isEmpty, !whys.contains(why) { whys.append(why) }
-                    mine.insert(line)
-                    last = InkedStretch(run: run, line: line, first: last?.first ?? range, range: last.map { NSUnionRange($0.range, range) } ?? range, whys: whys)
+                    last = InkedStretch(run: run, line: line, range: range, whys: whys)
                 } else {
                     close()
                 }
             }
             close()
-            taken.formUnion(mine)
         }
         return found
     }

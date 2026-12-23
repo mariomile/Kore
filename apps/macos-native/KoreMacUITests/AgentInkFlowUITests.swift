@@ -5,6 +5,8 @@ import XCTest
 /// says when and why, a pointer resting on any of them who wrote it, and the
 /// page's ••• who worked on it this week.
 final class AgentInkFlowUITests: KoreFlowTestCase {
+    /// What an earlier test kept wears its mark again.
+    private static let unkept = ["-kore.agentInk.kept", "()"]
     private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
     private func file(_ name: String) -> String { (try? String(contentsOfFile: "\(vault)/Agentweek flow/\(name).md", encoding: .utf8)) ?? "" }
 
@@ -35,7 +37,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
     }
 
     func testTheMarkSaysWhyAndKeepClearsIt() {
-        let app = launch(["-kore.mac.theme", "light"])
+        let app = launch(Self.unkept + ["-kore.mac.theme", "light"])
         let mark = openMark(app, in: "Agentwhy flow")
         XCTAssertTrue(words(element(app, "agent.mark.words")).contains("Claude · "), "who and when")
         shot(app, "agent-mark-light")
@@ -64,7 +66,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
     /// The pointer resting on a line an agent wrote names it at the line's end,
     /// for a line without the mark too; on the owner's line nothing shows.
     func testAPointerOnALineSaysWhoWroteIt() {
-        let app = launch(["-kore.mac.theme", "light"])
+        let app = launch(Self.unkept + ["-kore.mac.theme", "light"])
         quickOpen(app, "Agentwhy flow")
         let mark = element(app, "agent.mark")
         XCTAssertTrue(mark.waitForExistence(timeout: 20), "the agent's lines wear its mark")
@@ -93,7 +95,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
 
     /// With Show who wrote each line, kept lines keep a mark: who and when only.
     func testLinesKeepTheirMarkWithTheSetting() {
-        let app = launch(["-kore.mac.theme", "dark", "-kore.mac.lineAuthors", "YES"])
+        let app = launch(Self.unkept + ["-kore.mac.theme", "dark", "-kore.mac.lineAuthors", "YES"])
         _ = openMark(app, in: "Agentlist flow")
         element(app, "agent.mark.keep").click()
         XCTAssertTrue(element(app, "agent.mark.keep").waitForNonExistence(timeout: 5), "kept")
@@ -110,7 +112,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
     }
 
     func testAFolderListsItsAgentsInTheDark() {
-        let app = launch(["-kore.mac.theme", "dark"])
+        let app = launch(Self.unkept + ["-kore.mac.theme", "dark"])
         let folder = app.buttons["Agentweek flow"].firstMatch
         XCTAssertTrue(folder.waitForExistence(timeout: 30), "the sidebar lists the seeded folder")
         folder.click()
@@ -129,7 +131,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
 
     /// Undo on the mark asks, then takes the agent's line out.
     func testUndoOnTheMarkTakesTheLinesOut() {
-        let app = launch(["-kore.mac.theme", "light"])
+        let app = launch(Self.unkept + ["-kore.mac.theme", "light"])
         _ = openMark(app, in: "Agentback flow")
         element(app, "agent.mark.undo").click()
         XCTAssertTrue(app.staticTexts["Undo Gemini's changes?"].firstMatch.waitForExistence(timeout: 10), "Undo asks first")

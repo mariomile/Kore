@@ -545,6 +545,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
         let selection = view.selectedRange()
+        // What agents wrote keeps its place until the text is read again.
+        let change = TextChange(from: storage.string, to: text)
+        MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
         keepingZoom {
             storage.beginEditing()
             // The styler restyles the whole note as the edit is processed.
@@ -624,7 +627,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
-        if commandSelector == #selector(NSResponder.cancelOperation(_:)), agentMarks.dismissShown() { return true }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)), agentMarks.escape() { return true }
         if handleBlockCommand(commandSelector) { return true }
         // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
@@ -947,16 +950,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Reads who wrote each line, off the main thread, while the setting asks.
     func refreshInk() {
         guard LineAuthors.showAll, let text = textView?.string, !text.isEmpty else {
-            return MainActor.assumeIsolated { agentMarks.signed([]) }
+            return MainActor.assumeIsolated { agentMarks.history = nil }
         }
         let (path, root) = (path, vault.root)
-        let inked = MainActor.assumeIsolated { agentMarks.inkedRanges }
         Self.blames.async {
-            let blocks = LineAuthors.blocks(LineAuthors.lines(of: path, content: text, root: root), in: text, but: inked)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.textView?.string == text else { return }
-                MainActor.assumeIsolated { self.agentMarks.signed(blocks) }
-            }
+            let writers = LineAuthors.writers(of: path, content: text, root: root)
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.agentMarks.history = writers } }
         }
     }
 

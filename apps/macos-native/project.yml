@@ -85,6 +85,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.
@@ -272,6 +274,9 @@ targets:
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      # And who wrote each line of a note.
+      - path: ../ios-native/KoreNativeTests/AgentBlocksTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

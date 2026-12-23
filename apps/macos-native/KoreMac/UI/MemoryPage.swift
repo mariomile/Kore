@@ -202,7 +202,7 @@ struct MemoryAgentTile: View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(MacTokens.surfaceActive)
             if let mark = MemoryFormat.agentMark(agent) {
-                AgentLogo(mark: mark, size: size * 0.5)
+                AgentLogo(mark: mark, size: size * 0.5).foregroundStyle(MacTokens.text)
             } else {
                 KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(MacTokens.textSecondary)
             }

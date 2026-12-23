@@ -1,0 +1,22 @@
+# Drives the old (Tauri) iPhone app, which has no UI tests of its own
+# (.github/workflows/old-iphone-handoff.yml).
+name: OldApp
+options:
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  OldAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [JoinKoreCloudTests.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.kore.oldapp.uitests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "6.0"
+schemes:
+  OldApp:
+    build:
+      targets:
+        OldAppUITests: [test]
+    test:
+      targets: [OldAppUITests]

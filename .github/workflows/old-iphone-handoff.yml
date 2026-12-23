@@ -1,6 +1,7 @@
 # The other half of the handoff: the last Tauri iPhone app itself, on a
 # simulator. It opens a made-up vault, packs it for the new app without a
 # single tap, and stays on "moved" once the new app says it has everything.
+# Then the same with a Kore Cloud whose files changed while the app was closed.
 name: Old iPhone app handoff
 
 on:
@@ -23,10 +24,18 @@ jobs:
       CARGO_HTTP_MULTIPLEXING: false
       APP: app.kore.ios.dev
       GROUP: group.app.kore.dev
+      CLOUD: http://127.0.0.1:8799
+      # A development build: only those may join a Kore Cloud on this machine.
+      NODE_ENV: development
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: claude/iphone-final-handoff
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tests
+          sparse-checkout: apps/ios-native/ci/old-app
           persist-credentials: false
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -110,6 +119,45 @@ jobs:
           rm -rf "$group/tauri-handoff"
           open_app; sleep 15; shot moved-dark
           [ ! -e "$group/tauri-handoff" ] || { echo "::error::it packed again after the move"; exit 1; }
+      - name: Move after Kore Cloud's files changed
+        run: |
+          printf 'KORE_OWNER_KEY=ci-owner\n' > apps/cloud/.dev.vars
+          (cd apps/cloud && WRANGLER_SEND_METRICS=false nohup pnpm exec wrangler dev --port 8799 --ip 127.0.0.1 --persist-to "$RUNNER_TEMP/kore-cloud" > "$RUNNER_TEMP/wrangler.log" 2>&1 &)
+          for _ in $(seq 60); do curl -sf "$CLOUD/info" && break; sleep 2; done
+          call() { curl -sSf -H "authorization: Bearer ci-owner" "$@"; }
+          point() { call -X POST -H 'content-type: application/json' "$CLOUD/sync/files/push" -d "{\"writes\":[$1]}"; echo; }
+          # put <path> <text> <version it replaces>
+          put() {
+            hash=$(printf %s "$2" | shasum -a 256 | cut -d' ' -f1)
+            call -X PUT --data-binary "$2" "$CLOUD/sync/files/blob/$hash" > /dev/null
+            point "{\"path\":\"$1\",\"hash\":\"$hash\",\"size\":${#2},\"baseVersion\":$3}"
+          }
+          put assets/plan.pdf one 0
+          put assets/old.pdf old 0
+
+          data=$(xcrun simctl get_app_container "$DEVICE" "$APP" data)
+          group=$(xcrun simctl get_app_container "$DEVICE" "$APP" "$GROUP")
+          files="$data/Documents/assets"
+          xcrun simctl terminate "$DEVICE" "$APP" 2> /dev/null || true
+          rm -rf "$group/tauri-handoff-imported.json" "$group/tauri-handoff"
+          code=$(call -X POST "$CLOUD/devices/pair" | python3 -c "import json,sys; print(json.load(sys.stdin)['code'])")
+          link=$(python3 -c "import sys,urllib.parse as u; print('kore://pair?'+u.urlencode({'url':sys.argv[1],'code':sys.argv[2]}))" "$CLOUD" "$code")
+          (cd tests/apps/ios-native/ci/old-app && xcodegen generate -q &&
+            TEST_RUNNER_KORE_APP="$APP" TEST_RUNNER_KORE_PAIRING_LINK="$link" TEST_RUNNER_KORE_ARRIVALS="$files/plan.pdf:$files/old.pdf" \
+              xcodebuild test -project OldApp.xcodeproj -scheme OldApp -destination "id=$DEVICE" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/join.log" 2>&1) ||
+            { grep -E "error|Failing|Label|label:" "$RUNNER_TEMP/join.log" | head -60; tail -30 "$RUNNER_TEMP/wrangler.log"; xcrun simctl io "$DEVICE" screenshot shots/not-joined.png; exit 1; }
+
+          xcrun simctl terminate "$DEVICE" "$APP" 2> /dev/null || true
+          rm -rf "$group/tauri-handoff"
+          put assets/plan.pdf two 1
+          point '{"path":"assets/old.pdf","hash":null,"size":0,"baseVersion":1}'
+          xcrun simctl launch "$DEVICE" "$APP"
+          for _ in $(seq 60); do [ -f "$group/tauri-handoff/handoff.json" ] && break; sleep 2; done
+          sleep 3; xcrun simctl io "$DEVICE" screenshot shots/ready-with-kore-cloud.png
+          [ -f "$group/tauri-handoff/handoff.json" ] || { echo "::error::it did not pack"; tail -30 "$RUNNER_TEMP/wrangler.log"; exit 1; }
+          cat "$group/tauri-handoff/handoff.json"
+          [ "$(cat "$files/plan.pdf")" = two ] || { echo "::error::the changed file did not arrive"; exit 1; }
+          [ ! -e "$files/old.pdf" ] || { echo "::error::the deleted file is still here"; exit 1; }
       - name: Screenshots into the log
         if: always()
         run: |

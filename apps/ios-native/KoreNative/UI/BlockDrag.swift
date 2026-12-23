@@ -27,8 +27,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     var skip: ((CGPoint) -> Bool)?
     /// Points whose block lifts wherever it is held, also while typing.
     var liftsAnywhere: ((CGPoint) -> Bool)?
-    /// A block is about to be drawn lifted.
-    var willLift: (() -> Void)?
+    /// Takes off what a finger or a selection draws over the blocks, before
+    /// their pictures are taken; true when there was something.
+    var clearForLift: (() -> Bool)?
+    /// The lifted block is back on the page.
+    var didLand: (() -> Void)?
     /// The selected blocks a hold on `range` carries, the held one among
     /// them, in text order; nil when nothing is selected and it moves alone.
     var group: ((NSRange) -> [NSRange]?)?
@@ -117,7 +120,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = point.y
         switch state {
-        case .began: Self.holding = true; liftX = point.x; willLift?(); lift(at: y, in: view)
+        case .began: Self.holding = true; liftX = point.x; lift(at: y, in: view)
         case .changed:
             if strip(point, in: view) {
                 // Headed for a day: a carry, never the block's menu.
@@ -245,8 +248,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
         startSlot = slot
         let area = units.dropFirst().reduce(units[0].rect) { $0.union($1.rect) }
+        // Without a fresh drawing the pictures would still hold what was cleared.
+        let redrawn = clearForLift?() ?? false
         for i in units.indices {
-            units[i].snapshot = view.resizableSnapshotView(from: units[i].rect, afterScreenUpdates: false, withCapInsets: .zero)
+            units[i].snapshot = view.resizableSnapshotView(from: units[i].rect, afterScreenUpdates: redrawn, withCapInsets: .zero)
         }
         let cover = UIView(frame: area)
         cover.backgroundColor = view.backgroundColor
@@ -750,5 +755,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         riders = []
         if let tint { view.tintColor = tint }
         tint = nil
+        didLand?()
     }
 }

@@ -6,6 +6,7 @@ extension FileActions {
     /// Something moved to the trash: where it was, and where it is now.
     private typealias Trashed = (path: String, trashed: String)
 
+    /// Notes, from a page's menu, a list's row or a selection.
     static func trash(_ notes: [NoteSummary], store: VaultStore, session: MacSession) {
         Task {
             var gone: [Trashed] = [], failure: Error?
@@ -14,10 +15,7 @@ extension FileActions {
             }
             if !gone.isEmpty {
                 tell(gone, as: notes.count == 1 ? "“\(notes[0].displayTitle)”" : "\(gone.count) \(gone.count == 1 ? "note" : "notes")", in: session) { item in
-                    guard await store.restore(item.trashed, to: item.path) else { return false }
-                    // A day's page is still open on it, empty.
-                    NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: item.path)
-                    return true
+                    await store.restore(item.trashed, to: item.path)
                 }
             }
             if let failure { fail(failure, doing: notes.count == 1 ? "move the note to Trash" : "move \(notes.count - gone.count) of \(notes.count) notes to Trash") }
@@ -45,19 +43,20 @@ extension FileActions {
         let before = session.openTabs
         session.leave(gone.map(\.path))
         let after = session.openTabs
+        var told: MacSession.Notice.ID?
         let undo = UndoOnce(named: "Move to Trash") {
+            if let told { session.forgetNotice(told) }
             Task {
-                var kept = 0
-                for item in gone where await !putBack(item) { kept += 1 }
-                let back = session.comeBack(to: before, from: after)
-                if kept > 0 {
-                    session.notify("Couldn’t put back \(gone.count == 1 ? name : "\(kept) of \(name)"): the name is taken now. Look in the vault’s .trash folder.", failed: true)
-                } else if !back || before == after {
+                var stuck = 0
+                for item in gone where await !putBack(item) { stuck += 1 }
+                if stuck > 0 {
+                    session.notify("Couldn’t put back \(gone.count == 1 ? name : "\(stuck) of \(name)"). Look in the vault’s .trash folder.", failed: true)
+                } else if !session.comeBack(to: before, from: after) || before == after {
                     session.notify("Put back \(name)")
                 }
             }
         }
-        session.notify("Moved \(name) to Trash") { undo.run() }
+        told = session.notify("Moved \(name) to Trash") { undo.run() }
         Task {
             // Once the page it went back to is up: an editor that loads its
             // note empties the window's Undo.
@@ -66,6 +65,7 @@ extension FileActions {
         }
     }
 
+    /// Asks first: a folder has no Undo here.
     static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
         let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
         let alert = NSAlert()

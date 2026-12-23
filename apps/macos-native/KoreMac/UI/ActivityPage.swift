@@ -642,7 +642,9 @@ private struct UndoSittingDialog: View {
         // notices go out where their observers expect them.
         let outcome = ActivityLog.apply(plan.steps, in: vault)
         for path in outcome.restored { store.noteChangedOnDisk(path) }
-        for path in outcome.removed + outcome.renamedAway { store.noteRemovedOnDisk(path) }
+        let gone = outcome.removed + outcome.renamedAway
+        for path in gone { store.noteRemovedOnDisk(path) }
+        session.leave(gone)
         await done()
         busy = false
         let left = plan.left + outcome.left

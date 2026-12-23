@@ -345,11 +345,11 @@ private struct KeptPages: NSViewRepresentable {
         /// A page of a trashed note is never shown again: its editor no longer
         /// saves, and the next note of that name needs one that does. A day's
         /// page is built anew, empty. Returns the hosts that go.
-        func clear(_ trashed: [String], isDay: (String) -> Bool) -> [Host] {
+        func clear(_ trashed: [String], holdsDays: (String) -> Bool) -> [Host] {
             var gone: [Host] = []
             for path in trashed.dropFirst(cleared) {
-                let day = isDay(path)
-                let stale = { (key: KeptPage) in key.route.isAbout(path) || (day && key.route.isDaily) }
+                let days = holdsDays(path)
+                let stale = { (key: KeptPage) in key.route.isAbout(path) || (days && key.route.isDaily) }
                 gone += hosts.keys.filter(stale).compactMap { hosts.removeValue(forKey: $0) }
                 recent.removeAll(where: stale)
                 front.removeAll(where: stale)
@@ -410,7 +410,7 @@ private struct KeptPages: NSViewRepresentable {
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
-        for host in hosts.clear(trashed, isDay: { store.daily.date(of: $0) != nil }) { takeOut(host) }
+        for host in hosts.clear(trashed, holdsDays: holdsDays) { takeOut(host) }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -444,6 +444,12 @@ private struct KeptPages: NSViewRepresentable {
         let arrived = hosts.front != front
         hosts.front = front
         if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
+    }
+
+    /// A day's note, or a folder around the days or within theirs.
+    private func holdsDays(_ path: String) -> Bool {
+        let days = store.daily.folder
+        return store.daily.date(of: path) != nil || (days + "/").hasPrefix(path + "/") || path.hasPrefix(days + "/")
     }
 
     /// A page on screen leaves it. Keys never go on into a page that is out of

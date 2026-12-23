@@ -595,6 +595,8 @@ final class VaultStore {
         guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return false }
         fileMoves.append((trashed, path))
         revive(path)
+        // A page still open on it (a day's) shows its text again.
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChangedOnDisk(path)
         return true
     }

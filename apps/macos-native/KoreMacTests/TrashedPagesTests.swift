@@ -86,4 +86,35 @@ final class TrashedPagesTests: XCTestCase {
         undo.register()
         XCTAssertEqual(runs, 1)
     }
+
+    /// A private link that is ready only after its note was trashed is not
+    /// written: the note would be back, holding the link alone.
+    func testALateChangeDoesNotBringATrashedNoteBack() async throws {
+        let store = try store(with: ["Gone.md": "# Gone\n"])
+        _ = try await store.trash(store.summary(at: "Gone.md"))
+        XCTAssertFalse(FileActions.edit("Gone.md", store: store, session: MacSession()) { $0 + "late\n" })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.vault.url(for: "Gone.md").path))
+    }
+
+    func testANoteDoesNotComeBackOverAnother() async throws {
+        let store = try store(with: ["Gone.md": "# Gone\n"])
+        let trashed = try await store.trash(store.summary(at: "Gone.md"))
+        try "# Newer\n".write(to: store.vault.url(for: "Gone.md"), atomically: true, encoding: .utf8)
+        let refused = await store.restore(trashed, to: "Gone.md")
+        XCTAssertFalse(refused)
+        XCTAssertEqual(try store.vault.read("Gone.md"), "# Newer\n")
+
+        try FileManager.default.removeItem(at: store.vault.url(for: "Gone.md"))
+        let back = await store.restore(trashed, to: "Gone.md")
+        XCTAssertTrue(back)
+        XCTAssertEqual(try store.vault.read("Gone.md"), "# Gone\n")
+    }
+
+    private func store(with files: [String: String]) throws -> VaultStore {
+        let root = FileManager.default.temporaryDirectory.appending(path: "trashed-pages-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        for (name, text) in files { try text.write(to: root.appending(path: name), atomically: true, encoding: .utf8) }
+        return VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+    }
 }

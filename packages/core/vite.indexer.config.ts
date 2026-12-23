@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite'
 
 /**
- * Bundles the headless indexer (`src/headless/indexer-main.ts`) into one
- * self-contained script, `dist/kore-indexer.mjs`, that `kore index` runs on
- * the JavaScript engine inside it. There is no Node and no browser there, so
+ * Bundles the headless core (`src/headless/indexer-main.ts`) into one
+ * self-contained script, `dist/kore-indexer.mjs`, that `kore index` and `kore
+ * task` run on the JavaScript engine inside `kore`. There is no Node and no browser there, so
  * the build takes each dependency's worker variant, which needs neither.
  */
 export default defineConfig({

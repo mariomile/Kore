@@ -2,7 +2,31 @@
 
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
+use crate::engine;
 use crate::error::CliError;
+
+/// `@kore/core` for the engine inside `kore`: the indexer and the task tools.
+const CORE: Script = Script {
+    file: "kore-indexer.mjs",
+    variable: "KORE_INDEXER",
+    build: "pnpm --filter @kore/core build:indexer",
+};
+
+/// Run the core with `args`, answering each of its commands with `reply`
+/// (`{"ok": …}` or `{"error": AppError}`); returns its exit code.
+pub(crate) fn run_core(
+    args: &[&str],
+    mut reply: impl FnMut(&str, &Value) -> Value,
+) -> Result<i32, CliError> {
+    let script = std::fs::read_to_string(find_script(&CORE)?)?;
+    engine::run(&script, args, |command, args| {
+        // The core writes these with JSON.stringify.
+        let args = serde_json::from_str(args).unwrap_or_default();
+        reply(command, &args).to_string()
+    })
+}
 
 /// A script shipped with `kore`.
 pub(crate) struct Script {

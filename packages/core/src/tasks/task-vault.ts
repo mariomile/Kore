@@ -1,4 +1,4 @@
-import { newBlockId } from '../markdown/block-ids'
+import { isTemplatePath } from '../graph/paths'
 import { compareTaskPriority, type TaskPriority } from '../indexing/task-priority'
 import {
   isAssigneeName,
@@ -15,6 +15,9 @@ import { patchSharedTask, type TaskPatch } from './shared-task-edit'
 export const USER = 'user'
 /** The word that names the calling agent as an assignee. */
 export const ME = 'me'
+
+/** The title of the note for tasks that belong to no project. */
+export const TASKS_NOTE = 'Tasks'
 
 /** A note as the tools read it. */
 export interface TaskNote {
@@ -51,15 +54,25 @@ export interface TaskVault {
   edit<Result>(path: string, edit: (source: string) => TaskEdit<Result>): Promise<Result>
 }
 
-/** Who is calling, and when. */
+/** Who is calling, when, and with what new id. */
 export interface TaskCaller {
   /** The connection's name; null for the vault's owner key. */
   readonly agent: string | null
   readonly now: Date
+  /** A fresh block id, for the task of this call that has none. */
+  readonly newId: string
 }
 
 /** A refusal the agent should read, not a crash. */
-export class TaskToolError extends Error {}
+export class TaskToolError extends Error {
+  constructor(
+    message: string,
+    /** `notFound` when no one task or note answers the name given. */
+    readonly kind: 'refused' | 'notFound' = 'refused',
+  ) {
+    super(message)
+  }
+}
 
 /** A name as an `@assignee` ("Claude Code" is `claude-code`), or null when it can't be one. */
 function slugOf(name: string): string | null {
@@ -92,9 +105,11 @@ export interface FoundTask {
   readonly task: SharedTask
 }
 
-/** Every task of `notes`, open or not. */
+/** Every task of `notes`, open or not; a template's checkboxes are not tasks. */
 export function tasksIn(notes: readonly TaskNote[]): FoundTask[] {
-  return notes.flatMap((note) => readSharedTasks(note.source).map((task) => ({ note, task })))
+  return notes
+    .filter(({ path }) => !isTemplatePath(path))
+    .flatMap((note) => readSharedTasks(note.source).map((task) => ({ note, task })))
 }
 
 /** A task as the agent reads it; the user's own has `assignee: "user"`. */
@@ -143,7 +158,7 @@ export async function findTask(vault: TaskVault, reference: string): Promise<Fou
   }
   const [only, ...others] = found
   if (only === undefined) {
-    throw new TaskToolError(`No task matches "${wanted}". Look it up with list_tasks.`)
+    throw new TaskToolError(`No task matches "${wanted}". Look it up with list_tasks.`, 'notFound')
   }
   if (others.length > 0) {
     const places = found
@@ -152,7 +167,7 @@ export async function findTask(vault: TaskVault, reference: string): Promise<Fou
         ({ note, task }) =>
           `${task.id === null ? '' : `${task.id} `}"${task.text}" in ${note.path}`,
       )
-    throw new TaskToolError(`Several tasks match "${wanted}": ${places.join('; ')}.`)
+    throw new TaskToolError(`Several tasks match "${wanted}": ${places.join('; ')}.`, 'notFound')
   }
   return only
 }
@@ -178,7 +193,7 @@ export async function changeTask(
   patch: (task: SharedTask) => TaskPatch,
 ): Promise<TaskView> {
   const { note, task: seen } = await findTask(vault, reference)
-  const id = seen.id ?? newBlockId()
+  const id = seen.id ?? caller.newId
   const changed = await vault.edit(note.path, (source) => {
     const task = sameTask(readSharedTasks(source), seen)
     if (task === undefined) {
@@ -210,4 +225,24 @@ export function openTasksOf(notes: readonly TaskNote[], agent: string): TaskView
     .filter(({ task }) => isOpenTask(task) && holds(task, slug))
     .sort(byUrgency)
     .map(describeTask)
+}
+
+/**
+ * Refuse a free edit that would close, or lose from the list, a task only the
+ * user may close: agents finish those with complete_task, the user approves in Kore.
+ */
+export function refuseApproval(before: string, after: string): void {
+  const waiting = (source: string) =>
+    readSharedTasks(source).filter((task) => task.needsApproval && isOpenTask(task))
+  const left = waiting(after)
+  // Each one needs its own line afterwards: a twin or a decoy can't stand for two.
+  for (const task of waiting(before)) {
+    const kept = left.findIndex(({ id, text }) => id === task.id && text === task.text)
+    if (kept === -1) {
+      throw new TaskToolError(
+        `Only the user can close "${task.text}" (#approve). Use complete_task to send it for their ok, or update_task to change it.`,
+      )
+    }
+    left.splice(kept, 1)
+  }
 }

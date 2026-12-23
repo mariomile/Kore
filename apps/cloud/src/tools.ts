@@ -1,7 +1,8 @@
 import { OWNER, cleanWhy, type Caller } from './caller'
 import { CYBER_BRAIN_TRANSIT_KINDS } from '@kore/core/cyber-brain/format'
+import { newBlockId } from '@kore/core/markdown/block-ids'
 import { TASK_TOOLS } from '@kore/core/tasks/task-tools'
-import { openTasksOf } from '@kore/core/tasks/task-vault'
+import { openTasksOf, refuseApproval } from '@kore/core/tasks/task-vault'
 import { cyberBrainBrief, cyberBrainFacts } from './cyber-brain-brief'
 import { writeCyberBrainEpisode } from './cyber-brain-episode'
 import { cyberBrainSystemPath, queueCyberBrainMemory } from './cyber-brain-tools'
@@ -18,7 +19,7 @@ import {
   rewrite,
 } from './note-writes'
 import type { NoteStore, StoredNote } from './store'
-import { refuseApproval, taskVault } from './task-vault'
+import { taskVault } from './task-vault'
 
 export { cyberBrainSystemPath }
 
@@ -444,7 +445,11 @@ const SHARED_TASK_TOOLS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
   inputSchema: tool.inputSchema,
   annotations: tool.writes ? add : read,
   run: async (store, args, caller) =>
-    await tool.run(taskVault(store, caller), args, { agent: caller.agent, now: new Date() }),
+    await tool.run(taskVault(store, caller), args, {
+      agent: caller.agent,
+      now: new Date(),
+      newId: newBlockId(),
+    }),
 }))
 
 const CYBER_BRAIN_TOOLS: readonly Tool[] = [

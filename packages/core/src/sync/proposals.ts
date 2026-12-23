@@ -158,16 +158,34 @@ function describeKnown(proposal: Proposal): ProposalPreview & { shown: readonly 
         lines: [remove(`#${text(args.tag)}`)],
         shown: ['note', 'tag'],
       }
-    case 'complete_task': {
-      const note = optionalNote(args.in)
-      const verb = args.undo === true ? 'Reopen a task' : 'Tick off a task'
+    case 'create_task':
       return {
-        action: note === null ? verb : `${verb} in`,
-        note,
-        lines: [detail(text(args.text))],
-        shown: ['in', 'undo', 'text'],
+        action: args.note === undefined ? 'Add a task' : 'Add a task to',
+        note: optionalNote(args.note),
+        lines: [add(`[ ] ${text(args.text)}`)],
+        shown: ['note', 'text'],
       }
-    }
+    case 'claim_task':
+      return {
+        action: 'Take a task',
+        note: null,
+        lines: [detail(text(args.task))],
+        shown: ['task'],
+      }
+    case 'update_task':
+      return {
+        action: 'Change a task',
+        note: null,
+        lines: [detail(text(args.task))],
+        shown: ['task'],
+      }
+    case 'complete_task':
+      return {
+        action: 'Close a task',
+        note: null,
+        lines: [detail(text(args.task)), add(text(args.outcome))],
+        shown: ['task', 'outcome'],
+      }
     case 'remember': {
       const note = optionalNote(args.note)
       return {

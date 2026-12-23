@@ -37,7 +37,11 @@ fn receipt(
     output: &str,
 ) -> Option<Invocation> {
     let output: Value = serde_json::from_str(output).ok()?;
-    let path = output.get("path")?.as_str()?;
+    // The task tools answer with the task, and the note it is in.
+    let path = output
+        .get("path")
+        .or_else(|| output.get("note"))?
+        .as_str()?;
     if path.starts_with(&format!("{system}/")) {
         return None;
     }
@@ -63,6 +67,14 @@ fn receipt(
                 keys.extend(unset.iter().filter_map(Value::as_str).map(str::to_string));
             }
             format!("{path} | (properties) | ({})", side(&keys.join(", ")))
+        }
+        "create_task" | "claim_task" | "update_task" | "complete_task" => {
+            let task = |key: &str| output[key].as_str().unwrap_or_default();
+            format!(
+                "{path} | (task {}) | ({})",
+                task("state"),
+                side(task("text"))
+            )
         }
         _ => return None,
     };
@@ -174,6 +186,16 @@ mod tests {
         assert_eq!(
             log("create_note", json!({ "title": "A | B" })),
             "--write=Notes/A.md | (new file) | # A / B"
+        );
+    }
+
+    #[test]
+    fn a_task_is_logged_in_the_note_it_is_in() {
+        let task = json!({ "note": "Lume.md", "state": "doing", "text": "Send the offer" });
+        let logged = argv("claim_task", json!({ "task": "8i2p95" }), task).unwrap();
+        assert_eq!(
+            logged[4],
+            "--write=Lume.md | (task doing) | (Send the offer)"
         );
     }
 

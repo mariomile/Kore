@@ -43,6 +43,11 @@ const STATE_OF_MARK: Readonly<Record<string, TaskState>> = {
   '-': 'cancelled',
 }
 
+/** What the line of every open task holds, for a host that looks for the notes with one. */
+export const OPEN_TASK_BOXES: readonly string[] = Object.entries(STATE_OF_MARK)
+  .filter(([, state]) => state !== 'done' && state !== 'cancelled')
+  .map(([mark]) => `[${mark}] `)
+
 /** One dated line under a task: who wrote it, when, and what. */
 export interface TaskComment {
   /** `YYYY-MM-DD HH:MMZ`, in UTC. */

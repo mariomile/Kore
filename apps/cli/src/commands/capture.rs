@@ -23,7 +23,7 @@ use crate::graph::Graph;
 use crate::note_file::ensure_not_private;
 use crate::paths::{daily_path, date_from_daily_path, today_date};
 use crate::resolve::{resolve_note, ResolvedNote};
-use crate::write::{atomic_write, line_ending, text_or_stdin};
+use crate::write::{atomic_write, line_ending, lock_notes, text_or_stdin};
 
 /// The `-`, `+` or `*` of the trailing top-level bullet list, when the note's
 /// last non-blank line is one of its items.
@@ -101,6 +101,7 @@ pub fn run(
     ensure_not_private(&graph.root, &rel_path)?;
     let absolute = graph.root.join(&rel_path);
 
+    let _lock = lock_notes(&graph.root)?;
     let existing = match fs::read_to_string(&absolute) {
         Ok(content) => Some(content),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,

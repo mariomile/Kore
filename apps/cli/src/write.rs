@@ -121,7 +121,7 @@ pub const AGENT_ENV: &str = "KORE_AGENT";
 /// Set alongside [`AGENT_ENV`]: the agent's commit address.
 pub const AGENT_EMAIL_ENV: &str = "KORE_AGENT_EMAIL";
 
-/// Set alongside [`AGENT_ENV`]: the graph root the journal lives in.
+/// The graph root the journal lives in; unset when the caller keeps none.
 pub const AGENT_GRAPH_ENV: &str = "KORE_AGENT_GRAPH";
 
 /// The graph-relative journal of notes agents wrote, which the app reads to
@@ -248,6 +248,16 @@ pub fn text_or_stdin(text: Option<&str>, stdin: bool) -> Result<String, CliError
     }
 }
 
+/// Held while a command reads a note and writes it back, so that two `kore`
+/// processes changing one note take turns and neither loses the other's words.
+pub(crate) fn lock_notes(root: &Path) -> Result<fs::File, CliError> {
+    let dir = root.join(kore_index_schema::KORE_DIR);
+    fs::create_dir_all(&dir)?;
+    let lock = fs::File::create(dir.join("notes.lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 /// Read an existing note, run `edit` over its source, and write the result
 /// back atomically — only when it changed, so an idempotent command never
 /// rewrites a byte. Returns whether a write happened. The caller has already
@@ -258,6 +268,7 @@ pub fn update_note(
     edit: impl FnOnce(&str) -> Result<String, CliError>,
 ) -> Result<bool, CliError> {
     let absolute = checked_note_path(root, rel_path)?;
+    let _lock = lock_notes(root)?;
     let source = fs::read_to_string(&absolute)
         .map_err(|err| CliError::Runtime(format!("could not read {rel_path}: {err}")))?;
     let next = edit(&source)?;

@@ -18,7 +18,7 @@ use crate::commands::{
 use crate::error::CliError;
 use crate::graph::Graph;
 use crate::keys::fold_key;
-use crate::write::atomic_write;
+use crate::write::{atomic_write, lock_notes};
 
 struct Candidate {
     path: String,
@@ -195,6 +195,7 @@ pub fn run(
     }
 
     let absolute = graph.root.join(&task.path);
+    let _lock = lock_notes(&graph.root)?;
     let source = fs::read_to_string(&absolute)
         .map_err(|err| CliError::Runtime(format!("could not read {}: {err}", task.path)))?;
     let positions = marker_positions(&source, &task.raw);

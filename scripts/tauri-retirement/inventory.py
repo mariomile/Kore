@@ -238,6 +238,11 @@ class Inventory:
         text = read(rel)
         for m in re.finditer(r'name: "([a-z_]+)"', text):
             self.add('mcp-tool', m.group(1), rel, lineno(text, m.start()))
+        rel = 'apps/cli/src/mcp/task-tools.gen.json'
+        text = read(rel)
+        for tool in json.loads(text):
+            name = tool['name']
+            self.add('mcp-tool', name, rel, lineno(text, text.index(f'"name": "{name}"')))
         rel = 'apps/cli/src/mcp/prompts.rs'
         text = before_tests(read(rel))
         for m in re.finditer(r'Prompt \{\s*name: "([a-z_]+)"', text):

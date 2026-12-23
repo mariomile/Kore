@@ -33,6 +33,22 @@ import XCTest
         XCTAssertNil(kept.label)
     }
 
+    /// The note's own field stays the row it was: a picker open on it, or the
+    /// keyboard, would go with a row of another kind.
+    func testTheNotesOwnFieldKeepsItsKindWhenEmptied() {
+        for (yaml, kind) in [("- calm", "multiselect"), ("- \"[[Tide table]]\"", "relations"), ("2031-03-04", "date"), ("\"[[Tide table]]\"", "relation"), ("12", "number")] {
+            let text = "---\nberths:\(yaml.hasPrefix("-") ? "\n  " : " ")\(yaml)\n---\nBody\n"
+            let line = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: [])[0]
+            XCTAssertEqual(line.type, kind)
+            let after = NoteText.settingProperty(text, key: "berths", value: line.emptied)
+            let emptied = PropertyLine.lines(values: NoteText.frontmatterValues(after), types: [], kept: ["berths": kind])
+            XCTAssertEqual(emptied.map(\.type), [kind], "\(kind): its row stays")
+            XCTAssertTrue(emptied.allSatisfy(\.isEmpty), "\(kind): with nothing in it")
+        }
+        let typed = PropertyLine(key: "stage", name: "Stage", type: "select", value: .string("Moored"), typed: true)
+        XCTAssertNil(typed.emptied, "a type's field leaves nothing in the note")
+    }
+
     func testAFoldedPanelFollowsItsNoteAndItsFolder() {
         let folded: Set = ["Work/A.md", "Work/Sub/B.md", "Workshop/C.md"]
         XCTAssertEqual(PropertyPanelPrefs.folded(folded, movedFrom: "Work/A.md", to: "Work/Z.md"), ["Work/Z.md", "Work/Sub/B.md", "Workshop/C.md"])

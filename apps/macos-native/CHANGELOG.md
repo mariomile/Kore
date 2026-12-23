@@ -16,6 +16,8 @@ words for the person using the app.
 - **[List] Properties on one line, under the keyboard too:** every row has the same height with its value beside its name. Tab and the arrows go from value to value, Return opens a picker, Esc puts back what was there.
 - **[Pencil] Titles stay as you wrote them:** macOS no longer swaps a name in the title for its own guess when you click or use the arrows. Its guesses are still one right-click away.
 - **[Link] Incoming backlinks open and close in one movement:** closed, only their line stays: no titles left behind, no empty space under it. On this day and Unlinked mentions move the same way.
+- A long property name ends before its value instead of running over it, and a date Kore can't read shows as you wrote it, not as "Empty".
+- A property only this note has keeps its row when you clear it, ready for another value.
 - A date is picked on Kore's own calendar: weeks start on the day you chose in Settings, the arrows walk the days, Return picks.
 - Deleting back from the start of a note never reaches its hidden properties, and their raw text no longer shows over the title when you type right under it.
 

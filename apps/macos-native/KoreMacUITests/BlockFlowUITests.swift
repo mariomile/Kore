@@ -182,5 +182,11 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(left.contains("Dragflow block"), "the block left the source")
         XCTAssertTrue(left.contains("See [[Dragflow Target#^dragf1]] and [[#^stays1]]."), "the source's link follows the block, the other stays: \(left)")
         shot(app, "blocks-drag-moved")
+        // Undo in the note it was dropped in gives the source its block first, then takes this one away.
+        app.typeKey("z", modifierFlags: .command)
+        let back = waitForFile("Stays here") { $0.contains("- Dragflow block ^dragf1") }
+        XCTAssertTrue(back.contains("- Dragflow block ^dragf1"), "the block is back in the source: \(back)")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertFalse(waitForFile("Landing spot") { !$0.contains("Dragflow block") }.contains("Dragflow block"), "and gone from the target")
     }
 }

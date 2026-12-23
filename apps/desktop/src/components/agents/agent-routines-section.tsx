@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type ReactElement } from 'react'
+import { APP_NAME } from '@/lib/app-name'
 import { CalendarClock, History, Pencil, Play, Stop, Trash } from '@/components/icons'
 import {
   instantiateRoutinePreset,
@@ -132,8 +133,8 @@ export function AgentRoutinesSection({ profiles }: AgentRoutinesSectionProps): R
         <CalendarClock aria-hidden className="size-5 text-text-muted" />
         <div className="min-w-0 flex-1 basis-72">
           <p className="text-xs text-text-muted">
-            Automations run only in {graph?.name ?? 'this vault'}, while it is open in Kore. The
-            window can stay closed. Runs and their changes appear here. Suggested templates are
+            Automations run only in {graph?.name ?? 'this vault'}, while it is open in {APP_NAME}.
+            The window can stay closed. Runs and their changes appear here. Suggested templates are
             never added until you choose them.
           </p>
         </div>

@@ -43,7 +43,7 @@ struct ShareView: View {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 7) {
                         KoreMark()
-                        Text("Save to Kore").font(.headline)
+                        Text("Save to Kore T").font(.headline)
                     }
                     .accessibilityElement(children: .combine)
                 }

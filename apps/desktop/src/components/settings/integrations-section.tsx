@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { requestContactsAccess } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { InlineAlert } from '@/components/inline-alert'
 import {
   useContactsAuthorization,
@@ -108,7 +109,7 @@ export function IntegrationsSection(): ReactElement | null {
           {showDenied ? (
             <div className="px-4 pb-3.5">
               <InlineAlert tone="warning">
-                Kore doesn’t have contacts access.{' '}
+                {APP_NAME} doesn’t have contacts access.{' '}
                 <button
                   type="button"
                   className="font-medium underline underline-offset-2"
@@ -128,7 +129,7 @@ export function IntegrationsSection(): ReactElement | null {
           {showPrompt ? (
             <div className="px-4 pb-3.5">
               <InlineAlert tone="warning">
-                Kore hasn’t asked for contacts access yet.{' '}
+                {APP_NAME} hasn’t asked for contacts access yet.{' '}
                 <button
                   type="button"
                   className="font-medium underline underline-offset-2"

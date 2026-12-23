@@ -493,3 +493,21 @@ struct TopEdgeFade: View {
         .accessibilityHidden(true)
     }
 }
+
+/// The same at the end of a page that stops at a bar instead of running under
+/// it: solid at the edge, so nothing is cut there.
+struct ScrollEdgeFade: View {
+    let edge: VerticalEdge
+    let shown: Bool
+
+    var body: some View {
+        let page = Color(token: Tokens.surfaceApp)
+        LinearGradient(colors: [page, page.opacity(0)],
+                       startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+            .frame(height: Tokens.space6)
+            .opacity(shown ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: shown)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

@@ -94,8 +94,39 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(pinnedOrder(app), moved, "the order is the vault's: it is there after a relaunch")
     }
 
+    /// A pinned day stands among the pinned notes under its date, opens the
+    /// day, and is pinned and unpinned from the day itself as a note is.
+    func testAPinnedDayOpensItsDayAndUnpinsFromIt() throws {
+        let app = launchFresh()
+        fold(app, ["Pinned"])
+        let row = element(app, "sidebar.pinned.2026-02-03")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the pinned day shows")
+        XCTAssertLessThan(element(app, "sidebar.pinned.Pin flow alpha").frame.minY, row.frame.minY, "after the numbered pins")
+        XCTAssertLessThan(row.frame.minY, element(app, "sidebar.pinned.Recipes").frame.minY, "before a later title")
+        row.click()
+        XCTAssertTrue(named(app, "Feb 3").waitForExistence(timeout: 10), "the row opens the day")
+        shot(app, "sidebar-pinned-day")
+
+        app.buttons["More"].firstMatch.click()
+        let unpin = named(app, "Un-pin")
+        XCTAssertTrue(unpin.waitForExistence(timeout: 5), "the day's menu offers Un-pin")
+        shot(app, "pinned-day-menu")
+        unpin.click()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "unpinned, it leaves the shelf")
+
+        quickOpen(app, "Pin or unpin")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the command pins the day in front")
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/2026-02-03.md"), encoding: .utf8).contains("pinned: true\n"), "the day's file says so")
+    }
+
     func testTheArrangedSidebarInDark() {
         let app = launchFresh(["-kore.mac.theme", "dark"], shot: "sidebar-arrange-default-dark")
+        fold(app, ["Pinned"])
+        element(app, "sidebar.pinned.2026-02-03").click()
+        sleep(1)
+        shot(app, "sidebar-pinned-day-dark")
+        fold(app, ["Pinned"])
         element(app, "sidebar.nav.Graph").rightClick()
         choose(app, "Hide Graph")
         drag(element(app, "sidebar.nav.Chat"), onto: element(app, "sidebar.nav.Pencil"))

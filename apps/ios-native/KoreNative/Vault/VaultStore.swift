@@ -19,7 +19,15 @@ final class VaultStore {
         byPath = index
         return index[path].map { notes[$0] }
     }
-    /// Bumped on every change to `notes`: lists derived from it (a sorted,
+    /// The pinned daily notes: `notes` lists no day, the Pinned shelf does.
+    private var pinnedDays: [NoteSummary] = [] { didSet { notesVersion &+= 1 } }
+    /// What the Pinned shelf lists, notes and days, in its order.
+    var pinned: [NoteSummary] { (notes.filter(\.pinned) + pinnedDays).pinnedInOrder }
+    /// Whether the listed note or the day at `path` is pinned; nil for a file no list holds.
+    func isPinned(note path: String) -> Bool? {
+        note(at: path)?.pinned ?? (daily.day(of: path) == nil ? nil : pinnedDays.contains { $0.path == path })
+    }
+    /// Bumped on every change to `notes` or the pinned days: lists derived from it (a sorted,
     /// filtered page) key their cache on this instead of redoing the work
     /// on every draw.
     private(set) var notesVersion = 0
@@ -112,12 +120,13 @@ final class VaultStore {
         }
         #endif
         await showStored()
-        let (listed, layout) = await Task.detached(priority: .utility) { [weak self] in
+        let (listed, days, layout) = await Task.detached(priority: .utility) { [weak self] in
             let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
             // After the first read, which finds the daily notes' place.
-            return (notes, NoteLayout.load(root: vault.root))
+            return (notes, vault.pinnedDays(), NoteLayout.load(root: vault.root))
         }.value
         notes = listed
+        pinnedDays = days
         shapes = [:]
         self.layout = layout
         loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
@@ -149,8 +158,9 @@ final class VaultStore {
     func showStored() async {
         guard !loaded else { return }
         let vault = self.vault
-        guard let stored = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes() }).value, !loaded else { return }
+        guard let (stored, days) = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes().map { ($0, vault.pinnedDays(waiting: false)) } }).value, !loaded else { return }
         notes = stored
+        pinnedDays = days
         loaded = true
     }
 
@@ -475,12 +485,14 @@ final class VaultStore {
     /// next (`pinned: <place>`), say the same.
     func showPinOrder(_ paths: [String]) {
         let places = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, Double($0)) })
-        notes = notes.map { note in
+        let placed = { (note: NoteSummary) -> NoteSummary in
             guard let place = places[note.path] else { return note }
             var note = note
             note.pinOrder = place
             return note
         }
+        notes = notes.map(placed)
+        pinnedDays = pinnedDays.map(placed)
     }
 
     // MARK: File actions (rename, move, delete)
@@ -756,9 +768,9 @@ final class VaultStore {
     /// the list changes once, however many notes came down.
     func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
         let vault = self.vault
-        let read = await Task.detached(priority: .userInitiated) {
+        let (read, days) = await Task.detached(priority: .userInitiated) {
             vault.index?.wrote(changed + removed)
-            return changed.compactMap { vault.indexed($0) }
+            return (changed.compactMap { vault.indexed($0) }, vault.pinnedDays())
         }.value
         let gone = Set(removed).union(changed)
         forgetShapes(where: gone.contains)
@@ -769,6 +781,7 @@ final class VaultStore {
         for path in gone { tags[path] = nil }
         for (note, found) in read where !found.isEmpty { tags[note.path] = found }
         notes = next
+        pinnedDays = days
         noteTags = tags
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
@@ -797,6 +810,7 @@ final class VaultStore {
     private func forgetShapes(where gone: (String) -> Bool) {
         shapes = shapes.filter { !gone($0.key) }
         for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
+        if pinnedDays.contains(where: { gone($0.path) }) { pinnedDays.removeAll { gone($0.path) } }
     }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
@@ -849,9 +863,21 @@ final class VaultStore {
             Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
         }
         if next != notes { notes = next }
+        showPin(of: read)
         let known = conflicts.first { $0.path == path }
         let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
         if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
         if noteTags[path] != tags { noteTags[path] = tags }
+    }
+
+    /// A saved day joins the pinned ones, takes its new place, or leaves:
+    /// typing in a day already there changes no list.
+    private func showPin(of read: IndexedNote) {
+        let pin = read.frontmatter.pin, shown = pinnedDays.first { $0.path == read.path }
+        let isPinned = read.kind == .daily && pin.isPinned
+        guard isPinned != (shown != nil) || (isPinned && shown?.pinOrder != pin.order) else { return }
+        var next = pinnedDays.filter { $0.path != read.path }
+        if isPinned { next.append(NoteSummary(path: read.path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: read.path), pinned: true, pinOrder: pin.order)) }
+        pinnedDays = next
     }
 }

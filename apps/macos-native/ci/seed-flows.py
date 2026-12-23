@@ -145,6 +145,8 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # Pinned notes in the vault's own order (SidebarArrangeFlowUITests), beside the bare-pinned Recipes.
 (root / "Knowledge" / "Pin flow alpha.md").write_text("---\npinned: 1\n---\n# Pin flow alpha\n")
 (root / "Knowledge" / "Pin flow beta.md").write_text("---\npinned: 0\n---\n# Pin flow beta\n")
+# A pinned day, after the numbered notes and before Recipes (a day's title sorts as its date).
+(root / "daily" / "2026-02-03.md").write_text("---\npinned: true\n---\nThe day we chose Lisbon.\n")
 # Pages inside a note (PageFlowUITests): one page with lines in it, a note to make pages in, a note to move a line to.
 (root / "Page flow.md").write_text("# Page flow\n\nThe plan for the spring.\n\n- Trip plan ^page-tr1p01\n  - Book the flights\n  - [ ] Renew the insurance\n  - [x] Pick the dates\n  - Lisbon first, then Porto by train\n  - Pack light\n  - Call the hotel\n- Shopping list\n  - Sunscreen\n\nEverything else can wait.\n")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")

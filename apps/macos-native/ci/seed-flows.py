@@ -166,6 +166,9 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci"))
 import card_files
 card_files.write(root / "Card flow")
+# A table wider than the page (NoteTableFlowUITests).
+long = "for a job that takes a whole sentence to explain, much longer than its column is wide, so its words have to wrap onto more lines than one"
+(root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Posts sample\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.

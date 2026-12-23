@@ -6,7 +6,8 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
     weak var host: NSTextView?
 
     func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
-        if location.compare(textLayoutManager.documentRange.location) == .orderedSame {
+        // Never for a table's cell, set away from the page (`TableCells`).
+        if textLayoutManager === host?.textLayoutManager, location.compare(textLayoutManager.documentRange.location) == .orderedSame {
             // The first line was styled again: its room may have come or gone.
             let room = (textElement as? NSTextParagraph)?.attributedString.openingRoom ?? 0
             DispatchQueue.main.async { [weak host] in (host as? MacNoteTextView)?.openingRoomSoon(room) }
@@ -233,11 +234,26 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         context.restoreGState()
     }
 
+    /// The table row this line is, when its words wrap inside their columns.
+    var cells: TableCells? {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return nil }
+        return (string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow)?.cells
+    }
+
+    /// Where those cells start: at the text column, their foot on the row's folded line.
+    var cellsOrigin: CGPoint? {
+        guard let cells, let line = textLineFragments.first else { return nil }
+        return CGPoint(x: padding - layoutFragmentFrame.minX, y: line.typographicBounds.minY - cells.height)
+    }
+
     /// A callout line's slice of its tinted block, and the title's icon.
     private func drawBlock(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return }
         if let row = string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow {
             drawTable(row, at: point, in: context)
+            if let cells = row.cells, let origin = cellsOrigin {
+                cells.draw(at: CGPoint(x: point.x + origin.x, y: point.y + origin.y), lent: cells.lent(to: self), host: host as? NSTextView, in: context)
+            }
             return
         }
         guard let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
@@ -1002,6 +1018,7 @@ final class MacNoteTextView: NSTextView {
     /// The first line of `range` in view coordinates. `firstRect(forCharacterRange:)`
     /// ignores the header-shifted `textContainerOrigin`, so it lands above the text.
     func glyphRect(for range: NSRange) -> NSRect? {
+        if let inCells = cellRect(for: range) { return inCells }
         guard let tlm = textLayoutManager, let content = tlm.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location),
               let end = content.location(start, offsetBy: range.length),
@@ -1045,6 +1062,7 @@ final class MacNoteTextView: NSTextView {
             openAddress(u, flip: event.modifierFlags.contains(.option))
             return
         }
+        if pressInCells(event, at: point) { return }
         super.mouseDown(with: event)
     }
 
@@ -1416,7 +1434,9 @@ final class MacNoteTextView: NSTextView {
         if ranges.count == 1, closesPosts {
             ranges = [NSValue(range: PostBlock.snap(ranges[0].rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))]
         }
+        let hadCells = selectsCells
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if hadCells || selectsCells { needsDisplay = true }
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
         updateSelectedPicture()
         placePostRing()
@@ -1800,6 +1820,7 @@ final class MacNoteTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        drawSelectedCells(in: rect)
         let shown = blockWashes.filter { $0.intersects(rect) }
         guard !shown.isEmpty else { return }
         MacTokens.ns(.surfaceHover).setFill()

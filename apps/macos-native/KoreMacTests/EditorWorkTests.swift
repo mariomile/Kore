@@ -13,7 +13,7 @@ import XCTest
         var i = 0
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            guard layout.advance(text, line, active: false, width: width, pad: 12, measure: { cell, _ in
+            guard layout.advance(text, line, active: false, on: EditorSyntax.TablePage(width: width, pad: 12, margin: 8) { cell, _ in
                 measured += 1
                 return CGFloat(cell.count * 7)
             }) else { return nil }
@@ -91,7 +91,7 @@ import XCTest
         for (early, settled) in zip(shown, view.blockWashes) { XCTAssertEqual(early.minY, settled.minY, accuracy: 0.5) }
     }
 
-    func testATableWiderThanThePageHasNoGrid() throws {
+    func testATableWithNoRoomForItsColumnsHasNoGrid() throws {
         var measured = 0
         let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))
         XCTAssertTrue(layout.edges.isEmpty)
@@ -117,7 +117,7 @@ import XCTest
     func testPlainTextIsNoTable() {
         var layout = EditorSyntax.TableLayout()
         let text = "just a line\n" as NSString
-        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, width: 600, pad: 12) { _, _ in 1 })
+        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, on: EditorSyntax.TablePage(width: 600, pad: 12, margin: 8) { _, _ in 1 }))
     }
 
     func testNoFenceMeansNoFenceScan() {

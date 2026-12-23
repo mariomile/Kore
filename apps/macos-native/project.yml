@@ -85,6 +85,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
+      # A table's columns, and a wide one's cells, their words wrapped inside them.
+      - path: ../ios-native/KoreNative/EditorCore/TableLayout.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.

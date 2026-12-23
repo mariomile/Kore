@@ -130,7 +130,15 @@ final class NoteFind {
 
     /// Whether any letter of it is drawn: Markdown's own signs are not, nor
     /// the lines a card stands for.
-    private static func shows(_ hit: NSRange, in storage: NSTextStorage) -> Bool {
+    private static func shows(_ hit: NSRange, in storage: NSAttributedString) -> Bool {
+        if let row = (storage.attribute(.macTable, at: hit.location, effectiveRange: nil) as? MacTableRow)?.cells {
+            // A row in cells: its own line is folded away, its words are theirs.
+            let start = (storage.string as NSString).paragraphRange(for: hit).location
+            return row.cells.contains { cell in
+                let inside = NSIntersectionRange(NSRange(location: hit.location - start, length: hit.length), cell.range)
+                return inside.length > 0 && shows(NSRange(location: inside.location - cell.range.location, length: inside.length), in: cell.text)
+            }
+        }
         var shown = false
         storage.enumerateAttributes(in: hit) { attributes, _, stop in
             guard (attributes[.font] as? NSFont)?.pointSize ?? 1 >= 1, attributes[.foregroundColor] as? NSColor != .clear else { return }

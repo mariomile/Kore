@@ -7,6 +7,16 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.48 (2026-12-23)
+
+> Wide tables keep their columns
+
+### Faster
+- Typing in a long table restyles the row you are on, not the whole table.
+
+### Fixed
+- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+
 ## 0.2.47 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click

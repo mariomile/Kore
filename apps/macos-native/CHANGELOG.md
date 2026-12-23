@@ -25,6 +25,8 @@ words for the person using the app.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
 - Two fingers across a wide board in a note move the board, not the note.
+- VoiceOver keeps its place on a post, a picture, a task's box or a page card in a note.
+- Move up no longer pushes the first line of a note into its hidden properties.
 - Escape closes Settings or a dialog even with the caret in a note, and nothing typed over them lands in the note.
 
 ## 0.2.47 (2026-12-23)
@@ -35,7 +37,7 @@ words for the person using the app.
 - **[Lock] Locking a daily note:** Lock from AI, or a private link, on a day's page no longer changes the note you had open before.
 - In Settings, what scrolls no longer shows through the page's title.
 - The small video player's Close button no longer covers YouTube's settings.
-- An automation's event menu shows its longest option whole.
+- An automation's event menu shows its longest option whole, and its card stays inside the page.
 - Undo on an agent's mark inside a page lights up under the pointer.
 
 ## 0.2.46 (2026-12-23)

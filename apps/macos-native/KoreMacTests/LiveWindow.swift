@@ -29,7 +29,7 @@ import XCTest
         return story
     }
 
-    static func name(_ thing: Any?) -> String { thing.map { String(describing: type(of: $0)) } ?? "none" }
+    static func name(_ thing: Any?) -> String { thing.map { String(describing: Swift.type(of: $0)) } ?? "none" }
 
     static let left = "\u{F702}", right = "\u{F703}", down = "\u{F701}", escape = "\u{1b}"
     private static let codes: [Character: UInt16] = ["m": 46, "o": 31, "r": 15, "\r": 36, "\u{1b}": 53, "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125]

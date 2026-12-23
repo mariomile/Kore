@@ -1,3 +1,4 @@
+import { APP_NAME } from '@/lib/app-name'
 import { toast } from '@/components/ui/toast'
 import type { UpdateController, UpdateState } from '@/lib/update-controller'
 
@@ -23,7 +24,7 @@ function showUpdateToast(state: UpdateState, controller: UpdateController): void
       toast.add({
         id: UPDATE_TOAST_ID,
         title: 'Update available',
-        description: `Kore ${state.version} is ready to install.`,
+        description: `${APP_NAME} ${state.version} is ready to install.`,
         // `add()` with an existing id merges into the current toast, so this
         // phase clears any stale type (e.g. a lingering spinner) explicitly.
         type: undefined,
@@ -69,7 +70,7 @@ function showUpdateToast(state: UpdateState, controller: UpdateController): void
       toast.add({
         id: UPDATE_TOAST_ID,
         title: 'Update installed',
-        description: `Kore ${state.version} opens on next launch.`,
+        description: `${APP_NAME} ${state.version} opens on next launch.`,
         type: 'success',
         ...PERSISTENT,
         data: { dismissible: true },

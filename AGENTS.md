@@ -28,12 +28,18 @@ upstream documentation and the Reflect V1 importer.
 
 ### Naming
 
-Everything a user sees, types, pastes, or finds on disk is **Kore**:
+**Kore** is the name of the SwiftUI apps for Mac and iPhone. The Tauri app is
+shown to people as **Kore T**: `APP_NAME` in `apps/desktop/src/lib/app-name.ts`,
+`src-tauri/Info.name.plist` and `en.lproj` for macOS, `KORE_DISPLAY_NAME` for
+iOS. Only that shown name differs: its file stays `Kore.app`, so updates land in
+place and the path agents run the CLI from keeps working.
+
+Everything else a user sees, types, pastes, or finds on disk is **Kore**:
 
 - the repository, the `productName` in `apps/desktop/src-tauri/tauri.conf.json`
   and its overlays (the bundle is `Kore.app`; the flavors are Kore / Kore
-  Beta / Kore Dev), the window title, the iOS home screen, the iCloud Drive
-  folder, every permission prompt, the `kore` CLI and its `kore mcp` server,
+  Beta / Kore Dev), the iCloud Drive
+  folder, the `kore` CLI and its `kore mcp` server,
   `$KORE_GRAPH`, the agent skills, `.koreignore`, and the `kore://` deep links;
 - what Kore stores: the vault's runtime directory `.kore/`, asset
   descriptions `*.kore.md` (`koreAsset: true`), the tag-definition marker

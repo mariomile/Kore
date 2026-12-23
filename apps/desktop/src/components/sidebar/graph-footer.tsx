@@ -11,6 +11,7 @@ import {
   Refresh,
   Settings,
 } from '@/components/icons'
+import { APP_NAME } from '@/lib/app-name'
 import { GraphSwatch } from '@/components/graph-swatch'
 import { ShortcutKeys } from '@/components/shortcut-keys'
 import { SidebarIconSlot } from '@/components/sidebar/sidebar-icon-slot'
@@ -295,7 +296,7 @@ function updateButtonSpec(
       }
       return {
         label: `Install update ${state.version}`,
-        tooltip: `Update available — install Kore ${state.version}`,
+        tooltip: `Update available — install ${APP_NAME} ${state.version}`,
         icon: 'download',
         onClick: () => void actions.install(),
         tone: accent,
@@ -324,8 +325,8 @@ function updateButtonSpec(
         return null
       }
       return {
-        label: `Restart to open Kore ${state.version}`,
-        tooltip: `Kore ${state.version} is installed — restart now or on next launch`,
+        label: `Restart to open ${APP_NAME} ${state.version}`,
+        tooltip: `${APP_NAME} ${state.version} is installed — restart now or on next launch`,
         icon: 'refresh',
         onClick: () => void actions.restart(),
         tone: accent,

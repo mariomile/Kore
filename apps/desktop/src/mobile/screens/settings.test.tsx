@@ -163,7 +163,7 @@ describe('MobileSettings', () => {
       'Connected apps',
       'Appearance',
       'Writing',
-      'About Kore',
+      'About Kore T',
     ]) {
       await expect
         .element(page.getByRole('button', { name: new RegExp(`^${title}`) }))

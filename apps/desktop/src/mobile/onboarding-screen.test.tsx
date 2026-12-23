@@ -176,7 +176,7 @@ describe('MobileOnboardingScreen', () => {
       .element(page.getByText('Turn on iCloud Drive to keep your notes synced between devices.'))
       .toBeVisible()
     await expect
-      .element(page.getByText('Sign in to iCloud on this device, then reopen Kore.'))
+      .element(page.getByText('Sign in to iCloud on this device, then reopen Kore T.'))
       .toBeVisible()
     await expect
       .element(page.getByRole('button', { name: 'Or, use this device only' }))

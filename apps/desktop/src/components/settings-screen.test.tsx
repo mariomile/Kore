@@ -256,7 +256,7 @@ describe('SettingsScreen', () => {
   })
 
   it('shows update controls when the native bridge is available', async () => {
-    await renderScreen('About Kore')
+    await renderScreen('About Kore T')
     await expect
       .element(page.getByRole('button', { name: /check for updates/i }))
       .toBeInTheDocument()

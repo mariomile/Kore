@@ -1,4 +1,5 @@
 import { getAppVersion, isUpdateSince, releasesSince } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { toast } from '@/components/ui/toast'
@@ -61,7 +62,7 @@ async function announceUpdate(): Promise<void> {
     return
   }
   const id = toast.add({
-    title: `Kore updated to ${current}`,
+    title: `${APP_NAME} updated to ${current}`,
     description: changes.length > 1 ? `${headline} · and ${changes.length - 1} more` : headline,
     timeout: 12_000,
     actionProps: {

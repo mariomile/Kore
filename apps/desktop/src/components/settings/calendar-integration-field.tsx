@@ -1,6 +1,7 @@
 import { useMemo, type ReactElement, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { canReadCalendars, requestCalendarAccess, type CalendarInfo } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { InlineAlert } from '@/components/inline-alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -99,8 +100,8 @@ export function CalendarIntegrationField(): ReactElement | null {
       <div>
         <InlineAlert tone="error">
           {status === 'notDetermined'
-            ? 'Kore needs permission to read your calendars.'
-            : 'Kore can’t read your calendars. Allow it under Privacy & Security → Calendars.'}
+            ? `${APP_NAME} needs permission to read your calendars.`
+            : `${APP_NAME} can’t read your calendars. Allow it under Privacy & Security → Calendars.`}
         </InlineAlert>
         <div className="mt-2">
           {status === 'notDetermined' ? (

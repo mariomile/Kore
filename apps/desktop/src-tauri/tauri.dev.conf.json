@@ -27,8 +27,10 @@
     ],
     "macOS": {
       "entitlements": "Entitlements.dev.plist",
+      "infoPlist": null,
       "files": {
-        "embedded.provisionprofile": null
+        "embedded.provisionprofile": null,
+        "Resources/en.lproj/InfoPlist.strings": null
       }
     }
   },

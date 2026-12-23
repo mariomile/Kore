@@ -1,6 +1,7 @@
 import { useId, useState, type ReactElement, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { icloudStatus } from '@kore/core'
+import { APP_NAME } from '@/lib/app-name'
 import { Cloud, Folder, FolderPlus } from '@/components/icons'
 import { getIsComposing } from '@meowdown/core'
 import { InlineAlert } from '@/components/inline-alert'
@@ -45,7 +46,7 @@ export function GraphChooser(): ReactElement {
   return (
     <ChooserShell>
       <div className="space-y-1.5 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight text-text">Welcome to Kore</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-text">Welcome to {APP_NAME}</h1>
         <p className="text-sm text-text-secondary">
           Your notes are plain Markdown files. Choose where they live, or open a vault you already
           have.

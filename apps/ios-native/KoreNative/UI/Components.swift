@@ -437,7 +437,7 @@ extension View {
             // The last row scrolls clear of the floating tab bar.
             .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
     }
 }
 

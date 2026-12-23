@@ -179,6 +179,7 @@ final class BlockGapTests: XCTestCase {
         app.buttons["post-words-done"].firstMatch.tap()
         XCTAssertTrue(holds("  > Small tools beat big plans. Always.\n"), "the words are in the note")
         p(0.8)
+        XCTAssertTrue(ring.exists, "the post stays selected whole")
         shot("post-edited")
         // Anywhere else on the card: the post on X.
         tap(card.midX, card.maxY - 24)

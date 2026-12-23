@@ -18,9 +18,12 @@ words for the person using the app: what they can now do, what works better.
 - A type's table and list are redrawn: sort, filter or hide a field from its column, and change a status in place.
 
 ### Faster
+- A type's table with hundreds of notes scrolls much more smoothly.
 - Writing in a long table stays quick: a key redraws its own row, not the whole table.
 
 ### Fixed
+- No more black or white corners beside the keyboard: the page goes on behind it, in chat, in search and in every sheet you type in.
+- Moving a line up stops under the note's properties and title: it no longer slips in among the properties.
 - A table wider than the screen keeps its columns: the words wrap inside their cell, and the bars no longer show. Tap a cell and you write right there.
 - Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
 - Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.

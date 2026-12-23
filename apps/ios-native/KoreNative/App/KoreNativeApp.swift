@@ -205,7 +205,6 @@ struct KoreNativeApp: App {
                             allPath = NavigationPath([route])
                         }, closed: { coverSearch(false) })
                         .environment(store)
-                        .coverSurface()
                     }
                     .sheet(item: $pairLink) { link in
                         NavigationStack { SyncPage(link: link.url) }

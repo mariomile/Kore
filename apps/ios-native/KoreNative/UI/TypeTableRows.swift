@@ -102,8 +102,9 @@ final class TypeRowsView: UIView, UIContextMenuInteractionDelegate {
         let across = sideways.map { convert($0.bounds, from: $0) } ?? convert(page.bounds, from: page)
         let down = upright.map { convert($0.bounds, from: $0) } ?? convert(page.bounds, from: page)
         let lines = table.window.lines(from: down.minY - Self.reach.height, to: down.maxY + Self.reach.height)
-        let columns = table.plot.slidingWindow.lines(from: across.minX - table.plot.slidingLeft - Self.reach.width,
-                                                     to: across.maxX - table.plot.slidingLeft + Self.reach.width)
+        // Where Title stays, the fields come into sight at its edge, not at the screen's.
+        let edge = across.minX - (table.plot.titleStays ? 0 : table.plot.slidingLeft)
+        let columns = table.plot.slidingWindow.lines(from: edge - Self.reach.width, to: across.maxX - table.plot.slidingLeft + Self.reach.width)
         for (line, view) in shown where !lines.contains(line) {
             view.isHidden = true
             spare.append(view)
@@ -135,12 +136,6 @@ final class TypeRowsView: UIView, UIContextMenuInteractionDelegate {
         }
         insertSubview(view, belowSubview: picker)
         return view
-    }
-
-    /// The notes in reading order, each with its title first.
-    override var accessibilityElements: [Any]? {
-        get { shown.sorted { $0.key < $1.key }.flatMap { $0.value.cells } }
-        set {}
     }
 
     // MARK: Touches
@@ -237,7 +232,8 @@ final class TypeRowView: UIView {
     private(set) var row: TypeRow?
     let title = TypeCellView()
     private var plot: TypeTablePlot?
-    /// Title and the columns that stay with it, over the ones that slide.
+    /// Title and the columns that stay with it: over the ones that slide, and
+    /// before them for VoiceOver, which reads the views in their order.
     private let staying = UIView()
     private var pinned: [TypeCellView] = []
     /// By column.
@@ -247,10 +243,14 @@ final class TypeRowView: UIView {
 
     init() {
         super.init(frame: .zero)
+        // VoiceOver reads a whole note before the next one.
+        shouldGroupAccessibilityChildren = true
         staying.backgroundColor = Tokens.surfaceApp
         staying.addSubview(title)
+        staying.layer.zPosition = 1
         line.backgroundColor = Tokens.border
         line.isUserInteractionEnabled = false
+        line.layer.zPosition = 2
         addSubview(staying)
         addSubview(line)
     }
@@ -296,7 +296,7 @@ final class TypeRowView: UIView {
         for index in columns where sliding[index] == nil {
             let cell = spare.popLast() ?? TypeCellView()
             cell.isHidden = false
-            if cell.superview == nil { insertSubview(cell, belowSubview: staying) }
+            if cell.superview == nil { addSubview(cell) }
             sliding[index] = cell
             fill(cell, index)
         }

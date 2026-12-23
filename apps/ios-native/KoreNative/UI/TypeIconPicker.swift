@@ -40,7 +40,7 @@ struct TypeIconPicker: View {
                 .padding(.bottom, Tokens.space6)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Icon")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

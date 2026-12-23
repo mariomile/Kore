@@ -76,6 +76,7 @@ struct AnthropicEngine: ChatEngine {
             case "tool_use":
                 var results: [[String: Any]] = []
                 for block in turn.content where block["type"] as? String == "tool_use" {
+                    try Task.checkCancellation()
                     guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
                     results.append(await call(name, id: id, input: turn.invalid.contains(id) ? nil : block["input"], tools: tools, out))
                 }
@@ -101,8 +102,7 @@ struct AnthropicEngine: ChatEngine {
         }.value
         switch result {
         case .success(let output):
-            out.yield(.activity(output.activity))
-            output.wrote.forEach { out.yield(.wrote($0)) }
+            out.report(output)
             return ["type": "tool_result", "tool_use_id": id, "content": output.text]
         case .failure(let error):
             out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))

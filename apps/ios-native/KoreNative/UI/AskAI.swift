@@ -14,6 +14,8 @@ import UIKit
 @Observable
 final class AskAIRun {
     enum Phase { case idle, streaming, done, failed(String) }
+    /// A model's words for a rendered prompt.
+    typealias Answer = @MainActor (ChatModelChoice, String) -> AsyncThrowingStream<String, Error>
 
     private(set) var phase = Phase.idle
     private(set) var text = ""
@@ -22,10 +24,17 @@ final class AskAIRun {
     private var task: Task<Void, Never>?
     private let selection: String
     private let isPrivate: () -> Bool
+    private let answer: Answer
 
-    init(selection: String, isPrivate: @escaping () -> Bool) {
+    init(selection: String, isPrivate: @escaping () -> Bool, answer: @escaping Answer = AskAIRun.answer(by:to:)) {
         self.selection = selection
         self.isPrivate = isPrivate
+        self.answer = answer
+    }
+
+    private static func answer(by choice: ChatModelChoice, to prompt: String) -> AsyncThrowingStream<String, Error> {
+        choice.config.map { LLM.stream($0, system: LLMWire.transformSystemPrompt, prompt: prompt) }
+            ?? AppleEngine.stream(system: LLMWire.transformSystemPrompt, prompt: prompt)
     }
 
     var streaming: Bool { if case .streaming = phase { true } else { false } }
@@ -44,19 +53,20 @@ final class AskAIRun {
         let choice = override ?? ChatSettings.model
         self.choice = choice
         phase = .streaming
-        let rendered = AIBuiltIns.render(prompt.body, selection: selection)
-        let stream = choice.config.map { LLM.stream($0, system: LLMWire.transformSystemPrompt, prompt: rendered) }
-            ?? AppleEngine.stream(system: LLMWire.transformSystemPrompt, prompt: rendered)
+        let stream = answer(choice, AIBuiltIns.render(prompt.body, selection: selection))
         task = Task {
+            var end = Phase.done
             do {
                 for try await delta in stream {
+                    guard !Task.isCancelled else { return }
                     text += delta
                 }
-                phase = .done
-            } catch is CancellationError {
             } catch {
-                phase = .failed(error.localizedDescription)
+                end = .failed(error.localizedDescription)
             }
+            // A run that a retry replaced says nothing about the new one.
+            guard !Task.isCancelled else { return }
+            phase = end
         }
     }
 

@@ -39,6 +39,22 @@ struct DemoEngine: ChatEngine {
     That's all of them.
     """
 
+    /// The answer to a question that names a card: a note's card, a picture
+    /// of the vault, a rule, and a picture on the web that stays a link.
+    private static let embeds = """
+    The plan is all in one note.
+
+    ::note{path="Projects/Project Atlas.md"}
+
+    ![[atlas.png]]
+
+    ---
+
+    The bigger map is online: ![World map](https://example.com/map.png)
+
+    That's the whole plan.
+    """
+
     private static let wrote = ["Projects/Project Atlas.md", "Projects/Garden.md", "Knowledge/Writing well.md", "Inbox/Recipes.md", "Inbox/Ideas for the weekend.md", "People/Ada Lovelace.md"]
 
     /// Harness only, `-KoreDemoTools YES`: runs the memory and collection tools
@@ -61,8 +77,7 @@ struct DemoEngine: ChatEngine {
             try? await Task.sleep(for: .milliseconds(500))
             do {
                 let output = try tools.run(name, input: input)
-                continuation.yield(.activity(output.activity))
-                output.wrote.forEach { continuation.yield(.wrote($0)) }
+                continuation.report(output)
                 lines.append("- **\(name)**: \(output.text.components(separatedBy: "\n").first ?? "")")
             } catch {
                 continuation.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
@@ -87,12 +102,14 @@ struct DemoEngine: ChatEngine {
                         try await Task.sleep(for: .milliseconds(1200))
                     }
                     var chunk = ""
-                    let asksTable = history.last { $0.role == .user }?.text.localizedCaseInsensitiveContains("table") == true
+                    let question = history.last { $0.role == .user }?.text ?? ""
+                    let asksTable = question.localizedCaseInsensitiveContains("table")
+                    let answer = asksTable ? Self.tables : question.localizedCaseInsensitiveContains("card") ? Self.embeds : Self.answer
                     if asksTable {
                         continuation.yield(.text("I'll count the notes of each type first."))
                         continuation.yield(.activity(ToolActivity(tool: "search_notes", summary: "Looked through notes")))
                     }
-                    for (i, word) in (asksTable ? Self.tables : Self.answer).split(separator: " ", omittingEmptySubsequences: false).enumerated() {
+                    for (i, word) in answer.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
                         chunk += (i == 0 ? "" : " ") + word
                         // Two or three words per delta, as a model's tokens arrive.
                         if i % 3 == 2 {

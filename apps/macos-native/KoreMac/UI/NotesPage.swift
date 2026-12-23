@@ -1,10 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// All notes, a folder, a type or a tag: Tauri's notes table
-/// (all-notes/all-notes-table.tsx). A toolbar, then Subject, Snippet, Types
-/// and Updated as columns under a hairline, newest first; a click on a row
-/// opens it. Cards are the other layout.
+/// All notes, a folder, a type or a tag. A toolbar, then one line a note,
+/// newest first in groups of days; a click on a row opens it. Cards are the
+/// other layout.
 struct NotesPage: View {
     enum Scope: Hashable {
         case all
@@ -52,6 +51,8 @@ struct NotesPage: View {
             let scope: Scope, show: String, filter: String, sort: String
             let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
             let files: [VaultFile], tagged: Int, below: Bool
+            /// "Today" is another day tomorrow.
+            let types: [NoteType], day: Date
         }
         var key: Key?
         var tagged: [NoteSummary] = []
@@ -61,12 +62,15 @@ struct NotesPage: View {
         /// The notes and files as one sorted stream: what the cards show.
         var cards: [CardItem] = []
         var subfolders: [String] = []
+        /// The list layout's rows.
+        var rows: [NotesRowTable.Entry] = []
     }
 
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
-                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }())
+                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }(),
+                              types: store.types, day: Calendar.current.startOfDay(for: .now))
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
             if filter.isEmpty { Self.kept[scope] = listing }
@@ -77,6 +81,7 @@ struct NotesPage: View {
             listing.files = listedFiles
             listing.cards = CardItem.merged(listing.notes, listing.files, by: sort == "title" ? .title : .newest)
             listing.subfolders = listedSubfolders
+            listing.rows = rows(of: listing)
         }
         return listing
     }
@@ -92,7 +97,7 @@ struct NotesPage: View {
                 .clipped()
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .frame(height: 56)
+                .frame(height: MacTokens.pageBar)
             if notes.isEmpty && subfolderList.isEmpty && shownFiles.isEmpty && store.loaded {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
                 Spacer()
@@ -118,7 +123,7 @@ struct NotesPage: View {
                     .padding(.bottom, MacTokens.space10)
                 }
             } else {
-                NotesTable(notes: rows, folders: subfolderList)
+                NotesTable(entries: current.rows)
             }
         }
         // Cards sit one step above a sunken ground, the toolbar on it too,
@@ -155,12 +160,12 @@ struct NotesPage: View {
             if case .folder = scope {
                 FilterField(text: $filter)
             } else {
-                PageTitle(title, count: count)
+                PageTitle(title, count: (notes.count + shownFiles.count).formatted())
                     .padding(.trailing, MacTokens.space2)
             }
             SortMenu(sort: $sort)
-            Spacer(minLength: MacTokens.space2)
             if scope == .all { ShowMenu(show: $show, files: files) }
+            Spacer(minLength: MacTokens.space2)
             LayoutToggle(layout: $layout)
             if case .folder(let folder) = scope, !folder.isEmpty {
                 Menu {
@@ -197,7 +202,7 @@ struct NotesPage: View {
 
     private var title: String {
         switch scope {
-        case .all: "Notes"
+        case .all: "All notes"
         case .folder(let f): (f as NSString).lastPathComponent
         case .type(let key): store.type(key)?.name ?? key
         case .tag(let tag): "#" + tag
@@ -228,26 +233,35 @@ struct NotesPage: View {
         case let value where value.hasPrefix(ShowMenu.typePrefix):
             let key = String(value.dropFirst(ShowMenu.typePrefix.count))
             return notes.filter { store.noteTags[$0.path]?.contains(key) == true }
-        case let value where value.hasPrefix(ShowMenu.filePrefix): return []
+        case let value where value == ShowMenu.files || value.hasPrefix(ShowMenu.filePrefix): return []
         default: return notes
         }
     }
 
-    /// "1,700 images", "342 PDFs", "2,412 items", or how many notes.
-    private var count: String {
-        let notes = notes.count, files = shownFiles.count, total = notes + files
-        let noun = shownKind.map { total == 1 ? $0.noun : $0.nouns } ?? (files > 0 ? (total == 1 ? "item" : "items") : (total == 1 ? "note" : "notes"))
-        return "\(total.formatted()) \(noun)"
+    /// The list layout's rows: a folder's subfolders, then the notes in
+    /// groups of days, or in one run when they are sorted by title. All notes
+    /// lists its files as rows of their own.
+    private func rows(of listing: Listing) -> [NotesRowTable.Entry] {
+        let summaries = listing.subfolders.isEmpty ? [:] : FolderSummaries.of(store)
+        let folders = listing.subfolders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) }
+        let listed = scope == .all ? listing.cards.map(Self.row) : listing.notes
+        let types = Dictionary(store.types.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let noteTags = store.noteTags
+        func entry(_ note: NoteSummary, timed: Bool) -> NotesRowTable.Entry {
+            .note(note, type: noteTags[note.path]?.lazy.compactMap { types[$0] }.first, timed: timed)
+        }
+        guard sort != "title" else { return folders + listed.map { entry($0, timed: false) } }
+        return folders + DayGroups.of(listed, date: \.modified).flatMap { group -> [NotesRowTable.Entry] in
+            // The label says the day, so a row under Yesterday says the hour.
+            let timed = group.label == DayGroups.yesterday
+            return [.label(group.label)] + group.items.map { entry($0, timed: timed) }
+        }
     }
 
-    /// The list layout's rows. All notes lists its files as rows of their own.
-    private var rows: [NoteSummary] {
-        guard scope == .all else { return notes }
-        return cards.map { card in
-            switch card {
-            case .note(let note): note
-            case .file(let file): NoteSummary(path: file.path, title: file.name, preview: "", modified: file.modified, folder: file.folder)
-            }
+    private static func row(_ card: CardItem) -> NoteSummary {
+        switch card {
+        case .note(let note): note
+        case .file(let file): NoteSummary(path: file.path, title: file.name, preview: "", modified: file.modified, folder: file.folder)
         }
     }
 
@@ -266,7 +280,7 @@ struct NotesPage: View {
         case .folder(let folder):
             let q = filter.trimmingCharacters(in: .whitespaces)
             found = files.filter { $0.folder == folder && (q.isEmpty || $0.name.localizedStandardContains(q)) }
-        case .all where show == ShowMenu.everything: found = files
+        case .all where show == ShowMenu.everything || show == ShowMenu.files: found = files
         case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []
         case .type, .tag: found = []
         }
@@ -294,111 +308,62 @@ struct NotesPage: View {
     }
 }
 
-/// The notes as Tauri's table: a sticky header over hairline-free rows.
+/// The notes as lines: no column titles, no lines between them.
 struct NotesTable: View {
-    let notes: [NoteSummary]
-    var folders: [String] = []
+    let entries: [NotesRowTable.Entry]
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
 
-    /// The table's gutter (`pl-12`), where a row's select dot sits.
     /// Page content sits 32 from both page edges (design system §11).
     static let inset: CGFloat = MacTokens.pageGutter
     static let trailing: CGFloat = MacTokens.pageGutter
 
     var body: some View {
         // Resizing changes column widths, not the table's backing data.
-        let summaries = FolderSummaries.of(store)
-        let entries = folders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
-        return GeometryReader { geo in
-            table(NotesGrid(width: geo.size.width), entries: entries)
-        }
-    }
-
-    private func table(_ grid: NotesGrid, entries: [NotesRowTable.Entry]) -> some View {
-        VStack(spacing: 0) {
-            NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Type"), updated: Text("Updated"))
-                .font(MacTokens.meta)
-                .foregroundStyle(MacTokens.textSecondary)
-                .padding(.vertical, MacTokens.space2)
-            NotesRowTable(entries: entries, grid: grid, bottomInset: MacTokens.space6,
+        GeometryReader { geo in
+            NotesRowTable(entries: entries, grid: NotesGrid(width: geo.size.width), bottomInset: MacTokens.space6,
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
                               NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
                           })
         }
-        .environment(\.notesGrid, grid)
-    }
-
-    /// The grid every row follows (`ALL_NOTES_GRID`).
-    static func columns<A: View, B: View, C: View, D: View>(subject: A, snippet: B, types: C, updated: D) -> some View {
-        GridRow(subject: subject, snippet: snippet, types: types, updated: updated)
     }
 }
 
-/// Tauri's `grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,11rem)_6rem]`
-/// with `gap-4`: subject and types grow to their caps (240 and 176), and the
-/// snippet takes what is left, so a narrow page keeps titles readable and
-/// drops the snippet first.
+/// A row's columns with 16 between them: the title behind its icon grows to
+/// its cap, the type and the date keep their widths, and the opening sentence
+/// takes what is left, so a narrow page keeps titles readable and drops the
+/// sentence first.
 struct NotesGrid: Equatable {
-    var subject: CGFloat = 240
+    var subject: CGFloat = 264
     var snippet: CGFloat = 0
-    var types: CGFloat = 128
+    var types: CGFloat = 96
     var updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
         let available = max(0, width - NotesTable.inset - NotesTable.trailing)
-        // A readable subject first, then the date, the type chips and the
-        // snippet. The snippet takes what is left once the subject has its
-        // 200–240 and the chips their 128: at a 1000 pt window it reads a
-        // sentence, not 18 characters (UX audit A12).
+        // A readable title first, then the date, the type and the sentence.
+        // The sentence takes what is left once the title has its 200 to 264
+        // and the type its 96: at a 1000 pt window it reads whole, not as 18
+        // characters (UX audit A12).
         subject = available
         types = 0
         guard available >= 144 + NotesGrid.gap + updated else { updated = 0; return }
         subject -= updated + NotesGrid.gap
         guard subject >= 180 + NotesGrid.gap + 88 else { return }
-        types = min((subject - NotesGrid.gap) / 4, 128)
+        types = min((subject - NotesGrid.gap) / 4, 96)
         subject -= types + NotesGrid.gap
         guard subject >= 200 + NotesGrid.gap + 120 else { return }
-        let kept = max(200, min(240, subject * 0.4))
+        let kept = max(200, min(264, subject * 0.4))
         snippet = subject - kept - NotesGrid.gap
         subject = kept
     }
 }
 
-private struct NotesGridKey: EnvironmentKey { static let defaultValue = NotesGrid() }
-extension EnvironmentValues {
-    var notesGrid: NotesGrid {
-        get { self[NotesGridKey.self] }
-        set { self[NotesGridKey.self] = newValue }
-    }
-}
-
-private struct GridRow<A: View, B: View, C: View, D: View>: View {
-    let subject: A, snippet: B, types: C, updated: D
-    @Environment(\.notesGrid) private var grid
-
-    var body: some View {
-        HStack(spacing: NotesGrid.gap) {
-            // Subject and snippet may give way (a legacy scroller narrows
-            // the rows a little), so rows stay on the header's left edge.
-            subject.frame(minWidth: 0, maxWidth: grid.subject, alignment: .leading).layoutPriority(1)
-            if grid.snippet > 0 { snippet.frame(width: grid.snippet, alignment: .leading).clipped() }
-            if grid.types > 0 { types.frame(width: grid.types, alignment: .trailing) }
-            if grid.updated > 0 { updated.frame(width: grid.updated, alignment: .trailing) }
-        }
-        .lineLimit(1)
-        .padding(.leading, NotesTable.inset)
-        .padding(.trailing, NotesTable.trailing)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// One note in the table (all-notes-row.tsx).
 /// A note's tags as Kore's option chips (tags/tag-chips.tsx): two at most,
 /// the rest folded into a count, each in its hashed colour.
 struct TagChips: View {
@@ -457,7 +422,7 @@ struct SortMenu: View {
 
 /// All notes' one Show pill (show-menu.tsx): one choice, one list.
 struct ShowMenu: View {
-    static let everything = "everything", notes = "notes", noType = "no-type"
+    static let everything = "everything", notes = "notes", files = "files", noType = "no-type"
     static let typePrefix = "type:", filePrefix = "file:"
     @Binding var show: String
     let files: [VaultFile]
@@ -469,19 +434,19 @@ struct ShowMenu: View {
             Picker("Show", selection: $show) {
                 Label("Everything", image: KoreIcon.asset("Layers", size: 16)).tag(Self.everything)
                 Label("Notes", image: KoreIcon.asset("Note", size: 16)).tag(Self.notes)
-                Label("No type", image: KoreIcon.asset("Circle", size: 16)).tag(Self.noType)
+                Label("Files", image: KoreIcon.asset("Paperclip", size: 16)).tag(Self.files)
             }
             .pickerStyle(.inline)
-            if !store.types.isEmpty {
-                Picker("Types", selection: $show) {
-                    ForEach(store.types, id: \.key) { type in
-                        Text(type.name).badge(store.noteCount(ofType: type.key)).tag(Self.typePrefix + type.key)
-                    }
+            .labelsHidden()
+            Picker("Types", selection: $show) {
+                ForEach(store.types, id: \.key) { type in
+                    label(of: type).badge(store.noteCount(ofType: type.key)).tag(Self.typePrefix + type.key)
                 }
-                .pickerStyle(.inline)
+                Label("No type", image: KoreIcon.asset("Note", size: 16)).badge(store.noteCount(ofType: "")).tag(Self.noType)
             }
+            .pickerStyle(.inline)
             if !kinds.isEmpty {
-                Picker("Files", selection: $show) {
+                Picker("Files of one kind", selection: $show) {
                     ForEach(kinds) { kind in
                         Label(kind.title, image: KoreIcon.asset(kind.icon, size: 16)).tag(Self.filePrefix + kind.rawValue)
                     }
@@ -506,15 +471,20 @@ struct ShowMenu: View {
         .help("Show")
     }
 
+    @ViewBuilder private func label(of type: NoteType) -> some View {
+        if let glyph = type.glyph { Text("\(glyph)  \(type.name)") } else { Label(type.name, image: KoreIcon.asset(type.symbol ?? "Note", size: 16)) }
+    }
+
     private var label: String {
         switch show {
         case Self.notes: return "Notes"
+        case Self.files: return "Files"
         case Self.noType: return "No type"
         case let value where value.hasPrefix(Self.typePrefix):
-            return store.type(String(value.dropFirst(Self.typePrefix.count)))?.name ?? "Show"
+            return store.type(String(value.dropFirst(Self.typePrefix.count)))?.name ?? "Everything"
         case let value where value.hasPrefix(Self.filePrefix):
-            return VaultFile.Kind(rawValue: String(value.dropFirst(Self.filePrefix.count)))?.title ?? "Show"
-        default: return "Show"
+            return VaultFile.Kind(rawValue: String(value.dropFirst(Self.filePrefix.count)))?.title ?? "Everything"
+        default: return "Everything"
         }
     }
 }

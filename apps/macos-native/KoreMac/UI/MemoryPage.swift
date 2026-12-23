@@ -71,7 +71,7 @@ struct MemoryPage: View {
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
-        .frame(height: 56)
+        .frame(height: MacTokens.pageBar)
     }
 
     private func identity(_ config: CyberBrainConfig) -> [MemoryIdentityLink] {

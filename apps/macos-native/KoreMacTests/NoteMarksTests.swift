@@ -132,6 +132,9 @@ import XCTest
 
     func testAPreviewKeepsCodeAndDropsTheCommentAfterIt() {
         XCTAssertEqual(NotePreview.previewBody("Write `%%` then %%secret%%go.\nNext", title: "T"), "Write `%%` then go.\nNext")
+        let long = (1...80).map { $0 == 70 ? "The ridge route" : "Line \($0)" }
+        XCTAssertEqual(NotePreview.previewBody(long.joined(separator: "\n"), title: "T", words: ["ridge"]).components(separatedBy: "\n").prefix(5),
+                       ["…", "", "Line 68", "Line 69", "The ridge route"], "a word far down is in sight")
     }
 
     func testEveryTaskStateHasItsSignInACard() {

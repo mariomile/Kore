@@ -429,7 +429,7 @@ struct ActivityPage: View {
         let sittings = ActivityLog.sittings(commits)
         PageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                PageTitle("Activity").frame(height: 56)
+                PageTitle("Activity").frame(height: MacTokens.pageBar)
                 Text("What you and your agents changed in this vault, newest first.")
                     .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
                 if noHistory {

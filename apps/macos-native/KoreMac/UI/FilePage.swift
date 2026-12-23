@@ -54,7 +54,7 @@ struct FilePage: View {
             // A lone pane's split button sits in this corner: its controls
             // stop the same gap before it as a note's do.
             .padding(.trailing, visibility.split ? 28 : PaneCorner.room(for: .file(path)))
-            .frame(height: 56)
+            .frame(height: MacTokens.pageBar)
             Group {
                 if !FileManager.default.fileExists(atPath: url.path) {
                     EmptyState(icon: "Paperclip", title: "This file isn't in the vault", detail: path)

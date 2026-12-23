@@ -271,6 +271,8 @@ enum MacTokens {
     /// which the tab strip shares with the traffic lights.
     static let sidebarWidth: CGFloat = 260
     static let titleBar: CGFloat = 44
+    /// A page's own top line, its title and tools.
+    static let pageBar: CGFloat = 56
     /// Where chrome starts after the traffic lights (`pl-21`).
     static let trafficLightClearance: CGFloat = 84
 

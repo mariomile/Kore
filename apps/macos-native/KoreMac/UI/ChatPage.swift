@@ -518,6 +518,22 @@ struct MacMarkdownText: View {
     var selectable = true
     /// The text is still arriving.
     var streaming = false
+    /// Words to mark in it: what a search looked for.
+    var marks: [String] = []
+    /// What was read of it: other marks alone parse nothing again.
+    @State private var read = Reading()
+
+    private final class Reading {
+        let blocks = Once<String, [Block]>()
+        private var lines: [String: AttributedString] = [:]
+
+        func inline(_ text: String) -> AttributedString {
+            if let line = lines[text] { return line }
+            let line = MacMarkdownText.inline(text)
+            lines[text] = line
+            return line
+        }
+    }
 
     @ViewBuilder var body: some View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
@@ -525,7 +541,7 @@ struct MacMarkdownText: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            let blocks = Self.blocks(markdown, streaming: streaming)
+            let blocks = marks.isEmpty ? Self.blocks(markdown, streaming: streaming) : read.blocks(markdown) { Self.blocks(markdown) }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
@@ -540,21 +556,23 @@ struct MacMarkdownText: View {
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
+    private func words(_ text: String) -> AttributedString { marks.isEmpty ? Self.inline(text) : read.inline(text).marking(marks) }
+
     @ViewBuilder private func view(_ block: Block) -> some View {
         switch block {
         case .heading(let text, let level):
-            Text(Self.inline(text))
+            Text(words(text))
                 .font(MacTokens.font(level == 1 ? MacTokens.textLg : MacTokens.textBase, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .padding(.top, MacTokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 Text(marker).font(MacTokens.font(size)).foregroundStyle(MacTokens.textMuted).frame(minWidth: 12, alignment: .leading)
-                Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(4)
+                Text(words(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(4)
             }
             .padding(.leading, CGFloat(depth) * MacTokens.space4)
         case .quote(let text):
-            Text(Self.inline(text))
+            Text(words(text))
                 .font(MacTokens.font(size))
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.horizontal, MacTokens.space3)
@@ -568,11 +586,11 @@ struct MacMarkdownText: View {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
                     KoreIcon(name: MacBlock.icon(for: kind), size: 16)
-                    Text(Self.inline(title)).font(MacTokens.font(size, .semibold))
+                    Text(words(title)).font(MacTokens.font(size, .semibold))
                 }
                 .foregroundStyle(tint)
                 if !text.isEmpty {
-                    Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
+                    Text(words(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
                 }
             }
             .padding(.horizontal, MacTokens.space3)
@@ -591,13 +609,15 @@ struct MacMarkdownText: View {
             ReplyTableView(table: table, style: ReplyTableStyle(
                 band: MacTokens.surfaceHover, radius: MacTokens.radiusLg,
                 headFont: MacTokens.font(size - 1, .semibold), headInk: MacTokens.textSecondary,
-                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: Self.inline)
+                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: words)
                 .equatable()
+                // Its cells are compared by the table alone: other marks are another table.
+                .id(marks)
         case .rule:
             // A pause in the answer: a short tone mark, never a full-width line.
             Capsule().fill(MacTokens.surfaceHover).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
         case .paragraph(let text):
-            Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
+            Text(words(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
         }
     }
 

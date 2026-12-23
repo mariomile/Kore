@@ -96,8 +96,8 @@ struct SettingsSheet: View {
         }
         .allowsHitTesting(session.showsSettings)
         .background {
-            // Escape puts Settings away wherever the focus is.
-            Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
+            // Escape puts Settings away wherever the focus is, once no dialog lies over it.
+            Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).disabled(session.dialog != nil).opacity(0).allowsHitTesting(false)
         }
     }
 
@@ -124,16 +124,17 @@ struct SettingsSheet: View {
                 .modifier(PageColumn())
             }
             .scrollIndicators(.automatic)
-            .safeAreaBar(edge: .top, spacing: 0) {
+            // On the page's own surface: macOS's soft edge drew the rows through the title.
+            .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
                     .modifier(PageColumn())
                     .frame(height: 52)
                     .overlay(alignment: .trailing) {
                         StripButton(icon: "Close", help: "Close  esc") { close() }.padding(.trailing, MacTokens.space3)
                     }
+                    .background(MacTokens.surface)
                     .id(look)
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
             .background { MacTokens.surface.id(look) }
         }
         .background { MacTokens.surfaceApp.id(look) }

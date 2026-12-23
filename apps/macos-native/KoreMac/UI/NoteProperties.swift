@@ -139,7 +139,7 @@ struct NoteProperties: View {
 
     /// One change to the note's text: through the open editor, or the file.
     private func rewrite(_ change: @escaping (String) -> String?) {
-        if let handle = handle ?? (session.livePath == path ? session.liveHandle : nil) {
+        if let handle = handle ?? session.liveEditor(of: path) {
             handle.rewrite { change($0) ?? $0 }
             return
         }

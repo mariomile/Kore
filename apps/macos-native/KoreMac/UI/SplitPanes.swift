@@ -131,6 +131,18 @@ final class PaneArea: PageCard {
         keysDue = pane
     }
 
+    /// Settings or a dialog came over the pages (`covered`), or went away: no
+    /// key reaches a note under one, and the note has them again after, unless
+    /// something else took them.
+    func holdKeys(_ covered: Bool) {
+        guard let window else { return }
+        if covered {
+            if focusedBox?.keepKeys() == true { window.makeFirstResponder(nil) }
+        } else if window.firstResponder === window {
+            focusedBox?.returnKeys()
+        }
+    }
+
     /// The pane with the focus, on screen.
     var focusedBox: PaneBox? { focus.flatMap { boxes[$0] } }
 

@@ -5,9 +5,6 @@ import Foundation
 //
 // - Starter schemas for a type with no properties (lib/tags/schema-presets.ts,
 //   core tags/default-objects.ts): one tap seeds editable rows, nothing saved.
-// - The views the properties unlock (tag-views-list.tsx, schema-views.ts):
-//   Table, Board, Calendar, each Ready or with the one button that adds what
-//   it needs.
 // - "Suggest with AI" (lib/tags/schema-ai-prompt.ts): the chat request,
 //   drafted, never sent.
 // - The type's home folder (core tags/type-folder.ts, use-type-folder-choices.ts).

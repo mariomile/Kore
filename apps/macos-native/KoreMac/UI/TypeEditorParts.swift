@@ -28,6 +28,7 @@ struct SettingGroup<Content: View>: View {
 
 /// A row's quiet icon button: move, remove.
 struct SettingIconButton: View {
+    @Environment(\.isEnabled) private var enabled
     let icon: String
     let help: String
     let action: () -> Void
@@ -44,6 +45,7 @@ struct SettingIconButton: View {
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .opacity(enabled ? 1 : 0.4)
         .iconHelp(help)
     }
 }

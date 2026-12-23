@@ -139,6 +139,29 @@ final class TypeViewsEditTests: XCTestCase {
         XCTAssertEqual(draft.properties.map(\.name), ["Author", "Published"], "an edited property is the user's")
     }
 
+    func testAViewUsesThePropertyOfATypeThisOneBuildsOn() throws {
+        try "---\nkore: tag\nproperties:\n  - name: Due\n    key: due\n    type: date\n---\n"
+            .write(to: root.appendingPathComponent("tags/work.md"), atomically: true, encoding: .utf8)
+        var draft = try book("extends:\n  - work\n")
+        var views = edit(draft)
+        views.types = vault.noteTypes()
+        views.add(.calendar, to: &draft)
+        XCTAssertEqual(draft.properties.map(\.name), ["Author"], "the page already places by Due")
+        XCTAssertEqual(views.detail(of: draft.views[1], in: draft), "Placed by Due")
+    }
+
+    func testUndoBringsBackThePropertyLostSince() throws {
+        var draft = try book()
+        var views = edit(draft)
+        let calendar = views.add(.calendar, to: &draft), timeline = views.add(.timeline, to: &draft)
+        views.remove(calendar, from: &draft)
+        views.setLayout(timeline, .grid, in: &draft)
+        XCTAssertEqual(draft.properties.map(\.name), ["Author"])
+        views.undoRemove(in: &draft)
+        XCTAssertEqual(draft.properties.map(\.name), ["Author", "Date"])
+        XCTAssertEqual(views.detail(of: draft.views[1], in: draft), "Placed by Date, a new property")
+    }
+
     func testABoardBringsAStatusUnderAFreeName() throws {
         var draft = try book()
         draft.properties.append(TypeProperty(name: "Status", key: "status", type: "text"))

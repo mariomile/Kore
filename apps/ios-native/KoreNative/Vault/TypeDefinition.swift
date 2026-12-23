@@ -87,10 +87,7 @@ struct TypeProperty: Equatable, Identifiable {
     mutating func moveOptions(fromOffsets source: IndexSet, toOffset destination: Int) {
         alignStoredOptions()
         var pairs = Array(zip(options, storedOptions))
-        let moving = source.sorted().map { pairs[$0] }
-        for i in source.sorted(by: >) { pairs.remove(at: i) }
-        let at = destination - source.filter { $0 < destination }.count
-        pairs.insert(contentsOf: moving, at: at)
+        pairs.relocate(fromOffsets: source, toOffset: destination)
         options = pairs.map(\.0)
         storedOptions = pairs.map(\.1)
     }
@@ -676,5 +673,15 @@ struct TypeChoice: Identifiable, Equatable {
             out.append(TypeChoice(key: folded, name: last.prefix(1).uppercased() + last.dropFirst(), icon: nil))
         }
         return out
+    }
+}
+
+extension Array {
+    /// A list's own drag, without SwiftUI: `destination` counts the places
+    /// before the move.
+    mutating func relocate(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let moving = source.map { self[$0] }
+        for index in source.reversed() { remove(at: index) }
+        insert(contentsOf: moving, at: destination - source.filter { $0 < destination }.count)
     }
 }

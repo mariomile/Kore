@@ -10,6 +10,8 @@ struct TypeViewsEdit {
     let layouts: [SavedView.Layout]
     /// The view taken out last, for Undo.
     private(set) var removed: Removed?
+    /// The vault's types: a view can use a property of a type this one builds on.
+    var types: [NoteType] = []
     /// The type's one view while it has none saved, with the id it would be saved under.
     private let live: SavedView
     private let startedLive: Bool
@@ -56,7 +58,7 @@ struct TypeViewsEdit {
     /// What the view does with the type's properties, or what it still needs.
     func detail(of view: SavedView, in draft: TypeDefinition) -> String {
         func by(_ verb: String, needs: String) -> String {
-            guard let property = Self.field(of: view, in: draft.properties) else { return needs }
+            guard let property = Self.field(of: view, in: properties(of: draft)) else { return needs }
             let name = property.name.trimmingCharacters(in: .whitespaces)
             let new = brought.contains { $0.id == property.id } ? ", a new property" : ""
             return "\(verb) \(name.isEmpty ? "a property without a name" : name)\(new)"
@@ -69,6 +71,18 @@ struct TypeViewsEdit {
         case .timeline: return by("Bars placed by", needs: "Needs a Date property")
         case .grid: return "Cards with covers"
         }
+    }
+
+    /// What the type's page draws with: its own properties, then the ones of
+    /// the types it builds on.
+    private func properties(of draft: TypeDefinition) -> [TypeProperty] {
+        var all = draft.properties
+        for parent in draft.parents {
+            for property in types.first(where: { $0.key == NoteType.fold(parent) })?.properties ?? [] where !all.contains(where: { $0.key == property.key }) {
+                all.append(TypeProperty(name: property.name, key: property.key, type: property.type))
+            }
+        }
+        return all
     }
 
     /// The property a board lanes by, a calendar or a timeline places by.
@@ -117,6 +131,7 @@ struct TypeViewsEdit {
         var view = removed.view
         view.name = TypeViews.uniqueName(view.name, among: views(in: draft).map(\.name))
         change(&draft) { $0.insert(view, at: min(removed.index, $0.count)) }
+        bringField(for: view, to: &draft)
         self.removed = nil
     }
 
@@ -129,11 +144,7 @@ struct TypeViewsEdit {
 
     /// A list's own drag: `destination` counts the places before the move.
     func move(fromOffsets source: IndexSet, toOffset destination: Int, in draft: inout TypeDefinition) {
-        change(&draft) { views in
-            let moving = source.map { views[$0] }
-            for index in source.reversed() { views.remove(at: index) }
-            views.insert(contentsOf: moving, at: destination - source.count { $0 < destination })
-        }
+        change(&draft) { $0.relocate(fromOffsets: source, toOffset: destination) }
     }
 
     /// Names a view, never the same as another; an empty name changes nothing.
@@ -183,15 +194,17 @@ struct TypeViewsEdit {
         case .board: starter = TypeProperty(name: "Status", key: "status", type: "status", options: ["To do", "In progress", "Done"])
         case .calendar, .timeline: starter = TypeProperty(name: "Date", key: "date", type: "date")
         }
-        guard Self.field(of: view, in: draft.properties) == nil else { return }
-        let property = TypeEditing.freeStarter(starter, among: draft.properties)
+        let properties = properties(of: draft)
+        guard Self.field(of: view, in: properties) == nil else { return }
+        let property = TypeEditing.freeStarter(starter, among: properties)
         brought.append(property)
         draft.properties.append(property)
     }
 
     /// Takes out the properties views brought that no view uses and nobody edited.
     @discardableResult private func takeUnusedFields(from draft: inout TypeDefinition) -> [(property: TypeProperty, index: Int)] {
-        let used = views(in: draft).compactMap { Self.field(of: $0, in: draft.properties)?.id }
+        let properties = properties(of: draft)
+        let used = views(in: draft).compactMap { Self.field(of: $0, in: properties)?.id }
         var taken: [(property: TypeProperty, index: Int)] = []
         for property in brought where !used.contains(property.id) {
             guard let index = draft.properties.firstIndex(where: { $0.id == property.id }), draft.properties[index] == property else { continue }

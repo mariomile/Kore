@@ -224,7 +224,8 @@ struct MacTypeEditor: View {
                                 move: { move(property.id, by: $0) },
                                 remove: { remove(property.id) })
                 }
-                if let removed {
+                // Gone once its key is taken again, by a view's own property or a new one.
+                if let removed, !draft.properties.contains(where: { !$0.key.isEmpty && $0.key == removed.property.key }) {
                     let name = removed.property.name.trimmingCharacters(in: .whitespaces)
                     RemovedRow(name: name.isEmpty ? "a property" : name) {
                         draft.properties.insert(removed.property, at: min(removed.index, draft.properties.count))
@@ -410,6 +411,7 @@ struct MacTypeEditor: View {
         draft = definition
         original = definition
         viewsEdit = Self.viewsEdit(of: definition)
+        viewsEdit.types = store.types
     }
 
     private static func viewsEdit(of definition: TypeDefinition) -> TypeViewsEdit {

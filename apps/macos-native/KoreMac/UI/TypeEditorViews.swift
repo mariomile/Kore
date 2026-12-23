@@ -31,20 +31,24 @@ struct TypeEditorViews: View {
                 .padding(.top, MacTokens.space1)
             ChipFlow(spacing: MacTokens.space2) {
                 ForEach(edit.missing(in: draft), id: \.self) { layout in
-                    Button { edit.add(layout, to: &draft) } label: { PillLabel(title: layout.label, icon: "Plus", chevron: false) }
+                    Button { add(layout) } label: { PillLabel(title: layout.label, icon: "Plus", chevron: false) }
                         .buttonStyle(.korePlain)
                         .accessibilityLabel("Add \(layout.label)")
                         .accessibilityIdentifier("type-view-add-\(layout.rawValue)")
                 }
                 Menu {
                     ForEach(edit.present(in: draft), id: \.self) { layout in
-                        Button { edit.add(layout, to: &draft) } label: { Label(layout.label, image: layout.icon) }
+                        Button { add(layout) } label: { Label(layout.label, image: layout.icon) }
                     }
                 } label: { PillLabel(title: "Another", icon: "Plus") }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .accessibilityIdentifier("type-view-another")
             }
         }
+    }
+
+    private func add(_ layout: SavedView.Layout) {
+        withAnimation(MacTokens.snappy) { _ = edit.add(layout, to: &draft) }
     }
 }
 
@@ -63,6 +67,8 @@ private struct TypeEditorViewRow: View {
     /// The name an emptied field goes back to.
     @State private var kept = ""
     @FocusState private var naming: Bool
+    /// The keyboard is on the arrows or the bin, which show then too.
+    @FocusState private var acting: Bool
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
@@ -81,11 +87,12 @@ private struct TypeEditorViewRow: View {
             Spacer(minLength: MacTokens.space3)
             if count > 1 {
                 HStack(spacing: 0) {
-                    SettingIconButton("ArrowUp", "Move up") { move(-1) }.disabled(place == 0).opacity(place == 0 ? 0.4 : 1)
-                    SettingIconButton("ArrowDown", "Move down") { move(1) }.disabled(place == count - 1).opacity(place == count - 1 ? 0.4 : 1)
+                    SettingIconButton("ArrowUp", "Move up") { move(-1) }.disabled(place == 0)
+                    SettingIconButton("ArrowDown", "Move down") { move(1) }.disabled(place == count - 1)
                     SettingIconButton("Trash", "Remove view", action: remove)
                 }
-                .opacity(hovering ? 1 : 0)
+                .focused($acting)
+                .opacity(hovering || naming || acting ? 1 : 0)
             }
             Menu {
                 ForEach(choices, id: \.self) { layout in

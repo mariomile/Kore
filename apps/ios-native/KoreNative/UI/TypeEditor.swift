@@ -196,6 +196,7 @@ struct TypeEditorSheet: View {
     }
 
     private func load() async {
+        viewsEdit.types = store.types
         let others = store.types.map(\.key).filter { $0 != key }
         var builds: [String: [String]] = [:]
         for other in others { builds[other] = store.vault.typeDefinition(store.types.first { $0.key == other }?.tag ?? other).parents }

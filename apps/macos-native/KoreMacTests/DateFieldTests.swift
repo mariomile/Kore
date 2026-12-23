@@ -36,4 +36,54 @@ import XCTest
         XCTAssertEqual(picked.map(NoteProperties.isoDay.string), "2027-01-07")
         XCTAssertEqual(closed, 1)
     }
+
+    /// Today is the one filled day, as on the Month page, whatever day the
+    /// note holds. The pictures are kept with the run.
+    func testTodayIsTheFilledDay() async throws {
+        let calendar = DateDisplay.calendar, today = calendar.startOfDay(for: .now)
+        let near = [-3, 3].compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        let held = try XCTUnwrap(near.first { calendar.isDate($0, equalTo: today, toGranularity: .month) })
+        for dark in [false, true] {
+            let host = NSHostingView(rootView: DateField(day: held, pick: { _ in }, clear: {}, close: {}).background(MacTokens.surface))
+            host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            addTeardownBlock { @MainActor in window.close() }
+            try await Task.sleep(for: .milliseconds(400))
+            let map = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: map)
+
+            let picture = NSImage(size: host.bounds.size)
+            picture.addRepresentation(map)
+            let kept = XCTAttachment(image: picture)
+            kept.name = "date-card-\(dark ? "dark" : "light")"
+            kept.lifetime = .keepAlways
+            add(kept)
+
+            let area = try filled(map, in: host.effectiveAppearance) * host.bounds.width * host.bounds.height
+            print("Executed rows calendar \(dark ? "dark" : "light"): size \(host.bounds.size), filled \(Int(area)) pt²")
+            // A 28 pt disc is 616 pt², less its number.
+            XCTAssertTrue((400...640).contains(area), "one day is filled, not \(area) pt²")
+        }
+    }
+
+    /// The share of the picture in the accent's fill.
+    private func filled(_ map: NSBitmapImageRep, in appearance: NSAppearance) throws -> CGFloat {
+        var fill: NSColor?
+        appearance.performAsCurrentDrawingAppearance { fill = MacTokens.ns(.accentFill).usingColorSpace(.sRGB) }
+        let accent = try XCTUnwrap(fill)
+        var count = 0
+        for y in 0..<map.pixelsHigh {
+            for x in 0..<map.pixelsWide {
+                let color = try XCTUnwrap(map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                let away = abs(color.redComponent - accent.redComponent) + abs(color.greenComponent - accent.greenComponent)
+                    + abs(color.blueComponent - accent.blueComponent)
+                if away < 0.1 { count += 1 }
+            }
+        }
+        return CGFloat(count) / CGFloat(map.pixelsWide * map.pixelsHigh)
+    }
 }

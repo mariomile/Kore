@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The month a day is picked on, in a card (Tauri's task-schedule-calendar.tsx):
 /// a click or Return picks and closes, the arrows walk the days, Esc closes.
+/// Its days are marked as on the Month page: today filled, the held one ringed.
 struct DateField: View {
     let day: Date?
     let pick: (Date) -> Void
@@ -36,7 +37,7 @@ struct DateField: View {
             header
             HStack(spacing: Self.gap) {
                 ForEach(Self.weekdays(calendar), id: \.self) { weekday in
-                    Text(weekday).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+                    Text(weekday).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
                         .frame(width: Self.cell, height: MacTokens.space6)
                 }
             }
@@ -129,8 +130,8 @@ struct DateField: View {
     }
 }
 
-/// One day: the held one on the accent's soft wash, today in the accent, the
-/// lit one toned as a picker's lit row.
+/// One day: today on the accent's fill, the held one in a quiet ring, the lit
+/// one toned as a picker's lit row.
 private struct DayCell: View {
     let date: Date
     let size: CGFloat
@@ -142,19 +143,26 @@ private struct DayCell: View {
     let pick: () -> Void
     let point: () -> Void
 
+    private static let mark: CGFloat = 28
     private static let spoken: Date.FormatStyle = .dateTime.weekday(.wide).month(.wide).day().year().locale(Locale(identifier: "en_US"))
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
         Button(action: pick) {
             Text("\(DateDisplay.calendar.component(.day, from: date))")
-                .font(MacTokens.font(MacTokens.textXs, isHeld || isToday ? .semibold : .regular))
+                .font(MacTokens.font(MacTokens.textXs, isToday ? .semibold : .regular))
                 .monospacedDigit()
-                .foregroundStyle(isHeld ? MacTokens.accentSoftText : isToday ? MacTokens.accent : MacTokens.text)
-                .opacity(inMonth || isHeld || isToday ? 1 : 0.4)
+                .foregroundStyle(isToday ? MacTokens.textOnAccent : inMonth ? MacTokens.text : MacTokens.textMuted)
+                .frame(width: Self.mark, height: Self.mark)
+                .background(Circle().fill(isToday ? MacTokens.accentFill : isLit ? MacTokens.surfaceActive : .clear))
+                .overlay {
+                    if isLit, ring {
+                        // Inside today's fill the accent would not show.
+                        Circle().inset(by: isToday ? 2 : 0).strokeBorder(isToday ? MacTokens.textOnAccent : MacTokens.accent, lineWidth: 2)
+                    } else if isHeld, !isToday {
+                        Circle().strokeBorder(MacTokens.text.opacity(0.2), lineWidth: 1)
+                    }
+                }
                 .frame(width: size, height: size)
-                .background(shape.fill(isHeld ? MacTokens.accentSoft : isLit ? MacTokens.surfaceActive : .clear))
-                .overlay { if isLit, ring { shape.strokeBorder(MacTokens.accent, lineWidth: 2) } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

@@ -9,7 +9,7 @@
  * published Workers of its own major only, so a new major waits for a Native
  * build that writes the same (KoreCloudSetup.swift).
  */
-export const WORKER_VERSION = '0.17.1'
+export const WORKER_VERSION = '0.17.2'
 
 /** True when version `a` (`x.y.z`) is older than `b`. Unparseable counts as older. */
 export function isOlderVersion(a: string, b: string): boolean {

@@ -16,6 +16,7 @@ import {
   OPEN_TASK_NOTES,
   SCHEMA,
 } from './schema'
+import { storedPaths } from './spelling'
 import type { FeedRead } from './sync'
 
 /** A live note as the store returns it. */
@@ -494,6 +495,11 @@ export class NoteStore {
       .bind(` ^${id}`)
       .all<NoteRow>()
     return results.map(toStored)
+  }
+
+  /** Which of `paths` have a row, live or deleted, byte for byte. */
+  async stored(paths: readonly string[]): Promise<ReadonlySet<string>> {
+    return await storedPaths(this.#db, 'notes', paths)
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */

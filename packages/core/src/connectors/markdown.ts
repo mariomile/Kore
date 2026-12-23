@@ -19,6 +19,7 @@ export function connectorFileStem(title: string, fallback: string): string {
 /** `text` as one safe path segment, or `''` when nothing printable is left. */
 export function cleanStem(text: string): string {
   return text
+    .normalize('NFC')
     .replaceAll(UNSAFE_FILENAME_CHARS, ' ')
     .replaceAll(/\s+/g, ' ')
     .trim()

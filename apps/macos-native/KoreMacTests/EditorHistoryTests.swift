@@ -6,6 +6,7 @@ import XCTest
 /// while the keys are elsewhere is undone from where they are.
 @MainActor final class EditorHistoryTests: XCTestCase {
     private var root: URL!
+    private var editors: NoteEditors!
     private var window: NSWindow!
     private var one: EditorSession!
     private var two: EditorSession!
@@ -13,33 +14,23 @@ import XCTest
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("editor-history-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        one = try open("One.md", at: 0)
-        two = try open("Two.md", at: 400)
+        (one, two) = (try note("One.md"), try note("Two.md"))
+        editors = NoteEditors([one, two])
+        window = editors.window
+        turn()
     }
 
     override func tearDown() async throws {
-        for session in [one, two] { session?.flush(); session?.stopWatching(); session?.history.dropSteps() }
-        (one, two, window) = (nil, nil, nil)
+        for session in [one, two] { session?.flush(); session?.history.dropSteps() }
+        editors?.close()
+        (one, two, window, editors) = (nil, nil, nil, nil)
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func open(_ name: String, at x: CGFloat) throws -> EditorSession {
+    private func note(_ name: String) throws -> EditorSession {
         let vault = Vault(root: root)
         try "- [ ] task\n".write(to: vault.url(for: name), atomically: true, encoding: .utf8)
-        let session = EditorSession(path: name, vault: vault)
-        let view = MacNoteTextView(usingTextLayoutManager: true)
-        view.frame = NSRect(x: x, y: 0, width: 400, height: 400)
-        view.allowsUndo = true
-        view.isRichText = false
-        view.delegate = session
-        view.textStorage?.delegate = session.styler
-        session.textView = view
-        window.contentView?.addSubview(view)
-        session.load()
-        turn()
-        return session
+        return EditorSession(path: name, vault: vault)
     }
 
     /// The end of the event an edit was made in, where its undo group closes.
@@ -62,6 +53,8 @@ import XCTest
         one.textView?.undoManager?.undo()
         XCTAssertEqual(text(one), "- [ ] task\n")
         XCTAssertEqual(text(two), "- [ ] task\ntwo")
+        two.history.manager.undo()
+        XCTAssertEqual([text(one), text(two)], ["- [ ] task\n", "- [ ] task\n"], "an undo is no edit: it leaves no step here")
     }
 
     func testReadingANoteAgainLeavesTheOthersUndo() throws {

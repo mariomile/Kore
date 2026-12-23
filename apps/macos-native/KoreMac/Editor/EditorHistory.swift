@@ -39,9 +39,9 @@ final class EditorHistory {
     }
 
     /// The text of `view`, this history's editor, changed.
-    func changed(in view: NSView) {
+    func changed(in view: MacNoteTextView) {
         if stepping { return }
-        guard let window = view.window, window.firstResponder !== view, !manager.isUndoing, !manager.isRedoing else { return dropSteps() }
+        guard let window = view.window, window.firstResponder !== view, !view.isRestoring else { return dropSteps() }
         guard !stepped, let keys = Self.reached(in: window) else { return }
         if keys !== elsewhere { dropSteps() }
         elsewhere = keys

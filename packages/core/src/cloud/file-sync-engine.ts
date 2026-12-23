@@ -47,8 +47,15 @@ export interface CloudFileDisk {
    * when only its name is on this disk (evicted to iCloud).
    */
   list(): Promise<{ path: string; modifiedMs: number; size: number; placeholder?: boolean }[]>
-  /** Mtime and size as last seen (listing, watcher), or null when it does not exist. */
-  stat(path: string): { modifiedMs: number; size: number } | null
+  /** Mtime and size, or null when it does not exist. */
+  stat(path: string): Promise<{ modifiedMs: number; size: number } | null>
+  /**
+   * Whether the file at `path` is on this disk under the other Unicode
+   * spelling of its name. Kore Cloud may hold both spellings, but iOS and
+   * macOS keep one file for them: that file syncs under the name it has here,
+   * and the other spelling is left alone in both places.
+   */
+  spelledOtherwise(path: string): Promise<boolean>
   read(path: string): Promise<Uint8Array<ArrayBuffer> | null>
   /** Put `bytes` at `path`; a file already there goes to the trash first. */
   write(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>
@@ -93,14 +100,14 @@ export function createFileSync(options: FileSyncOptions): FileSync {
       async function readLocal(
         path: string,
       ): Promise<{ bytes: Uint8Array<ArrayBuffer>; hash: string; modifiedMs: number } | null> {
-        const modifiedMs = disk.stat(path)?.modifiedMs ?? 0
+        const modifiedMs = (await disk.stat(path))?.modifiedMs ?? 0
         const bytes = await disk.read(path)
         return bytes === null ? null : { bytes, hash: await fileHash(bytes), modifiedMs }
       }
 
       /** Whether the local file still holds the bytes last agreed on. */
       async function untouched(path: string, base: SyncedFile): Promise<boolean> {
-        const stat = disk.stat(path)
+        const stat = await disk.stat(path)
         if (stat !== null && base.modifiedMs !== 0 && stat.modifiedMs === base.modifiedMs) {
           return true
         }
@@ -127,12 +134,15 @@ export function createFileSync(options: FileSyncOptions): FileSync {
         isMove: (change) => (change.movedTo ?? null) !== null,
         // A joining device trashes a file Kore Cloud deleted even with no agreed bytes.
         removesUntracked: async (change) =>
-          options.role === 'device' && disk.stat(change.path) !== null,
+          options.role === 'device' && (await disk.stat(change.path)) !== null,
 
         /** What this device would send for `path` now (its blob already uploaded). */
         async outgoing(path) {
+          if (await disk.spelledOtherwise(path)) {
+            return
+          }
           const base = (await known()).get(path)
-          const stat = disk.stat(path)
+          const stat = await disk.stat(path)
           if (stat === null) {
             return base === undefined
               ? undefined
@@ -211,11 +221,14 @@ export function createFileSync(options: FileSyncOptions): FileSync {
         },
 
         async apply(change) {
+          if (await disk.spelledOtherwise(change.path)) {
+            return
+          }
           const base = (await known()).get(change.path)
           if (base !== undefined && base.version >= change.version) {
             return // this device's own write coming back
           }
-          const exists = disk.stat(change.path) !== null
+          const exists = (await disk.stat(change.path)) !== null
           const joining = base === undefined && options.role === 'device'
           const clean = exists && base !== undefined && (await untouched(change.path, base))
           const theirs = { version: change.version, hash: change.hash ?? '', size: change.size }

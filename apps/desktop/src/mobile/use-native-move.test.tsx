@@ -8,9 +8,7 @@ import { useNativeMove } from './use-native-move'
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn(async () => {}) }))
 vi.mock('@/lib/provider-fetch', () => ({
-  providerFetch: async () => {
-    throw new TypeError('no network')
-  },
+  providerFetch: (input: string) => koreCloud(input),
 }))
 
 const ROOT = '/var/mobile/Documents'
@@ -23,6 +21,9 @@ let cloudKey: string | null
 let recording: boolean
 let shared: number
 let writing: Promise<void>
+let koreCloud: (url: string) => Promise<Response>
+/** Attachments on this iPhone; reading one fails, as on a damaged disk. */
+let attachments: { path: string; modifiedMs: number; size: number }[]
 
 beforeEach(() => {
   staged = []
@@ -32,6 +33,10 @@ beforeEach(() => {
   recording = false
   shared = 0
   writing = Promise.resolve()
+  attachments = []
+  koreCloud = async () => {
+    throw new TypeError('no network')
+  }
   setBridge({
     invoke: async (command, args = {}) => {
       switch (command) {
@@ -75,8 +80,11 @@ beforeEach(() => {
         case 'secret_get':
           return args.name === 'kore-cloud-device' ? cloudKey : null
         case 'list_files':
-        case 'list_attachments':
           return []
+        case 'list_attachments':
+          return attachments
+        case 'asset_read':
+          throw { kind: 'io', message: 'Input/output error' }
         case 'mobile_storage':
           return { localRoot: ROOT, icloudDocumentsRoot: null, icloudGraphRoots: [] }
         default:
@@ -164,13 +172,24 @@ it('says what is not saved yet instead of leaving it behind', async () => {
   await expect.element(page.getByText('Ready for the new Kore')).toBeInTheDocument()
 })
 
+const DEVICE_KEY = JSON.stringify({
+  url: 'https://kore-cloud.me.workers.dev',
+  key: 'device-key',
+  deviceId: 'd1',
+  vaultRoot: ROOT,
+})
+
+it('takes along an attachment Kore Cloud could not get, once the notes are there', async () => {
+  cloudKey = DEVICE_KEY
+  koreCloud = async () => Response.json({ changes: [], cursor: 0, more: false })
+  attachments = [{ path: 'assets/scan.pdf', modifiedMs: 1, size: 10 }]
+  await render(<Harness />)
+  await expect.element(page.getByText('Ready for the new Kore')).toBeInTheDocument()
+  expect(written).toEqual([[{ root: ROOT, name: 'Kore', leave: [] }]])
+})
+
 it('waits for Kore Cloud while notes may still be missing there', async () => {
-  cloudKey = JSON.stringify({
-    url: 'https://kore-cloud.me.workers.dev',
-    key: 'device-key',
-    deviceId: 'd1',
-    vaultRoot: ROOT,
-  })
+  cloudKey = DEVICE_KEY
   await render(<Harness />)
   await expect.element(page.getByText(/aren’t in Kore Cloud yet/)).toBeInTheDocument()
   expect(written).toEqual([])

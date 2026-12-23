@@ -116,9 +116,13 @@ class FakeDisk implements CloudFileDisk {
     }))
   }
 
-  stat(path: string) {
+  async stat(path: string) {
     const file = this.files.get(path)
     return file === undefined ? null : { modifiedMs: file.modifiedMs, size: file.data.length }
+  }
+
+  async spelledOtherwise() {
+    return false
   }
 
   async read(path: string) {

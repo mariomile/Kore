@@ -175,7 +175,8 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'kore://pair'")).firstMatch
         guard field.waitForExistence(timeout: 10) else { return print("[e2e] no pairing field: already connected") }
         field.click()
-        field.typeText(try cloud.pairingLink())
+        // Not field.typeText: a focused field no longer matches by its placeholder.
+        app.typeText(try cloud.pairingLink())
         app.buttons.matching(NSPredicate(format: "label == 'Connect'")).firstMatch.click()
     }
 

@@ -38,6 +38,15 @@ enum MacRoute: Hashable, Codable {
     /// What a new split pane shows until something is picked (Tauri's PaneLauncher).
     case launcher
 
+    /// The page shows the note, file or folder at `path`, or something in it.
+    func isAbout(_ path: String) -> Bool {
+        let shown: String? = switch self {
+        case .note(let at), .similar(let at), .localGraph(let at), .canvas(let at), .file(let at), .base(let at, _), .folder(let at): at
+        default: nil
+        }
+        return shown.map { $0 == path || $0.hasPrefix(path + "/") } ?? false
+    }
+
     /// The signpost a visit to this page is measured under (ActionSignpost).
     var signpost: String {
         switch self {
@@ -679,6 +688,43 @@ final class MacSession {
         return index == tabs.count - 1 ? 9 : nil
     }
 
+    // MARK: Pages of what went to the trash
+
+    /// What went to the trash from this Mac, in order: its built pages are
+    /// thrown away (`KeptPages`), and a note's own window closes.
+    private(set) var trashed: [String] = []
+
+    var openTabs: OpenTabs { OpenTabs(tabs: tabs, active: active) }
+
+    /// The notes, files or folders at `paths` are in the trash: every pane
+    /// leaves them, and Back, Forward and Reopen no longer lead there.
+    func leave(_ paths: [String]) {
+        let gone = { (route: MacRoute) in paths.contains { route.isAbout($0) } }
+        show(openTabs.without(gone))
+        closedTabs = closedTabs.compactMap { closed in closed.tab.without(gone).map { ClosedTab(tab: $0, index: closed.index) } }
+        justClosed = nil
+        if let path = historyPath, gone(.note(path)) { historyPath = nil }
+        if gone(.note(livePath)) {
+            livePath = ""
+            liveText = ""
+        }
+        trashed += paths
+    }
+
+    /// Undo: the tabs as they stood `before`, unless they changed since they
+    /// were left as `after`. False when they had.
+    func comeBack(to before: OpenTabs, from after: OpenTabs) -> Bool {
+        guard openTabs == after else { return false }
+        show(before)
+        return true
+    }
+
+    private func show(_ open: OpenTabs) {
+        guard open != openTabs else { return }
+        tabs = open.tabs
+        active = open.active
+    }
+
     // MARK: Reopening closed tabs
 
     /// A tab that was closed, where it stood: ⇧⌘T puts it back.
@@ -718,14 +764,21 @@ final class MacSession {
     var approving: ApprovalLink?
 
     /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
-    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
+    @discardableResult
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) -> Notice.ID {
         if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
-            if self?.notice?.id == notice.id { self?.notice = nil }
+            self?.forgetNotice(notice.id)
         }
+        return notice.id
+    }
+
+    /// What the notice told of is past; a newer notice stays.
+    func forgetNotice(_ id: Notice.ID) {
+        if notice?.id == id { notice = nil }
     }
 
     /// The notice's Undo: it goes, and what it told of is taken back.
@@ -938,8 +991,8 @@ final class MacSession {
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
         guard let path = writtenPath(on: route) else { return }
-        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
-        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        guard let text = currentText(of: path) else { notify("There is nothing to summarize yet", failed: true); return }
+        guard !NoteText.isPrivate(text) else { notify("This note is private: AI never reads it", failed: true); return }
         chatDraft = "Summarize [[\(linkName(of: path))]]"
         go(.chat)
     }

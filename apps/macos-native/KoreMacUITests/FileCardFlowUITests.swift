@@ -11,14 +11,14 @@ final class FileCardFlowUITests: KoreFlowTestCase {
         return app
     }
 
-    private func card(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "file.card").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    private func card(_ app: XCUIApplication, _ title: String, _ kind: String = "file.card") -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: kind).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
     }
 
     /// The card of a file, scrolled into view: the grid builds a card only
     /// when it is near.
-    private func reveal(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        let found = card(app, title)
+    private func reveal(_ app: XCUIApplication, _ title: String, _ kind: String = "file.card") -> XCUIElement {
+        let found = card(app, title, kind)
         let page = app.scrollViews.containing(NSPredicate(format: "identifier IN {'file.card', 'note.card'}")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), "the folder shows its cards")
         page.scroll(byDeltaX: 0, deltaY: 6000)
@@ -35,6 +35,12 @@ final class FileCardFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "note.card").waitForExistence(timeout: 15), "the folder shows its cards")
         sleep(3)
         shot(app, "file-cards-light")
+        // A note's picture is found once the vault's file names are read, just
+        // after launch: its card then grows by the picture's height.
+        let walk = reveal(app, "Sunrise walk", "note.card")
+        sleep(2)
+        shot(app, "file-cards-light-note-picture")
+        XCTAssertGreaterThan(walk.frame.height, 250, "the note shows its picture")
         // Pages and pictures are drawn, not only named: the title and the date
         // alone ink far fewer points than these.
         for title in ["Harbor report", "Launch slides", "Landing page", "Budget", "Sunrise"] {

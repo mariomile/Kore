@@ -588,12 +588,17 @@ final class VaultStore {
         onLocalChange?([path])
     }
 
-    func restore(_ trashed: String, to path: String) async {
+    /// Puts a trashed note back. False when it can't go there: another note has its name now.
+    @discardableResult
+    func restore(_ trashed: String, to path: String) async -> Bool {
         let vault = self.vault
-        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return }
+        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return false }
         fileMoves.append((trashed, path))
         revive(path)
+        // A page still open on it (a day's) shows its text again.
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChangedOnDisk(path)
+        return true
     }
 
     func folders() async -> [String] {

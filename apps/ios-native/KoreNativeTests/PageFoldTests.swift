@@ -93,4 +93,39 @@ final class PageFoldTests: XCTestCase {
         XCTAssertEqual(footer.frame.height, closed, accuracy: 1)
         XCTAssertEqual(footer.frame.minY - harness.view.contentOffset.y, top - offset, accuracy: 1, "the line tapped stays under the finger")
     }
+
+    /// Incoming backlinks: one tap is one new height, folded only its header
+    /// line is left, and a source folds its own lines (Mario 2026-12-23).
+    func testTheBacklinksOpenAndCloseInOneStep() throws {
+        SessionFolds.shared.backlinks = false
+        defer { SessionFolds.shared.backlinks = false }
+        let harness = page()
+        defer { harness.tearDown() }
+        let chrome = harness.coordinator.chrome, footer = try XCTUnwrap(harness.view.footer)
+        let stem = ((chrome.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let links = try (1...3).map { number in
+            let path = "Berth \(number).md", line = "- Moored beside [[\(stem)]] all week"
+            try "# Berth \(number)\n\n\(line)\n\t- Two lines\n\t- under it\n".write(to: harness.root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+            return Backlink(note: NoteSummary(path: path, title: "Berth \(number)", preview: "", modified: Date(), folder: ""), context: line)
+        }
+        chrome.vault = harness.vault
+        chrome.backlinks = links
+        EditorHarness.spin(0.8)
+        let closed = footer.frame.height
+        XCTAssertLessThan(closed, Tokens.space6 + 44 + 60, "folded, the header line is all there is")
+        func tap() -> CGFloat {
+            chrome.folds { SessionFolds.shared.backlinks.toggle() }
+            return footer.frame.height
+        }
+        let open = tap()
+        XCTAssertGreaterThan(open, closed + 3 * 60, "each source has its title and its lines in the turn of the tap")
+        EditorHarness.spin(1)
+        XCTAssertEqual(footer.frame.height, open, accuracy: 1, "nothing comes in after it")
+        for turn in 1...5 {
+            XCTAssertEqual(tap(), turn % 2 == 1 ? closed : open, accuracy: 1, "tap \(turn)")
+            EditorHarness.spin(0.08)
+        }
+        EditorHarness.spin(1)
+        XCTAssertEqual(footer.frame.height, closed, accuracy: 1)
+    }
 }

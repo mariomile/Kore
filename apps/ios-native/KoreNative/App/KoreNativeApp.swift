@@ -120,6 +120,7 @@ struct KoreNativeApp: App {
                     }
                     // A held tab's recents, over everything (TabHold).
                     .overlay { TabHoldOverlay() }
+                    .overlay { PulledSearchField() }
                     .modifier(BlockActionSheets())
                     .id(appearance.revision)
                     // Another vault: every screen and sheet is rebuilt on it.
@@ -195,11 +196,11 @@ struct KoreNativeApp: App {
                     }
                     .animation(.koreSnappy, value: inbox.notice)
                     .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
-                    .fullScreenCover(isPresented: $showSearch) {
-                        GlobalSearchSheet(seed: $searchSeed) { note in
-                            showSearch = false
-                            openNote(at: note.path)
-                        }
+                    .fullScreenCover(isPresented: $showSearch, onDismiss: {
+                        // Cancelled, or taken down by another sheet: the field goes back.
+                        PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))
+                    }) {
+                        GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
                     }
                     .sheet(item: $pairLink) { link in
@@ -545,6 +546,19 @@ struct KoreNativeApp: App {
         recentChats = history.conversations.prefix(6).map { ($0.id, $0.title) }
     }
 
+    /// Global search on `query`, or empty.
+    private func search(_ query: String) {
+        searchSeed = query
+        coverSearch(true)
+    }
+
+    /// Search moves in and out by itself (`GlobalSearchSheet`): its cover only appears.
+    private func coverSearch(_ shown: Bool) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { showSearch = shown }
+    }
+
     /// One tab's navigation stack: on screen only while its tab is, alive always.
     private func stack(_ item: AppTab, path: Binding<NavigationPath>, @ViewBuilder root: () -> some View) -> some View {
         NavigationStack(path: path) {
@@ -553,7 +567,7 @@ struct KoreNativeApp: App {
                 .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
             .environment(\.editorTabActive, tab == item && scenePhase != .background)
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
@@ -568,7 +582,7 @@ struct KoreNativeApp: App {
                 .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
             .environment(\.editorTabActive, tab == .all && scenePhase != .background)
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
@@ -636,8 +650,7 @@ struct KoreNativeApp: App {
             dailyPath = NavigationPath()
             dayJump = DayJump(day: day)
         case .search(let query):
-            searchSeed = query
-            showSearch = true
+            search(query)
         case .note(let target):
             if let note = store.resolve(target) {
                 openNote(at: note.path)
@@ -763,8 +776,7 @@ struct KoreNativeApp: App {
         case "search":
             // The global search sheet on these words, as `kore://search?q=` opens it.
             guard let query = items.first(where: { $0.name == "q" })?.value else { return }
-            searchSeed = query
-            showSearch = true
+            search(query)
         case "bench":
             PerfBench.run(items, store: store)
         case "report":

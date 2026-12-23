@@ -163,7 +163,6 @@ extension NoteEditor.Coordinator {
         // system may suspend or kill it before the timer fires.
         observe(UIApplication.didEnterBackgroundNotification) { [weak self] _ in
             CaretMemory.flush()
-            self?.closePostWords()
             guard let self, self.pendingSave != nil else { return }
             let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
             self.flush()
@@ -185,7 +184,6 @@ extension NoteEditor.Coordinator {
             guard !self.retired else { return }
             // A word still being composed is kept as it stands: there is no later save.
             if self.textView?.markedTextRange != nil { self.textView?.unmarkText() }
-            self.closePostWords()
             self.flush()
             self.retiredBy = taken
             // The file is written under another name now: the app fills the card in there.
@@ -289,8 +287,6 @@ extension NoteEditor.Coordinator {
             ScrollProbe.log("disk_change_ignored \(self.path)")
             return
         }
-        // Words of a post open for editing go into the note first, to be merged.
-        closePostWords()
         let caret = view.selectedRange
         if toDisk(saved(view.textStorage.string)) == self.base {
             self.reloadKeepingPlace(caret: caret)

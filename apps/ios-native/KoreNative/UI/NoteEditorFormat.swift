@@ -71,7 +71,7 @@ extension NoteEditor.Coordinator {
     }
 
     func apply(_ action: FormatBar.Action) {
-        guard let view = textView, !applyToPost(action, in: view) else { return }
+        guard let view = textView else { return }
         switch action {
         case .slash: insertTrigger("/", in: view)
         case .list: cycleList(in: view)
@@ -102,7 +102,7 @@ extension NoteEditor.Coordinator {
 
     /// A hardware shortcut, through the bar's own code.
     func run(_ command: NoteTextView.Command) {
-        guard let view = textView, !runOnPost(command, in: view) else { return }
+        guard let view = textView else { return }
         switch command {
         case .tab: handleTab(shift: false, in: view); return
         case .shiftTab: handleTab(shift: true, in: view); return
@@ -231,7 +231,7 @@ extension NoteEditor.Coordinator {
     /// frontmatter or code fence, and not a link to this note's own name.
     func linkable(_ range: NSRange, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
-        guard NSMaxRange(range) <= text.length, PostBlock.at(range.location, in: text) == nil else { return false }
+        guard NSMaxRange(range) <= text.length else { return false }
         let protected = BlockModel.protectedRanges(text)
         if let frontmatter = protected.frontmatter, NSIntersectionRange(frontmatter, range).length > 0 { return false }
         if protected.fences.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return false }
@@ -379,7 +379,7 @@ extension NoteEditor.Coordinator {
     }
 
     /// Swaps the caret's block with the sibling block above or below (BlockOps.move).
-    func moveBlock(up: Bool, in view: UITextView) {
+    private func moveBlock(up: Bool, in view: UITextView) {
         let text = view.textStorage.string as NSString
         guard let move = BlockOps.move(at: view.selectedRange.location, up: up, in: text, fences: styler.fences(in: text)) else { return }
         view.edit(move.range, move.replacement)

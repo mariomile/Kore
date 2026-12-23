@@ -41,35 +41,35 @@ enum BlockModel {
 
     private static let notBlank = CharacterSet.whitespacesAndNewlines.inverted
 
-    /// The note's properties, both `---` lines included; it reads no further.
-    static func frontmatter(_ text: NSString) -> NSRange? {
-        let isMark = { (line: NSRange) in text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) == "---" }
-        guard text.length > 0 else { return nil }
-        let first = text.lineRange(for: NSRange(location: 0, length: 0))
-        guard isMark(first) else { return nil }
-        var end = NSMaxRange(first)
-        while end < text.length {
-            let line = text.lineRange(for: NSRange(location: end, length: 0))
-            end = NSMaxRange(line)
-            if isMark(line) { break }
-        }
-        return NSRange(location: 0, length: end)
-    }
-
     /// The frontmatter and the code fences, as the styler finds them: the
     /// parts of a note a drag or a block op never splits.
     static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
-        let frontmatter = frontmatter(text)
+        var frontmatter: NSRange?
         var fences: [NSRange] = []
         var fenceStart: Int?
-        var location = frontmatter.map(NSMaxRange) ?? 0
+        var location = 0
+        var first = true
         while location < text.length {
             let line = text.lineRange(for: NSRange(location: location, length: 0))
             // Only a line that can be a fence is copied: most are prose, and
             // copying every line of a long note cost a frame per key.
             let lead = text.rangeOfCharacter(from: notBlank, options: [], range: line)
             let mark = lead.location == NSNotFound ? unichar(0) : text.character(at: lead.location)
-            let trimmed = mark == 0x60 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            let trimmed = mark == 0x60 || mark == 0x2D ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            if first, trimmed == "---" {
+                // Up to the closing `---`.
+                var next = NSMaxRange(line)
+                while next < text.length {
+                    let inner = text.lineRange(for: NSRange(location: next, length: 0))
+                    next = NSMaxRange(inner)
+                    if text.substring(with: inner).trimmingCharacters(in: .whitespacesAndNewlines) == "---" { break }
+                }
+                frontmatter = NSRange(location: 0, length: next)
+                location = next
+                first = false
+                continue
+            }
+            first = false
             if trimmed.hasPrefix("```") {
                 if let start = fenceStart {
                     fences.append(NSRange(location: start, length: NSMaxRange(line) - start))
@@ -218,7 +218,7 @@ enum BlockModel {
         let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
         let top = line(first.location)
         guard width(of: top) == 0, width(of: line(second.location)) == 0 else { return false }
-        let body = text.hasPrefix("---") ? frontmatter(text).map(NSMaxRange) ?? 0 : 0
+        let body = text.hasPrefix("---") ? protectedRanges(text).frontmatter.map(NSMaxRange) ?? 0 : 0
         guard first.location >= body else { return false }
         if isHeading(top), isBlank(text.substring(with: NSRange(location: body, length: first.location - body))) { return false }
         if first.location > body {

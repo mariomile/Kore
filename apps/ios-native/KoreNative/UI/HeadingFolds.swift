@@ -142,8 +142,6 @@ final class XByline: NSObject {
     let handle: String
     let date: String?
     let pill: String?
-    /// The post's words are open: Done stands where the day and the pill are.
-    var isEditing = false
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
@@ -188,9 +186,7 @@ final class XByline: NSObject {
         let dateSize = dateLabel?.size() ?? .zero
         let pillSize = pillLabel.map { CGSize(width: $0.size().width + 2 * Tokens.space2, height: 20) } ?? .zero
         let column = max(dateSize.width, pillSize.width)
-        if isEditing {
-            right -= PostWords.doneWidth + Tokens.space2
-        } else if column > 0, right - column > x + 60 {
+        if column > 0, right - column > x + 60 {
             let gap: CGFloat = dateLabel != nil && pillLabel != nil ? 2 : 0
             var y = rect.midY - (dateSize.height + gap + pillSize.height) / 2
             if let dateLabel {

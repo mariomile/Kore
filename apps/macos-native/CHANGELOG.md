@@ -7,7 +7,7 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
-## 0.2.47 (2026-12-23)
+## 0.2.48 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click
 
@@ -20,15 +20,23 @@ words for the person using the app.
 - Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
 
 ### Fixed
-- Locking a daily note, or sharing it with a private link, no longer changes the note you had open before.
 - Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
 - Tables in a chat answer draw as tables, and each step keeps its own paragraph.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
 - Two fingers across a wide board in a note move the board, not the note.
+- Escape closes Settings or a dialog even with the caret in a note, and nothing typed over them lands in the note.
+
+## 0.2.47 (2026-12-23)
+
+> Lock from AI now locks the day you are on
+
+### Fixed
+- **[Lock] Locking a daily note:** Lock from AI, or a private link, on a day's page no longer changes the note you had open before.
 - In Settings, what scrolls no longer shows through the page's title.
 - The small video player's Close button no longer covers YouTube's settings.
 - An automation's event menu shows its longest option whole.
+- Undo on an agent's mark inside a page lights up under the pointer.
 
 ## 0.2.46 (2026-12-23)
 

@@ -163,12 +163,12 @@ final class PageFlowUITests: KoreFlowTestCase {
         editor.click()
         app.typeKey(.downArrow, modifierFlags: .command)
         menu(app, "Settings…")
-        let close = app.buttons["Close"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "Settings opens")
+        let settings = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Connected apps' OR value == 'Connected apps'")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "Settings opens")
         sleep(1)
         app.typeText("stray")
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "one Escape puts Settings away")
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 5), "one Escape puts Settings away")
         app.typeText("Underneath")
         holds(editor, "Underneath", "the keys are back in the note")
         XCTAssertFalse(text(editor).contains("stray"), "what was typed over Settings stays out of the note")

@@ -345,7 +345,7 @@ struct NoteActions: View {
     var body: some View {
         let name = NoteShare.name(note)
         Button { NoteShare.copyLink(note) } label: { Label("Copy Link", image: "Link") }
-        ShareLink(item: NoteShare.text(note, in: store.vault), subject: Text(name), preview: SharePreview(name)) {
+        ShareLink(item: NoteWords(note: note, vault: store.vault), subject: Text(name), preview: SharePreview(name)) {
             Label("Share", image: "Share")
         }
     }

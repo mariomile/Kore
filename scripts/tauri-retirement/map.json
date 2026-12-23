@@ -1,5 +1,5 @@
 {
-  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why' or 'na: why'. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
+  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why (thread building it)' or 'na: why'. A gap closes when its fix has shipped with a test on the real app. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
   "capabilities": {
     "vault-open": {
       "title": "Open, create, switch and forget a vault",
@@ -81,7 +81,7 @@
         ],
         "untested": "creating, renaming and deleting a folder",
         "gaps": [
-          "a PDF or an HTML page in a folder's grid shows its glyph; Tauri shows the first page and the page itself"
+          "a PDF or an HTML page in a folder's grid shows its glyph; Tauri shows the first page and the page itself (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
         ]
       },
       "ios": {
@@ -92,7 +92,7 @@
           "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
         ],
         "gaps": [
-          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page"
+          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
         ]
       },
       "items": [
@@ -522,7 +522,7 @@
           "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentShowsANoteAtItsPassage"
         ],
         "gaps": [
-          "the reason an agent gave for its change (Kore-Why) is not shown, and a note or folder does not list the agents that worked on it this week"
+          "the reason an agent gave for its change (Kore-Why) is not shown, and a note or folder does not list the agents that worked on it this week (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8DpTDUeh7nEeEMPQ7KPt89n)"
         ]
       },
       "ios": {
@@ -1099,7 +1099,7 @@
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone"
         ],
         "gaps": [
-          "a table, a picture, a rule or a note card (`::note{path}`) in an answer reads as its Markdown"
+          "a table, a picture, a rule or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
         ]
       },
       "ios": {
@@ -1762,8 +1762,8 @@
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows"
         ],
         "gaps": [
-          "a pinned daily note does not show in the Pinned shelf (its rows come from the notes list, which leaves dailies out)",
-          "a right-click on Back or Forward does not list the pages that way"
+          "a pinned daily note does not show in the Pinned shelf (its rows come from the notes list, which leaves dailies out) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)",
+          "a right-click on Back or Forward does not list the pages that way (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)"
         ]
       },
       "ios": {
@@ -2349,14 +2349,14 @@
       "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
       "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
       "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\"",
-      "editor-feature:pdf-card-dom": "gap: a PDF alone on a line stays text; Tauri draws a card with its first page and name",
+      "editor-feature:pdf-card-dom": "gap: a PDF alone on a line stays text; Tauri draws a card with its first page and name (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89nUJcScnLrJSXAXhuF8uv5)",
       "editor-feature:image-lightbox": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.onOpenPicture",
       "editor-feature:lightbox-dialog": "na: draws or mounts editor-feature:image-lightbox",
       "editor-feature:link-card-dom": "na: draws or mounts editor-feature:link-card",
       "editor-feature:link-preview-cards": "na: draws or mounts editor-feature:link-card",
       "editor-feature:link-mentions": "na: draws or mounts editor-feature:link-mention",
       "editor-feature:link-look-glyph": "na: draws or mounts editor-feature:link-layout-menu",
-      "editor-feature:link-layout-menu": "gap: a link in a note has no \"Show link as\" menu (Plain, Mention, Embed, Preview)",
+      "editor-feature:link-layout-menu": "gap: a link in a note has no \"Show link as\" menu (Plain, Mention, Embed, Preview) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
       "editor-feature:link-paste-looks": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#LinkLooks.defaultLook(for: address)",
       "editor-feature:card-press": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#func embeddedLink(at",
       "editor-feature:youtube-previews": "apps/macos-native/KoreMac/Editor/MacVideoCard.swift",
@@ -2371,7 +2371,7 @@
       "editor-feature:line-author-shading": "na: draws or mounts editor-feature:line-authors",
       "editor-feature:agent-mark": "apps/macos-native/KoreMac/Editor/MacAgentMarkViews.swift",
       "editor-feature:use-editor-ai-menu": "apps/macos-native/KoreMac/Editor/AISelection.swift#Insert below",
-      "editor-feature:ai-preview-actions": "gap: Retry keeps the same model; Tauri also offers a retry with another one",
+      "editor-feature:ai-preview-actions": "gap: Retry keeps the same model; Tauri also offers a retry with another one (thread cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR)",
       "editor-feature:editor-ai-keymap": "na: draws or mounts editor-feature:use-editor-ai-menu",
       "editor-feature:block-ids": "na: draws or mounts editor-feature:block-id",
       "editor-feature:block-zoom-decorations": "na: draws or mounts editor-feature:block-zoom",
@@ -2382,15 +2382,15 @@
       "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
       "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
       "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
-      "editor-feature:callout-highlighter": "gap: a `> [!note]-` or `+` callout does not fold",
+      "editor-feature:callout-highlighter": "gap: a `> [!note]-` or `+` callout does not fold (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8YLzp4yXtDo4mdM6NnmnYnP)",
       "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-mention-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:markdown-preview": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
-      "editor-feature:tag-actions-menu": "gap: a click on a #tag in a note does nothing; Tauri offers Open and \"Turn this line into a #tag note\"",
-      "editor-feature:branch-drag-out": "gap: a block dragged by its grip cannot be dropped on a day in the sidebar or the calendar",
-      "editor-feature:block-drag-haptics": "gap: the trackpad does not knock as a dragged block changes gap and lands",
+      "editor-feature:tag-actions-menu": "gap: a click on a #tag in a note does nothing; Tauri offers Open and \"Turn this line into a #tag note\" (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:branch-drag-out": "gap: a block dragged by its grip cannot be dropped on a day in the sidebar or the calendar (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:block-drag-haptics": "gap: the trackpad does not knock as a dragged block changes gap and lands (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
       "editor-feature:move-branch-picker": "apps/macos-native/KoreMac/Editor/MoveToNote.swift#move-branch-picker",
       "editor-feature:selection-bubble": "apps/macos-native/KoreMac/Editor/SelectionBar.swift#final class SelectionBar",
       "editor-feature:formatting-toolbar-bridge": "na: the phone's keyboard bar",

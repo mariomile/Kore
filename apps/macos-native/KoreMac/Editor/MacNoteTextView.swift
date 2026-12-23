@@ -1014,7 +1014,11 @@ final class MacNoteTextView: NSTextView {
         footerHeight += overhang
         footerHold = hold(past: headerHeight + textHeight + footerHeight)
         footerHeight += footerHold
-        let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
+        // AppKit sizes the view by TextKit's height of the text, which is off by
+        // the note's empty last line after some edits: the insets make it up.
+        let height = headerHeight + textHeight + footerHeight
+        let missed = (textHeight - (textLayoutManager?.usageBoundsForTextContainer.maxY ?? textHeight)).rounded()
+        let inset = NSSize(width: side, height: max(0, headerHeight + footerHeight + missed) / 2)
         if textContainerInset != inset {
             textContainerInset = inset
             // The text's height moved: let the view resize, which places the
@@ -1030,10 +1034,10 @@ final class MacNoteTextView: NSTextView {
         }
         // AppKit can leave the view at its old height when the text alone
         // moved: the page would end before the footer does, or long after it.
-        let height = max(floorHeight, textHeight + 2 * inset.height)
-        if abs(height - fittedHeight) > 0.5 {
-            fittedHeight = height
-            if abs(height - bounds.height) > 1 { DispatchQueue.main.async { [weak self] in self?.sizeToFit() } }
+        let fitted = max(floorHeight, height)
+        if abs(fitted - fittedHeight) > 0.5 {
+            fittedHeight = fitted
+            if abs(fitted - bounds.height) > 1 { DispatchQueue.main.async { [weak self] in self?.sizeToFit() } }
         }
         placeEmbedsSoon()
     }

@@ -326,12 +326,13 @@ import XCTest
             let manager = try XCTUnwrap(view.textLayoutManager), footer = try XCTUnwrap(view.footer)
             var end: CGFloat = 0
             manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { last in
-                end = last.layoutFragmentFrame.minY + (last.textLineFragments.last?.typographicBounds.maxY ?? 0)
+                let own = view.styler.flatMap { last.emptyLastLine(height: $0.lineHeight)?.maxY }
+                end = last.layoutFragmentFrame.minY + (own ?? last.textLineFragments.last?.typographicBounds.maxY ?? 0)
                 return false
             }
             end += view.textContainerOrigin.y + MacTokens.space6
             XCTAssertEqual(footer.frame.minY, end, accuracy: 8, "\(step): the backlinks are right under the last line", line: line)
-            XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - 1, "\(step): the page scrolls to its end", line: line)
+            XCTAssertEqual(view.frame.height, footer.frame.maxY + MacTokens.space6, accuracy: 2, "\(step): the page ends right under the backlinks", line: line)
             print("[e2e] long note, \(step): \(Int(view.frame.height - footer.frame.maxY)) pt under the backlinks")
         }
         func toEnd() { view.scrollToEndOfDocument(nil); wait(0.4); view.scrollToEndOfDocument(nil); wait(0.4) }
@@ -420,7 +421,7 @@ import XCTest
             let deleted = try place()
             for (step, now) in [("typed", typed), ("deleted", deleted)] {
                 XCTAssertEqual(now.caret.minY, empty.caret.minY, accuracy: 1, "the caret, \(step): \(block.debugDescription)")
-                XCTAssertEqual(now.caret.height, empty.caret.height, accuracy: 1, "its height, \(step): \(block.debugDescription)")
+                XCTAssertEqual(now.caret.height, empty.caret.height, accuracy: 0.5, "its height, \(step): \(block.debugDescription)")
                 XCTAssertEqual(now.footer, empty.footer, accuracy: 1, "the backlinks, \(step): \(block.debugDescription)")
             }
         }

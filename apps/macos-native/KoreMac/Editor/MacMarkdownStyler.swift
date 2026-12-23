@@ -75,10 +75,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Prose size: 16 pt, or Settings > Appearance > Note text (14 / 18).
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
     let body = MacAppearance.noteFont(MacMarkdownStyler.bodySize)
-    /// A line of plain text: the words' own height, and the whole line with its spacing.
-    private(set) lazy var wordHeight: CGFloat = ceil(body.ascender - body.descender + body.leading)
+    private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - ceil(body.ascender - body.descender + body.leading))
+    /// How tall words of plain text stand, as TextKit sets them: it rounds a
+    /// font's measures its own way, a point off their sum in some.
+    private(set) lazy var wordHeight: CGFloat = {
+        let content = NSTextContentStorage(), layout = NSTextLayoutManager(), container = NSTextContainer(size: .zero)
+        content.addTextLayoutManager(layout)
+        layout.textContainer = container
+        content.attributedString = NSAttributedString(string: "x", attributes: [.font: body])
+        layout.ensureLayout(for: content.documentRange)
+        let line = layout.textLayoutFragment(for: content.documentRange.location)?.textLineFragments.first
+        return line?.typographicBounds.height ?? ceil(body.ascender - body.descender + body.leading)
+    }()
+    /// A whole line of plain text, its spacing included.
     var lineHeight: CGFloat { wordHeight + lineSpacing }
-    private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - wordHeight)
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6

@@ -3,7 +3,8 @@
 //   drive <pid> trusted           fails unless it may press keys
 //   drive <pid> window            the main window's number
 //   drive <pid> place             the window at 1280 x 820 in the screen's middle
-//   drive <pid> key <char> [cmd]  one key
+//   drive <pid> key <char> [cmd|opt+cmd]  one key
+//   drive <pid> at <x> <y>        a click on a point of the screen
 //   drive <pid> type <text>
 //   drive <pid> click <label>     the first element whose name starts with it
 //   drive <pid> park              the pointer in a corner, off every row
@@ -42,11 +43,11 @@ func mouse(_ type: CGEventType, _ point: CGPoint) {
     usleep(60_000)
 }
 
-func press(_ code: CGKeyCode, text: String? = nil, command: Bool = false) {
+func press(_ code: CGKeyCode, text: String? = nil, flags: CGEventFlags = []) {
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
         // Always set: a key posted without flags inherits the last ⌘.
-        event?.flags = command ? .maskCommand : []
+        event?.flags = flags
         if let text { let units = Array(text.utf16); event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
         event?.post(tap: .cghidEventTap)
         usleep(20_000)
@@ -73,8 +74,9 @@ case "place":
     AXUIElementSetAttributeValue(window, "AXSize" as CFString, AXValueCreate(.cgSize, &size)!)
     print("window at \(frame(window)), \(NSScreen.main?.backingScaleFactor ?? 0)x")
 case "key":
-    let codes: [String: CGKeyCode] = ["return": 36, "escape": 53, "d": 2, "k": 40, "j": 38, "down": 125]
-    press(codes[args[3]]!, command: args.count > 4)
+    let codes: [String: CGKeyCode] = ["return": 36, "escape": 53, "d": 2, "k": 40, "j": 38, "down": 125, "\\": 42]
+    let held: [String: CGEventFlags] = ["cmd": .maskCommand, "opt+cmd": [.maskCommand, .maskAlternate]]
+    press(codes[args[3]]!, flags: args.count > 4 ? held[args[4]]! : [])
 case "type":
     for character in args[3] { press(0, text: String(character)) }
 case "click":
@@ -88,6 +90,9 @@ case "click":
     // The left end: a wide row's middle can hold something else.
     let box = frame(hit), point = CGPoint(x: box.minX + min(24, box.width / 2), y: box.midY)
     print("click \(words(hit)) at \(point)")
+    mouse(.mouseMoved, point); mouse(.leftMouseDown, point); mouse(.leftMouseUp, point)
+case "at":
+    let point = CGPoint(x: Double(args[3])!, y: Double(args[4])!)
     mouse(.mouseMoved, point); mouse(.leftMouseDown, point); mouse(.leftMouseUp, point)
 case "park":
     mouse(.mouseMoved, CGPoint(x: 1436, y: 896))

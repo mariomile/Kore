@@ -17,9 +17,10 @@ tools/drive $$ trusted || { echo "::error::This Mac lets no script press keys"; 
 start() {
   mode=$1
   [ $mode = dark ] && defaults write -g AppleInterfaceStyle Dark || defaults delete -g AppleInterfaceStyle 2> /dev/null
+  defaults delete app.kore.native.mac 2> /dev/null
   rm -rf "$PWD/vaults"; mkdir vaults; cp -Rp "$vault" vaults/
   "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/vaults/$(basename "$vault")" -kore.mac.theme $mode -kore.mac.spellCheck NO \
-    -KoreDemoEvents YES -KoreDemoChat YES -ApplePersistenceIgnoreState YES -AppleLanguages '(en)' -AppleLocale en_US > "app-$mode.log" 2>&1 & pid=$!
+    -KoreDemoEvents YES -KoreDemoChat YES -chat.name Sam -ApplePersistenceIgnoreState YES -AppleLanguages '(en)' -AppleLocale en_US > "app-$mode.log" 2>&1 & pid=$!
   sleep 8
   osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
   sleep 1; drive place; sleep 2
@@ -30,7 +31,10 @@ shot() {
   screencapture -x -o -l "$(drive window)" "shots/mac-$1-$mode.png"
   echo "mac-$1-$mode"
 }
-open_note() { drive key k cmd; sleep 1; drive type "$1"; sleep 1.5; drive key return; sleep 2.5; }
+# The palette's field: a click, because after a click on the page ⌘K leaves
+# the keys where they were.
+palette() { drive key k cmd; sleep 1; drive at 400 198; sleep 0.5; drive type "$1"; sleep 2; }
+open_note() { palette "$1"; drive key return; sleep 2.5; }
 
 # The demo's meeting began a quarter of an hour ago: on a five minute mark it
 # reads 10:45, not 10:43. Both daily notes fit in that minute.
@@ -40,12 +44,16 @@ start dark; shot daily; kill $pid; sleep 1
 
 for each in light dark; do
   start $each
-  open_note "Offline first"
-  [ $mode = light ] && drive tree | sed -n '/page.scroll/,$p' | head -60
-  drive click "Incoming backlinks"; sleep 1.5; shot note
   open_note "Project Atlas"; shot project
+  [ $mode = light ] && drive tree | head -90
   drive click "sidebar.type.project"; sleep 2.5; shot table
-  drive key d cmd; sleep 1.5; drive key k cmd; sleep 1; drive type "offline"; sleep 2; shot search
+  drive key d cmd; sleep 1.5; palette "offline"; shot search
+  drive key escape; sleep 1
+  open_note "Project Atlas"; drive key '\' opt+cmd; sleep 1.5; drive key j cmd; sleep 2
+  drive click "chat.composer"; sleep 0.5; drive type "What should I do today?"; drive key return; sleep 10; shot chat
+  kill $pid; sleep 2
+  start $each
+  open_note "Offline first"; drive click "Incoming backlinks"; sleep 1.5; shot note
   kill $pid; sleep 2
 done
 kill $screen

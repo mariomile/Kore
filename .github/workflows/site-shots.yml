@@ -58,20 +58,23 @@ jobs:
       # Three steps: each script hands RUNTIME, then DEVICE, to the next one.
       - name: The iPhone project
         if: "!cancelled() && contains(env.PARTS, '[iphone]')"
-        run: iphone/apps/ios-native/ci/generate.sh
+        run: |
+          cp scripts/site-shots/SitePicturesTests.swift iphone/apps/ios-native/KoreNativeUITests/
+          iphone/apps/ios-native/ci/generate.sh
       - name: Build the iPhone app, boot a phone
         if: "!cancelled() && contains(env.PARTS, '[iphone]')"
         run: |
           set -o pipefail
           cd iphone/apps/ios-native
-          xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
           ci/boot-simulator.sh
       - name: iPhone pictures
         if: "!cancelled() && contains(env.PARTS, '[iphone]')"
         run: |
-          scripts/site-shots/iphone.sh "$(find iphone/apps/ios-native/build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" "$HOME/Studio Notes"
+          scripts/site-shots/iphone.sh "$(find iphone/apps/ios-native/build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" "$HOME/Studio Notes" \
+            "$(ls "$PWD"/iphone/apps/ios-native/build/Build/Products/*.xctestrun | head -1)"
       - name: Pictures into the log (full size, base64)
         if: always()
         run: |

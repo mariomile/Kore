@@ -7,6 +7,26 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.47 (2026-12-23)
+
+> See what is in every note, and let an AI app in with one click
+
+### New
+- **[Grid] Cards show what is inside:** in the cards view every note and file draws its own content: words, pictures, tables, web pages.
+- **[Bot] Let an AI app in with one click:** Kore shows its number, you click the same one, done.
+- **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match.
+- **[Chat] A quieter AI chat:** choose which models the menu shows, how hard each one thinks, and the default for new chats.
+- A saved X post is one closed block: you select it, move it or delete it whole, and ↩ opens its words.
+- Link notes and tags while typing a task; ⇧⌘E opens its filters.
+
+### Fixed
+- Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
+- Tables in a chat answer draw as tables, and each step keeps its own paragraph.
+- Bold inside italic, and italic inside bold, draw as both.
+- A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
+- A day linked in a task stays its due date.
+- Two fingers across a wide board in a note move the board, not the note.
+
 ## 0.2.46 (2026-12-23)
 
 > Your canvases, edited in place, and more ways to ask your AI

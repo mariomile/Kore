@@ -18,7 +18,7 @@ struct ModelSettings: View {
             if let effort = ChatSettings.effort.fitted(to: standard.efforts) {
                 LabeledRow("Effort", "Higher is more thorough and slower.") {
                     EffortPicker(levels: standard.efforts, effort: Binding(get: { effort }, set: { ChatSettings.effort = $0 }))
-                        .frame(width: 300)
+                        .panelWidth(300)
                 }
             }
         }

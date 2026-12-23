@@ -49,7 +49,7 @@ struct ChatPage: View {
 
     private func column(@ViewBuilder _ content: () -> some View) -> some View {
         content()
-            .frame(maxWidth: MacTokens.readingWidth + 32)
+            .panelWidth(upTo: MacTokens.readingWidth + 32)
             .padding(.horizontal, MacTokens.space6)
     }
 

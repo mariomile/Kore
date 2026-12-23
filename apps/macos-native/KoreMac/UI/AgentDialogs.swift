@@ -27,8 +27,7 @@ struct AgentDialog<Marks: View, Content: View>: View {
             }
             content()
         }
-        .padding(MacTokens.space6)
-        .frame(width: 400)
+        .dialogCard(width: 400)
         .overlay(alignment: .topTrailing) {
             Button { if guardian.shouldClose?() ?? true { dismiss() } } label: {
                 KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())

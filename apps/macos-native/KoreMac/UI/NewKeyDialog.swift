@@ -58,8 +58,7 @@ struct NewKeyDialog: View {
                     .accessibilityIdentifier("new-key-confirm")
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 400)
+        .dialogCard(width: 400)
         // Half-way through, the dialog is what says how it ended.
         .onAppear { guardian.shouldClose = { !working } }
         .onDisappear { guardian.shouldClose = nil }

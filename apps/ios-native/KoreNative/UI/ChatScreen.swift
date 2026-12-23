@@ -259,7 +259,7 @@ struct ChatScreen: View {
     /// room left, and a page that can't shrink would push the header under the
     /// status bar and the composer behind the keys.
     private var greeting: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: Tokens.space3) {
                 Text(ChatGreeting.line(name: ChatSettings.name))
                     .font(.kore(.title))

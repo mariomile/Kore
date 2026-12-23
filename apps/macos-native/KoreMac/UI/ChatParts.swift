@@ -100,8 +100,7 @@ private struct ChatModelPopover: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(MacTokens.space1)
-        .panelWidth(340)
+        .menuCard(width: 340)
     }
 
     private func pick(_ choice: ChatModelChoice) {

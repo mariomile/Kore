@@ -10,7 +10,7 @@ struct AgentSheet<Marks: View, Content: View>: View {
     @State private var height: CGFloat = 400
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(spacing: Tokens.space5) {
                 VStack(spacing: Tokens.space3) {
                     marks()

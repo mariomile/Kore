@@ -209,7 +209,6 @@ extension NoteEditor.Coordinator {
     /// A double tap on a wiki link: its word is selected, as on any text
     /// (Tauri opens a link on a single click only), and it does not open.
     @objc func linkDoubleTapped(_ g: UITapGestureRecognizer) {
-        DayTrace.log("tap fired: double") // [DEBUG-d4y5]
         guard let view = textView, view.isEditable else { return }
         let point = g.location(in: view)
         guard let position = view.closestPosition(to: point) else { return }
@@ -224,14 +223,11 @@ extension NoteEditor.Coordinator {
     /// when the main thread was busy). Elsewhere a tap acts at once.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
         guard g === linkTap, other === linkDoubleTap, let view = textView else { return false }
-        let waits = blockSelector?.active != true && link(at: g.location(in: view), in: view) != nil
-        DayTrace.log("tap rule: single waits for double = \(waits) at \(g.location(in: view))") // [DEBUG-d4y5]
-        return waits
+        return blockSelector?.active != true && link(at: g.location(in: view), in: view) != nil
     }
 
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard let view = textView else { return false }
-        DayTrace.log("tap begin? \(g === linkTap ? "single" : "double") link=\(link(at: g.location(in: view), in: view) ?? "nil") focus=\(view.isFirstResponder) caret=\(styler.caret ?? -1)") // [DEBUG-d4y5]
         if g === linkDoubleTap { return blockSelector?.active != true && link(at: g.location(in: view), in: view) != nil }
         // While blocks are selected every tap adds or drops one.
         if blockSelector?.active == true { return true }
@@ -274,10 +270,7 @@ extension NoteEditor.Coordinator {
     /// the other way round closes a circle, in which UIKit sometimes fails
     /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        if g === linkDoubleTap && other === linkTap || g === linkTap && other === linkDoubleTap { // [DEBUG-d4y5]
-            DayTrace.log("tap rule: \(g === linkTap ? "single" : "double") must fail for \(other === linkTap ? "single" : "double")")
-            if UserDefaults.standard.bool(forKey: "KoreTapFix") { return false }
-        }
+        if other === linkTap || other === linkDoubleTap { return false }
         return (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
     }
 
@@ -316,7 +309,6 @@ extension NoteEditor.Coordinator {
     }
 
     @objc func tapped(_ g: UITapGestureRecognizer) {
-        DayTrace.log("tap fired: single") // [DEBUG-d4y5]
         guard let view = textView else { return }
         let point = g.location(in: view)
         if let selector = blockSelector, selector.active {

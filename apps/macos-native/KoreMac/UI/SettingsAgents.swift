@@ -337,9 +337,9 @@ private struct RoutineEditor: View {
             field($routine.prompt, placeholder: "What should the agent do on each run?", height: 120)
             HStack(spacing: MacTokens.space2) {
                 SettingsMenu(selection: Binding(get: { routine.agentSlug ?? "" }, set: { routine.agentSlug = $0.isEmpty ? nil : $0 }),
-                             options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 180)
+                             options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 160)
                 SettingsMenu(selection: Binding(get: { kind.rawValue }, set: { kind = Kind(rawValue: $0) ?? .daily }),
-                             options: Kind.allCases.map { ($0.rawValue, $0.label) }, width: kind == .event ? 230 : 110)
+                             options: Kind.allCases.map { ($0.rawValue, $0.label) }, width: kind == .event ? 262 : 110)
                 if kind == .weekly {
                     SettingsMenu(selection: Binding(get: { String(weekday) }, set: { weekday = Int($0) ?? 0 }),
                                  options: Calendar.current.weekdaySymbols.enumerated().map { (String($0.offset), $0.element) }, width: 130)

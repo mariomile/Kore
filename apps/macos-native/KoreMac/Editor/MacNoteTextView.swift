@@ -477,8 +477,10 @@ final class MacNoteTextView: NSTextView {
     private var boxElements: [NSAccessibilityElement] = []
     private var pageElements: [NSAccessibilityElement] = []
 
-    /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
-    /// is drawn, not text, so the text view alone would read its Markdown.
+    /// Each X post, named for VoiceOver by its byline ("X post by …"), which
+    /// is drawn, not text: the text view alone would read its Markdown. Its
+    /// frame is the card, as the pointer finds it: the byline's own line is
+    /// hidden text, a point wide.
     private func postBylines() -> [MacPostBylineElement] {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager,
               let window else { return [] }
@@ -487,7 +489,8 @@ final class MacNoteTextView: NSTextView {
             guard let byline = (value as? MacBlock)?.byline,
                   let location = content.location(content.documentRange.location, offsetBy: range.location),
                   let fragment = manager.textLayoutFragment(for: location) else { return }
-            let rect = fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            let card = PostBlock.at(range.location, in: storage.string as NSString).flatMap { self.postCard($0) }
+            let rect = card ?? fragment.drawnFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
             let element = MacPostBylineElement()
             element.post = byline.post
             element.setAccessibilityRole(.button)
@@ -1423,15 +1426,16 @@ final class MacNoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
+        // A post is a closed block (PostBlock), before its own pictures: a
+        // caret set on one of them passes over the post, not onto the picture.
+        if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
         // A picture is one solid block (ImageAtoms): the caret steps over it,
         // a selection takes it whole, never a part of its syntax.
         if ranges.count == 1, let storage = textStorage, picturesAreBlocks {
             let proposed = ranges[0].rangeValue
             let snapped = ImageAtoms.snap(proposed, previous: selectedRange(), in: storage.string as NSString)
-            if snapped != proposed { ranges = [NSValue(range: snapped)] }
-        }
-        if ranges.count == 1, closesPosts {
-            ranges = [NSValue(range: PostBlock.snap(ranges[0].rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))]
+            // The stop past a picture can be a post.
+            if snapped != proposed { ranges = [closesPosts ? outOfPosts(NSValue(range: snapped)) : NSValue(range: snapped)] }
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
@@ -1443,6 +1447,10 @@ final class MacNoteTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         defer { followCaretSoon() }
         return super.resignFirstResponder()
+    }
+
+    private func outOfPosts(_ range: NSValue) -> NSValue {
+        NSValue(range: PostBlock.snap(range.rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))
     }
 
     // MARK: Pictures

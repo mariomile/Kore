@@ -7,7 +7,9 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
-## 0.2.48 (unreleased)
+## 0.2.49 (2026-12-23)
+
+> Drop a block on a day, and choose how a link looks
 
 ### New
 - **[Calendar] Drop a block on a day:** drag a block by its grip and the coming weeks show in the sidebar. Let go on a day, there or in the calendar, and the block moves to that day's note.
@@ -20,7 +22,7 @@ words for the person using the app.
 - The folder where a type keeps its notes lists its PDFs, pictures and other files too, and so does every folder's list.
 - A large preview of a web page shows its picture.
 
-## 0.2.47 (2026-12-23)
+## 0.2.48 (2026-12-23)
 
 > See what is in every note, and let an AI app in with one click
 
@@ -38,6 +40,18 @@ words for the person using the app.
 - Bold inside italic, and italic inside bold, draw as both.
 - A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
 - Two fingers across a wide board in a note move the board, not the note.
+- Escape closes Settings or a dialog even with the caret in a note, and nothing typed over them lands in the note.
+
+## 0.2.47 (2026-12-23)
+
+> Lock from AI now locks the day you are on
+
+### Fixed
+- **[Lock] Locking a daily note:** Lock from AI, or a private link, on a day's page no longer changes the note you had open before.
+- In Settings, what scrolls no longer shows through the page's title.
+- The small video player's Close button no longer covers YouTube's settings.
+- An automation's event menu shows its longest option whole.
+- Undo on an agent's mark inside a page lights up under the pointer.
 
 ## 0.2.46 (2026-12-23)
 

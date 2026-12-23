@@ -19,7 +19,10 @@ import SwiftUI
         let shown = pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !$0.embedded }
         for page in shown { page.beginFold() }
         change()
-        for page in shown { page.landFold() }
+        for page in shown {
+            page.drawSections()
+            page.landFold()
+        }
     }
 }
 
@@ -78,6 +81,17 @@ extension MacNoteTextView {
         // A change that left every height alone leaves nothing to follow.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             if self?.foldStart?.id == start.id { self?.foldStart = nil }
+        }
+    }
+
+    /// Has SwiftUI draw the sections now rather than on its own next turn:
+    /// until it has, they measure as they were.
+    func drawSections() {
+        foldStart?.isLanding = true
+        defer { foldStart?.isLanding = false }
+        for section in [header, titleAccessory, footer].compactMap({ $0 }) {
+            section.needsLayout = true
+            section.layoutSubtreeIfNeeded()
         }
     }
 

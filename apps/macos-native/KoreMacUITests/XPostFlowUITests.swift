@@ -24,7 +24,7 @@ final class XPostFlowUITests: KoreFlowTestCase {
 
         // A click on the byline opens the post on X (Mario 2026-12-19: "ci
         // deve essere anche il link cliccabile"), in Kore's browser.
-        byline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
+        byline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 24)).click()
         let address = app.textFields["Search or enter address"].firstMatch
         XCTAssertTrue(address.waitForExistence(timeout: 10), "the post opens in the browser")
         let opened = NSPredicate(format: "value CONTAINS 'flow_author/status/2001234567890123456'")

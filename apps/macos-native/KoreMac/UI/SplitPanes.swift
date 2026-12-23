@@ -131,20 +131,6 @@ final class PaneArea: PageCard {
         keysDue = pane
     }
 
-    /// A dialog or Settings lies over the panes: the page lets go of the keys,
-    /// so Esc and typing never reach the note under the card, and has them
-    /// back once uncovered.
-    var covered = false {
-        didSet {
-            guard covered != oldValue else { return }
-            if !covered {
-                focusedBox?.returnKeys()
-            } else if boxes.values.contains(where: { $0.keepKeys() }) {
-                window?.makeFirstResponder(nil)
-            }
-        }
-    }
-
     /// The pane with the focus, on screen.
     var focusedBox: PaneBox? { focus.flatMap { boxes[$0] } }
 

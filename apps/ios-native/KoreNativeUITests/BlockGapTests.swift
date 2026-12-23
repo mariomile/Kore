@@ -153,18 +153,8 @@ final class BlockGapTests: XCTestCase {
             let probe = app.descendants(matching: .any).matching(identifier: "editor-selection").firstMatch
             return "\(String((note.value as? String ?? "no note").suffix(60)).debugDescription), selection \(probe.exists ? "\(probe.value ?? "") at \(probe.frame)" : "a caret"), ring \(ring.exists), keyboard \(app.keyboards.firstMatch.exists)"
         }
-        app.typeText(String(repeating: back, count: 5))
-        p(0.5)
-        let emptied = state()
-        app.typeText(back)
-        if !ring.waitForExistence(timeout: 4) {
-            shot("post-not-selected")
-            let once = state()
-            app.typeText(back)
-            p(1)
-            shot("post-not-selected-again")
-            XCTFail("Backspace under a post selects it. Line emptied: \(emptied). Then: \(once). Once more: \(state())")
-        }
+        app.typeText(String(repeating: back, count: 6))
+        XCTAssertTrue(ring.waitForExistence(timeout: 4), "Backspace under a post selects it: \(state())")
         shot("post-selected")
         // The room above it, between the two.
         tap(200, ring.frame.minY - 4)

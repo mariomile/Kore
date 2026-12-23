@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { APP_NAME } from '@/lib/app-name'
 import { setWindowTitle } from '@/lib/windows/window-title'
 
 /**
@@ -10,6 +11,6 @@ import { setWindowTitle } from '@/lib/windows/window-title'
  */
 export function useNoteWindowTitle(title: string | null): void {
   useEffect(() => {
-    setWindowTitle(title ?? 'Kore')
+    setWindowTitle(title ?? APP_NAME)
   }, [title])
 }

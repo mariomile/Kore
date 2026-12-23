@@ -59,7 +59,7 @@ describe('attachUpdateToasts', () => {
       expect.objectContaining({
         id: 'kore-update',
         title: 'Update available',
-        description: 'Kore 1.2.3 is ready to install.',
+        description: 'Kore T 1.2.3 is ready to install.',
         timeout: 0,
         data: { dismissible: true },
         actionProps: expect.objectContaining({ children: 'Install' }),
@@ -102,7 +102,7 @@ describe('attachUpdateToasts', () => {
       expect.objectContaining({
         id: 'kore-update',
         title: 'Update installed',
-        description: 'Kore 1.2.3 opens on next launch.',
+        description: 'Kore T 1.2.3 opens on next launch.',
         type: 'success',
         data: { dismissible: true },
         actionProps: expect.objectContaining({ children: 'Restart now' }),

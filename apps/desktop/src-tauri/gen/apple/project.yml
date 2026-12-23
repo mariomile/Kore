@@ -42,7 +42,7 @@ settingGroups:
         CODE_SIGN_ENTITLEMENTS: kore-open_iOS/kore-open_iOS.dev.entitlements
       release:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.ios
-        KORE_DISPLAY_NAME: Kore
+        KORE_DISPLAY_NAME: Kore T
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: kore-open_iOS/kore-open_iOS.entitlements
 targetTemplates:
@@ -95,15 +95,15 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Apple Contacts integration: read-only CNContactStore lookups for
         # person notes; the string is shown on the iOS permission prompt.
-        NSContactsUsageDescription: Kore reads your contacts to suggest details for person notes. Nothing is stored or sent anywhere.
+        NSContactsUsageDescription: Kore T reads your contacts to suggest details for person notes. Nothing is stored or sent anywhere.
         # Mirrored from src-tauri/Info.plist (which merges at build) so that
         # xcodegen regens keep them in the committed generated Info.plist
         # instead of silently dropping them.
-        NSMicrophoneUsageDescription: Kore uses the microphone to record audio memos that are transcribed into your daily note.
-        NSSpeechRecognitionUsageDescription: Kore transcribes your audio memos on this iPhone, so the recording never leaves your device.
-        NSCameraUsageDescription: Kore uses the camera so you can take a photo and add it to a note. Photos are saved into your notes folder on this device.
-        NSCalendarsFullAccessUsageDescription: Kore reads your calendar to show the day's meetings beside your daily note. Access is read-only and stays on this device.
-        NSCalendarsUsageDescription: Kore reads your calendar to show the day's meetings beside your daily note. Access is read-only and stays on this device.
+        NSMicrophoneUsageDescription: Kore T uses the microphone to record audio memos that are transcribed into your daily note.
+        NSSpeechRecognitionUsageDescription: Kore T transcribes your audio memos on this iPhone, so the recording never leaves your device.
+        NSCameraUsageDescription: Kore T uses the camera so you can take a photo and add it to a note. Photos are saved into your notes folder on this device.
+        NSCalendarsFullAccessUsageDescription: Kore T reads your calendar to show the day's meetings beside your daily note. Access is read-only and stays on this device.
+        NSCalendarsUsageDescription: Kore T reads your calendar to show the day's meetings beside your daily note. Access is read-only and stays on this device.
         # Audio memos keep recording through screen lock and backgrounding
         # (audio-memos wave 2). The recording plugin activates the audio
         # session only while a recording is live, so the mode never keeps the
@@ -321,7 +321,7 @@ targets:
           CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension.dev.entitlements
         release:
           PRODUCT_BUNDLE_IDENTIFIER: app.kore.ios.share
-          KORE_DISPLAY_NAME: Kore
+          KORE_DISPLAY_NAME: Kore T
           CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
     postBuildScripts:
       # Tauri's App Store Connect API-key flow (CI TestFlight builds) archives
@@ -381,7 +381,7 @@ targets:
           CODE_SIGN_ENTITLEMENTS: RecordingWidget/RecordingWidget.dev.entitlements
         release:
           PRODUCT_BUNDLE_IDENTIFIER: app.kore.ios.widgets
-          KORE_DISPLAY_NAME: Kore
+          KORE_DISPLAY_NAME: Kore T
           CODE_SIGN_ENTITLEMENTS: RecordingWidget/RecordingWidget.entitlements
     postBuildScripts:
       # Same skip-codesign entitlement preservation as ShareExtension: CI

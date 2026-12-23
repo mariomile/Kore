@@ -26,8 +26,10 @@
       "icons-beta/icon.ico"
     ],
     "macOS": {
+      "infoPlist": null,
       "files": {
-        "embedded.provisionprofile": "Reflect-beta.provisionprofile"
+        "embedded.provisionprofile": "Reflect-beta.provisionprofile",
+        "Resources/en.lproj/InfoPlist.strings": null
       }
     }
   },

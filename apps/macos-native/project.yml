@@ -74,6 +74,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/CalloutBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/FoldSection.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockCards.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
@@ -263,6 +265,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CalloutFoldTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
         group: Shared

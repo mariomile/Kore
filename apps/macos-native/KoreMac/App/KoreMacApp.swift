@@ -84,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Into its note first, whose save this then waits for.
+        PropertyDraft.open?.write()
         EditorSession.saveAll(in: NSApp.windows)
         SpeedRecorder.shared.flush()
     }

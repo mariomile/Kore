@@ -22,6 +22,9 @@ struct NoteProperties: View {
     @State private var unfoldedOn: String?
     @State private var adding = false
     @State private var addingTag = false
+    /// Fields emptied by hand while the note is open: they fold with the empty
+    /// ones at the next fold, not under the pointer or the keyboard.
+    @State private var emptied: Set<String> = []
     /// The value the keyboard is sent to, and the way back to the note.
     @State private var cursor: PropertyCursor?
     @State private var home = PropertyHome()
@@ -47,7 +50,7 @@ struct NoteProperties: View {
         let root = store.vault.root
         let hidden = prefs.hidden(in: root)
         let unfolded = unfoldedOn == path
-        let fold = PropertyLine.fold(lines, hidden: hidden)
+        let fold = PropertyLine.fold(lines, hidden: hidden, kept: emptied)
         let shown = unfolded ? lines : fold.shown
         let order = [Self.tagsKey] + shown.filter { !PropertyLine.readOnly.contains($0.type) }.map(\.key)
         ZStack(alignment: .topLeading) {
@@ -84,7 +87,7 @@ struct NoteProperties: View {
                         addButton(types: types)
                         if let label = fold.label {
                             GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : label, turned: !unfolded) {
-                                PageFold.perform { unfoldedOn = unfolded ? nil : path }
+                                PageFold.perform { unfoldedOn = unfolded ? nil : path; emptied = [] }
                             }
                         }
                         GhostAction(icon: "EyeClosed", title: "Hide properties") { PageFold.perform { prefs.toggleFold(path) } }
@@ -118,9 +121,10 @@ struct NoteProperties: View {
     static func count(_ n: Int) -> String { n == 1 ? "1 property" : "\(n) properties" }
 
     private func keyboard(_ key: String, in order: [String]) -> PropertyKeyboard {
-        PropertyKeyboard(asked: cursor?.key == key ? cursor?.asked ?? 0 : 0) { step in
+        func send(to key: String) { cursor = PropertyCursor(key: key, asked: (cursor?.asked ?? 0) + 1) }
+        return PropertyKeyboard(asked: cursor?.key == key ? cursor?.asked ?? 0 : 0, take: { send(to: key) }) { step in
             switch PropertyCursor.step(step, from: key, in: order) {
-            case .value(let next): cursor = PropertyCursor(key: next, asked: (cursor?.asked ?? 0) + 1)
+            case .value(let next): send(to: next)
             case .note: home.takeKeyboard()
             case .stay: break
             }
@@ -128,14 +132,17 @@ struct NoteProperties: View {
     }
 
     private func row(_ line: PropertyLine, hidden: Bool, root: URL, keyboard: PropertyKeyboard) -> some View {
-        let clear: () -> Void = { set(line.key, nil) }
+        let clear: () -> Void = {
+            PropertyDraft.open?.drop()
+            set(line.key, nil)
+        }
         var menu = [PropertyMenuItem(icon: hidden ? "Eye" : "EyeClosed", title: hidden ? "Show in notes" : "Hide in notes") {
             prefs.setHidden(line.key, !hidden, in: root)
         }]
         if !line.typed { menu.append(PropertyMenuItem(icon: "Trash", title: "Remove property", action: clear)) }
         else if !line.isEmpty { menu.append(PropertyMenuItem(icon: "Close", title: "Clear value", action: clear)) }
         return PropertyRowView(icon: PropertyKindIcons.of(line.type), name: line.name, menu: menu) {
-            PropertyValue(line: line, keyboard: keyboard, set: set, leave: leave)
+            PropertyValue(line: line, keyboard: keyboard, set: set)
         }
         .opacity(hidden ? 0.6 : 1)
     }
@@ -156,16 +163,8 @@ struct NoteProperties: View {
     /// Writes one key through the open editor; the file itself when the
     /// panel outlives its editor for a frame.
     private func set(_ key: String, _ value: FrontmatterValue?) {
+        if value?.text.isEmpty ?? true { emptied.insert(key) }
         rewrite { NoteText.settingProperty($0, key: key, value: value) }
-    }
-
-    /// Writes what was being typed in a row that is gone, unless the value
-    /// under it changed meanwhile: a property just removed stays removed.
-    private func leave(_ line: PropertyLine, _ value: FrontmatterValue?) {
-        rewrite { text in
-            guard NoteText.frontmatterValues(text).first(where: { $0.key == line.key })?.value == line.value else { return nil }
-            return NoteText.settingProperty(text, key: line.key, value: value)
-        }
     }
 
     /// One change to the note's text: through the open editor, or the file.
@@ -230,11 +229,12 @@ struct PropertyLine: Identifiable, Equatable {
     /// What the panel lists folded, and its toggle's label (note-field-list
     /// foldFields): empty fields and the fields the vault hides fold away,
     /// `3 empty`, `2 hidden` or `5 more` for both; nil when nothing folds.
-    static func fold(_ lines: [PropertyLine], hidden: Set<String>) -> (shown: [PropertyLine], label: String?) {
+    /// The empty fields in `kept` stay.
+    static func fold(_ lines: [PropertyLine], hidden: Set<String>, kept: Set<String> = []) -> (shown: [PropertyLine], label: String?) {
         var empty = 0, hiddenCount = 0
         var shown: [PropertyLine] = []
         for line in lines {
-            if hidden.contains(line.key) { hiddenCount += 1 } else if line.isEmpty { empty += 1 } else { shown.append(line) }
+            if hidden.contains(line.key) { hiddenCount += 1 } else if line.isEmpty, !kept.contains(line.key) { empty += 1 } else { shown.append(line) }
         }
         let label = empty + hiddenCount == 0 ? nil
             : hiddenCount == 0 ? "\(empty) empty"
@@ -370,9 +370,10 @@ extension NoteProperties {
 struct DateField: View {
     let day: Date?
     let pick: (Date) -> Void
+    /// The arrows walk the days, picking each, as soon as the calendar opens.
+    var focuses = false
     let clear: () -> Void
     @State private var shown = Date()
-    /// The arrows walk the days as soon as the calendar opens.
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -388,7 +389,7 @@ struct DateField: View {
         .padding(MacTokens.space3)
         .onAppear {
             shown = day ?? Date()
-            focused = true
+            focused = focuses
         }
     }
 }

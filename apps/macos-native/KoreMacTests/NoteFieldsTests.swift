@@ -28,6 +28,9 @@ import XCTest
         XCTAssertEqual(PropertyLine.fold(lines, hidden: ["owner"]).shown.map(\.key), ["language"])
         XCTAssertEqual(PropertyLine.fold(Array(lines.prefix(2)), hidden: ["owner"]).label, "1 hidden")
         XCTAssertNil(PropertyLine.fold(Array(lines.prefix(2)), hidden: []).label)
+        let kept = PropertyLine.fold(lines, hidden: [], kept: Set(lines.map(\.key)))
+        XCTAssertEqual(kept.shown, lines, "a field just emptied keeps its row")
+        XCTAssertNil(kept.label)
     }
 
     func testAFoldedPanelFollowsItsNoteAndItsFolder() {

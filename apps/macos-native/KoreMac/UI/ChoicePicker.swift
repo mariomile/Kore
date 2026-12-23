@@ -209,7 +209,7 @@ extension PickerChoice {
             }
         }
         let found = newest(limit, of: pool) { note in
-            (query.isEmpty || note.displayTitle.localizedStandardContains(query) || note.folder.localizedStandardContains(query))
+            (query.isEmpty || note.matches(query) || note.displayTitle.localizedStandardContains(query))
                 && !links.contains { NoteLink.names($0, note) }
         }
         rows += found.map { note in

@@ -5,8 +5,6 @@ struct PropertyValue: View {
     let line: PropertyLine
     let keyboard: PropertyKeyboard
     let set: (String, FrontmatterValue?) -> Void
-    /// Writes what was still being typed as this row went away.
-    let leave: (PropertyLine, FrontmatterValue?) -> Void
     @State private var picking = false
 
     var body: some View {
@@ -32,7 +30,7 @@ struct PropertyValue: View {
             }
         case "date":
             picker(value: day.map(Self.words) ?? "") { dateFace } card: {
-                DateField(day: day, pick: { set(line.key, .string(NoteProperties.isoDay.string(from: $0))) },
+                DateField(day: day, pick: { set(line.key, .string(NoteProperties.isoDay.string(from: $0))) }, focuses: true,
                           clear: { set(line.key, nil); picking = false })
             }
         case "rating":
@@ -53,8 +51,9 @@ struct PropertyValue: View {
             }
             .propertyTextFace()
         default:
-            InlineField(text: line.value?.text ?? "", numeric: line.type == "number", label: line.name, keyboard: keyboard,
-                        commit: { set(line.key, $0 ?? emptied) }, leave: { leave(line, $0 ?? emptied) })
+            InlineField(text: line.value?.text ?? "", numeric: line.type == "number", label: line.name, keyboard: keyboard) { value in
+                set(line.key, value ?? emptied)
+            }
         }
     }
 
@@ -68,7 +67,7 @@ struct PropertyValue: View {
             default: break
             }
         } content: {
-            Button { PropertyFieldEditor.finish(); picking = true } label: { face.contentShape(Rectangle()) }
+            Button { picking = true } label: { face.contentShape(Rectangle()) }
                 .buttonStyle(.korePlain)
                 .accessibilityLabel(line.name)
                 .accessibilityValue(value)
@@ -88,7 +87,10 @@ struct PropertyValue: View {
         }
     }
 
-    private func toggle() { set(line.key, .bool(!checked)) }
+    private func toggle() {
+        keyboard.take()
+        set(line.key, .bool(!checked))
+    }
 
     private var items: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
 
@@ -98,6 +100,7 @@ struct PropertyValue: View {
     }
 
     private func rate(_ stars: Int) {
+        keyboard.take()
         let stars = max(0, min(5, stars))
         guard stars != rating else { return }
         set(line.key, stars == 0 ? nil : .number(Double(stars)))
@@ -197,14 +200,9 @@ private struct RelationField: View {
     }
 
     private func adder(@ViewBuilder face: () -> some View) -> some View {
-        Button(action: pick, label: face)
+        Button(action: { picking = true }, label: face)
             .buttonStyle(.korePlain)
             .accessibilityLabel(links.isEmpty || many ? "Add a note to \(line.name)" : "Change \(line.name)")
-    }
-
-    private func pick() {
-        PropertyFieldEditor.finish()
-        picking = true
     }
 
     private func write(_ links: [String]) {

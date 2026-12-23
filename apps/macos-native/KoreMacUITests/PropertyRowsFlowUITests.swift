@@ -147,6 +147,25 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertEqual(add.frame.minY, foot, accuracy: 0.5, "picking moved no row")
 
+        // A click on a value brings the keyboard to it. Emptied with the empty
+        // ones folded, it keeps its row, and no key reaches the note.
+        isOn(app, "Papers")
+        app.buttons["Stage"].firstMatch.click()
+        XCTAssertTrue(app.popovers.textFields.firstMatch.waitForExistence(timeout: 5), "a click opens the options")
+        app.typeText("left\r")
+        holds(note, "stage: Left", "the option is picked")
+        app.buttons["Show less"].firstMatch.click()
+        app.buttons["Stage"].firstMatch.click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "Esc closes them")
+        app.typeKey(.delete, modifierFlags: [])
+        app.typeKey(.delete, modifierFlags: [])
+        app.typeText("x")
+        isOn(app, "Stage")
+        shot(app, "rows-mouse-emptied")
+        holds(note, "# Berth flow mouse\n\nThe berth is ready.\n", "the note's text is as it was")
+        app.buttons["5 empty"].firstMatch.click()
+
         // Quitting halfway through a word keeps it.
         app.textFields["Holder"].firstMatch.click()
         app.typeText("South quay")

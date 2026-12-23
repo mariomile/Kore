@@ -9,6 +9,8 @@ import XCTest
 /// value are the same word and must land on the same pixels.
 @MainActor final class PropertyRowsTests: XCTestCase {
     private static let kinds = ["text", "number", "email", "phone", "url", "select", "status", "multiselect", "date", "relation", "relations", "person"]
+    /// The kinds drawn as a glyph, whose empty value says no word.
+    private static let glyphs = ["checkbox", "rating"]
     private static let width: CGFloat = 672
     /// Where the value column starts, and a row's pitch: its height and the gap.
     private static let column: CGFloat = 136
@@ -19,7 +21,7 @@ import XCTest
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("tags"), withIntermediateDirectories: true)
-        let fields = Self.kinds.map { "  - key: a_\($0)\n    name: Empty\n    type: \($0)\n    options: [Empty, Moored]\n" }.joined()
+        let fields = (Self.kinds + Self.glyphs).map { "  - key: a_\($0)\n    name: Empty\n    type: \($0)\n    options: [Empty, Moored]\n" }.joined()
         try "---\nkore: tag\nproperties:\n\(fields)---\n# quay\n".write(to: root.appendingPathComponent("tags/quay.md"), atomically: true, encoding: .utf8)
     }
 
@@ -63,7 +65,7 @@ import XCTest
         try "---\ntags: [quay]\n\(frontmatter)---\n# Log\n".write(to: root.appendingPathComponent("Log.md"), atomically: true, encoding: .utf8)
         let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
         await store.loadOrganization()
-        XCTAssertEqual(store.types(of: "Log.md").first?.properties.count, Self.kinds.count, "the note has its type's fields")
+        XCTAssertEqual(store.types(of: "Log.md").first?.properties.count, (Self.kinds + Self.glyphs).count, "the note has its type's fields")
         let session = MacSession.current ?? MacSession()
         let panel = NoteProperties(path: "Log.md", text: "---\ntags: [quay]\n\(frontmatter)---\n", unfolded: unfolded)
             .frame(width: Self.width, alignment: .topLeading)
@@ -100,7 +102,7 @@ import XCTest
             // The last field is the note's own, beside its type's.
             let drawing = try await draw("Empty:\n", dark: dark)
             let first = drawing.pixels(value(1))
-            for (index, kind) in (Self.kinds + ["loose"]).enumerated() {
+            for (index, kind) in (Self.kinds + Self.glyphs + ["loose"]).enumerated() where !Self.glyphs.contains(kind) {
                 let names = try XCTUnwrap(drawing.span(name(index + 1)), "\(kind): its name is where the pitch puts it")
                 let words = try XCTUnwrap(drawing.span(value(index + 1)), "\(kind): its value is where the pitch puts it")
                 print("Executed rows \(dark ? "dark" : "light") \(kind): name \(names) value \(words)")
@@ -125,16 +127,21 @@ import XCTest
         a_relation: "[[Tide table]]"
         a_relations: ["[[Tide table]]", "[[Crane rota]]"]
         a_person: "[[Harbour master]]"
+        a_checkbox: true
+        a_rating: 3
 
         """
         let drawing = try await draw(filled, dark: false)
         let line = try XCTUnwrap(drawing.span(name(1)))
-        for (index, kind) in Self.kinds.enumerated() {
+        for (index, kind) in (Self.kinds + Self.glyphs).enumerated() {
             XCTAssertEqual(drawing.span(name(index + 1)), line, "\(kind): the row before it is as tall as an empty one")
             let ink = try XCTUnwrap(drawing.span(value(index + 1, width: 200)), "\(kind): it shows its value")
             if ["select", "status", "multiselect", "relation", "relations", "person"].contains(kind) {
                 XCTAssertGreaterThanOrEqual(ink.lowerBound, PropertyRowMetrics.chipInset - 0.5, "\(kind): the chip is inside the row")
                 XCTAssertEqual((ink.lowerBound + ink.upperBound) / 2, PropertyRowMetrics.height / 2, accuracy: 1, "\(kind): its chip is in the row's middle")
+            } else if Self.glyphs.contains(kind) {
+                print("Executed rows light \(kind): value \(ink)")
+                XCTAssertEqual((ink.lowerBound + ink.upperBound) / 2, PropertyRowMetrics.height / 2, accuracy: 1, "\(kind): its glyph is in the row's middle")
             } else if kind != "number", kind != "date" {
                 XCTAssertEqual(ink, line, "\(kind): its words are on its name's line")
             }

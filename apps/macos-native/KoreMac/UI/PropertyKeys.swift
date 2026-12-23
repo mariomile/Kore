@@ -22,9 +22,10 @@ struct PropertyCursor: Equatable {
 }
 
 /// One value's side of the panel's keyboard: the last time it was sent here
-/// (0 while it is elsewhere), and how to send it on.
+/// (0 while it is elsewhere), and how to bring it here or send it on.
 struct PropertyKeyboard {
     let asked: Int
+    let take: () -> Void
     let step: (PropertyStep) -> Void
 }
 
@@ -32,15 +33,10 @@ struct PropertyKeyboard {
 @MainActor final class PropertyHome {
     fileprivate weak var view: NSView?
 
-    func takeKeyboard() { view?.giveKeyboardToNote() }
-}
-
-private extension NSView {
-    /// To the text view this one sits in; to no view where there is none.
-    func giveKeyboardToNote() {
-        var above = superview
+    func takeKeyboard() {
+        var above = view?.superview
         while let one = above, !(one is NSTextView) { above = one.superview }
-        window?.makeFirstResponder(above)
+        view?.window?.makeFirstResponder(above)
     }
 }
 
@@ -119,13 +115,6 @@ struct PropertyValueKeys: NSViewRepresentable {
             return true
         }
 
-        /// A row can go while the keyboard is on it: its last value cleared, it
-        /// folds with the empty ones.
-        override func viewWillMove(toWindow newWindow: NSWindow?) {
-            super.viewWillMove(toWindow: newWindow)
-            if newWindow == nil, let window, window.firstResponder === self { giveKeyboardToNote() }
-        }
-
         override func keyDown(with event: NSEvent) {
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return }
             switch event.specialKey {
@@ -172,7 +161,8 @@ struct PropertyValueTone: View {
 }
 
 /// A picked value (a date, an option, a relation, stars): one box the pointer
-/// and the keyboard both act on.
+/// and the keyboard both act on. Opening its picker brings the keyboard to it,
+/// which writes a value being typed elsewhere.
 struct PropertyValueBox<Content: View>: View {
     let name: String
     let keyboard: PropertyKeyboard
@@ -191,5 +181,6 @@ struct PropertyValueBox<Content: View>: View {
             .background(PropertyValueKeys(keyboard: keyboard, name: name, press: press) { focused = $0 })
             .background(PropertyValueTone(hovering: hovering && clickable, active: picking || focused))
             .onPointer { hovering = $0 }
+            .onChange(of: picking) { _, open in if open { keyboard.take() } }
     }
 }

@@ -217,7 +217,7 @@ final class AppServerReader: AgentLineReader {
             return [.chat(.text(sawDelta || !spoke ? delta : "\n\n" + delta))]
         case "item/started":
             guard let item = params?["item"] as? [String: Any], let activity = activity(item) else { return [] }
-            return [.chat(.activity(activity))]
+            return [.chat(.activity(activity)), .chat(.began(activity.tool, notes: activity.paths))]
         case "item/completed":
             guard let item = params?["item"] as? [String: Any] else { return [] }
             switch item["type"] as? String {
@@ -226,7 +226,9 @@ final class AppServerReader: AgentLineReader {
                 guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [] }
                 return [.chat(.text(spoke ? "\n\n" + text : text))]
             case "fileChange":
-                return changedPaths(item).map { .chat(.wrote($0)) }
+                return [.chat(.ended)] + changedPaths(item).map { .chat(.wrote($0)) }
+            case "commandExecution":
+                return [.chat(.ended)]
             default:
                 return []
             }

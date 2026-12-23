@@ -74,6 +74,8 @@ struct DemoEngine: ChatEngine {
     private func runTools(_ tools: VaultTools, _ continuation: AsyncThrowingStream<ChatEvent, Error>.Continuation) async {
         var lines: [String] = []
         for (name, input) in Self.toolCalls {
+            continuation.yield(.began(name, input: input))
+            defer { continuation.yield(.ended) }
             try? await Task.sleep(for: .milliseconds(500))
             do {
                 let output = try tools.run(name, input: input)
@@ -107,7 +109,10 @@ struct DemoEngine: ChatEngine {
                     let answer = asksTable ? Self.tables : question.localizedCaseInsensitiveContains("card") ? Self.embeds : Self.answer
                     if asksTable {
                         continuation.yield(.text("I'll count the notes of each type first."))
+                        continuation.yield(.began("search_notes", notes: []))
+                        try await Task.sleep(for: .milliseconds(1200))
                         continuation.yield(.activity(ToolActivity(tool: "search_notes", summary: "Looked through notes")))
+                        continuation.yield(.ended)
                     }
                     for (i, word) in answer.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
                         chunk += (i == 0 ? "" : " ") + word

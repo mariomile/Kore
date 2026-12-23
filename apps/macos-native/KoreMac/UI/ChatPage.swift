@@ -134,7 +134,7 @@ struct ChatMessages: View {
                     ForEach(chat.current.messages) { message in
                         ChatMessageView(
                             message: message,
-                            streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                            progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                             retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } } },
                             saveReply: {
                                 guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
@@ -242,7 +242,9 @@ struct ChatComposer: View {
                 .fill(MacTokens.surface)
                 .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
         )
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).opacity(chat.streaming ? 0 : 1)
+            .animation(ComposerGlowMotion.fade, value: chat.streaming).allowsHitTesting(false))
+        .composerGlow(chat.streaming, tones: MacAppearance.accent.glow, radius: 24)
         .modifier(PasteAttachments(active: focused) { attach($0) })
         // Files dragged from Finder onto the composer wait like picked ones.
         .dropDestination(for: URL.self) { urls, _ in
@@ -319,13 +321,16 @@ struct ChatComposer: View {
 /// text on the page, what it read folded over it and the notes it changed under it.
 private struct ChatMessageView: View {
     let message: ChatMessage
-    let streaming: Bool
+    /// What the AI does now; nil once the answer has ended.
+    let progress: ChatProgress?
     let retry: () -> Void
     let saveReply: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var copied = false
+
+    private var streaming: Bool { progress != nil }
 
     var body: some View {
         if message.role == .user {
@@ -354,20 +359,18 @@ private struct ChatMessageView: View {
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
-            let steps = ActivityRuns.steps(message.activity)
-            if !steps.isEmpty { MacActivityFold(lines: steps, working: streaming) { row($0) } }
+            ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
             if !message.text.isEmpty {
                 MacMarkdownText(markdown: message.text, streaming: streaming)
-            } else if streaming {
-                ThinkingDots()
             }
-            let changed = ActivityRuns.changed(message.activity)
+            // With their Undo, so once the answer has ended.
+            let changed = streaming ? [] : ActivityRuns.changed(message.activity)
             if !changed.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(changed) { note in
                         ChangedNoteRow(note: note, title: ActivityRuns.name(note.path, in: store),
                                        open: { session.go(.note(note.path)) },
-                                       undo: streaming ? nil : { undo(note) }) { row($0) }
+                                       undo: { undo(note) }) { row($0) }
                     }
                 }
             }
@@ -421,6 +424,11 @@ private struct ChatMessageView: View {
             .contentShape(Rectangle())
     }
 
+    private var status: ChatStatusStyle {
+        ChatStatusStyle(font: MacTokens.font(MacTokens.textXs), ink: MacTokens.textSecondary, quiet: MacTokens.textMuted,
+                        icon: 16, target: 32)
+    }
+
     private func row(_ line: ToolActivity) -> some View {
         Button {
             if let path = line.paths.first { session.go(.note(path)) }
@@ -446,65 +454,6 @@ private struct ChatMessageView: View {
             .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
         let words = String(text[..<range.lowerBound])
         return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
-    }
-}
-
-/// What the reply read and looked up: open while it works, then one line
-/// that names the notes ("Read Roadmap and Q4 Plan").
-private struct MacActivityFold<Row: View>: View {
-    let lines: [ToolActivity]
-    let working: Bool
-    @ViewBuilder let row: (ToolActivity) -> Row
-    @Environment(VaultStore.self) private var store
-    @State private var toggled: Bool?
-
-    private var open: Bool { toggled ?? working }
-
-    private var title: String {
-        if working { return "Working" }
-        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
-        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Button {
-                withAnimation(MacTokens.snappy) { toggled = !open }
-            } label: {
-                HStack(spacing: MacTokens.space2) {
-                    if working { ProgressView().controlSize(.mini) }
-                    Text(title).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
-                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
-                }
-                .foregroundStyle(MacTokens.textMuted)
-                .frame(minHeight: 24)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.korePlain)
-            .accessibilityIdentifier("chat.steps")
-            if open {
-                VStack(alignment: .leading, spacing: 2) { ForEach(lines) { row($0) } }
-                    .transition(.opacity)
-            }
-        }
-    }
-}
-
-/// Three dots breathing while the model thinks.
-private struct ThinkingDots: View {
-    var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 5) {
-                ForEach(0..<3) { i in
-                    Circle()
-                        .fill(MacTokens.textMuted)
-                        .frame(width: 6, height: 6)
-                        .opacity(0.35 + 0.65 * max(0, sin(t * 4 - Double(i) * 0.7)))
-                }
-            }
-            .frame(height: 22)
-        }
     }
 }
 

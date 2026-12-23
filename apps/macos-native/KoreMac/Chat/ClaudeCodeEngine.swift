@@ -186,22 +186,26 @@ private final class LineParser: AgentLineReader {
             if json["is_error"] as? Bool == true { return [.failed(json["result"] as? String ?? "Claude Code stopped.")] }
             return [.finished]
         case "assistant":
-            return blocks(json).compactMap { block in
+            return blocks(json).flatMap { block -> [AgentLine] in
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
-                      let name = block["name"] as? String else { return nil }
+                      let name = block["name"] as? String else { return [] }
                 let input = block["input"] as? [String: Any] ?? [:]
                 var line = activity(tool: name, input: input)
                 line.aside = topLevel ? nil : true
-                guard line.tool == "edit_note" else { return .chat(.activity(line)) }
+                // A helper works beside the model: only the model's own tools
+                // are what goes on now.
+                let began: [AgentLine] = topLevel ? [.chat(.began(line.tool, notes: line.paths))] : []
+                guard line.tool == "edit_note" else { return [.chat(.activity(line))] + began }
                 writes[id] = line
-                return nil
+                return began
             }
         case "user":
             return blocks(json).flatMap { block -> [AgentLine] in
-                guard block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String,
-                      var line = writes.removeValue(forKey: id) else { return [] }
+                guard block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String else { return [] }
+                let ended: [AgentLine] = topLevel ? [.chat(.ended)] : []
+                guard var line = writes.removeValue(forKey: id) else { return ended }
                 line.failed = block["is_error"] as? Bool == true
-                return [.chat(.activity(line))] + (line.failed ? [] : line.paths.map { .chat(.wrote($0)) })
+                return ended + [.chat(.activity(line))] + (line.failed ? [] : line.paths.map { .chat(.wrote($0)) })
             }
         default:
             return []

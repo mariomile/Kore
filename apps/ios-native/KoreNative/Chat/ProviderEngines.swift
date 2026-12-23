@@ -101,6 +101,8 @@ private enum Loop {
     /// A reply already stopped starts no other tool.
     static func run(_ name: String, input: [String: Any], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> String {
         try Task.checkCancellation()
+        out.yield(.began(name, input: input))
+        defer { out.yield(.ended) }
         let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
             Result { try tools.run(name, input: input) }
         }.value
@@ -281,6 +283,10 @@ struct ResponsesEngine: ChatEngine {
                         sawSummary = true
                     case "response.output_text.delta":
                         if let piece = event["delta"] as? String { out.yield(.text(piece)) }
+                    case "response.output_item.added":
+                        // A long note takes seconds to write into the call.
+                        if let item = event["item"] as? [String: Any], item["type"] as? String == "function_call",
+                           let name = item["name"] as? String { out.yield(.began(name, notes: [])) }
                     case "response.output_item.done":
                         if let item = event["item"] as? [String: Any] { items.append(item) }
                     case "response.incomplete":

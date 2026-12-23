@@ -62,6 +62,9 @@ final class ChatFlowUITests: KoreFlowTestCase {
         func said(_ words: String) -> XCUIElement {
             app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
         }
+        let status = element(app, "chat.status")
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "one line says what the AI does now")
+        shot(app, "chat-status")
         XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
         shot(app, "chat-table-arriving")
         // Watched while it arrives: the pipes never show as words.
@@ -71,6 +74,11 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(said("|---").exists, "no raw table")
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot(app, "chat-table")
+        XCTAssertTrue(named(app, "Worked \u{00B7} 1 step").waitForExistence(timeout: 5), "the line ends on what it did")
+        status.click()
+        XCTAssertTrue(element(app, "chat.steps").waitForExistence(timeout: 5), "a click opens the steps")
+        shot(app, "chat-steps")
+        status.click()
         menu(app, "Split Right")
         sleep(1)
         shot(app, "chat-table-narrow")

@@ -518,6 +518,9 @@ struct MacMarkdownText: View {
     var selectable = true
     /// The text is still arriving.
     var streaming = false
+    /// Its pictures and note cards are the vault's; a file from elsewhere
+    /// shows their names.
+    var embeds = true
 
     @ViewBuilder var body: some View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
@@ -525,7 +528,7 @@ struct MacMarkdownText: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            let blocks = Self.blocks(markdown, streaming: streaming)
+            let blocks = Self.blocks(markdown, streaming: streaming, embeds: embeds)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
@@ -535,7 +538,7 @@ struct MacMarkdownText: View {
     }
 
     enum Block {
-        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), table(ReplyTable), rule, paragraph(String)
+        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), table(ReplyTable), embed(ReplyEmbed), rule, paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -593,6 +596,10 @@ struct MacMarkdownText: View {
                 headFont: MacTokens.font(size - 1, .semibold), headInk: MacTokens.textSecondary,
                 font: MacTokens.font(size - 1), ink: MacTokens.text), inline: Self.inline)
                 .equatable()
+        case .embed(.note(let path)):
+            ChatContextNoteRow(path: path, card: true)
+        case .embed(.pictures(let pictures)):
+            ReplyPicturesView(pictures: pictures, radius: MacTokens.radiusXl, font: MacTokens.font(size - 1), ink: MacTokens.textMuted)
         case .rule:
             // A pause in the answer: a short tone mark, never a full-width line.
             Capsule().fill(MacTokens.surfaceHover).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
@@ -601,7 +608,7 @@ struct MacMarkdownText: View {
         }
     }
 
-    static func blocks(_ source: String, streaming: Bool = false) -> [Block] {
+    static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
@@ -610,7 +617,7 @@ struct MacMarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
             if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
                 flush()
                 if case .table(let table) = reading { blocks.append(.table(table)) }
@@ -630,7 +637,9 @@ struct MacMarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
+            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
+            if embeds, let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil { flush(); blocks.append(.rule); continue }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
@@ -673,7 +682,7 @@ struct MacMarkdownText: View {
 
     /// Inline Markdown, `[[Note]]` and `[[Note|label]]` as `kore-note://` links.
     static func inline(_ text: String) -> AttributedString {
-        let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
+        let linked = ReplyEmbed.words(text).replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
             let target = String(match.1)
             // `[[2026-12-15]]` reads as its date chip, as in the editor.
             let label = match.2.map(String.init)
@@ -771,10 +780,7 @@ private struct ChatList: View {
                 }
                 .contextMenu {
                     Button(conversation.pinned ? "Unpin" : "Pin") { chat.history.setPinned(!conversation.pinned, conversation.id) }
-                    Button("Delete", role: .destructive) {
-                        if conversation.id == chat.current.id { chat.newChat() }
-                        chat.history.delete(conversation.id)
-                    }
+                    Button("Delete", role: .destructive) { chat.delete(conversation.id) }
                 }
             }
         }

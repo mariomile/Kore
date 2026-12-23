@@ -23,10 +23,7 @@ struct AppleEngine: ChatEngine {
             let task = Task {
                 do {
                     if let why = Self.unavailableReason { throw ChatError.appleUnavailable(why) }
-                    let report: @Sendable (VaultTools.Output) -> Void = { output in
-                        continuation.yield(.activity(output.activity))
-                        output.wrote.forEach { continuation.yield(.wrote($0)) }
-                    }
+                    let report: @Sendable (VaultTools.Output) -> Void = { continuation.report($0) }
                     let session = LanguageModelSession(
                         tools: [
                             SearchNotesTool(tools: tools, report: report),

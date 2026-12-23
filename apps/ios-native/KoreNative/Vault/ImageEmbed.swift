@@ -4,6 +4,11 @@ import Foundation
 enum ImageEmbed {
     static let extensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "avif"]
 
+    static func isWeb(_ source: String) -> Bool {
+        let source = source.lowercased()
+        return source.hasPrefix("https://") || source.hasPrefix("http://")
+    }
+
     /// The picture an embed names and the size Obsidian's syntax asks for:
     /// `![[photo.png|300]]`, `![alt|40](face.jpg)`, `![|40x30](<a b.png> "t")`.
     /// Nil for a note embed (`![[Note]]`).

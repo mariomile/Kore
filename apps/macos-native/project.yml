@@ -273,6 +273,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyEmbedTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

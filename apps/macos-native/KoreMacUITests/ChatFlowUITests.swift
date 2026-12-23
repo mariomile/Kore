@@ -76,6 +76,31 @@ final class ChatFlowUITests: KoreFlowTestCase {
         shot(app, "chat-table-narrow")
     }
 
+    /// A note and a picture an answer points at are a card and a picture,
+    /// and a picture on the web stays a link.
+    func testAnAnswerShowsItsNoteAndItsPicture() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("Show the plan as a card\r")
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
+        }
+        XCTAssertTrue(said("That's the whole plan.").waitForExistence(timeout: 40), "the answer ends")
+        let card = element(app, "chat.note-card"), picture = element(app, "chat.picture")
+        XCTAssertTrue(card.exists, "the note's card")
+        XCTAssertTrue(picture.waitForExistence(timeout: 5), "the picture")
+        XCTAssertGreaterThan(picture.frame.height, 100, "it is drawn, not named")
+        XCTAssertTrue(said("World map").exists, "the picture on the web is a link")
+        for raw in ["::note", "![", "---"] { XCTAssertFalse(said(raw).exists, "no raw \(raw)") }
+        shot(app, "chat-embeds")
+        card.click()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "the card opens its note")
+        shot(app, "chat-embeds-opened")
+    }
+
     /// Settings > AI in Kore picks the model new chats start on, and takes a
     /// model out of the chat's menu.
     func testSettingsPickTheDefaultAndTheShownModels() {

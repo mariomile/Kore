@@ -1719,7 +1719,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in matches {
             s.removeAttribute(.koreLink, range: at(m.range))
             // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
-            if let embed = ImageEmbed.read(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), ImageEmbed.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
                 s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
                 continue
             }

@@ -76,6 +76,8 @@ private struct MiniPage: View {
 /// Click opens it; ⌘-click opens it in a split beside the chat.
 struct ChatContextNoteRow: View {
     let path: String
+    /// In an answer (`::note{path}`): on a tone of its own.
+    var card = false
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -98,13 +100,17 @@ struct ChatContextNoteRow: View {
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(minHeight: MacTokens.rowDouble)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(fill))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
         .accessibilityLabel("Open note \(title)")
-        .accessibilityIdentifier("chat.source")
+        .accessibilityIdentifier(card ? "chat.note-card" : "chat.source")
+    }
+
+    private var fill: Color {
+        if card { hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover } else { hovering ? MacTokens.surfaceHover : .clear }
     }
 }
 

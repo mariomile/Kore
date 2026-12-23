@@ -117,6 +117,43 @@ final class NotePageStackTests: XCTestCase {
         }
     }
 
+    /// The fields hidden and shown over one empty bullet, with Return, undo
+    /// and the caret moving between, then On this day opened under it: the
+    /// page is in order in the turn of each tap, and stays so.
+    func testFoldingBetweenKeysOverAnEmptyBullet() throws {
+        SessionFolds.shared.onThisDay = false
+        defer { SessionFolds.shared.onThisDay = false }
+        let harness = page(Self.manyFields + "# Harbour plan\n- "), chrome = harness.coordinator.chrome
+        defer { harness.tearDown() }
+        chrome.onThisDay = OnThisDay(made: (1...6).map { NoteSummary(path: "notes/Day \($0).md", title: "Day \($0)", preview: "", modified: Date(), folder: "notes") })
+        settle(harness, 0.4)
+        try expectStacked(harness, "opened")
+        func fold(_ step: String, _ change: () -> Void) throws {
+            change()
+            try expectStacked(harness, step)
+            settle(harness, 1)
+            try expectStacked(harness, step + ", settled")
+        }
+        func key(_ step: String, _ press: () -> Void) throws {
+            press()
+            settle(harness)
+            try expectStacked(harness, step)
+        }
+        try fold("fields hidden", chrome.toggleProperties)
+        try fold("fields shown", chrome.toggleProperties)
+        try fold("fields hidden again", chrome.toggleProperties)
+        try key("Return", harness.ret)
+        try key("Return again", harness.ret)
+        try key("undo") { harness.undo() }
+        try key("caret in the title") { harness.caret((Self.manyFields as NSString).length + 4) }
+        try key("caret at the end") { harness.caret((harness.text as NSString).length) }
+        try key("undo again") { harness.undo() }
+        try fold("fields shown after the keys", chrome.toggleProperties)
+        try fold("On this day opened") { chrome.folds { SessionFolds.shared.onThisDay = true } }
+        try fold("fields hidden over it", chrome.toggleProperties)
+        try fold("On this day closed") { chrome.folds { SessionFolds.shared.onThisDay = false } }
+    }
+
     /// A delete by word from the text's start takes in the closing fence, a
     /// select-all the whole file: the properties stay as they are.
     func testNoKeyReachesTheProperties() throws {

@@ -11,6 +11,8 @@ let appleOnly = [
     "Search/SemanticIndex.swift",
     "Vault/GitHubVault.swift",
     "Vault/Perf.swift",
+    "Vault/ProcessStart.swift",
+    "Vault/ShareWake.swift",
     "Vault/SharedItems.swift",
     "Vault/TaskReminders.swift",
     "Vault/VaultChangeSignal.swift",

@@ -837,32 +837,53 @@ final class NoteTextView: UITextView {
         caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
-    /// A touch in the room between two blocks belongs to the nearer line.
-    /// UIKit answers some of it (the last points under an X post's card)
-    /// with the note's end, and the caret jumped there.
+    /// A touch in the room between two blocks belongs to the nearer one, a
+    /// card counting from edge to edge. UIKit gives some of it (the last
+    /// points under an X post's card) to the note's end or to the next card.
     override func closestPosition(to point: CGPoint) -> UITextPosition? {
-        guard let position = super.closestPosition(to: point) else { return nil }
-        guard compare(position, to: endOfDocument) == .orderedSame, let row = nearestRow(to: point.y) else { return position }
-        return super.closestPosition(to: CGPoint(x: point.x, y: row))
+        let position = super.closestPosition(to: point)
+        guard let position, let near = nearestRow(to: point.y) else { return position }
+        let answer = offset(from: beginningOfDocument, to: position)
+        let atEnd = answer == textStorage.length && near.distance > 0
+        guard !near.underNote, atEnd || near.inCard || isInCard(answer), !NSLocationInRange(answer, near.paragraph) else { return position }
+        return super.closestPosition(to: CGPoint(x: point.x, y: near.y))
     }
 
-    /// The middle of the line on screen nearest to `y`, when `y` is on none
-    /// of them and the nearest is not in the note's last paragraph.
-    private func nearestRow(to y: CGFloat) -> CGFloat? {
-        guard let layout = textLayoutManager, let start = layout.textViewportLayoutController.viewportRange?.location else { return nil }
-        var nearest: (row: CGFloat, distance: CGFloat, last: Bool)?
+    /// The line on screen nearest to a height: its middle, how far it (or its
+    /// card) is, its paragraph, whether that is in a card, and whether the
+    /// height is on the page under the note's last block.
+    private struct NearestRow {
+        let y, distance: CGFloat
+        let paragraph: NSRange
+        let inCard, underNote: Bool
+    }
+
+    private func isInCard(_ offset: Int) -> Bool {
+        guard offset < textStorage.length else { return false }
+        return (textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart)?.filled == true
+    }
+
+    private func nearestRow(to y: CGFloat) -> NearestRow? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = layout.textViewportLayoutController.viewportRange?.location else { return nil }
+        let away = { (top: CGFloat, bottom: CGFloat) in max(top - y, y - bottom, 0) }
+        var nearest: (fragment: NSTextLayoutFragment, row: CGFloat, distance: CGFloat, inCard: Bool)?
         layout.enumerateTextLayoutFragments(from: start, options: []) { fragment in
             let top = fragment.layoutFragmentFrame.minY + textContainerInset.top
-            let last = fragment.rangeInElement.endLocation.compare(layout.documentRange.endLocation) == .orderedSame
-            for line in fragment.textLineFragments {
-                let bounds = line.typographicBounds.offsetBy(dx: 0, dy: top)
-                let distance = max(bounds.minY - y, y - bounds.maxY, 0)
-                if distance < nearest?.distance ?? .infinity { nearest = (bounds.midY, distance, last) }
-            }
+            let marker = fragment as? MarkerFragment, card = marker?.card.flatMap { $0.filled ? $0 : nil }
+            let rows = (card == nil ? fragment.textLineFragments[...] : marker?.ownLines ?? []).map { $0.typographicBounds.offsetBy(dx: 0, dy: top) }
+            guard let row = rows.min(by: { away($0.minY, $0.maxY) < away($1.minY, $1.maxY) }) else { return true }
+            var distance = away(row.minY, row.maxY)
+            if let marker, let card { distance = away(top + (card.first ? card.marginAbove : 0), top + marker.cardHeight(card)) }
+            if distance < nearest?.distance ?? .infinity { nearest = (fragment, row.midY, distance, card != nil) }
             return top < y
         }
-        guard let nearest, nearest.distance > 0, !nearest.last else { return nil }
-        return nearest.row
+        guard let nearest else { return nil }
+        let range = nearest.fragment.rangeInElement, from = content.offset(from: content.documentRange.location, to: range.location)
+        return NearestRow(y: nearest.row, distance: nearest.distance,
+                          paragraph: NSRange(location: from, length: content.offset(from: range.location, to: range.endLocation)),
+                          inCard: nearest.inCard,
+                          underNote: nearest.distance > 0 && y > nearest.row && range.endLocation.compare(layout.documentRange.endLocation) == .orderedSame)
     }
 
     /// The caret is the text's height, as WebKit draws it on Tauri: a line

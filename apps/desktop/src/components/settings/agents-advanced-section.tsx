@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { APP_NAME } from '@/lib/app-name'
 import { Badge } from '@/components/ui/badge'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from '@/components/icons'
@@ -146,7 +147,7 @@ export function AgentsAdvancedSection(): ReactElement | null {
       <AgentAccessGroup
         title="Without Kore Cloud"
         agents="Claude, ChatGPT and Grok through this Mac"
-        availability="While Kore is open"
+        availability={`While ${APP_NAME} is open`}
       />
       <AgentsRemoteAccessField graphName={graph.name} />
       <AgentAccessGroup

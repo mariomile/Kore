@@ -31,7 +31,9 @@ upstream documentation and the Reflect V1 importer.
 **Kore** is the name of the SwiftUI apps for Mac and iPhone. The Tauri app is
 shown to people as **Kore T**: `APP_NAME` in `apps/desktop/src/lib/app-name.ts`,
 `src-tauri/Info.name.plist` and `en.lproj` for macOS, `KORE_DISPLAY_NAME` for
-iOS. Only that shown name differs: its file stays `Kore.app`, so updates land in
+iOS. Use Kore T where the app speaks of itself as
+the app on this device (menus, permissions, updates, "while Kore T is open"); the
+product, the vault and Kore Cloud stay Kore. Only that shown name differs: its file stays `Kore.app`, so updates land in
 place and the path agents run the CLI from keeps working.
 
 Everything else a user sees, types, pastes, or finds on disk is **Kore**:

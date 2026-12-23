@@ -68,7 +68,7 @@ export function UpdateField(): ReactElement {
         ) : null}
         {state.phase === 'ready' ? (
           <span role="status" className="text-xs text-text-muted">
-            Kore {state.version} is installed and opens on next launch.
+            {APP_NAME} {state.version} is installed and opens on next launch.
           </span>
         ) : null}
         {state.phase === 'error' ? (

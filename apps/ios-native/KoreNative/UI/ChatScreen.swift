@@ -670,14 +670,14 @@ struct ChatScreen: View {
         store.noteChangedOnDisk(path)
     }
 
-    /// Undo on a changed note: it goes back, or a toast says why not.
+    /// Undo on a changed note: it goes back and its row says so, or a toast
+    /// says why not.
     private func undo(_ note: ActivityRuns.ChangedNote, in message: ChatMessage) {
         let paths = Set(note.undoable.flatMap { $0.changes ?? [] }.map(\.path))
         let problem = chat.undo(note, in: message, vault: store.vault)
         // One that stops half way still put the newer changes back.
         for path in paths { store.noteChangedOnDisk(path) }
-        if problem == nil { Haptics.impact(.soft) }
-        flash(problem ?? "Undone")
+        if let problem { flash(problem) } else { Haptics.impact(.soft) }
     }
 
     private func flash(_ text: String) {

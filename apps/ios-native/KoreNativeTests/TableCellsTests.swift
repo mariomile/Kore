@@ -149,6 +149,22 @@ final class TableCellsTests: XCTestCase {
         XCTAssertLessThanOrEqual(measured, 601 * 3 + 3, "each cell once, and each column's longest word")
     }
 
+    /// Added up letter by letter, words are as wide as the page sets them, and
+    /// never narrower: a column shared out by them has room for its words.
+    func testWordsAddedUpAreAsWideAsTheyAreSet() throws {
+        let h = opened()
+        defer { h.tearDown() }
+        let page = h.coordinator.styler.tablePage
+        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "2026-12-23 at 14:30"] {
+            for heavy in [false, true] {
+                let set = page.measure(words, heavy), added = try XCTUnwrap(page.added(Array(words.utf16)[...], heavy), words)
+                XCTAssertGreaterThanOrEqual(added, set - 1, words)
+                XCTAssertLessThanOrEqual(added, set * 1.02 + 1, words)
+            }
+        }
+        XCTAssertNil(page.added(Array("tea 🌱".utf16)[...], false), "left to the page to measure")
+    }
+
     /// The one time a long table is measured whole, as it opens.
     func testMeasuringALongTableDoesNotHoldThePage() {
         let h = opened()

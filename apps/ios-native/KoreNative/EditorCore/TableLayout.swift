@@ -46,6 +46,10 @@ extension EditorSyntax {
         let margin: CGFloat
         /// How wide a cell's words read on one line, `heavy` in the header's weight.
         let measure: (_ raw: String, _ heavy: Bool) -> CGFloat
+        /// The same for words with no pill, comment or number among them, added
+        /// up letter by letter: many times quicker, and as good for telling
+        /// which cell is the widest. Nil when they have to be measured.
+        var added: (_ words: ArraySlice<unichar>, _ heavy: Bool) -> CGFloat? = { _, _ in nil }
     }
 
     /// The rows and column widths of the table styled last, measured once for
@@ -74,7 +78,6 @@ extension EditorSyntax {
         /// The table is wider than the page: its words wrap inside their columns.
         private(set) var wraps = false
         var last: Bool { row == rows.count - 1 }
-        var cellWidths: [CGFloat] { measurements[row] }
         /// The room over and under the row's words.
         var above: CGFloat { (page?.pad ?? 0) + (row == 0 ? page?.margin ?? 0 : 0) }
         var below: CGFloat { (page?.pad ?? 0) + (last ? page?.margin ?? 0 : 0) }
@@ -182,18 +185,23 @@ extension EditorSyntax {
         /// Measures one row's cells; false when a column lost its longest
         /// word with them, and only the other rows can say which is next.
         private mutating func read(_ index: Int, in text: NSString, _ page: TablePage) -> Bool {
-            let raw = text.substring(with: rows[index]).trimmingCharacters(in: .newlines)
-            let cells = EditorSyntax.tableCells(raw).cells.map { (raw as NSString).substring(with: $0) }
-            measurements[index] = cells.map { width(of: $0, heavy: index == 0, page) }
-            for (column, cell) in cells.enumerated() {
+            let letters = EditorSyntax.letters(of: text, rows[index])
+            let cells = EditorSyntax.cells(letters).cells
+            measurements[index] = []
+            for (column, place) in cells.enumerated() {
+                let cell = letters[place.location..<NSMaxRange(place)], words = EditorSyntax.cellWords(cell)
+                let plain = EditorSyntax.hasExtras(cell) ? nil : page.added(words, index == 0)
+                measurements[index].append(plain ?? width(of: String(decoding: cell, as: UTF16.self), heavy: index == 0, page))
                 if column == longest.count { longest.append(("", "", index)) }
                 let length = longest[column].word.utf16.count, isItsOwn = longest[column].row == index
                 // A cell no longer than the longest word so far holds no longer one.
-                guard isItsOwn || cell.utf16.count > length else { continue }
-                let words = EditorSyntax.cellWords(cell).split(whereSeparator: \.isWhitespace)
-                let word = String(words.max { $0.utf16.count < $1.utf16.count } ?? "")
-                if isItsOwn, word.utf16.count < length { return false }
-                if isItsOwn || word.utf16.count > length { longest[column] = (word, words.count == 1 ? cell : word, index) }
+                guard isItsOwn || words.count > length else { continue }
+                let (word, isAlone) = EditorSyntax.longestWord(words)
+                if isItsOwn, word.count < length { return false }
+                if isItsOwn || word.count > length {
+                    let shown = String(decoding: word, as: UTF16.self)
+                    longest[column] = (shown, isAlone ? String(decoding: cell, as: UTF16.self) : shown, index)
+                }
             }
             return !longest.dropFirst(cells.count).contains { $0.row == index }
         }
@@ -260,39 +268,107 @@ extension EditorSyntax {
         }
     }
 
-    private static let cellAlias = try! NSRegularExpression(pattern: #"\[\[[^\]|]+\|([^\]]+)\]\]"#)
-    private static let cellLink = try! NSRegularExpression(pattern: #"\[\[([^\]]+)\]\]"#)
-    private static let cellWebLink = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\([^)]*\)"#)
-    private static let cellMarks = try! NSRegularExpression(pattern: #"\*\*|__|~~|`|\\"#)
+    /// The letters of `line`, its line break left out.
+    fileprivate static func letters(of text: NSString, _ line: NSRange) -> [unichar] {
+        var letters = [unichar](repeating: 0, count: line.length)
+        text.getCharacters(&letters, range: line)
+        while let last = letters.last, last == 10 || last == 13 { letters.removeLast() }
+        return letters
+    }
+
+    /// Whether a cell may show more than its words: a pill (`#`, a web link),
+    /// or less (a comment, a footnote's number).
+    fileprivate static func hasExtras(_ cell: ArraySlice<unichar>) -> Bool {
+        var before: unichar = 0
+        for letter in cell {
+            if letter == 35 || letter == 37 || letter == 94 || (letter == 40 && before == 93) { return true }
+            before = letter
+        }
+        return false
+    }
+
+    /// The longest run of letters, and whether it is the only one.
+    fileprivate static func longestWord(_ words: ArraySlice<unichar>) -> (word: ArraySlice<unichar>, isAlone: Bool) {
+        var longest = words.startIndex..<words.startIndex, start = words.startIndex, count = 0
+        for at in words.startIndex...words.endIndex where at == words.endIndex || isBlank(words[at]) {
+            if at > start { count += 1 }
+            if at - start > longest.count { longest = start..<at }
+            start = at + 1
+        }
+        return (words[longest], count == 1)
+    }
+
+    private static func isBlank(_ letter: unichar) -> Bool {
+        letter == 32 || (letter >= 9 && letter <= 13) || letter == 0xA0 || letter == 0x3000 || (letter >= 0x2000 && letter <= 0x200A)
+    }
 
     /// A cell's words as they read, its Markdown syntax left out.
     static func cellWords(_ raw: String) -> String {
-        guard raw.utf8.contains(where: { $0 == 91 || $0 == 42 || $0 == 95 || $0 == 126 || $0 == 96 || $0 == 92 }) else { return raw }
-        var shown = raw
-        for (pattern, template) in [(cellAlias, "$1"), (cellLink, "$1"), (cellWebLink, "$1"), (cellMarks, "")] {
-            shown = pattern.stringByReplacingMatches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length), withTemplate: template)
+        String(decoding: cellWords(Array(raw.utf16)[...]), as: UTF16.self)
+    }
+
+    /// `[[target|alias]]` and `[words](address)` read as their words, the
+    /// marks around bold, struck and code words as nothing.
+    static func cellWords(_ raw: ArraySlice<unichar>) -> ArraySlice<unichar> {
+        guard raw.contains(where: { $0 == 91 || $0 == 42 || $0 == 95 || $0 == 126 || $0 == 96 || $0 == 92 }) else { return raw }
+        var linked: [unichar] = []
+        linked.reserveCapacity(raw.count)
+        var at = raw.startIndex
+        while at < raw.endIndex {
+            if raw[at] == 91, let link = link(in: raw, at: at) {
+                linked += raw[link.words]
+                at = link.end
+            } else {
+                linked.append(raw[at])
+                at += 1
+            }
         }
-        return shown
+        var shown: [unichar] = []
+        shown.reserveCapacity(linked.count)
+        at = 0
+        while at < linked.count {
+            let letter = linked[at]
+            if letter == 96 || letter == 92 {
+                at += 1
+            } else if letter == 42 || letter == 95 || letter == 126, at + 1 < linked.count, linked[at + 1] == letter {
+                at += 2
+            } else {
+                shown.append(letter)
+                at += 1
+            }
+        }
+        return shown[...]
+    }
+
+    /// The link that opens at the `[` at `start`: what it shows, and where it ends.
+    private static func link(in raw: ArraySlice<unichar>, at start: Int) -> (words: Range<Int>, end: Int)? {
+        guard let close = raw[start...].firstIndex(of: 93), close + 1 < raw.endIndex else { return nil }
+        if raw[start + 1] == 91, raw[close + 1] == 93, close > start + 2 {
+            let words = start + 2..<close
+            if let pipe = raw[words].firstIndex(of: 124), pipe > words.lowerBound, pipe + 1 < close { return (pipe + 1..<close, close + 2) }
+            return (words, close + 2)
+        }
+        guard close > start + 1, raw[close + 1] == 40, let end = raw[close...].firstIndex(of: 41) else { return nil }
+        return (start + 1..<close, end + 1)
     }
 
     /// A table row's cells, between its pipes (an escaped `\|` stays in
     /// its cell), from the start of the row; the pipes' offsets too.
-    static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) {
-        let ns = row as NSString
+    static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) { cells(Array(row.utf16)) }
+
+    private static func cells(_ row: [unichar]) -> (cells: [NSRange], pipes: [Int]) {
         var pipes: [Int] = []
-        var i = 0
-        while i < ns.length {
-            let c = ns.character(at: i)
-            if c == 92 { i += 2; continue } // backslash escapes the next character
-            if c == 124 { pipes.append(i) }
-            i += 1
+        var at = 0
+        while at < row.count {
+            if row[at] == 92 { at += 2; continue } // a backslash escapes the next character
+            if row[at] == 124 { pipes.append(at) }
+            at += 1
         }
         var cells: [NSRange] = []
-        for (a, b) in zip(pipes, pipes.dropFirst()) { cells.append(NSRange(location: a + 1, length: b - a - 1)) }
+        for (open, close) in zip(pipes, pipes.dropFirst()) { cells.append(NSRange(location: open + 1, length: close - open - 1)) }
         // A row may leave off its closing pipe.
-        if let last = pipes.last {
-            let tail = ns.substring(from: last + 1).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !tail.isEmpty { cells.append(NSRange(location: last + 1, length: ns.length - last - 1)) }
+        if let last = pipes.last, row[(last + 1)...].contains(where: { !isBlank($0) }) {
+            cells.append(NSRange(location: last + 1, length: row.count - last - 1))
         }
         return (cells, pipes)
     }

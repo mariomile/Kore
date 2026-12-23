@@ -2,10 +2,12 @@
 import UIKit
 typealias HostLayout = EditorLayout
 typealias TextHost = UITextView
+typealias HostFont = UIFont
 #else
 import AppKit
 typealias HostLayout = MacEditorLayout
 typealias TextHost = NSTextView
+typealias HostFont = NSFont
 #endif
 
 /// Sets styled paragraphs away from the page, with the text system the page
@@ -193,6 +195,48 @@ final class TableCells: NSObject {
         page.paragraphs(of: cell.text, width: cell.width).flatMap { _, fragment in
             let origin = fragment.layoutFragmentFrame.origin
             return fragment.textLineFragments.map { Row(line: $0, bounds: $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)) }
+        }
+    }
+}
+
+/// How wide words read on one line, added up from their letters: each letter
+/// is measured once, so a long table costs little more than reading it.
+final class LetterWidths {
+    private let faces: [[NSAttributedString.Key: Any]]
+    /// Both weights, by letter; under zero where it is not measured yet.
+    private var known: [[CGFloat]]
+
+    init(regular: HostFont, heavy: HostFont, tracking: CGFloat) {
+        faces = [regular, heavy].map { [.font: $0, .kern: tracking] }
+        known = Array(repeating: Array(repeating: -1, count: Self.simple), count: 2)
+    }
+
+    /// Under it, letters stand one beside the other: Latin, Greek and
+    /// Cyrillic. Past it a letter may join its neighbour or change its shape.
+    private static let simple = 0x530
+
+    /// Nil for words with letters that are not simple ones, or marks set over them.
+    func width(of words: ArraySlice<unichar>, heavy: Bool) -> CGFloat? {
+        let face = heavy ? 1 : 0
+        var width: CGFloat = 0
+        var start = words.startIndex, end = words.endIndex
+        while start < end, words[start] == 32 || words[start] == 9 { start += 1 }
+        while end > start, words[end - 1] == 32 || words[end - 1] == 9 { end -= 1 }
+        for letter in words[start..<end] {
+            guard let place = Self.place(of: letter) else { return nil }
+            if known[face][place] < 0 { known[face][place] = (String(utf16CodeUnits: [letter], count: 1) as NSString).size(withAttributes: faces[face]).width }
+            width += known[face][place]
+        }
+        return width.rounded(.up)
+    }
+
+    /// Where `letter` is kept: the dashes and curly quotes of prose take the
+    /// places of the marks set over letters, which are never kept.
+    private static func place(of letter: unichar) -> Int? {
+        switch letter {
+        case 0x300..<0x370, 0x483..<0x48A: nil
+        case 0x2010..<0x2028: Int(letter) - 0x2010 + 0x300
+        default: letter >= 32 && letter < simple ? Int(letter) : nil
         }
     }
 }

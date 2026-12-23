@@ -1340,6 +1340,8 @@ final class EditorUIRowsBTests: XCTestCase {
         AgentInk.shared.record([AgentWrite(path: h.path, agent: "TestAgent\(seq)", why: nil, atMs: nowMs, seq: seq, before: before, after: after)])
         h.coordinator.inkMarks?.refresh()
         EditorHarness.spin(0.1)
+        // The lines are read off the main thread: a busy Mac takes longer.
+        for _ in 0..<20 where h.inkedLines.isEmpty { EditorHarness.spin(0.05) }
         return AgentInk.shared.runs(touching: h.path).map(\.id)
     }
 

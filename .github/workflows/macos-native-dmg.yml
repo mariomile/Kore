@@ -177,8 +177,8 @@ jobs:
           stage="$RUNNER_TEMP/dmg"; mkdir -p "$stage"
           cp -R "$APP" "$stage/"
           ln -s /Applications "$stage/Applications"
-          # getkore.xyz finds the newest DMG by this file name.
-          dmg="$RUNNER_TEMP/Kore-Native-$VERSION.dmg"
+          # getkore.xyz finds the newest DMG by this exact file name.
+          dmg="$RUNNER_TEMP/Kore-$VERSION.dmg"
           hdiutil create -volname "Kore" -srcfolder "$stage" -ov -format UDZO "$dmg"
           codesign --force --timestamp --keychain "$KC" --sign "$IDENTITY" "$dmg"
           xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/api-key.p8" \

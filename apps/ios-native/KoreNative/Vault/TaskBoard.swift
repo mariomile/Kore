@@ -1,0 +1,34 @@
+import Foundation
+
+/// What the Tasks screen draws from, worked out off the main thread and handed
+/// over as one value: a task's project is known by where its line sits, so new
+/// tasks beside the projects of the old ones would lose rows for a moment.
+struct TaskBoard: Sendable {
+    /// What the board was made from, and what tells one board from another.
+    struct Source: Equatable, Sendable {
+        let tasks, notes, layout: Int
+        let day: Date
+    }
+
+    let source: Source
+    /// Nil until the first scan.
+    let open: [TaskItem]?
+    /// Nil until the ticked tasks are first asked for.
+    let done: [TaskItem]?
+    let projects: TaskProjects
+    /// How many open tasks each view holds, for the chips.
+    let counts: [TaskView: Int]
+
+    static let empty = TaskBoard(source: Source(tasks: 0, notes: 0, layout: 0, day: .distantPast), open: nil, done: nil, projects: .none, counts: [:])
+
+    static func make(_ source: Source, open: [TaskItem]?, done: [TaskItem]?, layout: DailyLayout, paths: [String], resolve: (String) -> String?) -> TaskBoard {
+        let projects = TaskProjects.build(tasks: open ?? [], paths: paths, resolve: resolve)
+        return TaskBoard(source: source, open: open, done: done, projects: projects,
+                         counts: open.map { TaskView.counts($0, layout: layout, now: source.day, projects: projects) } ?? [:])
+    }
+
+    /// The last load still lists `task` as it is.
+    func lists(_ task: TaskItem) -> Bool {
+        (task.checked ? done : open)?.contains { $0.id == task.id && $0.checked == task.checked } == true
+    }
+}

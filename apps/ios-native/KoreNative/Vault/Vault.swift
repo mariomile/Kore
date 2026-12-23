@@ -36,6 +36,13 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     }()
 }
 
+extension [NoteSummary] {
+    /// The list, last changed first, without the notes at `gone` and with `read` in.
+    func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
+        (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
+    }
+}
+
 /// The vault on disk: a folder of plain Markdown, exactly what the Tauri app
 /// and Obsidian open. Notes are read and written as files; everything asked
 /// across them comes from the app's own index of the vault (`VaultIndex`).

@@ -21,6 +21,8 @@ struct TodayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// An update whose notes aren't read: a dot on the Settings button.
     @State private var unread = UnreadUpdate.shared
+    /// Kept, so the strip and the header move on at midnight by themselves.
+    @State private var today = Calendar.current.startOfDay(for: .now)
     @State private var blocks = BlockSelectionModel.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
@@ -42,8 +44,11 @@ struct TodayScreen: View {
             header
                 .padding(.leading, KoreLayout.margin - 4)
                 .padding(.trailing, KoreLayout.margin)
-            WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { store.exists(store.daily.path(for: $0)) }
-                .id(store.revision)
+            WeekStrip(today: today, selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { day in
+                // The disk is not observed: a save has the dots ask it again.
+                _ = store.revision
+                return store.exists(store.daily.path(for: day))
+            }
                 .padding(.horizontal, Tokens.space2)
                 // Room under the dots: the page scrolls under the strip.
                 .padding(.vertical, Tokens.space2)
@@ -111,11 +116,14 @@ struct TodayScreen: View {
             guard let request else { return }
             go(to: request.day)
         }
-        .onChange(of: toToday) { _, _ in go(to: .now) }
+        .onChange(of: toToday) { _, _ in
+            today = Calendar.current.startOfDay(for: .now)
+            go(to: today)
+        }
         // Left open across midnight: a page resting on the day that just
         // ended rolls over to the new today (Tauri's useToday).
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            let today = Calendar.current.startOfDay(for: .now)
+            today = Calendar.current.startOfDay(for: .now)
             guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today), day == yesterday else { return }
             go(to: today)
         }
@@ -235,7 +243,7 @@ struct TodayScreen: View {
 
     private var pills: some View {
         let week = IsoWeek(date: visible).week
-        let onToday = Calendar.current.isDateInToday(day)
+        let onToday = Calendar.current.isDate(day, inSameDayAs: today)
         return HStack(spacing: 6) {
             // Away from today, a pill brings you back. The month stays
             // centred either way (`HeaderColumns`), so it never moves.
@@ -380,8 +388,8 @@ private struct DayPage: View {
                 }
             }
             backlinks = nil
-            let found = await store.backlinks(to: NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent))
-            withAnimation(.koreSnappy) { backlinks = found }
+            let note = NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent)
+            await store.backlinks(to: note) { found in withAnimation(.koreSnappy) { backlinks = found } }
         }
     }
 }
@@ -473,10 +481,28 @@ struct MonthPicker: View {
     }
 }
 
+/// The mark under a day: a daily note takes it; otherwise today keeps its
+/// accent dot while another day is selected (Tauri's week row). A view of its
+/// own, so a save redraws the dots and not the strip around them.
+private struct DayDot: View {
+    let day: Date
+    let isTodayAway: Bool
+    let hasNote: (Date) -> Bool
+
+    var body: some View {
+        let written = hasNote(day)
+        Circle()
+            .fill(Color(token: written ? Tokens.textMuted : isTodayAway ? Tokens.accent : .clear))
+            .opacity(written ? 0.5 : 1)
+            .frame(width: 4, height: 4)
+    }
+}
+
 /// Seven days around the selected one; swipe for the previous or next week.
 /// Selected is a solid accent circle that slides between days, today the accent ink,
 /// a dot marks a day with a note.
 struct WeekStrip: View {
+    let today: Date
     @Binding var selected: Date
     /// Weeks swiped away from the selected day's week; the selection stays.
     @Binding var browsed: Int
@@ -496,9 +522,8 @@ struct WeekStrip: View {
             // what the seven cells say.
             ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
-                let isToday = calendar.isDateInToday(day)
+                let isToday = calendar.isDate(day, inSameDayAs: today)
                 let isHovered = drop.active && drop.hover == day
-                let written = hasNote(day)
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
@@ -529,12 +554,7 @@ struct WeekStrip: View {
                                         .matchedGeometryEffect(id: "selection", in: selection)
                                 }
                             }
-                        // A daily note takes the marker; otherwise today keeps
-                        // its accent dot while another day is selected (Tauri's week row).
-                        Circle()
-                            .fill(Color(token: written ? Tokens.textMuted : (isToday && !isSelected) ? Tokens.accent : .clear))
-                            .opacity(written ? 0.5 : 1)
-                            .frame(width: 4, height: 4)
+                        DayDot(day: day, isTodayAway: isToday && !isSelected, hasNote: hasNote)
                     }
                     .scaleEffect(isHovered && !reduceMotion ? 1.1 : 1)
                     .frame(maxWidth: .infinity, minHeight: 44)

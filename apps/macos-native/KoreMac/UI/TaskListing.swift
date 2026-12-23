@@ -37,6 +37,17 @@ final class TaskListing {
     /// How many times every view was grouped and the tags scanned.
     private(set) var groupings = 0
 
+    private var pins: (store: ObjectIdentifier, version: Int, paths: Set<String>)?
+
+    /// The pinned notes, read again only when the list of notes changed.
+    func pinned(in store: VaultStore) -> Set<String> {
+        let id = ObjectIdentifier(store), version = store.notesVersion
+        if let pins, pins.store == id, pins.version == version { return pins.paths }
+        let paths = Set(store.notes.lazy.filter(\.pinned).map(\.path))
+        pins = (id, version, paths)
+        return paths
+    }
+
     /// Groups again only when `source` changed.
     func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date) {
         guard source != self.source else { return }

@@ -133,9 +133,9 @@ struct Bench {
             }
         }
         await settingsScroll()
-        await storeWork()
         await actions()
         await media()
+        await storeWork()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
         await profile(long)
@@ -305,6 +305,8 @@ struct Bench {
         let files = Self.markdown(in: store.vault.root).filter { !$0.path.hasPrefix("Media/") }.sorted { $0.size > $1.size }
         guard files.count > 260 else { return }
         let note = files[1].path, synced = files[50..<250].map(\.path)
+        let before = Set(session.tabs.map(\.id))
+        defer { for tab in session.tabs where !before.contains(tab.id) { session.close(tab.id) } }
         for route in [MacRoute.allNotes, .tasks, .today] { session.newTab(route); await settle() }
         session.newTab(.note(note)); await settle()
         await typing(note, keystroke: "keptPagesKeystroke", save: "keptPagesSaveBlock")

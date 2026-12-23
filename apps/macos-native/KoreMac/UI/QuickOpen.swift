@@ -9,11 +9,14 @@ struct QuickOpen: View {
     @Environment(VaultStore.self) private var store
     @State private var query = ""
     @State private var results: [NoteSummary] = []
+    /// Notes close in meaning to the query, shown under the word matches.
+    @State private var near: [NoteSummary] = []
     @State private var selected = 0
     @State private var saved = SavedSearches.load()
     /// The search for the last query: cancelled by the next keystroke, so
     /// the semantic index skips queries nobody waits for any more.
     @State private var searching: Task<Void, Never>?
+    @State private var meaning: Task<Void, Never>?
     @FocusState private var focused: Bool
     /// The panel settles into place as it opens; typing works from the first frame.
     @State private var lifted = false
@@ -216,6 +219,9 @@ struct QuickOpen: View {
     private func refresh() {
         let q = query.trimmingCharacters(in: .whitespaces)
         searching?.cancel()
+        meaning?.cancel()
+        meaning = nil
+        near = []
         if commandMode { results = []; return }
         if q.isEmpty {
             results = RecentNotes.top(store.notes, opens: store.opens, limit: 30)
@@ -227,22 +233,30 @@ struct QuickOpen: View {
                 guard query.trimmingCharacters(in: .whitespaces) == q else { return }
                 show(Array(found.prefix(50)))
                 ActionSignpost.afterCommit { Perf.shared.end("search_results") }
+                if meaning == nil { findNear(q) }
             }
-            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
-            // Notes close in meaning join under the word matches, never repeating one.
-            guard q.count >= 3, SemanticPrefs.enabled else { return }
-            let paths = await SemanticIndex.shared.search(q, limit: 8)
-            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
-            let shown = Set(results.map(\.path))
-            results += paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
         }
     }
 
-    /// An answer can come twice while notes are being read (a sync): a row
-    /// picked with the arrows meanwhile stays the one Return opens.
+    /// Joins the notes close in meaning once the words' first answer is up.
+    private func findNear(_ q: String) {
+        guard q.count >= 3, SemanticPrefs.enabled else { return }
+        meaning = Task {
+            let paths = await SemanticIndex.shared.search(q, limit: 8)
+            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
+            let words = results
+            near = paths.compactMap { store.note(at: $0) }
+            show(words)
+        }
+    }
+
+    /// The word matches, then the near notes they do not hold. A second
+    /// answer can come (a sync being read): a row picked with the arrows
+    /// meanwhile stays the one Return opens.
     private func show(_ found: [NoteSummary]) {
         let picked = selected != resting && rows.indices.contains(selected) ? rows[selected] : nil
-        results = found
+        let shown = Set(found.map(\.path))
+        results = found + near.filter { !shown.contains($0.path) }
         guard let picked else { return }
         selected = rows.firstIndex { $0.isSame(as: picked) } ?? resting
     }

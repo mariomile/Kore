@@ -148,9 +148,30 @@ final class PageFlowUITests: KoreFlowTestCase {
 
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(element(app, "find.field").waitForNonExistence(timeout: 10), "Escape closes the bar")
-        XCTAssertLessThan(washed(app, Self.found), 5, "and takes the washes away")
+        var left = washed(app, Self.found)
+        for _ in 0..<8 where left >= 5 { left = washed(app, Self.found) }
+        XCTAssertLessThan(left, 5, "and takes the washes away")
         app.typeText("Clementine")
         holds(editor, "Hidden Clementine", "the match was left selected, the keys in the note")
+    }
+
+    /// Settings over a note being written takes its keys: the first Escape
+    /// closes Settings, nothing typed meanwhile lands in the note, and the
+    /// caret is back in it after.
+    func testSettingsTakesTheKeysOfTheNoteUnderIt() {
+        let (app, editor) = open("Page key flow")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        menu(app, "Settings…")
+        let settings = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Connected apps' OR value == 'Connected apps'")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "Settings opens")
+        sleep(1)
+        app.typeText("stray")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 5), "one Escape puts Settings away")
+        app.typeText("Underneath")
+        holds(editor, "Underneath", "the keys are back in the note")
+        XCTAssertFalse(text(editor).contains("stray"), "what was typed over Settings stays out of the note")
     }
 
     func testFindInTheDarkTheme() {

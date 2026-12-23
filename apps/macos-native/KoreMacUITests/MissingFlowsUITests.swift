@@ -200,4 +200,37 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         print("[e2e] similar split: panes \(panes.count)")
         shot(app, "similar-notes-split")
     }
+
+    /// Lock from AI on a day locks that day, not the note open before it
+    /// (0.2.46 locked the other note, and AI could still read the day).
+    func testLockingADayLocksThatDay() throws {
+        let app = launch()
+        XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")
+        quickOpen(app, "Lighthouseflow")
+        XCTAssertTrue(element(app, "unlinked.header").waitForExistence(timeout: 30) || element(app, "note.title").waitForExistence(timeout: 5), "another note opens")
+        menu(app, "Today")
+        XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "back on the day")
+        let days = try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("daily").path)
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd"
+        let day = "daily/\(stamp.string(from: Date())).md"
+        XCTAssertTrue(days.contains(String(day.dropFirst(6))), "today's file is in \(days)")
+        let other = waitForFile("Lighthouseflow.md") { !$0.isEmpty }
+
+        pageAction(app, "Lock from AI")
+        XCTAssertTrue(waitForFile(day) { $0.contains("private: true") }.contains("private: true"), "the day is locked")
+        XCTAssertEqual(waitForFile("Lighthouseflow.md") { $0 != other }, other, "the note open before is as it was")
+        shot(app, "day-locked")
+        pageAction(app, "Unlock")
+        XCTAssertFalse(waitForFile(day) { !$0.contains("private: true") }.contains("private: true"), "and unlocked again")
+    }
+
+    /// One row of the page's ••• menu.
+    private func pageAction(_ app: XCUIApplication, _ title: String) {
+        app.buttons["More"].firstMatch.click()
+        let row = app.popovers.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", title, title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the page's menu has \(title)")
+        row.click()
+    }
 }

@@ -9,8 +9,13 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// A failed flow leaves its screen in the log, and its elements.
+    /// A failed flow leaves its screen in the log, and its elements. XCTest
+    /// records its warnings here too, which fail nothing: those only leave their words.
     override func record(_ issue: XCTIssue) {
+        guard issue.severity == .error else {
+            print("[e2e] warning in \(name): \(issue.compactDescription)")
+            return super.record(issue)
+        }
         let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screen.name = "failed-" + name.filter { $0.isLetter || $0.isNumber }
         screen.lifetime = .keepAlways

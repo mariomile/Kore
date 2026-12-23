@@ -116,6 +116,7 @@ private struct Columns: View {
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
         .background(TrafficLights(lineHeight: MacTokens.titleBar))
+        .background(CoveredKeys(covered: session.isCovered))
         .overlay {
             if session.showsQuickOpen {
                 QuickOpen()

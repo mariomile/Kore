@@ -7,7 +7,7 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.48 (2026-12-23)
+## 0.3.49 (2026-12-23)
 
 ### New
 - Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.

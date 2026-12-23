@@ -134,6 +134,16 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(PostBlock.backspace(at: start.location, in: item))
     }
 
+    /// The Backspace key as the editor asks it: the character before the caret goes.
+    func testTheBackspaceKeyOnTheLineItMadeSelectsThePost() {
+        for (note, gone) in [("P\n\n^", 2), ("P\nP\n\n^", 2), ("P\n\n^\nP", 2), ("P\n^", 1)] {
+            let (text, at) = parse(note), caret = NSRange(location: at.location, length: 0)
+            let one = PostBlock.at(at.location - gone, in: text)!.range
+            let key = NSRange(location: at.location - 1, length: 1)
+            XCTAssertEqual(PostBlock.change(key, typing: "", caret: caret, in: text), .select(one, removing: NSRange(location: at.location - gone, length: gone)), note)
+        }
+    }
+
     func testWordsRightUnderAPostGetABreak() {
         let (text, at) = parse("P\n^")
         let edit = PostBlock.Edit(range: at, text: "\nH", caret: at.location + 2)

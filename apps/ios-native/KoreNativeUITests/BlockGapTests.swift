@@ -146,9 +146,15 @@ final class BlockGapTests: XCTestCase {
         app.typeText("Under")
         XCTAssertTrue(holds("Grace") && holds("plans.\n\nUnder"), "a line under the post")
         let back = XCUIKeyboardKey.delete.rawValue
-        app.typeText(String(repeating: back, count: 6))
         let ring = app.descendants(matching: .any).matching(identifier: "selected-post").firstMatch
-        XCTAssertTrue(ring.waitForExistence(timeout: 4), "Backspace under a post selects it")
+        /// The end of the note and what is selected, for a failure to tell.
+        func state() -> String {
+            let note = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Ada'")).firstMatch
+            let probe = app.descendants(matching: .any).matching(identifier: "editor-selection").firstMatch
+            return "\(String((note.value as? String ?? "no note").suffix(60)).debugDescription), selection \(probe.exists ? "\(probe.value ?? "") at \(probe.frame)" : "a caret"), ring \(ring.exists), keyboard \(app.keyboards.firstMatch.exists)"
+        }
+        app.typeText(String(repeating: back, count: 6))
+        XCTAssertTrue(ring.waitForExistence(timeout: 4), "Backspace under a post selects it: \(state())")
         shot("post-selected")
         // The room above it, between the two.
         tap(200, ring.frame.minY - 4)

@@ -300,6 +300,12 @@ final class SavedPostTests: XCTestCase {
         let column = h.view.textContainer.size.width - 2 * h.view.textContainer.lineFragmentPadding
         XCTAssertEqual(photo.width, column - 2 * Tokens.space4, accuracy: 1)
         XCTAssertEqual(photo.height, photo.width * 1.37, accuracy: 2)
+        // Selecting blocks narrows the text and the card: the photo stays inside it.
+        let selector = try XCTUnwrap(h.coordinator.blockSelector)
+        selector.select(0)
+        EditorHarness.spin(0.6)
+        let narrowed = try XCTUnwrap(fragments(h).flatMap(\.imageFrames).first { !$0.round }?.rect)
+        XCTAssertEqual(narrowed.width, column - BlockSelector.ringGutter - 2 * Tokens.space4, accuracy: 1)
     }
 
     /// A post kept under a parent bullet (Mario, 2026-12-19) is the same card,

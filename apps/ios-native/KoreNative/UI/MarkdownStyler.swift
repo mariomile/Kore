@@ -2401,19 +2401,27 @@ final class MarkerFragment: NSTextLayoutFragment {
 
     /// Each picture's frame from this fragment's top-left: the ones above
     /// the line stacked in the room kept there, the ones in the line where
-    /// their syntax starts, centred on that line.
-    var imageFrames: [(source: String, rect: CGRect, round: Bool)] {
+    /// their syntax starts, centred on that line. A picture never passes the
+    /// column, or its card's inside, when the text narrows for the selection
+    /// rings: it draws smaller in the room it was given (`reserved`), so no
+    /// line moves and its pixels stay the ones already decoded.
+    var imageFrames: [(source: String, rect: CGRect, round: Bool, reserved: CGSize)] {
         guard let images else { return [] }
+        // A post's card keeps its inset on the right (`styleEmbeds`); a callout's does not.
+        let inPost = card.map { $0.tone == nil } ?? false
+        let column = textWidth - images.indent - (inPost ? Tokens.space4 : 0)
         var y = Tokens.space1
         var frames = images.blocks.map { embed in
             defer { y += embed.size.height + Tokens.space2 }
-            return (embed.source, CGRect(origin: CGPoint(x: columnLeft + images.indent, y: y), size: embed.size), false)
+            let fit = min(1, max(0, column) / max(1, embed.size.width))
+            let size = CGSize(width: embed.size.width * fit, height: embed.size.height * fit)
+            return (embed.source, CGRect(origin: CGPoint(x: columnLeft + images.indent, y: y), size: size), false, embed.size)
         }
         for image in images.inline {
             guard let line = textLineFragments.first(where: { NSLocationInRange(image.index, $0.characterRange) }) ?? textLineFragments.last else { continue }
             let bounds = line.typographicBounds
             let x = bounds.minX + line.locationForCharacter(at: image.index).x
-            frames.append((image.source, CGRect(x: x, y: bounds.midY - image.size.height / 2, width: image.size.width, height: image.size.height), image.round))
+            frames.append((image.source, CGRect(x: x, y: bounds.midY - image.size.height / 2, width: image.size.width, height: image.size.height), image.round, image.size))
         }
         return frames
     }
@@ -2770,10 +2778,10 @@ final class MarkerFragment: NSTextLayoutFragment {
     private func drawImages(at point: CGPoint) {
         let store = (host as? NoteTextView)?.images
         let traits = host?.traitCollection ?? UITraitCollection.current
-        for (source, rect, round) in imageFrames {
+        for (source, rect, round, reserved) in imageFrames {
             let frame = rect.offsetBy(dx: point.x, dy: point.y)
             let card = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: min(Tokens.radiusXl, frame.height / 4))
-            if let image = store?.image(source, filling: frame.size) {
+            if let image = store?.image(source, filling: reserved) {
                 UIGraphicsGetCurrentContext()?.saveGState()
                 if self.card?.dimmed == true { UIGraphicsGetCurrentContext()?.setAlpha(0.45) }
                 card.addClip()

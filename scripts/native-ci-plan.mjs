@@ -5,7 +5,7 @@
 //     --tests <test folder> --owner <branch> --smoke "<classes>" \
 //     [--full true] [--ask "<classes or Class/testName>"] [--since <sha>]
 //
-// Prints `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
+// Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
 // is HEAD against --since; without it, or when a force push dropped it, HEAD
 // against its merge base with the owner branch, which must be fetched.
 
@@ -20,7 +20,8 @@ const TEST_METHOD = /\bfunc (test\w+)\(/g
 /**
  * The tests one run owes: the smoke classes, the ones asked for, every class
  * of a test file that changed, and `FooTests`/`FooFlowUITests` for a changed
- * `Foo.swift`. A full run owes everything, with `tests` empty.
+ * `Foo.swift`. A full run owes everything, with `tests` empty. `owed` is false
+ * when nothing under the app's folders changed and nobody asked for a test.
  *
  * `files` maps each test file's name to its classes, and each class to its
  * test methods. Throws on a class or a method that does not exist: xcodebuild
@@ -35,7 +36,7 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
   const named = [...smoke, ...asked]
   const unknown = named.filter((name) => !known.has(name))
   if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
-  if (full || message.includes('[full]')) return { full: true, tests: [] }
+  if (full || message.includes('[full]')) return { owed: true, full: true, tests: [] }
   const touched = changed
     .filter((path) => path.endsWith('.swift'))
     .map((path) => basename(path))
@@ -44,7 +45,11 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
       return [...Object.keys(files[file] ?? {}), `${stem}Tests`, `${stem}FlowUITests`]
     })
     .filter((name) => known.has(name))
-  return { full: false, tests: [...new Set([...named, ...touched])].sort() }
+  return {
+    owed: asked.length > 0 || changed.some(Boolean),
+    full: false,
+    tests: [...new Set([...named, ...touched])].sort(),
+  }
 }
 
 function words(text) {
@@ -117,6 +122,7 @@ function main() {
     smoke: words(values.smoke),
     files: testFiles(values.tests),
   })
+  console.log(`owed=${plan.owed}`)
   console.log(`full=${plan.full}`)
   console.log(`scope=${plan.full ? 'full' : 'scoped'}`)
   console.log(`${values.name}=${plan.tests.join(' ')}`)

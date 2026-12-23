@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  MAC_BRANCH: claude/project-thread-95ndvb
+  MAC_BRANCH: claude/project-thread-8mb9ds
   IOS_BRANCH: claude/project-thread-8mb9ds
 
 jobs:

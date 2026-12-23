@@ -7,7 +7,7 @@ name: macOS native bench
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches: [claude/project-thread-8mb9ds]
     paths:
       [
         'apps/macos-native/**',

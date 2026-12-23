@@ -22,6 +22,7 @@ on:
       [
         'apps/ios-native/**',
         'scripts/native-ci-plan.mjs',
+        'scripts/native-ci-since.sh',
         'scripts/native-motion*.mjs',
         '.github/workflows/ios-native-proto.yml',
       ]
@@ -52,9 +53,6 @@ on:
         description: Every unit suite, every flow in light and dark, and the screens
         type: boolean
         default: false
-      runner:
-        description: Runner label, to try another Mac than GitHub's
-        default: xcode-27
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. On a feature branch only the newest run matters.
@@ -117,21 +115,12 @@ jobs:
           FULL: ${{ inputs.full }}
           FLOWS: ${{ inputs.flows }}
           SUITES: ${{ inputs.suites }}
-          EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
-          # A push owes the tests of everything since the last green push, the
-          # pushes that waited and were replaced included.
-          since=
-          if [ "$EVENT" = push ]; then
-            since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-native-proto.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // ""')
-            # That run's commit can be gone from the history: then this push alone.
-            git merge-base --is-ancestor "$since" HEAD 2>/dev/null || since=$BEFORE
-          fi
+          since=$(scripts/native-ci-since.sh ios-native-proto.yml)
           pick() {
             node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
               --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets" \

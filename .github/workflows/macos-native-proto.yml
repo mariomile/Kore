@@ -3,9 +3,11 @@
 # the end-to-end flows on that build. Unsigned, no secrets. Never merged to
 # master.
 #
-# The owner branch always runs every flow; its green "mac (full)" job is what
-# macos-native-dmg.yml waits for. A feature branch asks for a run by hand and
-# gets the smoke flows plus the ones it changed (scripts/native-ci-plan.mjs):
+# The owner branch is the iPhone app's too: a push takes a Mac only when it
+# changes a file the Mac app is built from, and runs the smoke flows plus the
+# ones it changed (scripts/native-ci-plan.mjs). A [dmg] push runs every flow;
+# its green "mac (full)" job is what macos-native-dmg.yml waits for. A feature
+# branch asks for a run by hand:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
 #     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[full]=true']
@@ -15,12 +17,13 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches: [claude/project-thread-8mb9ds]
     paths:
       [
         'apps/macos-native/**',
         'apps/ios-native/KoreNative/**',
         'scripts/native-ci-plan.mjs',
+        'scripts/native-ci-since.sh',
         '.github/workflows/macos-native-proto.yml',
       ]
   workflow_dispatch:
@@ -32,7 +35,7 @@ on:
         description: Flow classes to add to the smoke and changed ones
         default: ''
       full:
-        description: Run every flow and the screenshots, as the owner branch does
+        description: Run every flow and the screenshots, as a [dmg] push does
         type: boolean
         default: false
       shots:
@@ -46,13 +49,13 @@ on:
 # newest run is the only one that matters.
 concurrency:
   group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || '' }}
-  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-95ndvb' || contains(github.event.head_commit.message, '[dmg]') }}
+  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
   contents: read
 
 env:
-  OWNER_BRANCH: claude/project-thread-95ndvb
+  OWNER_BRANCH: claude/project-thread-8mb9ds
   SMOKE_FLOWS: DailyFlowUITests TypingFlowUITests BlockFlowUITests
 
 jobs:
@@ -60,6 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      owed: ${{ steps.flows.outputs.owed }}
       full: ${{ steps.flows.outputs.full }}
       scope: ${{ steps.flows.outputs.scope }}
       flows: ${{ steps.flows.outputs.flows }}
@@ -88,17 +92,19 @@ jobs:
       - name: Pick the flows
         id: flows
         env:
-          # The owner branch, which ships, owes every flow unless a dispatch names
-          # some: that run is "mac (changed)" and never opens the DMG gate.
-          FULL: ${{ inputs.full || (github.ref_name == env.OWNER_BRANCH && !inputs.flows) }}
+          FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[dmg]') }}
           ASK: ${{ inputs.flows }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
-          node scripts/native-ci-plan.mjs --name flows \
-            --app "apps/macos-native/KoreMac apps/ios-native/KoreNative" --tests apps/macos-native/KoreMacUITests \
-            --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" --full "$FULL" --ask "$ASK" \
-            | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          since=$(scripts/native-ci-since.sh macos-native-proto.yml)
+          # What the Mac app is built from: its folder and the iPhone app's files its project names.
+          shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
+          node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \
+            --tests apps/macos-native/KoreMacUITests --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" \
+            --full "$FULL" --ask "$ASK" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -110,6 +116,7 @@ jobs:
   mac:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
+    if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 50 }}
     defaults:

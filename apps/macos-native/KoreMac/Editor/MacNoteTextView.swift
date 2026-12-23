@@ -188,25 +188,30 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
                 drawMention(mention, range, fill: fill, at: point, in: context)
                 return
             }
+            let chipFont = string.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? font
+            let label = (string.attribute(.macChipLabel, at: range.location, effectiveRange: nil) as? String).map {
+                NSAttributedString(string: $0, attributes: [.font: chipFont, .foregroundColor: ink])
+            }
             for line in textLineFragments {
                 let span = NSIntersectionRange(line.characterRange, range)
                 guard span.length > 0 else { continue }
                 let left = line.typographicBounds.minX
                 let x0 = left + line.locationForCharacter(at: span.location).x - MacChip.padding
-                let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
+                // A label's pill takes the label's own width: after a wide kern,
+                // TextKit places the next character short of where it draws.
+                let width = label.map { $0.size().width + 2 * MacChip.padding }
+                    ?? left + line.locationForCharacter(at: NSMaxRange(span)).x - x0
                 let baseline = line.typographicBounds.minY + line.glyphOrigin.y
                 let rect = CGRect(x: point.x + x0, y: point.y + baseline - font.ascender - 1,
-                                  width: x1 - x0, height: font.ascender - font.descender + 2)
+                                  width: width, height: font.ascender - font.descender + 2)
                 context.setFillColor(fill)
                 context.addPath(CGPath(roundedRect: rect, cornerWidth: MacChip.radius, cornerHeight: MacChip.radius, transform: nil))
                 context.fillPath()
-                if let label = string.attribute(.macChipLabel, at: range.location, effectiveRange: nil) as? String,
-                   let chipFont = string.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont {
-                    let attributed = NSAttributedString(string: label, attributes: [.font: chipFont, .foregroundColor: ink])
+                if let label {
                     let origin = CGPoint(x: point.x + x0 + MacChip.padding, y: point.y + baseline - chipFont.ascender)
                     NSGraphicsContext.saveGraphicsState()
                     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-                    attributed.draw(at: origin)
+                    label.draw(at: origin)
                     NSGraphicsContext.restoreGraphicsState()
                 }
             }

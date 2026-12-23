@@ -143,13 +143,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     /// "deferred"), as a small muted pill after its last word.
     private func drawPill(for kind: ListItem.Kind, at point: CGPoint, in context: CGContext) {
         guard let words = kind.task?.pill, let line = textLineFragments.last, line.characterRange.length > 0 else { return }
-        var end = line.locationForCharacter(at: line.characterRange.upperBound)
-        // The paragraph's newline ends the line: the pill follows the last word.
-        if let string = (textElement as? NSTextParagraph)?.attributedString.string as NSString?,
-           line.characterRange.upperBound - 1 < string.length,
-           string.character(at: line.characterRange.upperBound - 1) == 10 {
-            end = line.locationForCharacter(at: line.characterRange.upperBound - 1)
-        }
         var fill = NSColor.gray, ink = NSColor.gray
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             fill = MacTokens.ns(.surfaceActive).usingColorSpace(.sRGB) ?? fill
@@ -157,11 +150,10 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
         let label = NSAttributedString(string: words, attributes: [.font: MacTokens.inter(MacTokens.textXs - 1), .foregroundColor: ink])
         let size = label.size()
-        let x = line.typographicBounds.minX + end.x + MacTokens.space2
+        let x = lastWordEnd(of: line) + MacTokens.space2
         guard x + size.width + MacTokens.space2 * 2 <= columnWidth - layoutFragmentFrame.minX else { return }
         let height = size.height + 2
-        let centerY = line.typographicBounds.minY + line.glyphOrigin.y - MacTokens.inter(MacMarkdownStyler.bodySize).capHeight / 2
-        let box = CGRect(x: point.x + x, y: point.y + centerY - height / 2, width: size.width + MacTokens.space2 * 2, height: height)
+        let box = CGRect(x: point.x + x, y: point.y + capMiddle(of: line) - height / 2, width: size.width + MacTokens.space2 * 2, height: height)
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
@@ -255,19 +247,37 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             return
         }
         guard block.kind != MacBlock.post else { return }
-        guard block.first, block.kind != MacBlock.code, let line = textLineFragments.first, let image = NSImage(named: block.icon) else { return }
-        let size: CGFloat = 16
-        let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
-        let centerY = line.typographicBounds.minY + line.glyphOrigin.y - cap / 2
-        let iconRect = CGRect(x: left + MacBlock.padding, y: point.y + centerY - size / 2, width: size, height: size)
-        guard let mask = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        guard block.first, block.kind != MacBlock.code, let line = textLineFragments.first else { return }
+        let size = MacBlock.iconSize
+        drawIcon(block.icon, in: CGRect(x: left + MacBlock.padding, y: point.y + capMiddle(of: line) - size / 2, width: size, height: size),
+                 ink: tint, context: context)
+    }
+
+    /// The middle of `line`'s capitals, where an icon beside it is centred.
+    func capMiddle(of line: NSTextLineFragment) -> CGFloat {
+        line.typographicBounds.minY + line.glyphOrigin.y - MacTokens.inter(MacMarkdownStyler.bodySize).capHeight / 2
+    }
+
+    /// Where the last word on `line` ends: what follows it (a pill, a
+    /// chevron) stands clear of trailing spaces and the paragraph's newline.
+    func lastWordEnd(of line: NSTextLineFragment) -> CGFloat {
+        let text = line.attributedString.string as NSString
+        var end = min(line.characterRange.upperBound, text.length)
+        while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
+              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
+        return line.typographicBounds.minX + line.locationForCharacter(at: end).x
+    }
+
+    /// The asset `name` filled with `ink`.
+    func drawIcon(_ name: String, in rect: CGRect, ink: NSColor, context: CGContext) {
+        guard let mask = NSImage(named: name)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
         context.saveGState()
         // The view is flipped; a CGImage mask draws upright only unflipped.
-        context.translateBy(x: iconRect.minX, y: iconRect.maxY)
+        context.translateBy(x: rect.minX, y: rect.maxY)
         context.scaleBy(x: 1, y: -1)
-        let local = CGRect(origin: .zero, size: iconRect.size)
+        let local = CGRect(origin: .zero, size: rect.size)
         context.clip(to: local, mask: mask)
-        context.setFillColor(tint.cgColor)
+        context.setFillColor(ink.cgColor)
         context.fill(local)
         context.restoreGState()
     }
@@ -275,6 +285,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     override func draw(at point: CGPoint, in context: CGContext) {
         drawBlock(at: point, in: context)
         drawChips(at: point, in: context)
+        drawChevron(at: point, in: context)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink, full = ink, warning = ink
@@ -469,12 +480,14 @@ final class MacNoteTextView: NSTextView {
         boxElements = drawnTaskBoxes()
         pageElements = drawnPages()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements + pageElements
+        chevronElements = drawnCalloutChevrons()
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements + pageElements + chevronElements
     }
     private var bylineElements: [MacPostBylineElement] = []
     private var pictureElements: [NSAccessibilityElement] = []
     private var boxElements: [NSAccessibilityElement] = []
     private var pageElements: [NSAccessibilityElement] = []
+    private var chevronElements: [NSAccessibilityElement] = []
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.
@@ -543,8 +556,8 @@ final class MacNoteTextView: NSTextView {
         if owned {
             let point = convert(event.locationInWindow, from: nil)
             // A saved post opens on a click: the pointing hand, as on a link.
-            // So do a page's card, a drawn checkbox and a bullet that folds: they act on a click.
-            let acts = post(at: point) != nil || pageCard(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
+            // So do a page's card, a drawn checkbox and a bullet or callout that folds: they act on a click.
+            let acts = post(at: point) != nil || pageCard(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil || calloutChevron(at: point) != nil
             (acts ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
@@ -1023,6 +1036,7 @@ final class MacNoteTextView: NSTextView {
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         // A click on a bullet with lines under it folds them away or back (Tauri).
         if let start = bulletDot(at: point), !event.modifierFlags.contains(.command), onToggleBullet?(start) == true { return }
+        if let start = calloutChevron(at: point) { onToggleCallout?(start); return }
         if pressPost(event) { return }
         // A click selects a picture whole; a double click opens it large.
         if let hit = picture(at: point) {
@@ -1111,32 +1125,33 @@ final class MacNoteTextView: NSTextView {
         return nil
     }
 
+    /// The line whose fragment draws at `point`, and `point` in that fragment.
+    func markerFragment(at point: NSPoint) -> (line: MacMarkerFragment, local: NSPoint)? {
+        let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let line = textLayoutManager?.textLayoutFragment(for: container) as? MacMarkerFragment else { return nil }
+        let frame = line.layoutFragmentFrame
+        return (line, NSPoint(x: container.x - frame.minX, y: container.y - frame.minY))
+    }
+
     /// The task line start when `point` is on a drawn checkbox.
     private func taskBox(at point: NSPoint) -> Int? {
-        guard let layout = textLayoutManager else { return nil }
-        let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let fragment = layout.textLayoutFragment(for: container) as? MacMarkerFragment,
-              let frame = fragment.markerFrame, fragment.marker?.kind.task != nil else { return nil }
-        let hit = frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -6, dy: -6)
-        guard hit.contains(container), let content = layout.textContentManager else { return nil }
-        return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        guard let (line, local) = markerFragment(at: point), line.marker?.kind.task != nil,
+              line.markerFrame?.insetBy(dx: -6, dy: -6).contains(local) == true else { return nil }
+        return line.paragraphStart
     }
 
     /// The line start of the bullet whose dot is under `point`.
     /// `foldable`: only a bullet with lines under it.
     private func bulletDot(at point: NSPoint, foldable: Bool = false) -> Int? {
-        guard let layout = textLayoutManager else { return nil }
-        let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let fragment = layout.textLayoutFragment(for: container) as? MacMarkerFragment,
-              let frame = fragment.markerFrame, fragment.marker?.kind == .bullet,
-              !foldable || fragment.marker?.foldable == true else { return nil }
-        let hit = frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -8, dy: -8)
-        guard hit.contains(container), let content = layout.textContentManager else { return nil }
-        return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        guard let (line, local) = markerFragment(at: point), line.marker?.kind == .bullet, !foldable || line.marker?.foldable == true,
+              line.markerFrame?.insetBy(dx: -8, dy: -8).contains(local) == true else { return nil }
+        return line.paragraphStart
     }
 
     /// Folds or opens the bullet starting at a line (true when it had lines under it).
     var onToggleBullet: ((Int) -> Bool)?
+    /// Folds or opens the callout whose first line starts there.
+    var onToggleCallout: ((Int) -> Void)?
 
     // MARK: Markdown keys
 

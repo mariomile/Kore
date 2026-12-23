@@ -36,7 +36,7 @@ struct NoteProperties: View {
         let shown = unfolded ? lines : fold.shown
         let typed = shown.filter(\.typed)
         let loose = shown.filter { !$0.typed }
-        Group {
+        ZStack(alignment: .topLeading) {
             if tags.isEmpty, lines.isEmpty, !holdsRoom, !adding {
                 Color.clear.frame(height: 0)
             } else if tags.isEmpty, lines.isEmpty {
@@ -53,10 +53,11 @@ struct NoteProperties: View {
                 // The whole panel folded to one quiet line (••• > Hide
                 // properties, or its own toggle): the note reads as text.
                 GhostAction(icon: "ChevronDown", title: Self.count(lines.count + (tags.isEmpty ? 0 : 1)), turned: true) {
-                    prefs.toggleFold(path)
+                    PageFold.perform { prefs.toggleFold(path) }
                 }
                 .accessibilityLabel("Show properties")
                 .padding(.bottom, MacTokens.space2)
+                .transition(.opacity)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     PropertyRowView(icon: "Hash", name: "Tags", menu: []) {
@@ -69,19 +70,23 @@ struct NoteProperties: View {
                         addButton(types: types)
                         if let label = fold.label {
                             GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : label, turned: !unfolded) {
-                                unfoldedOn = unfolded ? nil : path
+                                PageFold.perform { unfoldedOn = unfolded ? nil : path }
                             }
                         }
-                        GhostAction(icon: "EyeClosed", title: "Hide properties") { prefs.toggleFold(path) }
+                        GhostAction(icon: "EyeClosed", title: "Hide properties") { PageFold.perform { prefs.toggleFold(path) } }
                     }
                     .padding(.top, MacTokens.space1)
                 }
                 .padding(.bottom, MacTokens.space2)
+                // The last line rides with the text below it, on its spring.
+                .animation(MacTokens.reduceMotion ? nil : MacTokens.smooth, value: unfolded)
+                .transition(.opacity)
             }
         }
-        // The panel sits in the editor's header, whose height the text below
-        // follows at once: a fold that animated inside it would slide rows
-        // over the text. Folds land in one frame.
+        // The panel's height is the page's to move (`PageFold`): in here the
+        // rows and the folded line only fade into each other, and nothing
+        // around the panel animates it.
+        .animation(MacTokens.smooth, value: prefs.isFolded(path))
         .transaction { $0.animation = nil }
         // Tauri or another device may have hidden a field meanwhile.
         .onChange(of: store.revision) { prefs.reload(root) }
@@ -89,7 +94,7 @@ struct NoteProperties: View {
         .onChange(of: session.addingPropertyOn, initial: true) { _, on in
             guard on == path else { return }
             session.addingPropertyOn = nil
-            if prefs.isFolded(path) { prefs.toggleFold(path) }
+            if prefs.isFolded(path) { PageFold.perform { prefs.toggleFold(path) } }
             adding = true
         }
     }

@@ -188,7 +188,7 @@ final class MacImageFragment: NSTextLayoutFragment {
             if let image = MacImages.shared.image(picture.url) {
                 NSGraphicsContext.saveGraphicsState()
                 path.addClip()
-                image.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                image.draw(in: box, from: .zero, operation: .sourceOver, fraction: block?.isEditing == true ? 0.45 : 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
                 NSGraphicsContext.restoreGraphicsState()
             } else {
                 // Loading: the picture's room in the surface tone; a file
@@ -204,12 +204,6 @@ final class MacImageFragment: NSTextLayoutFragment {
                 ring.stroke()
             }
         }
-    }
-
-    /// The paragraph's offset in the note.
-    var paragraphStart: Int? {
-        guard let content = textLayoutManager?.textContentManager else { return nil }
-        return content.offset(from: content.documentRange.location, to: rangeInElement.location)
     }
 
     private func drawMissing(_ source: String, in box: CGRect) {

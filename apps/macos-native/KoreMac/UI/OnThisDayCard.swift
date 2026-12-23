@@ -8,8 +8,8 @@ import SwiftUI
 /// day. Folded: the header line alone (Mario 2026-12-20: "se chiuso il
 /// toggle deve nascondere tutto"). Open: each year with its daily's words
 /// and the notes made that year. Nothing when the vault has nothing for the
-/// day. The fold lasts the session (`onThisDayOpen`). The rows come in at
-/// once, as the backlinks do; only the chevron turns.
+/// day. The fold lasts the session (`onThisDayOpen`). The rows fade in
+/// where they stand, and the page brings them into view (`PageFold`).
 struct OnThisDayCard: View {
     let day: Date
     @Environment(MacSession.self) private var session
@@ -39,16 +39,18 @@ struct OnThisDayCard: View {
                 .padding(.leading, MacTokens.space5)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("onThisDay.content")
+                .transition(.opacity)
                 }
             }
         }
+        .animation(MacTokens.fade, value: open)
         .padding(.top, found.isEmpty ? 0 : MacTokens.space8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: "\(day.timeIntervalSince1970)-\(store.revision)") { found = await store.onThisDay(day) }
     }
 
     private var head: some View {
-        Button { session.onThisDayOpen.toggle() } label: {
+        Button { PageFold.perform { session.onThisDayOpen.toggle() } } label: {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "ChevronDown", size: 12)
                     .rotationEffect(.degrees(open ? 0 : -90))

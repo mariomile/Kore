@@ -352,22 +352,34 @@ struct SettingsMenu: View {
                 Button(label) { selection = value }
             }
         } label: {
-            HStack {
-                Text(options.first { $0.0 == selection }?.1 ?? selection)
-                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: 4)
-                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: width, height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
-            .contentShape(Rectangle())
+            SettingsMenuLabel(text: options.first { $0.0 == selection }?.1 ?? selection, width: width) {}
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+    }
+}
+
+/// What a Settings menu shows closed: the pick, after its mark when it has one.
+struct SettingsMenuLabel<Mark: View>: View {
+    let text: String
+    let width: CGFloat
+    @ViewBuilder let mark: Mark
+
+    var body: some View {
+        HStack {
+            mark
+            Text(text)
+                .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Spacer(minLength: 4)
+            KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 32)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+        .contentShape(Rectangle())
     }
 }
 

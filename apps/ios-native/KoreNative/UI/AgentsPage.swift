@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Settings, Connect Agents (settings-agents-group.tsx, agents-connect-dialog.tsx):
-/// your Kore link and key on top, then every agent Kore can join, each
-/// opening its own numbered steps, and what they know about you.
+/// Settings, Connect Agents: the apps that can use your notes, the ones you
+/// can add, each with one button (AgentSheets.swift), and what they know
+/// about you.
 struct AgentsPage: View {
     var body: some View {
         KorePage(intro: SettingsPage.agents.summary) {
@@ -14,60 +14,77 @@ struct AgentsPage: View {
     }
 }
 
-/// The Kore link and the agents (the `agents` search section).
+/// Connected, and Add Kore to (the `agents` search section).
 struct AgentsGroup: View {
-    /// The agents, from the shared list the Mac reads too (Sync/AgentDestination.swift).
-    static let known = AgentDestination.cloud + AgentDestination.mac
-
     @Environment(KoreCloudSync.self) private var cloud
-    @State private var agents: [CloudAgent]?
-    @State private var deviceKey: String?
+    @Environment(\.scenePhase) private var scenePhase
 
-    /// Agents Kore Cloud let in that are none of the known ones.
-    private var others: [CloudAgent] {
-        (agents ?? []).filter { agent in !Self.known.contains { $0.serves(agent) } }
+    private var connected: [ConnectedAgent] { ConnectedAgent.rows(cloud.agents) }
+
+    /// The apps Kore Cloud hasn't let in yet.
+    private var others: [AgentDestination] {
+        let taken = Set(connected.map(\.id))
+        return AgentDestination.known.filter { !taken.contains($0.id) }
     }
 
     var body: some View {
         Group {
-            KoreSection {
-                KoreLinkCard(link: cloud.connectorURL, key: deviceKey)
-                    .task(id: cloud.connected) {
-                        agents = cloud.connected ? try? await cloud.agents() : nil
-                        deviceKey = await cloud.keyForAgents()
+            if let link = cloud.connectorURL {
+                if !connected.isEmpty {
+                    KoreSection(label: "Connected") {
+                        ForEach(connected) { agent in
+                            row(agent.name, detail: agent.summary, mark: agent.mark) { ConnectedAgentSheet(agent: agent) }
+                        }
                     }
-            }
-            KoreSection(label: "Agents") {
-                ForEach(Self.known) { agent in
-                    agentRow(agent, connected: agents?.contains(where: agent.serves) == true)
                 }
-                ForEach(others) { agent in
-                    agentRow(AgentDestination(name: agent.name, detail: agent.host ?? "Connected through Kore Cloud", mark: nil, addBy: .other, matches: NSRegularExpression.escapedPattern(for: agent.name)), connected: true)
+                KoreSection(label: "Add Kore to") {
+                    ForEach(others) { agent in
+                        row(agent.name, detail: agent.detail, mark: agent.mark) { ConnectAgentSheet(agent: agent, link: link) }
+                    }
+                    row(AgentDestination.anyOther.name, detail: "Link and key", mark: nil) { AnyOtherAppSheet(link: link) }
                 }
-                agentRow(AgentDestination.anyOther, connected: false)
+            } else {
+                KoreSection { needsCloud }
+                KoreSection(label: "Add Kore to") {
+                    ForEach(AgentDestination.known) { agent in
+                        face(agent.name, detail: "Needs Kore Cloud", mark: agent.mark, opens: false)
+                    }
+                }
+                .opacity(0.5)
             }
+        }
+        .animation(.koreSnappy, value: connected.map(\.id))
+        .task(id: [cloud.connected, scenePhase == .active]) {
+            if scenePhase == .active { await cloud.watchAgents() }
         }
     }
 
-    // MARK: Rows
+    private var needsCloud: some View {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
+            VStack(alignment: .leading, spacing: Tokens.space1) {
+                Text("Turn on Kore Cloud first").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
+                Text("Claude, ChatGPT and Grok reach your notes through it. Free, in your own Cloudflare.")
+                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            NavigationLink { SyncPage() } label: { KorePillLabel(title: "Set up", kind: .primary) }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityIdentifier("agents-set-up-cloud")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Tokens.rowPadding)
+        .padding(.vertical, Tokens.space3)
+    }
 
-    private func agentRow(_ agent: AgentDestination, connected: Bool) -> some View {
-        SheetRow {
-            KoreRow(
-                leading: AnyView(AgentLogo(mark: agent.mark, size: KoreLayout.glyphSlot)),
-                title: agent.name,
-                subtitle: agent.detail,
-                trailingView: AnyView(
-                    HStack(spacing: Tokens.space2) {
-                        if connected { ConnectedPill() }
-                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                )
-            )
+    private func row(_ name: String, detail: String, mark: String?, @ViewBuilder sheet: @escaping () -> some View) -> some View {
+        SheetRow { face(name, detail: detail, mark: mark, opens: true) } sheet: { sheet() }
+            .buttonStyle(KorePressStyle())
+            .accessibilityIdentifier("agent-\(name)")
+    }
+
+    private func face(_ name: String, detail: String, mark: String?, opens: Bool) -> some View {
+        KoreRow(leading: AnyView(AgentLogo(mark: mark, size: KoreLayout.glyphSlot)), title: name, subtitle: detail, accessory: opens ? .chevron : .none)
             .padding(.horizontal, Tokens.rowPadding)
-        } sheet: { ConnectAgentSheet(agent: agent, deviceKey: deviceKey) }
-        .buttonStyle(KorePressStyle())
-        .accessibilityIdentifier("agent-\(agent.name)")
     }
 }
 
@@ -97,41 +114,6 @@ struct MemoryGroup: View {
     }
 }
 
-/// "Your Kore link" (`AgentsKoreLink`): the one link every agent adds, and
-/// the key its sign-in asks for. On a paired iPhone the key is this
-/// iPhone's own (Worker 0.8.8); an older Worker takes the Mac's, so the
-/// sign-in is approved there.
-private struct KoreLinkCard: View {
-    let link: String?
-    let key: String?
-    /// The text after a glyph (68 from the screen edge).
-    private let textIndent = KoreLayout.glyphSlot + KoreLayout.glyphGap
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            KoreRow(glyph: "Cloud", title: "Your Kore link",
-                    subtitle: link == nil ? "Comes with Kore Cloud, free in your own Cloudflare account" : "Always on, even when your Mac is off")
-            if let link {
-                CopyField(label: "Link", text: link, button: "Copy link", id: "copy-kore-link").padding(.leading, textIndent)
-                if let key {
-                    CopyField(label: "Key", text: String(repeating: "•", count: 16), copies: key, button: "Copy key", id: "copy-kore-key").padding(.leading, textIndent)
-                } else {
-                    Text("Its sign-in asks for your key: approve it from Kore on your Mac.")
-                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-                        .padding(.leading, textIndent)
-                        .padding(.bottom, Tokens.space2)
-                }
-            } else {
-                Text("Connect this iPhone to Kore Cloud in Settings, Sync, and every agent reaches your notes through it.")
-                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-                    .padding(.leading, textIndent)
-                    .padding(.bottom, Tokens.space2)
-            }
-        }
-        .padding(.horizontal, Tokens.rowPadding)
-    }
-}
-
 struct ConnectedPill: View {
     var body: some View {
         HStack(spacing: Tokens.space1) {
@@ -146,7 +128,7 @@ struct ConnectedPill: View {
 }
 
 /// An agent's logo, or the generic plug for one Kore has no logo for.
-private struct AgentLogo: View {
+struct AgentLogo: View {
     let mark: String?
     var size: CGFloat = 36
 
@@ -159,205 +141,8 @@ private struct AgentLogo: View {
                 KoreIcon(name: "Plug", size: size * 0.5).foregroundStyle(Color(token: Tokens.text))
             }
             .frame(width: size, height: size)
+            .accessibilityHidden(true)
         }
-    }
-}
-
-/// "Connect <name>" (`AgentsConnectDialog`): the logo and whether it is
-/// connected (asked again every three seconds while open), numbered steps
-/// each with its own button, and the Kore link.
-private struct ConnectAgentSheet: View {
-    let agent: AgentDestination
-    let deviceKey: String?
-    @Environment(KoreCloudSync.self) private var cloud
-    @Environment(\.dismiss) private var dismiss
-    @State private var connected = false
-
-    private struct Step: Identifiable {
-        let text: String
-        let label: String
-        let action: Action
-        var id: String { text }
-        enum Action { case copy(String), open(String), none }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: KoreLayout.glyphGap) {
-                        AgentLogo(mark: agent.mark, size: 48)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(agent.name).font(.kore(.headline)).foregroundStyle(Color(token: Tokens.text))
-                            if connected {
-                                ConnectedPill()
-                            } else {
-                                Text("Not connected").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: KoreLayout.rowNote)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("agent-status")
-                }
-                .listRowBackground(Color.clear)
-                if let link = cloud.connectorURL {
-                    Section {
-                        ForEach(Array(steps(link).enumerated()), id: \.offset) { index, step in stepRow(index + 1, step) }
-                    } footer: {
-                        Text(connected ? "\(agent.name) can use your notes now. Disconnect it from Kore on your Mac." : "Waiting for \(agent.name) to connect…")
-                            .font(.kore(.secondary))
-                    }
-                    Section { CopyField(label: "Your Kore link", text: link, button: "Copy link", id: "copy-sheet-link") }
-                } else {
-                    Section {
-                        Text("Connect this iPhone to Kore Cloud first, in Settings, Sync. Every agent reaches your notes through it, even with your Mac off.")
-                            .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-                    }
-                }
-            }
-            .listRowSeparator(.hidden)
-            .font(.kore(.row))
-            .koreList()
-            .navigationTitle("Connect \(agent.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }.accessibilityLabel("Close")
-                }
-            }
-        }
-        .presentationDetents([.large])
-        .task {
-            while !Task.isCancelled {
-                if cloud.connected, let agents = try? await cloud.agents() { connected = agents.contains(where: agent.serves) }
-                try? await Task.sleep(for: .seconds(3))
-            }
-        }
-    }
-
-    private var keyStep: Step {
-        if let deviceKey {
-            return Step(text: "Kore opens a page: choose what \(agent.name) may do and paste your key.", label: "Copy key", action: .copy(deviceKey))
-        }
-        return Step(text: "Kore opens a page: approve it from Kore on your Mac, which holds your key.", label: "", action: .none)
-    }
-
-    private func steps(_ link: String) -> [Step] {
-        switch agent.addBy {
-        case let .install(url, howTo):
-            return [Step(text: howTo, label: "Open \(agent.name)", action: .open(url(link))), keyStep]
-        case let .connector(url, howTo):
-            return [Step(text: "Copy your Kore link.", label: "Copy link", action: .copy(link)),
-                    Step(text: howTo, label: "Open \(agent.name)", action: .open(url)), keyStep]
-        case .message:
-            return [Step(text: "Copy this message and send it to \(agent.name).", label: "Copy message", action: .copy(AgentDestination.setupMessage(link))), keyStep]
-        case let .commands(lines):
-            return lines.map { line in Step(text: line.text, label: line.label, action: line.value.map { .copy($0(link)) } ?? .none) } + [keyStep]
-        case .other:
-            // Tauri's OtherAppSteps; the JSON-with-header config needs the owner
-            // key, which a paired iPhone never holds, so it is not offered here.
-            let key = deviceKey.map { Step(text: "If it opens a Kore page, paste your key there and approve.", label: "Copy key", action: .copy($0)) } ?? keyStep
-            return [Step(text: "Where the app asks for a server URL, paste your link.", label: "Copy link", action: .copy(link)), key]
-        }
-    }
-
-    private func stepRow(_ number: Int, _ step: Step) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            Text("\(number)")
-                .font(.kore(.secondary, .medium)).monospacedDigit()
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Color(token: Tokens.surfaceHover)))
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                Text(step.text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).fixedSize(horizontal: false, vertical: true)
-                switch step.action {
-                case let .copy(text): CopyPill(label: step.label, text: text)
-                case let .open(url): OpenPill(label: step.label, url: url)
-                case .none: EmptyView()
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, Tokens.space2)
-    }
-}
-
-/// A pill that opens an app's page.
-private struct OpenPill: View {
-    let label: String
-    let url: String
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        Button { if let target = URL(string: url) { openURL(target) } } label: {
-            HStack(spacing: Tokens.space1) {
-                Text(label).font(.kore(.secondary, .medium))
-                KoreIcon(name: "ExternalLink", size: 14)
-            }
-            .foregroundStyle(Color(token: Tokens.textOnAccent))
-            .padding(.horizontal, Tokens.space3)
-            .padding(.vertical, Tokens.space2)
-            .background(Capsule().fill(Color(token: Tokens.accentFill)))
-            .frame(minHeight: KoreLayout.target)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityIdentifier("step-open")
-    }
-}
-
-/// A pill that copies, and says so for a moment.
-private struct CopyPill: View {
-    let label: String
-    let text: String
-    @State private var copied = false
-
-    var body: some View {
-        Button {
-            UIPasteboard.general.string = text
-            copied = true
-            Haptics.selection()
-            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
-        } label: {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: copied ? "Check" : "Copy", size: 14)
-                Text(copied ? "Copied" : label).font(.kore(.secondary, .medium))
-            }
-            .foregroundStyle(Color(token: Tokens.textSecondary))
-            .padding(.horizontal, Tokens.space3)
-            .padding(.vertical, Tokens.space2)
-            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-            .frame(minHeight: KoreLayout.target)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityIdentifier("step-copy")
-    }
-}
-
-/// A line to copy: its label, the text in monospace, and a Copy pill.
-private struct CopyField: View {
-    let label: String
-    let text: String
-    var copies: String?
-    let button: String
-    let id: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            Text(label).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-            HStack(spacing: Tokens.space3) {
-                Text(text)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: Tokens.space2)
-                CopyPill(label: button, text: copies ?? text).accessibilityIdentifier(id)
-            }
-        }
-        .padding(.vertical, Tokens.space1)
     }
 }
 

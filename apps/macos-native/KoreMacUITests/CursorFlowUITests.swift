@@ -14,11 +14,9 @@ final class CursorFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Settings…")
 
-        let row = app.staticTexts.matching(NSPredicate(format: "value == 'Cursor' OR label == 'Cursor'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "Connect Agents lists Cursor")
-        reveal(app, row)
-        let adds = app.buttons.matching(NSPredicate(format: "label == 'Add' OR title == 'Add'")).allElementsBoundByIndex
-        let add = try XCTUnwrap(adds.first { abs($0.frame.midY - row.frame.midY) < 24 }, "Cursor's row offers Add")
+        let add = element(app, "connect-Cursor")
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "Connect Agents offers Cursor")
+        reveal(app, add)
         add.click()
 
         var servers: [String: [String: Any]] = [:]
@@ -29,8 +27,8 @@ final class CursorFlowUITests: KoreFlowTestCase {
         }
         XCTAssertTrue((servers["kore"]?["command"] as? String ?? "").hasSuffix("Kore Native.app/Contents/MacOS/kore"), "it runs this app's kore: \(servers)")
         XCTAssertNotNil(servers["files"], "its other server stays")
-        let connected = app.staticTexts.matching(NSPredicate(format: "value == 'Connected' OR label == 'Connected'")).firstMatch
-        XCTAssertTrue(connected.waitForExistence(timeout: 5), "the row is Connected")
+        let connected = element(app, "agent-Cursor")
+        XCTAssertTrue(connected.waitForExistence(timeout: 5), "Cursor is among the connected")
         shot(app, "cursor-connected")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(connected.waitForNonExistence(timeout: 5), "Escape puts Settings away")

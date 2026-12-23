@@ -76,7 +76,7 @@ struct PersonalitiesSettings: View {
         active = profile?.slug
         // A pinned agent CLI also steers the chat's model, as on the desktop.
         if let kind = profile?.provider, let host = HostEngines.all.first(where: { $0.id == kind }) {
-            ChatSettings.model = ChatModelChoice(providerID: host.id, model: profile?.model ?? host.models.first?.id ?? "default")
+            ChatSettings.model = ChatModelChoice(providerID: host.id, model: host.modelID(profile?.model))
         }
     }
 
@@ -479,6 +479,7 @@ struct McpToolsSettings: View {
             }
             if remote {
                 SettingsTextField(placeholder: "https://mcp.example.com/mcp", text: $url, mono: true, width: 420)
+                    .accessibilityLabel("Server URL")
             } else {
                 SettingsTextField(placeholder: "npx -y @modelcontextprotocol/server-github", text: $command, mono: true, width: 420)
             }

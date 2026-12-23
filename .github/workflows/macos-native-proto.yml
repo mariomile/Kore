@@ -165,6 +165,7 @@ jobs:
       # One build for everything below. Ad hoc signed: XCUITest needs a
       # signature, and the unit tests take the same products.
       - name: Build the app and its tests
+        id: build
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
@@ -199,7 +200,9 @@ jobs:
           key: embeddinggemma-300m-q8_0-0f741b5a6585
       - name: Agents search by meaning (the bundled kore, no Tauri)
         run: KORE_MODEL_DIR="$HOME/kore-models" ci/prove-agent-search.sh "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)"
+      # A red unit test still fails the job, but the flows run and tell too.
       - name: The made-up vault
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo
         if: needs.plan.outputs.full == 'true' || inputs.shots
@@ -215,8 +218,10 @@ jobs:
       # real app. XCUITest drives the built app over the CI vault with mouse
       # and keys; its screenshots join the log below.
       - name: The flows' own notes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -o pipefail
           # The agent of AgentLiveFlowUITests writes once the test types its word.
@@ -227,7 +232,10 @@ jobs:
           capture=$!
           # Cursor, once CursorFlowUITests adds Kore to its config.
           python3 ci/flow-cursor.py run "$PWD/ci-vault" &
-          cursor=$!; trap 'kill $agent $capture $cursor 2>/dev/null || true' EXIT
+          cursor=$!
+          # The Kore Cloud of AgentApprovalFlowUITests (KORE_UITEST_CLOUD, ci/seed-flows.py).
+          python3 ../ios-native/ci/flow-cloud.py 8791 &
+          cloud=$!; trap 'kill $agent $capture $cursor $cloud 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
@@ -246,8 +254,7 @@ jobs:
           import json, pathlib, shutil
           root = pathlib.Path("e2e-shots")
           for test in json.loads((root / "manifest.json").read_text()):
-              # Two pictures with one name: the later one stays.
-              for a in sorted(test.get("attachments", []), key=lambda a: a.get("timestamp") or 0):
+              for a in test.get("attachments", []):
                   name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
                   src = root / a["exportedFileName"]
                   if src.suffix.lower() == ".png":

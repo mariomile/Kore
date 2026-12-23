@@ -20,9 +20,12 @@ struct CursorEngine: ChatEngine {
         name: "Cursor",
         logo: "MarkCursor",
         via: "your Cursor plan · read-only",
-        models: [AIModelOption(id: "default", label: "Account default", contextWindow: 200_000, featured: true)],
+        // Cursor's own router: which models a plan has is Cursor's to say.
+        models: [AIModelOption(id: "auto", label: "Auto", contextWindow: 200_000, featured: true)],
+        retired: ["default"],
         canEdit: false,
-        make: { system, model in CursorEngine(system: system, model: model) }
+        installed: { installed },
+        make: { system, model, _ in CursorEngine(system: system, model: model) }
     )
 
     static let missing = "The Cursor CLI isn't installed on this Mac. Get it at cursor.com/cli, then sign in once in Terminal with `cursor-agent login`."
@@ -63,7 +66,7 @@ struct CursorEngine: ChatEngine {
     /// for the headless run, the prompt as the trailing argument.
     static func arguments(root: String, model: String, prompt: String) -> [String] {
         ["-p", "--output-format", "stream-json", "--mode", "ask", "--trust", "--workspace", root]
-            + (model == "default" ? [] : ["--model", model])
+            + ["--model", model]
             + [prompt]
     }
 

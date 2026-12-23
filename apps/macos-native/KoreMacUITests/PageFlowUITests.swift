@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// Pages inside a note on the real app, as Tauri keeps them: a card in the
@@ -116,18 +117,103 @@ final class PageFlowUITests: KoreFlowTestCase {
         shot(app, "page-emptied")
     }
 
-    func testFindOpensThePageThatHoldsTheMatch() {
+    /// "Page find flow" says tangerine three times: in its first page, in
+    /// plain sight, and in its second page, the last two past the part of a
+    /// long note that is styled at once.
+    func testFindStepsBothWaysIntoThePagesThatHoldTheMatches() {
         let (app, editor) = open("Page find flow")
-        editor.click()
         XCTAssertTrue(card(app, "Found page").waitForExistence(timeout: 10))
-        app.typeKey("f", modifierFlags: .command)
-        // In the window: the Help menu has a search field of its own.
-        let field = app.windows.firstMatch.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "the find bar is open")
+        let crumb = element(app, "zoom.crumb")
+        find(app, "tangerine")
+        isOn(app, 2, "while typing, Find stays on what is in sight")
+        XCTAssertFalse(crumb.exists, "no page opened while typing")
+        XCTAssertGreaterThan(washed(app, Self.found), 20, "the match in sight stands out")
         shot(app, "page-find-bar")
-        field.typeText("tangerine\r")
-        XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10), "the page opened on the match")
+
+        app.buttons["Next match"].firstMatch.click()
+        isOn(app, 3, "the arrow goes on to the second page")
+        XCTAssertTrue(crumb.waitForExistence(timeout: 10), "which opened")
+        app.typeKey(.return, modifierFlags: .shift)
+        isOn(app, 2, "⇧Return goes back")
+        XCTAssertTrue(crumb.waitForNonExistence(timeout: 10), "out of the page")
+        menu(app, "Find Previous")
+        isOn(app, 1, "⇧⌘G goes on back, to the first page")
+        XCTAssertTrue(crumb.waitForExistence(timeout: 10), "which opened")
+        XCTAssertGreaterThan(washed(app, Self.found), 20, "the match stands out in the page")
         shot(app, "page-found")
+        app.buttons["Previous match"].firstMatch.click()
+        isOn(app, 3, "before the first comes the last")
+        app.typeKey(.return, modifierFlags: [])
+        isOn(app, 1, "after the last, the first")
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(element(app, "find.field").waitForNonExistence(timeout: 10), "Escape closes the bar")
+        var left = washed(app, Self.found)
+        for _ in 0..<8 where left >= 5 { left = washed(app, Self.found) }
+        XCTAssertLessThan(left, 5, "and takes the washes away")
+        app.typeText("Clementine")
+        holds(editor, "Hidden Clementine", "the match was left selected, the keys in the note")
+    }
+
+    /// Settings over a note being written takes its keys: the first Escape
+    /// closes Settings, nothing typed meanwhile lands in the note, and the
+    /// caret is back in it after.
+    func testSettingsTakesTheKeysOfTheNoteUnderIt() {
+        let (app, editor) = open("Page key flow")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        menu(app, "Settings…")
+        let settings = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Connected apps' OR value == 'Connected apps'")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "Settings opens")
+        sleep(1)
+        app.typeText("stray")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 5), "one Escape puts Settings away")
+        app.typeText("Underneath")
+        holds(editor, "Underneath", "the keys are back in the note")
+        XCTAssertFalse(text(editor).contains("stray"), "what was typed over Settings stays out of the note")
+    }
+
+    func testFindInTheDarkTheme() {
+        let (app, _) = open("Page find flow", ["-kore.mac.theme", "dark"])
+        find(app, "in sight")
+        isOn(app, 1, of: 1, "the words in sight")
+        XCTAssertGreaterThan(washed(app, Self.foundDark), 20, "the match stands out in the dark")
+        shot(app, "find-dark")
+    }
+
+    /// `MacTokens.foundActiveNS`, light and dark.
+    private static let found = (red: 1.0, green: 0.78, blue: 0.29)
+    private static let foundDark = (red: 0.77, green: 0.55, blue: 0.02)
+
+    private func find(_ app: XCUIApplication, _ words: String) {
+        app.typeKey("f", modifierFlags: .command)
+        let field = element(app, "find.field")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the find bar is open")
+        field.typeText(words)
+    }
+
+    /// The bar says which match it is on.
+    private func isOn(_ app: XCUIApplication, _ match: Int, of total: Int = 3, _ what: String) {
+        let words = "Match \(match) of \(total)"
+        let count = app.descendants(matching: .any).matching(identifier: "find.count")
+        let there = count.matching(NSPredicate(format: "label == %@ OR value == %@", words, words)).firstMatch
+        XCTAssertTrue(there.waitForExistence(timeout: 10), "\(what): \(words), not \(count.firstMatch.exists ? count.firstMatch.label : "no count")")
+    }
+
+    /// How many sampled pixels of the window wear `ink`, under its title bar:
+    /// the yellow window button is as near to it as the wash is.
+    private func washed(_ app: XCUIApplication, _ ink: (red: Double, green: Double, blue: Double)) -> Int {
+        usleep(500_000)
+        guard let tiff = app.windows.firstMatch.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff) else { return 0 }
+        var count = 0
+        for x in stride(from: 0, to: map.pixelsWide, by: 3) {
+            for y in stride(from: map.pixelsHigh / 14, to: map.pixelsHigh, by: 3) {
+                guard let color = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(color.redComponent - ink.red) + abs(color.greenComponent - ink.green) + abs(color.blueComponent - ink.blue) < 0.2 { count += 1 }
+            }
+        }
+        return count
     }
 
     func testMoveToNoteFromTheKeyboard() {

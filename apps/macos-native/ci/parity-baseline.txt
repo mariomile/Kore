@@ -114,7 +114,6 @@ Loading insights | insights/insights-screen.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
 No issues. | memory/memory-screen.tsx
-Close find | note-find-bar.tsx
 Opening note | note-pane.tsx
 Close all | note-tabs-context-menu.tsx
 Close others | note-tabs-context-menu.tsx
@@ -177,6 +176,7 @@ Allow this script | settings/agents-memory-kit-field.tsx
 Allowed to run | settings/agents-memory-kit-field.tsx
 Inserted below the selection | settings/ai-prompt-dialog.tsx
 Translate to French | settings/ai-prompt-dialog.tsx
+Make default | settings/ai-provider-row.tsx = one Default model menu picks it (ModelSettings.swift)
 Model picked in chat | settings/ai-provider-row.tsx
 Adjusts the translucency of menus and popovers above the system material. | settings/appearance-section.tsx
 Changes Kore’s surfaces, materials, and geometry as one coherent style. | settings/appearance-section.tsx

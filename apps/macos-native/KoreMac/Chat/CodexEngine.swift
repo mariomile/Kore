@@ -12,6 +12,7 @@ import Foundation
 struct CodexEngine: ChatEngine {
     let system: String
     let model: String
+    let effort: ChatEffort?
 
     static let id = "codex-cli"
     static let profile = "kore_chat"
@@ -21,16 +22,17 @@ struct CodexEngine: ChatEngine {
         id: id,
         name: "Codex",
         logo: "Logo-openai",
+        maker: "ChatGPT",
         via: "your ChatGPT plan",
-        // "default" stays first (routines run on it); the API catalog's tiers
-        // and NEW mark come along by id.
-        models: [AIModelOption(id: "default", label: "Account default", contextWindow: 200_000, featured: true)]
-            + AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") || $0.id == "gpt-5.6-sol" },
-        make: { system, model in CodexEngine(system: system, model: model) }
+        // The API catalog without GPT-5.6, which Codex dropped for ChatGPT
+        // plans on 2026-12-02.
+        models: AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") },
+        retired: ["default", "gpt-5.6-sol"],
+        installed: { AgentCLI.binary("codex") != nil },
+        make: { system, model, effort in CodexEngine(system: system, model: model, effort: effort) }
     )
 
     static let missing = "Codex isn't installed on this Mac. Install it with `npm install -g @openai/codex` in Terminal, then sign in from Settings → AI."
-
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
@@ -47,10 +49,10 @@ struct CodexEngine: ChatEngine {
             arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
             root: root,
             environment: mcp.env.merging(home.map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
-            input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
+            input: Self.handshake(root: root, model: model) + "\n",
             keepStdinOpen: true,
             friendly: Self.friendly,
-            reader: AppServerReader(root: root, input: Self.turnInput(prompt, images: input.attachments))
+            reader: AppServerReader(root: root, input: Self.turnInput(prompt, images: input.attachments), effort: effort)
         )
     }
 
@@ -112,15 +114,21 @@ struct CodexEngine: ChatEngine {
     }
 
     /// `initialize`, `initialized` and `thread/start`; `turn/start` waits for the thread id.
-    static func handshake(root: String, model: String?) -> String {
-        var thread: [String: Any] = ["cwd": root, "approvalPolicy": "never", "ephemeral": true]
-        if let model { thread["model"] = model }
+    static func handshake(root: String, model: String) -> String {
+        let thread: [String: Any] = ["cwd": root, "approvalPolicy": "never", "ephemeral": true, "model": model]
         return [
             ["method": "initialize", "id": 1,
              "params": ["clientInfo": ["name": "kore", "title": "Kore", "version": "1.0.0"]]],
             ["method": "initialized", "params": [String: Any]()],
             ["method": "thread/start", "id": 2, "params": thread],
         ].map(json).joined(separator: "\n")
+    }
+
+    /// `turn/start`: the prompt with its photos, and the effort for this turn.
+    static func turn(thread: String, input: [[String: Any]], effort: ChatEffort?) -> String {
+        var params: [String: Any] = ["threadId": thread, "input": input]
+        params["effort"] = effort?.rawValue
+        return json(["method": "turn/start", "id": 3, "params": params])
     }
 
     static func json(_ object: [String: Any]) -> String {
@@ -167,15 +175,19 @@ struct CodexEngine: ChatEngine {
 /// One app-server session (streamCodexAppServerTurn + parseCodexCliLine):
 /// `turn/start` once the thread exists, the server's own requests refused so
 /// it never waits, agent text as deltas, file changes as notes to reload.
-private final class AppServerReader: AgentLineReader {
+final class AppServerReader: AgentLineReader {
     let root: String
     let input: [[String: Any]]
+    let effort: ChatEffort?
     private var startedTurn = false
     private var sawDelta = false
+    /// A whole message was said before: the next one starts a paragraph.
+    private var spoke = false
 
-    init(root: String, input: [[String: Any]]) {
+    init(root: String, input: [[String: Any]], effort: ChatEffort?) {
         self.root = root.hasSuffix("/") ? root : root + "/"
         self.input = input
+        self.effort = effort
     }
 
     func read(_ line: String, send: (String) -> Void) -> [AgentLine] {
@@ -195,15 +207,14 @@ private final class AppServerReader: AgentLineReader {
         }
         if !startedTurn, let thread = threadID(json) {
             startedTurn = true
-            send(CodexEngine.json(["method": "turn/start", "id": 3,
-                                   "params": ["threadId": thread, "input": input]]))
+            send(CodexEngine.turn(thread: thread, input: input, effort: effort))
             return []
         }
         switch method {
         case "item/agentMessage/delta":
             guard let delta = params?["delta"] as? String, !delta.isEmpty else { return [] }
-            sawDelta = true
-            return [.chat(.text(delta))]
+            defer { sawDelta = true }
+            return [.chat(.text(sawDelta || !spoke ? delta : "\n\n" + delta))]
         case "item/started":
             guard let item = params?["item"] as? [String: Any], let activity = activity(item) else { return [] }
             return [.chat(.activity(activity))]
@@ -211,9 +222,9 @@ private final class AppServerReader: AgentLineReader {
             guard let item = params?["item"] as? [String: Any] else { return [] }
             switch item["type"] as? String {
             case "agentMessage":
-                defer { sawDelta = false }
+                defer { sawDelta = false; spoke = true }
                 guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [] }
-                return [.chat(.text(text))]
+                return [.chat(.text(spoke ? "\n\n" + text : text))]
             case "fileChange":
                 return changedPaths(item).map { .chat(.wrote($0)) }
             default:

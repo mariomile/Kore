@@ -16,9 +16,9 @@ import XCTest
         area.place([pane: box], tree: nil, focus: pane)
         window.makeFirstResponder(text)
 
-        area.covered = true
+        area.holdKeys(true)
         XCTAssertFalse(window.firstResponder === text, "the note under the card has no keys")
-        area.covered = false
+        area.holdKeys(false)
         XCTAssertTrue(window.firstResponder === text, "they come back once it is gone")
     }
 
@@ -36,8 +36,8 @@ import XCTest
         area.place([pane: box], tree: nil, focus: pane)
         window.makeFirstResponder(side)
 
-        area.covered = true
-        area.covered = false
+        area.holdKeys(true)
+        area.holdKeys(false)
         XCTAssertTrue(window.firstResponder === side)
     }
 }

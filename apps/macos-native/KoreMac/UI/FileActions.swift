@@ -130,6 +130,36 @@ struct MoveToMenu: View {
     }
 }
 
+/// A file's right-click menu: a PDF, a picture, a page. What only a note can
+/// do (pin, make private, export) is not in it.
+enum FileMenu {
+    @MainActor static func actions(_ path: String, store: VaultStore, session: MacSession) -> [MenuAction] {
+        let vault = store.vault, url = vault.url(for: path)
+        func change(_ what: String, _ work: @escaping @Sendable () throws -> Void) {
+            Task {
+                do {
+                    try await Task.detached(priority: .userInitiated, operation: work).value
+                    Vault.filesChanged([path])
+                } catch { FileActions.fail(error, doing: what) }
+            }
+        }
+        return [
+            .button("Open") { session.openPath(path) },
+            .button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) },
+            .button("Copy file path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.path, forType: .string)
+            },
+            .divider,
+            .moveTo(current: (path as NSString).deletingLastPathComponent, store: store) { folder in
+                change("move the file") { _ = try vault.move(path, toFolder: folder) }
+            },
+            .divider,
+            .button("Move to Trash", destructive: true) { change("move the file to Trash") { _ = try vault.trash(path) } },
+        ]
+    }
+}
+
 /// One entry of a menu, written once for SwiftUI's `.contextMenu` and for
 /// AppKit's `NSMenu` (the notes table draws its rows in AppKit).
 @MainActor

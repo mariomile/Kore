@@ -128,6 +128,7 @@ private struct Columns: View {
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
+        .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0).id($0.id) }
         .navigationTitle(session.vaultName)
     }
 }
@@ -284,8 +285,6 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
-    /// The note's find bar is open along its top.
-    var finding = false
     init(front: Bool) { self.front = front }
 }
 
@@ -410,6 +409,10 @@ private struct KeptPages: NSViewRepresentable {
             if host.box.keepKeys() { window?.makeFirstResponder(nil) }
             host.box.removeFromSuperview()
             host.visibility.front = false
+            // Find ends with the page it is on; not during this view update.
+            if let find = session.noteFind, find.session?.page === host.visibility {
+                DispatchQueue.main.async { find.close(returnKeys: false) }
+            }
         }
         let split = tree != nil
         var boxes: [MacPane.ID: PaneBox] = [:]

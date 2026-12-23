@@ -15,14 +15,12 @@ final class GapFlowUITests: KoreFlowTestCase {
         var text: String { (editor.value as? String) ?? "" }
         shot(app, "gaps-before")
 
-        // The card's end (the note's end): Return starts the next item. A
-        // click under the text gives the editor the keyboard.
+        // The card is the note's last block and a closed one: a click on the
+        // page under it makes a line there.
         editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
-        editor.typeKey(.downArrow, modifierFlags: .command)
-        editor.typeKey(.return, modifierFlags: [])
         editor.typeText("Next link")
         sleep(1)
-        XCTAssertTrue(text.hasSuffix("cares.\n- Next link"), "the next item, not a new quote line: \(text.debugDescription)")
+        XCTAssertTrue(text.hasSuffix("cares.\n\nNext link"), "a line under the post, not one of its quote: \(text.debugDescription)")
         shot(app, "gaps-after-card")
 
         // The bullet above the card: Return, then Return on the empty item.

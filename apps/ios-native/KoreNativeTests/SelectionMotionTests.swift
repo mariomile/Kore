@@ -155,6 +155,7 @@ final class SelectionMotionTests: XCTestCase {
     }
 
     func testTheBarsMiddleChangesInPlace() throws {
+        var whole: Int?
         for name in ["Garden plan", "A garden plan with a name far longer than the bar can ever hold"] {
             let (_, selector, held) = try openPage(named: name)
             let short = name == "Garden plan"
@@ -164,6 +165,9 @@ final class SelectionMotionTests: XCTestCase {
             let top = window.safeAreaInsets.top + 4, middle = window.bounds.midX
             let count = selecting[selecting.count - 1].ink(in: CGRect(x: middle - 90, y: top, width: 180, height: 36))
             XCTAssertEqual(CGFloat((count.first ?? 0) + (count.last ?? 0)) / 2, middle, accuracy: 2, "\(name): centred on the screen")
+            let width = (count.last ?? 0) - (count.first ?? 0)
+            XCTAssertEqual(width, whole ?? width, accuracy: 1, "\(name): the count is never cut")
+            whole = width
             let done = try film(short ? "bar-done" : "bar-done-long") { selector.clear() }
             XCTAssertEqual(strays(done), done.map { _ in 0 }, "\(name): the title comes back at the middle")
             window.isHidden = true

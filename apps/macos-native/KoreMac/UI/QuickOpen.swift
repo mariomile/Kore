@@ -487,7 +487,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
         case .bases: ["base", "obsidian", "views", "dashboard", "database", "table", "kanban"]
-        case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
+        case .memory: ["agents", "sessions", "episodes", "remember", "loops", "decisions", "cyber-brain"]
         case .insights: ["stats", "heatmap", "most linked", "dashboard"]
         case .activity: ["changes", "history", "agents", "undo", "log"]
         case .newNote: ["create", "note"]

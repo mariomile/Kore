@@ -11,20 +11,24 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
     let label: (Option) -> String
     /// Each word in a face of its own (the note's fonts).
     let face: ((Option) -> Font)?
+    /// How many things a choice holds, quiet after its word.
+    let count: ((Option) -> Int?)?
     @Namespace private var thumb
 
-    init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String, face: ((Option) -> Font)? = nil) {
+    init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String, face: ((Option) -> Font)? = nil,
+         count: ((Option) -> Int?)? = nil) {
         self.options = options
         self._selected = selected
         self.fills = fills
         self.label = label
         self.face = face
+        self.count = count
     }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options) { option in
-                Segment(title: label(option), face: face?(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
+                Segment(title: label(option), count: count?(option), face: face?(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
                     withAnimation(MacTokens.snappy) { selected = option.rawValue }
                 }
             }
@@ -36,6 +40,7 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
 
     private struct Segment: View {
         let title: String
+        let count: Int?
         let face: Font?
         let lit: Bool
         let fills: Bool
@@ -46,24 +51,29 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
 
         var body: some View {
             Button(action: action) {
-                Text(title)
-                    .font(face ?? MacTokens.secondary)
-                    .foregroundStyle(lit ? MacTokens.text : hovering ? MacTokens.text : MacTokens.textSecondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, fills ? MacTokens.space1 : MacTokens.space3)
-                    .frame(maxWidth: fills ? .infinity : nil)
-                    .frame(height: 24)
-                    .background {
-                        if lit {
-                            Capsule().fill(scheme.raised)
-                                .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
-                                .matchedGeometryEffect(id: "thumb", in: thumb)
-                        }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                        .font(face ?? MacTokens.secondary)
+                        .foregroundStyle(lit || hovering ? MacTokens.text : MacTokens.textSecondary)
+                    if let count {
+                        Text("\(count)").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit()
                     }
-                    .contentShape(Capsule())
+                }
+                .lineLimit(1)
+                .padding(.horizontal, fills ? MacTokens.space1 : MacTokens.space3)
+                .frame(maxWidth: fills ? .infinity : nil)
+                .frame(height: 24)
+                .background {
+                    if lit {
+                        Capsule().fill(scheme.raised)
+                            .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                            .matchedGeometryEffect(id: "thumb", in: thumb)
+                    }
+                }
+                .contentShape(Capsule())
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }

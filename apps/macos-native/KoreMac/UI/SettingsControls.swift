@@ -8,6 +8,8 @@ extension ColorScheme {
     /// What stands a step off the tone under it (a button, a picked segment):
     /// light lifts it to the surface, dark steps it up the ramp.
     var raised: Color { self == .dark ? MacTokens.surfaceActive : MacTokens.surface }
+    /// A card that lies on the page: a tone under it in light, above it in dark.
+    var sunken: Color { self == .dark ? MacTokens.surfaceHover : MacTokens.surfaceApp }
 }
 
 /// The capsule of a control that stands off its card, a tone darker under the pointer.

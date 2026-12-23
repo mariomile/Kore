@@ -198,7 +198,7 @@ struct QuickPreview: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // One step off the panel in either scheme.
-            .background(scheme == .dark ? MacTokens.surfaceHover : MacTokens.surfaceApp)
+            .background(scheme.sunken)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous))
             .task { newNoteFolder = FolderTree.name(of: store.vault.newNoteFolder) }
     }

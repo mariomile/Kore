@@ -66,77 +66,84 @@ enum MemoryPrompts {
     }
 }
 
-/// What opens the prompts dialog, on which tab.
+/// Which of the two dialogs is open.
 struct MemoryPromptsRequest: Identifiable {
-    enum Tab { case importPrompt, instructions }
-    let tab: Tab
+    enum Kind { case importMemories, instructions }
+    let kind: Kind
     let id = UUID()
 }
 
-/// Import memories / Agent instructions (memory-prompts-dialog.tsx).
+/// A prompt to paste in another AI: one brings its memories here, the other
+/// makes it read and write this memory by itself.
 struct MemoryPromptsSheet: View {
+    private enum Reader: String, CaseIterable, Identifiable {
+        case chatgpt = "ChatGPT", others = "Claude, Cursor, Grok"
+        var id: Self { self }
+        var platform: MemoryPrompts.Platform { self == .chatgpt ? .chatgpt : .claude }
+        var place: String {
+            self == .chatgpt ? "ChatGPT: Settings, Personalization, Custom instructions." : "Claude: Settings, Account, Instructions for Claude."
+        }
+    }
+
     let vaultName: String
     let systemPath: String
-    @State var tab: MemoryPromptsRequest.Tab
+    let kind: MemoryPromptsRequest.Kind
     @Environment(\.koreDismiss) private var dismiss
-    @State private var platform = MemoryPrompts.Platform.chatgpt
+    @Environment(\.colorScheme) private var scheme
+    @State private var reader = Reader.chatgpt
     @State private var copied = false
 
+    private var importing: Bool { kind == .importMemories }
+
     private var text: String {
-        tab == .importPrompt
-            ? MemoryPrompts.importMemories(vaultName: vaultName, systemPath: systemPath)
-            : MemoryPrompts.instructions(platform, systemPath: systemPath)
+        importing ? MemoryPrompts.importMemories(vaultName: vaultName, systemPath: systemPath)
+            : MemoryPrompts.instructions(reader.platform, systemPath: systemPath)
+    }
+
+    private var foot: String {
+        if importing { return "Memories wait in Overview until they are filed." }
+        guard reader == .chatgpt else { return "" }
+        return "\(text.count.formatted()) of ChatGPT’s \(MemoryPrompts.chatGPTMaxChars.formatted()) characters"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
-            Text(tab == .importPrompt ? "Import memories from another AI" : "Agent custom instructions")
-                .font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-            Text(tab == .importPrompt
-                 ? "Paste this into ChatGPT, Claude, or another assistant connected to your vault to migrate its stored memories verbatim with original dates."
-                 : "Paste these instructions into your AI client so every new chat checks your vault, saves durable memories, and honors exclusions.")
-                .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 2) {
-                pill("Import prompt", tab == .importPrompt) { tab = .importPrompt; copied = false }
-                pill("Custom instructions", tab == .instructions) { tab = .instructions; copied = false }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(importing ? "Import memories" : "Agent instructions").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                RoundIconButton(icon: "Close", help: "Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            if tab == .instructions {
-                HStack(spacing: 2) {
-                    pill("ChatGPT", platform == .chatgpt) { platform = .chatgpt; copied = false }
-                    pill("Claude / Cursor / Grok", platform == .claude) { platform = .claude; copied = false }
-                    Spacer()
-                    if platform == .chatgpt {
-                        Text("\(text.count) / \(MemoryPrompts.chatGPTMaxChars) chars")
-                            .font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textSecondary).monospacedDigit()
-                            .padding(.horizontal, 8).frame(height: 20)
-                            .background(Capsule().fill(MacTokens.surfaceHover))
-                    }
-                }
-                Text(platform == .chatgpt
-                     ? "ChatGPT: Settings → Personalization → Custom instructions."
-                     : "Claude: Profile → Settings → Account → Instructions for Claude.")
-                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            .frame(height: DialogLook.titleHeight)
+            .padding(.trailing, -MacTokens.space3)
+            DialogText(importing
+                       ? "Paste this into ChatGPT, Claude or another assistant connected to your vault. It saves here what it remembers about you, with the original dates."
+                       : "Paste this once in your AI app. From then on it reads and writes your memory by itself.")
+                .padding(.bottom, MacTokens.space4)
+            if !importing {
+                SegmentedPicker(Reader.allCases, selected: Binding(get: { reader.rawValue }, set: { raw in
+                    reader = Reader(rawValue: raw) ?? .chatgpt
+                    copied = false
+                }), label: \.rawValue)
+                .padding(.bottom, 10)
+                DialogHint(reader.place).padding(.bottom, MacTokens.space3)
             }
             ScrollView {
                 Text(text)
-                    .font(Font(MacTokens.mono(11)))
-                    .lineSpacing(3)
+                    .font(MacTokens.row)
+                    .lineSpacing(4)
                     .foregroundStyle(MacTokens.textSecondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(MacTokens.space3)
+                    .padding(MacTokens.space4)
             }
-            .frame(height: 288)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(MacTokens.surfaceHover))
+            .frame(height: 232)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(scheme.sunken))
             .accessibilityIdentifier("memory.promptText")
             HStack(spacing: MacTokens.space2) {
-                Text(tab == .importPrompt ? "Imported items queue in transit and consolidate on the next dream." : "Works with Kore MCP and Kore Cloud.")
-                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                Text(foot).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit()
                 Spacer()
-                SettingsButton(title: "Done") { dismiss() }.keyboardShortcut(.cancelAction)
-                SettingsButton(title: copied ? "Copied" : tab == .importPrompt ? "Copy prompt" : "Copy instructions",
-                               icon: copied ? "Check" : "Copy", kind: .primary) {
+                SettingsButton(title: copied ? "Copied" : "Copy", kind: .primary) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                     copied = true
@@ -144,18 +151,11 @@ struct MemoryPromptsSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("memory.copyPrompt")
             }
+            .environment(\.inDialogFoot, true)
+            .padding(.top, MacTokens.space5)
         }
-        .dialogCard(width: 560)
-    }
-
-    private func pill(_ title: String, _ lit: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(MacTokens.secondary)
-                .foregroundStyle(lit ? MacTokens.text : MacTokens.textMuted)
-                .padding(.horizontal, 10).frame(height: 24)
-                .background(Capsule().fill(lit ? MacTokens.surfaceHover : .clear))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.korePlain)
+        .padding(.horizontal, MacTokens.space6)
+        .padding(.bottom, MacTokens.space5)
+        .panelWidth(560)
     }
 }

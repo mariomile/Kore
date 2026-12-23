@@ -279,6 +279,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/MemoryWordsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/LinkFollowTests.swift

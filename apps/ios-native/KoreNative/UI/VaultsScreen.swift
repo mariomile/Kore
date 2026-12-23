@@ -134,7 +134,7 @@ struct NewVaultSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space5) {
                     VaultTextField(label: "Name", text: Binding(get: { name }, set: { typed = $0; error = nil }),
                                    prompt: existing.isEmpty ? "" : "New name", invalid: taken, disabled: pending, submit: create)

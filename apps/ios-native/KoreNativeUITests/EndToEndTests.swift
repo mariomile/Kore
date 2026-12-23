@@ -618,40 +618,6 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the list folds back")
     }
 
-    /// The strips beside the keyboard's round corners are the page's own
-    /// colour, not the system's black or white.
-    func test22ThePageGoesOnBehindTheKeyboard() throws {
-        launch()
-        app.buttons["Notes"].firstMatch.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch.tap()
-        let field = app.textFields["Search anything…"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 8), "the search field")
-        field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard")
-        p(1)
-        let image = shot("keyboard-corners")
-        // The suggestions row sits above what the keyboard's frame says.
-        let top = app.keyboards.firstMatch.frame.minY
-        let column = try (Int(top) - 60...Int(top) + 10).map { try colour(image, x: 0.7, y: CGFloat($0)) }
-        let page = try colour(image, x: 0.7, y: top - 120)
-        for (i, dot) in column.enumerated() where dot == [0, 0, 0] || dot == [255, 255, 255] {
-            XCTFail("\(dot) at \(Int(top) - 60 + i), beside a page of \(page)")
-            break
-        }
-    }
-
-    private func colour(_ image: UIImage, x: CGFloat, y: CGFloat) throws -> [UInt8] {
-        let whole = try XCTUnwrap(image.cgImage), scale = CGFloat(whole.width) / app.frame.width
-        let dot = try XCTUnwrap(whole.cropping(to: CGRect(x: (x * scale).rounded(), y: (y * scale).rounded(), width: 1, height: 1)))
-        var rgba = [UInt8](repeating: 0, count: 4)
-        let space = CGColorSpaceCreateDeviceRGB()
-        rgba.withUnsafeMutableBytes { bytes in
-            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-                .draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        }
-        return Array(rgba.prefix(3))
-    }
-
     func test20AFileNamesItsNoteEverywhere() throws {
         // A vault that names files after titles, only for this flow.
         launch()

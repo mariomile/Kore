@@ -41,7 +41,11 @@ extension NoteEditor.Coordinator {
     func textWidthChanged(_ width: CGFloat) {
         guard abs(width - styler.contentWidth) > 0.5 else { return }
         styler.contentWidth = width
-        DispatchQueue.main.async { [weak self] in self?.restyleEmbeds() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let view = textView else { return }
+            styler.restyleTables(view.textStorage)
+            restyleEmbeds()
+        }
     }
 
     /// The picture drawn under `point`, by its source as written.
@@ -206,7 +210,7 @@ extension NoteEditor.Coordinator {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let placed: [() -> Void] = urls.map { url in
                 let name = url.lastPathComponent
-                if EditorSyntax.imageExtensions.contains(url.pathExtension.lowercased()), let data = try? Data(contentsOf: url) {
+                if ImageEmbed.extensions.contains(url.pathExtension.lowercased()), let data = try? Data(contentsOf: url) {
                     try? FileManager.default.removeItem(at: url)
                     return { self?.dropFile(data, named: name) }
                 }
@@ -257,7 +261,9 @@ extension NoteEditor.Coordinator {
     /// links them (`[words](url)`). Anything else pastes as text, so a
     /// lone address stays bare (and draws as a link card on its own line).
     func paste(in view: UITextView) -> Bool {
+        // On a selected post, what is pasted goes on a line under it.
         let board = UIPasteboard.general
+        if board.numberOfItems > 0, let post = selectedPost(in: view) { writeUnder(post, in: view) }
         if board.hasImages {
             if let png = board.data(forPasteboardType: UTType.png.identifier) {
                 embedImage(png, extension: "png", in: view)

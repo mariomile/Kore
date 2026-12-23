@@ -36,7 +36,7 @@ struct TagRenameSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space3) {
                     HStack(spacing: Tokens.space1) {
                         Text("#").font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted))
@@ -66,7 +66,7 @@ struct TagRenameSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Rename \(fromTag)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -113,11 +113,11 @@ final class ReachTests: XCTestCase {
                 shot("memory")
                 back()
                 toTop()
-                open("agent-Claude")
-                XCTAssertTrue(app.navigationBars["Connect Claude"].waitForExistence(timeout: 4), "Claude's steps open")
-                reachBottom("connect-claude", tabBar: false)
-                app.buttons["Close"].firstMatch.tap()
-                p(0.6)
+                // The gate has no Kore Cloud, so the apps wait for it and the one
+                // button leads to Sync. AgentApprovalFlowTests opens each app's steps.
+                open("agents-set-up-cloud")
+                XCTAssertTrue(app.navigationBars["Sync"].waitForExistence(timeout: 4), "Set up leads to Sync")
+                back()
             }
             if page == "Sync" {
                 toTop()

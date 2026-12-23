@@ -54,8 +54,10 @@ struct ChatJumps: ViewModifier {
             }
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { visible = $0 }
             .onScrollGeometryChange(for: Place.self) { geo in
-                let fromEnd = geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height
-                return Place(farFromEnd: fromEnd > Self.downAfter, belowStart: geo.contentOffset.y > Tokens.space6)
+                // What is left below the visible part. The keyboard and the
+                // composer are insets, not text still to read.
+                let below = geo.contentSize.height - geo.visibleRect.maxY
+                return Place(farFromEnd: below > Self.downAfter, belowStart: geo.contentOffset.y > Tokens.space6)
             } action: { _, place in
                 farFromEnd = place.farFromEnd
                 belowStart = place.belowStart

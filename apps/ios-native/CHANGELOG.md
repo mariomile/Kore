@@ -7,6 +7,39 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.50 (2026-12-23)
+
+### New
+- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
+- The AI chat is quieter: answers, sources and changed notes read as part of the page, with fewer cards.
+- Pick how much effort a model puts in, right from the chat's model menu.
+- Settings, AI chooses the model new chats start on and which models the menu shows. Opus 5.6 and Sonnet 5.6 are in.
+- Letting an AI app in happens inside Kore: it says who asks, and you tap the number the app's page shows.
+- A type's table and list are redrawn: sort, filter or hide a field from its column, and change a status in place.
+
+### Faster
+- A type's table with hundreds of notes scrolls much more smoothly.
+- Writing in a long table stays quick: a key redraws its own row, not the whole table.
+
+### Fixed
+- No more black or white corners beside the keyboard: the page goes on behind it, in chat, in search and in every sheet you type in.
+- Moving a line up stops under the note's properties and title: it no longer slips in among the properties.
+- A table wider than the screen keeps its columns: the words wrap inside their cell, and the bars no longer show. Tap a cell and you write right there.
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
+- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
+- A table in an answer is a real table, with its columns aligned, also while the answer arrives.
+- What the AI says after looking something up starts its own paragraph.
+- In the chat, the page stays in place while you type, and a tap, a scroll or a pull on the message field puts the keyboard away.
+- A task that holds a post, a video or a picture reads as words in Tasks, and editing it keeps the post.
+- Holding a link always shows its note: the line no longer lifts or moves by mistake.
+- Sheets and pages no longer cut their words on the left.
+- A PDF's card shows the name its line gives it.
+
+## 0.3.49 (2026-12-23)
+
+### Fixed
+- Typing in a new chat keeps the whole message box above the keyboard and the top buttons below the status bar.
+
 ## 0.3.48 (2026-12-23)
 
 ### New

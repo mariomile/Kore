@@ -210,7 +210,7 @@ final class LinkPreviews {
     /// The post or video a snapshot comment Tauri saved describes, so a
     /// Preview reads offline before (or without) a fetch.
     func seed(_ url: String, snapshot line: String) {
-        guard previews[url] == nil, let (kind, data) = LinkLooks.snapshot(line) else { return }
+        guard previews[url] == nil, let (kind, data) = EmbedSnapshot.parse(line) else { return }
         switch kind {
         case "x-post":
             let author = data["author"] as? [String: Any] ?? [:]

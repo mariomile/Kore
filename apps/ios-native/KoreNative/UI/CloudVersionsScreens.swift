@@ -258,21 +258,16 @@ private struct VersionText: UIViewRepresentable {
         context.coordinator.shown = diff.text
         let styler = context.coordinator.styler
         styler.previewsAllowed = !isPrivate
+        styler.overlays = diff.added.map { ($0, [.backgroundColor: Tokens.success.withAlphaComponent(0.16)]) }
+            + diff.removed.map { ($0, [
+                .backgroundColor: Tokens.destructive.withAlphaComponent(0.14),
+                .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                .foregroundColor: Tokens.textSecondary,
+            ]) }
         let storage = view.textStorage
         storage.beginEditing()
         storage.setAttributedString(NSAttributedString(string: diff.text, attributes: styler.baseAttributes))
         styler.restyleAll(storage)
-        let added = Tokens.success.withAlphaComponent(0.16)
-        let removed = Tokens.destructive.withAlphaComponent(0.14)
-        let length = storage.length
-        for r in diff.added where NSMaxRange(r) <= length { storage.addAttribute(.backgroundColor, value: added, range: r) }
-        for r in diff.removed where NSMaxRange(r) <= length {
-            storage.addAttributes([
-                .backgroundColor: removed,
-                .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                .foregroundColor: Tokens.textSecondary,
-            ], range: r)
-        }
         storage.endEditing()
         view.setContentOffset(.zero, animated: false)
     }

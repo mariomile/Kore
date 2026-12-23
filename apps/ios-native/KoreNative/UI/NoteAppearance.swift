@@ -75,7 +75,7 @@ struct NoteCoverSheet: View {
     var body: some View {
         let appearance = model.appearance
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     coverPicker(appearance)
                     if appearance.cover != nil {
@@ -94,7 +94,7 @@ struct NoteCoverSheet: View {
                 }
                 .padding(Tokens.space4)
             }
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -744,6 +744,19 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
     }
 
+    /// Tauri's card titles a PDF with the words its line gives it.
+    func testAPdfCardCarriesTheNameItsLineGivesIt() {
+        let h = opened("intro\n\n![Spring works](docs/report.pdf)\n\n![[docs/plan.pdf]]\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        func title(_ needle: String) -> String? {
+            guard case .pdf(let title, _, _)? = (h.view.textStorage.attribute(.koreBlock, at: at(h, needle), effectiveRange: nil) as? EmbedBlock)?.kind else { return nil }
+            return title
+        }
+        XCTAssertEqual(title("![Spring"), "Spring works")
+        XCTAssertEqual(title("![[docs"), "plan")
+    }
+
     /// The formula's card, measured by KaTeX in its web view.
     func testSYN30_aMathFenceDrawsItsFormula() {
         let h = opened("intro\n\n```math\nx^2\n```\n\n```math\n```\n")

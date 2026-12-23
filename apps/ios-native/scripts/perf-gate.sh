@@ -9,7 +9,7 @@
 # (bench/make-bench-vault.py) and measures:
 # cold launch, note open (small, 20 KB, 300 KB), global search, one note
 # saved, one task ticked, a search while a sync writes 200 notes, scroll and
-# typing frames in the 300 KB note, the longest main-thread stall, memory and
+# typing frames in the 300 KB note and in a table of 600 rows, the longest main-thread stall, memory and
 # CPU; a tap into a note until its caret shows, first keyboard and later
 # ones, with the share of Kore's own code; then, on a Daily full of saved posts (bench/make-days-vault.py), the
 # frames missed swiping between days, scrolling and typing in one: none may
@@ -188,6 +188,22 @@ measure() { # measure <out.json>
     values keystroke_work "$b" | sed 's/^/keystroke_work /'; } > "$work/type.txt"
   sleep 1.5
 
+  # The same in a table of 600 rows whose words wrap in their columns.
+  b=$(size)
+  link "korenative://open?path=Long/Long%20table.md"
+  wait_for "note_open_frame" 10 "$b" || say "open table: no line"
+  echo "table $(values note_open_frame "$b" | head -1)" >> "$work/open.txt"
+  sleep 2.7
+  : > "$work/table.txt"
+  for what in "scroll&secs=4" "type&n=60"; do
+    b=$(size)
+    link "korenative://bench?do=$what"
+    wait_for "bench_done" 30 "$b" || say "table $what: no result"
+    for m in scroll_frame_p95 scroll_stall_max type_frame_p95 type_stall_max; do echo "$m $(values $m "$b" | head -1)"; done >> "$work/table.txt"
+    values keystroke_work "$b" | sed 's/^/keystroke_work /' >> "$work/table.txt"
+    sleep 1.5
+  done
+
   # Global search: the first query opens the sheet and is not counted. Results
   # land on one frame or the next (24 or 38 ms), so it takes 64 for a steady
   # median: with 8 the same build came out on either side of the budget.
@@ -285,11 +301,13 @@ def rows(name):
             vals.setdefault(parts[0], []).append(float(parts[1]))
     return vals
 med = lambda v: statistics.median(v) if v else None
-launch, opens, scroll, typ, search, daily, focus, store = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt", "focus.txt", "store.txt"))
+launch, opens, scroll, typ, table, search, daily, focus, store = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "table.txt", "search.txt", "daily.txt", "focus.txt", "store.txt"))
 quiet, busy = med(store.get("search_quiet", [])), med(store.get("search_burst", []))
 c0, c1 = map(float, open(f"{work}/cpu-idle.txt").read().split())
 t0, t1 = map(float, open(f"{work}/cpu-type.txt").read().split())
-kw = sorted(typ.get("keystroke_work", []))
+def p95(v):
+    v = sorted(v)
+    return v[min(len(v) - 1, int(len(v) * 0.95))] if v else None
 after = [f - m for f, m in zip(launch.get("launch_first_frame", []), launch.get("launch_main", []))]
 m = {
     "launchFirstFrame": med(launch.get("launch_first_frame", [])),
@@ -309,7 +327,13 @@ m = {
     "scrollStallMax": med(scroll.get("scroll_stall_max", [])),
     "typeFrameP95": med(typ.get("type_frame_p95", [])),
     "typeStallMax": med(typ.get("type_stall_max", [])),
-    "keystrokeWorkP95": kw[min(len(kw) - 1, int(len(kw) * 0.95))] if kw else None,
+    "keystrokeWorkP95": p95(typ.get("keystroke_work", [])),
+    "noteOpenTable": med(opens.get("table", [])),
+    "tableScrollP95": med(table.get("scroll_frame_p95", [])),
+    "tableScrollStallMax": med(table.get("scroll_stall_max", [])),
+    "tableTypeP95": med(table.get("type_frame_p95", [])),
+    "tableTypeStallMax": med(table.get("type_stall_max", [])),
+    "tableKeystrokeP95": p95(table.get("keystroke_work", [])),
     "dailySwipeDropped": med(daily.get("days_dropped", [])),
     "dailyScrollDropped": med(daily.get("scroll_dropped", [])),
     "dailyTypeDropped": med(daily.get("type_dropped", [])),

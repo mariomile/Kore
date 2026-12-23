@@ -19,7 +19,7 @@ struct TypeIconPicker: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     SearchPill(placeholder: "Search icons", text: $query)
                     let shown = Self.symbols(matching: query)
@@ -40,7 +40,7 @@ struct TypeIconPicker: View {
                 .padding(.bottom, Tokens.space6)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Icon")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

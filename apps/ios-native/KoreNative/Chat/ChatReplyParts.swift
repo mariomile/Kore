@@ -73,6 +73,18 @@ struct ChatThinking: Codable, Hashable, Sendable {
     }
 }
 
+/// Puts a reply's words together as they arrive.
+enum ReplyWords {
+    /// `text` with `delta` after it. What the model says after a step is a new
+    /// paragraph, one blank line below: the engines send the two pieces with
+    /// nothing, a newline or a blank line in between.
+    static func adding(_ delta: String, to text: String, afterStep: Bool) -> String {
+        guard afterStep, !text.isEmpty else { return text + delta }
+        let newlines = text.reversed().prefix { $0.isNewline }.count
+        return text + String(repeating: "\n", count: max(0, 2 - newlines)) + delta.drop { $0.isNewline }
+    }
+}
+
 /// The notes that rode along with a question: the ones attached to it.
 enum ContextSources {
     /// Paths in the "(Attached notes: [[Title]] (path: a/b.md), ...)" line the
@@ -155,6 +167,6 @@ enum ChatDiff {
 enum ReasoningModels {
     static func openAI(_ model: String) -> Bool {
         if model.hasPrefix("gpt-5-chat") { return false }
-        return ["o1", "o3", "o4", "gpt-5"].contains { model.hasPrefix($0) }
+        return ["o1", "o3", "o4", "gpt-5", "gpt-6"].contains { model.hasPrefix($0) }
     }
 }

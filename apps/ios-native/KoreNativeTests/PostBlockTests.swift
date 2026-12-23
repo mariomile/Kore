@@ -253,4 +253,11 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(PostBlock.rewording(words, as: words.map(\.text), in: text))
         XCTAssertNil(PostBlock.rewording(words, as: [" \n", "Under the photo."], in: text))
     }
+
+    func testASelectedPostStaysSelectedWhenItsWordsChange() {
+        let edit = PostBlock.Edit(range: NSRange(location: 20, length: 5), text: "longer words", caret: 0)
+        XCTAssertEqual(edit.moved(NSRange(location: 4, length: 21)), NSRange(location: 4, length: 28), "the selection holds the edit")
+        XCTAssertEqual(edit.moved(NSRange(location: 30, length: 0)), NSRange(location: 37, length: 0), "a caret under it follows")
+        XCTAssertEqual(edit.moved(NSRange(location: 2, length: 0)), NSRange(location: 2, length: 0), "one above it stays")
+    }
 }

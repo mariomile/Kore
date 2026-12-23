@@ -1445,6 +1445,10 @@ final class MacNoteTextView: NSTextView {
         NSValue(range: PostBlock.snap(range.rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))
     }
 
+    private func outOfPosts(_ range: NSValue) -> NSValue {
+        NSValue(range: PostBlock.snap(range.rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))
+    }
+
     // MARK: Pictures
 
     /// The embed of the picture selected whole: it wears the accent ring

@@ -5,7 +5,7 @@
 #   scripts/heavy apps/ios-native/ci/diag/mac.sh <simulator udid> [rounds] [commit...]
 #
 # "before" is HEAD without the commits named, newest first; none named, it is
-# without any of this branch's speed work (its commits since the owner branch).
+# without this branch's speed work, but for the keyboard bar, measured already.
 # Builds both in throwaway worktrees, prints every sample, and removes the
 # worktrees. Results: <temporary folder>/kore-tap/result.txt and the samples.
 set -euo pipefail
@@ -16,7 +16,7 @@ shift $(($# < 2 ? $# : 2))
 out=("$@")
 if [ ${#out[@]} = 0 ]; then
   base=$(git -C "$repo" merge-base HEAD origin/claude/project-thread-8mb9ds)
-  while read -r commit; do out+=("$commit"); done < <(git -C "$repo" log --no-merges --grep='^fix(ios-native)' --format=%H "$base..HEAD" -- apps/ios-native/KoreNative)
+  while read -r commit; do out+=("$commit"); done < <(git -C "$repo" log --full-history --no-merges --author=Claude --grep='^fix(ios-native)' --format='%H %s' "$base..HEAD" -- apps/ios-native/KoreNative | grep -v 'keyboard bar' | cut -d' ' -f1)
 fi
 echo "measuring:"; for commit in "${out[@]}"; do git -C "$repo" log -1 --format='  %h %s' "$commit"; done
 mkdir -p "$work"

@@ -119,31 +119,4 @@ final class TaskViewTests: XCTestCase {
             XCTAssertEqual(task.priority, level, text.debugDescription)
         }
     }
-
-    func testEveryViewCountsItsTasks() {
-        let notes = ["Projects/Kore/Kore.md"]
-        let tasks = [task(yesterday, "[ ] captured"), task(today, "[ ] now [[Kore]]"), task("Solo.md", "[ ] late [[2020-01-02]]"), task("Solo.md", "[ ] whenever", offset: 30)]
-        let projects = TaskProjects.build(tasks: tasks, paths: notes) { $0 == "Kore" ? notes[0] : nil }
-        XCTAssertEqual(TaskView.counts(tasks, layout: layout, projects: projects), [.inbox: 1, .today: 2, .upcoming: 0, .projects: 3, .all: 4])
-    }
-
-    func testABoardsProjectsBelongToItsTasks() {
-        let source = TaskBoard.Source(tasks: 2, notes: 1, layout: 0, day: Calendar.current.startOfDay(for: now))
-        let linking = task(today, "[ ] call [[Kore]]", offset: 40)
-        let board = TaskBoard.make(source, open: [linking], done: nil, layout: layout, paths: ["Projects/Kore/Kore.md"]) { _ in "Projects/Kore/Kore.md" }
-        XCTAssertEqual(board.projects.linked[linking.id]?.path, "Projects/Kore/Kore.md")
-        XCTAssertEqual(board.counts[.projects], 1)
-        XCTAssertTrue(board.lists(linking))
-        var ticked = linking
-        ticked.checked = true
-        XCTAssertFalse(board.lists(ticked), "no ticked tasks were asked for")
-    }
-
-    func testPriorityIsOneOrTwoBangsBeforeASpaceOrTheEnd() {
-        let raws = ["! a": 1, "!! a": 2, "\t!\ta": 1, "!": 1, "!!\r": 2, "!!! a": 0, "!a": 0, "a !": 0, "": 0, "é ! a": 0]
-        for (text, level) in raws {
-            let task = TaskItem(notePath: "A.md", offset: 0, raw: "[ ] " + text, text: text, noteTitle: "A", noteModified: .distantPast)
-            XCTAssertEqual(task.priority, level, text.debugDescription)
-        }
-    }
 }

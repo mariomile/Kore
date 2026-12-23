@@ -9,6 +9,10 @@ import PackageDescription
 let appleOnly = [
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",
+    "Vault/CardFile.swift",
+    "Vault/CardItem.swift",
+    "Vault/CardPictures.swift",
+    "Vault/CardPreviews.swift",
     "Vault/GitHubVault.swift",
     "Vault/Perf.swift",
     "Vault/ProcessStart.swift",
@@ -16,6 +20,7 @@ let appleOnly = [
     "Vault/SharedItems.swift",
     "Vault/TaskReminders.swift",
     "Vault/VaultChangeSignal.swift",
+    "Vault/WebPagePicture.swift",
 ]
 
 let slashRegex = SwiftSetting.enableUpcomingFeature("BareSlashRegexLiterals")

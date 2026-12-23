@@ -108,10 +108,19 @@ enum TaskDates {
         return nil
     }
 
-    /// The due date in a task's text (after its `[ ]`).
+    /// The due date in a task's text (after its `[ ]`). Every view asks it of
+    /// every task each time the tasks change: each text is read once.
     static func due(_ raw: String) -> Date? {
-        dueStamp(raw).flatMap { iso.date(from: $0.date) }
+        if let known = dueCache.withLock({ $0[raw] }) { return known }
+        let date = dueStamp(raw).flatMap { iso.date(from: $0.date) }
+        dueCache.withLock { cache in
+            if cache.count > 20_000 { cache.removeAll() }
+            cache[raw] = date
+        }
+        return date
     }
+
+    private static let dueCache = OSAllocatedUnfairLock(initialState: [String: Date?]())
 
     /// The date a daily note stands for, from its file name.
     static func daily(_ path: String, layout: DailyLayout) -> Date? {
@@ -313,6 +322,13 @@ extension TaskView {
             let aTime = a.tasks[0].noteModified, bTime = b.tasks[0].noteModified
             return aTime != bTime ? aTime > bTime : (a.notePath ?? "") < (b.notePath ?? "")
         }
+    }
+
+    /// How many of the open tasks each view holds, for the chips.
+    static func counts(_ open: [TaskItem], layout: DailyLayout, now: Date = .now, projects: TaskProjects) -> [TaskView: Int] {
+        Dictionary(uniqueKeysWithValues: allCases.filter { $0 != .done }.map { view in
+            (view, view == .all ? open.count : view.groups(open, layout: layout, now: now, projects: projects).reduce(0) { $0 + $1.tasks.count })
+        })
     }
 
     /// One group per note, newest note first, tasks in file order.

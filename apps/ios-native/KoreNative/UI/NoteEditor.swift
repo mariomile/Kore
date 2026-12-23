@@ -84,8 +84,7 @@ struct NoteEditorScreen: View {
             }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
             .task {
-                let found = await store.backlinks(to: note)
-                withAnimation(.snappy) { backlinks = found }
+                await store.backlinks(to: note) { found in withAnimation(.snappy) { backlinks = found } }
             }
             .overlay(alignment: .bottom) {
                 if chrome.clash { ClashBanner(chrome: chrome) }

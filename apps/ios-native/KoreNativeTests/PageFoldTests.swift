@@ -74,20 +74,21 @@ final class PageFoldTests: XCTestCase {
         EditorHarness.spin(0.3)
         let closed = footer.frame.height
 
-        chrome.fold { SessionFolds.shared.onThisDay = true }
+        // As the header's button does it.
+        chrome.folds { SessionFolds.shared.onThisDay = true }
         XCTAssertGreaterThan(footer.frame.height, closed + 200, "the page is as long as the open section at once")
         EditorHarness.spin(1)
         XCTAssertGreaterThanOrEqual(foot(), footer.frame.maxY - 1, "its rows come into view")
 
         // Closed and opened again on the way.
-        chrome.fold { SessionFolds.shared.onThisDay = false }
+        chrome.folds { SessionFolds.shared.onThisDay = false }
         EditorHarness.spin(0.1)
-        chrome.fold { SessionFolds.shared.onThisDay = true }
+        chrome.folds { SessionFolds.shared.onThisDay = true }
         EditorHarness.spin(1)
         XCTAssertGreaterThanOrEqual(foot(), footer.frame.maxY - 1)
 
         let (top, offset) = (footer.frame.minY, harness.view.contentOffset.y)
-        chrome.fold { SessionFolds.shared.onThisDay = false }
+        chrome.folds { SessionFolds.shared.onThisDay = false }
         EditorHarness.spin(0.5)
         XCTAssertEqual(footer.frame.height, closed, accuracy: 1)
         XCTAssertEqual(footer.frame.minY - harness.view.contentOffset.y, top - offset, accuracy: 1, "the line tapped stays under the finger")

@@ -54,6 +54,10 @@ extension NoteTextView {
                                   picture: snapshotView(afterScreenUpdates: false))
         foldStart = start
         change()
+        // Measuring alone can still answer with the height SwiftUI drew
+        // last: drawn now, the footer has its new one.
+        footer?.setNeedsLayout()
+        footer?.layoutIfNeeded()
         relayoutChrome()
         // A change that left every height alone leaves nothing to follow.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in

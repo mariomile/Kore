@@ -46,13 +46,14 @@ enum FileActions {
 
     /// Renames the file (links follow) and keeps the page on it. `unmoved`
     /// runs when the file stays where it was: refused, or the same name once
-    /// the characters a file can't hold are cleaned.
-    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession, unmoved: @escaping () -> Void = {}) {
+    /// the characters a file can't hold are cleaned; `moved` gets the new path.
+    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession, unmoved: @escaping () -> Void = {}, moved: @escaping (String) -> Void = { _ in }) {
         Task {
             do {
                 let renamed = try await store.rename(note, to: title)
                 guard renamed.path != note.path else { return unmoved() }
                 PropertyPanelPrefs.shared.moved(from: note.path, to: renamed.path)
+                moved(renamed.path)
                 if session.route == .note(note.path) { session.go(.note(renamed.path)) }
             } catch {
                 unmoved()

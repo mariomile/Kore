@@ -903,7 +903,7 @@ private struct PropertyRow: View {
     private var options: some View {
         HStack(spacing: MacTokens.space1) {
             ForEach(Array(property.options.enumerated()), id: \.offset) { index, option in
-                let color = OptionColor.of(option, colors: property.colors)
+                let color = OptionColor.palette(property.options, colors: property.colors)[option] ?? OptionColor.of(option)
                 HStack(spacing: 2) {
                     Menu {
                         ForEach(OptionColor.allCases, id: \.self) { pick in

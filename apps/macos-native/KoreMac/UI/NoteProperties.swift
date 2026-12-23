@@ -10,6 +10,9 @@ import SwiftUI
 struct NoteProperties: View {
     let path: String
     let text: String
+    /// The editor holding the note when it is not the open page's (a type
+    /// table's peek): edits go through it.
+    var handle: EditorHandle? = nil
     /// Whether the pointer is on the title (reveals "Add tag").
     var reveal = true
     /// A bare note keeps the hidden "Add tag" row's height under the title.
@@ -136,7 +139,7 @@ struct NoteProperties: View {
 
     /// One change to the note's text: through the open editor, or the file.
     private func rewrite(_ change: @escaping (String) -> String?) {
-        if session.livePath == path, let handle = session.liveHandle {
+        if let handle = handle ?? (session.livePath == path ? session.liveHandle : nil) {
             handle.rewrite { change($0) ?? $0 }
             return
         }
@@ -215,7 +218,7 @@ struct PropertyLine: Identifiable, Equatable {
         var lines: [PropertyLine] = []
         for property in types.flatMap(\.properties) where !NoteField.reserved.contains(property.key) && !lines.contains(where: { $0.key == property.key }) {
             lines.append(PropertyLine(key: property.key, name: property.name, type: property.type, value: stored[property.key],
-                                      typed: true, options: property.options, colors: property.colors, target: property.target))
+                                      typed: true, options: property.options, colors: property.shownColors, target: property.target))
         }
         let rest = values.filter { entry in !lines.contains { $0.key == entry.key } }
         for field in NoteField.fields(values: rest, schemas: []) {
@@ -424,6 +427,20 @@ private struct PropertyValue: View {
     private var empty: some View { Text("Empty").foregroundStyle(MacTokens.textMuted) }
 }
 
+/// How a relation writes the note it points at.
+enum RelationLink {
+    /// `[[Target|Alias]]` → `Target`.
+    static func target(_ link: String) -> String {
+        let inner = link.hasPrefix("[[") && link.hasSuffix("]]") ? String(link.dropFirst(2).dropLast(2)) : link
+        return inner.components(separatedBy: "|").first ?? inner
+    }
+
+    /// A note's link name is its file name (#872).
+    static func name(of note: NoteSummary) -> String {
+        ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+}
+
 /// A relation: its notes as chips (a click opens one, × drops it), then "+"
 /// to pick another note, of the field's type when it has one.
 private struct RelationField: View {
@@ -438,7 +455,7 @@ private struct RelationField: View {
     var body: some View {
         ChipFlow(spacing: MacTokens.space1) {
             ForEach(links, id: \.self) { link in
-                NoteChip(label: NoteField.linkLabel(link), open: { session.openLink(Self.target(link)) }, remove: {
+                NoteChip(label: NoteField.linkLabel(link), open: { session.openLink(RelationLink.target(link)) }, remove: {
                     let rest = links.filter { $0 != link }
                     set(line.key, rest.isEmpty ? nil : (many ? .list(rest) : .string(rest[0])))
                 })
@@ -458,7 +475,7 @@ private struct RelationField: View {
                 .popover(isPresented: $picking, arrowEdge: .bottom) {
                     NotePicker(prompt: "Link a note", type: line.target) { note in
                         picking = false
-                        let link = "[[\(Self.name(of: note))]]"
+                        let link = "[[\(RelationLink.name(of: note))]]"
                         guard !links.contains(link) else { return }
                         set(line.key, many ? .list(links + [link]) : .string(link))
                     }
@@ -468,16 +485,6 @@ private struct RelationField: View {
         .propertyChipRow()
     }
 
-    /// `[[Target|Alias]]` → `Target`.
-    static func target(_ link: String) -> String {
-        let inner = link.hasPrefix("[[") && link.hasSuffix("]]") ? String(link.dropFirst(2).dropLast(2)) : link
-        return inner.components(separatedBy: "|").first ?? inner
-    }
-
-    /// A note's link name is its file name (#872).
-    static func name(of note: NoteSummary) -> String {
-        ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-    }
 }
 
 /// A note in a relation: its icon and title on a soft chip.

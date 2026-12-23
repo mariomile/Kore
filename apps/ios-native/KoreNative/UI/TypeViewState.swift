@@ -1,4 +1,5 @@
-import SwiftUI
+import Foundation
+import Observation
 
 /// A type page's views and the one it shows (Tauri's
 /// use-collection-view-settings on the phone). A type with saved views shows

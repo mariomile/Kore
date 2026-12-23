@@ -142,7 +142,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     /// An open task's state the box alone can't say ("in progress",
     /// "deferred"), as a small muted pill after its last word.
     private func drawPill(for kind: ListItem.Kind, at point: CGPoint, in context: CGContext) {
-        guard let words = kind.task?.pill, let line = textLineFragments.last, line.characterRange.length > 0 else { return }
+        guard let words = kind.task?.pill, let line = ownLines.last, line.characterRange.length > 0 else { return }
         var end = line.locationForCharacter(at: line.characterRange.upperBound)
         // The paragraph's newline ends the line: the pill follows the last word.
         if let string = (textElement as? NSTextParagraph)?.attributedString.string as NSString?,
@@ -375,6 +375,18 @@ final class MacNoteTextView: NSTextView {
     /// The room the title heading should keep under it for the accessory.
     var onTitleGap: ((CGFloat) -> Void)?
     private var titleGapAsked: CGFloat = 0
+    /// Told when the text starts or stops opening with a `# ` title: the
+    /// properties go under it, or in the header without one.
+    var onTitle: ((Bool) -> Void)?
+    private var opensWithTitle: Bool?
+    /// Where the properties stand in the text: under the title's own lines.
+    private var titlePanel: TitlePanel?
+
+    private struct TitlePanel {
+        let top, height: CGFloat
+        var bottom: CGFloat { top + height }
+        func differs(from other: TitlePanel) -> Bool { abs(top - other.top) > 0.5 || abs(height - other.height) > 0.5 }
+    }
     /// What sits above the text: the header, and the room the first line draws in.
     private var headerHeight: CGFloat = MacTokens.space6
     private var openingRoom: CGFloat = 0
@@ -685,7 +697,7 @@ final class MacNoteTextView: NSTextView {
         let width = max(0, (textContainer?.size.width ?? bounds.width) - 2 * padding)
         if needsTitlePlacement {
             needsTitlePlacement = false
-            placeTitleAccessory(width: width, padding: padding)
+            placeTitleAccessory()
         }
         if !cardedBlocks.isEmpty { placeBlockCards() }
         placePostRing()
@@ -704,7 +716,7 @@ final class MacNoteTextView: NSTextView {
             // A line under the caret shows as typed: its card sits under it.
             let first = fragment.textLineFragments.first?.typographicBounds
             let under = block.isLine && (first?.height ?? block.height) < block.height - 1
-            let top = under ? (fragment.textLineFragments.last?.typographicBounds.maxY ?? 0) + MacTokens.space2 : lineTop
+            let top = under ? (fragment.ownLines.last?.typographicBounds.maxY ?? 0) + MacTokens.space2 : lineTop
             let frame = NSRect(x: textContainerOrigin.x + padding + block.indent, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + top,
                                width: max(0, width - block.indent), height: block.height)
             if card.frame != frame { card.frame = frame }
@@ -759,30 +771,42 @@ final class MacNoteTextView: NSTextView {
         return found
     }
 
-    /// Puts the properties under the title heading, and asks the title for
-    /// exactly their height (plus a gap) of room.
-    private func placeTitleAccessory(width: CGFloat, padding: CGFloat) {
-        guard let accessory = titleAccessory, let storage = textStorage,
-              let manager = textLayoutManager, let content = manager.textContentManager else { return }
-        let text = storage.string as NSString
-        let title = MacMarkdownStyler.titleLine(text)
-        let line = title ?? NSRange(location: 0, length: 0)
-        let heading = zoomBar == nil && title != nil
-        let height = heading ? accessory.fittingSize.height : 0
+    /// Measures the properties under the title heading, asks the title for
+    /// exactly their height (plus a gap) of room, and lays the page out again
+    /// when they moved or changed height.
+    private func placeTitleAccessory() {
+        guard let accessory = titleAccessory, let storage = textStorage else { return }
+        let title = MacMarkdownStyler.titleLine(storage.string as NSString)
+        if opensWithTitle != (title != nil) {
+            opensWithTitle = title != nil
+            onTitle?(title != nil)
+        }
+        let height = zoomBar == nil && title != nil ? accessory.fittingSize.height : 0
         accessory.isHidden = height < 1
         let gap = height < 1 ? 0 : height + MacTokens.space4
         if gap != titleGapAsked {
             titleGapAsked = gap
             onTitleGap?(gap)
         }
-        guard height >= 1, let location = content.location(content.documentRange.location, offsetBy: line.location) else { return }
-        manager.ensureLayout(for: NSTextRange(location: location))
-        guard let fragment = manager.textLayoutFragment(for: location) else { return }
-        let bottom = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-        let frame = NSRect(x: textContainerOrigin.x + padding,
-                           y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + bottom + MacTokens.space4,
-                           width: width, height: height)
-        if accessory.frame != frame { accessory.frame = frame }
+        let before = titlePanel
+        if height < 1 {
+            titlePanel = nil
+            if before != nil { layoutColumn() }
+        } else if let title, let end = wordsEnd(ofLineAt: title.location) {
+            let panel = TitlePanel(top: end + MacTokens.space4, height: height)
+            guard before?.differs(from: panel) ?? true else { return }
+            titlePanel = panel
+            layoutColumn()
+        }
+    }
+
+    /// Where the words of the line at `location` end, in the text.
+    private func wordsEnd(ofLineAt location: Int) -> CGFloat? {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: location) else { return nil }
+        manager.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = manager.textLayoutFragment(for: start) else { return nil }
+        return fragment.layoutFragmentFrame.minY + (fragment.ownLines.last?.typographicBounds.maxY ?? 0)
     }
 
     /// Where a card's line starts: on screen, or further off for a kept card
@@ -890,20 +914,28 @@ final class MacNoteTextView: NSTextView {
         // end, where the page could not scroll to it. Then the laid-out
         // text gives the height.
         var textHeight = max(0, bounds.height - 2 * textContainerInset.height)
-        if bounds.height <= floorHeight + 1, let laidOut = laidOutTextHeight() { textHeight = min(textHeight, laidOut) }
+        if bounds.height <= floorHeight + 1, let laidOut = laidOutTextHeight() { textHeight = laidOut }
         headerHeight = (zoomBar ?? header).map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6
         } ?? MacTokens.space6
         openingRoom = textStorage?.openingRoom ?? 0
         headerHeight += openingRoom
+        // A title that is the note's last line keeps no room under it: TextKit
+        // leaves out the last paragraph's spacing. The properties still take theirs.
+        var textEnd = textHeight
+        if let titlePanel {
+            textEnd = max(textEnd, titlePanel.bottom)
+            titleAccessory?.frame = NSRect(x: side, y: headerHeight + titlePanel.top, width: width, height: titlePanel.height)
+        }
         footerHeight = footer.map { f -> CGFloat in
             let height = f.fittingSize.height
             // Hang the footer from the end of the text, never from the view's
             // bottom: opening it grows it downwards, and the view follows.
-            f.frame = NSRect(x: side, y: headerHeight + textHeight + MacTokens.space6, width: width, height: height)
+            f.frame = NSRect(x: side, y: headerHeight + textEnd + MacTokens.space6, width: width, height: height)
             return height + 2 * MacTokens.space6
         } ?? MacTokens.space6
+        footerHeight += textEnd - textHeight
         footerHold = hold(past: headerHeight + textHeight + footerHeight)
         footerHeight += footerHold
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
@@ -1598,6 +1630,15 @@ final class MacNoteTextView: NSTextView {
         typePasted("\n" + nest + hang, in: sel)
     }
 
+    /// A delete key is being carried out, not an edit of the app's own.
+    private(set) var isDeleting = false
+
+    override func doCommand(by selector: Selector) {
+        isDeleting = NSStringFromSelector(selector).hasPrefix("delete")
+        defer { isDeleting = false }
+        super.doCommand(by: selector)
+    }
+
     /// Backspace right after a block's marker (list, task, heading, quote)
     /// takes the marker off whole and keeps the text; a nested item first
     /// steps out a level (Meowdown's list keymap).
@@ -2053,7 +2094,7 @@ final class MacFoldedFragment: NSTextLayoutFragment {
 
     override func draw(at point: CGPoint, in context: CGContext) {
         super.draw(at: point, in: context)
-        guard let line = textLineFragments.last else { return }
+        guard let line = ownLines.last else { return }
         let bounds = line.typographicBounds
         let pill = CGRect(x: point.x + bounds.maxX + 8, y: point.y + bounds.midY - 9, width: 30, height: 18)
         let previous = NSGraphicsContext.current

@@ -49,13 +49,12 @@ struct NotePage: View {
                       session.setLive(path, text, handle)
                       // Not during the view update that loads the note (SwiftUI drops it).
                       if text != outline.text { DispatchQueue.main.async { outline.text = text } }
-                      let opens = NotePage.opensWithHeading(text)
-                      if opens != opensWithTitle { opensWithTitle = opens }
                       // From the frontmatter alone: reading it out of the
                       // whole note copied the text on every key.
                       let look = NoteAppearance(session.liveHead)
                       if look != appearance { appearance = look }
                   },
+                  onTitle: { if $0 != opensWithTitle { opensWithTitle = $0 } },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
@@ -102,20 +101,13 @@ struct NotePage: View {
             .onAppear {
                 guard let text = try? store.vault.read(path) else { return }
                 appearance = NoteAppearance(text)
-                opensWithTitle = NotePage.opensWithHeading(text)
+                opensWithTitle = MacMarkdownStyler.titleLine(text as NSString) != nil
             }
     }
 
     private var summary: NoteSummary {
         store.note(at: path)
             ?? NoteSummary(path: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-    }
-
-    /// The text's first line after the frontmatter is a `# ` heading.
-    static func opensWithHeading(_ text: String) -> Bool {
-        let (_, body) = NoteText.splitFrontmatter(text)
-        let first = body.drop { $0 == "\n" || $0 == "\r" }.prefix { $0 != "\n" }
-        return first.hasPrefix("# ")
     }
 }
 

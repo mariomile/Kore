@@ -20,6 +20,8 @@ words for the person using the app.
 - Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
 
 ### Fixed
+- The title, properties, text and backlinks of a note keep their order whatever you type: empty lines under the title no longer push the properties down over the backlinks.
+- Deleting back from the start of a note never reaches its hidden properties.
 - Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
 - Tables in a chat answer draw as tables, and each step keeps its own paragraph.
 - Bold inside italic, and italic inside bold, draw as both.

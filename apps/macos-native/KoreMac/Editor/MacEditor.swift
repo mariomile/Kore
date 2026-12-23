@@ -25,6 +25,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }
+    /// The text starts or stops opening with a `# ` title.
+    var onTitle: (Bool) -> Void = { _ in }
     /// Lets the page change the text as a typed edit (undoable, saved the usual way).
     var handle: EditorHandle? = nil
     /// The vault's types, for the slash menu's collection views.
@@ -222,6 +224,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         accessory.landsFold = { [weak text] in text?.landFold() ?? false }
         text.titleAccessory = accessory
         session.titleAccessory = accessory
+        text.onTitle = onTitle
         text.onTitleGap = { [weak session, weak text] gap in
             guard let session, let text, let storage = text.textStorage else { return }
             session.styler.titleGap = gap
@@ -661,7 +664,26 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return (font?.pointSize ?? 12) < 1 ? 0 : value
     }
 
+    /// The frontmatter keeps its two fences and what is between them whatever
+    /// is typed: broken, the note's raw YAML shows as text. A delete stops at
+    /// the text's start, and words typed after a closing fence that ends the
+    /// file go on a line of their own. True when it made the edit itself.
+    private func keepsFrontmatter(from range: NSRange, _ replacement: String?) -> Bool {
+        guard let view = textView, let fm = styler.frontmatter else { return false }
+        let start = NSMaxRange(fm)
+        if view.isDeleting, range.location < start {
+            if NSMaxRange(range) > start { view.type("", in: NSRange(location: start, length: NSMaxRange(range) - start), caret: start) }
+            return true
+        }
+        let text = view.string as NSString
+        guard range.location == start, start == text.length, text.character(at: start - 1) != 10,
+              let replacement, !replacement.isEmpty, !replacement.hasPrefix("\n") else { return false }
+        view.type("\n" + replacement, in: range, caret: start + 1 + (replacement as NSString).length)
+        return true
+    }
+
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+        guard !keepsFrontmatter(from: range, replacementString) else { return false }
         guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
         agentMarks.edited(range, replacementString)
         return true

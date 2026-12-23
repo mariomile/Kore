@@ -21,18 +21,13 @@ struct ChatScreen: View {
     var draftRequest: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
     @State private var draft = ""
     @State private var showDrawer = false
     @State private var choosingModel = false
     @State private var pickingNote = false
-    /// The + menu: open, mounted (until it has folded away), and how many
-    /// of its pieces are out.
-    @State private var addOpen = false
-    @State private var addMounted = false
-    @State private var addOut = 0
+    @State private var add = AddMenuState()
     @State private var composerHeight: CGFloat = 0
     @Namespace private var addGlass
     @State private var pickingPhotos = false
@@ -53,17 +48,7 @@ struct ChatScreen: View {
                 header
                 if chat.isEmpty { greeting } else { transcript }
             }
-            .overlay {
-                // Behind the + menu: a tap anywhere else folds it away.
-                if addOpen {
-                    Color(token: Tokens.scrim).opacity(0.12)
-                        .ignoresSafeArea()
-                        .onTapGesture { closeAdd() }
-                        .transition(.opacity)
-                        .accessibilityHidden(true)
-                }
-            }
-            .animation(.koreFade, value: addOpen)
+            .overlay { AddMenuScrim(menu: add) }
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .surfaceBackground()
             .overlay(alignment: .bottom) {
@@ -167,7 +152,6 @@ struct ChatScreen: View {
             return .handled
         })
         .koreFeedback(.success, trigger: chat.streaming) { was, now in was && !now }
-        .koreFeedback(.impact(weight: .light), trigger: addOpen)
     }
 
     // MARK: Header
@@ -454,7 +438,10 @@ struct ChatScreen: View {
                 .padding(.horizontal, Tokens.space1)
                 .padding(.top, Tokens.space1)
             HStack(spacing: Tokens.space2) {
-                plusButton
+                AddMenuButton(menu: add) {
+                    composing = false
+                    add.open(pieces: AddMenu.count(addActions))
+                }
                 Button { composing = false; choosingModel = true } label: {
                     HStack(spacing: Tokens.space1) {
                         if chat.model.onDevice {
@@ -498,11 +485,9 @@ struct ChatScreen: View {
         })
         .overlay(alignment: .bottomLeading) {
             // Stands on top of the composer, growing upward.
-            if addMounted {
-                AddMenu(chat: chat, actions: addActions, revealed: addOut, glass: addGlass)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, composerHeight + Tokens.space3)
-            }
+            AddMenu(menu: add, chat: chat, actions: addActions, glass: addGlass)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, composerHeight + Tokens.space3)
         }
         // One container, so the menu's glass is born out of the composer's.
         .wrappedInGlassContainer(spacing: Tokens.space3)
@@ -520,61 +505,15 @@ struct ChatScreen: View {
         return last.role == .assistant && last.text.isEmpty
     }
 
-    private var plusButton: some View {
-        Button {
-            if addOpen { closeAdd() } else { openAdd() }
-        } label: {
-            KoreIcon(name: "Plus", size: 22)
-                .foregroundStyle(Color(token: Tokens.text))
-                .rotationEffect(.degrees(addOpen ? 45 : 0))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .animation(.koreBouncy, value: addOpen)
-        .accessibilityLabel(addOpen ? "Close add menu" : "Add")
-    }
-
     private var addActions: AddMenu.Actions {
         AddMenu.Actions(
-            camera: { closeAdd { shooting = true } },
-            photos: { closeAdd { pickingPhotos = true } },
-            files: { closeAdd { importingFiles = true } },
-            note: { closeAdd { pickingNote = true } },
-            today: { closeAdd(then: attachToday) },
-            save: chat.isEmpty ? nil : { closeAdd(then: saveAsNote) },
-            newChat: { closeAdd(then: newChat) })
-    }
-
-    /// The menu's pieces come out of the composer one after another, the
-    /// nearest first, each on a spring.
-    private func openAdd() {
-        composing = false
-        addOpen = true
-        addMounted = true
-        let total = AddMenu.count(addActions)
-        if reduceMotion {
-            withAnimation(.koreFade) { addOut = total }
-            return
-        }
-        Task { @MainActor in
-            for step in 1...total {
-                guard addOpen else { return }
-                withAnimation(.koreBouncy) { addOut = step }
-                try? await Task.sleep(for: .milliseconds(32))
-            }
-        }
-    }
-
-    /// Folds the menu back into the composer and runs `action` as it goes.
-    private func closeAdd(then action: (() -> Void)? = nil) {
-        addOpen = false
-        withAnimation(.koreSnappy) {
-            addOut = 0
-        } completion: {
-            if !addOpen { addMounted = false }
-        }
-        action?()
+            camera: { add.close { shooting = true } },
+            photos: { add.close { pickingPhotos = true } },
+            files: { add.close { importingFiles = true } },
+            note: { add.close { pickingNote = true } },
+            today: { add.close(then: attachToday) },
+            save: chat.isEmpty ? nil : { add.close(then: saveAsNote) },
+            newChat: { add.close(then: newChat) })
     }
 
     private func attachToday() {

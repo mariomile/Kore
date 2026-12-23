@@ -59,6 +59,8 @@ struct KoreNativeApp: App {
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
 
+    @State private var fronts = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, TabFront()) })
+
     @Environment(\.scenePhase) private var scenePhase
 
     private var store: VaultStore { session.store }
@@ -479,6 +481,9 @@ struct KoreNativeApp: App {
             if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
             if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
         }
+        .onChange(of: scenePhase == .background ? nil : tab, initial: true) { _, shown in
+            for (item, front) in fronts { front.isFront = item == shown }
+        }
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
@@ -568,7 +573,7 @@ struct KoreNativeApp: App {
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
-            .environment(\.editorTabActive, tab == item && scenePhase != .background)
+            .environment(\.tabFront, fronts[item])
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
             .accessibilityHidden(tab != item)
@@ -583,7 +588,7 @@ struct KoreNativeApp: App {
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { search("") })
-            .environment(\.editorTabActive, tab == .all && scenePhase != .background)
+            .environment(\.tabFront, fronts[.all])
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
             .accessibilityHidden(tab != .all)
@@ -674,13 +679,18 @@ struct KoreNativeApp: App {
         return true
     }
 
+    /// An empty path is left alone: written again, even the same, it draws
+    /// the whole app again.
     private func popToRoot(_ item: AppTab) {
         switch item {
-        case .daily: dailyPath = NavigationPath()
+        case .daily: if !dailyPath.isEmpty { dailyPath = NavigationPath() }
         case .all:
-            if allPath.isEmpty { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
-            allPath = NavigationPath()
-        case .tasks: tasksPath = NavigationPath()
+            if allPath.isEmpty {
+                NotificationCenter.default.post(name: .koreNotesHome, object: nil)
+            } else {
+                allPath = NavigationPath()
+            }
+        case .tasks: if !tasksPath.isEmpty { tasksPath = NavigationPath() }
         }
     }
 

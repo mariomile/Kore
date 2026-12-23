@@ -10,6 +10,8 @@ extension ColorScheme {
     var raised: Color { self == .dark ? MacTokens.surfaceActive : MacTokens.surface }
     /// A card that lies on the page: a tone under it in light, above it in dark.
     var sunken: Color { self == .dark ? MacTokens.surfaceHover : MacTokens.surfaceApp }
+    /// The same card under the pointer.
+    var sunkenHover: Color { self == .dark ? MacTokens.surfaceActive : MacTokens.surfaceHover }
 }
 
 /// The capsule of a control that stands off its card, a tone darker under the pointer.

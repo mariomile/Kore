@@ -117,7 +117,7 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         unpin.click()
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "unpinned, it leaves the shelf")
 
-        quickOpen(app, ">Pin or unpin")
+        quickOpen(app, ">Pin")
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the command pins the day in front")
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/2026-02-03.md"), encoding: .utf8).contains("pinned: true\n"), "the day's file says so")

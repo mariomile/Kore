@@ -60,7 +60,6 @@ Archived canvases | canvas/canvas-index.tsx
 Couldn’t list the canvases. | canvas/canvas-index.tsx
 Loading canvases | canvas/canvas-index.tsx
 Make one on your Mac, or ask an agent to draw one. | canvas/canvas-index.tsx
-No canvases yet | canvas/canvas-index.tsx
 Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
@@ -353,3 +352,24 @@ Your OS interface font | settings/editor-section.tsx = the setting is there, its
 Undo last replace | vault-replace/vault-replace-dialog.tsx = "Undo", beside what the replace did
 Also list the notes inside them | all-notes/folder-settings-menu.tsx = “Show notes in subfolders” says it all
 Include subfolders | all-notes/folder-settings-menu.tsx = “Show notes in subfolders”
+Done tasks | insights/insights-screen.tsx = the Mac says "done tasks" under the number
+Episode undone | memory/memory-episodes.tsx = the Mac says "Undone." and what happened to the lines
+Fit canvas | canvas/canvas-board.tsx = the Mac says "Show everything"
+Import prompt | memory/memory-prompts-dialog.tsx = the Mac opens "Import memories" and "Instructions" as two dialogs
+NOW.md is empty. | memory/memory-overview.tsx = the Mac says "Nothing here yet."
+No decisions recorded. | memory/memory-overview.tsx = the Mac says "No decisions yet."
+No episodes yet | memory/memory-episodes.tsx = the Mac says "No sessions yet"
+No open loops. | memory/memory-overview.tsx = the Mac says "Nothing is open."
+Obsidian bases in this vault, shown live over your notes. | bases/bases-index.tsx = the Mac says "These tables come from Obsidian and still work there."
+Open SOUL.md | memory/memory-screen.tsx = the Mac says "How agents behave"
+Open USER.md | memory/memory-screen.tsx = the Mac says "Who you are"
+Recent memory writes | memory/memory-overview.tsx = the Mac says "Latest writes"
+Top types | insights/insights-screen.tsx = the Mac says "Most used tags"
+Writing activity | insights/insights-screen.tsx = the Mac says "Your year"
+Convert bases to type views | bases/bases-index.tsx = the Mac says "Add as tabs of their type"
+Add group | canvas/canvas-toolbar.tsx = a button named "Group" that VoiceOver reads "Add group"
+Add text card | canvas/canvas-toolbar.tsx = a button named "Text" that VoiceOver reads "Add text"
+Claude / Cursor / Grok | memory/memory-prompts-dialog.tsx = the Mac names each app in its picker
+Conversion summary | bases/convert-to-types.tsx = VoiceOver reads "What changed"
+Copy instructions | settings/agent-connect-steps.tsx = "Copy", in a dialog named for them
+Couldn’t undo the episode | memory/memory-episodes.tsx = the Mac says "Couldn’t undo the session"

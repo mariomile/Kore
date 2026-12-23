@@ -19,12 +19,8 @@ struct SimilarNotesPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
-            PageTitle("Similar notes", count: found.map { $0.isEmpty ? nil : ContextSources.count($0.count) } ?? nil)
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-            Text(store.note(at: path)?.displayTitle ?? NoteNaming.stem(path))
-                .font(MacTokens.font(MacTokens.textSm))
-                .foregroundStyle(MacTokens.textMuted)
-                .lineLimit(1)
+            AboutNoteTitle(lead: "Similar to", note: store.note(at: path)?.displayTitle ?? NoteNaming.stem(path),
+                           count: found.flatMap { $0.isEmpty ? nil : ContextSources.count($0.count) })
             content
         }
         .padding(.leading, NotesTable.inset)
@@ -49,6 +45,7 @@ struct SimilarNotesPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(found) { SimilarNoteRow(note: $0) }
                     }
+                    .padding(.horizontal, -MacTokens.space3)
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("similar.content")
@@ -105,27 +102,27 @@ private struct SimilarNoteRow: View {
             session.open(.note(note.path))
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(note.displayTitle)
-                    .font(MacTokens.font(MacTokens.textSm, .medium))
-                    .foregroundStyle(MacTokens.text)
-                    .lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
+                    Text(note.displayTitle)
+                        .font(MacTokens.font(MacTokens.textXs, .medium))
+                        .foregroundStyle(MacTokens.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let folder = NotePlace.line(path: note.path, typeName: nil) {
+                        Text(folder).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).layoutPriority(-1)
+                    }
+                }
+                .lineLimit(1)
                 if !note.preview.isEmpty {
                     Text(note.preview)
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textSecondary)
                         .lineLimit(2)
                 }
-                if let folder = NotePlace.line(path: note.path, typeName: nil) {
-                    Text(folder)
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textMuted)
-                        .lineLimit(1)
-                }
             }
-            .padding(.horizontal, MacTokens.space2)
-            .padding(.vertical, 6)
+            .padding(.horizontal, MacTokens.space3)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

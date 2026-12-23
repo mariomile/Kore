@@ -2,54 +2,66 @@ import SwiftUI
 
 // MARK: Canvases
 
-/// Every board in the vault (canvas/canvas-index.tsx): New canvas first, then
-/// a card per `.canvas` file drawn as its shapes shrunk, newest first; boards
-/// under an `archive` folder wait in a collapsed Archived section.
+/// Every board in the vault (canvas/canvas-index.tsx): a card per `.canvas`
+/// file, its shapes shrunk in a frame of its own, newest first; boards under
+/// an `archive` folder wait in a collapsed Archived section.
 struct CanvasesPage: View {
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
-    @State private var entries: [CanvasLibrary.Entry] = []
+    @State private var entries: [CanvasLibrary.Entry]?
     @State private var showsArchived = false
+    @Environment(\.pageVisibility) private var visibility
 
-    private let columns = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: MacTokens.space4, alignment: .top)]
+    private let columns = [GridItem(.adaptive(minimum: 200, maximum: 300), spacing: MacTokens.space4, alignment: .top)]
 
     var body: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: MacTokens.space4) {
-                Text("Canvases")
-                    .font(MacTokens.headline)
-                    .foregroundStyle(MacTokens.text)
-                    .frame(height: 28)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: MacTokens.space4) {
-                    NewCanvasCard(action: create)
-                    ForEach(entries.filter { !$0.archived }) { CanvasTile(entry: $0) }
-                }
-                let archived = entries.filter(\.archived)
-                if !archived.isEmpty {
-                    Button { withAnimation(MacTokens.snappy) { showsArchived.toggle() } } label: {
-                        HStack(spacing: MacTokens.space2) {
-                            KoreIcon(name: showsArchived ? "ChevronDown" : "ChevronRight", size: 14)
-                            Text("Archived").font(MacTokens.row)
-                            Text("\(archived.count)").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
-                        }
-                        .foregroundStyle(MacTokens.textSecondary)
-                    }
-                    .buttonStyle(.korePlain)
-                    .padding(.top, MacTokens.space4)
-                    if showsArchived {
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: MacTokens.space4) {
-                            ForEach(archived) { CanvasTile(entry: $0) }
-                        }
-                    }
-                }
+        let current = entries?.filter { !$0.archived } ?? [], archived = entries?.filter(\.archived) ?? []
+        VStack(spacing: 0) {
+            HStack(spacing: MacTokens.space2) {
+                PageTitle("Canvases", count: current.isEmpty ? nil : current.count.formatted())
+                Spacer(minLength: 0)
+                StripButton(icon: "Plus", help: "New canvas", action: create)
+                    .accessibilityIdentifier("canvas.new")
             }
             .padding(.leading, NotesTable.inset)
-            .padding(.trailing, MacTokens.space6)
-            .padding(.vertical, MacTokens.space5)
+            .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .canvases))
+            .frame(height: MacTokens.pageBar)
+            PageScroll {
+                VStack(alignment: .leading, spacing: MacTokens.space4) {
+                    if entries?.isEmpty == true {
+                        EmptyState(icon: "Layers", title: "No canvases yet", detail: "A board for notes, text and arrows. Make the first with + above.")
+                            .frame(maxWidth: .infinity, minHeight: 360)
+                    }
+                    grid(current)
+                    if !archived.isEmpty {
+                        Button { withAnimation(MacTokens.snappy) { showsArchived.toggle() } } label: {
+                            HStack(spacing: 6) {
+                                KoreIcon(name: showsArchived ? "ChevronDown" : "ChevronRight", size: 14)
+                                Text("Archived \(archived.count)").font(MacTokens.row)
+                            }
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.korePlain)
+                        .padding(.top, MacTokens.space4)
+                        if showsArchived { grid(archived) }
+                    }
+                }
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .padding(.top, MacTokens.space1)
+                .padding(.bottom, MacTokens.space6)
+            }
         }
         .task(id: store.revision) {
             let vault = store.vault
             entries = await Task.detached { CanvasLibrary.entries(vault.files()) }.value
+        }
+    }
+
+    private func grid(_ boards: [CanvasLibrary.Entry]) -> some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: MacTokens.space4) {
+            ForEach(boards) { CanvasTile(entry: $0) }
         }
     }
 
@@ -70,85 +82,53 @@ struct CanvasesPage: View {
     }
 }
 
-private struct NewCanvasCard: View {
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                    .fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover)
-                    .aspectRatio(16 / 10, contentMode: .fit)
-                    .overlay {
-                        KoreIcon(name: "Plus", size: 20)
-                            .foregroundStyle(MacTokens.textOnAccent)
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(MacTokens.accentFill))
-                            .scaleEffect(hovering ? 1.05 : 1)
-                    }
-                    .padding(6)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("New canvas").font(MacTokens.row).foregroundStyle(MacTokens.text)
-                    Text("Blank board").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 4)
-                .padding(.bottom, MacTokens.space3)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .accessibilityLabel("New canvas")
-        .accessibilityIdentifier("canvas.new")
-        .onPointer { hovering = $0 }
-        .animation(MacTokens.snappy, value: hovering)
-    }
-}
-
-/// One board: its shapes shrunk, its name, its folder and age.
+/// One board, a card in a card: its shapes shrunk in the inner one, then its
+/// name, its folder and age.
 private struct CanvasTile: View {
     let entry: CanvasLibrary.Entry
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var thumbnail: CanvasLibrary.Thumbnail?
     @State private var loaded = false
+    @Environment(\.colorScheme) private var scheme
     @State private var hovering = false
 
     var body: some View {
         Button { session.go(.canvas(entry.path)) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                    .fill(MacTokens.surfaceHover)
+                let frame = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                frame
+                    .fill(MacTokens.surface)
                     .aspectRatio(16 / 10, contentMode: .fit)
                     .overlay {
                         if let thumbnail {
                             CanvasThumbnail(thumbnail: thumbnail).padding(MacTokens.space3)
                         } else if loaded {
-                            Text("Empty").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                            Text("Empty").font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-                    .padding(6)
-                VStack(alignment: .leading, spacing: 2) {
+                    .clipShape(frame)
+                    .overlay(frame.strokeBorder(MacTokens.borderStrong, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 1) {
                     Text(CanvasDocument.displayName(entry.path))
-                        .font(MacTokens.row)
+                        .font(MacTokens.font(MacTokens.textXs, .medium))
                         .foregroundStyle(MacTokens.text)
-                        .lineLimit(1)
-                    HStack(spacing: MacTokens.space1) {
-                        KoreIcon(name: "Folder", size: 12)
-                        Text(CanvasLibrary.folderName(entry.path)).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(CanvasLibrary.folderName(entry.path))
                         Spacer(minLength: MacTokens.space2)
-                        Text(RelativeDay.recency(entry.modified)).foregroundStyle(MacTokens.textMuted).monospacedDigit()
+                        Text(RelativeDay.recency(entry.modified)).monospacedDigit().fixedSize()
                     }
-                    .font(MacTokens.font(MacTokens.textXs))
+                    .font(MacTokens.meta)
                     .foregroundStyle(MacTokens.textSecondary)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 4)
-                .padding(.bottom, MacTokens.space3)
+                .lineLimit(1)
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.top, 10)
             }
-            .background(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous).fill(hovering ? MacTokens.surfaceHover.opacity(0.5) : .clear))
+            .padding([.horizontal, .top], 6)
+            .padding(.bottom, 10)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous)
+                .fill(hovering ? scheme.sunkenHover : scheme.sunken))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

@@ -7,8 +7,11 @@ import SwiftUI
 /// section's new height, the title's room, the text below and the page's end
 /// are all in place before the next frame is drawn. What moves afterwards is
 /// layers alone (`FoldMotion`, shared with the Mac).
-struct PageFoldStart {
-    let id = UUID()
+///
+/// A class, so that the text view's `foldStart` begins as nil: its stored
+/// values begin zeroed (see `NoteTextView.ticks`), which for an optional
+/// struct is a fold from nowhere.
+@MainActor final class PageFoldStart {
     /// The room over the text that the header and the properties take.
     let room: CGFloat
     let footer: CGFloat
@@ -18,6 +21,13 @@ struct PageFoldStart {
     let picture: UIView?
     /// The page is being laid out for the fold right now.
     var isLanding = false
+
+    init(room: CGFloat, footer: CGFloat, offset: CGFloat, picture: UIView?) {
+        self.room = room
+        self.footer = footer
+        self.offset = offset
+        self.picture = picture
+    }
 }
 
 extension NoteChromeModel {
@@ -47,7 +57,7 @@ extension NoteTextView {
         relayoutChrome()
         // A change that left every height alone leaves nothing to follow.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            if self?.foldStart?.id == start.id { self?.foldStart = nil }
+            if self?.foldStart === start { self?.foldStart = nil }
         }
     }
 
@@ -62,11 +72,11 @@ extension NoteTextView {
 
     private func landFold() {
         guard let start = foldStart, !start.isLanding else { return }
-        foldStart?.isLanding = true
+        start.isLanding = true
         makeTitleRoom()
         let moved = roomOverText - start.room, grown = (footer?.frame.height ?? 0) - start.footer
         guard abs(moved) > 0.5 || abs(grown) > 0.5 else {
-            foldStart?.isLanding = false
+            start.isLanding = false
             return
         }
         foldStart = nil

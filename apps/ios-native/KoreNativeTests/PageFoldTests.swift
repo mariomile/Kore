@@ -25,6 +25,10 @@ final class PageFoldTests: XCTestCase {
         (layer.isSettling ? 1 : 0) + (layer.sublayers ?? []).reduce(0) { $0 + moving($1) }
     }
 
+    func testANewPageHasNoFoldToLand() {
+        XCTAssertNil(NoteTextView(usingTextLayoutManager: true).foldStart)
+    }
+
     func testTheTextFollowsThePropertiesInTheTurnOfTheTap() throws {
         let harness = page("---\nstatus: active\ndue: 2026-12-31\narea: Home\nowner: Lina\n---\n")
         defer { harness.tearDown() }

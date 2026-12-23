@@ -200,8 +200,16 @@ extension TaskView {
     func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = [], projects: TaskProjects = .none) -> [TaskGroup] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
+        // Many tasks share a few days: the calendar is asked once for each.
+        var starts: [Date: Date] = [:]
+        func startOfDay(_ date: Date) -> Date {
+            if let known = starts[date] { return known }
+            let start = calendar.startOfDay(for: date)
+            starts[date] = start
+            return start
+        }
         func dates(_ t: TaskItem) -> (due: Date?, daily: Date?) {
-            (TaskDates.due(t.raw).map { calendar.startOfDay(for: $0) }, TaskDates.daily(t.notePath, layout: layout))
+            (TaskDates.due(t.raw).map(startOfDay), TaskDates.daily(t.notePath, layout: layout))
         }
         switch self {
         case .done:
@@ -284,7 +292,8 @@ extension TaskView {
     /// High priority first, then medium, then the rest, each in place
     /// (task-views.ts `byPriorityThenPosition`).
     static func byPriority(_ tasks: [TaskItem]) -> [TaskItem] {
-        tasks.enumerated().sorted { ($1.element.priority, $0.offset) < ($0.element.priority, $1.offset) }.map(\.element)
+        let levels = tasks.map(\.priority)
+        return tasks.indices.sorted { (levels[$1], $0) < (levels[$0], $1) }.map { tasks[$0] }
     }
 
     static func dayTitle(_ day: Date) -> String {
@@ -422,9 +431,13 @@ extension TaskItem {
     /// Kore's priority, written in the task as a leading bang run
     /// (task-priority.ts): `!!` high (2), `!` medium (1), none (0).
     var priority: Int {
-        let content = String(raw.dropFirst(3).drop { $0 == " " || $0 == "\t" })
-        guard let bangs = content.range(of: #"^!{1,2}(?=[ \t]|$)"#, options: .regularExpression) else { return 0 }
-        return content.distance(from: bangs.lowerBound, to: bangs.upperBound)
+        // Every sort asks this of every task it compares: read by hand, no regex.
+        let space = UInt8(ascii: " "), tab = UInt8(ascii: "\t")
+        let content = raw.dropFirst(3).utf8.drop { $0 == space || $0 == tab }
+        let bangs = content.prefix { $0 == UInt8(ascii: "!") }.count, rest = content.dropFirst(bangs)
+        guard bangs == 1 || bangs == 2 else { return 0 }
+        // A line that ends in `\r\n` keeps its `\r`.
+        return rest.isEmpty || rest.first == space || rest.first == tab || rest.elementsEqual([UInt8(ascii: "\r")]) ? bangs : 0
     }
 
     var due: Date? { TaskDates.due(raw) }

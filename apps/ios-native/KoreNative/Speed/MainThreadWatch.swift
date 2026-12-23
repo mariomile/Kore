@@ -42,7 +42,7 @@ final class MainThreadWatch {
         if ms > Self.blink { busy = now }
         guard ms > SpeedRecorder.stall else { return }
         if onScreen { SpeedRecorder.shared.stalled(ms: ms) }
-        print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart()))
+        print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, ProcessInfo.msSinceStart()))
     }
 
     /// A key, a scroll or an animation takes longer than this; a caret's blink does not.

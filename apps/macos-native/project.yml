@@ -275,6 +275,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyEmbedTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyMarksTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
         group: Shared
     dependencies:

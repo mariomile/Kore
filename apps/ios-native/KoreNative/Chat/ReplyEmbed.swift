@@ -19,13 +19,13 @@ enum ReplyEmbed: Equatable {
         return .pictures(pictures)
     }
 
-    /// The last line of an answer still being written, without the embed it
-    /// has only begun: held back until it closes rather than shown as code.
+    /// The last line of an answer still being written, as it can be shown: its
+    /// open marks closed, and an embed it has only begun held back.
     static func settled(_ line: String) -> String {
         if line.hasPrefix("::"), "::note{".hasPrefix(line) || (line.hasPrefix("::note{") && !line.contains("}")) { return "" }
-        guard let begun = line.firstRange(of: /\[?!\[(?:\[[^\]]*\]?|[^\[\]][^\]]*|[^\[\]]?[^\]]*\](?:\([^)]*)?)?$/) else { return line }
+        guard let begun = line.firstRange(of: /\[?!\[(?:\[[^\]]*\]?|[^\[\]][^\]]*|[^\[\]]?[^\]]*\](?:\([^)]*)?)?$/) else { return ReplyMarks.closed(line) }
         let start = NSRange(begun, in: line).location
-        return codeSpans(line).contains { NSLocationInRange(start, $0) } ? line : String(line[..<begun.lowerBound])
+        return ReplyMarks.closed(codeSpans(line).contains { NSLocationInRange(start, $0) } ? line : String(line[..<begun.lowerBound]))
     }
 
     /// Where `text` quotes code between backticks: what it holds stays as written.

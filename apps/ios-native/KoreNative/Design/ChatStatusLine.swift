@@ -74,7 +74,7 @@ struct ChatStatusLine<Row: View>: View {
     private func details(_ steps: [ToolActivity]) -> some View {
         VStack(alignment: .leading, spacing: CGFloat(KoreTokensGen.Space.s1)) {
             if !reasoning.isEmpty {
-                Text(Self.styled(reasoning)).font(style.font).foregroundStyle(style.ink)
+                Text(styled(reasoning)).font(style.font).foregroundStyle(style.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(steps) { row($0) }
@@ -111,8 +111,9 @@ struct ChatStatusLine<Row: View>: View {
             removal: .opacity.combined(with: .offset(y: -rise)).animation(.easeIn(duration: 0.12)))
     }
 
-    private static func styled(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    private func styled(_ text: String) -> AttributedString {
+        let text = progress == nil ? text : ReplyMarks.arriving(text)
+        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }
 }
 

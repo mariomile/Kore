@@ -42,6 +42,7 @@ enum BlockModel {
     private static let notBlank = CharacterSet.whitespacesAndNewlines.inverted
 
     /// The note's properties, both `---` lines included; it reads no further.
+    /// Nil when no line closes them: that note only opens with a divider.
     static func frontmatter(_ text: NSString) -> NSRange? {
         let isMark = { (line: NSRange) in text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) == "---" }
         guard text.length > 0 else { return nil }
@@ -51,9 +52,9 @@ enum BlockModel {
         while end < text.length {
             let line = text.lineRange(for: NSRange(location: end, length: 0))
             end = NSMaxRange(line)
-            if isMark(line) { break }
+            if isMark(line) { return NSRange(location: 0, length: end) }
         }
-        return NSRange(location: 0, length: end)
+        return nil
     }
 
     /// The frontmatter and the code fences, as the styler finds them: the
@@ -155,11 +156,11 @@ enum BlockModel {
     /// shallower line or a different kind ends the run. Across a blank line
     /// any top-level block steps over the one next to it, as on Tauri
     /// (block-move.ts), where the swap leaves both apart from what is around
-    /// them (`standApart`).
+    /// them (`standApart`). The properties and the title are nobody's sibling.
     static func sibling(of line: NSRange, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> NSRange? {
         let fences = fences ?? self.fences(in: text)
-        let start = head(of: line, in: text, fences: fences)
-        guard start.length > 0 else { return nil }
+        let start = head(of: line, in: text, fences: fences), top = firstBlock(in: text)
+        guard start.length > 0, start.location >= top else { return nil }
         let mine = text.substring(with: start)
         let width = width(of: mine)
         let list = isItem(mine)
@@ -172,7 +173,7 @@ enum BlockModel {
         if up {
             var cursor = start.location
             var crossedBlank = false
-            while cursor > 0 {
+            while cursor > top {
                 var prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
                 let prevText = text.substring(with: prev)
                 if isBlank(prevText) {
@@ -209,8 +210,18 @@ enum BlockModel {
         return nil
     }
 
+    /// Where the blocks that trade places start: under the properties and the
+    /// note's `# ` title, which stay on top whatever moves.
+    private static func firstBlock(in text: NSString) -> Int {
+        let body = frontmatter(text).map(NSMaxRange) ?? 0
+        let words = text.rangeOfCharacter(from: notBlank, range: NSRange(location: body, length: text.length - body))
+        guard words.location != NSNotFound else { return body }
+        let line = text.lineRange(for: NSRange(location: words.location, length: 0))
+        return text.substring(with: line).hasPrefix("# ") ? NSMaxRange(line) : body
+    }
+
     /// Whether two blocks with a blank line between them can trade places:
-    /// both at the margin, under the frontmatter and the title, and with a
+    /// both at the margin, not over the note's first heading, and with a
     /// blank line (or a heading above, or the note's edge) around the pair,
     /// so neither runs into a neighbour's paragraph, list or table. An item
     /// of a loose list stays in it, and nothing lands between two of them.
@@ -218,8 +229,7 @@ enum BlockModel {
         let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
         let top = line(first.location)
         guard width(of: top) == 0, width(of: line(second.location)) == 0 else { return false }
-        let body = text.hasPrefix("---") ? frontmatter(text).map(NSMaxRange) ?? 0 : 0
-        guard first.location >= body else { return false }
+        let body = frontmatter(text).map(NSMaxRange) ?? 0
         if isHeading(top), isBlank(text.substring(with: NSRange(location: body, length: first.location - body))) { return false }
         if first.location > body {
             let above = line(first.location - 1)

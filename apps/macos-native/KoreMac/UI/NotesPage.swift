@@ -20,9 +20,8 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary]
     @State private var filter = ""
-    /// The notes whose text says `filter`, with the words they say it in: the
-    /// index's answer, which joins the titles a moment later.
-    @State private var said: [String: String] = [:]
+    /// The index's last answer, which joins the titles a moment later.
+    @State private var bodies = BodyMatches()
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
@@ -147,17 +146,26 @@ struct NotesPage: View {
         let scope: Scope, text: String, notes: Int
     }
 
+    /// The notes whose text says `text`, with the words they say it in.
+    private struct BodyMatches: Equatable {
+        var text = "", words: [String: String] = [:]
+    }
+
     private var filterText: String { filter.trimmingCharacters(in: .whitespaces) }
+
+    /// The answer stands while its words are typed on; any other filter starts without it.
+    private var said: [String: String] { filterText.hasPrefix(bodies.text) ? bodies.words : [:] }
 
     private func readBodies() async {
         // One letter starts a word in nearly every note.
         guard case .folder(let folder) = scope, filterText.count > 1 else {
-            if !said.isEmpty { said = [:] }
+            if bodies != BodyMatches() { bodies = BodyMatches() }
             return
         }
-        let found = await store.words(saying: filterText, under: folder)
+        let text = filterText
+        let found = await store.words(saying: text, under: folder)
         guard !Task.isCancelled else { return }
-        said = found
+        bodies = BodyMatches(text: text, words: found)
     }
 
     private func loadFiles() async {
@@ -274,9 +282,9 @@ struct NotesPage: View {
     }
 
     private var listedNotes: [NoteSummary] {
-        let q = filterText
-        let list = q.isEmpty ? scoped : scoped.compactMap { note in
-            guard let words = said[note.path] else { return note.matches(q) ? note : nil }
+        let text = filterText, said = self.said
+        let list = text.isEmpty ? scoped : scoped.compactMap { note in
+            guard let words = said[note.path] else { return note.matches(text) ? note : nil }
             var note = note
             note.preview = words
             return note
@@ -291,8 +299,8 @@ struct NotesPage: View {
         let found: [VaultFile]
         switch scope {
         case .folder(let folder):
-            let q = filterText
-            found = files.filter { $0.folder == folder && (q.isEmpty || $0.name.localizedStandardContains(q)) }
+            let text = filterText
+            found = files.filter { $0.folder == folder && (text.isEmpty || $0.name.localizedStandardContains(text)) }
         case .all where show == ShowMenu.everything: found = files
         case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []
         case .type, .tag: found = []

@@ -208,14 +208,15 @@ final class VaultStore {
         await results(of: ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips))
     }
 
-    /// Every note under `folder` that says `query`, and the words it says it
-    /// with, by path: what a folder's own filter adds to titles and first
-    /// lines. A keystroke stops the one before it.
+    /// Every note that says `query` and has `folder` in its path, with the
+    /// words it says it with, by path: what a folder's own filter adds to
+    /// titles and first lines. `query` is plain words, as that filter always
+    /// took it: no `-word`, `#tag` or `is:`. A keystroke stops the one before it.
     func words(saying query: String, under folder: String) async -> [String: String] {
         cancelSearch()
-        var parsed = ParsedSearchQuery.parse(query)
-        if !folder.isEmpty { parsed.filters.paths.append(folder + "/") }
-        let found = await results(of: parsed, limit: .max)
+        var filters = SearchFilters()
+        if !folder.isEmpty { filters.paths = [folder + "/"] }
+        let found = await results(of: ParsedSearchQuery(text: query, filters: filters, filtered: !folder.isEmpty), limit: .max)
         return Dictionary(found.map { ($0.path, $0.preview) }, uniquingKeysWith: { first, _ in first })
     }
 

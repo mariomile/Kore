@@ -41,7 +41,11 @@ extension NoteEditor.Coordinator {
     func textWidthChanged(_ width: CGFloat) {
         guard abs(width - styler.contentWidth) > 0.5 else { return }
         styler.contentWidth = width
-        DispatchQueue.main.async { [weak self] in self?.restyleEmbeds() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let view = textView else { return }
+            styler.restyleTables(view.textStorage)
+            restyleEmbeds()
+        }
     }
 
     /// The picture drawn under `point`, by its source as written.

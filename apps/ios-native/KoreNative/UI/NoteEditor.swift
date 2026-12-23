@@ -354,7 +354,7 @@ struct NoteEditor: UIViewRepresentable {
                 // Its own height, whatever room the frame gives it: that is what is measured.
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
-                    DispatchQueue.main.async { view?.chromeChanged() }
+                    DispatchQueue.main.async { view?.relayoutChrome() }
                 }
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .repaintsWithAppearance().ignoresSafeArea(.keyboard))
@@ -387,12 +387,13 @@ struct NoteEditor: UIViewRepresentable {
                 c.styler.hidesTagMembership = true
                 c.chrome.titleFoldChanged = { [weak c, weak view] in
                     guard let c, let view else { return }
+                    view.styledAway = true
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
+                    view.setNeedsLayout()
                 }
                 c.chrome.relayout = { [weak view] in
                     guard let view, view.window != nil else { return }
-                    view.chromeChanged()
-                    view.layoutIfNeeded()
+                    view.relayoutChrome()
                 }
                 let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
                 header.view.backgroundColor = .clear
@@ -406,19 +407,16 @@ struct NoteEditor: UIViewRepresentable {
                 fields.safeAreaRegions = []
                 c.hosts.append(fields)
                 view.belowTitle = fields.view
-                // The room under the title is its spacing after, set by the
-                // styler; on the next turn, not inside the layout pass asking.
+                // The room under the title is its spacing after, set by the styler.
                 view.onTitleRoom = { [weak c, weak view] height in
-                    DispatchQueue.main.async {
-                        guard let c, let view else { return }
-                        c.styler.setTitleRoom(height, in: view.textStorage)
-                        // Settle the body after the title spacing changes, before
-                        // the next interaction asks TextKit for line positions.
-                        view.setNeedsLayout()
-                        view.layoutIfNeeded()
-                    }
+                    guard let c, let view else { return }
+                    c.styler.setTitleRoom(height, in: view.textStorage)
                 }
             }
+        }
+        c.chrome.fold = { [weak view] change in
+            guard let view, view.window != nil else { return change() }
+            view.fold(change)
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true

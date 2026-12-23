@@ -764,7 +764,7 @@ final class NoteTextView: UITextView {
     }
 
     /// Places `belowTitle` under the title line and asks for that much room
-    /// there (`onTitleRoom`: the title's spacing after).
+    /// there (`makeTitleRoom`: the title's spacing after).
     private func placeBelowTitle(width: CGFloat) {
         guard let belowTitle else { return }
         var room: CGFloat = 0
@@ -778,14 +778,46 @@ final class NoteTextView: UITextView {
         belowTitle.isHidden = room == 0
         if room != titleRoom {
             titleRoom = room
-            onTitleRoom?(room)
             chromeChanged()
+            // On the next turn, not inside the layout pass asking.
+            DispatchQueue.main.async { [weak self] in self?.makeTitleRoom() }
         }
     }
 
-    /// The room asked under the title line, and who makes it (the styler).
+    /// The room asked under the title line, the one it has, and who makes it
+    /// (the styler).
     private var titleRoom: CGFloat = 0
+    private var titleRoomMade: CGFloat = 0
     var onTitleRoom: ((CGFloat) -> Void)?
+
+    /// Gives the title line the room asked, and settles the body after it
+    /// before the next interaction asks TextKit for line positions.
+    func makeTitleRoom() {
+        guard titleRoom != titleRoomMade else { return }
+        titleRoomMade = titleRoom
+        // Not typing: UIKit is not to go to the caret for it.
+        styledAway = true
+        onTitleRoom?(titleRoom)
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    /// The room the header and the fields take over the text.
+    var roomOverText: CGFloat { headerHeight + titleRoom }
+
+    // MARK: Folding a section (`PageFold`)
+
+    var foldStart: PageFoldStart?
+    let foldMotion = FoldMotion()
+    /// The lines leaving past the screen's foot while a section opens.
+    var foldTail: UIView?
+
+    /// Where the lines laid out on screen end on the page; nil once they
+    /// reach the note's own end.
+    var laidOutFoot: CGFloat? {
+        guard let shown = textOnScreen(around: 0), shown.length > 0, NSMaxRange(shown) < textStorage.length else { return nil }
+        return laidOutBottom(before: NSMaxRange(shown)).map { $0 + textContainerInset.top }
+    }
 
     /// How far down, in the text container, agent ink's mark under the note's
     /// last line reaches: the footer starts below it.

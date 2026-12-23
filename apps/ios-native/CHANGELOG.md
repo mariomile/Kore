@@ -7,7 +7,7 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.49 (2026-12-23)
+## 0.3.50 (2026-12-23)
 
 ### New
 - A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
@@ -31,6 +31,11 @@ words for the person using the app: what they can now do, what works better.
 - Holding a link always shows its note: the line no longer lifts or moves by mistake.
 - Sheets and pages no longer cut their words on the left.
 - A PDF's card shows the name its line gives it.
+
+## 0.3.49 (2026-12-23)
+
+### Fixed
+- Typing in a new chat keeps the whole message box above the keyboard and the top buttons below the status bar.
 
 ## 0.3.48 (2026-12-23)
 

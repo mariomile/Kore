@@ -47,4 +47,23 @@ final class ChatTests: XCTestCase {
         shot("v21-chat-steered")
         XCTAssertTrue(app.staticTexts["Only the tasks"].exists, "the steering message joined the conversation")
     }
+
+    /// Typing on a new chat: the header stays below the status bar, the
+    /// composer above the keys, and the suggestions between them.
+    func testTheKeyboardLeavesTheHeaderAndTheComposerInSight() {
+        app.buttons["Chat"].firstMatch.tap()
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Ask your notes anything…'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the composer")
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 6), "the keyboard is up")
+        Thread.sleep(forTimeInterval: 1)
+        shot("chat-keyboard-new")
+        let close = app.buttons["Close"].firstMatch.frame, add = app.buttons["Add"].firstMatch.frame
+        XCTAssertGreaterThan(close.minY, 50, "the header is below the status bar")
+        XCTAssertLessThanOrEqual(add.maxY, keyboard.frame.minY, "the composer's buttons are above the keys")
+        let first = app.buttons["Summarize my week"].firstMatch.frame
+        XCTAssertGreaterThanOrEqual(first.minY, close.maxY, "the suggestions start below the header")
+        XCTAssertLessThan(first.maxY, field.frame.minY, "the suggestions end above the composer")
+    }
 }

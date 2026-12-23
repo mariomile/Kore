@@ -47,7 +47,7 @@ struct OnThisDayFooter: View {
                     }
                     .padding(.top, Tokens.space1)
                     .padding(.leading, 24)
-                    .transition(.opacity)
+                    .transition(.foldReveal)
                 }
             }
             .padding(.horizontal, Tokens.space4)

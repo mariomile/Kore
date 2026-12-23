@@ -28,12 +28,11 @@ extension NoteEditor.Coordinator {
         // it, also one backtick of it (the line held the fence before).
         let touchedLines = storage.lineRange(for: range)
         if replaced.contains("```") || replaced.contains("---") || storage.substring(with: touchedLines).contains("```") { styler.needsFullRestyle = true }
-        // A select-all over the collapsed properties replaces the body,
-        // never the properties above it.
-        if range.location == 0, let fm = BlockModel.protectedRanges(storage).frontmatter, NSMaxRange(range) > NSMaxRange(fm) {
-            let body = NSRange(location: NSMaxRange(fm), length: NSMaxRange(range) - NSMaxRange(fm))
-            textView.edit(body, text)
-            textView.selectedRange = NSRange(location: body.location + (text as NSString).length, length: 0)
+        // No key reaches into the properties, which are not drawn.
+        if let start = styler.textStart, let kept = BlockModel.keepingProperties(range, text, in: storage, start: start) {
+            guard kept.range.length > 0 || !kept.typed.isEmpty else { return false }
+            textView.edit(kept.range, kept.typed)
+            textView.selectedRange = NSRange(location: kept.range.location + (kept.typed as NSString).length, length: 0)
             textViewDidChange(textView)
             return false
         }

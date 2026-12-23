@@ -103,16 +103,17 @@ extension NoteTextView {
         guard let pane = foldPane else { return }
         let still = ReduceMotion.isOn
         foldTail?.removeFromSuperview()
-        foldTail = still ? nil : leavingLines(moved, in: picture)
+        let tail = still ? nil : leavingLines(moved, in: picture)
+        foldTail = tail
         foldMotion.run(moved, on: self, below: pane.frame.maxY, section: pane, fixed: [header, belowTitle, zoomBar], still: still) { [weak self] in
-            self?.foldTail?.removeFromSuperview()
-            self?.foldTail = nil
+            tail?.removeFromSuperview()
+            if self?.foldTail === tail { self?.foldTail = nil }
         }
     }
 
     /// The lines on their way out past the screen's foot, where the text's
     /// own layout has already let them go.
-    private func leavingLines(_ moved: CGFloat, in picture: UIView?) -> UIView? {
+    func leavingLines(_ moved: CGFloat, in picture: UIView?) -> UIView? {
         let end = contentOffset.y + bounds.height + moved
         guard moved > 0, let picture, let foot = laidOutFoot, foot < end else { return nil }
         let tail = UIView(frame: CGRect(x: 0, y: foot, width: bounds.width, height: end - foot))

@@ -193,3 +193,71 @@ final class MoveSyncTests: XCTestCase {
         XCTAssertTrue(live.contains("Keep.md"), "a deletion waits for the app")
     }
 }
+
+/// A Mac takes "Growth trick.md" and "Growth Trick.md" for one
+/// file; Kore Cloud holds two notes. The old path of a move that changes only
+/// capitals is then the note itself (2026-12-23).
+final class CapitalsTests: XCTestCase {
+    private let old = "Books/Growth trick.md", new = "Books/Growth Trick.md"
+    private var temp: URL!
+    private var vault: Vault { Vault(root: temp.appendingPathComponent("vault", isDirectory: true)) }
+
+    override func setUpWithError() throws {
+        temp = FileManager.default.temporaryDirectory.appendingPathComponent("capitals-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temp.appendingPathComponent("vault/Books"), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: temp) }
+
+    private var listed: [String] { vault.markdownPaths().map(\.path) }
+
+    /// The iPhone simulator looks names up with capitals told apart, but its
+    /// files are on the Mac's disk, which holds one name for both. A real
+    /// iPhone keeps two files; a real Mac finds one under either name.
+    private func diskIsNeitherDevice() throws -> Bool {
+        let folder = temp.appendingPathComponent("disk", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "a".write(to: folder.appendingPathComponent("name"), atomically: true, encoding: .utf8)
+        let other = folder.appendingPathComponent("Name")
+        guard !FileManager.default.fileExists(atPath: other.path) else { return false }
+        try? "b".write(to: other, atomically: true, encoding: .utf8)
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1
+    }
+
+    /// Another device's move, landing here on the text agreed before it.
+    private func pull(_ text: String) async throws -> (CloudSyncEngine, MoveCloud) {
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        _ = try await sync.sync()
+        #if os(Linux)
+        // A disk that tells capitals apart: a link makes both names one file.
+        try FileManager.default.createSymbolicLink(atPath: vault.url(for: new).path, withDestinationPath: "Growth trick.md")
+        #endif
+        await cloud.put(new, text)
+        await cloud.put(old, nil, movedTo: new)
+        _ = try await sync.sync()
+        return (sync, cloud)
+    }
+
+    func testAMoveOfCapitalsKeepsTheFileUnderItsNewName() async throws {
+        try XCTSkipIf(diskIsNeitherDevice(), "the simulator's disk is neither an iPhone's nor a Mac's")
+        let (sync, cloud) = try await pull("one\n")
+        _ = try await sync.sync()
+        XCTAssertEqual(listed, [new])
+        XCTAssertEqual(try String(contentsOf: vault.url(for: new), encoding: .utf8), "one\n")
+        let rows = await cloud.live
+        XCTAssertEqual(rows, [new])
+    }
+
+    func testANoteOfItsOwnIsStillDeleted() async throws {
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        await cloud.put("Books/Other.md", "two\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        _ = try await sync.sync()
+        await cloud.put(old, nil)
+        _ = try await sync.sync()
+        XCTAssertEqual(listed, ["Books/Other.md"])
+    }
+}

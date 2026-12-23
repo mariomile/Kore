@@ -157,6 +157,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// Whether the text has made room for the rings, and the block it rewraps around.
     private var narrowed = false
     private var lastFirst: Int?
+    private lazy var hold = BlockHold(self)
 
     var active: Bool { !starts.isEmpty }
 
@@ -339,9 +340,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if view.isFirstResponder {
             // The keyboard going down must not move the page: the block stays
             // where the finger left it (Tauri's page keeps still too).
-            let anchor = view.convert(rect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
+            hold.keep(start, in: view)
             _ = view.resignFirstResponder()
-            hold(start, at: anchor)
         }
         add(start)
         Haptics.impact(starts.count == 1 ? .medium : .light)
@@ -385,52 +385,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         return starts.map { editor.blockRange(at: $0) }
     }
 
-    /// Bottom inset added so a block held in place can sit lower than a
-    /// short page would otherwise scroll; given back when the selection ends.
-    private var heldInset: CGFloat = 0
-    private var holdLink: CADisplayLink?
-    private var holdUntil: CFTimeInterval = 0
-    private var held: (start: Int, anchor: CGFloat)?
-
-    /// Keeps the block at `start` at window y `anchor` while the keyboard
-    /// slides down and the page's room below grows.
-    private func hold(_ start: Int, at anchor: CGFloat) {
-        held = (start, anchor)
-        holdUntil = CACurrentMediaTime() + 0.8
-        guard holdLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(holdStep))
-        link.add(to: .main, forMode: .common)
-        holdLink = link
-    }
-
-    @objc private func holdStep() {
-        // A finger scrolling the page wins: the hold never pulls it back.
-        guard let view, let held, CACurrentMediaTime() < holdUntil, !view.isDragging, !view.isDecelerating else {
-            holdLink?.invalidate()
-            holdLink = nil
-            held = nil
-            return
-        }
-        let now = view.convert(rect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
-        let delta = now - held.anchor
-        guard abs(delta) > 0.25 else { return }
-        // Never above the page's top: a block near it moves with the lines above.
-        let top = -view.adjustedContentInset.top
-        var y = max(view.contentOffset.y + delta, top)
-        let most = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
-        if y > most {
-            // Room below grows only for a selection: one that just ended
-            // settles within the page it has.
-            if active {
-                heldInset += y - most
-                view.contentInset.bottom += y - most
-            } else {
-                y = max(most, top)
-            }
-        }
-        view.contentOffset.y = y
-    }
-
     func clear() {
         guard active else { return }
         starts = []
@@ -450,13 +404,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         starts = kept
         let shown = Set(tints.map(\.tag))
         let keep = Set(starts.map { $0 + 1 })
-        // A card that leaves fades out whole, as a new one fades in.
+        // A card that leaves fades out whole, as a new one fades in, and the
+        // rings with the selection.
+        var leaving: [UIView] = active ? [] : Array(marks.values)
         for tint in tints {
             guard !keep.contains(tint.tag) else { tint.removeFromSuperview(); continue }
-            let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
-            fade.addAnimations { tint.alpha = 0 }
-            fade.addCompletion { _ in tint.removeFromSuperview() }
-            fade.startAnimation()
+            leaving.append(tint)
         }
         tints = []
         // No caret, no keyboard and no text selection while blocks are selected,
@@ -465,12 +418,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         view.isSelectable = !active
         if active { editor.hideCaretLine() }
         watch(active, view)
+        let offset = view.contentOffset.y
         guard active else {
-            narrow(false, in: view)
-            if heldInset > 0 {
-                view.contentInset.bottom -= heldInset
-                heldInset = 0
-            }
+            let motion = narrow(false, in: view)
+            send(motion, leaving: leaving, from: offset, in: view)
             BlockSelectionModel.shared.release(self)
             return
         }
@@ -496,9 +447,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             }
         }
         lastFirst = starts.first
-        narrow(true, in: view)
+        let motion = narrow(true, in: view)
         placeCards(in: view)
         placeMarks(in: view)
+        send(motion, leaving: leaving, from: offset, in: view)
         BlockSelectionModel.shared.publish(state(in: view), from: self)
     }
 
@@ -539,30 +491,61 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// The text gives the rings their room on the right while blocks are
-    /// selected, and takes it back after: the lines rewrap in a cross-fade,
-    /// the block under the finger held where it is.
-    private func narrow(_ on: Bool, in view: NoteTextView) {
-        guard on != narrowed else { return }
+    /// selected, and takes it back after, the block under the finger held
+    /// where it is. The page is in its new layout when this returns: what
+    /// opens as the selection ends (the link lens over its word) measures it
+    /// next. Gives back the lines' way there; nil when nothing is to move.
+    private func narrow(_ on: Bool, in view: NoteTextView) -> RewrapMotion? {
+        guard on != narrowed else { return nil }
         narrowed = on
-        if held == nil, let start = lastFirst {
-            hold(start, at: view.convert(rect(of: NSRange(location: start, length: 0), in: view), to: nil).minY)
-        }
-        let rewrap = {
+        // Already held: the keyboard is on its way down.
+        let still = !hold.isOn
+        if still, let start = anchor(in: view) { hold.keep(start, in: view) }
+        var motion: RewrapMotion?
+        UIView.performWithoutAnimation {
+            if view.window != nil, !UIAccessibility.isReduceMotionEnabled {
+                // The caret's line hid its Markdown just now: the lines leave
+                // from where they are, not from a line still to be laid out.
+                hold.land(view)
+                motion = RewrapMotion(view, keepsLeaving: still)
+            }
             view.selectionGutter = on ? Self.ringGutter : 0
-            view.layoutIfNeeded()
-            // Settled at once, not a frame later: what opens as the selection
-            // ends (the link lens over its word) measures the page now.
-            UIView.performWithoutAnimation { self.holdStep() }
+            if !on { hold.giveRoomBack(view) }
+            hold.land(view)
         }
-        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { return rewrap() }
-        UIView.transition(with: view, duration: Tokens.durationBase, options: [.transitionCrossDissolve, .allowUserInteraction], animations: rewrap)
+        return motion
+    }
+
+    /// The block the page rewraps around: the first selected one, or what is
+    /// read now when the page was scrolled away from it.
+    private func anchor(in view: NoteTextView) -> Int? {
+        guard let shown = view.textOnScreen(around: 0) else { return lastFirst }
+        if let lastFirst, NSLocationInRange(lastFirst, shown) { return lastFirst }
+        return view.place()?.offset
+    }
+
+    /// Sends the lines to their places, and fades out the cards and rings that
+    /// go, where they stood on the screen: the page was at `offset` then.
+    private func send(_ motion: RewrapMotion?, leaving: [UIView], from offset: CGFloat, in view: NoteTextView) {
+        for piece in leaving {
+            piece.frame.origin.y += view.contentOffset.y - offset
+            // Gone for VoiceOver at once.
+            piece.isAccessibilityElement = false
+            piece.accessibilityIdentifier = nil
+            let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
+            fade.addAnimations { piece.alpha = 0 }
+            fade.addCompletion { _ in piece.removeFromSuperview() }
+            fade.startAnimation()
+        }
+        motion?.run(still: leaving)
     }
 
     /// The page laid out again under the cards (its header, a line that
     /// wrapped anew, the type size): every card goes back on its block,
     /// never left where the block used to be.
     func relayout() {
-        guard active, let view else { return }
+        // Being narrowed, the page is not where it will be yet (`refresh` places them then).
+        guard active, let view, !hold.isLanding else { return }
         placeCards(in: view)
         placeMarks(in: view)
     }
@@ -593,13 +576,16 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard on else {
             scrollWatch = nil
             sizeWatch = nil
-            for (_, mark) in marks { mark.removeFromSuperview() }
+            // They fade out with the cards (`send`).
             marks = [:]
             return
         }
         guard scrollWatch == nil else { return }
         scrollWatch = view.observe(\.contentOffset, options: [.new]) { [weak self] view, _ in
-            MainActor.assumeIsolated { self?.placeMarks(in: view, anew: false) }
+            MainActor.assumeIsolated {
+                guard let self, !self.hold.isLanding else { return }
+                self.placeMarks(in: view, anew: false)
+            }
         }
         sizeWatch = view.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.relayout() }
@@ -939,6 +925,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let left = view.textContainerInset.left + view.textContainer.lineFragmentPadding - Tokens.space2
         let right = view.bounds.width - Tokens.space2
         return CGRect(x: left, y: band.minY, width: right - left, height: band.height)
+    }
+
+    /// Where the block at `start` begins, in the window.
+    func top(of start: Int, in view: UITextView) -> CGFloat {
+        view.convert(rect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
     }
 
     /// The rows `range` shows and a little room around them: from its first

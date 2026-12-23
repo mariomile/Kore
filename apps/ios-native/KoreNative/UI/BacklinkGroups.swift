@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// "Incoming backlinks (N)": the notes that link here, grouped by source, as
-/// Kore's iPhone section (mobile/incoming-backlinks.tsx). The header folds
-/// the linking lines away and keeps the titles; each source folds on its own;
-/// the sources come a page at a time. A daily-note source opens in Daily at
+/// Kore's iPhone section (mobile/incoming-backlinks.tsx). Folded, the header
+/// line is all there is (Mario 2026-12-23); open, each source folds its own
+/// lines; the sources come a page at a time. A daily-note source opens in Daily at
 /// its date; any other opens its page.
 struct BacklinksFooter: View {
     let model: NoteChromeModel
@@ -16,8 +16,11 @@ struct BacklinksFooter: View {
     @AppStorage("kore.backlinks.sort") private var sort = BacklinkSort.initial
     @State private var shown = Self.page
     @State private var options = false
-    /// Expand all / Collapse all: every group follows once per press.
-    @State private var all = (open: true, count: 0)
+    /// The sources whose lines are folded away, their titles alone.
+    @State private var folded: Set<String> = []
+    /// The block around each link here (Tauri's block context), by source:
+    /// read before a source opens, so that it opens once, at its full height.
+    @State private var snippets: [String: [String]] = [:]
 
     private static let page = 5
 
@@ -54,23 +57,29 @@ struct BacklinksFooter: View {
                     .accessibilityLabel("Backlinks options")
                 }
 
-                ForEach(links.prefix(shown)) { link in
-                    // 16pt chevron + 8pt gap: titles line up with the header's label.
-                    BacklinkGroup(link: link, model: model, sectionExpanded: expanded, all: all, first: link.id == links.first?.id)
-                        .padding(.leading, 24)
-                }
-                if links.count > shown {
-                    Button {
-                        withAnimation(.koreSnappy) { shown += Self.page }
-                    } label: {
-                        Text("Show \(min(Self.page, links.count - shown)) more")
-                            .font(.kore(.control, .semibold))
-                            .foregroundStyle(Color(token: Tokens.accent))
-                            .frame(minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+                if expanded {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(links.prefix(shown)) { link in
+                            BacklinkGroup(link: link, model: model, snippets: snippets[link.id] ?? [link.context], isOpen: !folded.contains(link.id), first: link.id == links.first?.id) {
+                                model.folds { if folded.remove(link.id) == nil { folded.insert(link.id) } }
+                            }
+                        }
+                        if links.count > shown {
+                            Button {
+                                model.folds { shown += Self.page }
+                            } label: {
+                                Text("Show \(min(Self.page, links.count - shown)) more")
+                                    .font(.kore(.control, .semibold))
+                                    .foregroundStyle(Color(token: Tokens.accent))
+                                    .frame(minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
+                    // 16pt chevron + 8pt gap: titles line up with the header's label.
                     .padding(.leading, 24)
+                    .transition(.foldReveal)
                 }
             }
             .padding(.horizontal, Tokens.space4)
@@ -78,14 +87,29 @@ struct BacklinksFooter: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheet(isPresented: $options) {
                 BacklinksOptionsSheet(sort: $sort) { open in
-                    withAnimation(.koreSnappy) {
+                    model.folds {
                         expanded = true
-                        all = (open, all.count + 1)
+                        folded = open ? [] : Set(links.map(\.id))
                     }
                     options = false
                 }
             }
+            // The page after the one shown too: Show more finds it ready.
+            .task(id: links.prefix(shown + Self.page)) { await read(links.prefix(shown + Self.page)) }
         }
+    }
+
+    private func read(_ links: ArraySlice<Backlink>) async {
+        guard let vault = model.vault else { return }
+        let stem = ((model.path as NSString).lastPathComponent as NSString).deletingPathExtension, title = model.title
+        let sources = links.map { (id: $0.id, path: $0.note.path) }
+        let found = await Task.detached(priority: .utility) {
+            sources.reduce(into: [String: [String]]()) { found, source in
+                let contexts = vault.linkContexts(in: source.path, stem: stem, title: title)
+                if !contexts.isEmpty { found[source.id] = contexts }
+            }
+        }.value
+        if !Task.isCancelled, found != snippets { snippets = found }
     }
 }
 
@@ -93,21 +117,10 @@ struct BacklinksFooter: View {
 private struct BacklinkGroup: View {
     let link: Backlink
     let model: NoteChromeModel
-    let sectionExpanded: Bool
-    var all: (open: Bool, count: Int) = (true, 0)
+    let snippets: [String]
+    let isOpen: Bool
     let first: Bool
-    @State private var open: Bool
-    /// The block around each link here (Tauri's block context), read when the group opens.
-    @State private var snippets: [String]?
-
-    init(link: Backlink, model: NoteChromeModel, sectionExpanded: Bool, all: (open: Bool, count: Int), first: Bool) {
-        self.link = link
-        self.model = model
-        self.sectionExpanded = sectionExpanded
-        self.all = all
-        self.first = first
-        _open = State(initialValue: sectionExpanded)
-    }
+    let toggle: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -124,24 +137,22 @@ private struct BacklinkGroup: View {
                 }
                 .buttonStyle(.plain)
                 if !link.context.isEmpty {
-                    Button {
-                        withAnimation(.koreSnappy) { open.toggle() }
-                    } label: {
+                    Button(action: toggle) {
                         KoreIcon(name: "ChevronRight", size: 16)
                             .foregroundStyle(Color(token: Tokens.textMuted))
-                            .rotationEffect(.degrees(open ? 90 : 0))
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(open ? "Collapse" : "Expand") references from \(link.note.displayTitle)")
+                    .accessibilityLabel("\(isOpen ? "Collapse" : "Expand") references from \(link.note.displayTitle)")
                 }
             }
-            if open {
+            if isOpen {
                 // The context as Tauri renders it: the note's own Markdown,
                 // styled as the editor styles it (headings, lists, X cards).
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array((snippets ?? [link.context]).enumerated()), id: \.offset) { _, snippet in
+                    ForEach(Array(snippets.enumerated()), id: \.offset) { _, snippet in
                         if let vault = model.vault {
                             StyledSnippet(markdown: snippet, vault: vault, folder: (link.note.path as NSString).deletingLastPathComponent)
                                 .contentShape(Rectangle())
@@ -152,17 +163,8 @@ private struct BacklinkGroup: View {
                     }
                 }
                 .padding(.bottom, Tokens.space3)
-                .transition(.opacity)
+                .transition(.foldReveal)
             }
-        }
-        .onChange(of: sectionExpanded) { _, now in withAnimation(.koreSnappy) { open = now } }
-        .onChange(of: all.count) { _, _ in withAnimation(.koreSnappy) { open = all.open } }
-        .task(id: open) {
-            guard open, snippets == nil, let vault = model.vault else { return }
-            let stem = ((model.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            let (source, title) = (link.note.path, model.title)
-            let found = await Task.detached(priority: .userInitiated) { vault.linkContexts(in: source, stem: stem, title: title) }.value
-            if !found.isEmpty { snippets = found }
         }
     }
 }

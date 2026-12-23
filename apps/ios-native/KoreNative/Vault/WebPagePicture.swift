@@ -1,0 +1,75 @@
+import WebKit
+
+/// A web page that reaches nothing outside its own text.
+enum WebSandbox {
+    /// Every load but the page's own document is blocked: no images, scripts,
+    /// fonts, fetches or sockets from anywhere.
+    private static let rules = #"[{"trigger":{"url-filter":".*","resource-type":["image","style-sheet","script","font","raw","svg-document","media","popup","ping","fetch","websocket","other"]},"action":{"type":"block"}}]"#
+
+    @MainActor
+    static func blockEveryLoad() async -> WKContentRuleList? {
+        try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-sandbox", encodedContentRuleList: rules)
+    }
+}
+
+/// Draws the top of a web page for its card, the same on the Mac and the
+/// iPhone. Its scripts are off. One page at a time, never on screen.
+@MainActor
+final class WebPagePicture: NSObject, WKNavigationDelegate {
+    private static let size = CGSize(width: 960, height: 600)
+    /// The first page of a session waits for WebKit to start.
+    private static let limit: Duration = .seconds(15)
+    private static var last: Task<Data, Error>?
+
+    enum Failure: Error { case noSandbox, tooSlow, processEnded }
+
+    private var loaded: CheckedContinuation<Void, Error>?
+
+    /// The page's top as a one-page PDF.
+    static func pdf(of html: String) async throws -> Data {
+        let before = last
+        let turn = Task { () async throws -> Data in
+            _ = await before?.result
+            try Task.checkCancellation()
+            return try await WebPagePicture().draw(html)
+        }
+        last = turn
+        return try await withTaskCancellationHandler { try await turn.value } onCancel: { turn.cancel() }
+    }
+
+    private func draw(_ html: String) async throws -> Data {
+        guard let rules = await WebSandbox.blockEveryLoad() else { throw Failure.noSandbox }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.userContentController.add(rules)
+        let web = WKWebView(frame: CGRect(origin: .zero, size: Self.size), configuration: config)
+        web.navigationDelegate = self
+        let timeout = Task { [weak self] in
+            try? await Task.sleep(for: Self.limit)
+            self?.finish(.failure(Failure.tooSlow))
+        }
+        defer { timeout.cancel() }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            loaded = continuation
+            web.loadHTMLString(html, baseURL: nil)
+        }
+        let top = WKPDFConfiguration()
+        top.rect = CGRect(origin: .zero, size: Self.size)
+        return try await web.pdf(configuration: top)
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        loaded?.resume(with: result)
+        loaded = nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(.success(())) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(.failure(error)) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(.failure(error)) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(.failure(Failure.processEnded)) }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
+    }
+}

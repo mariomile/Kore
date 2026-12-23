@@ -524,6 +524,9 @@ struct SwipeBack: UIViewControllerRepresentable {
                 gesture.isEnabled = true
                 gesture.delegate = self
             }
+            if nav.view.gestureRecognizers?.contains(where: { $0 is SidewaysDragGuard }) != true {
+                nav.view.addGestureRecognizer(SidewaysDragGuard(target: nil, action: nil))
+            }
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {

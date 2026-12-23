@@ -43,6 +43,49 @@ final class TypeEditorTests: XCTestCase {
         (try? String(contentsOfFile: vault + "/tags/person.md", encoding: .utf8)) ?? ""
     }
 
+    /// The Icon sheet closes with the X on the right and changes nothing;
+    /// Remove icon stands under the search, away from it, only while the
+    /// type has an icon.
+    func testTheIconSheetClosesOnTheRightAndRemovesUnderTheSearch() {
+        row("Person").tap()
+        p(1.2)
+        app.buttons["Person settings"].firstMatch.tap()
+        p(0.6)
+        app.buttons["Edit Person type"].firstMatch.tap()
+        XCTAssertTrue(id("type-icon").waitForExistence(timeout: 4))
+        id("type-icon").tap()
+        let remove = id("type-icon-remove"), search = app.textFields["Search icons"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "Person has an icon to remove")
+        p(0.8)
+        shot("type-icon-set")
+        let bar = app.navigationBars["Icon"], close = bar.buttons["Close"]
+        XCTAssertFalse(bar.buttons["Remove icon"].exists, "the X is alone in the bar")
+        XCTAssertGreaterThan(close.frame.minX, bar.frame.midX, "the X is on the right")
+        XCTAssertGreaterThan(remove.frame.minY, search.frame.maxY, "Remove icon is under the search")
+        XCTAssertGreaterThanOrEqual(remove.frame.height, 44)
+
+        close.tap()
+        p(0.8)
+        id("type-icon").tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "closing kept the icon")
+        remove.tap()
+        p(0.8)
+        id("type-icon").tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        XCTAssertFalse(remove.exists, "nothing left to remove")
+        p(0.8)
+        shot("type-icon-none")
+        app.navigationBars["Icon"].buttons["Close"].tap()
+        p(0.8)
+
+        let before = definition
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Discard"].firstMatch.tap()
+        p(1)
+        XCTAssertEqual(definition, before, "nothing written")
+    }
+
     func testAddARelationWhoseTargetListsOnlyTypes() {
         XCTAssertTrue(row("Person").waitForExistence(timeout: 4))
         row("Person").tap()
@@ -103,5 +146,67 @@ final class TypeEditorTests: XCTestCase {
         app.buttons["Discard"].firstMatch.tap()
         p(1)
         XCTAssertEqual(definition, before, "nothing written")
+    }
+
+    /// Views: a type without saved views lists the one its page shows. One
+    /// tap adds a missing layout with the property it needs, a tap on a view
+    /// opens its page, a deleted one comes back, and Save writes them.
+    func testViewsAreAddedNamedAndDeleted() throws {
+        let note = URL(fileURLWithPath: vault + "/tags/person.md"), before = definition
+        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
+        row("Person").tap()
+        p(1.2)
+        app.buttons["Person settings"].firstMatch.tap()
+        p(0.6)
+        app.buttons["Edit Person type"].firstMatch.tap()
+        XCTAssertTrue(id("type-add-property").waitForExistence(timeout: 4), "the type editor opens")
+        func reach(_ element: XCUIElement) {
+            for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow); p(0.5) }
+            XCTAssertTrue(element.exists && element.isHittable, "\(element) is on screen")
+        }
+        reach(id("type-view-another"))
+        XCTAssertTrue(id("type-view-Table").exists)
+        XCTAssertFalse(app.staticTexts["Ready"].exists)
+        shot("type-editor-views")
+
+        id("type-view-add-calendar").tap()
+        XCTAssertTrue(id("type-view-Calendar").waitForExistence(timeout: 3))
+        XCTAssertTrue(id("type-view-Calendar").label.contains("Placed by Date, a new property"), id("type-view-Calendar").label)
+        reach(id("type-view-add-board"))
+        id("type-view-add-board").tap()
+        XCTAssertTrue(id("type-view-Board").waitForExistence(timeout: 3))
+        p(0.6)
+        shot("type-editor-views-added")
+
+        reach(id("type-view-Board"))
+        id("type-view-Board").tap()
+        let field = id("type-view-name")
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "a view opens its page")
+        shot("type-editor-view-page")
+        field.tap()
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "Pipeline\n")
+        p(0.5)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(id("type-view-Pipeline").waitForExistence(timeout: 3))
+
+        id("type-view-Calendar").tap()
+        reach(id("type-view-delete"))
+        id("type-view-delete").tap()
+        let undo = id("type-view-undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 3), "a deleted view can come back")
+        XCTAssertFalse(id("type-view-Calendar").exists)
+        p(0.6)
+        shot("type-editor-views-deleted")
+        undo.tap()
+        XCTAssertTrue(id("type-view-Calendar").waitForExistence(timeout: 3))
+        id("type-save").tap()
+        p(1.2)
+
+        let written = definition
+        let views = written.components(separatedBy: "\nviews:").last?.components(separatedBy: "\n").filter { $0.hasPrefix("    name: ") }.map { String($0.dropFirst(10)) } ?? []
+        XCTAssertEqual(views, ["Table", "Calendar", "Pipeline"], written)
+        XCTAssertTrue(written.contains("    key: date\n    type: date"), written)
+        XCTAssertTrue(written.contains("    key: status\n    type: status"), written)
+        shot("type-editor-views-saved")
     }
 }

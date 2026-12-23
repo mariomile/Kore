@@ -79,7 +79,8 @@ struct TypeTablePlot {
         let lines = TypeTableModel.lines(rows, lens: lens, properties: properties, folded: folded)
         let columns = TypeTableModel.columns(properties, hidden: hidden, lens: lens).map { Column($0, width: widths?[$0.key] ?? Self.narrowest) }
         let staying = columns.firstIndex { $0.id == frozen }.map { $0 + 1 } ?? 0
-        let heights: [String: CGFloat] = widths == nil ? [:] : Dictionary(rows.map { ($0.id, Self.height($0)) }, uniquingKeysWith: { first, _ in first })
+        let font = Tokens.role(.control, .medium)
+        let heights: [String: CGFloat] = widths == nil ? [:] : Dictionary(rows.map { ($0.id, Self.height($0, font)) }, uniquingKeysWith: { first, _ in first })
         self.properties = properties
         self.lines = lines
         self.heights = heights
@@ -114,8 +115,8 @@ struct TypeTablePlot {
     /// Titles already measured at the text size on screen.
     @MainActor private static var measured: (font: UIFont, heights: [String: CGFloat]) = (Tokens.role(.control, .medium), [:])
 
-    @MainActor private static func height(_ row: TypeRow) -> CGFloat {
-        let font = Tokens.role(.control, .medium), title = row.note.displayTitle
+    @MainActor private static func height(_ row: TypeRow, _ font: UIFont) -> CGFloat {
+        let title = row.note.displayTitle
         if measured.font != font { measured = (font, [:]) }
         if let known = measured.heights[title] { return known }
         let room = titleWidth - Tokens.space4 - cellPadding

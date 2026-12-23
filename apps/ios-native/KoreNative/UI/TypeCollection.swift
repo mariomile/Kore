@@ -131,7 +131,7 @@ struct TypeViewBar: View {
 
     private func sortChip(_ sort: ViewSort) -> some View {
         Menu {
-            TypeSortMenu(key: sort.key, kind: TypeLens.sortKind(sort.key, properties: properties), sort: sort, commands: commands)
+            TypeMenu(sections: [TypeViewMenu.sort(sort.key, kind: TypeLens.sortKind(sort.key, properties: properties), sort: sort, commands: commands)])
         } label: {
             HStack(spacing: Tokens.space1) {
                 Text(TypeLens.sortName(sort.key, properties: properties)).lineLimit(1)

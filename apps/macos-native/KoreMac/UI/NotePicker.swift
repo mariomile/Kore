@@ -1,21 +1,19 @@
 import SwiftUI
 
 /// Finds a note to link, add to a chat or put on a canvas: a filter field over
-/// the vault (or over one type's notes), most recent first.
+/// the vault, most recent first. A property's relation has `ChoicePicker`.
 struct NotePicker: View {
     let prompt: String
     var hint: String? = nil
-    var type: String? = nil
     let pick: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @State private var query = ""
 
     var body: some View {
         let words = query.trimmingCharacters(in: .whitespaces)
-        let pool = type.flatMap { $0.isEmpty ? nil : store.notes(ofType: $0) } ?? store.notes
         let notes = words.isEmpty
-            ? Array(pool.sorted { $0.modified > $1.modified }.prefix(8))
-            : Array(pool.filter { $0.matches(words) }.prefix(8))
+            ? PickerChoice.newest(8, of: store.notes) { _ in true }
+            : Array(store.notes.lazy.filter { $0.matches(words) }.prefix(8))
         VStack(alignment: .leading, spacing: 2) {
             if let hint { quiet(hint) }
             FilterField(text: $query, placeholder: prompt, width: nil)

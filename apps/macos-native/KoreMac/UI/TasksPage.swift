@@ -563,7 +563,8 @@ struct TaskRow: View {
                 desk.panel = nil
                 desk.schedule(panel.tasks, on: day)
             }
-            DateField(day: panel.tasks.compactMap(\.due).first, pick: { schedule($0) }, clear: { schedule(nil) })
+            DateField(day: panel.tasks.compactMap(\.due).first, pick: { schedule($0) }, clear: { schedule(nil) },
+                      close: { desk.panel = nil })
         }
     }
 

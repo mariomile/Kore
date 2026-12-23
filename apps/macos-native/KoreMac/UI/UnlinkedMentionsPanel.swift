@@ -20,7 +20,7 @@ struct UnlinkedMentionsPanel: View {
         if shown.isEmpty {
             Color.clear.frame(height: 1)
         } else {
-            VStack(alignment: .leading, spacing: MacTokens.space3) {
+            VStack(alignment: .leading, spacing: 0) {
                 Button { PageFold.perform { open.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
@@ -42,6 +42,8 @@ struct UnlinkedMentionsPanel: View {
                             }
                         }
                     }
+                    .padding(.top, MacTokens.space3)
+                    .transition(.foldReveal)
                 }
             }
             .padding(.top, MacTokens.space8)

@@ -2692,18 +2692,6 @@ final class MarkerFragment: NSTextLayoutFragment {
     }
 }
 
-extension NSTextLayoutFragment {
-    /// The paragraph's own lines. After a note's final newline TextKit hangs
-    /// the empty last line on the last paragraph's fragment, set down by that
-    /// paragraph's room above (a whole picture's, under a picture): a card,
-    /// a rule or a chevron that counts it draws far below its paragraph.
-    var ownLines: ArraySlice<NSTextLineFragment> {
-        let lines = textLineFragments
-        guard lines.count > 1, lines.last?.characterRange.length == 0 else { return lines[...] }
-        return lines.dropLast()
-    }
-}
-
 /// The note icon at the start of the title line: the glyph and the room its
 /// line keeps for it.
 final class TitleIcon: NSObject {

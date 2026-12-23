@@ -206,7 +206,7 @@ private struct PullPan: UIGestureRecognizerRepresentable {
         var moved: TimeInterval = 0
 
         /// How long (s) a finger may rest before it pulls: past the hold on a
-        /// link or an embed (`longPressed`), Kore's shortest, it holds what is under it.
+        /// link or an embed (`longPressed`) it holds what is under it.
         private static let hold: TimeInterval = 0.4
 
         /// Keeps the page at its top while a pull runs, and lets it bounce again after.

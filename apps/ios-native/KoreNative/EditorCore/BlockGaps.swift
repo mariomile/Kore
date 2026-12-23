@@ -129,14 +129,43 @@ enum BlockGaps {
     /// break in it.
     private static func startingItem(at caret: Int, in text: NSString) -> Edit? {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
-        let marker = text.substring(with: NSRange(location: line.location, length: caret - line.location)) + " "
-        guard line.location > 0, (marker as NSString).length <= 11,
-              BlockModel.isItem(TypingRules.afterSpace(marker)?.replacement ?? marker) else { return nil }
+        let typed = NSRange(location: line.location, length: caret - line.location)
+        let marker = text.substring(with: typed) + " "
+        guard typed.length <= 10, BlockModel.isItem(TypingRules.afterSpace(marker)?.replacement ?? marker),
+              breakUnderItem(over: line, in: text) != nil else { return nil }
+        return joining(typed, to: marker, in: text)
+    }
+
+    /// `marker` (a line's indent and `- `, `1. `, `## `) in place of `old`, the
+    /// one its line starts with. An item right under the break of another
+    /// takes the break out: the list goes on.
+    static func marking(_ old: NSRange, with marker: String, in text: NSString) -> Edit {
+        BlockModel.isItem(marker) ? joining(old, to: marker, in: text) : Edit(range: old, text: marker, caret: old.location + (marker as NSString).length)
+    }
+
+    private static func joining(_ old: NSRange, to marker: String, in text: NSString) -> Edit {
+        let line = text.lineRange(for: NSRange(location: old.location, length: 0))
+        let start = breakUnderItem(over: line, in: text)?.location ?? old.location
+        return Edit(range: NSRange(location: start, length: NSMaxRange(old) - start), text: marker, caret: start + (marker as NSString).length)
+    }
+
+    /// The number an item on `line` takes: one more than the item it goes on
+    /// from, over the break if there is one, else 1.
+    static func nextNumber(on line: NSRange, in text: NSString) -> Int {
+        let start = breakUnderItem(over: line, in: text)?.location ?? line.location
+        guard start > 0 else { return 1 }
+        let above = text.substring(with: text.lineRange(for: NSRange(location: start - 1, length: 0)))
+        guard let number = above.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else { return 1 }
+        return (Int(above[number].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
+    }
+
+    /// The block break right over `line`, when an item stands over it.
+    private static func breakUnderItem(over line: NSRange, in text: NSString) -> NSRange? {
+        guard line.location > 0 else { return nil }
         let above = text.lineRange(for: NSRange(location: line.location - 1, length: 0))
         guard above.location > 0, isBlank(text, above), isBreak(above, in: text), !isLiteral(line, in: text),
               BlockModel.isItem(text.substring(with: text.lineRange(for: NSRange(location: above.location - 1, length: 0)))) else { return nil }
-        return Edit(range: NSRange(location: above.location, length: caret - above.location), text: marker,
-                    caret: above.location + (marker as NSString).length)
+        return above
     }
 
     /// Backspace at a line's start next to a break, which is not drawn: up to

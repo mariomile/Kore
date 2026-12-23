@@ -119,7 +119,12 @@ final class ChangelogTests: XCTestCase {
     }
 
     func testTheBundledChangelogHasTheShapeEveryVersionNeeds() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "CHANGELOG", withExtension: "md") ?? Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"))
+        #if SWIFT_PACKAGE
+        let bundles = [Bundle.module]
+        #else
+        let bundles = [Bundle(for: Self.self), .main]
+        #endif
+        let url = try XCTUnwrap(bundles.lazy.compactMap { $0.url(forResource: "CHANGELOG", withExtension: "md") }.first)
         let text = try String(contentsOf: url, encoding: .utf8)
         let headings = text.components(separatedBy: "\n").filter { $0.hasPrefix("## ") }
         XCTAssertEqual(Changelog.parse(text).count, headings.count, "every version section parses into at least one New, Faster or Fixed group")

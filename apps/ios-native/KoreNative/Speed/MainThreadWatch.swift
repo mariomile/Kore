@@ -39,7 +39,7 @@ final class MainThreadWatch {
         longest = max(longest, ms)
         guard ms > SpeedRecorder.stall else { return }
         if onScreen { SpeedRecorder.shared.stalled(ms: ms) }
-        print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart()))
+        print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, ProcessInfo.msSinceStart()))
     }
 
     /// iOS wakes Kore in the background to sync: nobody waits for that work.

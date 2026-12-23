@@ -17,10 +17,12 @@ final class AgentInkTests: XCTestCase {
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    private var todayPath: String {
-        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-        return "daily/\(day).md"
+    /// The date `days` from today, as ci/make-vault.py writes it.
+    private func day(_ days: Double) -> String {
+        Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now + days * 86_400)
     }
+
+    private var todayPath: String { "daily/\(day(0)).md" }
 
     private func read(_ path: String) -> String { (try? String(contentsOfFile: "\(vault)/\(path)", encoding: .utf8)) ?? "" }
 
@@ -42,13 +44,13 @@ final class AgentInkTests: XCTestCase {
         for (path, text) in original { try? text.write(toFile: "\(vault)/\(path)", atomically: true, encoding: .utf8) }
     }
 
-    private func launch() {
+    private func launch(_ more: [[String: Any]] = []) {
         let seed = NSTemporaryDirectory() + "ink-seed-\(UUID().uuidString).json"
         let runs: [[String: Any]] = [
             ["path": todayPath, "agent": "Claude", "why": "Logged the dentist call from your inbox", "minutesAgo": 40, "added": "- [ ] Book the dentist"],
-            ["path": "Projects/Project Atlas.md", "agent": "ChatGPT", "why": "Added the interviews you asked for", "minutesAgo": 25, "added": "- [ ] Interview five customers [[2026-12-14]]"],
+            ["path": "Projects/Project Atlas.md", "agent": "ChatGPT", "why": "Added the interviews you asked for", "minutesAgo": 25, "added": "- [ ] Interview five customers [[\(day(4))]]"],
         ]
-        try? JSONSerialization.data(withJSONObject: runs).write(to: URL(fileURLWithPath: seed))
+        try? JSONSerialization.data(withJSONObject: runs + more).write(to: URL(fileURLWithPath: seed))
         app.launchArguments = ["-KoreVaultPath", vault, "-KoreAgentInkSeed", seed, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme]
         app.launch()
     }
@@ -80,6 +82,20 @@ final class AgentInkTests: XCTestCase {
         XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "kept runs lose their marks")
         XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.exists, "and the card")
         XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist"), "Keep changes no text")
+    }
+
+    /// An agent that also changed a property, which the page does not show:
+    /// the title stays clear, and the line it wrote has the only mark.
+    func testAPropertyAnAgentWroteLeavesTheTitleClear() {
+        continueAfterFailure = false
+        launch([["path": "Projects/Project Atlas.md", "agent": "Claude", "why": "Tagged it as a project", "minutesAgo": 24, "added": "tags: [project]"]])
+        XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 10))
+        app.open(URL(string: "korenative://open?path=Projects/Project%20Atlas.md")!)
+        XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 10), "Atlas opened")
+        p(1)
+        shot("agent-ink-property")
+        let marks = app.buttons.matching(identifier: "ink-why").allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertEqual(marks.count, 1, "one mark, under the line it wrote")
     }
 
     func testUndoOnTheMarkTakesTheLineOut() {

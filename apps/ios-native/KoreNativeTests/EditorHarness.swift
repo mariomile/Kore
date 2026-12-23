@@ -23,13 +23,13 @@ final class EditorHarness {
     }
 
     /// A text taken as it is (its `|` and brackets are text), the caret at `selection`.
-    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false) {
+    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, chrome: NoteChromeModel = NoteChromeModel(), resolve: @escaping (String) -> NoteSummary? = { _ in nil }) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-harness-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root.appendingPathComponent((path as NSString).deletingLastPathComponent), withIntermediateDirectories: true)
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         vault = Vault(root: root)
         self.path = path
-        let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, onSaved: { _, _ in })
+        let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, resolve: resolve, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         window.rootViewController = host
@@ -195,6 +195,14 @@ final class EditorHarness {
 
     /// The note opened again from its file.
     func reopen() { coordinator.load(); Self.spin(0.01) }
+
+    /// The lines agent ink has a mark under, in the note's order.
+    var inkedLines: [String] {
+        let whole = text as NSString
+        return coordinator.styler.inkPlaces.map {
+            whole.substring(with: whole.lineRange(for: NSRange(location: $0.start, length: 0))).trimmingCharacters(in: .newlines)
+        }
+    }
 
     /// The caret's rect as drawn, in the text view.
     var caretRect: CGRect {

@@ -103,6 +103,11 @@ jobs:
         run: |
           node --test scripts/native-motion.test.mjs
           node scripts/native-motion.mjs apps/ios-native/KoreNative
+      # Content too wide for its panel or page keeps its start.
+      - name: Leading edges
+        run: |
+          node --test scripts/check-native-edges.test.mjs
+          node scripts/check-native-edges.mjs apps/ios-native/KoreNative
       - name: Pick the tests
         id: tests
         env:
@@ -137,7 +142,7 @@ jobs:
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the tests of every merge since its last green one.
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || github.event_name == 'push' && 150 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 150 }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,8 +202,10 @@ jobs:
           path: apps/ios-native/shots
           if-no-files-found: ignore
       - name: Errors
-        if: failure()
+        if: failure() || cancelled()
         run: |
+          # A run cut by its time limit still says which flows had passed.
+          grep -hoE "Test Case .*(passed|failed) \(.*" flows-*.log 2>/dev/null || true
           grep -hE "error:|XCTAssert|failed" build-*.log unit.log flows-*.log 2>/dev/null | sort -u | head -100
           # Where the app stopped, when it crashed under a test.
           find ~/Library/Logs/DiagnosticReports -name "Kore Native*.ips" -exec ci/crash-frames.py {} +

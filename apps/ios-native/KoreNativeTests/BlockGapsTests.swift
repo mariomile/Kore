@@ -59,7 +59,7 @@ final class BlockGapsTests: XCTestCase {
         let end = text.range(of: "success").location + 7
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: text), "\n- ")
         XCTAssertNil(BlockGaps.returnLeavingCard(at: end - 3, in: text), "inside the post's words")
-        let folded = NSMutableString(string: text)
+        let folded = NSMutableString(string: text as String)
         folded.replaceCharacters(in: NSRange(location: 0, length: 1), with: "+")
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: folded), "\n- ", "a folded card's next item starts open")
         let nested = "- Links\n  - [@ada](https://x.com/ada/status/3) [[X posts]]\n    > words" as NSString

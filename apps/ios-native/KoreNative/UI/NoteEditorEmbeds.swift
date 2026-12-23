@@ -205,6 +205,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         view.endEditing(true)
         if beforeZoom == nil { beforeZoom = view.place() }
         styler.setZoom(range, in: view.textStorage)
+        inkMarks?.shownChanged()
         let text = view.textStorage.string as NSString
         let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
         let crumbs: [(title: String, go: () -> Void)] = path.map { crumb in
@@ -231,6 +232,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     func zoomOut() {
         guard let view = textView as? NoteTextView else { return }
         styler.setZoom(nil, in: view.textStorage)
+        inkMarks?.shownChanged()
         view.zoomBar = nil
         view.webEmbeds?.textChanged()
         if let beforeZoom { view.go(to: beforeZoom) }
@@ -251,6 +253,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     // MARK: Wiki link preview
 
+    /// The `[[link]]` a hold at `point` previews. A link with no note yet has
+    /// nothing to show: a hold there is its block's.
+    func heldLink(at point: CGPoint, in view: UITextView) -> (target: String, note: NoteSummary)? {
+        guard let target = link(at: point, in: view), let note = resolve(target) else { return nil }
+        return (target, note)
+    }
+
     @objc func longPressed(_ g: UILongPressGestureRecognizer) {
         // A hold on a task's box: its states (Obsidian's marks), shown once
         // the finger lifts, so the lift's own touch can't dismiss the menu.
@@ -264,8 +273,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             if [.ended, .cancelled, .failed].contains(g.state) { heldTask = nil }
             return
         }
-        guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),
-              let note = resolve(target), let source = try? vault.read(note.path) else { return }
+        guard g.state == .began, let view = textView, let (target, note) = heldLink(at: g.location(in: view), in: view),
+              let source = try? vault.read(note.path) else { return }
         let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""
         guard let window = view.window, let hit = view.closestPosition(to: g.location(in: view)) else { return }
         Haptics.impact(.medium)
@@ -320,7 +329,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     func dropFile(_ data: Data, named name: String) {
         guard let view = textView else { return }
         let ext = (name as NSString).pathExtension.lowercased()
-        if EditorSyntax.imageExtensions.contains(ext) {
+        if ImageEmbed.extensions.contains(ext) {
             embedImage(data, extension: ext, in: view)
             return
         }

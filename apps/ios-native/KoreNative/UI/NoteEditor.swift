@@ -30,7 +30,6 @@ struct NoteEditorScreen: View {
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         page
@@ -85,8 +84,7 @@ struct NoteEditorScreen: View {
             }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
             .task {
-                let found = await store.backlinks(to: note)
-                withAnimation(.snappy) { backlinks = found }
+                await store.backlinks(to: note) { found in withAnimation(.snappy) { backlinks = found } }
             }
             .overlay(alignment: .bottom) {
                 if chrome.clash { ClashBanner(chrome: chrome) }
@@ -155,31 +153,10 @@ struct NoteEditorScreen: View {
 
     /// The note's own items: where it lives, and its actions.
     @ToolbarContentBuilder private var noteItems: some ToolbarContent {
-            // Where the note lives, centred in the bar (Tauri's two nearest
-            // folders, #863).
+            // Where the note lives (Tauri's two nearest folders, #863), then
+            // its title and section, centred in the bar.
             ToolbarItem(placement: .principal) {
-                // As on Tauri (screens/note.tsx): the folder until the note's
-                // own title scrolls away, then the title in its place. The
-                // title rises into the bar with the scroll, as a large title
-                // collapsing into it.
-                let collapse = chrome.titleCollapse
-                ZStack {
-                    if !note.folder.isEmpty {
-                        NoteBreadcrumb(folder: note.folder)
-                            .opacity(1 - collapse)
-                            .accessibilityHidden(chrome.pastTitle)
-                            .allowsHitTesting(!chrome.pastTitle)
-                    }
-                    Text(note.displayTitle)
-                        .font(.kore(.headline))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                        .opacity(collapse)
-                        .offset(y: reduceMotion ? 0 : (1 - collapse) * Tokens.space2)
-                        .accessibilityHidden(!chrome.pastTitle)
-                        .allowsHitTesting(false)
-                }
-                .animation(.linear(duration: 0.08), value: collapse)
+                NoteBarTitle(title: note.displayTitle, folder: note.folder, chrome: chrome)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
@@ -190,7 +167,7 @@ struct NoteEditorScreen: View {
                         Divider()
                     }
                     if chrome.hasOutline {
-                        Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
+                        Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
                     }
                     Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
                     // As Tauri's iPhone: the page goes quiet, the keyboard
@@ -376,9 +353,7 @@ struct NoteEditor: UIViewRepresentable {
                 }
                 // Its own height, whatever room the frame gives it: that is what is measured.
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
-                    DispatchQueue.main.async { view?.chromeChanged() }
-                }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak c] _ in c?.chrome.relayout() }
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .repaintsWithAppearance().ignoresSafeArea(.keyboard))
                 footer.view.backgroundColor = .clear
@@ -410,12 +385,9 @@ struct NoteEditor: UIViewRepresentable {
                 c.styler.hidesTagMembership = true
                 c.chrome.titleFoldChanged = { [weak c, weak view] in
                     guard let c, let view else { return }
+                    view.styledAway = true
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
-                }
-                c.chrome.relayout = { [weak view] in
-                    guard let view, view.window != nil else { return }
-                    view.chromeChanged()
-                    view.layoutIfNeeded()
+                    view.setNeedsLayout()
                 }
                 let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
                 header.view.backgroundColor = .clear
@@ -429,19 +401,22 @@ struct NoteEditor: UIViewRepresentable {
                 fields.safeAreaRegions = []
                 c.hosts.append(fields)
                 view.belowTitle = fields.view
-                // The room under the title is its spacing after, set by the
-                // styler; on the next turn, not inside the layout pass asking.
+                // The room under the title is its spacing after, set by the styler.
                 view.onTitleRoom = { [weak c, weak view] height in
-                    DispatchQueue.main.async {
-                        guard let c, let view else { return }
-                        c.styler.setTitleRoom(height, in: view.textStorage)
-                        // Settle the body after the title spacing changes, before
-                        // the next interaction asks TextKit for line positions.
-                        view.setNeedsLayout()
-                        view.layoutIfNeeded()
-                    }
+                    guard let c, let view else { return }
+                    c.styler.setTitleRoom(height, in: view.textStorage)
                 }
             }
+        }
+        // SwiftUI hands over a new height while the page is being laid out:
+        // the page follows in that pass, or in its next one off screen.
+        c.chrome.relayout = { [weak view] in
+            guard let view else { return }
+            if view.window != nil { view.relayoutChrome() } else { view.chromeChanged() }
+        }
+        c.chrome.fold = { [weak view] change in
+            guard let view, view.window != nil else { return change() }
+            view.fold(change)
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
@@ -477,10 +452,10 @@ struct NoteEditor: UIViewRepresentable {
             return c.paste(in: view)
         }
         c.layout.host = view
-        let rail = OutlineRail()
-        rail.onJump = { [weak view] in view?.reveal($0) }
-        rail.current = { [weak view] in view?.currentSection() }
-        view.outline = rail
+        view.onSection = { [weak c] in
+            guard let c, c.chrome.section != $0 else { return }
+            c.chrome.section = $0
+        }
         view.textLayoutManager?.delegate = c.layout
 
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
@@ -494,10 +469,8 @@ struct NoteEditor: UIViewRepresentable {
         c.linkTap = tap
         c.linkDoubleTap = linkDoubleTap
 
-        view.makeBar = { [weak c] in
-            let bar = FormatBar { [weak c] action in c?.apply(action) }
-            c?.bar = bar
-            return bar
+        view.takeBar = { [weak c] in
+            c.map { note in NoteBar.take(for: note) { [weak note] action in note?.apply(action) } }
         }
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
         view.onCommand = { [weak c] command in c?.run(command) }
@@ -524,7 +497,7 @@ struct NoteEditor: UIViewRepresentable {
         c.taskMenu = TaskStateMenu(view: view)
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
-            guard let c, let view else { return nil }
+            guard let c, let view, c.post(at: point, in: view) == nil else { return nil }
             return c.linkSpot(at: point, in: view)
         }
         looks.replace = { [weak c, weak view] range, markdown in
@@ -563,12 +536,52 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
+        // A saved post lifts from anywhere on it, the keyboard up or not: there
+        // is no text in it to place the caret in.
+        c.blockDrag?.liftsAnywhere = { [weak c, weak view] point in
+            guard let c, let view else { return false }
+            return c.post(at: point, in: view) != nil
+        }
+        c.blockDrag?.clearForLift = { [weak c, weak view] in
+            let pressed = c?.postPress.end(animated: false) ?? false
+            let ringed = view?.wearsPostRing ?? false
+            view?.hidesPostRing = true
+            return pressed || ringed
+        }
+        c.blockDrag?.didLand = { [weak view] in view?.hidesPostRing = false }
+        view.onTouch = { [weak c, weak view] point in
+            guard let c, let view else { return }
+            guard let point else {
+                c.postPress.end()
+                return
+            }
+            c.pressPost(at: point, in: view)
+        }
+        view.selectedPost = { [weak c, weak view] in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return nil }
+            return c.blockSelector?.postCard(post)
+        }
+        view.onPostAction = { [weak c, weak view] action in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return }
+            switch action {
+            case .open: c.open(post, in: view)
+            case .editText: c.editWords(at: post.range.location)
+            }
+        }
+        view.willMark = { [weak c, weak view] in
+            guard let c, let view, let post = c.selectedPost(in: view) else { return }
+            c.writeUnder(post, in: view)
+        }
         c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
+            // A post's words are open: no block moves under them.
+            if view.postWords != nil { return true }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
+            // A post is one block, its links too.
+            if c.post(at: point, in: view) != nil { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
+            return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -623,6 +636,7 @@ struct NoteEditor: UIViewRepresentable {
         view.webEmbeds?.tearDown()
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
+        coordinator.closePostWords()
         coordinator.flush()
         coordinator.closed = true
         coordinator.postReads.forEach { $0.cancel() }
@@ -649,7 +663,8 @@ struct NoteEditor: UIViewRepresentable {
         let typeOf: (String) -> NoteType?
         let onTag: (() -> Void)?
         let resolve: (String) -> NoteSummary?
-        weak var bar: FormatBar?
+        /// The keyboard's bar, while it is this note's.
+        var bar: FormatBar? { NoteBar.held(by: self) }
         let styler = MarkdownStyler()
         /// When a key reached `shouldChangeTextIn` (the next-frame timer's
         /// start); its edit is timed from the storage edit.
@@ -769,6 +784,11 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The selection as last seen, to tell which edge a Shift-arrow moved.
         var lastSelection: NSRange?
+        /// Code is moving a block and reads it from the caret, which may stand
+        /// in a closed post meanwhile (`freely`).
+        var placesFreely = false
+        /// The card under the finger, a step smaller.
+        lazy var postPress = PostPress()
 
         /// A tap in a task's gutter toggles it and wins over the text view's
         /// own tap, so ticking a box never opens the keyboard or the Markdown.

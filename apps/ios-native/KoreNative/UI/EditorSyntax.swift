@@ -6,36 +6,6 @@ import Foundation
 enum EditorSyntax {
     // MARK: Picture embeds
 
-    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "avif"]
-
-    /// The picture an embed names and the size Obsidian's syntax asks for:
-    /// `![[photo.png|300]]`, `![alt|40](face.jpg)`, `![|40x30](<a b.png> "t")`.
-    /// Nil for a note embed (`![[Note]]`).
-    static func imageEmbed(_ embed: String) -> (source: String, width: CGFloat?, height: CGFloat?)? {
-        var source: String, label: String
-        if embed.hasPrefix("![[") {
-            let parts = embed.dropFirst(3).dropLast(2).split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-            source = (parts.first?.split(separator: "#", maxSplits: 1).first).map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
-            label = parts.count > 1 ? String(parts[1]) : ""
-            guard imageExtensions.contains((source as NSString).pathExtension.lowercased()) else { return nil }
-        } else {
-            guard let open = embed.range(of: "](") else { return nil }
-            label = String(embed[embed.index(embed.startIndex, offsetBy: 2)..<open.lowerBound])
-            source = String(embed[open.upperBound...].dropLast()).trimmingCharacters(in: .whitespaces)
-            if source.hasPrefix("<"), let close = source.firstIndex(of: ">") {
-                source = String(source[source.index(after: source.startIndex)..<close])
-            } else if let space = source.firstIndex(of: " ") {
-                source = String(source[..<space])
-            }
-        }
-        guard !source.isEmpty else { return nil }
-        // The size is the label's last `|` part: `40` or `40x30`.
-        let size = label.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-        guard size.range(of: #"^\d+(x\d+)?$"#, options: .regularExpression) != nil else { return (source, nil, nil) }
-        let numbers = size.split(separator: "x").compactMap { Double($0) }.map { CGFloat($0) }
-        return (source, numbers.first, numbers.count > 1 ? numbers[1] : nil)
-    }
-
     // MARK: Web links
 
     /// A web address written bare in the text (not inside `[..](..)` or `<..>`),
@@ -205,94 +175,8 @@ enum EditorSyntax {
 
     private static func isQuoted(_ line: String) -> Bool { line.drop { $0 == " " || $0 == "\t" }.first == ">" }
 
-    // MARK: Tables
-
-    private static let tableSeparator = try! NSRegularExpression(pattern: #"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$"#)
-
-    /// The GFM table holding `line`: a run of `|` rows whose second row is
-    /// the `|---|` separator, and which row `line` is.
-    static func table(_ text: NSString, _ line: NSRange) -> (block: NSRange, rows: [NSRange], row: Int)? {
-        guard let run = run(text, line, where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("|") }) else { return nil }
-        var rows: [NSRange] = [], cursor = run.first.location
-        while cursor <= run.last.location {
-            let r = text.lineRange(for: NSRange(location: cursor, length: 0))
-            rows.append(r)
-            cursor = NSMaxRange(r)
-        }
-        guard rows.count >= 2 else { return nil }
-        let second = text.substring(with: rows[1]).trimmingCharacters(in: .newlines)
-        guard tableSeparator.firstMatch(in: second, range: NSRange(location: 0, length: (second as NSString).length)) != nil,
-              let row = rows.firstIndex(where: { $0.location == line.location }) else { return nil }
-        return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), rows, row)
-    }
-
+    /// How far a card's lines are looked for, each way.
     private static let lookBehind = 400
-
-    /// Local to one forward styling pass. Reuse the column and cell widths
-    /// until we leave the table. The next edit or resize starts a fresh pass.
-    struct TableLayout {
-        private var rows: [NSRange] = []
-        private var measurements: [[CGFloat]] = []
-        private(set) var row = 0
-        private(set) var widths: [CGFloat] = []
-        private(set) var edges: [CGFloat] = []
-        var last: Bool { row == rows.count - 1 }
-        var cellWidths: [CGFloat] { measurements[row] }
-
-        mutating func advance(_ text: NSString, _ line: NSRange, active: Bool, width: CGFloat,
-                              pad: CGFloat, measure: (String, Bool) -> CGFloat) -> Bool {
-            if row + 1 < rows.count, row < EditorSyntax.lookBehind, rows[row + 1].location == line.location {
-                row += 1
-            } else {
-                guard let table = EditorSyntax.table(text, line) else { return false }
-                self = TableLayout()
-                rows = table.rows
-                row = table.row
-            }
-            // A caret-only restyle needs no grid. The first displayed row
-            // measures even the active row, since it can be the widest.
-            guard !active, row != 1, measurements.isEmpty else { return true }
-            for (index, range) in rows.enumerated() {
-                if index == 1 { measurements.append([]); continue }
-                let raw = text.substring(with: range).trimmingCharacters(in: .newlines)
-                let ns = raw as NSString
-                let cells = EditorSyntax.tableCells(raw).cells.map { measure(ns.substring(with: $0), index == 0) }
-                measurements.append(cells)
-                for (column, size) in cells.enumerated() {
-                    if column < widths.count { widths[column] = max(widths[column], size) } else { widths.append(size) }
-                }
-            }
-            let natural = widths.reduce(0, +)
-            let room = width - 2 * pad * CGFloat(widths.count)
-            guard natural > 0, natural <= room else { return true }
-            widths = widths.map { $0 + (room - natural) * $0 / natural }
-            edges = [0]
-            for size in widths { edges.append(edges[edges.count - 1] + size + 2 * pad) }
-            return true
-        }
-    }
-
-    /// A table row's cells, between its pipes (an escaped `\|` stays in
-    /// its cell), from the start of the row; the pipes' offsets too.
-    static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) {
-        let ns = row as NSString
-        var pipes: [Int] = []
-        var i = 0
-        while i < ns.length {
-            let c = ns.character(at: i)
-            if c == 92 { i += 2; continue } // backslash escapes the next character
-            if c == 124 { pipes.append(i) }
-            i += 1
-        }
-        var cells: [NSRange] = []
-        for (a, b) in zip(pipes, pipes.dropFirst()) { cells.append(NSRange(location: a + 1, length: b - a - 1)) }
-        // A row may leave off its closing pipe.
-        if let last = pipes.last {
-            let tail = ns.substring(from: last + 1).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !tail.isEmpty { cells.append(NSRange(location: last + 1, length: ns.length - last - 1)) }
-        }
-        return (cells, pipes)
-    }
 
     /// The lines around `line` (it included) that `isPart` accepts.
     private static func run(_ text: NSString, _ line: NSRange, where isPart: (String) -> Bool) -> (first: NSRange, last: NSRange)? {
@@ -318,9 +202,14 @@ enum EditorSyntax {
     // MARK: X post cards
 
     /// The byline of a post saved from X (`placed-capture.ts`): a bullet, never
-    /// a task, at any depth, linking the post's status page.
-    static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\#(TaskMarks.box) ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
-    private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
+    /// a task, at any depth, linking the post's status page (its address is group 1).
+    static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\#(TaskMarks.box) ).*\]\((https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+)"#)
+
+    /// One line's place in an X post's card: the whole list item, the post
+    /// itself (`post`: the byline down to its last quoted line, without that
+    /// line's newline; the person's own words under it stay out), and whether
+    /// the line is the card's first or last.
+    typealias XCard = (item: NSRange, post: NSRange, first: Bool, last: Bool)
 
     static func isXByline(_ line: String) -> Bool {
         xByline.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
@@ -330,9 +219,9 @@ enum EditorSyntax {
     /// byline item, at any depth, with a quoted post right under it. Its lines
     /// (blank ones between them too) draw as one soft card.
     /// With `walks`, a styling pass looks for each post's ends once.
-    static func xCard(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> (item: NSRange, first: Bool, last: Bool)? {
+    static func xCard(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> XCard? {
         guard text.length > 0 else { return nil }
-        if let post = walks?.post, NSLocationInRange(line.location, post) { return cardPart(of: post, line) }
+        if let met = walks?.post, NSLocationInRange(line.location, met.item) { return cardPart(of: met, line) }
         // Up from item to item, each less indented than what it holds, to the
         // top one: the outermost post wins.
         var head = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
@@ -346,40 +235,51 @@ enum EditorSyntax {
             let above = text.lineRange(for: NSRange(location: head.location - 1, length: 0))
             // Up into lines already looked at: what holds them is no post, and
             // a post there ends above this line.
-            if [walks?.post, walks?.noPost].contains(where: { $0.map { NSLocationInRange(above.location, $0) } ?? false }) { break }
+            if [walks?.post?.item, walks?.noPost].contains(where: { $0.map { NSLocationInRange(above.location, $0) } ?? false }) { break }
             head = above
         }
+        // A post that ends above `line` keeps its own lines out of `noPost`.
+        var clear = head.location
         for byline in bylines.reversed() {
-            guard let item = xPost(text, byline), line.location < NSMaxRange(item) else { continue }
-            walks?.post = item
-            return cardPart(of: item, line)
+            guard let found = xPost(text, byline) else { continue }
+            guard line.location < NSMaxRange(found.item) else { clear = max(clear, NSMaxRange(found.item)); continue }
+            walks?.post = found
+            return cardPart(of: found, line)
         }
-        walks?.noPost = NSRange(location: head.location, length: max(0, NSMaxRange(line) - head.location))
+        walks?.noPost = NSRange(location: clear, length: max(0, NSMaxRange(line) - clear))
         return nil
     }
 
-    private static func cardPart(of item: NSRange, _ line: NSRange) -> (item: NSRange, first: Bool, last: Bool) {
-        (item, line.location == item.location, NSMaxRange(line) >= NSMaxRange(item))
+    private static func cardPart(of found: (item: NSRange, post: NSRange), _ line: NSRange) -> XCard {
+        (found.item, found.post, line.location == found.item.location, NSMaxRange(line) >= NSMaxRange(found.item))
     }
 
-    /// The item under `byline`, down to its last line; nil with no quote right
-    /// under it (one inside an item it holds is that item's).
-    private static func xPost(_ text: NSString, _ byline: NSRange) -> NSRange? {
+    /// The item under `byline`, down to its last line, and the post in it, down
+    /// to the end of its quote; nil with no quote right under it (one inside an
+    /// item it holds is that item's).
+    private static func xPost(_ text: NSString, _ byline: NSRange) -> (item: NSRange, post: NSRange)? {
         guard let own = inset(text, byline) else { return nil }
-        var end = NSMaxRange(byline), cursor = end, children: Int?, quoted = false
+        var end = NSMaxRange(byline), cursor = end, children: Int?
+        // The quote's end, and whether its lines still follow one another.
+        var quoted: Int?, inQuote = false
         while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
             cursor = NSMaxRange(next)
-            guard let inset = inset(text, next) else { continue }
+            guard let inset = inset(text, next) else { inQuote = false; continue }
             guard inset > own else { break }
             let direct = children ?? inset
             children = direct
             end = cursor
-            guard !quoted, inset <= direct else { continue }
-            let words = text.substring(with: next)
-            quoted = xChildQuote.firstMatch(in: words, range: NSRange(location: 0, length: (words as NSString).length)) != nil
+            let isQuote = inset <= direct && firstMark(text, next) == 62 // >
+            inQuote = isQuote && (quoted == nil || inQuote)
+            if inQuote { quoted = text.character(at: cursor - 1) == 10 ? cursor - 1 : cursor }
         }
-        return quoted ? NSRange(location: byline.location, length: end - byline.location) : nil
+        return quoted.map { (NSRange(location: byline.location, length: end - byline.location), NSRange(location: byline.location, length: $0 - byline.location)) }
+    }
+
+    /// The first character of `line` that is no indent.
+    private static func firstMark(_ text: NSString, _ line: NSRange) -> unichar? {
+        (line.location..<NSMaxRange(line)).lazy.map { text.character(at: $0) }.first { $0 != 32 && $0 != 9 }
     }
 
     /// How far in a line starts, a tab as two spaces; nil for a blank line.
@@ -406,6 +306,6 @@ final class LazyWalks {
     /// The X post last met, and the indented lines last found to be in none:
     /// each of a post's lines asks which post it is in, and a post can be
     /// hundreds of lines long.
-    var post: NSRange?
+    var post: (item: NSRange, post: NSRange)?
     var noPost: NSRange?
 }

@@ -13,6 +13,8 @@ final class TypeTableSpeedTests: XCTestCase {
         _ = MotionCheck.launch(app, extra: Episodes.arguments)
         app.buttons["Notes"].firstMatch.tap()
         rest(1.5)
+        named("All notes").tap()
+        rest(1)
         named("Types").tap()
         rest(1)
     }

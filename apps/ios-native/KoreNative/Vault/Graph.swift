@@ -125,13 +125,13 @@ extension Vault {
 
     /// Every note that links to `path`, by any of the names Kore resolves to
     /// it, newest first (a daily note by its day).
-    func backlinks(to path: String) -> [Backlink] {
+    func backlinks(to path: String, waits: Bool = true) -> [Backlink] {
         let found = index?.rows("""
             SELECT \(NoteSummary.columns), min(b.pos_from), count(*),
               coalesce(strftime('%s', n.daily_date) * 1000, n.mtime) AS recency
             FROM backlinks b JOIN notes n ON n.path = b.source_path
             WHERE b.target_path = ? GROUP BY n.path ORDER BY recency DESC, n.path
-            """, [.path(path)]) { row in
+            """, [.path(path)], waits: waits) { row in
             (note: NoteSummary(row), offset: Int(row.int(5)), mentions: Int(row.int(6)), date: Date(milliseconds: row.int(7)))
         }
         return (found ?? []).map { Backlink(note: $0.note, context: line(at: $0.offset, in: $0.note.path), mentions: $0.mentions, date: $0.date) }
@@ -149,7 +149,7 @@ extension Vault {
         let text = String(decoding: data, as: UTF8.self) as NSString
         guard offset < text.length else { return "" }
         let line = text.substring(with: text.lineRange(for: NSRange(location: offset, length: 0)))
-        return String(line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
+        return String(InlineEmbeds.reading(line).trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
     }
 
     /// The notes `path` links to.

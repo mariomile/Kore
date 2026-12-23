@@ -71,6 +71,32 @@ struct AppleEngine: ChatEngine {
         }
     }
 
+    /// A one-shot streamed answer without tools, as `LLM.stream` gives on a
+    /// provider: a selection action.
+    static func stream(system: String, prompt: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if let why = unavailableReason { throw ChatError.appleUnavailable(why) }
+                    let session = LanguageModelSession(instructions: system)
+                    var sent = ""
+                    for try await snapshot in session.streamResponse(to: prompt) {
+                        let full = snapshot.content
+                        guard full.hasPrefix(sent) else { continue }
+                        continuation.yield(String(full.dropFirst(sent.count)))
+                        sent = full
+                    }
+                    continuation.finish()
+                } catch let error as LanguageModelSession.GenerationError {
+                    continuation.finish(throwing: ChatError.appleUnavailable(describe(error)))
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     /// The new question with the last few turns before it, as text.
     private static func prompt(_ history: [ChatMessage]) -> String {
         guard var last = history.last else { return "" }

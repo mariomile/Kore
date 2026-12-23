@@ -744,6 +744,19 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
     }
 
+    /// Tauri's card titles a PDF with the words its line gives it.
+    func testAPdfCardCarriesTheNameItsLineGivesIt() {
+        let h = opened("intro\n\n![Spring works](docs/report.pdf)\n\n![[docs/plan.pdf]]\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        func title(_ needle: String) -> String? {
+            guard case .pdf(let title, _, _)? = (h.view.textStorage.attribute(.koreBlock, at: at(h, needle), effectiveRange: nil) as? EmbedBlock)?.kind else { return nil }
+            return title
+        }
+        XCTAssertEqual(title("![Spring"), "Spring works")
+        XCTAssertEqual(title("![[docs"), "plan")
+    }
+
     /// The formula's card, measured by KaTeX in its web view.
     func testSYN30_aMathFenceDrawsItsFormula() {
         let h = opened("intro\n\n```math\nx^2\n```\n\n```math\n```\n")
@@ -1494,14 +1507,14 @@ final class EditorContentTests: XCTestCase {
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()
         // The marks land after the layout pass (one main-queue hop), later on a loaded machine.
-        for _ in 0..<20 where h.coordinator.styler.inkRoom.isEmpty { EditorHarness.spin(0.05) }
-        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-04: setup, the agent line has room for its mark")
+        for _ in 0..<20 where h.inkedLines.isEmpty { EditorHarness.spin(0.05) }
+        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-04: setup, the agent line has room for its mark")
         let line = (h.text as NSString).range(of: "agent line\n")
         h.select(line)
         h.backspace()
         EditorHarness.spin(0.7)
         XCTAssertEqual(h.text, "intro\nmine", "AGT-04: the line is gone")
-        XCTAssertTrue(h.coordinator.styler.inkRoom.isEmpty, "AGT-04: the mark and its room are removed, got \(h.coordinator.styler.inkRoom)")
+        XCTAssertTrue(h.inkedLines.isEmpty, "AGT-04: the mark and its room are removed, got \(h.inkedLines)")
     }
 }
 

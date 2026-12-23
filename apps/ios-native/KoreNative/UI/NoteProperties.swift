@@ -345,7 +345,7 @@ private struct DateEditorPage: View {
 
     var body: some View {
         let picked = field.value.flatMap { Self.format.date(from: $0.text) }
-        ScrollView {
+        PageScroll {
             VStack(spacing: Tokens.space3) {
                 DatePicker("Date", selection: Binding(get: { picked ?? .now }, set: { model.set(field.key, .string(Self.format.string(from: $0))) }), displayedComponents: .date)
                     .datePickerStyle(.graphical)
@@ -585,7 +585,7 @@ struct NoteFieldList: View {
                     footerButton("Add a property", icon: "Plus") { model.present(.addProperty) }
                     if folded > 0 {
                         footerButton(unfolded ? "Show less" : "\(folded) empty", icon: "ChevronDown", turned: !unfolded) {
-                            unfolded.toggle()
+                            model.folds { unfolded.toggle() }
                         }
                     }
                 }

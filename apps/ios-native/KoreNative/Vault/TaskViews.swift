@@ -108,10 +108,19 @@ enum TaskDates {
         return nil
     }
 
-    /// The due date in a task's text (after its `[ ]`).
+    /// The due date in a task's text (after its `[ ]`). Every view asks it of
+    /// every task each time the tasks change: each text is read once.
     static func due(_ raw: String) -> Date? {
-        dueStamp(raw).flatMap { iso.date(from: $0.date) }
+        if let known = dueCache.withLock({ $0[raw] }) { return known }
+        let date = dueStamp(raw).flatMap { iso.date(from: $0.date) }
+        dueCache.withLock { cache in
+            if cache.count > 20_000 { cache.removeAll() }
+            cache[raw] = date
+        }
+        return date
     }
+
+    private static let dueCache = OSAllocatedUnfairLock(initialState: [String: Date?]())
 
     /// The date a daily note stands for, from its file name.
     static func daily(_ path: String, layout: DailyLayout) -> Date? {
@@ -191,8 +200,16 @@ extension TaskView {
     func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = [], projects: TaskProjects = .none) -> [TaskGroup] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
+        // Many tasks share a few days: the calendar is asked once for each.
+        var starts: [Date: Date] = [:]
+        func startOfDay(_ date: Date) -> Date {
+            if let known = starts[date] { return known }
+            let start = calendar.startOfDay(for: date)
+            starts[date] = start
+            return start
+        }
         func dates(_ t: TaskItem) -> (due: Date?, daily: Date?) {
-            (TaskDates.due(t.raw).map { calendar.startOfDay(for: $0) }, TaskDates.daily(t.notePath, layout: layout))
+            (TaskDates.due(t.raw).map(startOfDay), TaskDates.daily(t.notePath, layout: layout))
         }
         switch self {
         case .done:
@@ -275,7 +292,8 @@ extension TaskView {
     /// High priority first, then medium, then the rest, each in place
     /// (task-views.ts `byPriorityThenPosition`).
     static func byPriority(_ tasks: [TaskItem]) -> [TaskItem] {
-        tasks.enumerated().sorted { ($1.element.priority, $0.offset) < ($0.element.priority, $1.offset) }.map(\.element)
+        let levels = tasks.map(\.priority)
+        return tasks.indices.sorted { (levels[$1], $0) < (levels[$0], $1) }.map { tasks[$0] }
     }
 
     static func dayTitle(_ day: Date) -> String {
@@ -315,6 +333,13 @@ extension TaskView {
         }
     }
 
+    /// How many of the open tasks each view holds, for the chips.
+    static func counts(_ open: [TaskItem], layout: DailyLayout, now: Date = .now, projects: TaskProjects) -> [TaskView: Int] {
+        Dictionary(uniqueKeysWithValues: allCases.filter { $0 != .done }.map { view in
+            (view, view == .all ? open.count : view.groups(open, layout: layout, now: now, projects: projects).reduce(0) { $0 + $1.tasks.count })
+        })
+    }
+
     /// One group per note, newest note first, tasks in file order.
     static func byNote(_ tasks: [TaskItem]) -> [TaskGroup] {
         var order: [String] = []
@@ -349,7 +374,8 @@ extension Vault {
     }
 
     /// Rewrites one task line with new words, due date and time, and
-    /// priority, found the way a tick finds it.
+    /// priority, found the way a tick finds it. An embed the words still hold
+    /// keeps its stored snapshot.
     func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> String {
         let source = try read(task.notePath)
         let offset = try offset(of: task, in: source)
@@ -357,7 +383,8 @@ extension Vault {
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        let rebuilt = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
+        let typed = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
+        let rebuilt = InlineEmbeds.restoringSnapshots(in: typed, from: task.raw)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
         let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
@@ -397,18 +424,23 @@ extension Vault {
 }
 
 extension TaskItem {
-    /// The words to edit: Markdown kept; marker, priority and due stamp left out.
+    /// The words to edit: Markdown kept; marker, priority, due stamp and an
+    /// embed's stored snapshot left out (`updateTask` puts the snapshot back).
     var editableWords: String {
-        TaskDates.settingDue(nil, in: String(raw.dropFirst(3))).trimmingCharacters(in: .whitespaces)
+        TaskDates.settingDue(nil, in: InlineEmbeds.hidingSnapshots(in: String(raw.dropFirst(3)))).trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"^!{1,2}(?:[ \t]+|$)"#, with: "", options: .regularExpression)
     }
 
     /// Kore's priority, written in the task as a leading bang run
     /// (task-priority.ts): `!!` high (2), `!` medium (1), none (0).
     var priority: Int {
-        let content = String(raw.dropFirst(3).drop { $0 == " " || $0 == "\t" })
-        guard let bangs = content.range(of: #"^!{1,2}(?=[ \t]|$)"#, options: .regularExpression) else { return 0 }
-        return content.distance(from: bangs.lowerBound, to: bangs.upperBound)
+        // Every sort asks this of every task it compares: read by hand, no regex.
+        let space = UInt8(ascii: " "), tab = UInt8(ascii: "\t")
+        let content = raw.dropFirst(3).utf8.drop { $0 == space || $0 == tab }
+        let bangs = content.prefix { $0 == UInt8(ascii: "!") }.count, rest = content.dropFirst(bangs)
+        guard bangs == 1 || bangs == 2 else { return 0 }
+        // A line that ends in `\r\n` keeps its `\r`.
+        return rest.isEmpty || rest.first == space || rest.first == tab || rest.elementsEqual([UInt8(ascii: "\r")]) ? bangs : 0
     }
 
     var due: Date? { TaskDates.due(raw) }

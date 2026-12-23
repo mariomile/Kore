@@ -1,8 +1,6 @@
 #!/bin/bash
 # Runs KoreNativeUITests on the real app ci built (build/), over the made-up
-# vault, once per appearance. Screenshots land in shots/.
-#
-# `all` leaves out TourTests: it films the app for the overview and checks nothing.
+# vaults, once per appearance. Screenshots land in shots/.
 #
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
 set -euo pipefail
@@ -14,42 +12,72 @@ schemes="$1"; shift
 # (ios-native-handoff.yml, it reads what TauriMoveSeed leaves),
 # testSharedPostLands (ios-native-share.yml, the share sheet saves its post).
 # testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
-# runs on the Mac before a release.
-own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
+# runs on the Mac before a release. TourTests films the app for the overview
+# and checks nothing.
+own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
 # AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
 # which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
-only=()
-if [ "$1" = all ]; then
-  only+=(-only-testing:KoreNativeUITests -skip-testing:KoreNativeUITests/TourTests)
-else
-  for name in "$@"; do
+# Flows written for a vault of their own: the classes that open bench/make-<name>-vault.py's.
+# Every other class opens ci/make-vault.py's.
+types="PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableGridTests TypeTableSpeedTests TypeTableTests"
+search="SearchTests"
+page="PageTests"
+
+# The flows asked for that open the $1 vault, as xcodebuild arguments; none when there are none.
+selected() {
+  local vault="$1" flow class home; shift
+  if [ "$1" = all ]; then
+    [ "$vault" = ci ] || { printf -- '-only-testing:KoreNativeUITests/%s\n' ${!vault}; return; }
+    echo -only-testing:KoreNativeUITests
+    printf -- '-skip-testing:KoreNativeUITests/%s\n' $types $search $page
+    return
+  fi
+  for flow in "$@"; do
+    class="${flow%%/*}" home=ci
+    case " $types " in *" $class "*) home=types ;; esac
+    case " $search " in *" $class "*) home=search ;; esac
+    case " $page " in *" $class "*) home=page ;; esac
+    [ "$home" = "$vault" ] || continue
     case "$own" in
-      *" ${name%%/*} "* | *" $name "*) echo "$name does not run here" ;;
-      *) only+=("-only-testing:KoreNativeUITests/$name") ;;
+      *" $class "* | *" $flow "*) echo "$flow does not run here" >&2 ;;
+      *) echo "-only-testing:KoreNativeUITests/$flow" ;;
     esac
   done
-  [ ${#only[@]} -gt 0 ] || exit 0
-fi
-for name in $own; do only+=("-skip-testing:KoreNativeUITests/$name"); done
+}
+
 mkdir -p shots
 app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+# The Kore Cloud AgentApprovalFlowTests talks to.
+cloud=8791
+python3 ci/flow-cloud.py $cloud &
+cloudPID=$!
+trap 'kill $cloudPID 2>/dev/null || true' EXIT
 red=0
 for scheme in $schemes; do
-  # A fresh phone and vault each time: what light writes, dark must not find.
-  rm -rf ci-vault
-  python3 ci/make-vault.py "$PWD/ci-vault"
-  xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
-  xcrun simctl keychain "$DEVICE" reset
-  xcrun simctl install "$DEVICE" "$app"
-  xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
-  xcrun simctl ui "$DEVICE" appearance "$scheme"
-  TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
-  TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
-    xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
-    -destination "id=$DEVICE" -derivedDataPath build "${only[@]}" 2>&1 \
-    | tee "flows-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
-    | xcrun swift-demangle --simplified || true
-  grep -q "TEST EXECUTE SUCCEEDED" "flows-$scheme.log" && grep -qE "Executed [1-9]" "flows-$scheme.log" || { echo "::error::flows red in $scheme"; red=1; }
+  for vault in ci types search page; do
+    only=$(selected "$vault" "$@")
+    [ -n "$only" ] || continue
+    for name in $own; do only+=" -skip-testing:KoreNativeUITests/$name"; done
+    maker="bench/make-$vault-vault.py"; [ "$vault" != ci ] || maker=ci/make-vault.py
+    log="flows-$vault-$scheme.log"
+    # A fresh phone and vault each time: what light writes, dark must not find.
+    # A test cut short can leave a folder it had locked.
+    [ ! -d ci-vault ] || chmod -R u+w ci-vault
+    rm -rf ci-vault
+    python3 "$maker" "$PWD/ci-vault"
+    xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
+    xcrun simctl keychain "$DEVICE" reset
+    xcrun simctl install "$DEVICE" "$app"
+    xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
+    xcrun simctl ui "$DEVICE" appearance "$scheme"
+    TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
+    TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
+      xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
+      -destination "id=$DEVICE" -derivedDataPath build $only 2>&1 \
+      | tee "$log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
+      | xcrun swift-demangle --simplified || true
+    grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" || { echo "::error::flows red in $scheme on the $vault vault"; red=1; }
+  done
 done
 exit $red

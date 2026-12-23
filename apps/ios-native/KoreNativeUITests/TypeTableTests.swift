@@ -95,7 +95,8 @@ final class TypeTableTests: XCTestCase {
         let folder = vault + "/CRM/People"
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
-        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        // A failed check leaves the test without running a `defer`, and the vault locked for the next one.
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
         let before = try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8)
         personTable()
         let role = cell("Grace Hopper", "role")
@@ -155,19 +156,43 @@ final class TypeTableTests: XCTestCase {
         p(1)
     }
 
+    /// Opens the app again on a type of these tests' own, wider than any
+    /// iPhone's screen, so they run on every test vault, and a note that shows it.
+    private func openWithAWideType() throws {
+        let files = [
+            "tags/voyage.md": "---\nkore: tag\nproperties:\n"
+                + ["Harbor", "Captain", "Cargo", "Weather"].map { "  - name: \($0)\n    key: \($0.lowercased())\n    type: text\n" }.joined()
+                + "---\n# Voyage\n",
+            "Voyages/North Sea.md": "---\ntags: [voyage]\nharbor: Bergen\n---\n# North Sea\n",
+            "Voyages/Sideways.md": "# Sideways\n\n```collection\ntag: voyage\nview: table\n```\n",
+        ]
+        app.terminate()
+        for (path, text) in files {
+            let file = URL(fileURLWithPath: vault).appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.buttons["Notes"].firstMatch.tap()
+        p(1.2)
+    }
+
     /// A swipe right on a wide table moves its columns and never closes the
     /// page; the screen's edge still goes back.
-    func testASwipeRightMovesTheTableAndKeepsThePage() {
-        personTable()
-        let role = cell("Alan Turing", "role")
-        XCTAssertTrue(role.waitForExistence(timeout: 3))
-        let rest = role.frame.minX
-        dragLeft(on: role)
-        XCTAssertLessThan(role.frame.minX, rest - 40, "the fields slid left")
-        dragRight(on: role)
+    func testASwipeRightMovesTheTableAndKeepsThePage() throws {
+        try openWithAWideType()
+        tap("Voyage")
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3), "a type opens as a table")
+        let harbor = cell("North Sea", "harbor")
+        XCTAssertTrue(harbor.waitForExistence(timeout: 3), "the table shows its fields")
+        let rest = harbor.frame.minX
+        dragLeft(on: harbor)
+        XCTAssertLessThan(harbor.frame.minX, rest - 40, "the fields slid left")
+        dragRight(on: harbor)
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.exists, "the page is still open")
-        XCTAssertEqual(role.frame.minX, rest, accuracy: 2, "the fields came back")
-        dragRight(on: role)
+        XCTAssertEqual(harbor.frame.minX, rest, accuracy: 2, "the fields came back")
+        dragRight(on: harbor)
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.exists, "at the first column too")
         // Slower than a flick: a busy test machine drops the flick's first
         // points, and the drag then starts off the edge.
@@ -180,13 +205,7 @@ final class TypeTableTests: XCTestCase {
     /// The same inside a note opened from its row (the zoom transition, with
     /// swipes of its own).
     func testASwipeRightOnATableInsideANoteKeepsTheNote() throws {
-        try "# Sideways\n\n```collection\ntag: person\nview: table\n```\n"
-            .write(toFile: vault + "/Sideways.md", atomically: true, encoding: .utf8)
-        app.terminate()
-        app.launch()
-        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
-        app.buttons["Notes"].firstMatch.tap()
-        p(1.2)
+        try openWithAWideType()
         tap("All notes")
         tap("Sideways", 2)
         let title = app.staticTexts.matching(NSPredicate(format: "label == 'Title'")).firstMatch

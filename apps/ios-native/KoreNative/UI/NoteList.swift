@@ -257,7 +257,7 @@ struct NoteListScreen: View {
     var body: some View {
         let notes = shown
         let shownFiles = filesShown
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 if let typeKey {
                     typeScreen(typeKey)
@@ -280,7 +280,7 @@ struct NoteListScreen: View {
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .hidesTabBarOnScroll()
         .background(Color(token: Tokens.surfaceApp))
-        .pullToSearch()
+        .pullToSearch(fieldLeads: home && folder == nil && typeKey == nil)
         .overlay {
             if let empty = emptyState(notes, files: shownFiles) {
                 empty.padding(.top, 120)
@@ -505,7 +505,7 @@ struct NoteListScreen: View {
         // home has no results of its own: the field hands off to All notes,
         // which arrives with its search focused. One search, one list.
         Button { go(Place(focusSearch: true)) } label: {
-            SearchPill(placeholder: "Search anything…", text: .constant(""), focused: $searchFocused)
+            SearchPill(placeholder: SearchPill.anything, text: .constant(""), focused: $searchFocused)
                 .allowsHitTesting(false)
                 .contentShape(Capsule())
         }
@@ -564,7 +564,7 @@ struct NoteListScreen: View {
         .padding(.bottom, Tokens.space3)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(soleTag.map(Self.tagDisplayName) ?? "All notes")
-        SearchPill(placeholder: "Search anything…", text: $query, focused: $searchFocused)
+        SearchPill(placeholder: SearchPill.anything, text: $query, focused: $searchFocused)
             .padding(.horizontal, Tokens.screenMargin)
             .padding(.bottom, Tokens.space3)
         SegmentedPicker(selection: $segment)

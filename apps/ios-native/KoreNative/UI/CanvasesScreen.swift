@@ -14,7 +14,7 @@ struct CanvasesScreen: View {
     var body: some View {
         let current = entries?.filter { !$0.archived } ?? []
         let archived = entries?.filter(\.archived) ?? []
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 if entries != nil, !current.isEmpty || !archived.isEmpty {
                     grid(current, muted: false)

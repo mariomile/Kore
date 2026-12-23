@@ -47,7 +47,7 @@ struct BaseScreen: View {
         let shown = database.view.layout
         let source = page.source(database)
         let commands = TypeViewCommands(state, filter: { sheet = .options(.field($0.key)) }, failed: writeFailed)
-        return ScrollView {
+        return PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 TypeViewBar(
                     view: view, layout: shown, properties: type.properties,

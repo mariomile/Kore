@@ -15,6 +15,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return configuration
     }
 
+    /// A share's wake: iOS launched the app, or brought it back, for it.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        guard ShareWake.received(identifier) else { return completionHandler() }
+        Task {
+            await BackgroundSync.takeShares()
+            completionHandler()
+        }
+    }
+
     // MARK: Silent push
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

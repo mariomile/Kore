@@ -76,7 +76,7 @@ final class PostSnapshot {
         // Restyles and draws ask for the same line over and over: parse its
         // snapshot once.
         if let post = parsed.object(forKey: line as NSString) { return post }
-        if let (kind, data) = LinkLooks.snapshot(line), kind == "x-post", let post = PostSnapshot(data) {
+        if let (kind, data) = EmbedSnapshot.parse(line), kind == "x-post", let post = PostSnapshot(data) {
             parsed.setObject(post, forKey: line as NSString)
             return post
         }
@@ -131,7 +131,7 @@ struct VideoSnapshot: Equatable {
 
     static func of(line: String, url: String, remote: Bool = true) -> VideoSnapshot? {
         guard let id = LinkIDs.youtube(url) else { return nil }
-        if let (kind, data) = LinkLooks.snapshot(line), kind == "youtube-video", let title = data["title"] as? String, !title.isEmpty {
+        if let (kind, data) = EmbedSnapshot.parse(line), kind == "youtube-video", let title = data["title"] as? String, !title.isEmpty {
             return VideoSnapshot(id: id, title: title, channel: (data["author_name"] as? String).flatMap { $0.isEmpty ? nil : $0 })
         }
         guard remote else { return nil }

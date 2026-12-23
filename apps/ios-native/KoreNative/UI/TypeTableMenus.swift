@@ -188,7 +188,7 @@ struct TypeRowPreview: View {
     var body: some View {
         TypeListRow(row: row, columns: plot.columns.map(\.property), finished: plot.finished.contains(row.id))
             .padding(Tokens.space2)
-            .frame(width: Self.width)
+            .panelWidth(Self.width)
             .background(Color(token: Tokens.surface))
             .environment(store)
     }

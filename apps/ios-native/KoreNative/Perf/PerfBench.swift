@@ -50,7 +50,7 @@ enum PerfBench {
     static func launchMark(_ name: String) {
         guard !marked.contains(name) else { return }
         marked.insert(name)
-        afterNextFrame { Perf.shared.record(name, ms: Perf.msSinceProcessStart()) }
+        afterNextFrame { Perf.shared.record(name, ms: ProcessInfo.msSinceStart()) }
     }
     private static var marked: Set<String> = []
 
@@ -66,12 +66,13 @@ enum PerfBench {
     static func stamp(_ name: String) {
         guard on, !stamped.contains(name) else { return }
         stamped.insert(name)
-        print(String(format: "[kore-native] at_%@ %.1f", name, Perf.msSinceProcessStart()))
+        print(String(format: "[kore-native] at_%@ %.1f", name, ProcessInfo.msSinceStart()))
     }
     private static var stamped: Set<String> = []
 
     /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
-    static func run(_ items: [URLQueryItem]) {
+    /// `do=save`, `do=tick` and `do=burst` are `StoreBench`'s.
+    static func run(_ items: [URLQueryItem], store: VaultStore) {
         guard on else { return }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }
         switch value("do") {
@@ -83,7 +84,9 @@ enum PerfBench {
             DayDriver(count: Int(value("n") ?? "") ?? 10).start()
         case "focus":
             focus()
-        default:
+        case let name?:
+            Task { await StoreBench.run(name, store: store) }
+        case nil:
             break
         }
     }

@@ -2,7 +2,7 @@ import XCTest
 @testable import Kore_Native
 
 /// A selection's highlight on each line starts at that line's first letter,
-/// never over a bullet, a checkbox or a quote bar (Craft's selection; Mario,
+/// never over a bullet, a checkbox or a quote's indent (Craft's selection; Mario,
 /// 2026-12-20: "start exactly at first letter, nothing spilling out").
 @MainActor
 final class SelectionRectTests: XCTestCase {

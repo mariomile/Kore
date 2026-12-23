@@ -1,0 +1,42 @@
+# The code Kore Native for iPhone and for Mac share, built and tested as one
+# package on Linux (apps/native-core): an answer in minutes on every push,
+# without a Mac.
+name: Native core
+
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'apps/ios-native/**'
+      - 'apps/native-core/**'
+      - 'fixtures/graph-path-classification.json'
+      - '.github/workflows/native-core.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: native-core-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.4-noble
+    env:
+      PACKAGE: apps/native-core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install SQLite and libxml2
+        run: apt-get -qq update && apt-get -qq install -y libsqlite3-dev libxml2-dev
+      # Some tests lock a folder and expect the write to fail: root would write anyway.
+      - name: A user that is not root
+        run: useradd --create-home tester && chown -R tester .
+      - name: Build
+        run: runuser -u tester -- swift build --build-tests --package-path "$PACKAGE"
+      - name: Test
+        run: runuser -u tester -- swift test --skip-build --parallel --package-path "$PACKAGE"

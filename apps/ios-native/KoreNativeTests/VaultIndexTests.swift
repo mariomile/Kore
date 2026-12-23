@@ -239,6 +239,41 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(Set(vault.search("almanack").map(\.path)), ["Input/Readwise/Books/The Almanack.md", "Input/Books/The Almanack.md"])
     }
 
+    /// Words remembered from a sentence, without the small ones between
+    /// them, find the note that says them close together before short notes
+    /// that hold them apart; as typed still comes before that.
+    func testWordsCloseTogetherComeBeforeWordsApart() throws {
+        let filler = (1...400).map { "- Highlight \($0) about wealth and the long game." }.joined(separator: "\n")
+        let far = Array(repeating: "then", count: 12).joined(separator: " ")
+        try put("Book.md", "# Book\n\n\(filler)\n- Health, love, and your mission, in that order.\n")
+        try put("Apart.md", "# Apart\n\nHealth \(far) love \(far) mission.\n")
+        try put("Title love.md", "# Mission of love and health\n\nNothing here.\n")
+        for query in ["health love mission", "mission love health", "health love miss"] {
+            let found = vault.search(query)
+            XCTAssertEqual(found.map(\.path), ["Title love.md", "Book.md", "Apart.md"], query)
+            XCTAssertEqual(found.dropFirst().first?.preview.hasPrefix("…Health, love, and your mission"), true, found.dropFirst().first?.preview ?? "none")
+        }
+        try put("Typed.md", "# Typed\n\n\(filler)\n- Say health love mission.\n")
+        vault.index?.wrote(["Typed.md"])
+        XCTAssertEqual(vault.search("health love mission").map(\.path), ["Title love.md", "Typed.md", "Book.md", "Apart.md"])
+    }
+
+    /// A folder's filter hears of every note under it whose text says the
+    /// words, however many, with the sentence; never of one elsewhere.
+    @MainActor func testAFolderFilterFindsEveryNoteThatSaysTheWords() async throws {
+        let filler = Array(repeating: "Wealth and the long game.", count: 80).joined(separator: " ")
+        for n in 1...120 { try put("Books/Note \(n).md", "# Note \(n)\n\n\(filler)\n\nNothing else matters.\n") }
+        try put("Books/Deep/Inner.md", "# Inner\n\nNothing else matters.\n")
+        try put("Other.md", "# Other\n\nNothing else matters.\n")
+        let store = VaultStore(vault: vault, id: "test-folder-filter")
+        let found = await store.words(saying: "nothing else", under: "Books")
+        XCTAssertEqual(found.count, 121)
+        XCTAssertNil(found["Other.md"])
+        XCTAssertEqual(found["Books/Note 7.md"], "…Nothing else matters.")
+        let everywhere = await store.words(saying: "nothing else", under: "")
+        XCTAssertEqual(everywhere.count, 122)
+    }
+
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {
         XCTAssertEqual(vault.listNotes(), [])
         try put("new.md", "# From the Mac\n\nzebra\n")

@@ -54,7 +54,8 @@ for each in light dark; do
   for view in board calendar timeline; do drive click "type.view.$view"; sleep 2.5; shot $view; done
   drive key d cmd; sleep 1.5; palette "offline"; shot search
   drive key escape; sleep 1
-  open_note "Project Atlas"; drive key '\' opt+cmd; sleep 1.5; drive key j cmd; sleep 2
+  # Beside the day, whose tasks are the ones the demo reply names.
+  drive key d cmd; sleep 1.5; drive key '\' opt+cmd; sleep 1.5; drive key j cmd; sleep 2
   drive click "chat.composer"; sleep 0.5; drive type "What should I do today?"
   [ $mode = dark ] && film chat-stream 13
   drive key return; [ $mode = dark ] && wait $camera || sleep 10

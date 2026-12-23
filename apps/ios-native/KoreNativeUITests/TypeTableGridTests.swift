@@ -21,6 +21,8 @@ final class TypeTableGridTests: XCTestCase {
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         app.buttons["Notes"].firstMatch.tap()
         pause(1.2)
+        element("All notes").tap()
+        pause(0.8)
         element("Types").tap()
         pause(0.8)
         element("Episode").tap()

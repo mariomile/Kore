@@ -59,7 +59,7 @@ private struct MiniPage: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 3, style: .continuous)
             .fill(MacTokens.surface)
-            .overlay(alignment: .topLeading) {
+            .decoration(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach([0.8, 0.55, 0.7], id: \.self) { share in
                         Capsule().fill(MacTokens.borderStrong).frame(width: (width - 6) * share, height: 1.5)
@@ -104,7 +104,7 @@ struct ChatContextNoteRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .rowFocusShape(radius: MacTokens.radiusLg)
+        .rowFocusRing(radius: MacTokens.radiusLg)
         .onPointer { hovering = $0 }
         .accessibilityLabel("Open note \(title)")
         .accessibilityIdentifier(card ? "chat.note-card" : "chat.source")

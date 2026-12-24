@@ -6,7 +6,7 @@ import XCTest
 /// A line that is only hidden marks (a heading or a quote with no words yet,
 /// a table's row with empty cells) stands as tall as its first letter will:
 /// the caret shows there, and the letter moves nothing. In a real key window,
-/// where AppKit has its caret.
+/// where AppKit has its caret. And in Arabic and Hebrew, beside the words.
 @MainActor final class CaretHeightTests: XCTestCase {
     private var root: URL!
 
@@ -71,5 +71,92 @@ import XCTest
         let empty = try caret(in: view, "the row emptied")
         XCTAssertEqual(empty.height, full.height, accuracy: 1)
         XCTAssertEqual(empty.minY, full.minY, accuracy: 1)
+    }
+
+    /// Random keys, 2026-12-24: beside the words, in the column. The text
+    /// before the key, its caret at `^`, and what is done there.
+    func testTheCaretStaysInTheColumnOfALineFromRightToLeft() async throws {
+        let yaml = "---\ntitle: Note\ntags:\n  - one\n---\n"
+        typealias Step = @MainActor (MacNoteTextView) -> Void
+        func type(_ words: String) -> Step {
+            { view in for letter in words { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+        }
+        func backspace(_ times: Int) -> Step { { view in for _ in 0..<times { view.deleteBackward(nil) } } }
+        let cases: [(String, Step)] = [
+            ("---\ntitle:^ Note\ntags:\n  - one\n---\n- 👨👩👧عربىa\n**[ntmat]**ter\n", { _ in }),
+            ("^" + yaml + "- عKore\n- é", { _ in }),
+            ("- [ ] Emoji 😀 family pasted👨👩👧 accent é café\n## Kore\nعربى עברית 中文 日本語^\n", type("  ")),
+            ("Emoji 😀 family 👨👩👧 accent é café\n- [ ] عربى עברית 中文 日本pasted^\n", type("- [ ] ")),
+            ("- > 👨👩👧 accent é café\n- Emoji 😀 famil\n- [ ] عربى עברית 中文 日本語^\n", backspace(3)),
+            ("## Meetings\n1. عربى^\n", type("- [ ] ")),
+            (yaml + "### عربى^\n", type("  ")),
+            ("- [ ] Emoji 😀 family 👨👩👧 ac- item\n      - item2cent é café\n- [ ] عر  本語^\n", backspace(2)),
+            ("- Emoji 😀 family 👨👩👧 accent é café\n^- عربى עברית 中文 日本語\n", { _ = $0.onMoveBlock?(true) }),
+        ]
+        for (marked, step) in cases {
+            let view = try await editor(marked), name = marked.debugDescription
+            step(view)
+            try await LiveWindow.live(0.3)
+            let rect = try caret(in: view, name), left = view.textContainerOrigin.x, right = left + (view.textContainer?.size.width ?? 0)
+            XCTAssertTrue(rect.minX >= left - 0.5 && rect.minX <= right + 0.5, "\(name): the caret at \(rect.minX), the column \(left)...\(right)")
+        }
+    }
+
+    /// Where the words are drawn, read from the page's picture.
+    func testTheCaretStandsBesideTheWordsOfALineFromRightToLeft() async throws {
+        for (marker, words) in [("", "עברית"), ("", "عربى עברית"), ("", String(repeating: "عربى עברית ", count: 14) + "عربى"), ("- ", "عربى עברית"),
+                                ("- [ ] ", "عربى"), ("### ", "عربى"), ("> ", "عربى"), ("", "Kore"), ("- ", "Kore")] {
+            let line = marker + words, name = line.prefix(30).debugDescription
+            let view = try await editor("Tide\n\n" + line + "^"), end = view.selectedRange().location, isFromRight = words != "Kore"
+            let stop = try caret(in: view, name + ", the end")
+            view.setSelectedRange(NSRange(location: end - (words as NSString).length, length: 0))
+            try await LiveWindow.live(0.3)
+            let start = try caret(in: view, name + ", the first letter")
+            view.setSelectedRange(NSRange(location: end - (line as NSString).length, length: 0))
+            try await LiveWindow.live(0.3)
+            let before = try caret(in: view, name + ", before the marker")
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            try await LiveWindow.live(0.3)
+            let first = try ink(of: view, on: start), last = try ink(of: view, on: stop)
+            XCTAssertEqual(start.minX, isFromRight ? first.upperBound : first.lowerBound, accuracy: 4, "\(name): the caret before the first letter")
+            XCTAssertEqual(stop.minX, isFromRight ? last.lowerBound : last.upperBound, accuracy: 4, "\(name): the caret after the last one")
+            XCTAssertEqual(before.minX, start.minX, accuracy: 1, "\(name): the caret before the marker, out of sight")
+            guard let mark = marks(in: view).first else { continue }
+            XCTAssertTrue(isFromRight ? mark.minX > first.upperBound : mark.maxX < first.lowerBound, "\(name): the mark \(mark) before the words \(first)")
+        }
+    }
+
+    /// The bullets and boxes on the page, in the view.
+    private func marks(in view: MacNoteTextView) -> [CGRect] {
+        var marks: [CGRect] = []
+        view.textLayoutManager?.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
+            guard let frame = (fragment as? MacMarkerFragment)?.markerFrame else { return true }
+            marks.append(frame.offsetBy(dx: fragment.layoutFragmentFrame.minX + view.textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y))
+            return true
+        }
+        return marks
+    }
+
+    /// From where to where there is ink on the row of `caret`, a bullet or a
+    /// box left out.
+    private func ink(of view: MacNoteTextView, on caret: NSRect) throws -> ClosedRange<CGFloat> {
+        let page = try XCTUnwrap(view.window?.contentView), picture = try XCTUnwrap(page.bitmapImageRepForCachingDisplay(in: page.bounds))
+        page.cacheDisplay(in: page.bounds, to: picture)
+        let scale = CGFloat(picture.pixelsWide) / page.bounds.width, boxes = marks(in: view)
+        let style = view.textStorage?.attribute(.paragraphStyle, at: (view.string as NSString).length - 1, effectiveRange: nil) as? NSParagraphStyle
+        let indent = style?.headIndent ?? 0, left = view.textContainerOrigin.x, right = left + (view.textContainer?.size.width ?? 0)
+        func color(_ x: CGFloat, _ y: CGFloat) -> NSColor? {
+            let point = view.convert(NSPoint(x: x, y: y), to: page), top = page.isFlipped ? point.y : page.bounds.height - point.y
+            return picture.colorAt(x: Int(point.x * scale), y: Int(top * scale))?.usingColorSpace(.sRGB)
+        }
+        let paper = try XCTUnwrap(color(2, caret.midY))
+        let inked = stride(from: left + indent - 1, to: right - indent + 1, by: 1 / scale).filter { x in
+            guard !boxes.contains(where: { $0.minX - 1 <= x && x <= $0.maxX + 1 }) else { return false }
+            return stride(from: caret.minY + 1, to: caret.maxY - 1, by: 1).contains { y in
+                guard let ink = color(x, y) else { return false }
+                return abs(ink.redComponent - paper.redComponent) + abs(ink.greenComponent - paper.greenComponent) + abs(ink.blueComponent - paper.blueComponent) > 0.6
+            }
+        }
+        return try XCTUnwrap(inked.first, "no ink on the row of \(caret)")...XCTUnwrap(inked.last)
     }
 }

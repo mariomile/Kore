@@ -90,15 +90,17 @@ extension Vault {
 
     private func moveItem(_ path: String, to next: String, taken name: String) throws {
         let files = FileManager.default, old = url(for: path), new = url(for: next)
-        if next.lowercased() == path.lowercased() {
-            // Case-only: APFS sees the same file, so go through a temporary name.
-            let temp = new.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)" + (VaultPath.isNote(next) ? ".md" : ""))
-            try files.moveItem(at: old, to: temp)
-            try files.moveItem(at: temp, to: new)
-        } else {
-            guard !files.fileExists(atPath: new.path) else { throw FileError.taken(name) }
-            try files.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try files.moveItem(at: old, to: new)
+        try writing(path, next) {
+            if next.lowercased() == path.lowercased() {
+                // Case-only: APFS sees the same file, so go through a temporary name.
+                let temp = new.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)" + (VaultPath.isNote(next) ? ".md" : ""))
+                try files.moveItem(at: old, to: temp)
+                try files.moveItem(at: temp, to: new)
+            } else {
+                guard !files.fileExists(atPath: new.path) else { throw FileError.taken(name) }
+                try files.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try files.moveItem(at: old, to: new)
+            }
         }
     }
 
@@ -115,7 +117,7 @@ extension Vault {
             name = "\(stem) \(n)\(ext)"
             n += 1
         }
-        try FileManager.default.moveItem(at: url(for: path), to: trash.appendingPathComponent(name))
+        try writing(path) { try FileManager.default.moveItem(at: url(for: path), to: trash.appendingPathComponent(name)) }
         Vault.wrote(url(for: path))
         return ".trash/" + name
     }
@@ -123,7 +125,7 @@ extension Vault {
     /// Puts a trashed note back where it was.
     func restore(_ trashed: String, to path: String) throws {
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: url(for: trashed), to: url(for: path))
+        try writing(path) { try FileManager.default.moveItem(at: url(for: trashed), to: url(for: path)) }
         Vault.wrote(url(for: path))
     }
 

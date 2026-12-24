@@ -94,6 +94,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.
@@ -357,6 +361,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
@@ -367,6 +373,17 @@ targets:
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
+      # Random edits, moves and faults on several devices, and writers at the same moment.
+      - path: ../ios-native/KoreNativeTests/SyncFuzz.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SyncFuzzTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LostAnswerTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SameMomentTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/GitHubSameMomentTests.swift
         group: Shared
       # The random edits both editors are put through.
       - path: ../ios-native/KoreNativeTests/EditorFuzz.swift

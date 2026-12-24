@@ -8,11 +8,15 @@ import { join } from 'node:path'
 const [headDir, baseDir] = process.argv.slice(2)
 const load = (dir) => {
   const values = {}
+  const runs = {}
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const metrics = JSON.parse(readFileSync(join(dir, file), 'utf8')).metrics ?? {}
-    for (const [name, m] of Object.entries(metrics)) (values[name] ??= []).push(...m.values)
+    for (const [name, m] of Object.entries(metrics)) {
+      ;(values[name] ??= []).push(...m.values)
+      ;(runs[name] ??= []).push(median(m.values))
+    }
   }
-  return values
+  return { values, runs }
 }
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y)
@@ -22,18 +26,19 @@ const median = (a) => {
       : (s[s.length / 2 - 1] + s[s.length / 2]) / 2
     : NaN
 }
-const head = load(headDir)
-const base = load(baseDir)
+const { values: head, runs: headRuns } = load(headDir)
+const { values: base, runs: baseRuns } = load(baseDir)
+const perRun = (medians) => medians.map((ms) => ms.toFixed(0)).join(' ')
 const names = Object.keys(head)
   .filter((n) => n in base && !n.startsWith('drop.'))
   .sort()
-console.log('| metric | base median | head median | change | samples (base/head) |')
-console.log('|---|---|---|---|---|')
+console.log('| metric | base median | head median | change | samples (base/head) | each run, base | each run, head |')
+console.log('|---|---|---|---|---|---|---|')
 for (const name of names) {
   const b = median(base[name])
   const h = median(head[name])
   const change = b ? `${(((h - b) / b) * 100).toFixed(0)}%` : ''
   console.log(
-    `| ${name} | ${b.toFixed(1)} | ${h.toFixed(1)} | ${change} | ${base[name].length}/${head[name].length} |`,
+    `| ${name} | ${b.toFixed(1)} | ${h.toFixed(1)} | ${change} | ${base[name].length}/${head[name].length} | ${perRun(baseRuns[name])} | ${perRun(headRuns[name])} |`,
   )
 }

@@ -758,12 +758,30 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             // A post is its card there too: its byline is no title to edit.
             if zoom?.location == line.location, EditorSyntax.xCard(text, line, walks: xWalks) == nil { styleZoomTitle(s, text, line) }
             hideBlockId(s, text, line)
+            setDirection(s, text, line)
             i = NSMaxRange(line)
             if line.length == 0 { break }
         }
         for overlay in overlays {
             let hit = NSIntersectionRange(overlay.range, whole)
             if hit.length > 0 { s.addAttributes(overlay.attributes, range: hit) }
+        }
+    }
+
+    /// Which way a line with Arabic or Hebrew in it runs, said outright. Left
+    /// to guess, TextKit draws such a line from the column's right edge and
+    /// places its caret from the left one. Code, tables and cards keep the page's way.
+    private func setDirection(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
+        guard NoteLine.hasRightToLeftLetters(line, in: text) else { return }
+        let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
+        let isWords = !fences.contains { NSIntersectionRange($0, line).length > 0 }
+            && !text.substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
+            && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
+        let direction: NSWritingDirection = isWords && NoteLine(line, in: text).isRightToLeft ? .rightToLeft : .leftToRight
+        s.enumerateAttribute(.paragraphStyle, in: line) { value, range, _ in
+            guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+            style.baseWritingDirection = direction
+            s.addAttribute(.paragraphStyle, value: style, range: range)
         }
     }
 
@@ -1591,8 +1609,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes(hide, range: line)
             return
         }
-        // The byline is X's: the face, the name over the handle, the day and
-        // the X posts pill on the right.
+        // The byline is X's: the face, the name over the handle and the day,
+        // X's logo on the right.
         if card.first, let parts = EditorSyntax.xBylineParts(raw) {
             block.byline = MacXByline(parts, avatar: parts.avatar.flatMap { imageURL?($0) })
             var hide = Self.hidden
@@ -1768,7 +1786,7 @@ struct ListItem {
 /// What `MacMarkerFragment` draws in a list line's gutter.
 final class MacListMarker: NSObject {
     let kind: ListItem.Kind
-    /// The marker's centre from the text column's left edge.
+    /// The marker's centre from the edge of the text column its words start at.
     let center: CGFloat
     /// A bullet with lines nested under it: a click folds it (Meowdown's
     /// `data-list-collapsable`).

@@ -60,7 +60,7 @@ private struct AgentCapsule: View {
         .background {
             Capsule().fill(MacTokens.surface)
                 .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                .overlay { Capsule().strokeBorder(MacTokens.border) }
+                .decoration { Capsule().strokeBorder(MacTokens.border) }
                 .allowsHitTesting(false)
         }
         .animation(MacTokens.smooth, value: line)

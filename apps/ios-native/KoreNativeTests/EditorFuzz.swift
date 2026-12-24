@@ -24,6 +24,8 @@ protocol FuzzedEditor: AnyObject {
     func bold()
     func paste(_ string: String)
     func cut()
+    /// Types `/query` and picks what the menu finds first, if it opened.
+    func slash(_ query: String)
     func moveBlock(up: Bool)
     var canUndo: Bool { get }
     func undo()
@@ -79,8 +81,10 @@ struct EditorFuzz {
 
     static let words = ["a", "word", "Kore", "😀", "👨‍👩‍👧", "é", "عربى", "中文", "**b**", "[[", "]]", "`", "#", "- ", "- [ ] ", "1. ", "> ", "\t", "  ", "https://example.com/(x)"]
 
+    static let picks = ["heading 1", "todo", "bullet", "numbered", "quote", "code", "table", "warning", "divider", "embed", "link", "today"]
+
     enum Op: CaseIterable {
-        case type, ret, backspace, move, selectType, selectDelete, tab, shiftTab, toggle, checklist, bullets, numbers, heading, bold, paste, cut, undo, redo, moveUp, moveDown
+        case type, ret, backspace, move, selectType, selectDelete, tab, shiftTab, toggle, checklist, bullets, numbers, heading, bold, paste, cut, undo, redo, moveUp, moveDown, slash
         static let edits = allCases.filter { $0 != .undo && $0 != .redo }
     }
 
@@ -226,6 +230,11 @@ struct EditorFuzz {
         case .redo: editor.redo(); return "redo"
         case .moveUp: editor.moveBlock(up: true); return "move up"
         case .moveDown: editor.moveBlock(up: false); return "move down"
+        case .slash:
+            let query = rng.pick(picks), isAfterSpace = rng.int(2) == 0
+            if isAfterSpace { editor.type(" ") }
+            editor.slash(query)
+            return "\(isAfterSpace ? "space, " : "")slash \(query)"
         }
     }
 

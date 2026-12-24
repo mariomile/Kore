@@ -59,6 +59,15 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
             isOn(app, "Insured")
             app.typeText(" ")
             holds(note, "insured: true", "Space ticks it")
+            let tick = app.buttons["Insured"].firstMatch
+            tick.click()
+            holds(note, "insured: false", "a click clears it")
+            let circle = tick.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 7, dy: 0))
+            circle.click()
+            holds(note, "insured: true", "a click in the middle of the empty circle ticks it")
+            circle.click()
+            tick.click()
+            holds(note, "insured: true", "and so does one on its row")
 
             // Text: typed, and written as Tab leaves it.
             let holder = app.textFields["Holder"].firstMatch

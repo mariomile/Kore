@@ -165,7 +165,7 @@ struct PreviewCard<Preview: View>: View {
                     .clipShape(frame)
                     .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
                     .padding(4)
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .decoration(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(lit ? MacTokens.accent : hovering ? MacTokens.textMuted.opacity(0.35) : .clear, lineWidth: lit ? 2 : 1))
                 Text(label)
                     .font(MacTokens.secondary)

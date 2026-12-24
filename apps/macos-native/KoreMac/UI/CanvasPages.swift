@@ -108,7 +108,7 @@ private struct CanvasTile: View {
                         }
                     }
                     .clipShape(frame)
-                    .overlay(frame.strokeBorder(MacTokens.borderStrong, lineWidth: 1))
+                    .decoration(frame.strokeBorder(MacTokens.borderStrong, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(CanvasDocument.displayName(entry.path))
                         .font(MacTokens.font(MacTokens.textXs, .medium))

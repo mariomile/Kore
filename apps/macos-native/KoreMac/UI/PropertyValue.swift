@@ -12,7 +12,8 @@ struct PropertyValue: View {
         switch line.type {
         case "checkbox":
             PropertyValueBox(name: line.name, keyboard: keyboard) { if $0 == .open { toggle() } } content: {
-                Button(action: toggle) { PropertyDisplay(value: .bool(checked), field: nil, key: line.key).propertyTextFace() }
+                // An empty circle is only its line: without a shape a click in its middle finds nothing.
+                Button(action: toggle) { PropertyDisplay(value: .bool(checked), field: nil, key: line.key).propertyTextFace().contentShape(Rectangle()) }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel(line.name)
                     .accessibilityValue(checked ? "On" : "Off")

@@ -130,6 +130,8 @@ final class MacSession {
     var chatDraft: String?
     /// A dialog or Settings lies over the pages: they take no pointer.
     var isCovered: Bool { dialog != nil || showsSettings }
+    /// Something over the pages has the keyboard: a dialog, Settings or the palette.
+    var keysAreCovered: Bool { isCovered || showsQuickOpen }
     /// The front page's floating actions (CollectionBulk.swift), nil when none.
     var actionBar: KoreActionBarItem?
     /// Settings, a card over the window as in Tauri (⌘,).
@@ -979,9 +981,14 @@ final class MacSession {
         }
     }
 
-    /// A row of a notes list: a note opens as a note, a file as its page.
+    /// A row of a notes list: a note opens as a note, a day as its day, a file as its page.
     func openPath(_ path: String) {
-        if !openFile(path) { open(.note(path)) }
+        if !openFile(path) { open(notePage(at: path)) }
+    }
+
+    /// The page of the note at `path`: a daily note's is its day.
+    func notePage(at path: String) -> MacRoute {
+        store?.dailyDate(of: path).map(MacRoute.on) ?? .note(path)
     }
 
     /// ⌥⌘← and ⌥⌘→ on a day page.

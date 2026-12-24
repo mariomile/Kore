@@ -170,7 +170,7 @@ private struct ModelMenuRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .rowFocusShape()
+        .rowFocusRing()
         .onPointer { hovering = $0 }
     }
 }
@@ -261,7 +261,7 @@ private struct MiniPage: View {
         }
         .frame(width: 26, height: 26)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.surface))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).strokeBorder(MacTokens.border))
+        .decoration(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).strokeBorder(MacTokens.border))
     }
 }
 

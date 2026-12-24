@@ -142,13 +142,13 @@ extension Vault {
 
     /// Every note that links to `path`, by any of the names Kore resolves to
     /// it, newest first (a daily note by its day).
-    func backlinks(to path: String) -> [Backlink] {
+    func backlinks(to path: String, waits: Bool = true) -> [Backlink] {
         let found = index?.rows("""
             SELECT \(NoteSummary.columns), group_concat(b.pos_from), count(*),
               coalesce(strftime('%s', n.daily_date) * 1000, n.mtime) AS recency
             FROM backlinks b JOIN notes n ON n.path = b.source_path
             WHERE b.target_path = ? GROUP BY n.path ORDER BY recency DESC, n.path
-            """, [.path(path)]) { row in
+            """, [.path(path)], waits: waits) { row in
             (note: NoteSummary(row), offsets: row.text(6), mentions: Int(row.int(7)), date: Date(milliseconds: row.int(8)))
         }
         return (found ?? []).map { source in
@@ -267,10 +267,6 @@ extension Vault {
     /// note's frontmatter, so the Mac app and its index agree. Returns the
     /// new file text.
     func setPinned(_ pinned: Bool, path: String) throws -> String {
-        let text = try read(path)
-        let next = NoteText.settingFrontmatter(text, key: "pinned", value: pinned ? "true" : nil)
-        try next.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return next
+        try edit(path) { NoteText.settingFrontmatter($0, key: "pinned", value: pinned ? "true" : nil) }
     }
 }

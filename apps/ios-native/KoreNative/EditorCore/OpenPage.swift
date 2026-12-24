@@ -56,7 +56,7 @@ struct OpenPage {
         switch key {
         case .delete(let deleted): range = deleted
         case .enter, .lineBreak: range = selection
-        case .type, .tab, .backtab: return nil
+        case .type, .tab, .backtab, .pick: return nil
         }
         guard let over = item?.replaced(range, with: "", in: note) else { return nil }
         let edit = NoteKeys.Edit(range: over.range, text: over.replacement, caret: over.caret)
@@ -80,6 +80,10 @@ struct OpenPage {
                          selection: NSRange(location: split.caret, length: 0))
         case .delete(let range) where selection.length == 0 && selection.location >= NSMaxRange(range):
             return range.location < item.title(in: note).location ? .init(edits: [], selection: selection) : nil
+        // The title stays a title: only the `/query` goes.
+        case .pick(.marker, let query), .pick(.number, let query):
+            guard line(at: shown(query.location)).shown == 0 else { return nil }
+            return .init(edits: [.init(range: query, text: "", caret: query.location)], selection: NSRange(location: query.location, length: 0))
         default: return nil
         }
     }
@@ -123,8 +127,11 @@ struct OpenPage {
     }
 
     private func onPage(_ key: NoteKeys.Key) -> NoteKeys.Key {
-        if case .delete(let range) = key { return .delete(deleted(range)) }
-        return key
+        switch key {
+        case .delete(let range): .delete(deleted(range))
+        case .pick(let pick, let query): .pick(pick, over: shown(query))
+        default: key
+        }
     }
 
     /// What a delete takes of the page: before a line's first word it is the

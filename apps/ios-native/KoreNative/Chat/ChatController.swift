@@ -323,7 +323,7 @@ final class ChatController {
                         current.messages[index].activity.append(line)
                         saveUnfinished()
                         stepped = stepped || line.aside != true
-                    case .began, .ended, .reasoning, .wrote: break
+                    case .calling, .began, .ended, .reasoning, .wrote: break
                     }
                 }
                 if !Task.isCancelled { kept = nil }

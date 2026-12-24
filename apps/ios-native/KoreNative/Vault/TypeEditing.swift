@@ -5,9 +5,6 @@ import Foundation
 //
 // - Starter schemas for a type with no properties (lib/tags/schema-presets.ts,
 //   core tags/default-objects.ts): one tap seeds editable rows, nothing saved.
-// - The views the properties unlock (tag-views-list.tsx, schema-views.ts):
-//   Table, Board, Calendar, each Ready or with the one button that adds what
-//   it needs.
 // - "Suggest with AI" (lib/tags/schema-ai-prompt.ts): the chat request,
 //   drafted, never sent.
 // - The type's home folder (core tags/type-folder.ts, use-type-folder-choices.ts).
@@ -78,41 +75,7 @@ struct TypePreset: Identifiable, Equatable {
     }
 }
 
-/// A collection view and whether the type's properties turn it on.
-struct TypeViewUnlock: Equatable, Identifiable {
-    let label: String
-    let icon: String
-    /// What the view does with the schema, once it is on.
-    let ready: String?
-    /// What the schema still needs, while it is off.
-    let needs: String
-    /// The button that adds what is missing; Table has none.
-    let add: (label: String, starter: TypeProperty)?
-    var id: String { label }
-
-    static func == (a: Self, b: Self) -> Bool {
-        a.label == b.label && a.ready == b.ready && a.needs == b.needs && a.add?.label == b.add?.label && a.add?.starter == b.add?.starter
-    }
-
-    /// The types a board lanes by (BOARD_GROUPABLE_TYPES).
-    static let boardTypes: Set<String> = ["select", "status", "checkbox", "relation", "person", "multiselect"]
-
-    /// TagViewsList's rows for `properties` (the live drafts).
-    static func rows(_ properties: [TypeProperty]) -> [TypeViewUnlock] {
-        let groupBy = properties.first { boardTypes.contains($0.type) }?.name.trimmingCharacters(in: .whitespaces)
-        let placeBy = properties.first { $0.type == "date" }?.name.trimmingCharacters(in: .whitespaces)
-        let status = TypeProperty(name: "Status", key: "status", type: "status", options: ["To do", "In progress", "Done"])
-        let date = TypeProperty(name: "Date", key: "date", type: "date")
-        return [
-            TypeViewUnlock(label: "Table", icon: "TableView", ready: properties.isEmpty ? nil : "A column for each property",
-                           needs: "Needs a property", add: nil),
-            TypeViewUnlock(label: "Board", icon: "BoardView", ready: groupBy.map { "Grouped by \($0.isEmpty ? "a property" : $0)" },
-                           needs: "Needs a Select or Status", add: ("Add status", freeStarter(status, among: properties))),
-            TypeViewUnlock(label: "Calendar", icon: "Calendar", ready: placeBy.map { "Placed by \($0.isEmpty ? "a date" : $0)" },
-                           needs: "Needs a Date", add: ("Add date", freeStarter(date, among: properties))),
-        ]
-    }
-
+enum TypeEditing {
     /// The starter under a name no property holds yet ("Status 2" beside a
     /// text property called Status), so adding it never claims a key twice.
     static func freeStarter(_ starter: TypeProperty, among properties: [TypeProperty]) -> TypeProperty {
@@ -127,9 +90,7 @@ struct TypeViewUnlock: Equatable, Identifiable {
         for option in starter.options { out.addOption(option) }
         return out
     }
-}
 
-enum TypeEditing {
     /// The chat request "Suggest with AI" drafts (tagSchemaAiPrompt): the
     /// chat reads the notes and proposes; nothing changes until the user
     /// says so.

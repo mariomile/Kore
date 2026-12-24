@@ -1,50 +1,5 @@
 import SwiftUI
 
-/// The thinking line above a reply (Kore's chat-thinking.tsx): while the
-/// model works the newest summary heading or "Thinking", then "Thought for
-/// 12s". With a summary it folds open on a tap.
-struct ChatThinkingLine: View {
-    let thinking: ChatThinking
-    let live: Bool
-    @State private var open = false
-    @State private var dim = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let summary = thinking.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let working = live && thinking.durationMs == nil
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            Button {
-                withAnimation(.koreSnappy) { open.toggle() }
-            } label: {
-                HStack(spacing: Tokens.space1) {
-                    Text(thinking.line(live: live)).font(.inter(13)).lineLimit(1)
-                        .opacity(working && dim ? 0.45 : 1)
-                    if !summary.isEmpty { KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14) }
-                }
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(minHeight: 28)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(summary.isEmpty)
-            .accessibilityIdentifier("chat-thinking")
-            .accessibilityValue(summary.isEmpty ? "" : open ? "Expanded" : "Collapsed")
-            if open, !summary.isEmpty {
-                Text(Self.styled(summary)).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
-            }
-        }
-        .onAppear { if working, !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } } }
-        .onChange(of: working) { _, now in if !now { withAnimation(.default) { dim = false } } }
-    }
-
-    private static func styled(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-    }
-}
-
 /// The notes that rode along with a question, collapsed to one pill above
 /// the reply (Kore's chat-context-sources.tsx); a row opens the note.
 struct ChatContextSources: View {
@@ -163,8 +118,7 @@ struct ChatDiffBlock: View {
 struct ChangedNoteRow: View {
     let note: ActivityRuns.ChangedNote
     let open: () -> Void
-    /// nil while the answer is still being written.
-    let undo: (() -> Void)?
+    let undo: () -> Void
     @Environment(VaultStore.self) private var store
     @State private var showsLines = false
 
@@ -197,7 +151,7 @@ struct ChangedNoteRow: View {
                 .accessibilityIdentifier("chat-changes")
                 if note.undone {
                     Text("Undone").foregroundStyle(Color(token: Tokens.textMuted)).fixedSize()
-                } else if let undo, !note.undoable.isEmpty {
+                } else if !note.undoable.isEmpty {
                     Button(action: undo) {
                         Text("Undo").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text))
                             .frame(minWidth: KoreLayout.target, minHeight: KoreLayout.target, alignment: .trailing)

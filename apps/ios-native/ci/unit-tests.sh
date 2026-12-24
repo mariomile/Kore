@@ -4,8 +4,9 @@
 #
 #   ci/unit-tests.sh all | ci/unit-tests.sh <Class or Class/testName>...
 #
-# The editor fuzz runs in a process of its own: its save check stops writing
-# after ~920 sequences, and every suite after it would see empty files.
+# The editor fuzz runs in processes of its own, one for each half: the
+# simulator's pasteboard keeps a file open for each text cut or pasted, and a
+# process that runs out of them saves empty files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : > unit.log
@@ -26,26 +27,25 @@ run() {
   if [ $red = 1 ] && ! grep -qE "Test Case .* failed" part.log; then echo "::error::xcodebuild failed outside the tests"; exit 1; fi
 }
 
+fuzz_halves=(EditorFuzzTests/testRandomEditSequences EditorFuzzTests/testRandomEditSequencesSecondHalf)
+fuzz=()
 if [ "$1" = all ]; then
   run -skip-testing:KoreNativeTests/EditorFuzzTests
-  run -only-testing:KoreNativeTests/EditorFuzzTests
+  fuzz=("${fuzz_halves[@]}")
 else
-  suites=() fuzz=()
+  suites=()
   for name in "$@"; do
     case "$name" in
-      EditorFuzzTests*) fuzz+=("-only-testing:KoreNativeTests/$name") ;;
+      EditorFuzzTests) fuzz+=("${fuzz_halves[@]}") ;;
+      EditorFuzzTests/*) fuzz+=("$name") ;;
       *) suites+=("-only-testing:KoreNativeTests/$name") ;;
     esac
   done
   [ ${#suites[@]} -eq 0 ] || run "${suites[@]}"
-  [ ${#fuzz[@]} -eq 0 ] || run "${fuzz[@]}"
 fi
+for name in ${fuzz[@]+"${fuzz[@]}"}; do run "-only-testing:KoreNativeTests/$name"; done
 
 grep -vE '^(#|$)' ci/known-failures.txt > known.txt
 new=$(sed -nE "s/.*Test Case '-\[KoreNativeTests\.([A-Za-z0-9_]+ [A-Za-z0-9_]+)\]' failed.*/\1/p" unit.log | sort -u | grep -vEf known.txt || true)
 if [ -n "$new" ]; then echo "::error::new failures:"; echo "$new"; exit 1; fi
-# The fuzz is known to fail its save check; a thrown exception is not.
-if grep EditorFuzzTests unit.log | grep -E "Exception|crash|Range \{"; then
-  echo "::error::the editor fuzz threw"; exit 1
-fi
 echo "Only known failures, if any."

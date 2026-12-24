@@ -149,7 +149,19 @@ extension Vault {
         let text = String(decoding: data, as: UTF8.self) as NSString
         guard offset < text.length else { return "" }
         let line = text.substring(with: text.lineRange(for: NSRange(location: offset, length: 0)))
-        return String(InlineEmbeds.reading(line).trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
+        return Self.quote(InlineEmbeds.reading(line).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// The start of a long line: cut between words, never inside a link.
+    static func quote(_ line: String, limit: Int = 240) -> String {
+        guard line.count > limit else { return line }
+        var start = line.prefix(limit)
+        if let open = start.range(of: "[[", options: .backwards), open.lowerBound > start.startIndex, !start[open.upperBound...].contains("]]") {
+            start = start[..<open.lowerBound]
+        } else if let space = start.lastIndex(of: " ") {
+            start = start[..<space]
+        }
+        return start.trimmingCharacters(in: .whitespaces) + "…"
     }
 
     /// The notes `path` links to.

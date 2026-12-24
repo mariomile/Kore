@@ -578,7 +578,7 @@ struct AboutGroup: View {
     private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
 
     var body: some View {
-        KoreSection(label: "About Kore Native", footer: "An experiment: a native iPhone Kore next to the main app.") {
+        KoreSection(label: "About Kore") {
             KoreValueRow(title: "Notes", value: "\(store.notes.count)")
             KoreValueRow(title: "Version", value: AboutPage.version)
             KoreButtonRow(row: KoreRow(title: "Privacy Policy", trailingView: AnyView(

@@ -218,7 +218,7 @@ struct ChatScreen: View {
                     flash("Chat copied")
                 } label: { Label("Copy chat", image: "Copy") }.disabled(!settled)
                 Button(action: saveAsNote) { Label("Save as note", image: "NotePlus") }.disabled(!settled)
-                Button(role: .destructive) { chat.deleteCurrent() } label: { Label("Delete", image: "Trash") }.disabled(!settled)
+                Button(role: .destructive) { chat.delete(chat.current.id) } label: { Label("Delete", image: "Trash") }.disabled(!settled)
             }
         } label: {
             HStack(spacing: Tokens.space1) {
@@ -351,7 +351,7 @@ struct ChatScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(chat.current.messages) { message in
-                        MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                        MessageView(message: message, progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                                     openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
                                     undo: { note in undo(note, in: message) },
                                     saveReply: { saveReply(message.id) })
@@ -485,9 +485,7 @@ struct ChatScreen: View {
         .padding(Tokens.space3)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Tokens.radius2xl))
         .glassEffectID("composer", in: addGlass)
-        .overlay {
-            if thinking { ThinkingGlow(cornerRadius: Tokens.radius2xl).transition(.opacity) }
-        }
+        .composerGlow(chat.streaming, tones: Appearance.glow, radius: Tokens.radius2xl)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
         // Glass takes no touch of its own: the pull starts from the gaps too.
         .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
@@ -508,16 +506,9 @@ struct ChatScreen: View {
         .wrappedInGlassContainer(spacing: Tokens.space3)
         .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
-        .animation(.easeInOut(duration: 0.45), value: thinking)
         .animation(.koreSnappy, value: chat.attached)
         .animation(.koreSnappy, value: chat.attachedImages)
         .animation(.koreSnappy, value: chat.attachedFiles)
-    }
-
-    /// Waiting for the first words of a reply.
-    private var thinking: Bool {
-        guard chat.streaming, let last = chat.current.messages.last else { return false }
-        return last.role == .assistant && last.text.isEmpty
     }
 
     private var plusButton: some View {
@@ -627,17 +618,14 @@ struct ChatScreen: View {
         .alert("Kore can't listen", isPresented: Binding(get: { dictation.denied }, set: { dictation.denied = $0 })) {
             Button("OK") {}
         } message: {
-            Text("Allow the microphone and speech recognition for Kore Native in Settings.")
+            Text("Allow the microphone and speech recognition for Kore in Settings.")
         }
     }
 
     private var sendButton: some View {
         let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
         return Button {
-            if steering {
-                chat.stop()
-                send(draft)
-            } else if chat.streaming { chat.stop() } else { send(draft) }
+            if chat.streaming, !steering { chat.stop() } else { send(draft) }
         } label: {
             KoreIcon(name: chat.streaming && !steering ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
@@ -660,6 +648,9 @@ struct ChatScreen: View {
 
     private func send(_ text: String) {
         dictation.stop()
+        // New words steer: they stop the reply that is on its way.
+        if steering { chat.stop() }
+        guard !chat.streaming else { return }
         chat.send(text, vault: store.vault, onWrite: wrote)
         draft = ""
     }
@@ -679,14 +670,14 @@ struct ChatScreen: View {
         store.noteChangedOnDisk(path)
     }
 
-    /// Undo on a changed note: it goes back, or a toast says why not.
+    /// Undo on a changed note: it goes back and its row says so, or a toast
+    /// says why not.
     private func undo(_ note: ActivityRuns.ChangedNote, in message: ChatMessage) {
         let paths = Set(note.undoable.flatMap { $0.changes ?? [] }.map(\.path))
         let problem = chat.undo(note, in: message, vault: store.vault)
         // One that stops half way still put the newer changes back.
         for path in paths { store.noteChangedOnDisk(path) }
-        if problem == nil { Haptics.impact(.soft) }
-        flash(problem ?? "Undone")
+        if let problem { flash(problem) } else { Haptics.impact(.soft) }
     }
 
     private func flash(_ text: String) {
@@ -708,11 +699,14 @@ private extension View {
 
 private struct MessageView: View {
     let message: ChatMessage
-    let streaming: Bool
+    /// What the AI does now; nil once the answer has ended.
+    let progress: ChatProgress?
     let openNote: (String) -> Void
     let retry: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
     let saveReply: () -> Void
+
+    private var streaming: Bool { progress != nil }
 
     var body: some View {
         if message.role == .user {
@@ -747,11 +741,9 @@ private struct MessageView: View {
                 if let paths = message.sources, !paths.isEmpty {
                     ChatContextSources(paths: paths, openNote: openNote)
                 }
-                if let thinking = message.thinking {
-                    ChatThinkingLine(thinking: thinking, live: streaming)
+                ChatStatusLine(message: message, progress: progress, style: status) { line in
+                    if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
-                let steps = ActivityRuns.steps(message.activity)
-                if !steps.isEmpty { ActivityFold(lines: steps, working: streaming, openNote: openNote) }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
                     if !streaming {
@@ -769,14 +761,13 @@ private struct MessageView: View {
                             .accessibilityIdentifier("chat-save-reply")
                         }
                     }
-                } else if streaming, message.thinking == nil {
-                    ThinkingDots()
                 }
-                let changed = ActivityRuns.changed(message.activity)
+                // With their Undo, so once the answer has ended.
+                let changed = streaming ? [] : ActivityRuns.changed(message.activity)
                 if !changed.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(changed) { note in
-                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: streaming ? nil : { undo(note) })
+                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: { undo(note) })
                         }
                     }
                 }
@@ -800,63 +791,12 @@ private struct MessageView: View {
         }
     }
 
-    /// The user's words without the attached-notes line the model reads.
-    private static func userText(_ text: String) -> String {
-        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
-        let names = text[range.upperBound...].dropLast()
-            .components(separatedBy: ", ")
-            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
-        let words = String(text[..<range.lowerBound])
-        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
-    }
-}
-
-/// What the reply read and looked up: open while it works, then one line
-/// ("Read Roadmap and Q4 Plan"); a tap opens or folds it.
-private struct ActivityFold: View {
-    let lines: [ToolActivity]
-    let working: Bool
-    let openNote: (String) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var toggled: Bool?
-
-    private var open: Bool { toggled ?? working }
-
-    private var title: String {
-        if working { return "Working" }
-        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
-        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
+    private var status: ChatStatusStyle {
+        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted),
+                        icon: 18, target: KoreLayout.target)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            Button {
-                withAnimation(.koreSnappy) { toggled = !open }
-            } label: {
-                HStack(spacing: Tokens.space2) {
-                    if working { ProgressView().controlSize(.mini) }
-                    Text(title).font(.kore(.secondary)).lineLimit(1)
-                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
-                }
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(minHeight: KoreLayout.target)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("chat-activity-fold")
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-            if open {
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    ForEach(lines) { line in
-                        if line.failed { FailedToolRow(line: line) } else { step(line) }
-                    }
-                }
-                .accessibilityLabel("Tool activity")
-                .transition(.opacity)
-            }
-        }
-    }
-
+    /// A step that worked; one about a single note opens it.
     private func step(_ line: ToolActivity) -> some View {
         Button {
             if let path = line.paths.first { openNote(path) }
@@ -871,6 +811,15 @@ private struct ActivityFold: View {
         }
         .buttonStyle(.plain)
         .disabled(line.paths.count != 1)
+    }
+    /// The user's words without the attached-notes line the model reads.
+    private static func userText(_ text: String) -> String {
+        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
+        let names = text[range.upperBound...].dropLast()
+            .components(separatedBy: ", ")
+            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
+        let words = String(text[..<range.lowerBound])
+        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
     }
 }
 
@@ -914,26 +863,6 @@ struct FailedToolRow: View {
     }
 }
 
-/// Three dots that breathe while the first words are on their way.
-private struct ThinkingDots: View {
-    @State private var on = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<3) { i in
-                Circle()
-                    .fill(Color(token: Tokens.textMuted))
-                    .frame(width: 7, height: 7)
-                    .opacity(on ? 1 : 0.3)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
-            }
-        }
-        .frame(minHeight: KoreLayout.glyphSlot)
-        .onAppear { on = true }
-        .accessibilityLabel("Thinking")
-    }
-}
-
 /// A reply's Markdown: headings, lists, quotes and code blocks as blocks,
 /// inline marks through Foundation's parser, and [[wiki links]] as tappable
 /// links that open the note.
@@ -959,8 +888,8 @@ struct MarkdownText: View {
     private enum Block {
         case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
         /// Kore's read-only reply view also draws these (chat-turn.tsx):
-        /// a horizontal rule, a table, an image, and a `::note{path}` card.
-        case rule, table(ReplyTable), image(URL, String), note(String)
+        /// a horizontal rule, a table, a `::note{path}` card, and pictures.
+        case rule, table(ReplyTable), embed(ReplyEmbed)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -1006,10 +935,10 @@ struct MarkdownText: View {
                 headFont: .kore(.control, .semibold), headInk: Color(token: Tokens.textSecondary),
                 font: .kore(.control), ink: Color(token: Tokens.text)), inline: Self.inline)
                 .equatable()
-        case .image(let url, let alt):
-            ReplyImage(url: url, alt: alt)
-        case .note(let path):
+        case .embed(.note(let path)):
             ChatNoteCard(path: path)
+        case .embed(.pictures(let pictures)):
+            ReplyPicturesView(pictures: pictures, radius: Tokens.radiusXl, font: .kore(.secondary), ink: Color(token: Tokens.textMuted))
         }
     }
 
@@ -1024,7 +953,7 @@ struct MarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
             if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
                 flush()
                 if case .table(let table) = reading { blocks.append(.table(table)) }
@@ -1036,17 +965,11 @@ struct MarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
+            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
-            // A ::note{path} line of its own becomes a card (core note-directives.ts);
-            // an unsafe path stays as text.
-            if let match = line.wholeMatch(of: /::note\{path="([^"]+)"\}/), Self.safeNotePath(String(match.1)) {
-                flush(); blocks.append(.note(String(match.1))); continue
-            }
+            if let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil {
                 flush(); blocks.append(.rule); continue
-            }
-            if let match = line.wholeMatch(of: /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/), let url = URL(string: String(match.2)) {
-                flush(); blocks.append(.image(url, String(match.1))); continue
             }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
@@ -1068,18 +991,10 @@ struct MarkdownText: View {
         return blocks
     }
 
-    /// A plain vault-relative Markdown path, as core's isSafeNoteDirectivePath.
-    static func safeNotePath(_ path: String) -> Bool {
-        guard !path.isEmpty, path.count <= 512, !path.hasPrefix("/"), !path.contains("\\"),
-              path.range(of: #"^[A-Za-z]:"#, options: .regularExpression) == nil else { return false }
-        let segments = path.components(separatedBy: "/")
-        return !segments.contains { $0.isEmpty || $0 == "." || $0 == ".." } && path.lowercased().hasSuffix(".md")
-    }
-
     /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
     /// `kore-note://` links first.
     static func inline(_ text: String) -> AttributedString {
-        let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
+        let linked = ReplyEmbed.words(text).replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
             let target = String(match.1)
             let label = match.2.map(String.init) ?? target
             let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
@@ -1221,10 +1136,7 @@ private struct ChatDrawer: View {
                 Label(conversation.pinned ? "Unpin" : "Pin", image: conversation.pinned ? "PinOff" : "Pin")
             }
             Button { newTitle = conversation.title; renaming = conversation } label: { Label("Rename", image: "Pencil") }
-            Button(role: .destructive) {
-                if chat.current.id == conversation.id { chat.newChat() }
-                chat.history.delete(conversation.id)
-            } label: { Label("Delete", image: "Trash") }
+            Button(role: .destructive) { chat.delete(conversation.id) } label: { Label("Delete", image: "Trash") }
         }
     }
 }
@@ -1336,33 +1248,6 @@ private struct ChatNoteCard: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Open \(note?.displayTitle ?? path)")
-    }
-}
-
-/// An image in a reply, never drawn larger than it is (a favicon stays a
-/// favicon), with rounded corners.
-private struct ReplyImage: View {
-    let url: URL
-    let alt: String
-    @State private var image: UIImage?
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, 360))
-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
-            } else {
-                RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
-                    .fill(Color(token: Tokens.surface)).frame(height: 160)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityLabel(alt.isEmpty ? "Image" : alt)
-        .task(id: url) {
-            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            image = UIImage(data: data)
-        }
     }
 }
 

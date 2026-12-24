@@ -276,9 +276,8 @@ struct NoteEditorScreen: View {
 }
 
 extension EnvironmentValues {
-    /// The editor's tab is the one on screen: a long note behind another tab
-    /// waits to fill in (`PageFill`).
-    @Entry var editorTabActive: Bool = true
+    /// The tab the editor is in; nil outside the tabs, always on screen.
+    @Entry var tabFront: TabFront? = nil
 }
 
 struct NoteEditor: UIViewRepresentable {
@@ -429,8 +428,9 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
-        view.fill = PageFill(view: view, styler: c.styler)
-        view.fill?.isActive = context.environment.editorTabActive
+        let fill = PageFill(view: view, styler: c.styler)
+        view.fill = fill
+        context.environment.tabFront?.add(fill)
         c.observe(UIContentSizeCategory.didChangeNotification) { [weak c, weak view] _ in
             MainActor.assumeIsolated {
                 Tokens.bodySize = Tokens.scaledBody()
@@ -440,7 +440,7 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         c.styler.images = c.images
-        c.styler.folded = HeadingFolds.read(path)
+        c.styler.folded = FoldMemory.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
@@ -622,7 +622,6 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        view.fill?.isActive = context.environment.editorTabActive
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.

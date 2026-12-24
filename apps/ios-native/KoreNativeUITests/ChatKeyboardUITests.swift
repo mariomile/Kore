@@ -103,4 +103,36 @@ final class ChatKeyboardUITests: XCTestCase {
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot("chat-table")
     }
+
+    /// A note and a picture an answer points at are a card and a picture,
+    /// and a picture on the web stays a link.
+    func testAnAnswerShowsItsNoteAndItsPicture() throws {
+        let picture = URL(fileURLWithPath: try XCTUnwrap(env["KORE_VAULT"])).appendingPathComponent("assets/atlas.png")
+        try FileManager.default.createDirectory(at: picture.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let size = CGSize(width: 900, height: 600), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        try UIGraphicsImageRenderer(size: size, format: format).pngData {
+            UIColor.systemTeal.setFill(); $0.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.setFill(); $0.cgContext.fillEllipse(in: CGRect(x: 300, y: 150, width: 300, height: 300))
+        }.write(to: picture)
+        defer { try? FileManager.default.removeItem(at: picture) }
+
+        type()
+        app.typeText("Show the plan as a card")
+        app.buttons["Send"].firstMatch.tap()
+        func said(_ words: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+        XCTAssertTrue(said("That's the whole plan.").waitForExistence(timeout: 40), "the answer ends")
+        let card = app.buttons["Open Project Atlas"].firstMatch
+        XCTAssertTrue(card.exists, "the note's card")
+        let drawn = app.descendants(matching: .any).matching(identifier: "chat.picture").firstMatch
+        XCTAssertTrue(drawn.waitForExistence(timeout: 5), "the picture")
+        XCTAssertGreaterThan(drawn.frame.height, 180, "it is drawn, not named")
+        XCTAssertTrue(said("World map").exists, "the picture on the web is a link")
+        for raw in ["::note", "![", "---"] { XCTAssertFalse(said(raw).exists, "no raw \(raw)") }
+        shot("chat-embeds")
+        card.tap()
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Atlas'")).firstMatch.waitForExistence(timeout: 8), "the card opens its note")
+    }
 }

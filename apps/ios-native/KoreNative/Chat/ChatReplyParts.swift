@@ -1,6 +1,6 @@
 import Foundation
 
-// The small pieces a reply carries besides its words: the thinking line, the
+// The small pieces a reply carries besides its words: its thinking, the
 // notes that rode along, the line diff of an edit and the composer's scope
 // chip text. Pure, so the Mac app and the tests share them.
 
@@ -40,36 +40,12 @@ struct ChatThinking: Codable, Hashable, Sendable {
         since = nil
     }
 
-    /// The newest `**Heading**` of the summary: what the model is on now.
-    static func headline(_ text: String) -> String? {
-        var found: String?
-        var rest = text[...]
-        while let open = rest.range(of: "**") {
-            let after = rest[open.upperBound...]
-            guard let close = after.range(of: "**") else { break }
-            let inner = after[..<close.lowerBound]
-            if !inner.isEmpty, !inner.contains("*"), !inner.contains("\n") {
-                let trimmed = inner.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty { found = trimmed }
-            }
-            rest = after[close.upperBound...]
-        }
-        return found
-    }
-
     /// `Thought for 12s`: seconds under a minute, then minutes.
     static func label(durationMs: Int) -> String {
         let seconds = Int((Double(durationMs) / 1000).rounded())
         if seconds < 1 { return "Thought" }
         if seconds < 60 { return "Thought for \(seconds)s" }
         return "Thought for \(Int((Double(seconds) / 60).rounded()))m"
-    }
-
-    /// The line's words: while live the newest heading or "Thinking", after
-    /// it "Thought for 12s".
-    func line(live: Bool) -> String {
-        if live, durationMs == nil { return Self.headline(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? "Thinking" }
-        return Self.label(durationMs: durationMs ?? 0)
     }
 }
 

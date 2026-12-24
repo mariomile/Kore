@@ -88,9 +88,15 @@ extension NoteEditor.Coordinator {
     }
 
     private func write(_ edit: PostBlock.Edit, in view: UITextView) {
-        if edit.range.length > 0 || !edit.text.isEmpty { view.edit(edit.range, edit.text) }
-        view.selectedRange = NSRange(location: edit.caret, length: 0)
-        styler.needsFullRestyle = true
+        // Read by the edit itself. Set after it, the next key paid for the whole
+        // page (50 ms): a line that only comes in is styled with its neighbours.
+        if edit.range.length > 0 { styler.needsFullRestyle = true }
+        let caret = NSRange(location: edit.caret, length: 0)
+        if edit.range.length > 0 || !edit.text.isEmpty {
+            view.edit(edit.range, edit.text, selecting: caret)
+        } else {
+            view.selectedRange = caret
+        }
         textViewDidChange(view)
         (view as? NoteTextView)?.revealCaret()
     }

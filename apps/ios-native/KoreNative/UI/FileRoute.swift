@@ -48,6 +48,7 @@ struct NoteDestination: View {
     /// The page's own menu is moving it: it closes and opens again itself.
     @State private var leaving = false
     @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
 
     init(note: NoteSummary) { opened = note }
 
@@ -59,6 +60,7 @@ struct NoteDestination: View {
             .onAppear {
                 if since == nil { since = store.fileMoves.count }
                 follow()
+                leaveIfTrashed()
             }
             .onChange(of: store.revision) { follow() }
     }
@@ -69,6 +71,14 @@ struct NoteDestination: View {
         guard path != note.path, !path.hasPrefix(".trash/") else { return }
         if let caret = CaretMemory.saved(note.path) { CaretMemory.remember(caret, for: path) }
         followed = store.summary(at: path)
+    }
+
+    /// Back on a note deleted from another page: its editor saves nothing any
+    /// more, so the page goes too.
+    private func leaveIfTrashed() {
+        guard !leaving, let since else { return }
+        let path = store.place(of: opened.path, since: since)
+        if path != opened.path, path.hasPrefix(".trash/") { dismiss() }
     }
 
     @ViewBuilder private var page: some View {

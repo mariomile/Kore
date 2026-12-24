@@ -1,4 +1,4 @@
-# Kore Native: what's new
+# Kore for iPhone: what's new
 
 One section per TestFlight version, newest first: `## <version> (<YYYY-MM-DD>)`,
 then the changes under `### New`, `### Faster` and `### Fixed` (only the
@@ -6,6 +6,33 @@ groups it has), one `- ` line each. Settings, About Kore, What's new lists
 every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
+
+## 0.3.51 (2026-12-24)
+
+### New
+- The app is called just Kore, under its icon, in the share sheet and in the widgets.
+- Notes in cards show what is inside, in All notes and in folders: PDF pages, pictures, boards, tables, web pages and posts.
+- Edit type lists the type's views: add one, name it, move it or delete it.
+- The AI chat says in one line what it is doing now, and its message box glows while it works.
+- Answers in the chat show note cards and pictures from your vault.
+- An answer goes on while you are in another app.
+
+### Faster
+- A type's table opens at once, also with hundreds of notes.
+- Changing tab redraws only the page you go to.
+- Dragging the handles of a long selection keeps up with your finger.
+
+### Fixed
+- A note's title, properties, text and backlinks keep their places: they never overlap, and no key slips in among the properties.
+- Every property row has the same height, also in a type's filter and sort.
+- Incoming backlinks open and close in one movement, and closed they leave only their line.
+- The title in the bar changes in place, and selecting a block never doubles its words.
+- Swiping right on a wide table inside a note moves its columns and no longer closes the note.
+- A chat answer survives a dropped connection, and Retry goes on from the steps already done.
+- Bold, italic, code and links look right while the answer is being written.
+- Renaming a note by changing only its capitals keeps the note on every device.
+- After deleting an open note from its folder, Back never lands on the deleted note.
+- The Icon sheet closes with a round X, and Remove icon stands under the search.
 
 ## 0.3.50 (2026-12-23)
 

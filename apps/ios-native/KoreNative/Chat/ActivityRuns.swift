@@ -72,6 +72,17 @@ enum ActivityRuns {
         }
     }
 
+    /// The line over a finished answer: what it read, or how long it thought.
+    /// One that failed before a word has only its error to show.
+    static func finished(_ message: ChatMessage, name: (String) -> String) -> String? {
+        let steps = steps(message.activity)
+        guard steps.isEmpty else {
+            return [title(steps, name: name), failedNote(steps.count(where: \.failed))].compactMap(\.self).joined(separator: " ")
+        }
+        guard message.error == nil || !message.text.isEmpty else { return nil }
+        return message.thinking?.durationMs.map(ChatThinking.label)
+    }
+
     /// After the title when some failed: "· 1 didn’t work" (never plural).
     static func failedNote(_ count: Int) -> String? {
         count > 0 ? "\u{00B7} \(count) didn\u{2019}t work" : nil
@@ -81,6 +92,9 @@ enum ActivityRuns {
     static func failedLabel(_ tool: String) -> String {
         "Couldn\u{2019}t " + (phrases[tool] ?? fallback(tool))
     }
+
+    /// Every tool Kore has words for.
+    static var tools: [String] { phrases.keys.sorted() }
 
     private static func fallback(_ tool: String) -> String {
         let words = tool.replacing(#/[_-]+/#, with: " ").trimmingCharacters(in: .whitespaces)

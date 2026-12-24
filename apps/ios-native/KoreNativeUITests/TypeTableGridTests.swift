@@ -82,7 +82,8 @@ final class TypeTableGridTests: XCTestCase {
         element("Earliest first").tap()
         pause(1)
         XCTAssertEqual(column("due").value as? String, "Earliest first")
-        let first = element("Night garden 01")
+        // The title itself: its fields say "Night garden 01, Status".
+        let first = app.buttons.matching(NSPredicate(format: "label == %@", "Night garden 01")).firstMatch
         XCTAssertTrue(first.isHittable, "the earliest is on top")
         let left = first.frame.minX, below = column("title").frame.maxY
         XCTAssertGreaterThanOrEqual(first.frame.minY, below - 1)

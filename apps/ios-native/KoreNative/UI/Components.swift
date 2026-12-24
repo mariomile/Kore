@@ -502,9 +502,15 @@ struct ScrollEdgeFade: View {
 
     var body: some View {
         let page = Color(token: Tokens.surfaceApp)
-        LinearGradient(colors: [page, page.opacity(0)],
+        // It lets go slowly: a straight ramp shows half a line's letters with
+        // their tops gone, which reads as a cut.
+        LinearGradient(stops: [.init(color: page, location: 0),
+                               .init(color: page.opacity(0.94), location: 0.3),
+                               .init(color: page.opacity(0.7), location: 0.55),
+                               .init(color: page.opacity(0.25), location: 0.8),
+                               .init(color: page.opacity(0), location: 1)],
                        startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
-            .frame(height: Tokens.space6)
+            .frame(height: Tokens.space8)
             .opacity(shown ? 1 : 0)
             .animation(.easeOut(duration: 0.15), value: shown)
             .allowsHitTesting(false)

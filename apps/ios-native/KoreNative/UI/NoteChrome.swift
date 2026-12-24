@@ -1468,9 +1468,8 @@ final class NoteTextView: UITextView {
     /// with the same code as the format bar.
     enum Command: Equatable {
         case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, circleTask, wikiLink, indent, outdent, moveUp, moveDown
-        /// The Tab and Shift-Tab keys: a list item sinks or lifts, a code
-        /// line takes a tab, a table moves cell to cell, elsewhere nothing.
-        case tab, shiftTab
+        /// Tab, Shift-Tab and Shift-Return, which act as `NoteKeys` says.
+        case key(NoteKeys.Key)
         /// The iPad keyboard's block commands (Tauri keymap.ts): Ask AI on the
         /// selection, zoom in and out, move the branch, fold the heading,
         /// turn the block into a page.
@@ -1507,8 +1506,9 @@ final class NoteTextView: UITextView {
         ("k", [.command, .shift], "Link to Note", .wikiLink),
         ("]", .command, "Indent", .indent),
         ("[", .command, "Outdent", .outdent),
-        ("\t", [], "Indent", .tab),
-        ("\t", .shift, "Outdent", .shiftTab),
+        ("\r", .shift, "Line Break", .key(.lineBreak)),
+        ("\t", [], "Indent", .key(.tab)),
+        ("\t", .shift, "Outdent", .key(.backtab)),
         (UIKeyCommand.inputUpArrow, .alternate, "Move Up", .moveUp),
         (UIKeyCommand.inputDownArrow, .alternate, "Move Down", .moveDown),
         ("j", [.command, .shift], "Ask AI", .askAI),
@@ -1527,9 +1527,6 @@ final class NoteTextView: UITextView {
             commands.append(escape)
         }
         guard onCommand != nil else { return commands }
-        let softBreak = UIKeyCommand(title: "Line Break", action: #selector(softBreakPressed), input: "\r", modifierFlags: .shift)
-        softBreak.wantsPriorityOverSystemBehavior = true
-        commands.append(softBreak)
         for (index, shortcut) in Self.shortcuts.enumerated() {
             let command = UIKeyCommand(title: shortcut.2, action: #selector(shortcutPressed(_:)), input: shortcut.0, modifierFlags: shortcut.1, propertyList: index)
             command.wantsPriorityOverSystemBehavior = true
@@ -1547,29 +1544,6 @@ final class NoteTextView: UITextView {
         for edge in [NSMaxRange(selection), selection.location] where selectedRange.length > 0 {
             selectedRange = NSRange(location: edge, length: 0)
         }
-    }
-
-    /// Shift-Return: a line break inside the block. In a list item the new
-    /// line is indented to the item's text, so it stays the same item
-    /// (Tauri's Shift-Enter) instead of starting the next one.
-    @objc private func softBreakPressed() {
-        guard isEditable else { return }
-        let text = textStorage.string as NSString
-        let selection = selectedRange
-        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
-        let lineText = text.substring(with: NSRange(location: line.location, length: selection.location - line.location))
-        var indent = ""
-        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\#(TaskMarks.box) )?"#, options: .regularExpression) {
-            let lead = lineText[m].prefix { $0 == " " || $0 == "\t" }
-            indent = String(lead) + String(repeating: " ", count: lineText[m].count - lead.count)
-        } else if let m = lineText.range(of: #"^[ \t]+"#, options: .regularExpression) {
-            indent = String(lineText[m])
-        }
-        let insert = "\n" + indent
-        edit(selection, insert)
-        selectedRange = NSRange(location: selection.location + (insert as NSString).length, length: 0)
-        delegate?.textViewDidChange?(self)
-        revealCaret()
     }
 
     @objc private func shortcutPressed(_ sender: UIKeyCommand) {

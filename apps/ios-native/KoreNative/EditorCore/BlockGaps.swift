@@ -290,11 +290,7 @@ enum BlockGaps {
         let protected = BlockModel.protectedRanges(text)
         if let properties = protected.frontmatter, NSLocationInRange(line.location, properties) { return true }
         return protected.fences.contains { fence in
-            if NSLocationInRange(line.location, fence) { return !(atEnd && NSMaxRange(fence) == NSMaxRange(line)) }
-            // The empty last line of a note whose last fence is still open.
-            guard line.location == text.length, NSMaxRange(fence) == text.length else { return false }
-            let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
-            return last.location == fence.location || !text.substring(with: last).trimmingCharacters(in: .whitespaces).hasPrefix("```")
+            BlockModel.holds(fence, line, in: text) && !(atEnd && NSMaxRange(fence) == NSMaxRange(line))
         }
     }
 

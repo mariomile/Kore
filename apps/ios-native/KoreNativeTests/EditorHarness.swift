@@ -81,6 +81,14 @@ final class EditorHarness {
         return all.filter { $0 != path && $0.hasSuffix(".md") }
     }
 
+    /// Another text in the same editor: what was typed is saved first, so no
+    /// late save meets it.
+    func open(_ text: String) throws {
+        save()
+        try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        reopen()
+    }
+
     /// Saves now and waits for the write, and for the page to hear of it.
     func save() {
         coordinator.flush()
@@ -146,6 +154,21 @@ final class EditorHarness {
             Self.spin(0)
         }
     }
+
+    /// The hardware Delete key, which takes what is after the caret.
+    func forwardDelete() {
+        var range = view.selectedRange
+        if range.length == 0 {
+            guard range.location < (text as NSString).length else { return }
+            range = (text as NSString).rangeOfComposedCharacterSequence(at: range.location)
+        }
+        if coordinator.textView(view, shouldChangeTextIn: range, replacementText: "") {
+            view.selectedRange = range
+            view.deleteBackward()
+        }
+        Self.spin(0)
+    }
+
     /// A tap or arrow placing the caret: the view tells its delegate.
     func select(_ range: NSRange) {
         view.selectedRange = range

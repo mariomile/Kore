@@ -374,6 +374,14 @@ extension NoteEditor.Coordinator {
         revealCaret(in: view)
     }
 
+    /// Words dropped at `place` go in as pasted ones do.
+    func drop(_ words: String, at place: Int) {
+        guard let view = textView, !words.isEmpty else { return }
+        let spot = NSRange(location: min(place, view.textStorage.length), length: 0)
+        view.selectedRange = spot
+        write(words, over: spot, in: view)
+    }
+
     /// Several lines pasted on a list item (`TypingRules.pasteInItem`):
     /// what they replace and what goes there. Nil for any other paste.
     private func listPaste(_ pasted: String, at selection: NSRange, in view: UITextView) -> (NSRange, String)? {
@@ -455,5 +463,29 @@ extension NoteEditor.Coordinator {
 extension NoteEditor.Coordinator: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         attach(urls)
+    }
+}
+
+/// Words dragged in from another app are written by the editor, as pasted ones
+/// are (`paste(in:)`): UIKit's own drop would put them where its rules don't.
+extension NoteEditor.Coordinator: UITextDropDelegate {
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
+        guard isOwnDrop(drop) else { return drop.suggestedProposal }
+        let proposal = UITextDropProposal(operation: .copy)
+        proposal.dropPerformer = .delegate
+        return proposal
+    }
+
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+        guard isOwnDrop(drop), let view = textView else { return }
+        let place = view.offset(from: view.beginningOfDocument, to: drop.dropPosition)
+        _ = drop.dropSession.loadObjects(ofClass: NSString.self) { [weak self] items in
+            let words = items.compactMap { $0 as? NSString }.map { $0 as String }.joined(separator: "\n")
+            DispatchQueue.main.async { self?.drop(words, at: place) }
+        }
+    }
+
+    private func isOwnDrop(_ drop: UITextDropRequest) -> Bool {
+        !drop.isSameView && drop.dropSession.canLoadObjects(ofClass: NSString.self)
     }
 }

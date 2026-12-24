@@ -118,8 +118,9 @@ extension NoteEditor.Coordinator {
         guard let post = selectedPost(in: view) else { return false }
         switch command {
         case .toggleDone: open(post, in: view); return true
-        case .tab, .indent: return applyToPost(.indent, in: view)
-        case .shiftTab, .outdent: return applyToPost(.outdent, in: view)
+        case .key(.tab), .indent: return applyToPost(.indent, in: view)
+        case .key(.backtab), .outdent: return applyToPost(.outdent, in: view)
+        case .key: return changeAtPost(view.selectedRange, "\n", in: view)
         case .moveUp: return applyToPost(.moveUp, in: view)
         case .moveDown: return applyToPost(.moveDown, in: view)
         case .bullets, .numbers, .checklist, .wikiLink: writeUnder(post, in: view); return false

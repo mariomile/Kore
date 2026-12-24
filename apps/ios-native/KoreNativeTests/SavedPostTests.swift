@@ -79,6 +79,7 @@ final class SavedPostTests: XCTestCase {
             ("an address", { $0.paste("https://example.com/Hi") }),
             ("a key", { $0.key("Hi") }),
             ("dictation", { $0.view.insertText("Hi") }),
+            ("a drop on the post", { $0.coordinator.drop("Hi", at: inside.location) }),
         ]
         let selections: [(String, NSRange)] = [
             ("caret in it", NSRange(location: inside.location, length: 0)),

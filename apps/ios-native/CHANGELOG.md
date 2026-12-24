@@ -33,7 +33,7 @@ words for the person using the app: what they can now do, what works better.
 - Renaming a note by changing only its capitals keeps the note on every device.
 - After deleting an open note from its folder, Back never lands on the deleted note.
 - The Icon sheet closes with a round X, and Remove icon stands under the search.
-- Undo after pasting words under a saved post takes them back; it could close the app.
+- Words pasted in a note always land where the cursor is, also at a saved post, and Undo takes them back; it could close the app.
 
 ## 0.3.50 (2026-12-23)
 

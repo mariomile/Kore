@@ -1,0 +1,196 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Kore_Native
+
+/// A long note read halfway while the page around it changes width: the
+/// sidebar shown and hidden, the window pulled, a split opened. The line being
+/// read stays, and the rest of the note is whole all the way to its end.
+@MainActor final class LongNotePlaceTests: XCTestCase {
+    private struct Page {
+        let window: NSWindow
+        let text: MacNoteTextView
+        let clip: NSClipView
+        let layout: NSTextLayoutManager
+        let root: URL
+    }
+
+    private var pages: [Page] = []
+
+    override func tearDown() async throws {
+        for page in pages {
+            page.window.close()
+            try? FileManager.default.removeItem(at: page.root)
+        }
+        pages = []
+    }
+
+    private func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    /// Paragraphs of every length, so that a narrower column gives more rows.
+    /// The caret is at the note's end, far from what is read.
+    private func page(paragraphs: Int) throws -> Page {
+        let words = (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }
+        let text = "---\nstatus: active\n---\n# Harbour log\n" + words.joined(separator: "\n\n")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-place-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let vault = Vault(root: root)
+        try text.write(to: vault.url(for: "Made up.md"), atomically: true, encoding: .utf8)
+        let editor = MacEditor(path: "Made up.md", vault: vault, header: Color.clear.frame(height: 24),
+                               footer: AnyView(Color.clear.frame(height: 84)), titleAccessory: AnyView(Color.clear.frame(height: 252)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: editor)
+        window.orderFrontRegardless()
+        wait(0.6)
+        func find(_ view: NSView) -> MacNoteTextView? { (view as? MacNoteTextView) ?? view.subviews.lazy.compactMap(find).first }
+        let view = try XCTUnwrap(window.contentView.flatMap(find))
+        let page = Page(window: window, text: view, clip: try XCTUnwrap(view.enclosingScrollView).contentView,
+                        layout: try XCTUnwrap(view.textLayoutManager), root: root)
+        pages.append(page)
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        wait(0.3)
+        return page
+    }
+
+    /// Scrolls to the note's middle, a line 30 pt under the window's top.
+    private func readHalfway(_ page: Page, paragraphs: Int) throws -> NSRange {
+        let line = (page.text.string as NSString).range(of: "Line \(paragraphs / 2) ")
+        page.text.scrollRangeToVisible(line)
+        wait(0.4)
+        scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(line)).minY - 30)
+        wait(0.4)
+        return line
+    }
+
+    private func scroll(_ page: Page, to offset: CGFloat) {
+        page.clip.setBoundsOrigin(NSPoint(x: 0, y: max(0, min(offset, page.text.frame.height - page.clip.bounds.height))))
+        page.text.enclosingScrollView?.reflectScrolledClipView(page.clip)
+    }
+
+    private func place(_ line: NSRange, on page: Page) throws -> CGFloat {
+        try XCTUnwrap(page.text.firstRectForLine(line)).minY - page.clip.bounds.minY
+    }
+
+    /// The lines drawn now stand one under the other, and the backlinks come
+    /// into sight only under the last of them.
+    private func expectWhole(_ page: Page, _ step: String) throws {
+        let drawn = try XCTUnwrap(page.layout.textViewportLayoutController.viewportRange), document = page.layout.documentRange
+        var end: CGFloat?, faults: [String] = []
+        page.layout.enumerateTextLayoutFragments(from: drawn.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(drawn.endLocation) == .orderedAscending else { return false }
+            let frame = fragment.layoutFragmentFrame
+            if let end, abs(frame.minY - end) > 1 { faults.append("\(frame.minY - end) before \(frame)") }
+            end = frame.maxY
+            return true
+        }
+        XCTAssertEqual(faults, [], "\(step): the lines stand one under the other")
+        let footer = try XCTUnwrap(page.text.footer), shown = page.clip.bounds
+        guard footer.frame.minY < shown.maxY else { return }
+        XCTAssertEqual(drawn.endLocation.compare(document.endLocation), .orderedSame, "\(step): the backlinks show, and the text above them ends there")
+        XCTAssertGreaterThanOrEqual(footer.frame.minY, (end ?? 0) + page.text.textContainerOrigin.y - 1, "\(step): the backlinks are under the text")
+    }
+
+    private func pull(_ page: Page, to width: CGFloat) -> Double {
+        let began = CFAbsoluteTimeGetCurrent()
+        page.window.setContentSize(NSSize(width: width, height: 600))
+        page.text.layoutSubtreeIfNeeded()
+        return (CFAbsoluteTimeGetCurrent() - began) * 1000
+    }
+
+    /// Pulls the page through every width, the line being read watched, then
+    /// scrolls to the note's end.
+    private func expectPlaceKept(paragraphs: Int, laidOut: Bool, within slack: CGFloat = 2) throws {
+        let page = try page(paragraphs: paragraphs)
+        if laidOut { page.layout.ensureLayout(for: page.layout.documentRange) }
+        let line = try readHalfway(page, paragraphs: paragraphs), clip = page.clip
+        let start = try place(line, on: page), scrolled = clip.bounds.minY
+        XCTAssertGreaterThan(scrolled, 2_000, "halfway down")
+        var highest = scrolled
+        let watch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { _ in
+            MainActor.assumeIsolated { highest = min(highest, clip.bounds.minY) }
+        }
+        var ends: Set<Int> = []
+        // The column is as wide in the first three; in the others every line wraps again.
+        for width in [900.0, 1_101, 1_000, 560, 480, 640, 1_000] {
+            let spent = pull(page, to: width), now = try place(line, on: page)
+            wait(0.4)
+            let after = try place(line, on: page)
+            ends.insert(Int(clip.bounds.minY))
+            print("[e2e] \(paragraphs) paragraphs, page \(width) wide in \(spent) ms: the line at \(now), then \(after), the page at \(clip.bounds.minY) of \(page.text.frame.height), the column \(page.text.textContainer?.size.width ?? 0)")
+            XCTAssertEqual(now, start, accuracy: slack, "\(width): the line being read stays, at once")
+            XCTAssertEqual(after, start, accuracy: slack, "\(width): and once the page has settled")
+            try expectWhole(page, "\(width)")
+        }
+        NotificationCenter.default.removeObserver(watch)
+        XCTAssertGreaterThan(ends.count, 2, "the lines above did wrap again")
+        XCTAssertGreaterThan(highest, scrolled / 2, "never by the top of the page")
+        if laidOut { XCTAssertEqual(clip.bounds.minY, scrolled, accuracy: 4, "back where it began") }
+
+        // The reader scrolls: the page goes where it is taken, and stays there.
+        let before = try place(line, on: page)
+        scroll(page, to: clip.bounds.minY - 400)
+        page.text.needsLayout = true
+        wait(0.4)
+        XCTAssertEqual(try place(line, on: page), before + 400, accuracy: 2, "the reader moves the page")
+
+        // Down to the end, a screen at a time.
+        var steps = 0
+        let faults = testRun?.failureCount
+        while clip.bounds.maxY < page.text.frame.height - 1, steps < 400 {
+            scroll(page, to: clip.bounds.minY + 500)
+            wait(0.03)
+            steps += 1
+            try expectWhole(page, "\(steps) screens on, at \(clip.bounds.minY) of \(page.text.frame.height)")
+            guard testRun?.failureCount == faults else { break }
+        }
+        print("[e2e] \(paragraphs) paragraphs, \(steps) screens to the end: the page at \(clip.bounds.minY) of \(page.text.frame.height)")
+        try expectEnd(page, "scrolled to the end")
+    }
+
+    /// The page's end: the last line drawn, the backlinks under it, nothing cut.
+    private func expectEnd(_ page: Page, _ step: String) throws {
+        wait(0.4)
+        try expectWhole(page, step)
+        let footer = try XCTUnwrap(page.text.footer)
+        XCTAssertLessThan(footer.frame.minY, page.clip.bounds.maxY, "\(step): the backlinks are in sight")
+        XCTAssertGreaterThanOrEqual(page.text.frame.height, footer.frame.maxY - 1, "\(step): whole")
+    }
+
+    func testALongNoteKeepsItsPlaceWhateverThePageIsWide() throws {
+        try expectPlaceKept(paragraphs: 160, laidOut: true)
+    }
+
+    /// Reached by a link or a search: TextKit has only guessed what is above.
+    func testANoteReachedInItsMiddleKeepsItsPlace() throws {
+        try expectPlaceKept(paragraphs: 160, laidOut: false)
+    }
+
+    /// Some 80 pages of text. The line may move by a row in a narrow column.
+    func testAVeryLongNoteKeepsItsPlace() throws {
+        try expectPlaceKept(paragraphs: 1_600, laidOut: false, within: 28)
+    }
+
+    /// The scroller dragged to its end, or ⌘↓, right after the lines wrapped again.
+    func testTheEndIsWholeRightAfterTheLinesWrapAgain() throws {
+        for byKey in [true, false] {
+            for width in [560.0, 1_000] {
+                let page = try page(paragraphs: 160)
+                _ = try readHalfway(page, paragraphs: 160)
+                for step in [480, 640, width] { _ = pull(page, to: step); wait(0.1) }
+                let height = page.text.frame.height
+                if byKey { page.text.scrollToEndOfDocument(nil) } else { scroll(page, to: .infinity) }
+                wait(0.05)
+                print("[e2e] the end, \(width) wide, \(byKey ? "by key" : "dragged"): the page at \(page.clip.bounds.minY) of \(page.text.frame.height), \(height) before")
+                try expectWhole(page, "\(width), \(byKey ? "by key" : "dragged")")
+                // Dragged to a page that was measured short, the reader goes on down.
+                for _ in 0..<20 where page.clip.bounds.maxY < page.text.frame.height - 1 {
+                    scroll(page, to: page.clip.bounds.minY + 500)
+                    wait(0.03)
+                }
+                try expectEnd(page, "\(width), \(byKey ? "by key" : "dragged")")
+            }
+        }
+    }
+}

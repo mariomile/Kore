@@ -1785,9 +1785,12 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func doCommand(by selector: Selector) {
-        isDeleting = NSStringFromSelector(selector).hasPrefix("delete")
+        let name = NSStringFromSelector(selector), before = selectedRange()
+        isDeleting = name.hasPrefix("delete")
         defer { isDeleting = false }
         super.doCommand(by: selector)
+        // The room between two blocks is no stop for the arrows.
+        if name.hasPrefix("move"), selectedRange() != before, isCaretOnBreak { super.doCommand(by: selector) }
     }
 
     /// Backspace right after a block's marker (list, task, heading, quote)

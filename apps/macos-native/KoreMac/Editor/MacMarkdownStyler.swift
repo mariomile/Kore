@@ -1287,8 +1287,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // Blank line: the first one under a block is its break, drawn as the
         // block gap only; the others are empty lines that show (BlockGaps).
+        // The one holding the caret shows too, whatever the syntax setting.
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
-            if !active, BlockGaps.isBreak(line, in: text) {
+            if !editingLine, BlockGaps.isBreak(line, in: text) {
                 let p = NSMutableParagraphStyle()
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 s.addAttribute(.paragraphStyle, value: p, range: line)

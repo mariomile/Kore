@@ -103,7 +103,7 @@ final class PaneArea: PageCard {
 
     override func layout() {
         super.layout()
-        drawLines()
+        layLines()
         guard let tree else {
             for box in boxes.values { box.frame = bounds }
             return
@@ -113,7 +113,7 @@ final class PaneArea: PageCard {
         window?.invalidateCursorRects(for: self)
     }
 
-    private func drawLines() {
+    private func layLines() {
         let gaps = look == .flat ? tree?.gaps(in: bounds, gap: Self.gap) ?? [] : []
         while lines.count > gaps.count { lines.removeLast().removeFromSuperview() }
         while lines.count < gaps.count {

@@ -69,15 +69,15 @@ private struct Columns: View {
                 .padding(.bottom, look.gutter)
                 .frame(minWidth: 360)
                 // Tabs in the sidebar leave the title bar's line to the
-                // sidebar alone (Tauri #926): the card rises to the gutter,
+                // sidebar alone (Tauri #926): the card rises to the gutter
+                // (Flat's page, which has none, to the window's top),
                 // the toggle and arrows stay over the sidebar by the lights.
                 .padding(.top, session.tabsInSidebar ? look.gutter : MacTokens.titleBar)
                 .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
         }
         .overlay {
             if look == .flat {
-                FlatLines(side: drawnSide, open: sideOpen, tabsAbove: !session.tabsInSidebar,
-                          split: session.tabs[session.active].tiles != nil)
+                FlatLines(side: drawnSide, open: sideOpen)
             }
         }
         // The sidebar and its collapsed strip both stay built: opening shows
@@ -308,7 +308,7 @@ extension EnvironmentValues {
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
 /// with layer actions off, so it is never animated. A split tab's panes are
-/// tiled by `PaneArea`, each in a card of its own.
+/// tiled by `PaneArea`, each in a card of its own (`PaneBox.Shape`).
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
     let pages: [KeptPage]
@@ -441,11 +441,13 @@ private struct KeptPages: NSViewRepresentable {
             takeOut(host)
         }
         let split = tree != nil
+        let tile: PaneBox.Shape = look == .flat ? .tile : .card
+        let shape = split ? tile : .page
         var boxes: [MacPane.ID: PaneBox] = [:]
         for key in front {
             guard let host = hosts.hosts[key] else { continue }
             boxes[key.pane] = host.box
-            host.box.shape = !split ? .page : look == .flat ? .tile : .card
+            host.box.shape = shape
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
             if host.visibility.focused != (key.pane == focus) { host.visibility.focused = key.pane == focus }

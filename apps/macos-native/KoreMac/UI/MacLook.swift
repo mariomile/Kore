@@ -57,17 +57,18 @@ struct FlatLines: View {
     let side: CGFloat
     /// How open the sidebar is, 1 to 0: the rail it folds to has no line.
     let open: CGFloat
-    /// The tabs run above the page, not in the sidebar.
-    let tabsAbove: Bool
-    let split: Bool
+    @Environment(MacSession.self) private var session
 
     var body: some View {
+        let tabsAbove = !session.tabsInSidebar
         Color.clear
             .overlay(alignment: .leading) { MacTokens.border.frame(width: 1).opacity(open) }
             .overlay(alignment: .top) {
-                if split {
+                if session.tabs[session.active].tiles != nil {
                     MacTokens.border.frame(height: 1)
                         .opacity(tabsAbove ? 1 : 0)
+                        // From the sidebar's line on, not over it.
+                        .padding(.leading, open)
                         // The page's top edge, wherever the tabs put it.
                         .padding(.top, tabsAbove ? MacTokens.titleBar - 1 : 0)
                         .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: tabsAbove)

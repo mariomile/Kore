@@ -38,7 +38,8 @@ final class PaneLine: NSView {
 
     override func updateLayer() {
         CATransaction.begin()
-        CATransaction.setAnimationDuration(MacTokens.reduceMotion ? 0 : 0.12)
+        // A line just made is there at once.
+        CATransaction.setAnimationDuration(line.backgroundColor == nil ? 0 : KoreTokensGen.Motion.fade)
         line.backgroundColor = (over || held ? MacTokens.borderStrongNS : MacTokens.borderNS).cgColor
         CATransaction.commit()
     }

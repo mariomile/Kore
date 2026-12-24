@@ -17,7 +17,7 @@ import XCTest
             CGRect(x: 404, y: 303, width: 404, height: 1),
         ])
         let turned = PaneTree.pane(top).splitting(top, side: .bottom, with: foot).splitting(top, side: .right, with: left)
-        XCTAssertEqual(Set(turned.gaps(in: bounds, gap: 8).map { $0.line(in: bounds) }), [
+        XCTAssertEqual(turned.gaps(in: bounds, gap: 8).map { $0.line(in: bounds) }.sorted { $0.minX < $1.minX }, [
             CGRect(x: 0, y: 303, width: 808, height: 1),
             CGRect(x: 403, y: 0, width: 1, height: 303),
         ])

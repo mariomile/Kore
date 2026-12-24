@@ -119,6 +119,19 @@ final class EditorHarness {
 
     func ret() { key("\n") }
 
+    /// The keyboard corrects the word before the caret: it asks the editor, then writes.
+    func correct(to word: String) {
+        let caret = view.selectedRange.location
+        let start = (text as NSString).rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: NSRange(location: 0, length: caret))
+        let from = start.location == NSNotFound ? 0 : NSMaxRange(start), range = NSRange(location: from, length: caret - from)
+        if coordinator.textView(view, shouldChangeTextIn: range, replacementText: word),
+           let first = view.position(from: view.beginningOfDocument, offset: from), let last = view.position(from: first, offset: range.length),
+           let place = view.textRange(from: first, to: last) {
+            view.replace(place, withText: word)
+        }
+        Self.spin(0)
+    }
+
     func backspace(_ n: Int = 1) {
         for _ in 0..<n {
             var range = view.selectedRange

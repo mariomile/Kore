@@ -1621,6 +1621,38 @@ final class EditorUndoRegressionTests: XCTestCase {
         XCTAssertEqual(NoteEditor.Coordinator.unseeded(h.text), "- abc", "UND-30: undo all gives the original, got \(h.text.debugDescription)")
     }
 
+    /// The first letter on an empty line is the editor's own edit. The
+    /// keyboard's correction of that word went over it, and Undo then left
+    /// letters behind.
+    func testUND33_aCorrectedFirstWordIsUndoneToTheStart() {
+        let places = [("above a divider", "a|\n\n---\n\nBelow.", 1), ("between two paragraphs", "a|\n\nMore words below.", 1),
+                      ("the only line", "a|", 1), ("under a list", "- a|\n\nMore words below.", 2)]
+        for (name, note, returns) in places {
+            for (typed, corrected) in [("teh", "the"), ("dont", "don't")] {
+                let h = EditorHarness(note)
+                defer { h.tearDown() }
+                let original = h.text
+                var had: Set<String> = [original]
+                for _ in 0..<returns { h.ret(); had.insert(h.text) }
+                for letter in typed { h.key(String(letter)); had.insert(h.text) }
+                h.correct(to: corrected)
+                had.insert(h.text)
+                for letter in " gatto " { h.key(String(letter)); had.insert(h.text) }
+                let words = h.text
+                XCTAssertTrue(h.marked.contains(corrected + " gatto |"), "UND-33, \(name): typed, got \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 20 {
+                    h.undo()
+                    steps += 1
+                    XCTAssertTrue(had.contains(h.text), "UND-33, \(name), \(typed): \(h.text.debugDescription) was never the note")
+                }
+                XCTAssertEqual(h.text, original, "UND-33, \(name), \(typed): undone to the start")
+                while h.view.undoManager?.canRedo == true, steps < 40 { h.redo(); steps += 1 }
+                XCTAssertEqual(h.text, words, "UND-33, \(name), \(typed): redone to the end")
+            }
+        }
+    }
+
     /// Ticking a `@repeat` task leaves the next one at the end, as a `+` task (task-repeat.ts), and one Undo takes back both.
     func testTickingARepeatAddsTheNextOccurrence() {
         let before = "- [ ] Water @repeat(weekly) [[2030-01-07]]|\n\nMore"

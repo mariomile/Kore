@@ -299,13 +299,13 @@ struct TypedFieldsCard: View {
                             .padding(.top, index == 0 ? 0 : Tokens.space3)
                             .padding(.bottom, Tokens.space1)
                         }
-                        ForEach(group.rows) { row($0) }
+                        ForEach(group.rows) { NotePropertyRow(field: $0, model: model, renaming: $renaming) }
                     }
                     if !ownLoose.isEmpty {
-                        ForEach(ownLoose) { row($0) }
+                        ForEach(ownLoose) { NotePropertyRow(field: $0, model: model, renaming: $renaming) }
                     }
                     if showAgents {
-                        ForEach(agentLoose) { row($0) }
+                        ForEach(agentLoose) { NotePropertyRow(field: $0, model: model, renaming: $renaming) }
                     }
                 }
                 .padding(.horizontal, Tokens.space4)
@@ -338,30 +338,6 @@ struct TypedFieldsCard: View {
         .renamesProperty($renaming, model: model)
     }
 
-    private func row(_ field: NoteField) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            PropertyLabelMenu(field: field, model: model, renaming: $renaming) {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: field.icon, size: 16)
-                    Text(field.name).lineLimit(1)
-                }
-                .font(.kore(.control))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(width: NoteFieldList.labelWidth, height: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            Button { tap(field) } label: {
-                PropertyValue(field: field)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(field.name), \(field.isEmpty ? "empty" : field.display)")
-            .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edits the property")
-        }
-    }
-
     private func fold(_ title: String, icon: String, turned: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Tokens.space1) {
@@ -375,15 +351,6 @@ struct TypedFieldsCard: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
-    }
-
-    private func tap(_ field: NoteField) {
-        if field.kind == .checkbox {
-            Haptics.impact(.light)
-            model.set(field.key, .bool(!(field.value == .bool(true))))
-        } else {
-            model.present(.properties(field.key))
-        }
     }
 }
 

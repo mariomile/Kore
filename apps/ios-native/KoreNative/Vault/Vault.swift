@@ -414,9 +414,9 @@ struct Vault: Sendable {
     /// The two notes a new vault starts with.
     private static let starterNotes = [
         ("Welcome.md", """
-        # Welcome to Kore Native
+        # Welcome to Kore
 
-        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+        Your notes are plain Markdown files in a folder you own.
 
         - [ ] Open a note, type, and go back
         - [x] Every change is saved to the vault on disk
@@ -427,12 +427,28 @@ struct Vault: Sendable {
         ("Ideas.md", "# Ideas\n\nA place for loose thoughts.\n"),
     ]
 
+    /// The welcome note of the builds called Kore Native: vaults they started
+    /// still hold it, and it is just as untouched there.
+    private static let earlierStarterNotes = [
+        ("Welcome.md", """
+        # Welcome to Kore Native
+
+        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+
+        - [ ] Open a note, type, and go back
+        - [x] Every change is saved to the vault on disk
+        - Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac
+
+        > Speed first: the list, the editor and the save are all native.
+        """),
+    ]
+
     /// Deletes the starter notes when nobody changed them, so connecting
     /// Kore Cloud doesn't add them to the user's real vault.
     /// Returns the paths it removed, so the list can drop them.
     @discardableResult
     func removeUntouchedStarterNotes() -> [String] {
-        Self.starterNotes.compactMap { name, text in
+        (Self.starterNotes + Self.earlierStarterNotes).compactMap { name, text in
             guard (try? read(name))?.utf8.elementsEqual(text.utf8) == true,
                   (try? FileManager.default.removeItem(at: url(for: name))) != nil else { return nil }
             Vault.wrote(url(for: name))

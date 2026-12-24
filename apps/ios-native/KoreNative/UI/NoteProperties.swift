@@ -572,15 +572,13 @@ struct NoteFieldList: View {
     @State private var unfolded = false
     @State private var renaming: NoteField?
 
-    static let labelWidth: CGFloat = 112
-
     var body: some View {
         let fields = model.fields
         let shown = fields.filter { !$0.isEmpty || $0.kind == .checkbox }
         let folded = fields.count - shown.count
         if !fields.isEmpty || !model.tags.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(unfolded ? fields : shown) { row($0) }
+                ForEach(unfolded ? fields : shown) { NotePropertyRow(field: $0, model: model, renaming: $renaming) }
                 HStack(spacing: Tokens.space1) {
                     footerButton("Add a property", icon: "Plus") { model.present(.addProperty) }
                     if folded > 0 {
@@ -592,30 +590,6 @@ struct NoteFieldList: View {
                 .padding(.leading, -Tokens.space2)
             }
             .renamesProperty($renaming, model: model)
-        }
-    }
-
-    private func row(_ field: NoteField) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            PropertyLabelMenu(field: field, model: model, renaming: $renaming) {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: field.icon, size: 14)
-                    Text(field.name).lineLimit(1)
-                }
-                .font(.kore(.control))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(width: Self.labelWidth, height: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            Button { tap(field) } label: {
-                PropertyValue(field: field)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(field.name), \(field.isEmpty ? "empty" : field.display)")
-            .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edits the property")
         }
     }
 
@@ -633,8 +607,51 @@ struct NoteFieldList: View {
         }
         .buttonStyle(PressScaleStyle())
     }
+}
 
-    private func tap(_ field: NoteField) {
+/// One property of a note: its name on the left, its value on the right. A
+/// row of one line is 44 pt for every kind of value, and a value that wraps
+/// keeps its first line level with the name.
+struct NotePropertyRow: View {
+    let field: NoteField
+    let model: NoteChromeModel
+    @Binding var renaming: NoteField?
+    @Environment(\.displayScale) private var displayScale
+
+    private static let labelWidth: CGFloat = 112
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Tokens.space3) {
+            PropertyLabelMenu(field: field, model: model, renaming: $renaming) {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: field.icon, size: 16)
+                    Text(field.name).lineLimit(1)
+                }
+                .font(.kore(.control))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .frame(width: Self.labelWidth, height: KoreLayout.rowSingle, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            Button(action: tap) {
+                PropertyValue(field: field)
+                    .padding(.vertical, inset)
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(field.name), \(field.isEmpty ? "empty" : field.display)")
+            .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edits the property")
+        }
+    }
+
+    /// What centres the value's first line in the row, a line of text being
+    /// laid out in whole pixels.
+    private var inset: CGFloat {
+        let line = (PropertyValue.lineHeight(of: field) * displayScale).rounded(.up) / displayScale
+        return max(0, (KoreLayout.rowSingle - line) / 2)
+    }
+
+    private func tap() {
         if field.kind == .checkbox {
             Haptics.impact(.light)
             model.set(field.key, .bool(!(field.value == .bool(true))))
@@ -649,10 +666,22 @@ struct NoteFieldList: View {
 struct PropertyValue: View {
     let field: NoteField
 
+    private static let chipHeight: CGFloat = 24
+    private static let tickSize: CGFloat = 20
+
+    /// The height of the value's first line, which its row centres.
+    static func lineHeight(of field: NoteField) -> CGFloat {
+        if field.kind == .checkbox { return tickSize }
+        if !field.isEmpty, field.kind == .select || field.kind == .multiselect {
+            return max(chipHeight, Tokens.role(.secondary, .medium).lineHeight)
+        }
+        return Tokens.role(.control).lineHeight
+    }
+
     var body: some View {
         if field.kind == .checkbox {
             let on = field.value == .bool(true)
-            KoreIcon(name: on ? "CheckCircle" : "Circle", size: 20)
+            KoreIcon(name: on ? "CheckCircle" : "Circle", size: Self.tickSize)
                 .foregroundStyle(Color(token: on ? Tokens.accent : Tokens.textMuted))
         } else if field.isEmpty {
             Text("Empty").font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
@@ -668,7 +697,7 @@ struct PropertyValue: View {
                             .lineLimit(1)
                             .foregroundStyle(Color(token: Tokens.optionInk(color)))
                             .padding(.horizontal, Tokens.space2)
-                            .frame(minHeight: 24)
+                            .frame(minHeight: Self.chipHeight)
                             .background(Capsule().fill(Color(token: Tokens.optionWash(color))))
                     }
                 }

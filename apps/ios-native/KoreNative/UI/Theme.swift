@@ -42,10 +42,6 @@ enum Tokens {
     static let amber = rgb(0xF59E0B)
     static let purple = rgb(0xA855F7)
     static let coolgray = rgb(0x9CA3AF)
-    /// The accent glow (`--indigo-400`, `--purple-light`, `--indigo-600`,
-    /// `--purple-glow`, `--indigo-300`): the chat's thinking light, the same
-    /// in both themes.
-    static let glow = [rgb(0x818CF8), rgb(0x9465FF), rgb(0x4F46E5), rgb(0x712FFF), rgb(0xA5B4FC)]
     /// `--scrim`: behind a menu or modal, black in every theme, its strength
     /// an opacity step.
     static let scrim = UIColor.black

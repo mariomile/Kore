@@ -21,6 +21,8 @@ struct NoteEditorScreen: View {
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
     @State private var blocks = BlockSelectionModel.shared
+    /// The page's middle, across the window.
+    @State private var middle: CGFloat?
     @State private var showAbout = false
     @State private var showVersions = false
     /// The file's text while it carries conflict markers.
@@ -121,6 +123,7 @@ struct NoteEditorScreen: View {
         editorOrConflict
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { middle = $0 }
         // Scrolled, the text fades out under the bar instead of reading
         // through its glass (the editor is UIKit: no system scroll edge).
         .overlay(alignment: .top) { TopEdgeFade(shown: chrome.scrolled) }
@@ -142,22 +145,21 @@ struct NoteEditorScreen: View {
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
-        // Selected blocks: how many and Done, in the place of the folder and ⋯.
+        // Where the note lives (Tauri's two nearest folders, #863), then its
+        // title and section, centred in the bar; while blocks are selected, how many.
+        ToolbarItem(placement: .principal) {
+            NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
+        }
+        // And Done in the place of ⋯.
         if blocks.active {
-            ToolbarItem(placement: .principal) { BlockSelectionCount() }
             ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
         } else {
             noteItems
         }
     }
 
-    /// The note's own items: where it lives, and its actions.
+    /// The note's own actions.
     @ToolbarContentBuilder private var noteItems: some ToolbarContent {
-            // Where the note lives (Tauri's two nearest folders, #863), then
-            // its title and section, centred in the bar.
-            ToolbarItem(placement: .principal) {
-                NoteBarTitle(title: note.displayTitle, folder: note.folder, chrome: chrome)
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
                 // here are in its menu with the note's actions.
@@ -274,9 +276,8 @@ struct NoteEditorScreen: View {
 }
 
 extension EnvironmentValues {
-    /// The editor's tab is the one on screen: a long note behind another tab
-    /// waits to fill in (`PageFill`).
-    @Entry var editorTabActive: Bool = true
+    /// The tab the editor is in; nil outside the tabs, always on screen.
+    @Entry var tabFront: TabFront? = nil
 }
 
 struct NoteEditor: UIViewRepresentable {
@@ -427,8 +428,9 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
-        view.fill = PageFill(view: view, styler: c.styler)
-        view.fill?.isActive = context.environment.editorTabActive
+        let fill = PageFill(view: view, styler: c.styler)
+        view.fill = fill
+        context.environment.tabFront?.add(fill)
         c.observe(UIContentSizeCategory.didChangeNotification) { [weak c, weak view] _ in
             MainActor.assumeIsolated {
                 Tokens.bodySize = Tokens.scaledBody()
@@ -438,7 +440,7 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         c.styler.images = c.images
-        c.styler.folded = HeadingFolds.read(path)
+        c.styler.folded = FoldMemory.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
@@ -620,7 +622,6 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        view.fill?.isActive = context.environment.editorTabActive
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.

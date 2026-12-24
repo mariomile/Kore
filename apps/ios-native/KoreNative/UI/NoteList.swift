@@ -999,7 +999,7 @@ struct NoteListScreen: View {
 
     /// A board or a base has its own screen; the rest opens in Quick Look.
     private func open(_ file: VaultFile) {
-        if file.kind == .canvas || file.kind == .base { path.append(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
+        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
     }
 
     /// Close in meaning and not already among the matches, whichever of the

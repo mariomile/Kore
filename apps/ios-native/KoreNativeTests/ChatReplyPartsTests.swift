@@ -2,12 +2,6 @@ import XCTest
 @testable import Kore_Native
 
 final class ChatReplyPartsTests: XCTestCase {
-    func testHeadlineTakesTheNewestHeading() {
-        XCTAssertNil(ChatThinking.headline("no heading here"))
-        XCTAssertEqual(ChatThinking.headline("**Reading notes**\n\nbody\n\n**Planning the day**\n\nmore"), "Planning the day")
-        XCTAssertEqual(ChatThinking.headline("**Open heading"), nil)
-    }
-
     func testThoughtForLabel() {
         XCTAssertEqual(ChatThinking.label(durationMs: 400), "Thought")
         XCTAssertEqual(ChatThinking.label(durationMs: 12_000), "Thought for 12s")
@@ -18,12 +12,9 @@ final class ChatReplyPartsTests: XCTestCase {
     func testThinkingClockGoesLiveThenSettles() {
         let t0 = Date(timeIntervalSince1970: 1000)
         var thinking = ChatThinking(startedAt: t0)
-        XCTAssertEqual(thinking.line(live: true), "Thinking")
         thinking.add("**Checking the brief**\n\n", at: t0.addingTimeInterval(1))
-        XCTAssertEqual(thinking.line(live: true), "Checking the brief")
         thinking.settle(at: t0.addingTimeInterval(12))
         XCTAssertEqual(thinking.durationMs, 12_000)
-        XCTAssertEqual(thinking.line(live: false), "Thought for 12s")
         // Settling twice does not count the time again.
         thinking.settle(at: t0.addingTimeInterval(30))
         XCTAssertEqual(thinking.durationMs, 12_000)

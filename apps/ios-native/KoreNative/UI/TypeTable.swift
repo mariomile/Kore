@@ -24,6 +24,7 @@ struct TypeTable: View {
     @Environment(\.writeFailed) private var writeFailed
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var loaded = false
+    @State private var pathsOnce = Once<TypeRowsKey, [String]>()
     @State private var keptOnce = Once<TypeRowsKey, TypeRows>()
     @State private var widthsOnce = Once<TypeTablePlot.WidthsKey, [String: CGFloat]>()
     @State private var plotOnce = Once<TypeTablePlot.Key, TypeTablePlot>()
@@ -44,31 +45,16 @@ struct TypeTable: View {
     }
 
     var body: some View {
-        let properties = type.properties
-        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)
-        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
-        // From every row, so the columns hold still while a search narrows them.
-        let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
-        // A search looks inside the folded groups too.
-        let folded = TypeSearch.words(query).isEmpty ? folded : []
-        let plot = plotOnce(TypeTablePlot.Key(rows: rowsKey, query: query, hidden: hidden, folded: folded, frozen: frozen, widths: widths)) {
-            TypeTablePlot(rows: TypeLens.search(typeRows.kept, query, properties: properties), properties: properties, lens: lens, hidden: hidden, folded: folded, frozen: frozen, widths: widths)
+        let paths = pathsOnce(TypeRowsKey(type: type, lens: lens, values: [:], source: source, store: store)) {
+            (source?.notes ?? store.notes(ofType: type.key)).map(\.path)
         }
-        // Until the fields are read, a filter or a group would show the wrong rows.
-        let waiting = !loaded && (!lens.filters.isEmpty || plot.grouping != nil)
         Group {
-            if waiting {
-                Color.clear.frame(maxHeight: 1)
-            } else if plot.lines.isEmpty {
-                empty
-            } else if layout == .list {
-                TypeList(plot: plot, actions: wired())
-            } else {
-                TypeTableGrid(plot: plot, lens: lens, commands: commands, actions: wired())
-            }
+            // Nothing before the fields are read: the table would be sorted,
+            // measured and built twice while the page opens, once for no values.
+            if loaded { rows } else { Color.clear.frame(maxHeight: 1) }
         }
-        .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
-            guard let read = await TypeSource.values(of: typeRows.paths, in: store, source: source) else { return }
+        .task(id: paths + [String(store.revision), String(source?.revision ?? 0)]) {
+            guard let read = await TypeSource.values(of: paths, in: store, source: source) else { return }
             values = read
             loaded = true
         }
@@ -83,6 +69,26 @@ struct TypeTable: View {
                 .environment(store)
         }
         .movesAndDeletes(moving: $moving, deleting: $deleting)
+    }
+
+    @ViewBuilder private var rows: some View {
+        let properties = type.properties
+        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)
+        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        // From every row, so the columns hold still while a search narrows them.
+        let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
+        // A search looks inside the folded groups too.
+        let folded = TypeSearch.words(query).isEmpty ? folded : []
+        let plot = plotOnce(TypeTablePlot.Key(rows: rowsKey, query: query, hidden: hidden, folded: folded, frozen: frozen, widths: widths)) {
+            TypeTablePlot(rows: TypeLens.search(typeRows.kept, query, properties: properties), properties: properties, lens: lens, hidden: hidden, folded: folded, frozen: frozen, widths: widths)
+        }
+        if plot.lines.isEmpty {
+            empty
+        } else if layout == .list {
+            TypeList(plot: plot, actions: wired())
+        } else {
+            TypeTableGrid(plot: plot, lens: lens, commands: commands, actions: wired())
+        }
     }
 
     @ViewBuilder private var empty: some View {

@@ -1079,9 +1079,11 @@ final class MacNoteTextView: NSTextView {
         guard abs(container.size.width - width) > 0.5 else { return }
         if heldPlace == nil { heldPlace = readingPlace }
         lastEnd = nil
+        edgeProbe("wrap to \(Int(width))")
         container.size = NSSize(width: width, height: container.size.height)
         // Now, before anything lays out the screen where the page stood.
         keepPlace()
+        edgeProbe("wrapped")
     }
 
     /// The line being read, from the moment the lines wrap again until the

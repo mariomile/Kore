@@ -76,9 +76,43 @@ extension MacNoteTextView {
     /// While the window's edge is pulled nobody scrolls: AppKit moved the page,
     /// and it goes back to its line.
     func releasePlace() {
-        guard !inLiveResize else { return keepPlace() }
+        edgeProbe("bounds", stack: true)
+        if EdgeProbe.cure, inLiveResize { return keepPlace() }
         guard let place = heldPlace, !isLayingOut, let clip = enclosingScrollView?.contentView,
               abs(clip.bounds.minY - place.scroll) > 0.5 else { return }
         heldPlace = nil
+    }
+}
+
+enum EdgeProbe {
+    static let cure = !ProcessInfo.processInfo.arguments.contains("-KoreEdgeUncured")
+    static let on = ProcessInfo.processInfo.arguments.contains("-KoreEdgeProbe")
+    @MainActor static var last: CGFloat = -1
+    static func write(_ words: String) {
+        let url = URL(fileURLWithPath: "/tmp/kore-edge.log")
+        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
+        guard let handle = try? FileHandle(forWritingTo: url) else { return }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data((words + "\n").utf8))
+        try? handle.close()
+    }
+}
+
+extension MacNoteTextView {
+    func edgeProbe(_ what: String, stack: Bool = false) {
+        guard EdgeProbe.on, !embedded, let clip = enclosingScrollView?.contentView else { return }
+        let now = clip.bounds.minY
+        if stack, abs(now - EdgeProbe.last) <= 0.5 { return }
+        let before = EdgeProbe.last
+        EdgeProbe.last = now
+        let held = heldPlace.map { "held at \(Int($0.scroll))" } ?? "none held"
+        var words = "\(what) y \(Int(before))>\(Int(now)) view \(Int(frame.width))x\(Int(frame.height)) clip \(Int(clip.bounds.width)) box \(Int(textContainer?.size.width ?? 0)) live \(inLiveResize) own \(isLayingOut) \(held)"
+        if stack, !isLayingOut {
+            words += "\n    " + Thread.callStackSymbols.dropFirst(3).prefix(24).map { (line: String) -> String in
+                let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+                return parts.count > 3 ? "\(parts[1]): \(parts[3...].joined(separator: " ").prefix(90))" : line
+            }.joined(separator: "\n    ")
+        }
+        EdgeProbe.write(words)
     }
 }

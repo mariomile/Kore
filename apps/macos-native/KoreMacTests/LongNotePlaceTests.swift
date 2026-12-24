@@ -54,12 +54,14 @@ import XCTest
         return page
     }
 
-    /// Scrolls to the note's middle, a line 30 pt under the window's top.
+    /// Scrolls to the note's middle, a line right under the window's top: the
+    /// first one whole in sight is the one held, and what is under it moves
+    /// down when its paragraph takes one more row.
     private func readHalfway(_ page: Page, paragraphs: Int) throws -> NSRange {
         let line = (page.text.string as NSString).range(of: "Line \(paragraphs / 2) ")
         page.text.scrollRangeToVisible(line)
         wait(0.4)
-        scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(line)).minY - 30)
+        scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(line)).minY - 8)
         wait(0.4)
         return line
     }
@@ -101,10 +103,11 @@ import XCTest
 
     /// Pulls the page through every width, the line being read watched, then
     /// scrolls to the note's end.
-    private func expectPlaceKept(paragraphs: Int, laidOut: Bool, within slack: CGFloat = 2) throws {
+    private func expectPlaceKept(paragraphs: Int, laidOut: Bool) throws {
         let page = try page(paragraphs: paragraphs)
         if laidOut { page.layout.ensureLayout(for: page.layout.documentRange) }
         let line = try readHalfway(page, paragraphs: paragraphs), clip = page.clip
+        XCTAssertLessThanOrEqual(page.text.string.utf16.count, MacNoteTextView.heldLength, "a note that is held")
         let start = try place(line, on: page), scrolled = clip.bounds.minY
         XCTAssertGreaterThan(scrolled, 2_000, "halfway down")
         var highest = scrolled
@@ -119,8 +122,8 @@ import XCTest
             let after = try place(line, on: page)
             ends.insert(Int(clip.bounds.minY))
             print("[e2e] \(paragraphs) paragraphs, page \(width) wide in \(spent) ms: the line at \(now), then \(after), the page at \(clip.bounds.minY) of \(page.text.frame.height), the column \(page.text.textContainer?.size.width ?? 0)")
-            XCTAssertEqual(now, start, accuracy: slack, "\(width): the line being read stays, at once")
-            XCTAssertEqual(after, start, accuracy: slack, "\(width): and once the page has settled")
+            XCTAssertEqual(now, start, accuracy: 2, "\(width): the line being read stays, at once")
+            XCTAssertEqual(after, start, accuracy: 2, "\(width): and once the page has settled")
             try expectWhole(page, "\(width)")
         }
         NotificationCenter.default.removeObserver(watch)
@@ -135,7 +138,12 @@ import XCTest
         wait(0.4)
         XCTAssertEqual(try place(line, on: page), before + 400, accuracy: 2, "the reader moves the page")
 
-        // Down to the end, a screen at a time.
+        try expectWholeDown(page, "\(paragraphs) paragraphs")
+    }
+
+    /// Down to the end, a screen at a time.
+    private func expectWholeDown(_ page: Page, _ name: String) throws {
+        let clip = page.clip
         var steps = 0
         let faults = testRun?.failureCount
         while clip.bounds.maxY < page.text.frame.height - 1, steps < 400 {
@@ -145,7 +153,7 @@ import XCTest
             try expectWhole(page, "\(steps) screens on, at \(clip.bounds.minY) of \(page.text.frame.height)")
             guard testRun?.failureCount == faults else { break }
         }
-        print("[e2e] \(paragraphs) paragraphs, \(steps) screens to the end: the page at \(clip.bounds.minY) of \(page.text.frame.height)")
+        print("[e2e] \(name), \(steps) screens to the end: the page at \(clip.bounds.minY) of \(page.text.frame.height)")
         try expectEnd(page, "scrolled to the end")
     }
 
@@ -167,9 +175,30 @@ import XCTest
         try expectPlaceKept(paragraphs: 160, laidOut: false)
     }
 
-    /// Some 80 pages of text. The line may move by a row in a narrow column.
-    func testAVeryLongNoteKeepsItsPlace() throws {
-        try expectPlaceKept(paragraphs: 1_600, laidOut: false, within: 28)
+    /// Some 20 pages of text, the longest that is held.
+    func testTheLongestHeldNoteKeepsItsPlace() throws {
+        try expectPlaceKept(paragraphs: 400, laidOut: false)
+    }
+
+    /// Some 80 pages of text: too long to be laid out whole at each step of a
+    /// window's edge. It may show other lines, and is whole wherever it is.
+    func testAVeryLongNoteIsWholeWhateverThePageIsWide() throws {
+        let page = try page(paragraphs: 1_600)
+        XCTAssertGreaterThan(page.text.string.utf16.count, MacNoteTextView.heldLength, "a note that is not held")
+        let line = try readHalfway(page, paragraphs: 1_600)
+        let start = try place(line, on: page)
+        for width in [900.0, 1_101, 1_000] {
+            _ = pull(page, to: width)
+            wait(0.4)
+            XCTAssertEqual(try place(line, on: page), start, accuracy: 2, "\(width): a column as wide as it was, the line stays")
+        }
+        for width in [560.0, 480, 640, 1_000] {
+            let spent = pull(page, to: width)
+            wait(0.4)
+            print("[e2e] 1600 paragraphs, page \(width) wide in \(spent) ms, not held")
+            try expectWhole(page, "\(width)")
+        }
+        try expectWholeDown(page, "1600 paragraphs")
     }
 
     /// The scroller dragged to its end, or ⌘↓, right after the lines wrapped again.
@@ -197,7 +226,7 @@ import XCTest
     /// Read from its middle to its end, screen after screen, each one goes on
     /// from the last: no line is jumped over.
     func testNoLineIsJumpedOverOnTheWayDown() throws {
-        for paragraphs in [160, 1_600] {
+        for paragraphs in [160, 400, 430, 1_600] { // 400 is the longest that is held
             for pulled in [false, true] {
                 let page = try page(paragraphs: paragraphs), text = page.text.string as NSString
                 _ = try readHalfway(page, paragraphs: paragraphs)

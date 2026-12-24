@@ -157,6 +157,9 @@ struct NoteKeyCase {
     ]
 
     static let typing = [
+        NoteKeyCase("TYP-08", "‸\nafter", .type("`"), .type("`"), .type("`"), .enter, gives: "```\n‸\nafter"),
+        NoteKeyCase("TYP-08 words still", "‸\nafter", .type("`"), .type("`"), gives: "``‸\n\nafter"),
+        NoteKeyCase("TYP-08 a mark less", "‸\nafter", .type("`"), .type("`"), .type("`"), .backspace, gives: "``‸\n\nafter"),
         NoteKeyCase("TYP-14", "a ->‸", .type(" "), gives: "a → ‸"),
         NoteKeyCase("TYP-14 Return", "a ->‸", .enter, gives: "a →\n‸"),
         NoteKeyCase("TYP-14 Backspace undoes it", "a ->‸", .type(" "), .backspace, gives: "a -> ‸"),

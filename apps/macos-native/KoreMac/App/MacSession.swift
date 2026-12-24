@@ -155,10 +155,6 @@ final class MacSession {
     /// The open page's text as typed, read on demand (the ••• menu). No view
     /// observes it: a view that did would redraw on every key.
     @ObservationIgnored var liveText = ""
-    /// The text's frontmatter block (`---` to `---`, as written): what the
-    /// properties panel reads. It changes only when a property does, so
-    /// typing in the body redraws nothing above the text.
-    var liveHead = ""
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
@@ -168,8 +164,6 @@ final class MacSession {
     func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
-        let head = MacSession.head(of: text)
-        if liveHead != head { liveHead = head }
         liveHandle = handle
     }
     /// The open editor of the note at `path`, when it is the live one: a

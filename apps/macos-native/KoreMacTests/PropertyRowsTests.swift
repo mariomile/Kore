@@ -303,7 +303,12 @@ import XCTest
             field.insertText(" Moored", replacementRange: field.selectedRange())
             try await Task.sleep(for: .milliseconds(30))
             // Read only as a line comes, to keep the log short.
-            if heights.insert(field.frame.height).inserted { try check("word \(word)") }
+            guard heights.insert(field.frame.height).inserted else { continue }
+            // The panel takes the value's new height on SwiftUI's next turn.
+            for _ in 0..<20 where abs(panel.frame.height - resting.panel - (field.frame.height - PropertyRowMetrics.height)) > 1 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            try check("word \(word)")
         }
         XCTAssertGreaterThanOrEqual(heights.count, 3, "it took more lines")
         field.insertText("Empty", replacementRange: NSRange(location: 0, length: (field.string as NSString).length))

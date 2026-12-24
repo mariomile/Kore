@@ -6,13 +6,14 @@ import SwiftUI
 @MainActor
 struct NoteFieldActions {
     let path: String
-    /// The editor holding the note when it is not the open page's (a type
-    /// table's peek).
+    /// The page's editor, holding the note.
     var handle: EditorHandle?
     let store: VaultStore
     let session: MacSession
 
-    private var editor: EditorHandle? { handle ?? session.liveEditor(of: path) }
+    /// An Undo can outlive the page it was made on: the note may be open in
+    /// another one by then.
+    private var editor: EditorHandle? { handle?.session == nil ? session.liveEditor(of: path) : handle }
 
     /// One change to the note's text: through the open editor, or the file
     /// itself when the panel outlives its editor for a frame.

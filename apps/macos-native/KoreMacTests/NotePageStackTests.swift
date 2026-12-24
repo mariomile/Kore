@@ -650,7 +650,7 @@ import XCTest
         let page = try page("a\n\n\nb"), view = page.text
         view.setSelectedRange(NSRange(location: 3, length: 0))
         view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual(view.string, "a\n\nM\nb", "under an empty line a block stands: nothing to add")
+        XCTAssertEqual(view.string, "a\n\nM\n\nb", "a blank line keeps the words apart from the block under them")
         view.type("a\n\n\n\nb", in: NSRange(location: 0, length: (view.string as NSString).length), caret: 3)
         view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual(view.string, "a\n\nM\n\n\nb", "the empty line under it stays")

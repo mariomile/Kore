@@ -487,7 +487,7 @@ final class MacNoteTextView: NSTextView {
             guard size != frame.size || hasMoved(textHeight) else { return }
         }
         fittedHeight = size.height
-        super.setFrameSize(size)
+        layingOut { super.setFrameSize(size) }
         layoutColumn()
     }
 
@@ -660,6 +660,7 @@ final class MacNoteTextView: NSTextView {
                 self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
                 self?.releaseHold()
+                self?.releasePlace()
             }
         }
         readingSoon()
@@ -948,7 +949,9 @@ final class MacNoteTextView: NSTextView {
     /// moved. Read off the lines themselves wherever the end is on the page
     /// or near it, laid out first: TextKit keeps the old places of the lines
     /// under an edit until then, and can go on giving a height the text no
-    /// longer has. Further up a long note, that height is the best there is.
+    /// longer has. Further up a long note, that height is the best there is,
+    /// but for the screen: the text goes on under it, whatever TextKit, which
+    /// counts from nothing once the lines wrap again, has laid out so far.
     private func laidOutTextHeight() -> CGFloat {
         guard let manager = textLayoutManager else { return 0 }
         let used = manager.usageBoundsForTextContainer.maxY, document = manager.documentRange
@@ -958,7 +961,8 @@ final class MacNoteTextView: NSTextView {
         }
         guard let lines = isShort ? document : near else {
             if let end = lastEnd, abs(end.used - used) < 0.5 { return end.height }
-            return used
+            guard !embedded, let shown = enclosingScrollView?.contentView.bounds else { return used }
+            return max(used, shown.maxY - textContainerOrigin.y)
         }
         manager.ensureLayout(for: lines)
         let lineHeight = styler?.lineHeight ?? 0
@@ -1033,8 +1037,9 @@ final class MacNoteTextView: NSTextView {
     /// every move of the last line is announced (the empty one takes the
     /// caret's height a pass later).
     override func layout() {
-        super.layout()
+        layingOut { super.layout() }
         followTextEnd()
+        keepPlace()
     }
 
     private var followQueued = false
@@ -1066,13 +1071,43 @@ final class MacNoteTextView: NSTextView {
         super.didChangeText()
     }
 
+    /// Gives the text the column's width, and nothing while that stays the
+    /// same: left to follow the view, the text wrapped again at each step of a
+    /// sidebar or a window's edge, for a column as wide as it was. When the
+    /// lines do wrap again, the one being read is held (not in a very long note).
+    private func wrap(to width: CGFloat) {
+        guard width > 0, let container = textContainer else { return }
+        container.widthTracksTextView = false
+        guard abs(container.size.width - width) > 0.5 else { return }
+        if heldPlace == nil { heldPlace = readingPlace }
+        lastEnd = nil
+        container.size = NSSize(width: width, height: container.size.height)
+        // Now, before anything lays out the screen where the page stood.
+        keepPlace()
+    }
+
+    /// The line being read, from the moment the lines wrap again until the
+    /// page is scrolled, folded or written on (ReadingPlace.swift).
+    var heldPlace: ReadingPlace?
+    /// What scrolls the page now is its own layout, not the reader.
+    private(set) var isLayingOut = false
+
+    func layingOut(_ body: () -> Void) {
+        let outer = isLayingOut
+        isLayingOut = true
+        body()
+        isLayingOut = outer
+    }
+
     func layoutColumn() {
         guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
         columnStale = false
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         // Whole points: the rows over and under the text are sharp at 1x too.
-        let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2).rounded()
-        let width = max(0, bounds.width - 2 * side)
+        let room = max(0, bounds.width - 2 * MacTokens.space8)
+        let width = MacAppearance.fullWidth ? room : min(room, MacTokens.readingWidth)
+        let side = ((bounds.width - width) / 2).rounded()
+        wrap(to: width)
         onColumnWidth?(width)
         let textHeight = laidOutTextHeight()
         columnTextHeight = textHeight
@@ -1118,6 +1153,7 @@ final class MacNoteTextView: NSTextView {
             fittedHeight = height
             DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
         }
+        keepPlace()
         placeEmbedsSoon()
     }
 
@@ -1499,8 +1535,12 @@ final class MacNoteTextView: NSTextView {
                 if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
                     let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: web ? LinkPreviews.shared.preview(address)?.title : nil)
-                    type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
-                    if web, XPostCard.head(address) == markdown { onPostCardHead?(address, markdown, selection.location) }
+                    // A post's card brings the lines around it (XPostCard.landing).
+                    let isPost = XPostCard.head(address) == markdown
+                    if isPost || selection != selectedRange() || !press(.type(markdown)) {
+                        type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
+                    }
+                    if web, isPost { onPostCardHead?(address, markdown, selection.location) }
                     return true
                 }
                 // In an empty bullet a post's card takes the bullet's place, as deep (iPhone's rule).
@@ -1554,6 +1594,8 @@ final class MacNoteTextView: NSTextView {
         if case .edit(let edit) = PostBlock.change(selection, typing: pasted, caret: selection, in: string as NSString) {
             return type(edit.text, in: edit.range, caret: edit.caret)
         }
+        // On an empty line, as typed words: the lines around stay put.
+        if selection.length == 0, selection == selectedRange(), press(.type(pasted)) { return }
         if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
             type(edit.replacement, in: edit.range, caret: edit.caret)
         } else {
@@ -1799,7 +1841,7 @@ final class MacNoteTextView: NSTextView {
             return
         }
         insertText(mark + inner + mark, replacementRange: sel)
-        setSelectedRange(NSRange(location: sel.location + m, length: sel.length))
+        selectBeforeCaret(sel.length, skipping: m)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -1856,7 +1898,13 @@ final class MacNoteTextView: NSTextView {
         let sel = selectedRange()
         let inner = (string as NSString).substring(with: sel)
         insertText("[[" + inner + "]]", replacementRange: sel)
-        setSelectedRange(NSRange(location: sel.location + 2, length: (inner as NSString).length))
+        selectBeforeCaret(sel.length, skipping: 2)
+    }
+
+    /// Selects the words just written with `closing` characters after them,
+    /// counted back from the caret: a break may have gone in above (BlockGaps).
+    private func selectBeforeCaret(_ length: Int, skipping closing: Int) {
+        setSelectedRange(NSRange(location: selectedRange().location - closing - length, length: length))
     }
 
     /// Folds (false) or opens (true) the caret's heading section.

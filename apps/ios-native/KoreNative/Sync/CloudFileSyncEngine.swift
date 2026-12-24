@@ -580,7 +580,17 @@ actor CloudFileSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return true
         }
-        for change in removals { try await apply(change) }
+        // Capitals tell files apart in Kore Cloud, not on a Mac's disk.
+        let staying = removals.isEmpty ? [:] : Dictionary(
+            Set(state.paths).subtracting(removals.map(\.path)).map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for change in removals {
+            if let kept = staying[change.path.lowercased()], try CloudSyncEngine.respell(change.path, as: kept, in: vault) {
+                state.remember(change.path, nil)
+                touched.formUnion([change.path, kept])
+                continue
+            }
+            try await apply(change)
+        }
         for twin in twins { try await landTwin(twin) }
         state.setCursor(cursor)
         state.joining = false

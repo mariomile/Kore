@@ -9,6 +9,7 @@ struct DailyPage: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var handle = EditorHandle()
 
     var body: some View {
@@ -19,11 +20,12 @@ struct DailyPage: View {
                   footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
-                  onText: { text in session.setLive(path, text, handle) },
+                  onText: { text in if visibility.inUse { session.setLive(path, text, handle) } },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
+            .opensNote(path, in: handle)
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 CornerLine { DatePill(day: day) { session.showsMonth = true } }
             }

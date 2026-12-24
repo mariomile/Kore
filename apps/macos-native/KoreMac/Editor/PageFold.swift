@@ -78,6 +78,7 @@ extension MacNoteTextView {
         let clip = scroll.contentView
         // Pressed again while the last fold still brings its rows up.
         scroll.stopGlide()
+        heldPlace = nil
         let start = PageFoldStart(heights: heights { $0.frame.height }, room: roomOverText,
                                   edge: foldEdge, scroll: clip.bounds.minY, place: place)
         foldStart = start

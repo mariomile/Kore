@@ -171,7 +171,8 @@ private struct OutsideNote: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var opening: Opening?
-    @State private var outline = OutlineText()
+    @Environment(\.pageVisibility) private var visibility
+    @State private var note = PageText()
 
     /// What the file said as the page opened it.
     private enum Opening: Equatable {
@@ -196,20 +197,20 @@ private struct OutsideNote: View {
     }
 
     private func editor(_ opensWithTitle: Bool) -> some View {
-        let properties = OutsideProperties(path: file.path, handle: handle, editable: editable).environment(session).environment(store)
+        let properties = OutsideProperties(path: file.path, note: note, handle: handle, editable: editable).environment(session).environment(store)
         return MacEditor(path: file.path, vault: store.vault, outside: file, editable: editable,
                          header: opensWithTitle ? AnyView(EmptyView()) : AnyView(properties),
                          titleAccessory: opensWithTitle ? AnyView(properties) : nil,
                          onLink: { session.openLink($0, from: file) },
                          onText: { text in
-                             session.setLive(file.path, text, handle)
-                             // Not during the view update that loads the note (SwiftUI drops it).
-                             if text != outline.text { DispatchQueue.main.async { outline.text = text } }
+                             if visibility.inUse { session.setLive(file.path, text, handle) }
+                             note.read(text)
                          },
                          onTitle: { opening = .text(opensWithTitle: $0) },
                          handle: handle,
                          types: store.types,
                          onCreated: { store.noteChangedOnDisk($0) })
+            .opensNote(file.path, in: handle)
             .overlay(alignment: .bottom) {
                 if NoteClashes.shared.open.contains(file.path) {
                     ClashBanner { handle.resolveClash($0) }
@@ -217,7 +218,7 @@ private struct OutsideNote: View {
             }
             .animation(MacTokens.snappy, value: NoteClashes.shared.open.contains(file.path))
             .overlay(alignment: .trailing) {
-                OutlineFromText(outline: outline, path: file.path, title: nil).padding(.trailing, MacTokens.space1)
+                OutlineFromText(note: note, path: file.path, title: nil).padding(.trailing, MacTokens.space1)
             }
     }
 
@@ -242,18 +243,18 @@ private struct OutsideNote: View {
 /// the vault's list has never seen it.
 private struct OutsideProperties: View {
     let path: String
+    let note: PageText
     let handle: EditorHandle
     let editable: Bool
-    @Environment(MacSession.self) private var session
 
     var body: some View {
-        if session.livePath == path, !session.liveHead.isEmpty {
-            NoteProperties(path: path, text: session.liveHead, handle: handle, reveal: false, holdsRoom: false, ownTags: tags)
+        if !note.head.isEmpty {
+            NoteProperties(path: path, text: note.head, handle: handle, reveal: false, holdsRoom: false, ownTags: tags)
                 .disabled(!editable)
         }
     }
 
     private var tags: [String] {
-        NoteText.frontmatterValues(session.liveHead).first { $0.key == "tags" }?.value.items.filter { !$0.isEmpty } ?? []
+        NoteText.frontmatterValues(note.head).first { $0.key == "tags" }?.value.items.filter { !$0.isEmpty } ?? []
     }
 }

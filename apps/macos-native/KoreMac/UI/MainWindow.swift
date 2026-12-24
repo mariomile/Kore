@@ -291,11 +291,16 @@ struct KeptPage: Hashable {
 /// up again when they come back to the front.
 @Observable final class PageVisibility {
     var front: Bool
+    /// The one in use: alone on screen, or in the split's focused pane.
+    var inUse: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
     /// Its pane has the focus among the split's.
     var focused = false
-    init(front: Bool) { self.front = front }
+    init(front: Bool) {
+        self.front = front
+        inUse = front
+    }
 }
 
 extension EnvironmentValues {
@@ -443,6 +448,10 @@ private struct KeptPages: NSViewRepresentable {
         let tile: PaneBox.Shape = look == .flat ? .tile : .card
         let shape = split ? tile : .page
         var boxes: [MacPane.ID: PaneBox] = [:]
+        for (key, host) in hosts.hosts {
+            let inUse = shown.contains(key) && key.pane == focus
+            if host.visibility.inUse != inUse { host.visibility.inUse = inUse }
+        }
         for key in front {
             guard let host = hosts.hosts[key] else { continue }
             boxes[key.pane] = host.box

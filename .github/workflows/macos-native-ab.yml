@@ -49,6 +49,8 @@ jobs:
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"
               sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+              # The CLI's indexer is not measured, but the build stops without the file.
+              mkdir -p CLI && touch CLI/kore-indexer.mjs
               xcodegen
               set -o pipefail
               xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \

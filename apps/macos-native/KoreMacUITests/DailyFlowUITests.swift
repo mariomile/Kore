@@ -209,6 +209,17 @@ class KoreFlowTestCase: XCTestCase {
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {
+    /// The app's own menu says Kore: its title and every command in it. The
+    /// file is still "Kore Native.app", and macOS falls back to that name.
+    func testTheMenuBarSaysKore() {
+        let app = launch()
+        let titles = app.menuBars.menuBarItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(titles.contains("Kore"), "the app's menu is called Kore: \(titles)")
+        let commands = app.menuBars.menuItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(commands.contains("Quit Kore"), "and so are its commands: \(commands)")
+        XCTAssertEqual((titles + commands).filter { $0.contains("Kore Native") }, [], "nothing in the menus has the old name")
+    }
+
     /// On this day opened on a short daily: the page scrolls until the
     /// card's last line shows; a day forward and back, it is still there and
     /// still reachable. (Before: the card hung past the page's end, and came

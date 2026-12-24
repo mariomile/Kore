@@ -197,7 +197,9 @@ targets:
         # updates, the agents' configs and Chrome all name that path, and the
         # older app may own Kore.app beside it. What people read is Kore, from
         # KoreMac/Resources/en.lproj/InfoPlist.strings: macOS shows that name
-        # only while CFBundleDisplayName here equals the file's name. Never
+        # only while CFBundleDisplayName here equals the file's name. The menu
+        # bar's CFBundleName belongs there too: Xcode writes PRODUCT_NAME over
+        # one set in this file. Never
         # name the executable Kore: on a Mac disk it is the same file as the
         # `kore` CLI beside it.
         PRODUCT_NAME: Kore Native
@@ -216,7 +218,6 @@ targets:
     info:
       path: KoreMac/Info.plist
       properties:
-        CFBundleName: Kore
         LSHasLocalizedDisplayName: true
         ITSAppUsesNonExemptEncryption: false
         # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of

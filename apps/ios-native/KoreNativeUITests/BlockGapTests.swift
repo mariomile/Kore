@@ -57,6 +57,8 @@ final class BlockGapTests: XCTestCase {
         shot("gaps-before")
         // The caret at the end of the bullet above the card.
         tap(380, firstRow)
+        // A simulator's first keyboard can take seconds on a slow Mac.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "a tap beside the words brings the keyboard")
         app.typeKey(.rightArrow, modifierFlags: .command)
         app.typeText("\n")
         XCTAssertTrue(waitForFile { $0.contains("[[X posts]]\n- \n- **Sahil") }, "Return makes the next item: \(file.debugDescription)")

@@ -14,6 +14,27 @@ struct Dice {
     mutating func pick<Element>(_ list: [Element]) -> Element { list[roll(list.count)] }
 }
 
+/// How the disk under the tests takes two names that differ only by capitals.
+enum CapitalsOnDisk {
+    /// Two files: an iPhone, Linux.
+    case twoFiles
+    /// One file, found under either name: a Mac.
+    case oneFile
+    /// The iPhone simulator on a Mac: looked up as two, kept as one. No device does this.
+    case neither
+
+    static func of(_ folder: URL) throws -> CapitalsOnDisk {
+        let probe = folder.appendingPathComponent("capitals-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: probe) }
+        try "a".write(to: probe.appendingPathComponent("name"), atomically: true, encoding: .utf8)
+        let other = probe.appendingPathComponent("Name")
+        if FileManager.default.fileExists(atPath: other.path) { return .oneFile }
+        try? "b".write(to: other, atomically: true, encoding: .utf8)
+        return try FileManager.default.contentsOfDirectory(atPath: probe.path).count == 1 ? .neither : .twoFiles
+    }
+}
+
 /// A Kore Cloud in memory that answers as the Worker does (apps/cloud/src:
 /// sync.ts `applyPush`, store.ts `writeMany`): paths compared byte by byte,
 /// compare-and-swap writes, a deletion of a note already gone accepted,

@@ -596,6 +596,11 @@ actor CloudSyncEngine {
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
+            if localSource != nil, base == nil, !vault.lists(change.path) {
+                // Never here: the disk found another note, whose name has other capitals.
+                state.forget(change.path)
+                return
+            }
             if localSource != nil, state.hasDeleted(change.path, at: change.version) {
                 // This iPhone's own deletion, its answer lost, and the note
                 // was put back since: it goes up again as a new one.
@@ -751,11 +756,14 @@ actor CloudSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return
         }
-        // Capitals tell notes apart in Kore Cloud, not on a Mac's disk.
-        let staying = removals.isEmpty ? [:] : Dictionary(
-            Set(state.paths).subtracting(removals.map(\.path)).map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let staying = StayingPaths(removals.isEmpty ? [] : Array(state.paths), removing: removals.map(\.path))
         for change in removals {
-            if change.source == nil, let kept = staying[change.path.lowercased()], try respell(change.path, as: kept) { continue }
+            if change.source == nil, let kept = staying[change.path], try vault.respell(change.path, as: kept) {
+                state.forget(change.path)
+                removed.insert(change.path)
+                changed.insert(kept)
+                continue
+            }
             try land(change)
         }
         for twin in state.deferredTwins {
@@ -765,22 +773,6 @@ actor CloudSyncEngine {
         state.joining = false
         state.forgetDeletionsSent()
         state.save()
-    }
-
-    /// The old path of a move that changed only capitals is the note itself:
-    /// its file takes the new name instead of going to the trash. False when
-    /// the two are files of their own.
-    private func respell(_ path: String, as kept: String) throws -> Bool {
-        let old = vault.url(for: path), new = vault.url(for: kept)
-        let number = { (url: URL) in
-            try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
-        }
-        guard let file = number(old), file == number(new) else { return false }
-        guard vault.writing(path, kept, body: { rename(old.path, new.path) }) == 0 else { throw CocoaError(.fileWriteUnknown) }
-        state.forget(path)
-        removed.insert(path)
-        changed.insert(kept)
-        return true
     }
 
     private func isOwnDeletion(_ change: CloudChange) -> Bool {
@@ -796,7 +788,7 @@ actor CloudSyncEngine {
         if change.source == nil, state.entry(change.path) != nil { return true }
         guard state.entry(change.path) == nil, FileManager.default.fileExists(atPath: vault.url(for: change.path).path),
               case .text(let mine, _) = read(change.path), !NoteText.isPrivate(mine) else { return false }
-        guard let theirs = change.source else { return state.joining }
+        guard let theirs = change.source else { return state.joining && vault.lists(change.path) }
         return state.joining && state.cursor == 0 && !NoteMerge.same(mine, theirs)
     }
 

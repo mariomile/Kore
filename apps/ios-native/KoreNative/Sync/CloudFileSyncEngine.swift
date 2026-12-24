@@ -498,6 +498,8 @@ actor CloudFileSyncEngine {
             stat(change.path) != nil && !(base.map { untouched(change.path, $0) } ?? state.joining)
         }
         guard let hash = change.hash else {
+            // Never here: the disk found another file, whose name has other capitals.
+            if base == nil, stat(change.path) != nil, !vault.lists(change.path) { return }
             let left = try vault.writing(change.path) {
                 guard !isMine() else { return false }
                 if stat(change.path) != nil { try trash(change.path) }
@@ -577,7 +579,7 @@ actor CloudFileSyncEngine {
                 // Deleted after its second copy last changed: that copy brings nothing back.
                 if change.hash == nil { twins.removeAll { $0.path == change.path } }
                 let isTracked = state.synced(change.path) != nil
-                guard change.hash == nil, !isOwnDeletion(change), isTracked || (state.joining && stat(change.path) != nil) else {
+                guard change.hash == nil, !isOwnDeletion(change), isTracked || (state.joining && stat(change.path) != nil && vault.lists(change.path)) else {
                     updates.append(change)
                     continue
                 }
@@ -602,7 +604,15 @@ actor CloudFileSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return true
         }
-        for change in removals { try await apply(change) }
+        let staying = StayingPaths(removals.isEmpty ? [] : state.paths, removing: removals.map(\.path))
+        for change in removals {
+            if let kept = staying[change.path], try vault.respell(change.path, as: kept) {
+                state.remember(change.path, nil)
+                touched.formUnion([change.path, kept])
+                continue
+            }
+            try await apply(change)
+        }
         for twin in twins { try await landTwin(twin) }
         state.setCursor(cursor)
         state.joining = false

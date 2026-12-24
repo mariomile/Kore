@@ -7,7 +7,9 @@ import XCTest
 ///
 /// - a line someone wrote and nobody took out is still in a note;
 /// - what was written in a private note never reaches Kore Cloud;
-/// - once everything has synced, every device holds the same notes.
+/// - once everything has synced, every device holds the same notes. On a
+///   Mac's disk one file stands for the notes whose names differ only by
+///   capitals: it holds what each of them says.
 ///
 /// Each line carries a word of its own, so a lost line is a missing word.
 /// `KORE_SYNC_FUZZ_SEQUENCES` runs more, from `KORE_SYNC_FUZZ_FROM` on;
@@ -64,11 +66,12 @@ private final class FuzzDevice: @unchecked Sendable {
 }
 
 private final class SyncFuzzRun: @unchecked Sendable {
-    private static let names = ["Alpha", "alpha", "Citt\u{00E0}", "Today", "Plan", "Log"]
+    private let names: [String]
     private static let folders = ["", "Work/", "Work/Old/"]
 
     private var dice: Dice
     private let folder: URL
+    private let capitals: CapitalsOnDisk
     private let cloud = FuzzCloud()
     private var devices: [FuzzDevice] = []
     private var written = 0
@@ -82,6 +85,9 @@ private final class SyncFuzzRun: @unchecked Sendable {
     init(seed: UInt64) throws {
         dice = Dice(seed: seed)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-fuzz-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        capitals = try CapitalsOnDisk.of(folder)
+        names = ["Alpha", capitals == .neither ? "Beta" : "alpha", "Citt\u{00E0}", "Today", "Plan", "Log"]
         for name in ["mac", "phone", "pad"].prefix(2 + dice.roll(2)) {
             devices.append(try FuzzDevice(name: name, in: folder, cloud: cloud))
         }
@@ -130,7 +136,7 @@ private final class SyncFuzzRun: @unchecked Sendable {
     }
 
     private func create(_ device: FuzzDevice) {
-        let path = dice.pick(Self.folders) + dice.pick(Self.names) + ".md"
+        let path = dice.pick(Self.folders) + dice.pick(names) + ".md"
         guard !device.paths.contains(path) else { return }
         let word = word()
         do { try device.vault.append("# Note\n\nborn \(word)", to: path) } catch { return }
@@ -164,9 +170,11 @@ private final class SyncFuzzRun: @unchecked Sendable {
     }
 
     private func rename(_ device: FuzzDevice, _ path: String) {
-        let next = dice.pick(Self.folders) + dice.pick(Self.names) + ".md"
+        let next = dice.pick(Self.folders) + dice.pick(names) + ".md"
         let from = device.vault.url(for: path), to = device.vault.url(for: next)
-        guard next != path, !FileManager.default.fileExists(atPath: to.path) else { return }
+        // On a Mac's disk a name with other capitals is there already: the note itself.
+        let isItself = capitals == .oneFile && next.lowercased() == path.lowercased()
+        guard next != path, isItself || !FileManager.default.fileExists(atPath: to.path) else { return }
         try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? FileManager.default.moveItem(at: from, to: to)) != nil else { return }
         story.append("\(device.name) moves \(path) to \(next)")
@@ -251,10 +259,14 @@ private final class SyncFuzzRun: @unchecked Sendable {
         }
         let lost = owed.subtracting(found)
         if !lost.isEmpty { faults.append("lost \(lost.sorted())") }
-        for device in devices {
-            let notes = device.notes.filter { !hidden.contains($0.key) }
-            let expected = shared.filter { !hidden.contains($0.key) }
-            if notes != expected { faults.append("\(device.name) holds \(notes), Kore Cloud \(expected)") }
+        let name = { [capitals] (path: String) in capitals == .oneFile ? path.lowercased() : path }
+        let secret = Set(hidden.map(name))
+        /// What each name says: one text, unless notes of one name disagree.
+        func texts(_ notes: [String: String]) -> [String: Set<String>] {
+            Dictionary(notes.map { (name($0.key), [$0.value]) }, uniquingKeysWith: { $0.union($1) }).filter { !secret.contains($0.key) }
+        }
+        for device in devices where texts(device.notes) != texts(shared) {
+            faults.append("\(device.name) holds \(device.notes), Kore Cloud \(shared), private \(hidden.sorted())")
         }
         let secrets = devices.reduce(into: Set<String>()) { $0.formUnion($1.secrets) }
         let leaked = await cloud.received.reduce(into: Set<String>()) { $0.formUnion(Self.words($1)) }.intersection(secrets)

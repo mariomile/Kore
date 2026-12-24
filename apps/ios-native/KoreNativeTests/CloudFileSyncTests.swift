@@ -304,6 +304,38 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertNil(read("photos/3.png"))
     }
 
+    /// Another device renames a file changing only its capitals: a Mac's disk
+    /// holds one file under both names, and it stays, here and in Kore Cloud.
+    func testAMoveOfCapitalsKeepsTheFile() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(FileManager.default.temporaryDirectory) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = FakeFileCloud()
+        try write("attachments/photo.png", "a photo")
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        await cloud.move("attachments/photo.png", to: "attachments/Photo.png")
+        _ = try await sync.sync()
+        _ = try await sync.sync()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("attachments").path), ["Photo.png"])
+        let live = await cloud.rows.filter { $0.value.hash != nil }.map(\.key)
+        XCTAssertEqual(live, ["attachments/Photo.png"])
+    }
+
+    /// Kore Cloud deletes a file this device never had, under a name whose
+    /// file is another: that one stays, and no second copy goes up.
+    func testADeletionUnderOtherCapitalsBringsNoSecondFile() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(FileManager.default.temporaryDirectory) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = FakeFileCloud()
+        try write("attachments/photo.png", "a photo")
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        await cloud.put("attachments/Photo.png", Data("another".utf8))
+        await cloud.put("attachments/Photo.png", nil)
+        _ = try await sync.sync()
+        let live = await cloud.rows.filter { $0.value.hash != nil }.map(\.key)
+        XCTAssertEqual(live, ["attachments/photo.png"])
+        XCTAssertEqual(read("attachments/photo.png"), "a photo")
+    }
+
     /// An incoming wipe waits for the user: a new photo doesn't clear the question.
     func testANewFileKeepsAnIncomingWipesQuestion() async throws {
         let cloud = FakeFileCloud()

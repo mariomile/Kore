@@ -691,13 +691,15 @@ final class MacNoteTextView: NSTextView {
 
     /// TextKit's viewport includes its overdraw. A daily stream row instead
     /// lays out its entire text, with scrolling handled by the outer stream.
+    /// Right after an edit it is still the one from before, and runs past a
+    /// note that got shorter: what is left of it is what is on screen.
     var embedRange: NSRange? {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return nil }
         if embedded { return NSRange(location: 0, length: storage.length) }
         guard let viewport = manager.textViewportLayoutController.viewportRange else { return nil }
-        let start = content.offset(from: content.documentRange.location, to: viewport.location)
-        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
-        guard start >= 0, start <= end, end <= storage.length else { return nil }
+        let start = min(content.offset(from: content.documentRange.location, to: viewport.location), storage.length)
+        let end = min(content.offset(from: content.documentRange.location, to: viewport.endLocation), storage.length)
+        guard start >= 0, start <= end else { return nil }
         return NSRange(location: start, length: end - start)
     }
 

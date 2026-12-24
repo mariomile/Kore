@@ -50,6 +50,24 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
+    /// Words pasted in a post or right under it go on a line of their own, and
+    /// Undo gives the note back as it was, however many steps it has.
+    func testUndoTakesBackWordsPastedUnderAPost() throws {
+        let post = byline + "  > Words of the post.\n"
+        for (text, caret) in [(post, (post as NSString).length), (post, (post as NSString).length - 3), (post + "\nAfter it.\n", (post as NSString).length)] {
+            for pasted in ["pasted", "two\nlines"] {
+                let h = try editor(text)
+                defer { h.tearDown() }
+                h.caret(caret)
+                h.paste(pasted)
+                XCTAssertTrue(h.text.hasPrefix(post + "\n" + pasted), "on a line of its own: \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+                XCTAssertEqual(h.text, text, "\(pasted.debugDescription) at \(caret) taken back")
+            }
+        }
+    }
+
     /// Two posts saved one after the other are two cards with page between
     /// them, as on the Mac, never one card touching the next.
     func testPostsInARowStandApart() throws {

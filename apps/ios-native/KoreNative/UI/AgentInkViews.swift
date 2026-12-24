@@ -114,8 +114,7 @@ struct InkButton: View {
 
     private var fill: UIColor {
         switch look {
-        case .line: selected ? Tokens.surfaceActive : Tokens.surface
-        case .filled: Tokens.surfaceHover
+        case .line, .filled: selected ? Tokens.surfaceActive : Tokens.surfaceHover
         case .quiet: .clear
         }
     }
@@ -134,14 +133,15 @@ struct AgentInkBar: View {
         VStack(alignment: .leading, spacing: 0) {
             // The buttons go under the name where they do not fit beside it.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Tokens.space4) { who(block).frame(maxWidth: .infinity, alignment: .leading); actions(block, why: why) }
+                HStack(spacing: Tokens.space3) { who(block).frame(maxWidth: .infinity, alignment: .leading); actions(block, why: why) }
                 VStack(alignment: .leading, spacing: 0) { who(block).padding(.top, Tokens.space2); actions(block, why: why) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 44)
             if reading, let why {
                 Text("\u{201C}\(why)\u{201D}")
                     .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .foregroundStyle(Color(token: Tokens.text))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.trailing, Tokens.space2)
                     .padding(.bottom, Tokens.space2)
@@ -161,10 +161,10 @@ struct AgentInkBar: View {
 
     private func who(_ block: AgentBlock) -> some View {
         HStack(spacing: Tokens.space2) {
-            AgentTile(agent: block.agent.lowercased(), size: 24)
+            AgentGlyph(agent: block.agent.lowercased(), size: 16, ink: Tokens.textSecondary)
             Text(block.who())
-                .font(.inter(15, .medium))
-                .foregroundStyle(Color(token: Tokens.text))
+                .font(.inter(15))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
                 .lineLimit(1)
                 .accessibilityIdentifier("agent-ink-who")
         }

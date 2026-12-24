@@ -187,6 +187,7 @@ struct AgentTile: View {
 struct AgentGlyph: View {
     let agent: String
     let size: CGFloat
+    var ink = Tokens.text
     @Environment(\.colorScheme) private var scheme
 
     private var mark: String? {
@@ -206,7 +207,7 @@ struct AgentGlyph: View {
                     .inverted(if: scheme == .light)
             } else if let mark {
                 Image(mark).resizable().scaledToFit().frame(width: size, height: size)
-                    .foregroundStyle(Color(token: Tokens.text))
+                    .foregroundStyle(Color(token: ink))
             } else {
                 KoreIcon(name: "Bot", size: size).foregroundStyle(Color(token: Tokens.textSecondary))
             }

@@ -50,6 +50,7 @@ struct PeriodPill: View {
 /// from the week, never written into the file.
 struct MacWeekHeader: View {
     let week: IsoWeek
+    let note: PageText
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
@@ -78,7 +79,7 @@ struct MacWeekHeader: View {
             HStack(spacing: 6) {
                 ForEach(week.days, id: \.self) { day in dayCard(day) }
             }
-            if session.livePath == week.path, session.liveBlank {
+            if note.isBlank {
                 empty(isThisWeek: thisWeek == week)
             }
         }

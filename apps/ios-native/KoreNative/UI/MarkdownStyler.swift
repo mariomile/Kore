@@ -583,10 +583,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// Restyles the paragraphs holding `offsets` (old and new caret lines).
-    func restyleLines(_ storage: NSTextStorage, at offsets: [Int]) {
+    /// `apart`: each line in an edit of its own. TextKit lays out again all
+    /// that lies between two lines styled in one, a long note or a whole card.
+    func restyleLines(_ storage: NSTextStorage, at offsets: [Int], apart: Bool = false) {
         let text = storage.string as NSString
         guard text.length > 0 else { return }
-        storage.beginEditing()
+        if !apart { storage.beginEditing() }
         // A folded section opens and closes whole: the caret going in or out
         // of it restyles every line under its heading or bullet, not just the caret's.
         let foldedSections = folded.isEmpty && !scan(text).hasCallout && !scan(text).hasListItem ? [] : sections(text).filter { $0.isFolded(folded) }
@@ -597,9 +599,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             // A fence or a page reads as one piece: all of it again.
             if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }) { line = NSUnionRange(line, widget.range) }
+            storage.beginEditing()
             style(storage, in: line)
+            storage.endEditing()
         }
-        storage.endEditing()
+        if !apart { storage.endEditing() }
     }
 
     /// Restyles every paragraph that holds a card (a note arrived, a height was measured).

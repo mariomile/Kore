@@ -216,9 +216,7 @@ extension NoteEditor.Coordinator {
         // caret moved between them (an empty heading's `# ` stayed
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
-        // Each on its own: TextKit lays out again all that lies between two
-        // lines styled in one edit, a long note or a whole post card.
-        for line in [old, offset].compactMap({ $0 }) { styler.restyleLines(view.textStorage, at: [line]) }
+        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 }, apart: true)
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
         inkMarks?.shownChanged()

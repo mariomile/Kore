@@ -20,11 +20,12 @@ struct DailyPage: View {
                   footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
-                  onText: { text in session.setLive(path, text, handle) },
+                  onText: { text in if visibility.inUse { session.setLive(path, text, handle) } },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
+            .opensNote(path, in: handle)
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 DatePill(day: day) { session.showsMonth = true }
                     .frame(height: MacTokens.titleBar)

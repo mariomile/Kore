@@ -1170,6 +1170,8 @@ extension Notification.Name {
 /// The page's way into its editor: set by the editor when it is made.
 final class EditorHandle {
     weak var session: EditorSession?
+    /// The note as typed, nil once its editor is gone.
+    var text: String? { session?.textView?.string }
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
     /// Writes the last keystrokes now (a vault-wide read is about to start).
     func flush() {

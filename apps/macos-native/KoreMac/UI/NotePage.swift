@@ -15,14 +15,13 @@ struct NotePage: View {
     @State private var mentions: [UnlinkedMention] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
-    /// This pane's text, for its outline: a split's other note keeps its own.
     /// A box the page never reads, so a keystroke redraws the outline alone,
     /// not the page and the views it hosts in the editor (Astra 12).
-    @State private var outline = OutlineText()
+    @State private var note = PageText()
 
     var body: some View {
         MacEditor(path: path, vault: store.vault, focus: false,
-                  header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle,
+                  header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle, note: note, handle: handle,
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
                                          handle.rewrite { NoteText.settingFrontmatter($0, key: key, value: value) }
@@ -39,25 +38,25 @@ struct NotePage: View {
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
                   titleAccessory: opensWithTitle
-                      ? AnyView(TitleProperties(path: path).environment(session).environment(store))
+                      ? AnyView(TitleProperties(path: path, note: note, handle: handle).environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },
                   // The live text follows onText alone: a pane saving behind the
                   // one in use must not pass its text off as the open note's.
                   onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in
-                      session.setLive(path, text, handle)
-                      // Not during the view update that loads the note (SwiftUI drops it).
-                      if text != outline.text { DispatchQueue.main.async { outline.text = text } }
+                      if visibility.inUse { session.setLive(path, text, handle) }
+                      note.read(text)
                       // From the frontmatter alone: reading it out of the
                       // whole note copied the text on every key.
-                      let look = NoteAppearance(session.liveHead)
+                      let look = NoteAppearance(note.head)
                       if look != appearance { appearance = look }
                   },
                   onTitle: { opensWithTitle = $0 },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
+            .opensNote(path, in: handle)
             .navigationTitle(summary.displayTitle)
             .overlay(alignment: .bottom) {
                 if NoteClashes.shared.open.contains(path) {
@@ -74,7 +73,7 @@ struct NotePage: View {
             }
             // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
             .overlay(alignment: .trailing) {
-                OutlineFromText(outline: outline, path: path, title: summary.title)
+                OutlineFromText(note: note, path: path, title: summary.title)
                     .padding(.trailing, MacTokens.space1)
             }
             // ••• > Version history covers the editor, which stays mounted
@@ -177,6 +176,8 @@ struct NoteAppearance: Equatable {
 struct NoteHeader: View {
     let path: String
     let title: String?
+    let note: PageText
+    let handle: EditorHandle
     var appearance = NoteAppearance()
     var root: URL? = nil
     /// Sets one frontmatter key (nil removes it) through the editor.
@@ -219,14 +220,14 @@ struct NoteHeader: View {
             }
             if let week = IsoWeek(path: path) {
                 // A weekly note's subject: the week, its days, ‹ This week ›.
-                MacWeekHeader(week: week)
+                MacWeekHeader(week: week, note: note)
             } else if let title {
                 NoteTitleField(path: path, title: title)
             }
             // The note's properties under its title, as Tauri's note page
             // (under a note's own `# ` heading, the editor lays them out).
-            if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
-                NoteProperties(path: path, text: session.liveHead, reveal: hovering)
+            if IsoWeek(path: path) == nil, title != nil {
+                NoteProperties(path: path, text: note.head, handle: handle, reveal: hovering)
             }
             if let contact, contact.fullName != settledContact {
                 SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
@@ -488,17 +489,55 @@ struct CoverPicture: View {
     }
 }
 
-/// The page's text for its outline rail, kept out of the page's own state.
-@Observable final class OutlineText {
-    var text = ""
+/// What a page draws from its own note's text around the editor. Each page
+/// has one, read off its own editor: two notes side by side, or a page that
+/// comes back to the front, show theirs whichever note is the open one.
+@MainActor @Observable final class PageText {
+    /// For the outline rail.
+    private(set) var text = ""
+    /// The frontmatter block (`---` to `---`, as written), for the properties
+    /// panel. It changes only when a property does, so typing in the body
+    /// redraws nothing above the text.
+    private(set) var head = ""
+    /// No words in it so far (a week's note says so): it changes with the
+    /// first word only.
+    private(set) var isBlank = true
+
+    func read(_ text: String) {
+        let head = MacSession.head(of: text), isBlank = MacWeekHeader.isBlank(text)
+        if head != self.head { self.head = head }
+        if isBlank != self.isBlank { self.isBlank = isBlank }
+        // Not during the view update that loads the note (SwiftUI drops it).
+        if text != self.text { DispatchQueue.main.async { self.text = text } }
+    }
+}
+
+extension View {
+    /// Makes the note at `path` the app's open one while this page is the one
+    /// in use: the ••• menu, the edits made from it and a flush before a
+    /// vault-wide read follow the page, not the last note that was loaded.
+    func opensNote(_ path: String, in handle: EditorHandle) -> some View { modifier(OpenNote(path: path, handle: handle)) }
+}
+
+private struct OpenNote: ViewModifier {
+    let path: String
+    let handle: EditorHandle
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+
+    func body(content: Content) -> some View {
+        content.onChange(of: visibility.inUse, initial: true) { _, inUse in
+            if inUse, let text = handle.text { session.setLive(path, text, handle) }
+        }
+    }
 }
 
 private struct OutlineFromText: View {
-    let outline: OutlineText
+    let note: PageText
     let path: String
     let title: String?
 
-    var body: some View { NoteOutline(path: path, text: outline.text, title: title) }
+    var body: some View { NoteOutline(path: path, text: note.text, title: title) }
 }
 
 /// The drawn name of a note whose text has no `# ` line, edited in place
@@ -599,13 +638,10 @@ struct NoteTitleField: View {
 /// only this view follows the keystrokes, not the page around it.
 private struct TitleProperties: View {
     let path: String
-    @Environment(MacSession.self) private var session
+    let note: PageText
+    let handle: EditorHandle
 
-    var body: some View {
-        if session.livePath == path {
-            NoteProperties(path: path, text: session.liveHead, reveal: false, holdsRoom: false)
-        }
-    }
+    var body: some View { NoteProperties(path: path, text: note.head, handle: handle, reveal: false, holdsRoom: false) }
 }
 
 /// Tauri's "Incoming backlinks (N)" under the note: each source's title in

@@ -69,7 +69,7 @@ final class VaultWatcher {
     }
 
     private func handle(_ events: [(String, FSEventStreamEventFlags)]) {
-        var changed: Set<String> = [], removed: Set<String> = [], files: Set<String> = []
+        var changed: Set<String> = [], removed: Set<String> = [], files: Set<String> = [], folders: Set<String> = []
         var rescan = false, spooled = false
         let inbox = root + "/" + CaptureInbox.folder + "/"
         for (absolute, flag) in events {
@@ -82,7 +82,7 @@ final class VaultWatcher {
             let moved = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved) != 0
             if isDirectory {
                 // A folder moved or deleted carries every note under it.
-                if moved { rescan = true }
+                if moved { rescan = true; folders.insert(path) }
                 continue
             }
             let exists = FileManager.default.fileExists(atPath: absolute)
@@ -94,6 +94,8 @@ final class VaultWatcher {
         }
         if spooled { NotificationCenter.default.post(name: .koreCaptureSpooled, object: nil) }
         apply(changed: changed, removed: removed, files: files, rescan: rescan)
+        // The notes are told apart in there; a page can be about a file or a folder too.
+        store.onTakenAway?(files.union(folders).map { Departure(path: $0) })
     }
 
     private func apply(changed: Set<String>, removed: Set<String>, files: Set<String>, rescan: Bool) {

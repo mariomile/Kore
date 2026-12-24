@@ -688,6 +688,7 @@ final class KoreCloudSync {
         let touched = await files.takeTouched()
         store.vault.index?.wrote(touched)
         Vault.filesChanged(touched)
+        store.onTakenAway?(touched.map { Departure(path: $0) })
     }
 
     /// Shows the files' news when the notes are in sync or the status is

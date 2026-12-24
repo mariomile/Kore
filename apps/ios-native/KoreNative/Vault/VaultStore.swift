@@ -84,8 +84,8 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
-    /// Notes another device or app took from their paths: the Mac's open
-    /// pages follow the ones that moved.
+    /// What another device or app took from its path, or may have: the Mac's
+    /// open pages follow what moved and leave what is gone.
     @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
 
     init(vault: Vault, id: String) {

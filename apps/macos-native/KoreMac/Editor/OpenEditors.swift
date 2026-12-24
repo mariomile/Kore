@@ -12,13 +12,13 @@ extension EditorSession {
     /// looked at: a new day still empty never had one.
     static var openPaths: Set<String> { Set(all.filter(\.hasFile).map(\.place)) }
 
-    /// Words typed at `path` that are not on their way to disk yet.
-    static func hasWords(at path: String) -> Bool { all.contains { $0.place == path && $0.hasWords } }
+    /// Words typed at `path`, or in the folder there, that are not on their way to disk yet.
+    static func hasWords(at path: String) -> Bool { all.contains { VaultPath.holds(path, $0.place) && $0.hasWords } }
 
-    /// Starts the save of what is typed at `path`. False when nothing waited.
+    /// Starts the save of what is typed at `path`, or in the folder there. False when nothing waited.
     static func save(at path: String) -> Bool {
         var started = false
-        for editor in all where editor.place == path {
+        for editor in all where VaultPath.holds(path, editor.place) {
             // Counted, as taking the words in may write them itself.
             let before = editor.saving
             editor.takeInWords()

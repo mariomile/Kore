@@ -64,6 +64,20 @@ final class MovedPagesTests: XCTestCase {
         XCTAssertEqual(session.tabs.map(\.route), [.today, new])
     }
 
+    /// A page about a file or a folder closes too, unless a note in the
+    /// folder still had words to save: they make it again.
+    func testAFolderTakenElsewhereClosesUnlessItsNoteHasWordsLeft() async throws {
+        let store = try store(with: ["Trips/Typed.md": "# Typed\n", "Boards/Plan.canvas": "{}", "Kept.canvas": "{}"])
+        let typed = editor(on: "Trips/Typed.md", in: store.vault)
+        typed.text.insertText("Late words\n", replacementRange: NSRange(location: 8, length: 0))
+        for name in ["Trips", "Boards"] { try FileManager.default.removeItem(at: store.vault.url(for: name)) }
+
+        let gone = await store.gone(among: ["Trips", "Boards", "Boards/Plan.canvas", "Kept.canvas"].map { Departure(path: $0) })
+        XCTAssertEqual(gone.map(\.path), ["Boards", "Boards/Plan.canvas"])
+        XCTAssertEqual(try store.vault.read("Trips/Typed.md"), "# Typed\nLate words\n")
+        withExtendedLifetime(typed) {}
+    }
+
     /// The note was deleted by another device in the moment between a key and
     /// its save: the words are written, and the note is not gone.
     func testWordsNotSavedYetBringADeletedNoteBack() async throws {

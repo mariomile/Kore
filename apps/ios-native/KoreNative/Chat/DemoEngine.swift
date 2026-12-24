@@ -156,3 +156,41 @@ struct DemoEngine: ChatEngine {
         }
     }
 }
+
+/// Harness only, launched with `-KoreDemoChats YES`: a history of made-up
+/// chats in a folder of its own, filled again at every launch, so the chats
+/// list can be checked with all it shows: pins, days, models, a stopped answer.
+enum DemoChats {
+    static let folder: URL? = {
+        guard UserDefaults.standard.bool(forKey: "KoreDemoChats") else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DemoChats", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        HostEngines.all += ["claude", "openai", "gemini"].map { logo in
+            HostEngine(id: "demo-" + logo, name: logo.capitalized, logo: "Logo-" + logo, models: [AIModelOption(id: "demo", label: logo.capitalized, contextWindow: 200_000)],
+                       make: { _, _, _ in DemoEngine() })
+        }
+        for chat in chats { try? JSONEncoder().encode(chat).write(to: folder.appendingPathComponent(chat.id.uuidString + ".json")) }
+        return folder
+    }()
+
+    private static var chats: [Conversation] {
+        [
+            chat("Offline map launch", "What is the plan?", "Ten hikers first, then the **two shops** in the valley.", "claude", days: 2, pinned: true),
+            chat("What is still open before the trail map goes out", "What is still open?", "Two things are left: the [[Offline tiles]] and the first screen.", "claude"),
+            chat("Summarize my week", "On Monday I finished the map legend with Ada. Summarize my week", "Three meetings and eleven tasks done.", "openai"),
+            chat("Questions for the call with Grace about paper maps", "What do I ask Grace?", "Ask which folds wear out first.", nil, days: 1, onDevice: true),
+            chat("Focaccia for twelve people", "How do I scale it?", "Double the dough, use two trays and keep the same oven time.", "claude", days: 3),
+            chat("Compare three tents under two kilos", "Which one?", "| Tent | Weight |\n|---|---|\n| Ridge | 1.4 |\n\nThe lightest one costs twice as much as the other two.", "gemini", days: 40),
+            chat("Plan a quiet weekend by the lake", "Plan it", "Saturday on the water, Sunday the short trail and lunch.", nil, days: 75),
+            chat("Clean up the reading list", "Clean it up", "", nil, days: 80),
+        ]
+    }
+
+    private static func chat(_ title: String, _ question: String, _ answer: String, _ model: String?, days: Double = 0, pinned: Bool = false, onDevice: Bool = false) -> Conversation {
+        Conversation(title: title, updated: Date(timeIntervalSinceNow: -days * 86_400 - 60), pinned: pinned, messages: [
+            ChatMessage(role: .user, text: question),
+            ChatMessage(role: .assistant, text: answer, onDevice: onDevice ? true : nil),
+        ], model: onDevice ? .apple : model.map { ChatModelChoice(providerID: "demo-" + $0, model: "demo") })
+    }
+}

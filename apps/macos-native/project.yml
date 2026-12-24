@@ -324,6 +324,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatModelMenuTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatRowsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
       # The day: what it holds, and undoing what an agent did.

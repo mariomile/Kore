@@ -164,7 +164,7 @@ struct NoteProperties: View {
     private var actions: NoteFieldActions { NoteFieldActions(path: path, handle: handle, store: store, session: session) }
 
     private func foldToggle(_ label: String, open: Bool, change: @escaping () -> Void) -> some View {
-        GhostAction(icon: "ChevronDown", title: label, ink: MacTokens.textSecondary, turned: !open) { PageFold.perform(change) }
+        GhostAction(icon: "ChevronDown", title: label, ink: MacTokens.textSecondary, turned: !open) { PageFold.perform(.header, change) }
             .accessibilityValue(open ? "Open" : "Closed")
     }
 

@@ -28,6 +28,7 @@ extension UITextView {
         inputDelegate?.textWillChange(self)
         if selecting != nil { inputDelegate?.selectionWillChange(self) }
         textStorage.replaceCharacters(in: range, with: string)
+        (self as? NoteTextView)?.ownText = NSRange(location: range.location, length: (string as NSString).length)
         if let selecting {
             selectedRange = selecting
             inputDelegate?.selectionDidChange(self)

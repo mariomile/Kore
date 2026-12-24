@@ -243,10 +243,19 @@ extension NoteEditor.Coordinator {
     }
 
     func insert(_ string: String, caretAfter: Int?, in view: UITextView) {
-        let at = view.selectedRange.location
-        view.edit(NSRange(location: at, length: 0), string)
-        view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
+        write(string, over: NSRange(location: view.selectedRange.location, length: 0),
+              selecting: NSRange(location: caretAfter ?? (string as NSString).length, length: 0), in: view)
         revealCaret(in: view)
+    }
+
+    /// Writes `string` over `range`, then selects `selection`, counted from its
+    /// start. On an empty line it goes in as its first letter would, so the
+    /// blocks around stay apart from it (BlockGaps).
+    func write(_ string: String, over range: NSRange, selecting selection: NSRange, in view: UITextView) {
+        let edit = range.length > 0 ? nil : BlockGaps.change(range, typing: string, selection: range, in: view.textStorage.string as NSString)
+        let start = edit.map { $0.caret - (string as NSString).length } ?? range.location
+        view.edit(edit?.range ?? range, edit?.text ?? string)
+        view.selectedRange = NSRange(location: start + selection.location, length: selection.length)
     }
 
     /// Keeps the caret's line in view now and once UIKit has finished its

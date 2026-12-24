@@ -33,7 +33,8 @@ section="$(awk -v v="$version" 'index($0, "## " v " (")==1{on=1;print;next} /^##
 printf '%s\n' "$section" | head -1 | grep -Eq "^## $version \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" || { echo "error: the heading must read '## $version (YYYY-MM-DD)'" >&2; exit 1; }
 stray="$(printf '%s\n' "$section" | tail -n +2 | grep -Ev '^(### (New|Faster|Fixed)|- .+)?$' || true)"
 [ -z "$stray" ] || { printf 'error: %s section has lines outside ### New, Faster or Fixed groups of "- " lines:\n%s\n' "$version" "$stray" >&2; exit 1; }
-notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{print g ": " substr($0,3)}')"
+notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{print g ": " substr($0,3)}' \
+  | sed -E 's/^([A-Za-z]+: )\*\*(\[[A-Za-z0-9]+\] ?)?([^*]*)\*\*/\1\3/')"
 [ -n "$notes" ] || { echo "error: the $version section has no '- ' lines under ### New, Faster or Fixed" >&2; exit 1; }
 printf '%s\n' "$section" | awk '/^- /&&!g{bad=1} /^### /{g=1} END{exit bad}' || { echo "error: a '- ' line in $version sits above its ### group" >&2; exit 1; }
 

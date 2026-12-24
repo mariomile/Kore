@@ -20,7 +20,7 @@ struct KoreNativeApp: App {
     /// After an update: "Kore updated to X" with its headline change.
     @State private var announcement: WhatsNew.Announcement?
     /// What's new, opened from that toast (`since`: the version before the update).
-    @State private var whatsNewSince: WhatsNew.Since?
+    @State private var showsWhatsNew = false
     @State private var showCapture = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
@@ -162,7 +162,7 @@ struct KoreNativeApp: App {
                         if let announcement, session.phase == .ready {
                             UpdateToast(announcement: announcement) {
                                 withAnimation(.koreSnappy) { self.announcement = nil }
-                                whatsNewSince = WhatsNew.Since(version: announcement.since)
+                                showsWhatsNew = true
                             }
                             .environment(\.tabBarClearance, KoreTabBar.clearance)
                             .task {
@@ -185,7 +185,7 @@ struct KoreNativeApp: App {
                         }
                     }
                     .animation(.koreSnappy, value: inbox.notice)
-                    .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
+                    .sheet(isPresented: $showsWhatsNew) { WhatsNewView() }
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
                         PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))

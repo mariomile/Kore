@@ -23,6 +23,7 @@ on:
       [
         'apps/ios-native/**',
         'scripts/native-ci-plan.mjs',
+        'scripts/whats-new.py',
         'scripts/native-motion*.mjs',
         '.github/workflows/ios-native-proto.yml',
       ]
@@ -116,6 +117,12 @@ jobs:
         run: |
           node --test scripts/check-native-edges.test.mjs
           node scripts/check-native-edges.mjs apps/ios-native/KoreNative
+      # Each What's new picture belongs to a highlight, light and dark, on the stage.
+      - name: What's new pictures
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/whats-new.test.py
+          python3 scripts/whats-new.py check iphone
       - name: Pick the tests
         id: tests
         env:

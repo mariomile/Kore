@@ -358,14 +358,14 @@ struct SettingsSheet: View {
     private var cards: some View {
         PageScroll {
             VStack(spacing: Tokens.space4) {
-                if let since = unread.since {
+                if unread.since != nil {
                     // The update not read yet comes first, where the dot led.
                     KoreCard {
                         SheetRow {
                             KoreRow(glyph: "Sparkles", title: "Kore updated to \(WhatsNew.version)", subtitle: "See what's new",
                                     glyphTint: Tokens.accent, trailingView: AnyView(UnreadDot()))
                                 .padding(.horizontal, Tokens.rowPadding)
-                        } sheet: { WhatsNewView(since: since) }
+                        } sheet: { WhatsNewView() }
                         .buttonStyle(KorePressStyle())
                         .accessibilityIdentifier("settings-unread-update")
                     }

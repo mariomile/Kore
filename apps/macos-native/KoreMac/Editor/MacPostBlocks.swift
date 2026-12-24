@@ -188,10 +188,9 @@ extension MacNoteTextView {
     /// it is done here.
     func changeAtPost(_ range: NSRange, _ typed: String) -> Bool {
         guard closesPosts, isEditable,
-              let change = PostBlock.change(range, typing: typed, caret: selectedRange(), opened: openedLine, in: string as NSString) else { return false }
+              let change = PostBlock.change(range, typing: typed, caret: selectedRange(), in: string as NSString) else { return false }
         switch change {
-        case .edit(let edit):
-            if !typed.isEmpty, let post = selectedPost, post.range == range { writeUnder(post, typed) } else { apply(edit) }
+        case .edit(let edit): apply(edit)
         case .select(let post, let line):
             guard session?.editStaysInZoom(post) != false else { return false }
             if let line { type("", in: line, caret: line.location) }
@@ -217,10 +216,7 @@ extension MacNoteTextView {
 
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "") {
-        let text = string as NSString, edit = PostBlock.writing(typed, under: post, in: text)
-        let opened = PostBlock.Opened(edit, under: post, in: text)
-        apply(edit)
-        openedLine = opened
+        apply(PostBlock.writing(typed, under: post, in: string as NSString))
         scrollRangeToVisible(selectedRange())
     }
 
@@ -268,7 +264,7 @@ extension MacNoteTextView {
     func copyWords(ofPostAt start: Int) {
         let text = string as NSString
         guard let post = PostBlock.at(start, in: text) else { return }
-        RichText.copy(PostBlock.plainText(of: post, in: text), to: clipboard)
+        RichText.copy(PostBlock.plainText(of: post, in: text))
     }
 
     /// Edit text: the post's words as fields on its card. Meanwhile the note

@@ -137,7 +137,6 @@ FILES = {
   "Callout sample.md": "# Callout sample\n\n> [!summary] What's in this module\n> A guide for people starting from zero.\n>\n> **Five things to take home:**\n>\n> - 401 means who are you\n> - 403 means not allowed\n> - Keys never in the browser\n>\n> **Level:** beginners.\n\nAfter the callout.\n\n## Success comes down to caring\n[Sahil Bloom on Twitter / X](https://x.com/SahilBloom/status/1736000000000000000)\n**Author**: Sahil Bloom\n",
   # Room around an X post's card (GapFlowUITests, Mario 2026-12-20).
   "Gaps sample.md": "# Gaps sample\n- [@brian_armstrong](https://x.com/brian_armstrong/status/1) [[X posts]]\n- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n  > So much of success comes down to just being someone who cares.",
-  "Gaps steps.md": "# Gaps steps\n- [@brian_armstrong](https://x.com/brian_armstrong/status/1) [[X posts]]\n- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n  > So much of success comes down to just being someone who cares.",
   # Agent ink for the While you were away flow (-KoreAgentInkSeed): runs a
   # few minutes in the future, so no earlier flow's typing hides them.
   ".ink-seed.json": json.dumps([{"path": "Projects/Garden.md", "agent": "Claude", "why": "Planned the garden", "minutesAgo": -5},

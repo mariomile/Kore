@@ -1,11 +1,9 @@
 #if KORE_MAC
 import AppKit
 private typealias RichFont = NSFont
-typealias RichBoard = NSPasteboard
 #else
 import UIKit
 private typealias RichFont = UIFont
-typealias RichBoard = UIPasteboard
 #endif
 import UniformTypeIdentifiers
 
@@ -253,14 +251,15 @@ enum RichText {
 
     /// Puts a note's passage on the pasteboard three ways.
     @MainActor
-    static func copy(_ markdown: String, to board: RichBoard = .general) {
+    static func copy(_ markdown: String) {
         #if KORE_MAC
+        let board = NSPasteboard.general
         board.clearContents()
         board.setString(markdown, forType: NSPasteboard.PasteboardType(markdownType))
         board.setString(html(markdown), forType: .html)
         board.setString(plain(markdown), forType: .string)
         #else
-        board.setItems([[
+        UIPasteboard.general.setItems([[
             markdownType: markdown,
             UTType.html.identifier: html(markdown),
             UTType.utf8PlainText.identifier: plain(markdown),

@@ -88,7 +88,7 @@ final class SearchFlowUITests: KoreFlowTestCase {
     func testSearchTakesTheKeysAfterAClickOnBacklinks() {
         let app = launch()
         quickOpen(app, "Keysflow harbor")
-        let backlinks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlink'")).firstMatch
+        let backlinks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlinks'")).firstMatch
         XCTAssertTrue(backlinks.waitForExistence(timeout: 30), "the note lists its backlink")
         reveal(app, backlinks)
         let folder = element(app, "sidebar.folder.Archive")

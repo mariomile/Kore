@@ -13,8 +13,9 @@ import Foundation
 ///   that keeps every other line where it is (`returning`, `emptying`,
 ///   `change`): the caret goes one line down with Return, one up with
 ///   Backspace on an empty line, and stays put for a letter typed or deleted.
-///   Words typed under a list or a quote get their break
-///   too, or Markdown makes them part of it. `BlockGapStepsTests` holds this for random keys.
+///   Words typed under a list or a quote, or above words or a divider, get
+///   their break too, or Markdown makes one block of the two.
+///   `BlockGapStepsTests` holds this for random keys.
 ///
 /// Foundation only: text in, ranges and edits out.
 enum BlockGaps {
@@ -94,11 +95,16 @@ enum BlockGaps {
         if typed == " " { return startingItem(at: range.location, in: text) }
         guard typed.rangeOfCharacter(from: notBlank) != nil else { return nil }
         // The first letter of an empty line makes a block: the empty line
-        // under it would become its break, and the block above could take it in.
+        // under it would become its break, and the block above could take it
+        // in, or it the line under it.
         let line = text.lineRange(for: range)
         guard isBlank(text, line) else { return nil }
         let over = line.length <= 1 && isTakenIn(typed, under: line, in: text) ? "\n" : ""
-        let under = below(line, in: text) == .blank ? "\n" : ""
+        let under = switch below(line, in: text) {
+        case .blank: "\n"
+        case .block: takesIn(NSMaxRange(line), in: text) ? "\n" : ""
+        case .end: ""
+        }
         guard !over.isEmpty || !under.isEmpty, !isLiteral(line, in: text) else { return nil }
         let rest = NSRange(location: range.location, length: contentEnd(of: line, in: text) - range.location)
         return Edit(range: rest, text: over + typed + text.substring(with: rest) + under, caret: range.location + ((over + typed) as NSString).length)
@@ -119,6 +125,16 @@ enum BlockGaps {
         }
         return false
     }
+
+    /// Whether words right above the line at `next` would run on into it:
+    /// Markdown keeps apart only what starts a block of its own there. Of a
+    /// row of dashes it makes a heading, of a number but 1 more words.
+    private static func takesIn(_ next: Int, in text: NSString) -> Bool {
+        let line = text.substring(with: text.lineRange(for: NSRange(location: next, length: 0))).trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.range(of: ownBlock, options: .regularExpression) == nil
+    }
+
+    private static let ownBlock = #"^(?:#{1,6}[ \t]|>|```|~~~|(?:[-*+]|1[.)])[ \t]+\S|([*_])(?:[ \t]*\1){2,}$)"#
 
     /// How many plain lines down an item still counts as theirs, as the
     /// editors draw it (`MarkdownStyler.lazyDepth`).
@@ -206,35 +222,6 @@ enum BlockGaps {
         }
     }
 
-    // MARK: Blocks taken out
-
-    /// The blank line that goes with `block` when it is taken out. Of the
-    /// blank lines above and below it one was a break on each side; the
-    /// blocks left need one break between them, and a note's first or last
-    /// block none, so the other would show as an empty line.
-    static func spare(around block: NSRange, in text: NSString) -> NSRange? {
-        let above = blankLine(at: block.location - 1, in: text), below = blankLine(at: NSMaxRange(block), in: text)
-        if let above { return below != nil || NSMaxRange(block) == text.length ? above : nil }
-        // Only a note's first block may have lines right over it that aren't
-        // text (its properties): nothing above to read for any other.
-        guard let below else { return nil }
-        return block.location <= BlockModel.frontmatter(text).map(NSMaxRange) ?? 0 ? below : nil
-    }
-
-    /// The line holding `location`, if it is a blank one.
-    static func blankLine(at location: Int, in text: NSString) -> NSRange? {
-        guard location >= 0, location < text.length else { return nil }
-        let line = text.lineRange(for: NSRange(location: location, length: 0))
-        return isBlank(text, line) ? line : nil
-    }
-
-    /// Where the caret goes after a block was taken out at `location`: a
-    /// break there would show as an empty line, so to the block under it.
-    static func caret(afterRemovalAt location: Int, in text: NSString) -> Int {
-        let line = text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
-        return isBlank(text, line) && isBreak(line, in: text) ? NSMaxRange(line) : min(location, text.length)
-    }
-
     // MARK: The lines around
 
     private enum Below { case blank, block, end }
@@ -270,7 +257,11 @@ enum BlockGaps {
         let protected = BlockModel.protectedRanges(text)
         if let properties = protected.frontmatter, NSLocationInRange(line.location, properties) { return true }
         return protected.fences.contains { fence in
-            BlockModel.holds(fence, line, in: text) && !(atEnd && NSMaxRange(fence) == NSMaxRange(line))
+            if NSLocationInRange(line.location, fence) { return !(atEnd && NSMaxRange(fence) == NSMaxRange(line)) }
+            // The empty last line of a note whose last fence is still open.
+            guard line.location == text.length, NSMaxRange(fence) == text.length else { return false }
+            let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
+            return last.location == fence.location || !text.substring(with: last).trimmingCharacters(in: .whitespaces).hasPrefix("```")
         }
     }
 

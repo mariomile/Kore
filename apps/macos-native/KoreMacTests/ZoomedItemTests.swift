@@ -83,6 +83,28 @@ final class ZoomedItemTests: XCTestCase {
         XCTAssertEqual(try settled("- T^page-ab12cd\n", "- T"), "- T ^page-ab12cd\n")
     }
 
+    private func joined(_ note: String, _ line: String, lead: Int, code: Bool = false) -> String? {
+        let text = note as NSString
+        return ZoomedItem.joined(text.lineRange(for: text.range(of: line)), lead: lead, code: code, in: text).map { apply($0, text) }
+    }
+
+    func testJoiningALineIntoATitleKeepsThePageAPage() {
+        XCTAssertEqual(joined("- Trip ^page-ab12cd\n  plan\n  - One\n", "  plan", lead: 2), "- Trip|plan ^page-ab12cd\n  - One\n")
+        XCTAssertEqual(joined("- ^page-ab12cd\n  Trip\n", "  Trip", lead: 2), "- |Trip ^page-ab12cd\n")
+        XCTAssertEqual(joined("- Trip ^page-ab12cd\n  plan ^x1y2z3\n", "  plan", lead: 2), "- Trip|plan ^page-ab12cd\n")
+    }
+
+    func testJoiningOtherLinesTakesTheirLeadAway() {
+        XCTAssertEqual(joined("- Trip\n  one\n  two\n", "  two", lead: 2), "- Trip\n  one|two\n")
+        XCTAssertEqual(joined("- Trip\n  one\n\n  two\n", "  two", lead: 2), "- Trip\n  one\n  |two\n")
+        XCTAssertNil(joined("one\ntwo\n", "two", lead: 0), "the key's own delete does it")
+    }
+
+    func testAListItemJoinsWithoutItsMarker() {
+        XCTAssertEqual(joined("- Trip ^page-ab12cd\n  - One\n", "  - One", lead: 2), "- Trip|One ^page-ab12cd\n")
+        XCTAssertEqual(joined("- Trip\n  - One\n  - [ ] Two\n", "  - [ ] Two", lead: 2), "- Trip\n  - One|Two\n")
+    }
+
     func testReplacingTheWholeItemKeepsIt() throws {
         let note = "- Trip ^page-ab12cd\n  - One\n\nAfter\n" as NSString
         let item = try XCTUnwrap(ZoomedItem(NSRange(location: 0, length: 28), in: note))
@@ -91,6 +113,11 @@ final class ZoomedItemTests: XCTestCase {
         XCTAssertEqual(over(NSRange(location: 0, length: 27), "New"), "- New| ^page-ab12cd\n\nAfter\n")
         XCTAssertEqual(over(NSRange(location: 0, length: 28), "New\n- a\n"), "- New ^page-ab12cd\n- a|\n\nAfter\n")
         XCTAssertNil(over(NSRange(location: 2, length: 4), ""), "words of the title")
+    }
+
+    func testCodeLinesJoinAsTheyAreWritten() {
+        XCTAssertEqual(joined("- Trip\n  ```\n  a:\n  - b\n  ```\n", "  - b", lead: 2, code: true), "- Trip\n  ```\n  a:|- b\n  ```\n")
+        XCTAssertNil(joined("```\na:\n- b\n```\n", "- b", lead: 0, code: true), "the key's own delete does it")
     }
 
     func testLinesPastedIntoATitleLeaveItsIdThere() throws {

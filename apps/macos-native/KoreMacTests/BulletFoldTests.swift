@@ -36,7 +36,7 @@ import XCTest
 
     func testFoldedBulletHidesItsNestedLinesOnly() {
         let shut = Self.note.replacingCharacters(in: NSRange(location: 0, length: 1), with: "+") as NSString
-        let ranges = MacMarkdownStyler.bulletFolds(in: shut, fences: []).map(\.body)
+        let ranges = MacMarkdownStyler.bulletFoldRanges(shut, fences: [])
         XCTAssertEqual(ranges.count, 1)
         let hidden = shut.substring(with: ranges[0])
         XCTAssertTrue(hidden.contains("Child one") && hidden.contains("Child two"), hidden)
@@ -45,7 +45,7 @@ import XCTest
 
     func testIndentedFoldedBulletAndCode() {
         let text = "- Top\n  + Mid\n    - Deep\n- Next\n```\n+ not a list\n  x\n```\n" as NSString
-        let ranges = MacMarkdownStyler.bulletFolds(in: text, fences: BlockModel.fences(in: text)).map(\.body)
+        let ranges = MacMarkdownStyler.bulletFoldRanges(text, fences: BlockModel.fences(in: text))
         XCTAssertEqual(ranges.map { text.substring(with: $0) }, ["    - Deep\n"])
     }
 

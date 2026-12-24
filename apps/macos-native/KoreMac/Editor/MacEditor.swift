@@ -46,15 +46,21 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
         text.onFold = { [weak session, weak text] open in
-            guard let session, let text else { return }
-            session.fold(at: text.selectedRange().location, open: open)
+            guard let session, let text, let storage = text.textStorage else { return }
+            // On a bullet with lines under it, ⌥⌘[ and ⌥⌘] fold the bullet itself.
+            let ns = storage.string as NSString
+            let line = ns.paragraphRange(for: NSRange(location: min(text.selectedRange().location, ns.length), length: 0))
+            if session.foldBullet(line: line, open: open) { return }
+            session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
+            MainActor.assumeIsolated { session.find?.noteChanged() }
+            text.placeEmbedsSoon()
+            text.layoutColumnSoon()
         }
         text.onToggleBullet = { [weak session, weak text] start in
             guard let session, let storage = text?.textStorage else { return false }
             let ns = storage.string as NSString
             return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
         }
-        text.onToggleCallout = { [weak session] start in session?.foldCallout(at: start, open: nil) }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
@@ -354,8 +360,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The title before it, while the links that went by it are being written.
     private var titleBeingLeft: String?
     private var pending: DispatchWorkItem?
-    /// When the oldest edit not on its way to disk was made.
-    private var unsavedSince: DispatchTime?
     private var dirty = false
     private var watch: NSObjectProtocol?
     private var modified: Date?
@@ -398,8 +402,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         super.init()
         Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
-        styler.toggledCallouts = FoldMemory.read(path)
-        styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
@@ -430,10 +432,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let spot = note.userInfo?["spot"] as? NoteSpot {
+                if let fragment = note.userInfo?["fragment"] as? String {
                     // This editor has the note open already: the link lands here.
-                    _ = MacSession.current?.takeLanding(for: self.path)
-                    self.land(on: spot)
+                    _ = MacSession.current?.takeLinkFragment(for: self.path)
+                    self.land(on: fragment)
                 } else if let offset = note.userInfo?["offset"] as? Int {
                     self.reveal(offset)
                 }
@@ -548,9 +550,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
         refreshInk()
-        if !embedded, let spot = MainActor.assumeIsolated({ MacSession.current?.takeLanding(for: path) }) {
+        if !embedded, let fragment = MainActor.assumeIsolated({ MacSession.current?.takeLinkFragment(for: path) }) {
             // After the first layout, so the line has a place to scroll to.
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: spot) } }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: fragment) } }
         }
     }
 
@@ -582,7 +584,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
-        if let storage = textView?.textStorage { styler.settle(in: storage) }
+        if let storage = textView?.textStorage { styler.settlePages(in: storage) }
         checkForStrays()
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
@@ -679,6 +681,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if handleBlockCommand(commandSelector) { return true }
         // Nothing drawn stands before the text's first letter to swap it with.
         if commandSelector == #selector(NSResponder.transpose(_:)), textView.selectedRange().location == styler.frontmatter.map(NSMaxRange) { return true }
+        // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
+        if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
+           let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
+           tail.location == textView.selectedRange().location {
+            withoutCaretRules { textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0)) }
+        }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
             zoom(in: false)
@@ -724,8 +732,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
         guard !keepsProperties(range, replacementString) else { return false }
         guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
-        // What any delete key takes is the shared rules' (NoteKeys).
-        if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
+        // Any delete key: the lines around the one it empties stay put (BlockGaps).
+        if let view = self.textView, view.isDeleting, replacementString == "", view.changeKeepingLines(range, "") { return false }
         agentMarks.edited(range, replacementString)
         return true
     }
@@ -775,6 +783,34 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return true
     }
 
+    /// Folds the bullet on `line` (its marker becomes `+`, as Tauri saves a
+    /// collapsed bullet) or opens it; `open` nil toggles. False when the line
+    /// is no bullet with lines under it. One undo step; the caret leaves the
+    /// lines it hides.
+    @discardableResult
+    func foldBullet(line: NSRange, open: Bool?) -> Bool {
+        guard let view = textView, let storage = view.textStorage else { return false }
+        let text = storage.string as NSString
+        guard let edit = MacMarkdownStyler.bulletFoldEdit(line, text, open: open) else { return false }
+        let block = BlockModel.block(at: line, in: text)
+        let selection = view.selectedRange()
+        guard view.shouldChangeText(in: edit.range, replacementString: edit.marker) else { return false }
+        storage.replaceCharacters(in: edit.range, with: edit.marker)
+        view.didChangeText()
+        // The lines under it hide or show at once, whatever the caret does
+        // next (a fold with the caret on the bullet's own line left them drawn).
+        styler.refold(around: line, in: storage)
+        view.layoutColumnSoon()
+        let lineEnd = MacMarkdownStyler.trimmingNewline(line, text).upperBound
+        if edit.marker == "+", selection.location > lineEnd, selection.location <= NSMaxRange(block) {
+            view.setSelectedRange(NSRange(location: lineEnd, length: 0))
+        } else {
+            view.setSelectedRange(selection)
+        }
+        view.placeEmbedsSoon()
+        return true
+    }
+
     /// A click on a task's box: an open task (to do, in progress, deferred)
     /// is done, a done or cancelled one is open again.
     func toggleTask(lineStart: Int) {
@@ -818,15 +854,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     // MARK: Save
 
-    /// Saves 0.35 s after the last edit, and 2 s after the first at the
-    /// latest: a crash never takes more, however long nobody pauses.
     private func scheduleSave() {
         pending?.cancel()
-        let first = unsavedSince ?? .now()
-        unsavedSince = first
         let work = DispatchWorkItem { [weak self] in self?.flush() }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: min(.now() + 0.35, first + 2), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     /// Saves run one after another off the main thread: typing never waits
@@ -842,7 +874,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// a conflict with each other.
     func flush() {
         pending?.cancel()
-        (pending, unsavedSince) = (nil, nil)
+        pending = nil
         guard retiredBy == nil, dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
@@ -1098,7 +1130,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         guard day else { return }
         pending?.cancel()
-        (pending, unsavedSince) = (nil, nil)
+        pending = nil
         (movedTo, retiredBy, dirty) = (nil, nil, false)
         load()
     }
@@ -1126,8 +1158,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 extension Notification.Name {
     /// An editor put its note's text in its view (the object is the path).
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
-    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`, or
-    /// land it on `userInfo["spot"]`, a `NoteSpot`.
+    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
     /// Where a note's editor (object: its path) is being read: the character
     /// at its view's top third, `userInfo["offset"]` (the outline's section).

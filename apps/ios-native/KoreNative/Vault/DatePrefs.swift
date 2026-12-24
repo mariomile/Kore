@@ -136,16 +136,6 @@ enum DatePrefs {
         }
     }
 
-    /// `Mon, Nov 23, 2026` / `Mon 23 Nov 2026` / the key: a day of another year.
-    static func weekdayYearDate(_ date: Date, _ format: DateFormat = dateFormat) -> String {
-        let day = weekdayShortDate(date, format), year = formatter("yyyy").string(from: date)
-        switch format {
-        case .mdy: return "\(day), \(year)"
-        case .dmy: return "\(day) \(year)"
-        case .iso: return day
-        }
-    }
-
     /// `June 10th, 2026` / `10th June, 2026` / `2026-06-10`, the options as
     /// the settings screen shows them (`formatFullDate`).
     static func fullDate(_ date: Date, _ format: DateFormat = dateFormat) -> String {

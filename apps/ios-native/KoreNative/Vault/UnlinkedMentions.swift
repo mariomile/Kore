@@ -6,8 +6,10 @@ struct UnlinkedMention: Identifiable, Hashable, Sendable {
     let note: NoteSummary
     /// The mentioned note's title: the spelling the link conversion writes.
     let targetTitle: String
-    /// The occurrence's line, the matched words apart.
-    let quote: SourceQuote
+    /// The occurrence's line, trimmed around it when it runs long.
+    let snippet: String
+    /// The matched words inside `snippet`, in UTF-16 offsets.
+    let match: Range<Int>
     var id: String { note.id }
 }
 
@@ -20,6 +22,8 @@ enum UnlinkedMentions {
     static let minimumTitle = 3
     /// The panel is a nudge, not a report.
     static let limit = 20
+    /// Context kept on each side of the match when a line runs long.
+    private static let context = 100
 
     /// Markdown links and images, label and address both (core's
     /// MARKDOWN_LINK_RE): linking the label would write `[[[Title]]](url)`,
@@ -50,6 +54,18 @@ enum UnlinkedMentions {
         let link = matched == title ? "[[\(title)]]" : "[[\(title)|\(matched)]]"
         return raw.replacingCharacters(in: range, with: link)
     }
+
+    /// The occurrence's line as a reader sees it, with an ellipsis where it was cut.
+    static func snippet(around found: Range<Int>, in text: String) -> (text: String, match: Range<Int>) {
+        let raw = text as NSString
+        let line = raw.lineRange(for: NSRange(location: found.lowerBound, length: 0))
+        func reading(_ from: Int, _ to: Int) -> NSString { InlineEmbeds.reading(raw.substring(with: NSRange(location: from, length: to - from))) as NSString }
+        let before = reading(line.location, found.lowerBound), after = reading(found.upperBound, NSMaxRange(line))
+        let head = before.length > context ? "…" + before.substring(from: before.length - context) : String((before as String).drop(while: \.isWhitespace))
+        let tail = after.length > context ? after.substring(to: context) + "…" : (after as String).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        let start = (head as NSString).length
+        return (head + raw.substring(with: NSRange(location: found.lowerBound, length: found.count)) + tail, start..<(start + found.count))
+    }
 }
 
 extension Vault {
@@ -76,7 +92,8 @@ extension Vault {
         var found: [UnlinkedMention] = []
         for note in candidates {
             guard let text = try? read(note.path), let hit = UnlinkedMentions.occurrence(of: title, in: text) else { continue }
-            found.append(UnlinkedMention(note: note, targetTitle: title, quote: QuotedSource(text).quote(ofWordsAt: hit)))
+            let line = UnlinkedMentions.snippet(around: hit, in: text)
+            found.append(UnlinkedMention(note: note, targetTitle: title, snippet: line.text, match: line.match))
             if found.count == UnlinkedMentions.limit { break }
         }
         return found

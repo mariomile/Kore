@@ -1,29 +1,15 @@
 import AppKit
 
-/// A place in a note that something outside it leads to.
-enum NoteSpot {
-    /// A link's `#Heading` or `#^id`.
-    case fragment(String)
-    /// A line, by where it opens in the note's text: a backlink's quote.
-    case offset(Int)
-}
-
 /// Links to a line or a heading (block-id-plugin, copy-block-link.ts): a
 /// followed `[[Note#^id]]` or `[[Note#Heading]]` lands on its line and
 /// flashes it; "Copy link to line" gives a line an Obsidian `^id` when it
 /// has none and copies `[[Note#^id]]`. The styler hides the id; the caret
 /// steps around it, so typing at the end of the line never moves it.
 extension EditorSession {
-    /// Scrolls to the line at `spot` and flashes it; a beep when the note has
-    /// no such line.
-    func land(on spot: NoteSpot) {
-        guard let view = textView else { return }
-        let offset: Int? = switch spot {
-        case .fragment(let fragment): BlockIds.offset(of: fragment, in: view.string)
-        // The note may be shorter than when it was quoted.
-        case .offset(let offset): min(offset, (view.string as NSString).length)
-        }
-        guard let offset else { NSSound.beep(); return }
+    /// Scrolls to the line `fragment` names and flashes it; a beep when the
+    /// note has no such line.
+    func land(on fragment: String) {
+        guard let view = textView, let offset = BlockIds.offset(of: fragment, in: view.string) else { NSSound.beep(); return }
         reveal(offset)
         flashLine(at: offset)
     }

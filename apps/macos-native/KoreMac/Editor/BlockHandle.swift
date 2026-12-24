@@ -308,15 +308,13 @@ extension EditorSession {
     }
 
     /// Takes `block` out of the note; the list it leaves counts on. Returns
-    /// where the caret goes in its place.
+    /// where it was.
     @discardableResult
     func takeOut(_ block: NSRange) -> Int {
         guard let storage = textView?.textStorage else { return block.location }
         let gone = BlockOps.removal(of: block, in: storage.string as NSString)
-        guard replace(gone, with: "") else { return block.location }
-        let caret = BlockGaps.caret(afterRemovalAt: gone.location, in: storage.string as NSString)
-        if storage.length > 0 { renumber(around: min(caret, storage.length - 1)) }
-        return caret
+        if replace(gone, with: ""), storage.length > 0 { renumber(around: min(gone.location, storage.length - 1)) }
+        return min(gone.location, storage.length)
     }
 
     /// Runs `change` as one undo step with the caret on `line`, a card's
@@ -478,12 +476,11 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Duplicate", icon: "Layers") { [weak self] in self?.duplicateBlock(at: line) })
         menu.addItem(BlockMenuItem("Copy", icon: "Copy") { [weak self] in
-            guard let view = self?.textView else { return }
-            let text = view.string as NSString
+            guard let text = self?.textView?.string as NSString? else { return }
             // Without its line ids, a page with one of its own.
             let markdown = PageBlocks.copied(BlockOps.markdown(of: [block], in: text), in: text)
             // Menu actions run on the main thread.
-            MainActor.assumeIsolated { RichText.copy(markdown, to: view.clipboard) }
+            MainActor.assumeIsolated { RichText.copy(markdown) }
         })
         if let post = PostBlock.at(line.location, in: text), !PostBlock.words(of: post, in: text).isEmpty {
             menu.addItem(BlockMenuItem("Copy text", icon: "Sym-document-text") { [weak self] in
@@ -504,7 +501,13 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
             self?.onBlock(line, removes: true) { view, text in
-                self?.remove([block], in: text)
+                // The person's words under a post stay, as Backspace on it leaves them.
+                let left = PostBlock.deletions(at: [line.location], in: text).first
+                let gone = left?.range ?? BlockOps.removal(of: block, in: text)
+                guard self?.replace(gone, with: left?.text ?? "") == true else { return }
+                let length = (view.string as NSString).length
+                view.setSelectedRange(NSRange(location: min(gone.location, length), length: 0))
+                if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }
             }
         })
         return (menu, block)
@@ -531,8 +534,8 @@ extension EditorSession {
         onBlock(first) { _, _ in nest(block, by: step) }
     }
 
-    /// One step of the note's own indent deeper or shallower for every line of
-    /// `block`, numbered lists counted again. The characters each
+    /// One step deeper (a tab) or shallower (a tab or two spaces) for every
+    /// line of `block`, numbered lists counted again. The characters each
     /// line gained (or lost, negative), from the first line on.
     @discardableResult
     func nest(_ block: NSRange, by step: Int) -> [Int] {
@@ -540,7 +543,6 @@ extension EditorSession {
         let text = view.string as NSString
         let lines = self.lines(of: block, in: text)
         let zoomed = styler.zoomedItem(in: text)
-        let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
         var deltas: [Int] = []
         for line in lines.reversed() {
             // A step starts after what an open page hides, and never moves its title.
@@ -548,14 +550,13 @@ extension EditorSession {
             let lead = zoomed?.lead(of: line, in: text) ?? 0
             let start = line.location + lead
             if step > 0 {
-                deltas.append(replace(NSRange(location: start, length: 0), with: unit) ? (unit as NSString).length : 0)
+                deltas.append(replace(NSRange(location: start, length: 0), with: "\t") ? 1 : 0)
             } else {
                 let raw = text.substring(with: NSRange(location: start, length: line.length - lead))
-                let remove = BlockOps.outdent(of: raw, unit: unit)
+                let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
                 deltas.append(remove > 0 && replace(NSRange(location: start, length: remove), with: "") ? -remove : 0)
             }
         }
-        if step > 0 { openBullets(over: block.location) }
         renumber(around: block.location)
         return deltas.reversed()
     }
@@ -571,13 +572,13 @@ extension EditorSession {
         guard let point else {
             let target = dropTarget
             endDrag(in: view)
-            guard let target, let move = BlockOps.relocate([block], to: target, in: text), let landed = move.starts.first,
-                  editStaysInZoom(move.edit.range) else { return }
+            guard let target, let move = BlockOps.relocate(block, to: target, in: text),
+                  editStaysInZoom(move.range) else { return }
             onBlock(line) { view, _ in
-                guard self.replace(move.edit.range, with: move.edit.replacement) else { return }
+                guard self.replace(move.range, with: move.replacement) else { return }
                 MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
-                view.setSelectedRange(NSRange(location: landed, length: 0))
-                self.renumber(around: landed)
+                view.setSelectedRange(NSRange(location: move.caret, length: 0))
+                self.renumber(around: move.caret)
                 // The list the block left counts on too.
                 let left = target > block.location ? block.location : NSMaxRange(block)
                 if left < (view.string as NSString).length { self.renumber(around: left) }

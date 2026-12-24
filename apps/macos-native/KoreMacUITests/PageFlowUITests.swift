@@ -67,7 +67,7 @@ final class PageFlowUITests: KoreFlowTestCase {
         app.typeText("\r- Keyflow idea\r\tKeyflow detail")
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey("p", modifierFlags: [.command, .option])
-        holds(editor, #"- Keyflow idea \^page-[a-z0-9]{6}\n(\t|  )- Keyflow detail"#, "⌥⌘P made the bullet a page")
+        holds(editor, #"- Keyflow idea \^page-[a-z0-9]{6}\n\t- Keyflow detail"#, "⌥⌘P made the bullet a page")
         let page = card(app, "Keyflow idea")
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         // The caret stands after the card: what is typed now is not in the page.
@@ -75,7 +75,7 @@ final class PageFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "page-slash")
         app.typeText("\r")
-        holds(editor, #"(\t|  )- Keyflow detail\n- Slashflow \^page-[a-z0-9]{6}"#, "/page made its line a page of this note")
+        holds(editor, #"\t- Keyflow detail\n- Slashflow \^page-[a-z0-9]{6}"#, "/page made its line a page of this note")
         XCTAssertTrue(card(app, "Slashflow").waitForExistence(timeout: 10))
         shot(app, "page-made")
 
@@ -83,7 +83,7 @@ final class PageFlowUITests: KoreFlowTestCase {
         click(page)
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10))
         app.typeKey("p", modifierFlags: [.command, .option])
-        holds(editor, #"- Keyflow idea\n(\t|  )- Keyflow detail"#, "⌥⌘P took the page back")
+        holds(editor, #"- Keyflow idea\n\t- Keyflow detail"#, "⌥⌘P took the page back")
     }
 
     /// Nothing typed or deleted around a page reaches the lines it hides.

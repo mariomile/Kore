@@ -37,10 +37,10 @@ final class MacSlashController {
         let commands = (SlashCommand.allCases + (templates ?? []).map { .template($0.path, $0.title) } + types)
             .filter { $0.matches(found.query) }
         guard !commands.isEmpty else { hide(); return }
-        if current?.query != found.query { model.lit.light(0) }
+        if current?.query != found.query { model.selected = 0 }
         current = found
         model.commands = commands
-        if model.lit.index >= commands.count { model.lit.light(commands.count - 1) }
+        model.selected = min(model.selected, commands.count - 1)
         show(in: view)
     }
 
@@ -58,11 +58,11 @@ final class MacSlashController {
         guard current != nil, panel != nil else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            model.lit.light((model.lit.index + 1) % max(1, model.commands.count))
+            model.selected = (model.selected + 1) % max(1, model.commands.count)
         case #selector(NSResponder.moveUp(_:)):
-            model.lit.light((model.lit.index - 1 + model.commands.count) % max(1, model.commands.count))
+            model.selected = (model.selected - 1 + model.commands.count) % max(1, model.commands.count)
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            if model.commands.indices.contains(model.lit.index) { run(model.commands[model.lit.index]) }
+            if model.commands.indices.contains(model.selected) { run(model.commands[model.selected]) }
         case #selector(NSResponder.cancelOperation(_:)):
             closedAt = current?.range.location
             hide()
@@ -247,7 +247,7 @@ final class MacSlashController {
 @Observable
 final class SlashModel {
     var commands: [SlashCommand] = []
-    var lit = LitRow()
+    var selected = 0
     var pick: (SlashCommand) -> Void = { _ in }
 }
 
@@ -265,16 +265,16 @@ struct SlashList: View {
             PageScroll {
                 VStack(spacing: 0) {
                     ForEach(Array(model.commands.enumerated()), id: \.offset) { i, command in
-                        row(command, lit: i == model.lit.index)
+                        row(command, lit: i == model.selected)
                             .id(i)
                             .onTapGesture { model.pick(command) }
-                            .onContinuousHover { if case .active = $0, let row = model.lit.pointed(at: i) { model.lit = row } }
+                            .onHover { if $0 { model.selected = i } }
                     }
                 }
                 .padding(Self.inset)
             }
             .scrollIndicators(.never)
-            .onChange(of: model.lit.index) { _, i in proxy.scrollTo(i) }
+            .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))

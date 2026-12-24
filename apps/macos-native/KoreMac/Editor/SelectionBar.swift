@@ -174,7 +174,7 @@ struct LinkPicker: View {
     var creates = false
     let pick: (SelectionBar.Target?) -> Void
     @State private var query: String
-    @State private var lit = LitRow()
+    @State private var lit = 0
     @FocusState private var focused: Bool
 
     init(selected: String, notes: [NoteSummary], prompt: String? = nil, webLinks: Bool = true, creates: Bool = false,
@@ -230,19 +230,19 @@ struct LinkPicker: View {
                     .textFieldStyle(.plain)
                     .font(MacTokens.row)
                     .focused($focused)
-                    .onSubmit { choose(lit.index) }
-                    .onKeyPress(.downArrow) { lit.light(min(lit.index + 1, max(0, rows.count - 1))); return .handled }
-                    .onKeyPress(.upArrow) { lit.light(max(lit.index - 1, 0)); return .handled }
+                    .onSubmit { choose(lit) }
+                    .onKeyPress(.downArrow) { lit = min(lit + 1, max(0, rows.count - 1)); return .handled }
+                    .onKeyPress(.upArrow) { lit = max(lit - 1, 0); return .handled }
                     .onKeyPress(.escape) { pick(nil); return .handled }
-                    .onChange(of: query) { lit.light(0) }
+                    .onChange(of: query) { lit = 0 }
             }
             .padding(.horizontal, MacTokens.space3)
             .frame(height: 36)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    Button { choose(index) } label: { label(row, lit: index == lit.index) }
+                    Button { choose(index) } label: { label(row, lit: index == lit) }
                         .buttonStyle(.korePlain)
-                        .onPointerMove { if $0 != nil, let row = lit.pointed(at: index) { lit = row } }
+                        .onPointer { if $0 { lit = index } }
                 }
                 if rows.isEmpty {
                     Text("No note with that name").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)

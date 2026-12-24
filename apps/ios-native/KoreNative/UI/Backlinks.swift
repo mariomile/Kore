@@ -23,8 +23,8 @@ struct BacklinksSheet: View {
                                     .font(.inter(16, .semibold))
                                     .foregroundStyle(Color(token: Tokens.text))
                                     .lineLimit(1)
-                                if !link.quotes.isEmpty {
-                                    MetaLine(line: link.quotes[0].text)
+                                if !link.context.isEmpty {
+                                    MetaLine(line: link.context)
                                         .lineLimit(3)
                                 }
                                 Text(link.note.modified.formatted(.relative(presentation: .named)))

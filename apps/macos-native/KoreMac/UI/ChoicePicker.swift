@@ -39,7 +39,8 @@ struct ChoicePicker: View {
     var width: CGFloat = Self.widths.lowerBound
     private static let widths: ClosedRange<CGFloat> = 256...400
     @State private var query = ""
-    @State private var lit = LitRow()
+    @State private var lit = 0
+    @State private var rest = PointerRest()
 
     var body: some View {
         let shown = rows(query.trimmingCharacters(in: .whitespaces))
@@ -47,13 +48,13 @@ struct ChoicePicker: View {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 16)
                 KeyField(text: $query, placeholder: prompt, weight: .regular, accessibilityLabel: prompt,
-                         submit: { lit.light(lit.index); choose(lit.index, in: shown) }, cancel: close, keys: { key in
+                         submit: { light(lit); choose(lit, in: shown) }, cancel: close, keys: { key in
                              switch key {
-                             case .down: lit.light(min(lit.index + 1, max(0, shown.count - 1)))
-                             case .up: lit.light(max(lit.index - 1, 0))
+                             case .down: light(min(lit + 1, max(0, shown.count - 1)))
+                             case .up: light(max(lit - 1, 0))
                              }
                          })
-                    .onChange(of: query) { lit.light(0) }
+                    .onChange(of: query) { light(0) }
             }
             .padding(.horizontal, MacTokens.space3)
             .frame(height: 28)
@@ -70,9 +71,9 @@ struct ChoicePicker: View {
                                 .padding(.top, index == 0 ? 0 : MacTokens.space2)
                                 .padding(.bottom, 2)
                         }
-                        Button { choose(index, in: shown) } label: { ChoiceRow(choice: choice, lit: index == lit.index) }
+                        Button { choose(index, in: shown) } label: { ChoiceRow(choice: choice, lit: index == lit) }
                             .buttonStyle(.korePlain)
-                            .onContinuousHover { if case .active = $0, let row = lit.pointed(at: index) { lit = row } }
+                            .onContinuousHover { if case .active = $0, lit != index, rest.moved() { lit = index } }
                             .accessibilityIdentifier("picker.row")
                             .accessibilityLabel(choice.title)
                             .accessibilityAddTraits(choice.picked ? .isSelected : [])
@@ -101,6 +102,12 @@ struct ChoicePicker: View {
         let widest = options.map(OptionBadge.width).max() ?? 0
         let whole = widest + ChoiceRow.besideBadge + 2 * MacTokens.space2
         return min(max(whole, widths.lowerBound), widths.upperBound)
+    }
+
+    /// The keys light a row, whichever the pointer rests on.
+    private func light(_ index: Int) {
+        lit = index
+        rest = PointerRest()
     }
 
     private func choose(_ index: Int, in shown: [PickerChoice]) {

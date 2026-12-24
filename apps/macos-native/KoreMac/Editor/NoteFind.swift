@@ -120,7 +120,7 @@ final class NoteFind {
     }
 
     /// Out of sight, but a step can bring it back: in a closed page, under a
-    /// folded heading, bullet or callout, or outside the page being read.
+    /// folded heading or bullet, or outside the page being read.
     private func isTuckedAway(_ hit: NSRange, in text: NSString) -> Bool {
         guard let styler = session?.styler else { return false }
         if let zoom = styler.zoom, !NSLocationInRange(hit.location, zoom) { return true }
@@ -148,7 +148,7 @@ final class NoteFind {
         // Folds nest: each one opened may leave another over the match.
         while let fold = styler.fold(hiding: hit.location, in: storage.string as NSString) {
             let line = BlockModel.line(at: fold.location - 1, in: storage.string as NSString)
-            session.fold(at: line.location, open: true)
+            if !session.foldBullet(line: line, open: true) { styler.toggleFold(at: line.location, in: storage, open: true) }
             guard styler.fold(hiding: hit.location, in: storage.string as NSString) != fold else { break }
         }
         styler.styleTail(through: NSMaxRange(hit))

@@ -62,7 +62,7 @@ extension NoteEditor.Coordinator {
             return
         }
         if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
-        FoldMemory.write(styler.folded, for: path)
+        HeadingFolds.write(styler.folded, for: path)
         Haptics.selection()
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)

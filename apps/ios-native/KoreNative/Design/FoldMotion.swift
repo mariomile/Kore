@@ -7,15 +7,6 @@ typealias FoldView = NSView
 typealias FoldView = UIView
 #endif
 
-extension FoldPlace {
-    /// The header's rows keep the pace of the text under them (`FoldMotion`);
-    /// a list at the foot is quicker, and still under Reduce Motion.
-    func animation(reduceMotion: Bool) -> Animation? {
-        guard self != .header else { return .koreSmooth.reduced(reduceMotion) }
-        return reduceMotion ? nil : .koreGlide
-    }
-}
-
 /// How a section of a page opens and closes: the properties under the title.
 ///
 /// The page is laid out for the section's new height at once, in the frame of

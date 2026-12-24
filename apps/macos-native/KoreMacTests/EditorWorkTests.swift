@@ -121,8 +121,8 @@ import XCTest
     }
 
     func testNoFenceMeansNoFenceScan() {
-        XCTAssertTrue(BlockModel.fences(in: String(repeating: "plain words\n", count: 200) as NSString, after: nil).isEmpty)
-        XCTAssertEqual(BlockModel.fences(in: "```\ncode\n```\n" as NSString, after: nil).count, 1)
+        XCTAssertTrue(MacMarkdownStyler.fenceRanges(String(repeating: "plain words\n", count: 200) as NSString, from: 0).isEmpty)
+        XCTAssertEqual(MacMarkdownStyler.fenceRanges("```\ncode\n```\n" as NSString, from: 0).count, 1)
     }
 
     /// An edit that takes a code block's mark away leaves no code behind it,
@@ -139,7 +139,7 @@ import XCTest
                         storage.delegate = styler
                         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
                         storage.replaceCharacters(in: NSRange(location: start, length: end - start), with: typed)
-                        XCTAssertEqual(styler.fences, BlockModel.fences(in: storage.string as NSString, after: nil),
+                        XCTAssertEqual(styler.fences, MacMarkdownStyler.fenceRanges(storage.string as NSString, from: 0),
                                        "\(note.debugDescription), \(start)..<\(end) became \(typed.debugDescription)")
                     }
                 }

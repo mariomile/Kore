@@ -92,67 +92,28 @@ enum BlockModel {
     /// parts of a note a drag or a block op never splits.
     static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
         let frontmatter = frontmatter(text)
-        return (frontmatter, fences(in: text, after: frontmatter))
-    }
-
-    /// The code blocks under the properties: each ends with the mark it opens
-    /// with, or with the note. A key asks this more than once, so the characters are
-    /// read in one go, and only a line that starts with a mark is looked at.
-    static func fences(in text: NSString, after frontmatter: NSRange?) -> [NSRange] {
-        let start = frontmatter.map(NSMaxRange) ?? 0, count = text.length - start
-        guard count > 0 else { return [] }
-        let characters = [unichar](unsafeUninitializedCapacity: count) { buffer, filled in
-            text.getCharacters(buffer.baseAddress!, range: NSRange(location: start, length: count))
-            filled = count
-        }
         var fences: [NSRange] = []
-        var open: (start: Int, mark: unichar)?
-        var at = 0, isLead = true
-        while at < count {
-            let character = characters[at]
-            at += 1
-            switch character {
-            case 10, 13, 0x85, 0x2028, 0x2029: isLead = true
-            case 32, 9: break
-            case 96, 126:
-                guard isLead, at + 1 < count, characters[at] == character, characters[at + 1] == character else { isLead = false; continue }
-                let line = text.lineRange(for: NSRange(location: start + at, length: 0))
-                at = NSMaxRange(line) - start
-                if let block = open {
-                    guard block.mark == character else { continue }
-                    fences.append(NSRange(location: block.start, length: NSMaxRange(line) - block.start))
-                    open = nil
+        var fenceStart: Int?
+        var location = frontmatter.map(NSMaxRange) ?? 0
+        while location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            // Only a line that can be a fence is copied: most are prose, and
+            // copying every line of a long note cost a frame per key.
+            let lead = text.rangeOfCharacter(from: notBlank, options: [], range: line)
+            let mark = lead.location == NSNotFound ? unichar(0) : text.character(at: lead.location)
+            let trimmed = mark == 0x60 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            if trimmed.hasPrefix("```") {
+                if let start = fenceStart {
+                    fences.append(NSRange(location: start, length: NSMaxRange(line) - start))
+                    fenceStart = nil
                 } else {
-                    open = (line.location, character)
+                    fenceStart = line.location
                 }
-            default: isLead = false
             }
+            location = NSMaxRange(line)
         }
-        if let open { fences.append(NSRange(location: open.start, length: text.length - open.start)) }
-        return fences
-    }
-
-    private static let fenceMarks = ["```", "~~~"]
-
-    /// The mark that opens or closes a code block on `line`, if one does.
-    static func fenceMark(_ line: String) -> String? {
-        let words = line.drop { $0 == " " || $0 == "\t" }
-        return fenceMarks.first { words.hasPrefix($0) }
-    }
-
-    /// Whether `fence` ends with its closing line; one still open runs to the note's end.
-    static func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
-        guard fence.length > 0 else { return false }
-        let first = text.lineRange(for: NSRange(location: fence.location, length: 0))
-        let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
-        guard last.location > first.location, NSMaxRange(last) == NSMaxRange(fence), let mark = fenceMark(text.substring(with: first)) else { return false }
-        return fenceMark(text.substring(with: last)) == mark
-    }
-
-    /// Whether `line` is one of `fence`'s, the empty last line of a note whose
-    /// last block is still open included.
-    static func holds(_ fence: NSRange, _ line: NSRange, in text: NSString) -> Bool {
-        NSLocationInRange(line.location, fence) || line.location == text.length && NSMaxRange(fence) == text.length && !isClosed(fence, in: text)
+        if let start = fenceStart { fences.append(NSRange(location: start, length: text.length - start)) }
+        return (frontmatter, fences)
     }
 
     /// The atom holding `line`: the code fence, the table or the X post card
@@ -315,17 +276,6 @@ enum BlockModel {
             if below.location != NSNotFound, isItem(line(below.location)) { return false }
         }
         return true
-    }
-
-    /// The note's own indent step: a tab when its lists nest with tabs
-    /// (Obsidian), four spaces when they only use four, else two spaces,
-    /// what Kore's editor writes.
-    static func indentUnit(_ text: NSString) -> String {
-        let has = { (indent: String) in
-            text.range(of: #"(^|\n)"# + indent + #"([-*+]|\d+\.) "#, options: .regularExpression).location != NSNotFound
-        }
-        if has(#"\t+"#) { return "\t" }
-        return has(" {4}") && !has(" {2}") ? "    " : "  "
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an

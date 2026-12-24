@@ -79,7 +79,7 @@ final class InlineEmbedsTests: XCTestCase {
                        "- [ ] See [[Ada]] “Ada Lovelace · Notes on the engine Part (one)”, and ![[Plan]] ")
         let line = "- Ask Atlas \(video) today"
         let hit = UnlinkedMentions.occurrence(of: "Atlas", in: line)
-        XCTAssertEqual(hit.map { QuotedSource(line).quote(ofWordsAt: $0).text }, "Ask Atlas “A tour of the engine” today")
+        XCTAssertEqual(hit.map { UnlinkedMentions.snippet(around: $0, in: line).text }, "- Ask Atlas “A tour of the engine” today")
         XCTAssertNil(UnlinkedMentions.occurrence(of: "tour of the engine", in: line), "a link is never written into the stored data")
     }
 }

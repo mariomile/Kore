@@ -165,8 +165,9 @@ enum PostBlock {
 
     /// `typed` on a line of its own under `post`; Return alone only makes the line.
     static func writing(_ typed: String, under post: Post, in text: NSString) -> Edit {
-        let line = lineUnder(post, in: text), words = typed == "\n" ? "" : typed
-        return Edit(range: line.range, text: line.text + words, caret: line.caret + (words as NSString).length)
+        let line = lineUnder(post, in: text), words = (typed == "\n" ? "" : typed) as NSString
+        let place = NSRange(location: line.caret - line.range.location, length: 0)
+        return Edit(range: line.range, text: (line.text as NSString).replacingCharacters(in: place, with: words as String), caret: line.caret + words.length)
     }
 
     /// Whether `offset` starts an empty line with a post right above it.
@@ -255,22 +256,24 @@ enum PostBlock {
     /// An empty line under the post (and the words under it in its item), the
     /// caret on it: the block break and one line, as `BlockGaps` reads blank
     /// lines, reusing those already there. Under a parent item, the next item.
+    /// It goes in after the post's last newline, never before it: an edit that
+    /// touches the post has its whole card styled and drawn again.
     static func lineUnder(_ post: Post, in text: NSString) -> Edit {
         let itemEnd = NSMaxRange(post.item)
         let ends = text.character(at: itemEnd - 1) == 10
-        let end = ends ? itemEnd - 1 : itemEnd
         let insert = { (string: String) in
-            Edit(range: NSRange(location: end, length: 0), text: string, caret: end + (string as NSString).length)
+            let start = ends ? string : "\n" + string
+            return Edit(range: NSRange(location: itemEnd, length: 0), text: ends ? string + "\n" : start, caret: itemEnd + (start as NSString).length)
         }
         let depth = indent(of: post, in: text)
-        guard depth.isEmpty else { return insert("\n" + depth + "- ") }
-        guard ends else { return insert("\n\n") }
+        guard depth.isEmpty else { return insert(depth + "- ") }
+        guard ends else { return insert("\n") }
         // Only an empty last line under it: that one is the break.
         guard itemEnd < text.length else { return Edit(range: NSRange(location: itemEnd, length: 0), text: "\n", caret: itemEnd + 1) }
         let first = text.lineRange(for: NSRange(location: itemEnd, length: 0))
-        guard BlockGaps.isBlank(text, first), NSMaxRange(first) > first.location, text.character(at: NSMaxRange(first) - 1) == 10 else { return insert("\n\n") }
+        guard BlockGaps.isBlank(text, first), NSMaxRange(first) > first.location, text.character(at: NSMaxRange(first) - 1) == 10 else { return insert("\n") }
         let second = text.lineRange(for: NSRange(location: NSMaxRange(first), length: 0))
-        guard second.length == 0 || BlockGaps.isBlank(text, second) else { return insert("\n\n") }
+        guard second.length == 0 || BlockGaps.isBlank(text, second) else { return insert("\n") }
         return Edit(range: NSRange(location: second.location, length: 0), text: "", caret: second.location)
     }
 

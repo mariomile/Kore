@@ -24,7 +24,6 @@ final class BlockHold: NSObject {
     func keep(_ start: Int, in view: NoteTextView) {
         guard let selector else { return }
         held = (start, selector.top(of: start, in: view))
-        view.isHeldByBlock = true
         until = CACurrentMediaTime() + 0.8
         guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(tick))
@@ -35,7 +34,9 @@ final class BlockHold: NSObject {
     /// Lays the page out with the block back in its place, all in this turn.
     /// The lines above are a guess until the page is there: each round lays
     /// out where it stands and corrects, as `NoteTextView.go(to:)` does. Done
-    /// once neither the block nor the page's end moves any more.
+    /// once neither the block nor the page's end moves any more: UIKit keeps
+    /// the page long enough for where it stands, and a block landed on that
+    /// end stepped with it a moment later.
     func land(_ view: NoteTextView) {
         isLanding = true
         defer { isLanding = false }
@@ -67,7 +68,6 @@ final class BlockHold: NSObject {
             link?.invalidate()
             link = nil
             held = nil
-            selector?.view?.isHeldByBlock = false
             return false
         }
         let delta = selector.top(of: held.start, in: view) - held.anchor

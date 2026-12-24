@@ -61,7 +61,7 @@ private struct SyncStatusRow: View {
         let off = Standing(icon: "CloudOff", headline: "Sync is off", detail: "Your notes are only on this Mac.")
         guard let cloud, cloud.connected else { return off }
         if session.koreAppRunning {
-            return Standing(icon: "Cloud", headline: "Sync is on", detail: "Another Kore app is open and syncing this Mac, so this one waits for it to quit.")
+            return Standing(icon: "Cloud", headline: "Sync is on", detail: "Kore T, the older app, is open and syncing this Mac, so Kore waits for it to quit.")
         }
         switch cloud.status {
         case .off: return off

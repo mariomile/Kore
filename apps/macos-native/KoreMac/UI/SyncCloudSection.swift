@@ -70,8 +70,8 @@ struct KoreCloudSection: View {
     private var disconnected: some View {
         SettingsSection("Kore Cloud", footer: Self.promise) {
             if koreHasCloud {
-                // The Tauri app set Kore Cloud up on this Mac: join it in one click.
-                LabeledRow("Kore Cloud is already set up on this Mac", "macOS asks once whether Kore may read its key.") {
+                // Kore T set Kore Cloud up on this Mac: join it in one click.
+                LabeledRow("Kore Cloud is already set up on this Mac", "Kore T, the older app, set it up. macOS asks once whether Kore may read Kore T’s key.") {
                     SettingsButton(title: joining ? "Connecting…" : "Connect to Kore Cloud", kind: .primary, disabled: joining) { joinKore() }
                 }
             } else {

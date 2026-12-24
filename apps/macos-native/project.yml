@@ -116,8 +116,6 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared
-      - path: ../ios-native/KoreNative/UI/Once.swift
-        group: Shared
       - path: ../ios-native/KoreNative/UI/TitleRename.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift

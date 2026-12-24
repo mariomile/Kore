@@ -505,6 +505,24 @@ import XCTest
         }
     }
 
+    /// A table's `|---|` row is out of sight: the arrows go over it in their
+    /// column, and a caret put there, as by typing it, opens it to a full line.
+    func testTheArrowsPassTheHiddenRowOfATable() throws {
+        let note = "| ab | cd |\n|---|---|\n| ef | gh |", view = try page(note).text
+        func caret(_ from: Int, _ key: Selector) -> Int {
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            view.doCommand(by: key)
+            return view.selectedRange().location
+        }
+        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 22, "right, to the row under it")
+        XCTAssertEqual(caret(22, #selector(NSResponder.moveLeft(_:))), 11, "left, back to the header's end")
+        XCTAssertTrue((23...27).contains(caret(4, #selector(NSResponder.moveDown(_:)))), "down, in the first column")
+        XCTAssertTrue((1...5).contains(caret(24, #selector(NSResponder.moveUp(_:)))), "up, in the first column")
+        view.setSelectedRange(NSRange(location: 16, length: 0))
+        wait(0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(view.caretRect()).height, 14, "the row opens for the caret")
+    }
+
     /// From a code block the note opens with down to the empty line under it:
     /// the caret stands where the letter will.
     func testTheCaretLeavesACodeBlockToTheLineUnderIt() throws {

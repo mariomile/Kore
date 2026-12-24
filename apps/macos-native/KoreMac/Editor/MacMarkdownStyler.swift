@@ -93,7 +93,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
 
-    private let marks = MacAppearance.marks
+    let marks = MacAppearance.marks
     private(set) var fences: [NSRange] = []
     private(set) var frontmatter: NSRange?
     /// Where the unstyled rest of the note starts, while slices remain.
@@ -884,7 +884,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A row of a GFM table (Tauri's table, the iPhone's styleTableLine):
     /// the columns lined up, each cell padded, the header on a surface tone
     /// and the rows apart by space alone (no grid lines, the Craft rule),
-    /// the separator row out of sight. The caret's row shows its Markdown;
+    /// the separator row out of sight until the caret is on it, as a block
+    /// break. The caret's row shows its Markdown;
     /// a table wider than the page keeps its pipes.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
                                 _ table: EditorSyntax.TableLayout, active: Bool) {
@@ -902,7 +903,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
         if table.row == 1 {
-            if active {
+            if active || editingLine {
                 s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: content)
             } else {
                 hideLine(s, line)

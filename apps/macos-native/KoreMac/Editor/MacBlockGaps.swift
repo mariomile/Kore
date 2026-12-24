@@ -3,16 +3,17 @@ import AppKit
 /// The keys that would move the lines around the caret (BlockGaps, the rule
 /// the iPhone shares): what each writes on the page.
 extension MacNoteTextView {
-    /// An arrow never stops on a block break, which would open to a line under
-    /// it: `move` has just carried the caret from `before`, and goes on until
-    /// it is off one. Up and down keep their `column`, which the break, with
-    /// no words, would lose.
-    func passBreaks(from before: NSRange, column: CGFloat?, up: Bool, move: () -> Void) {
+    /// An arrow never stops on a line out of sight, which would open under it:
+    /// a key has just carried the caret from `before`, and it goes on until it
+    /// is off one. Up and down keep their `column`, which such a line, with no
+    /// words, would lose.
+    func passUnseenLines(from before: NSRange, column: CGFloat?) {
+        let back = selectedRange().location <= before.location
         var last = before
-        while selectedRange() != last, let line = breakLine(at: selectedRange()), !waysOut(of: line).isEmpty {
+        while selectedRange() != last, let line = unseenLine(at: selectedRange()), !waysOut(of: line).isEmpty {
             last = selectedRange()
-            guard let column else { move(); continue }
-            setSelectedRange(NSRange(location: place(at: column, up ? line.location - 1 : NSMaxRange(line)), length: 0))
+            let edge = back ? line.location - 1 : NSMaxRange(line)
+            setSelectedRange(NSRange(location: column.map { place(at: $0, edge) } ?? edge, length: 0))
         }
     }
 
@@ -32,16 +33,16 @@ extension MacNoteTextView {
         return min(max(characterIndexForInsertion(at: NSPoint(x: column, y: row.midY)), line.location), end)
     }
 
-    /// Where a press puts the caret: never on a closed block break, which would
+    /// Where a press puts the caret: never on a line out of sight, which would
     /// open under the pointer, but at the end of the block above it, or at the
     /// start of the one below when the first is a post. Between two posts it
     /// opens, the one way to write there.
     func outOfBreak(_ proposed: NSRange) -> NSRange {
-        guard let line = breakLine(at: proposed), (string as NSString).lineRange(for: selectedRange()) != line else { return proposed }
+        guard let line = unseenLine(at: proposed), (string as NSString).lineRange(for: selectedRange()) != line else { return proposed }
         return waysOut(of: line).first ?? proposed
     }
 
-    /// The end of the block above the break `line` and the start of the one
+    /// The end of the line above the unseen `line` and the start of the one
     /// below, but a post, which takes no caret.
     private func waysOut(of line: NSRange) -> [NSRange] {
         let text = string as NSString
@@ -49,13 +50,15 @@ extension MacNoteTextView {
             .filter { !closesPosts || PostBlock.snap($0, previous: $0, in: text, zoom: styler?.zoom) == $0 }
     }
 
-    /// The block break a caret at `caret` stands on, out of a folded section.
-    private func breakLine(at caret: NSRange) -> NSRange? {
+    /// The line drawn with no height until the caret is on it, where a caret at
+    /// `caret` stands: a block break or a table's `|---|` row, out of a folded section.
+    private func unseenLine(at caret: NSRange) -> NSRange? {
         let text = string as NSString
         guard caret.length == 0, caret.location <= text.length, inFence?(caret.location) != true,
               styler?.fold(hiding: caret.location, in: text) == nil else { return nil }
         let line = text.lineRange(for: caret)
-        return BlockGaps.isBlank(text, line) && BlockGaps.isBreak(line, in: text) ? line : nil
+        if BlockGaps.isBlank(text, line) { return BlockGaps.isBreak(line, in: text) ? line : nil }
+        return styler?.marks == .hide && EditorSyntax.table(text, line)?.row == 1 ? line : nil
     }
 
     /// The first letter of an empty line, or a deletion that empties one or

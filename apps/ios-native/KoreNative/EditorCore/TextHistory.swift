@@ -9,14 +9,19 @@ import Foundation
 /// made in one event are one step; typing, and deleting, go on in one step
 /// while the caret stays where it was left.
 final class TextHistory {
-    /// `old` stood at `at`; `new` stands there now.
+    /// `old` stood at `at`; `new` stands there now. Both are the storage's
+    /// own units: an edit can leave half an emoji, which a String can't hold,
+    /// and Undo must find it again to make the emoji whole.
     struct Change: Equatable {
         fileprivate(set) var at: Int
-        fileprivate(set) var old: String
-        fileprivate(set) var new: String
+        fileprivate(set) var old: [UInt16]
+        fileprivate(set) var new: [UInt16]
 
         /// What `new` replaces.
-        var range: NSRange { NSRange(location: at, length: old.utf16.count) }
+        var range: NSRange { NSRange(location: at, length: old.count) }
+        /// `new`, to put in the text. Made from its units, not decoded, so a
+        /// half stays a half on its way to the storage.
+        var string: String { NSString(characters: new, length: new.count) as String }
         /// The change that takes this one back.
         var inverse: Change { Change(at: at, old: new, new: old) }
     }
@@ -45,7 +50,7 @@ final class TextHistory {
         var isComposing = false
     }
 
-    private let text: NSMutableString
+    private var text: [UInt16]
     private var undos: [Step] = []
     private var redos: [Step] = []
     private var turn = Turn()
@@ -55,7 +60,7 @@ final class TextHistory {
     /// Called for each new step, not for what joins the last one.
     var onStep: (() -> Void)?
 
-    init(_ text: NSString) { self.text = NSMutableString(string: text as String) }
+    init(_ text: NSString) { self.text = text.units() }
 
     var canUndo: Bool { !undos.isEmpty }
     var canRedo: Bool { !redos.isEmpty }
@@ -83,10 +88,10 @@ final class TextHistory {
     /// The text is `next` now: `edited` of it is new, and it grew by `delta`.
     func changed(to next: NSString, edited: NSRange, delta: Int) {
         let replaced = NSRange(location: edited.location, length: edited.length - delta)
-        guard replaced.length >= 0, NSMaxRange(replaced) <= text.length, text.length + delta == next.length else { return clear(next) }
-        let new = next.substring(with: edited)
-        let change = Self.change(at: edited.location, from: text.substring(with: replaced), to: new, near: turn.before?.location)
-        text.replaceCharacters(in: replaced, with: new)
+        guard replaced.length >= 0, NSMaxRange(replaced) <= text.count, text.count + delta == next.length else { return clear(next) }
+        let new = next.units(in: edited), stretch = replaced.location..<NSMaxRange(replaced)
+        let change = Self.change(at: edited.location, from: Array(text[stretch]), to: new, near: turn.before?.location)
+        text.replaceSubrange(stretch, with: new)
         guard let change else { return }
         if reversed != nil {
             reversed?.append(change)
@@ -98,7 +103,7 @@ final class TextHistory {
             add(change)
             if run == .closed { undos[undos.count - 1].run = .closed }
         } else {
-            let caret = NSRange(location: change.at + change.old.utf16.count, length: 0)
+            let caret = NSRange(location: NSMaxRange(change.range), length: 0)
             undos.append(Step(changes: [change], before: turn.before ?? caret, after: caret, run: run))
             onStep?()
         }
@@ -119,7 +124,7 @@ final class TextHistory {
 
     /// Another text, or one changed by somebody else: nothing to take back.
     func clear(_ next: NSString) {
-        text.setString(next as String)
+        text = next.units()
         undos = []
         redos = []
         turn = Turn()
@@ -128,7 +133,7 @@ final class TextHistory {
 
     private func run(of change: Change) -> Run {
         guard let letters = turn.letters else { return .closed }
-        if letters.isEmpty { return change.new.allSatisfy(\.isNewline) ? .deletions : .closed }
+        if letters.isEmpty { return change.new.allSatisfy { $0 == 10 || $0 == 13 } ? .deletions : .closed }
         guard !letters.allSatisfy(\.isNewline), letters != "\t" else { return .closed }
         // A correction, or what the editor makes of the letters (`->` an arrow).
         if turn.corrects || !change.old.isEmpty && turn.before?.length == 0 { return .closed }
@@ -146,7 +151,7 @@ final class TextHistory {
     private func add(_ change: Change) {
         let step = undos.count - 1, last = undos[step].changes.count - 1
         let previous = undos[step].changes[last]
-        if change.old.isEmpty, previous.old.isEmpty, change.at == previous.at + previous.new.utf16.count {
+        if change.old.isEmpty, previous.old.isEmpty, change.at == previous.at + previous.new.count {
             undos[step].changes[last].new += change.new
         } else if change.new.isEmpty, previous.new.isEmpty, NSMaxRange(change.range) == previous.at {
             undos[step].changes[last].at = change.at
@@ -159,9 +164,8 @@ final class TextHistory {
     /// The least that turns `old` into `new`, never half a character; nil
     /// for the same text. A space typed before a space could be either of
     /// them: it is the one at the caret, `near`.
-    private static func change(at start: Int, from old: String, to new: String, near: Int?) -> Change? {
-        if old.isEmpty != new.isEmpty { return Change(at: start, old: old, new: new) }
-        let before = Array(old.utf16), after = Array(new.utf16)
+    private static func change(at start: Int, from before: [UInt16], to after: [UInt16], near: Int?) -> Change? {
+        if before.isEmpty != after.isEmpty { return Change(at: start, old: before, new: after) }
         guard before != after else { return nil }
         let least = trim(before, after, headAtMost: .max)
         guard let near, start + least.head > near else { return cut(before, after, least, start) }
@@ -183,8 +187,8 @@ final class TextHistory {
 
     private static func cut(_ before: [UInt16], _ after: [UInt16], _ shared: (head: Int, tail: Int), _ start: Int) -> Change {
         Change(at: start + shared.head,
-               old: String(decoding: before[shared.head..<(before.count - shared.tail)], as: UTF16.self),
-               new: String(decoding: after[shared.head..<(after.count - shared.tail)], as: UTF16.self))
+               old: Array(before[shared.head..<(before.count - shared.tail)]),
+               new: Array(after[shared.head..<(after.count - shared.tail)]))
     }
 
     // MARK: Taking back
@@ -214,5 +218,18 @@ final class TextHistory {
         reversed = nil
         turn = Turn()
         return changes.isEmpty ? nil : Step(changes: changes, before: step.after, after: step.before, run: .closed)
+    }
+}
+
+private extension NSString {
+    /// The UTF-16 units of `range`, or of the whole text, as they are.
+    func units(in range: NSRange? = nil) -> [UInt16] {
+        let range = range ?? NSRange(location: 0, length: length)
+        guard range.length > 0 else { return [] }
+        return [UInt16](unsafeUninitializedCapacity: range.length) { buffer, count in
+            guard let start = buffer.baseAddress else { return }
+            getCharacters(start, range: range)
+            count = range.length
+        }
     }
 }

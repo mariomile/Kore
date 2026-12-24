@@ -11,8 +11,9 @@ extension NoteEditor.Coordinator {
     func willUndo(_ change: TextHistory.Change, in view: UITextView) {
         substitution = nil
         let text = view.textStorage.string as NSString
-        let reshapes = [change.old, change.new].contains { words in
-            words.contains("```") || words.contains("---") || words.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline)
+        let reshapes = [change.old, change.new].contains { units in
+            let words = String(decoding: units, as: UTF16.self)
+            return words.contains("```") || words.contains("---") || words.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline)
         }
         if reshapes || change.at < styler.textStart ?? 0 || text.substring(with: text.lineRange(for: change.range)).contains("``") {
             styler.needsFullRestyle = true

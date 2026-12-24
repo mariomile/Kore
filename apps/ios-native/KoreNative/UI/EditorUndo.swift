@@ -153,7 +153,7 @@ final class EditorUndo: UndoManager {
         defer { self.way = nil }
         let write = { (change: TextHistory.Change) in
             view.onUndo?(change)
-            view.write(change.range, change.new)
+            view.write(change.range, change.string)
         }
         let settle = { (selection: NSRange) in
             let length = view.textStorage.length, location = min(selection.location, length)

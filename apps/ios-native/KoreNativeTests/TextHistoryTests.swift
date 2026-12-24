@@ -83,7 +83,7 @@ final class TextHistoryTests: XCTestCase {
 
         func undo() { endTurn(); history.undo(write: write, settle: { self.selection = $0 }) }
         func redo() { endTurn(); history.redo(write: write, settle: { self.selection = $0 }) }
-        private func write(_ change: TextHistory.Change) { write(change.range, change.new) }
+        private func write(_ change: TextHistory.Change) { write(change.range, change.string) }
     }
 
     /// Typed, corrected, deleted letter by letter: Undo gives the words back.
@@ -235,6 +235,30 @@ final class TextHistoryTests: XCTestCase {
         XCTAssertEqual(page.text, "\u{1F603}")
     }
 
+    // Off Apple's systems an NSString can't hold half an emoji.
+    #if canImport(ObjectiveC)
+    /// An edit inside an emoji leaves two halves: Undo makes it whole again,
+    /// also when one was written over or copied in between.
+    func testAnEmojiCutInTwoIsMadeWholeAgain() {
+        let start = "a \u{1F600} b\nnext"
+        for letters in ["\n", "x", "\u{1F603}"] {
+            let page = Page(start + "|")
+            page.edit(NSRange(location: 3, length: 0), letters, caret: 3)
+            let cut = Array(page.text.utf16)
+            // One half replaced, in one edit: that is what Undo must hold.
+            page.edit(NSRange(location: 2, length: 1), "yz", caret: 4)
+            // The line with the other half, again at the end of the note.
+            let line = page.storage.lineRange(for: NSRange(location: page.storage.length - 7, length: 0))
+            let words = page.storage.substring(with: line)
+            page.edit(NSRange(location: page.storage.length, length: 0), words, caret: 0)
+            while page.history.canUndo { page.undo() }
+            XCTAssertEqual(Array(page.text.utf16), Array(start.utf16), "after \(letters.debugDescription)")
+            page.redo()
+            XCTAssertEqual(Array(page.text.utf16), cut, "Redo cuts it as before")
+        }
+    }
+    #endif
+
     /// TextKit can name the whole paragraph for one letter.
     func testALetterReportedAsItsParagraphIsOneLetter() {
         let page = Page("one tw| three\nnext")
@@ -249,7 +273,7 @@ final class TextHistoryTests: XCTestCase {
         let page = Page("1. a\n2. b|")
         page.edit(NSRange(location: 0, length: 9), "1. b", caret: 4)
         page.endTurn()
-        page.history.undo(write: { page.write($0.range, $0.new) }, settle: { page.selection = $0; page.write(NSRange(location: 0, length: 1), "5") })
+        page.history.undo(write: { page.write($0.range, $0.string) }, settle: { page.selection = $0; page.write(NSRange(location: 0, length: 1), "5") })
         XCTAssertEqual(page.text, "5. a\n2. b")
         page.redo()
         XCTAssertEqual(page.text, "1. b")

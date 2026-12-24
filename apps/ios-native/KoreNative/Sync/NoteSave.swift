@@ -65,7 +65,11 @@ final class NoteSaveChain: @unchecked Sendable {
     private var remade: (path: String, base: String, text: String)?
     /// The copy `save` cleared since the caller last asked.
     private var cleared: String?
+    /// Held for the three above only, never while a file is written: the
+    /// main thread asks for them as the next save runs.
     private let lock = NSLock()
+    /// One save at a time, so only the one running changes the three above.
+    private let saving = NSLock()
 
     /// Whether the last save to find its note gone made the file again.
     var hasRemade: Bool {
@@ -91,27 +95,30 @@ final class NoteSaveChain: @unchecked Sendable {
     }
 
     func save(_ text: String, to path: String, base: String, in vault: Vault) throws -> Vault.EditOutcome {
-        lock.lock()
-        defer { lock.unlock() }
-        if let known = lost, !known.texts.contains(base) { lost = nil }
+        saving.lock()
+        defer { saving.unlock() }
+        if let known = lost, !known.texts.contains(base) { lock.withLock { lost = nil } }
         let copy = remade.flatMap { isCopy($0, of: path, in: vault) ? $0 : nil }
         let from = copy?.base ?? lost?.kept ?? base
         let isGone = !from.isEmpty && !Vault.present(vault.url(for: path))
         do {
             let outcome = try vault.saveEdit(text, to: path, base: from)
-            lost = nil
-            if let copy, (try? vault.trash(copy.path)) != nil { cleared = copy.path }
+            let isCleared = copy.map { (try? vault.trash($0.path)) != nil } ?? false
             let landed = if case .merged(let merged) = outcome { merged } else { text }
-            if isGone {
-                remade = (path, from, landed)
-            } else if remade?.path == path {
-                remade?.text = landed
-            } else {
-                remade = nil
+            lock.withLock {
+                lost = nil
+                if isCleared { cleared = copy?.path }
+                if isGone {
+                    remade = (path, from, landed)
+                } else if remade?.path == path {
+                    remade?.text = landed
+                } else {
+                    remade = nil
+                }
             }
             return outcome
         } catch {
-            lost = ((lost?.texts ?? []).union([text]), from)
+            lock.withLock { lost = ((lost?.texts ?? []).union([text]), from) }
             throw error
         }
     }

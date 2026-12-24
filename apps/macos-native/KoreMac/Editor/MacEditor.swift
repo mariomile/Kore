@@ -314,6 +314,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         MainActor.assumeIsolated { coordinator.find?.close(returnKeys: false) }
         coordinator.slash.hide()
         coordinator.links.hide()
+        coordinator.history.dropSteps()
     }
 }
 
@@ -332,6 +333,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// What agents wrote or show in this note, drawn over its text.
     private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
+    /// What Undo takes back in this note, and in no other.
+    let history = EditorHistory()
     /// The page this editor is in, whose corner Find's bar takes.
     weak var page: PageVisibility?
     /// Find, while its bar is open on this note.
@@ -556,7 +559,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         let length = (text as NSString).length
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
-        view.undoManager?.removeAllActions()
+        history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
             agentMarks.textReplaced()
@@ -567,8 +570,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     // MARK: Edit
 
+    func undoManager(for view: NSTextView) -> UndoManager? { history.manager }
+
     func textDidChange(_ notification: Notification) {
         dirty = true
+        if let textView { history.changed(in: textView) }
         agentMarks.typed()
         if let storage = textView?.textStorage { styler.settlePages(in: storage) }
         checkForStrays()

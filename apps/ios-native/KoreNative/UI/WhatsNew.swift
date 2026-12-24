@@ -211,7 +211,7 @@ struct UnreadDot: View {
         Circle()
             .fill(Color(token: Tokens.accent))
             .frame(width: 8, height: 8)
-            .overlay(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
+            .decoration(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
             .transition(.scale.combined(with: .opacity))
             .accessibilityHidden(true)
     }

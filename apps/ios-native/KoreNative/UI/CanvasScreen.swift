@@ -234,7 +234,7 @@ private struct GroupFrame: View {
         let tint = CanvasPalette.color(node.color)
         RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
             .fill(tint.map { $0.opacity(0.06) } ?? Color(token: Tokens.surface).opacity(0.4))
-            .overlay(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2))
+            .decoration(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2))
             .frame(width: node.frame.width, height: node.frame.height)
             .overlay(alignment: .topLeading) {
                 if case .group(let label?) = node.kind {
@@ -262,7 +262,7 @@ private struct CanvasCard: View {
             }
         }
         .frame(width: node.frame.width, height: node.frame.height, alignment: .topLeading)
-        .background(shape.fill(Color(token: Tokens.surface)).overlay(shape.fill(tint?.opacity(0.08) ?? .clear)))
+        .background(shape.fill(Color(token: Tokens.surface)).decoration(shape.fill(tint?.opacity(0.08) ?? .clear)))
         .clipShape(shape)
         .overlay(shape.strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2).allowsHitTesting(false))
         .contentShape(shape)

@@ -171,7 +171,7 @@ struct MonthZoom: View {
             .padding(5)
             .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 72, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(token: filled ? Tokens.surfaceHover : Tokens.surfaceApp)))
-            .overlay {
+            .decoration {
                 if isToday {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(token: Tokens.accent), lineWidth: 2)
                 } else if isOrigin {

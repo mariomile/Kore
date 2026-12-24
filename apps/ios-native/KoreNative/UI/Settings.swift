@@ -124,7 +124,7 @@ struct AIDirectionHero: View {
             content
         }
         .frame(width: 36, height: 36)
-        .overlay(Circle().strokeBorder(Color(token: Tokens.surface), lineWidth: 2))
+        .decoration(Circle().strokeBorder(Color(token: Tokens.surface), lineWidth: 2))
     }
 
     private var models: some View {
@@ -733,8 +733,8 @@ private struct ThemeDot: View {
         Circle()
             .fill(Color(uiColor: colors.page))
             .frame(width: 20, height: 20)
-            .overlay(Circle().fill(Color(uiColor: colors.ink)).frame(width: 8, height: 8))
-            .overlay(Circle().strokeBorder(Color(token: Tokens.textMuted).opacity(0.5), lineWidth: 1))
+            .decoration(Circle().fill(Color(uiColor: colors.ink)).frame(width: 8, height: 8))
+            .decoration(Circle().strokeBorder(Color(token: Tokens.textMuted).opacity(0.5), lineWidth: 1))
     }
 }
 

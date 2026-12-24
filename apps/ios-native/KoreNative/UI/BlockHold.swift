@@ -17,7 +17,6 @@ final class BlockHold: NSObject {
         super.init()
     }
 
-    var isOn: Bool { held != nil }
     /// The page is being laid out right now (`land`).
     private(set) var isLanding = false
 
@@ -55,6 +54,10 @@ final class BlockHold: NSObject {
         view.contentInset.bottom -= room
         room = 0
     }
+
+    /// Brings the block back from a move of this very frame (the keyboard on
+    /// its way down), before its place is read again.
+    func catchUp() { _ = correct() }
 
     @objc private func tick() { _ = correct() }
 

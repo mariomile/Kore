@@ -11,8 +11,9 @@ final class EditorParityTests: XCTestCase {
     }
 
     func testCaretClampsToAShorterNote() {
-        XCTAssertEqual(CaretMemory.clamped(NSRange(location: 50, length: 4), to: 10), NSRange(location: 10, length: 0))
-        XCTAssertEqual(CaretMemory.clamped(NSRange(location: 8, length: 4), to: 10), NSRange(location: 8, length: 2))
+        XCTAssertEqual(CaretMemory.clamped(NSRange(location: 50, length: 4), to: "ten units."), NSRange(location: 10, length: 0))
+        XCTAssertEqual(CaretMemory.clamped(NSRange(location: 8, length: 4), to: "ten units."), NSRange(location: 8, length: 2))
+        XCTAssertEqual(CaretMemory.clamped(NSRange(location: 3, length: 0), to: "ab\u{1F600}"), NSRange(location: 2, length: 0), "never inside an emoji")
     }
 
     func testTitleEndIsBeforeTheNewline() {

@@ -150,8 +150,8 @@ final class GesturesTests: XCTestCase {
         p(1.5) // the list's scroll settles, or it takes the swipe
         slideLeft(swiped)
         XCTAssertTrue(app.buttons["Pin"].firstMatch.waitForExistence(timeout: 5), "Pin")
-        XCTAssertTrue(app.buttons["Move"].firstMatch.exists, "Move")
-        XCTAssertTrue(app.buttons["Delete"].firstMatch.exists, "Delete")
+        XCTAssertTrue(app.buttons["Move to…"].firstMatch.exists, "Move to")
+        XCTAssertTrue(app.buttons["Move to Trash"].firstMatch.exists, "Move to Trash")
         shot("g-row-swipe")
         app.buttons["Pin"].firstMatch.tap()
         XCTAssertTrue(waitFor("Projects/Swipe me.md") { $0.contains("pinned: true") }, "Pin pinned the note:\n\(read("Projects/Swipe me.md"))")
@@ -191,7 +191,7 @@ final class GesturesTests: XCTestCase {
         origin.withOffset(CGVector(dx: width * 0.85, dy: y))
             .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * 0.15, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
         p(0.6)
-        XCTAssertTrue(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 5), "the row slid open")
+        XCTAssertTrue(app.buttons["Move to Trash"].firstMatch.waitForExistence(timeout: 5), "the row slid open")
         shot("g-row-swipe-end")
     }
 

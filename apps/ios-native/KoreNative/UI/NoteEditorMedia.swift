@@ -181,6 +181,7 @@ extension NoteEditor.Coordinator {
     }
 
     func pickImage(from view: UITextView) {
+        guard takesFiles() else { return }
         var config = PHPickerConfiguration()
         config.filter = .images
         config.selectionLimit = 1
@@ -193,6 +194,7 @@ extension NoteEditor.Coordinator {
 
     /// Attach file: any files from Files, as Tauri's picker takes them.
     func pickFiles(from view: UITextView) {
+        guard takesFiles() else { return }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         picker.allowsMultipleSelection = true
         picker.delegate = self
@@ -368,10 +370,21 @@ extension NoteEditor.Coordinator {
     /// Writes `words` over `range`, the caret after them: where the rules for
     /// keys and posts put them, else just there.
     private func write(_ words: String, over range: NSRange, in view: UITextView) {
+        // A paste is a step of Undo by itself, not more of the word before it.
+        view.editorUndo?.seal()
+        defer { view.editorUndo?.seal() }
         guard textView(view, shouldChangeTextIn: range, replacementText: words) else { return }
         view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
         textViewDidChange(view)
         revealCaret(in: view)
+    }
+
+    /// Words dropped at `place` go in as pasted ones do.
+    func drop(_ words: String, at place: Int) {
+        guard let view = textView, !words.isEmpty else { return }
+        let spot = NSRange(location: min(place, view.textStorage.length), length: 0)
+        view.selectedRange = spot
+        write(words, over: spot, in: view)
     }
 
     /// Several lines pasted on a list item (`TypingRules.pasteInItem`):
@@ -396,7 +409,8 @@ extension NoteEditor.Coordinator {
     /// the network; left before that, it waits with the share sheet's
     /// (`PendingSourceNotes`). In a private note it stays.
     func readPostCard(_ url: String, head: String, indent: String = "", near: Int, in view: UITextView) {
-        guard styler.previewsAllowed, XPostCard.head(url) == head, let note = XPostCard.note(url) else { return }
+        // The card keeps the post's pictures in the vault: outside it the line stays a link.
+        guard outside == nil, styler.previewsAllowed, XPostCard.head(url) == head, let note = XPostCard.note(url) else { return }
         let vault = vault, pending = pendingPosts, read = readPost, wait = waitForNetwork
         let item = PendingSourceNotes.Item(note: note, path: path, card: indent + head)
         PendingSourceNotes.held.insert(note.id)
@@ -436,6 +450,7 @@ extension NoteEditor.Coordinator {
     /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
     /// and puts `![](path)` on a line of its own at the caret.
     func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
+        guard takesFiles() else { return }
         guard let path = try? vault.saveAsset(data, extension: ext) else {
             Haptics.notify(.error)
             return
@@ -455,5 +470,29 @@ extension NoteEditor.Coordinator {
 extension NoteEditor.Coordinator: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         attach(urls)
+    }
+}
+
+/// Words dragged in from another app are written by the editor, as pasted ones
+/// are (`paste(in:)`): UIKit's own drop would put them where its rules don't.
+extension NoteEditor.Coordinator: UITextDropDelegate {
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
+        guard isOwnDrop(drop) else { return drop.suggestedProposal }
+        let proposal = UITextDropProposal(operation: .copy)
+        proposal.dropPerformer = .delegate
+        return proposal
+    }
+
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+        guard isOwnDrop(drop), let view = textView else { return }
+        let place = view.offset(from: view.beginningOfDocument, to: drop.dropPosition)
+        _ = drop.dropSession.loadObjects(ofClass: NSString.self) { [weak self] items in
+            let words = items.compactMap { $0 as? NSString }.map { $0 as String }.joined(separator: "\n")
+            DispatchQueue.main.async { self?.drop(words, at: place) }
+        }
+    }
+
+    private func isOwnDrop(_ drop: UITextDropRequest) -> Bool {
+        !drop.isSameView && drop.dropSession.canLoadObjects(ofClass: NSString.self)
     }
 }

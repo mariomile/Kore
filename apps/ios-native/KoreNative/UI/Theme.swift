@@ -27,6 +27,21 @@ enum Tokens {
     static let textOnAccent = themed(.textOnAccent)
     static let accentSoft = themed(.accentSoft)
     static let accentSoftText = themed(.accentSoftText)
+    /// `--accent-mark`: a quiet line in the accent, grey when the accent is.
+    static let accentMark = themed(.accentMark)
+    /// The tint of a control the system draws with white on top (a calendar's
+    /// day, a slider's knob, a sheet's check): near white would hide it.
+    static let controlTint = UIColor { Palette.color(Appearance.isNeutral && isDark($0) ? .accentMark : .accent, $0) }
+    /// The line under a link in running text: only a grey accent needs one,
+    /// a hue says it by itself. Clear, not absent, so a new accent shows
+    /// without styling the note again.
+    static let linkUnderline = UIColor { Appearance.isNeutral ? Palette.color(.accentMark, $0) : .clear }
+    /// A tag's pill: with a grey accent the resting fill, or it would read as
+    /// a filter that is on.
+    static let tagFill = UIColor { Palette.color(Appearance.isNeutral ? .surfaceActive : .accentSoft, $0) }
+    /// A task's High flag: grey beside Medium's grey would say nothing, so it
+    /// takes the red its chip already has.
+    static let highPriority = UIColor { Palette.color(Appearance.isNeutral ? .danger : .accent, $0) }
     /// `--destructive` (`--danger`): only the delete action carries it.
     static let destructive = themed(.danger)
     /// A destructive action's round button: the red, softened (`--danger-soft`).
@@ -45,6 +60,9 @@ enum Tokens {
     /// `--scrim`: behind a menu or modal, black in every theme, its strength
     /// an opacity step.
     static let scrim = UIColor.black
+    /// The ground a What's new picture stands on; scripts/whats-new.py draws
+    /// the same one into the picture (`STAGE`).
+    static let stage = UIColor { $0.userInterfaceStyle == .dark ? rgb(0x27272D) : rgb(0xE8E8EB) }
     /// Ink on a scrim, white in every theme.
     static let onScrim = UIColor.white
     /// `--rule`: the theme's ink at 16%.
@@ -202,6 +220,11 @@ extension Tokens.Weight {
 
 extension Color {
     init(token: UIColor) { self.init(uiColor: token) }
+}
+
+extension Text.LineStyle {
+    /// The line under a link in an attributed string (`Tokens.linkUnderline`).
+    static let koreLink = Text.LineStyle(pattern: .solid, color: Color(token: Tokens.linkUnderline))
 }
 
 extension Font {

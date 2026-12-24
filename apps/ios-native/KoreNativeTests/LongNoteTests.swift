@@ -229,6 +229,40 @@ final class LongNoteTests: XCTestCase {
         assertStyledWhole(h, "jumped")
     }
 
+    /// A live page, a search and a link open a note on a line of it. A screen
+    /// away, the way there was a smooth scroll that the links under the text,
+    /// arriving just then, stopped short: the line stayed under the tab bar.
+    func testANoteOpenedOnItsLastLineShowsIt() {
+        let text = "# A call\n\n" + String(repeating: "We looked at the numbers.\n\n", count: 30) + "Nadia asked for the plan.\n"
+        let line = (text as NSString).range(of: "Nadia").location
+        let h = EditorHarness(raw: text, selection: NSRange(), page: true, at: .offset(line))
+        defer { h.tearDown() }
+        EditorHarness.spin(1)
+        h.view.layoutIfNeeded()
+        let shown = top(of: line, h), page = h.view.bounds.height - h.view.adjustedContentInset.top
+        XCTAssertTrue((0..<page - 100).contains(shown), "the line is at \(shown) of \(page)")
+    }
+
+    /// A quoted line of a day that is open already: the day goes to it.
+    func testAnOpenNoteGoesToTheLineItIsAskedFor() {
+        let text = "# A call\n\n" + String(repeating: "We looked at the numbers.\n\n", count: 60) + "Nadia asked for the plan.\n"
+        let line = (text as NSString).range(of: "Nadia").location
+        let h = EditorHarness(raw: text, selection: NSRange(), page: true)
+        defer { h.tearDown() }
+        EditorHarness.spin(1)
+        XCTAssertGreaterThan(top(of: line, h), h.view.bounds.height, "the line starts off the screen")
+        IntentInbox.shared.anchor = NoteAnchor(path: h.path, spot: .offset(line))
+        NotificationCenter.default.post(name: .koreLand, object: "notes/Another.md")
+        EditorHarness.spin(0.2)
+        XCTAssertNotNil(IntentInbox.shared.anchor, "another note's call is not for this page")
+        NotificationCenter.default.post(name: .koreLand, object: h.path)
+        EditorHarness.spin(1)
+        h.view.layoutIfNeeded()
+        XCTAssertNil(IntentInbox.shared.anchor)
+        let shown = top(of: line, h), page = h.view.bounds.height - h.view.adjustedContentInset.top
+        XCTAssertTrue((0..<page).contains(shown), "the line is at \(shown) of \(page)")
+    }
+
     /// The page holds where a jump landed only until the next touch: a block
     /// dragged to the edge scrolls the page by `contentOffset`.
     /// Measured on the text: the offset itself also shifts when the lines

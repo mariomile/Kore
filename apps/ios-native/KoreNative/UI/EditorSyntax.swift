@@ -226,7 +226,7 @@ enum EditorSyntax {
         func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
         // A path with spaces is written in angle brackets, as Markdown allows.
         return XBylineParts(avatar: group(1) ?? group(2), name: group(3) ?? "", handle: group(4) ?? "",
-                            date: group(5), pill: group(7) ?? group(6),
+                            date: group(5).flatMap { $0 == XPostNote.noDay ? nil : $0 }, pill: group(7) ?? group(6),
                             post: xStatus.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) })
     }
 

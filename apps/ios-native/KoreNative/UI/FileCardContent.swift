@@ -114,7 +114,7 @@ private struct Paper<Sheet: Shape>: ViewModifier {
         content
             .overlay(CardStyle.scrim.opacity(scheme == .dark ? 0.12 : 0))
             .clipShape(shape)
-            .overlay(shape.stroke(scheme == .dark ? CardStyle.edge : CardStyle.hairline, lineWidth: 0.5))
+            .decoration(shape.stroke(scheme == .dark ? CardStyle.edge : CardStyle.hairline, lineWidth: 0.5))
             .background {
                 shape.fill(CardStyle.surface)
                     .shadow(color: CardStyle.scrim.opacity(shade.near), radius: 0.5, y: 1)

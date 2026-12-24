@@ -14,9 +14,11 @@ extension NoteEditor.Coordinator {
         let found = view.isFirstResponder ? slashQuery(in: view) : nil
         if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
         guard let found, found.range.location != slashClosed else { hideSlash(); return }
-        if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: vault) }
+        if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: tools) }
         let types = (chrome.store?.types ?? []).map { SlashMenu.Command.collection($0.tag, $0.name) }
-        let commands = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) } + types).filter { $0.matches(found.query) }
+        let offered = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) } + types)
+            .filter { outside == nil || ![.image, .file].contains($0) }
+        let commands = SlashMenu.Command.found(offered, by: found.query, at: view.selectedRange.location, in: view.textStorage.string as NSString)
         guard !commands.isEmpty else { hideSlash(); return }
         slash = found
         let menu: SlashMenu
@@ -91,53 +93,22 @@ extension NoteEditor.Coordinator {
     func run(_ command: SlashMenu.Command) {
         guard let view = textView, let slash else { return }
         hideSlash()
+        let today = ((tools.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
+        if let pick = command.pick(today: today, now: DatePrefs.time(Date())) {
+            if case .block(let block) = pick, block.text.hasPrefix("```") { styler.needsFullRestyle = true }
+            press(.pick(pick, over: slash.range), in: view)
+            return
+        }
         view.edit(slash.range, "")
-        let at = slash.range.location
-        view.selectedRange = NSRange(location: at, length: 0)
+        view.selectedRange = NSRange(location: slash.range.location, length: 0)
         switch command {
-        case .heading1: setBlockPrefix("# ", in: view)
-        case .heading2: setBlockPrefix("## ", in: view)
-        case .heading3: setBlockPrefix("### ", in: view)
-        case .todo: setBlockPrefix("- [ ] ", in: view)
-        case .bullet: setBlockPrefix("- ", in: view)
-        case .numbered: setBlockPrefix("\(nextNumber(in: view)). ", in: view)
-        case .quote: setBlockPrefix("> ", in: view)
-        case .code: insertCodeBlock(in: view)
-        case .math: insertCodeBlock(language: "math", in: view)
-        case .link: insert("[[]]", caretAfter: 2, in: view)
-        case .date:
-            let name = ((vault.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
-            insert("[[\(name)]] ", caretAfter: nil, in: view)
         case .image:
-            imageInsertAt = at
+            imageInsertAt = slash.range.location
             pickImage(from: view)
-        case .file:
-            view.selectedRange = NSRange(location: at, length: 0)
-            pickFiles(from: view)
-        case .callout(let kind):
-            // Tauri's formatCalloutBlock, the caret on its body line.
-            let block = "> [!\(kind.uppercased())]\n> "
-            insertBlock(block, caret: (block as NSString).length, in: view)
-        case .now:
-            insert(DatePrefs.time(Date()) + " ", caretAfter: nil, in: view)
-        case .divider:
-            // A blank line under text first: `---` right below a line would make it a heading.
-            insertBlock("---\n", caret: 4, gap: true, in: view)
-        case .table:
-            let block = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"
-            insertBlock(block, caret: 2, gap: true, in: view)
-            view.selectedRange.length = 8
-        case .page:
-            togglePage(in: view)
-        case .embedLink:
-            insertBlock(EmbedSyntax.urlFence, caret: 17, gap: true, in: view)
-        case .embedHTML:
-            insertBlock(EmbedSyntax.htmlFence, caret: 22, gap: true, in: view)
-        case .template(let path, _):
-            insertTemplate(path, in: view)
-        case .collection(let tag, _):
-            let block = CollectionFence(selection: .tag(tag)).block + "\n"
-            insertBlock(block, caret: (block as NSString).length, gap: true, in: view)
+        case .file: pickFiles(from: view)
+        case .page: togglePage(in: view)
+        case .template(let path, _): insertTemplate(path, in: view)
+        default: break
         }
         textViewDidChange(view)
     }
@@ -145,8 +116,8 @@ extension NoteEditor.Coordinator {
     /// `/template`: the template's body at the caret with its placeholders
     /// expanded, its properties merged into the note's.
     private func insertTemplate(_ path: String, in view: UITextView) {
-        guard let source = try? vault.read(path) else { Haptics.notify(.error); return }
-        let values = NoteTemplates.values(title: chrome.title, root: vault.root)
+        guard let source = try? tools.read(path) else { Haptics.notify(.error); return }
+        let values = NoteTemplates.values(title: chrome.title, root: tools.root)
         let result = NoteTemplates.inserting(source, into: view.textStorage.string, at: view.selectedRange.location, values: values)
         styler.needsFullRestyle = true
         view.editWhole(result.text)
@@ -188,32 +159,6 @@ extension NoteEditor.Coordinator {
         return BlockGaps.nextNumber(on: caretLine(text, view.selectedRange.location), in: text)
     }
 
-    /// A fenced block with the caret inside it.
-    private func insertCodeBlock(language: String = "", in view: UITextView) {
-        styler.needsFullRestyle = true
-        insertBlock("```\(language)\n\n```", caret: 4 + (language as NSString).length, in: view)
-    }
-
-    /// A block of lines with the caret `caret` characters into it: on
-    /// this line when the line is empty, else on the lines below. With
-    /// `gap`, a blank line keeps it apart from text right above it.
-    private func insertBlock(_ block: String, caret: Int, gap: Bool = false, in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        let line = caretLine(text, view.selectedRange.location)
-        let content = line.length > 0 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        let end = line.length > 0 && text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
-        if content.isEmpty {
-            let above = line.location > 0 ? text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0))) : ""
-            let lead = gap && !above.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\n" : ""
-            view.edit(NSRange(location: line.location, length: end - line.location), lead + block)
-            view.selectedRange = NSRange(location: line.location + (lead as NSString).length + caret, length: 0)
-        } else {
-            let lead = gap ? "\n\n" : "\n"
-            view.edit(NSRange(location: end, length: 0), lead + block)
-            view.selectedRange = NSRange(location: end + (lead as NSString).length + caret, length: 0)
-        }
-    }
-
     /// `/page`: a new note linked from here, named by the words before
     /// the slash on this line (else "Untitled"), made where Tauri makes
     /// linked notes. The words become the link.
@@ -226,7 +171,7 @@ extension NoteEditor.Coordinator {
             .map { (String(before[$0]) as NSString).length } ?? 0
         let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
         let title = words.isEmpty ? "Untitled" : words
-        guard let path = try? vault.createLinkedNote(titled: title) else {
+        guard let path = try? tools.createLinkedNote(titled: title) else {
             Haptics.notify(.error)
             return
         }

@@ -65,14 +65,10 @@ struct VaultPin: Hashable, Identifiable, Sendable {
     /// (`updateVaultPins`). Every other key of the file is kept.
     @discardableResult
     static func update(root: URL, _ change: ([VaultPin]) -> [VaultPin]) throws -> [VaultPin] {
-        var file = try ConnectorSettingsStore.readVaultFile(root: root)
-        let next = change(pins(in: file))
-        file[fileKey] = next.map(\.json)
-        let text = JSONText.stringify(file) + "\n"
-        let url = root.appendingPathComponent(ConnectorSettingsStore.vaultFile)
-        if (try? String(contentsOf: url, encoding: .utf8)) != text {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            Vault.wrote(url)
+        var next: [VaultPin] = []
+        try ConnectorSettingsStore.updateVaultFile(root: root) { file in
+            next = change(pins(in: file))
+            file[fileKey] = next.map(\.json)
         }
         return next
     }
@@ -93,7 +89,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
 // MARK: Types and pins on the store
 
 extension VaultStore {
-    /// Reads the types, every note's member tags and the pins.
+    /// Reads the types, every note's member tags, the pins and the hidden fields.
     func loadOrganization() async {
         let vault = self.vault
         let (types, tags, pins) = await Task.detached(priority: .userInitiated) {
@@ -102,6 +98,8 @@ extension VaultStore {
         self.types = types
         noteTags = tags
         self.pins = pins
+        // Read now, not with the rest: a field hidden meanwhile stays hidden.
+        reloadHiddenFields()
     }
 
     func type(_ key: String) -> NoteType? { types.first { $0.key == key } }
@@ -120,14 +118,16 @@ extension VaultStore {
     }
 
     /// `notes(ofType:).count`, from one pass over the list for every type:
-    /// the Notes home asks for each type on every redraw.
+    /// the Notes home asks for each type on every redraw. An empty key asks
+    /// for the notes with no type.
     func noteCount(ofType key: String) -> Int {
         // Read both, so a view asking is redrawn when either changes.
-        let (notes, noteTags) = (notes, noteTags)
+        let (notes, noteTags, known) = (notes, noteTags, Set(types.map(\.key)))
         if let typeCounts { return typeCounts[key] ?? 0 }
         var counts: [String: Int] = [:]
         for note in notes {
             for type in Set((noteTags[note.path] ?? []).flatMap(TagCount.prefixes)) { counts[type, default: 0] += 1 }
+            if noteTags[note.path]?.contains(where: known.contains) != true { counts["", default: 0] += 1 }
         }
         typeCounts = counts
         return counts[key] ?? 0

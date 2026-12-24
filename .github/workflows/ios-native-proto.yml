@@ -24,6 +24,7 @@ on:
         'apps/ios-native/**',
         'scripts/native-ci-plan.mjs',
         'scripts/native-ci-since.sh',
+        'scripts/whats-new.py',
         'scripts/native-motion*.mjs',
         '.github/workflows/ios-native-proto.yml',
       ]
@@ -117,6 +118,22 @@ jobs:
         run: |
           node --test scripts/check-native-edges.test.mjs
           node scripts/check-native-edges.mjs apps/ios-native/KoreNative
+      # A note read, changed and written on its own puts old text over another writer's.
+      - name: Vault writes
+        run: |
+          node --test scripts/check-vault-writes.test.mjs
+          node scripts/check-vault-writes.mjs apps/ios-native/KoreNative
+      # A drawing over a control takes its taps, and a page never hears `.onHover`.
+      - name: Taps and pointer
+        run: |
+          node --test scripts/check-native-pointer.test.mjs
+          node scripts/check-native-pointer.mjs apps/ios-native/KoreNative
+      # Each What's new picture belongs to a highlight, light and dark, on the stage.
+      - name: What's new pictures
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/whats-new.test.py
+          python3 scripts/whats-new.py check iphone
       - name: Pick the tests
         id: tests
         env:

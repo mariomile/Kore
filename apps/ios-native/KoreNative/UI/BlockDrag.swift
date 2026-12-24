@@ -518,7 +518,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             }
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
-            if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
+            if moved { self.apply(in: view) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })
@@ -531,92 +531,25 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         Haptics.impact(.light)
     }
 
-    /// Rewrites the span of text the units cover in the new order, as one edit.
+    /// Sets the held block, or every carried one together, down where it
+    /// landed: one edit, so one Undo puts them back.
     private func apply(in view: UITextView) {
         let text = view.textStorage.string as NSString
-        let span = NSUnionRange(units[0].range, units[units.count - 1].range)
-        let endsWithNewline = text.substring(with: span).hasSuffix("\n")
-        var order = units.indices.filter { $0 != held }
-        order.insert(held, at: min(slot, order.count))
-        var pieces = order.map { text.substring(with: units[$0].range) }
-        pieces = pieces.map { $0.hasSuffix("\n") ? $0 : $0 + "\n" }
-        if let at = order.firstIndex(of: held) {
-            pieces[at] = Self.reindented(pieces[at], next: at + 1 < pieces.count ? pieces[at + 1] : nil,
-                                         previous: at > 0 ? pieces[at - 1] : nil)
-        }
-        var joined = pieces.joined()
-        if !endsWithNewline, joined.hasSuffix("\n") { joined.removeLast() }
-        let heldStart = span.location + pieces.prefix(order.firstIndex(of: held) ?? 0).reduce(0) { $0 + ($1 as NSString).length }
+        let stay = rest
+        guard let last = stay.last else { return }
+        let target = slot < stay.count ? units[stay[slot]].range.location : NSMaxRange(units[last].range)
+        let blocks = carried.isEmpty ? [units[held].range] : carried
+        guard let move = BlockOps.relocate(blocks, to: target, in: text, piece: Self.reindented) else { return }
         let editing = view.isFirstResponder
-        view.edit(span, joined)
-        if editing {
+        view.edit(move.edit.range, move.edit.replacement)
+        if carried.isEmpty, editing, let start = move.starts.first {
             let now = view.textStorage.string as NSString
-            let line = now.lineRange(for: NSRange(location: min(heldStart, max(0, now.length - 1)), length: 0))
+            let line = now.lineRange(for: NSRange(location: start, length: 0))
             let end = now.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
             view.selectedRange = NSRange(location: end, length: 0)
         }
         onMoved()
-    }
-
-    /// Takes every carried block out of the text and sets them down together,
-    /// in their order, where the stack landed: one edit, so one Undo puts
-    /// them all back.
-    private func applyGroup(in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        let stay = rest
-        guard !stay.isEmpty else { return }
-        let target = slot < stay.count ? units[stay[slot]].range.location : NSMaxRange(units[stay[stay.count - 1]].range)
-        let ranges = carried
-        guard let firstRange = ranges.first, let lastRange = ranges.last else { return }
-        let low = min(firstRange.location, target), high = max(NSMaxRange(lastRange), target)
-        // The note's last line has no newline of its own, and keeps none.
-        let trimEnd = high == text.length && text.character(at: text.length - 1) != 10
-        // The span without the carried blocks, and where in it they land.
-        var kept = ""
-        var at: Int?
-        var cursor = low
-        for range in ranges {
-            if at == nil, target >= cursor, target <= range.location {
-                kept += text.substring(with: NSRange(location: cursor, length: target - cursor))
-                at = (kept as NSString).length
-                kept += text.substring(with: NSRange(location: target, length: range.location - target))
-            } else {
-                kept += text.substring(with: NSRange(location: cursor, length: range.location - cursor))
-            }
-            cursor = NSMaxRange(range)
-        }
-        if at == nil {
-            kept += text.substring(with: NSRange(location: cursor, length: target - cursor))
-            at = (kept as NSString).length
-            kept += text.substring(with: NSRange(location: target, length: high - target))
-        } else {
-            kept += text.substring(with: NSRange(location: cursor, length: high - cursor))
-        }
-        guard var at else { return }
-        let keptText = kept as NSString
-        if at > 0, keptText.character(at: at - 1) != 10 {
-            kept = keptText.substring(to: at) + "\n" + keptText.substring(from: at)
-            at += 1
-        }
-        let now = kept as NSString
-        let next = at < now.length ? now.substring(with: now.lineRange(for: NSRange(location: at, length: 0))) : nil
-        let previous = at > 0 ? now.substring(with: now.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
-        let pieces = ranges.map { range -> String in
-            let piece = text.substring(with: range)
-            return Self.reindented(piece.hasSuffix("\n") ? piece : piece + "\n", next: next, previous: previous)
-        }
-        var joined = now.substring(to: at) + pieces.joined() + now.substring(from: at)
-        if trimEnd, joined.hasSuffix("\n") { joined.removeLast() }
-        var starts: [Int] = []
-        var start = low + at
-        for piece in pieces {
-            starts.append(start)
-            start += (piece as NSString).length
-        }
-        guard joined != text.substring(with: NSRange(location: low, length: high - low)) else { return }
-        view.edit(NSRange(location: low, length: high - low), joined)
-        onMoved()
-        groupMoved?(starts)
+        if !carried.isEmpty { groupMoved?(move.starts) }
     }
 
     // MARK: To a day

@@ -136,21 +136,21 @@ extension Vault {
         let today = DailyLayout.load(root: root).path(for: item.shared)
         switch item.content {
         case .text(let words):
-            try edit(today) { NoteBlocks.appending(item: words, to: $0) }
+            try add(to: today) { NoteBlocks.appending(item: words, to: $0) }
             return [today]
         case .files(let names):
             let block = try attach(names, from: folder, thought: item.thought)
             if case .new(let title, let place) = item.place {
                 let title = Self.title(title, else: "Shared files")
                 let path = try createNote(titled: title, in: place, text: "---\nid: \(SourceNote.newID())\n---\n# \(title)\n\n\(block)\n")
-                try edit(today) { NoteBlocks.inserting(SourceNote.wikiLink(to: path, title: title), beforeSection: Self.links, in: $0) }
+                try add(to: today) { NoteBlocks.inserting(SourceNote.wikiLink(to: path, title: title), beforeSection: Self.links, in: $0) }
                 return [path, today]
             }
             if let path = picked(item) {
-                try edit(path) { NoteBlocks.appending(block, to: $0) }
+                try add(to: path) { NoteBlocks.appending(block, to: $0) }
                 return [path]
             }
-            try edit(today) { NoteBlocks.inserting(block, beforeSection: Self.links, in: $0) }
+            try add(to: today) { NoteBlocks.inserting(block, beforeSection: Self.links, in: $0) }
             return [today]
         case .link(let url, let title, let selection, let description, let look):
             var note = SourceNote(url: url, title: Self.title(title, else: url.host() ?? url.absoluteString), look: look,
@@ -160,12 +160,12 @@ extension Vault {
                 let path = try createNote(titled: note.title, in: place, text: note.markdown())
                 // Without it the note keeps the link alone, as for a page that cannot be read.
                 if note.hasContent { try? pending?.add(.init(note: note, path: path)) }
-                try edit(today) { NoteBlocks.appending(SourceNote.wikiLink(to: path, title: note.title), underSection: Self.links, in: $0) }
+                try add(to: today) { NoteBlocks.appending(SourceNote.wikiLink(to: path, title: note.title), underSection: Self.links, in: $0) }
                 return [path, today]
             }
             let path = picked(item) ?? today, block = note.block()
             guard try !current(path).contains(url.absoluteString) else { return [] }
-            try edit(path) { path == today && picked(item) == nil ? NoteBlocks.appending(block, underSection: Self.links, in: $0) : NoteBlocks.appending(block, to: $0) }
+            try add(to: path) { path == today && picked(item) == nil ? NoteBlocks.appending(block, underSection: Self.links, in: $0) : NoteBlocks.appending(block, to: $0) }
             if note.blockWaits { try? pending?.add(.init(note: note, path: path, card: block)) }
             return [path]
         }
@@ -183,9 +183,9 @@ extension Vault {
         Vault.present(url(for: path)) ? try String(contentsOf: url(for: path), encoding: .utf8) : ""
     }
 
-    func edit(_ path: String, _ change: (String) -> String) throws {
-        let base = try current(path)
-        _ = try save(change(base), to: path, base: base)
+    /// Adds to a note from the text it holds now, making it when there is none.
+    func add(to path: String, _ next: (String) -> String) throws {
+        try change(path) { next($0 ?? "") }
     }
 
     /// Copies the files into the attachment folder; returns the paragraphs

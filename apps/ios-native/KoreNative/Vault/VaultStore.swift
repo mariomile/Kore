@@ -54,13 +54,15 @@ final class VaultStore {
     /// All notes says so and offers Try again, as Kore's does.
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
-    var types: [NoteType] = []
+    var types: [NoteType] = [] { didSet { typeCounts = nil } }
     /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// The fields the person hid from the notes' properties.
+    var hiddenFields = HiddenNoteFields()
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
     /// what the "Last opened" sort reads. A per-device view memory, so it
     /// lives in the app's defaults per vault and follows renames.
@@ -175,6 +177,7 @@ final class VaultStore {
     /// before a vault's first listing.
     func showStored() async {
         guard !loaded else { return }
+        reloadHiddenFields()
         let vault = self.vault
         guard let (stored, days) = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes().map { ($0, vault.storedPinnedDays()) } }).value, !loaded else { return }
         notes = stored
@@ -882,7 +885,7 @@ final class VaultStore {
         for path in gone { tags[path] = nil }
         for (note, found) in rows where !found.isEmpty { tags[note.path] = found }
         notes = next
-        // Only the days sync touched: another may have been pinned here meanwhile.
+        // Only the days sync touched: the rest are listed as they are.
         pinnedDays += days.filter { gone.contains($0.path) }
         noteTags = tags
         revision += 1

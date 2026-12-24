@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPlatformProxy, type PlatformProxy } from 'wrangler'
 import { AFTER_MIGRATIONS, SCHEMA } from './schema'
@@ -17,7 +18,8 @@ describe('rows read', () => {
   let proxy: PlatformProxy<{ DB: D1Database }>
 
   beforeAll(async () => {
-    proxy = await getPlatformProxy({ configPath: './wrangler.jsonc', persist: false })
+    const configPath = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url).href)
+    proxy = await getPlatformProxy({ configPath, persist: false })
     const store = new NoteStore(proxy.env.DB)
     await store.ensureSchema()
     await store.writeMany(

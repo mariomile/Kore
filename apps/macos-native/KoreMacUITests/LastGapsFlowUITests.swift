@@ -110,6 +110,7 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
             let app = launch(["-kore.mac.theme", theme, "-kore.mac.notesLayout", "list"])
             let home = element(app, "sidebar.folder.Projects")
             XCTAssertTrue(home.waitForExistence(timeout: 30), "the sidebar lists the type's folder")
+            revealInSidebar(app, home)
             home.click()
             let file = app.descendants(matching: .any).matching(identifier: "folder.file").matching(NSPredicate(format: "label CONTAINS 'Files flow brief'")).firstMatch
             XCTAssertTrue(file.waitForExistence(timeout: 15), "the type's page lists the folder's PDF")

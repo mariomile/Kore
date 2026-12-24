@@ -69,6 +69,26 @@ import XCTest
         }
     }
 
+    /// A click leaves the keyboard where it was; the value takes it, then its card.
+    func testACardTheMouseOpensHoldsTheKeyboardAndLeavesItOnItsValue() async throws {
+        let window = try await panel()
+        for name in ["Stage", "Until", "Papers"] {
+            let row = try value(name, in: window)
+            window.makeFirstResponder(nil)
+            try LiveWindow.click(row, at: NSPoint(x: 12, y: row.bounds.midY))
+            let story = try await LiveWindow.live(1.2)
+            print("Executed rows click \(name): \(story.joined(separator: " | "))")
+            let card = try XCTUnwrap(window.childWindows?.first, "\(name): a click opens its card")
+            if name != "Until" {
+                XCTAssertNotNil(try XCTUnwrap(field(in: card), name).currentEditor(), "\(name): its field has the caret")
+            }
+            try LiveWindow.type(LiveWindow.escape)
+            try await LiveWindow.live(1)
+            XCTAssertFalse(card.isVisible, "\(name): Esc closes it")
+            XCTAssertTrue(window.firstResponder === row, "\(name): the keyboard is on the value, not on \(LiveWindow.name(window.firstResponder))")
+        }
+    }
+
     func testTheCalendarCardHoldsTheKeyboard() async throws {
         let window = try await panel(), row = try value("Until", in: window)
         window.makeFirstResponder(row)

@@ -160,11 +160,16 @@ struct Vault: Sendable {
     /// the note with the strongest claim on the name (a day, a title, an
     /// alias, a file name). `waiting` is for every thread but the main one.
     func resolve(link: String, waiting: Bool = true) -> String? {
-        guard let index, let reference = NoteReference.wiki(link) else { return nil }
-        func path(_ sql: String, _ value: String) -> String? {
-            let found = waiting ? index.rows(sql, [.text(value)]) { $0.text(0) } : index.rowsNow(sql, [.text(value)]) { $0.text(0) }
-            return found.first
+        guard let index else { return nil }
+        return Self.resolve(link: link) { sql, value in
+            waiting ? index.rows(sql, [value]) { $0.text(0) } : index.rowsNow(sql, [value]) { $0.text(0) }
         }
+    }
+
+    /// `resolve(link:)`, for a caller with its own way to ask the index.
+    static func resolve(link: String, asking rows: (String, SQLite.Value) -> [String]) -> String? {
+        guard let reference = NoteReference.wiki(link) else { return nil }
+        func path(_ sql: String, _ value: String) -> String? { rows(sql, .text(value)).first }
         if let exact = reference.path, let found = path("SELECT path FROM notes WHERE path_key = ? AND kind != 'template' ORDER BY path LIMIT 1", TextRules.foldPath(exact)) { return found }
         guard let key = reference.key, !key.isEmpty else { return nil }
         return path("SELECT note_path FROM note_keys WHERE key = ?", key)
@@ -494,9 +499,9 @@ struct Vault: Sendable {
     /// The two notes a new vault starts with.
     private static let starterNotes = [
         ("Welcome.md", """
-        # Welcome to Kore Native
+        # Welcome to Kore
 
-        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+        Your notes are plain Markdown files in a folder you own.
 
         - [ ] Open a note, type, and go back
         - [x] Every change is saved to the vault on disk
@@ -507,12 +512,28 @@ struct Vault: Sendable {
         ("Ideas.md", "# Ideas\n\nA place for loose thoughts.\n"),
     ]
 
+    /// The welcome note of the builds called Kore Native: vaults they started
+    /// still hold it, and it is just as untouched there.
+    private static let earlierStarterNotes = [
+        ("Welcome.md", """
+        # Welcome to Kore Native
+
+        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+
+        - [ ] Open a note, type, and go back
+        - [x] Every change is saved to the vault on disk
+        - Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac
+
+        > Speed first: the list, the editor and the save are all native.
+        """),
+    ]
+
     /// Deletes the starter notes when nobody changed them, so connecting
     /// Kore Cloud doesn't add them to the user's real vault.
     /// Returns the paths it removed, so the list can drop them.
     @discardableResult
     func removeUntouchedStarterNotes() -> [String] {
-        Self.starterNotes.compactMap { name, text in
+        (Self.starterNotes + Self.earlierStarterNotes).compactMap { name, text in
             guard (try? read(name))?.utf8.elementsEqual(text.utf8) == true,
                   (try? FileManager.default.removeItem(at: url(for: name))) != nil else { return nil }
             Vault.wrote(url(for: name))

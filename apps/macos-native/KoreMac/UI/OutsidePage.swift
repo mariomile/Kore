@@ -196,7 +196,7 @@ private struct OutsideNote: View {
     }
 
     private func editor(_ opensWithTitle: Bool) -> some View {
-        let properties = OutsideProperties(path: file.path, editable: editable).environment(session).environment(store)
+        let properties = OutsideProperties(path: file.path, handle: handle, editable: editable).environment(session).environment(store)
         return MacEditor(path: file.path, vault: store.vault, outside: file, editable: editable,
                          header: opensWithTitle ? AnyView(EmptyView()) : AnyView(properties),
                          titleAccessory: opensWithTitle ? AnyView(properties) : nil,
@@ -242,12 +242,13 @@ private struct OutsideNote: View {
 /// the vault's list has never seen it.
 private struct OutsideProperties: View {
     let path: String
+    let handle: EditorHandle
     let editable: Bool
     @Environment(MacSession.self) private var session
 
     var body: some View {
         if session.livePath == path, !session.liveHead.isEmpty {
-            NoteProperties(path: path, text: session.liveHead, reveal: false, holdsRoom: false, ownTags: tags)
+            NoteProperties(path: path, text: session.liveHead, handle: handle, reveal: false, holdsRoom: false, ownTags: tags)
                 .disabled(!editable)
         }
     }

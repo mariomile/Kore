@@ -10,6 +10,9 @@ import SwiftUI
 struct NoteProperties: View {
     let path: String
     let text: String
+    /// The editor holding the note when it is not the open page's (a type
+    /// table's peek): edits go through it.
+    var handle: EditorHandle?
     /// Whether the pointer is on the title (reveals "Add tag").
     var reveal: Bool
     /// A bare note keeps the hidden "Add tag" row's height under the title.
@@ -30,7 +33,8 @@ struct NoteProperties: View {
     @State private var emptied: [String: String] = [:]
     /// The value the keyboard is sent to, and the way back to the note.
     @State private var cursor: PropertyCursor?
-    @State private var keyboardLeads = false
+    /// Set while the keyboard moved last: where the pointer stood then.
+    @State private var rest: PointerRest?
     @State private var home = PropertyHome()
     private var prefs: PropertyPanelPrefs { .shared }
     @Environment(MacSession.self) private var session
@@ -39,9 +43,10 @@ struct NoteProperties: View {
     /// The Tags row's place in the keyboard's order; no field can take the key.
     private static let tagsKey = "tags"
 
-    init(path: String, text: String, reveal: Bool = true, holdsRoom: Bool = true, ownTags: [String]? = nil, unfolded: Bool = false) {
+    init(path: String, text: String, handle: EditorHandle? = nil, reveal: Bool = true, holdsRoom: Bool = true, ownTags: [String]? = nil, unfolded: Bool = false) {
         self.path = path
         self.text = text
+        self.handle = handle
         self.reveal = reveal
         self.holdsRoom = holdsRoom
         self.ownTags = ownTags
@@ -127,16 +132,17 @@ struct NoteProperties: View {
 
     private func keyboard(_ key: String, in order: [String]) -> PropertyKeyboard {
         func send(to key: String) { cursor = PropertyCursor(key: key, asked: (cursor?.asked ?? 0) + 1) }
+        func lead() { rest = PointerRest() }
         func move(_ step: PropertyStep) {
-            keyboardLeads = true
+            lead()
             switch PropertyCursor.step(step, from: key, in: order) {
             case .value(let next): send(to: next)
             case .note: home.takeKeyboard()
             case .stay: break
             }
         }
-        return PropertyKeyboard(asked: cursor?.key == key ? cursor?.asked ?? 0 : 0, leads: keyboardLeads,
-                                take: { send(to: key) }, step: move, point: { keyboardLeads = false })
+        return PropertyKeyboard(asked: cursor?.key == key ? cursor?.asked ?? 0 : 0, leads: rest != nil,
+                                take: { send(to: key) }, step: move, lead: lead, point: { if rest?.moved() == true { rest = nil } })
     }
 
     private func row(_ line: PropertyLine, hidden: Bool, root: URL, keyboard: PropertyKeyboard) -> some View {
@@ -178,7 +184,7 @@ struct NoteProperties: View {
 
     /// One change to the note's text: through the open editor, or the file.
     private func rewrite(_ change: @escaping (String) -> String?) {
-        if let handle = session.liveEditor(of: path) {
+        if let handle = handle ?? session.liveEditor(of: path) {
             handle.rewrite { change($0) ?? $0 }
             return
         }
@@ -268,7 +274,7 @@ struct PropertyLine: Identifiable, Equatable {
         var lines: [PropertyLine] = []
         for property in types.flatMap(\.properties) where !NoteField.reserved.contains(property.key) && !lines.contains(where: { $0.key == property.key }) {
             lines.append(PropertyLine(key: property.key, name: property.name, type: property.type, value: stored[property.key],
-                                      typed: true, options: property.options, colors: property.colors, target: property.target))
+                                      typed: true, options: property.options, colors: property.shownColors, target: property.target))
         }
         let rest = values.filter { entry in !lines.contains { $0.key == entry.key } }
         for field in NoteField.fields(values: rest, schemas: []) {

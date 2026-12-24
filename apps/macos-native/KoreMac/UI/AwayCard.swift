@@ -78,6 +78,7 @@ struct MacAwayCard: View {
             for path in result.changed {
                 if Vault.present(vault.url(for: path)) { store.noteChangedOnDisk(path) } else { store.noteRemovedOnDisk(path) }
             }
+            session.apply(await store.gone(among: result.changed.map { Departure(path: $0) }))
             session.notify(result.words, failed: !result.left.isEmpty)
         }
     }

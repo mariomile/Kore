@@ -361,7 +361,7 @@ struct CanvasPage: View {
         guard editable else { session.notify("This canvas is read only"); return }
         do {
             var step: (before: Data, after: Data)?
-            try vault.changeFile(path) { before in
+            try changeFile { before in
                 guard let after = try CanvasEdit.apply(change, to: before) else { return nil }
                 step = (before, after)
                 return after
@@ -373,13 +373,19 @@ struct CanvasPage: View {
     }
     static let undoDepth = 50
 
+    /// A board of the vault may be rewritten meanwhile, as a note it names moves.
+    private func changeFile(_ next: (Data) throws -> Data?) throws {
+        guard outside == nil else { return try vault.changeFile(path, next) }
+        try CanvasFollow.writing.withLock { try vault.changeFile(path, next) }
+    }
+
     /// Puts the file back as it was before this board's last edit, unless
     /// someone else changed it since: that would throw their change away.
     private func undo() {
         guard let last = history.popLast() else { return }
         do {
             var undone = false
-            try vault.changeFile(path) { now in
+            try changeFile { now in
                 undone = now == last.after
                 return undone ? last.before : nil
             }

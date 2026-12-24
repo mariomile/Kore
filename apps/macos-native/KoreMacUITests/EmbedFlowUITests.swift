@@ -16,6 +16,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         shot(app, "embed-table")
         if !found { print("[e2e] embed tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("embed") || $0.contains("Layout") || $0.contains("Project Atlas") }.prefix(20).joined(separator: " | ")) }
         XCTAssertTrue(found, "the embed shows its Layout menu")
+        XCTAssertTrue(app.staticTexts["Status"].firstMatch.exists, "the table names its columns")
         pick(app, "Board", from: layout)
         let written = NSPredicate(format: "value CONTAINS 'view: board'")
         wait(for: [expectation(for: written, evaluatedWith: editor)], timeout: 10)

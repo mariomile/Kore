@@ -217,16 +217,22 @@ final class AppServerReader: AgentLineReader {
             return [.chat(.text(sawDelta || !spoke ? delta : "\n\n" + delta))]
         case "item/started":
             guard let item = params?["item"] as? [String: Any], let activity = activity(item) else { return [] }
-            return [.chat(.activity(activity))]
+            let began = AgentLine.chat(.began(activity.tool, notes: activity.paths))
+            // An edit shows once it is known to have worked.
+            return item["type"] as? String == "fileChange" ? [began] : [.chat(.activity(activity)), began]
         case "item/completed":
             guard let item = params?["item"] as? [String: Any] else { return [] }
             switch item["type"] as? String {
             case "agentMessage":
                 defer { sawDelta = false; spoke = true }
-                guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [] }
-                return [.chat(.text(spoke ? "\n\n" + text : text))]
+                guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [.chat(.checkpoint(nil))] }
+                return [.chat(.text(spoke ? "\n\n" + text : text)), .chat(.checkpoint(nil))]
             case "fileChange":
-                return changedPaths(item).map { .chat(.wrote($0)) }
+                guard var edit = activity(item) else { return [.chat(.ended)] }
+                edit.failed = ["failed", "declined"].contains(item["status"] as? String)
+                return [.chat(.ended), .chat(.activity(edit))] + (edit.failed ? [] : edit.paths.map { .chat(.wrote($0)) })
+            case "commandExecution":
+                return [.chat(.ended)]
             default:
                 return []
             }
@@ -238,6 +244,12 @@ final class AppServerReader: AgentLineReader {
             default: return []
             }
         case "error":
+            // Codex lost its connection and asks again by itself: the message
+            // it was saying starts over.
+            if params?["willRetry"] as? Bool == true {
+                sawDelta = false
+                return [.chat(.again)]
+            }
             let error = params?["error"] as? [String: Any]
             if let message = error?["message"] as? String ?? params?["message"] as? String { return [.failed(message)] }
             return []

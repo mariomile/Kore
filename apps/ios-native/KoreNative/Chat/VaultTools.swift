@@ -146,6 +146,9 @@ struct VaultTools: Sendable {
                       activity: ToolActivity(tool: "list_daily_notes", summary: days == 1 ? "Read today's note" : "Read the last \(days) daily notes", paths: paths))
     }
 
+    /// The tools that answer from many notes without saying which.
+    static let unnamedSources: Set<String> = ["list_tags"]
+
     func tags() -> Output {
         // A cloud model must not learn tags that live only in private notes.
         let found = vault.tags(excludingPrivate: !allowPrivate)
@@ -161,8 +164,10 @@ struct VaultTools: Sendable {
             known[task.notePath] = isHidden
             return !isHidden
         }.prefix(limit)
+        var seen = Set<String>()
+        let paths = found.map(\.notePath).filter { seen.insert($0).inserted }
         let text = found.map { "- \($0.raw.prefix(3)) \(Self.listed($0)) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
-        return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks"))
+        return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks", paths: paths))
     }
 
     // MARK: Writing

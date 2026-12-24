@@ -18,28 +18,29 @@ struct ReplyTableView: View {
     let style: ReplyTableStyle
     /// A cell's words with their marks and links, as the app's text shows them.
     let inline: @MainActor (String) -> AttributedString
-    @State private var room: CGFloat = 0
 
     var body: some View {
-        ScrollView(.horizontal) {
-            ReplyTableLayout(sides: table.sides, room: room) {
-                RoundedRectangle(cornerRadius: style.radius, style: .continuous).fill(style.band)
-                ForEach(Array(([table.header] + table.rows).enumerated()), id: \.offset) { row, cells in
-                    ForEach(cells.indices, id: \.self) { column in
-                        Text(inline(cells[column]))
-                            .font(row == 0 ? style.headFont : style.font)
-                            .foregroundStyle(row == 0 ? style.headInk : style.ink)
-                            .multilineTextAlignment(table.sides[column].text)
-                            .accessibilityAddTraits(row == 0 ? .isHeader : [])
-                    }
+        ViewThatFits(in: .horizontal) {
+            grid
+            ScrollView(.horizontal) { grid }.scrollIndicators(.hidden)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.table")
+    }
+
+    private var grid: some View {
+        ReplyTableLayout(sides: table.sides) {
+            RoundedRectangle(cornerRadius: style.radius, style: .continuous).fill(style.band)
+            ForEach(Array(([table.header] + table.rows).enumerated()), id: \.offset) { row, cells in
+                ForEach(cells.indices, id: \.self) { column in
+                    Text(inline(cells[column]))
+                        .font(row == 0 ? style.headFont : style.font)
+                        .foregroundStyle(row == 0 ? style.headInk : style.ink)
+                        .multilineTextAlignment(table.sides[column].text)
+                        .accessibilityAddTraits(row == 0 ? .isHeader : [])
                 }
             }
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("chat.table")
     }
 }
 
@@ -51,11 +52,11 @@ extension ReplyTableView: Equatable {
     }
 }
 
-/// Places the header's band, then the cells row by row.
+/// Places the header's band, then the cells row by row, in the width it is
+/// offered. Offered none (by `ViewThatFits`, or a scroll view) it takes the
+/// least it can wrap down to.
 private struct ReplyTableLayout: Layout {
     let sides: [ReplyTable.Side]
-    /// The page's width; 0 before it is known.
-    let room: CGFloat
 
     private static let inset = CGFloat(KoreTokensGen.Space.s3)
     private static let gap = CGFloat(KoreTokensGen.Space.s5)
@@ -66,11 +67,11 @@ private struct ReplyTableLayout: Layout {
     struct Cache {
         /// Each column's width with nothing wrapped.
         var natural: [CGFloat]
-        var fitted: Fitted?
+        /// By the room given: one layout pass asks for more than one.
+        var fitted: [CGFloat: Fitted] = [:]
     }
 
     struct Fitted {
-        let room: CGFloat
         let widths: [CGFloat]
         let heights: [CGFloat]
         let size: CGSize
@@ -85,29 +86,30 @@ private struct ReplyTableLayout: Layout {
         return Cache(natural: natural)
     }
 
-    private func fit(_ subviews: Subviews, _ cache: inout Cache) -> Fitted {
-        if let fitted = cache.fitted, fitted.room == room { return fitted }
+    private func fit(_ proposal: ProposedViewSize, _ subviews: Subviews, _ cache: inout Cache) -> Fitted {
+        let room = proposal.width ?? 0
+        if let fitted = cache.fitted[room] { return fitted }
         let around = Self.inset * 2 + Self.gap * CGFloat(sides.count - 1)
-        let widths = room > 0
-            ? ReplyTable.widths(natural: cache.natural.map(Double.init), room: Double(room - around), least: Double(Self.leastColumn)).map { CGFloat($0) }
-            : cache.natural
+        let widths = ReplyTable.widths(natural: cache.natural.map(Double.init), room: Double(max(0, room - around)), least: Double(Self.leastColumn)).map { CGFloat($0) }
         var heights = Array(repeating: CGFloat(0), count: (subviews.count - 1) / sides.count)
         for (index, cell) in subviews.dropFirst().enumerated() {
             let height = cell.sizeThatFits(ProposedViewSize(width: widths[index % sides.count], height: nil)).height
             heights[index / sides.count] = max(heights[index / sides.count], height + Self.rowPadding * 2)
         }
-        let fitted = Fitted(room: room, widths: widths, heights: heights,
+        let fitted = Fitted(widths: widths, heights: heights,
                             size: CGSize(width: widths.reduce(around, +), height: heights.reduce(0, +)))
-        cache.fitted = fitted
+        // A window being resized asks for a new room at every step.
+        if cache.fitted.count > 3 { cache.fitted = [:] }
+        cache.fitted[room] = fitted
         return fitted
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        fit(subviews, &cache).size
+        fit(proposal, subviews, &cache).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        let fitted = fit(subviews, &cache)
+        let fitted = fit(proposal, subviews, &cache)
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: fitted.size.width, height: fitted.heights[0]))
         var top = bounds.minY
         for (row, height) in fitted.heights.enumerated() {

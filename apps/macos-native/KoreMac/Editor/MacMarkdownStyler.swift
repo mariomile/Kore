@@ -76,6 +76,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
     let body = MacAppearance.noteFont(MacMarkdownStyler.bodySize)
     private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - ceil(body.ascender - body.descender + body.leading))
+    /// How tall words of plain text stand, as TextKit sets them: it rounds a
+    /// font's measures its own way, a point off their sum in some.
+    private(set) lazy var wordHeight: CGFloat = {
+        let content = NSTextContentStorage(), layout = NSTextLayoutManager(), container = NSTextContainer(size: .zero)
+        content.addTextLayoutManager(layout)
+        layout.textContainer = container
+        content.attributedString = NSAttributedString(string: "x", attributes: [.font: body])
+        layout.ensureLayout(for: content.documentRange)
+        let line = layout.textLayoutFragment(for: content.documentRange.location)?.textLineFragments.first
+        return line?.typographicBounds.height ?? ceil(body.ascender - body.descender + body.leading)
+    }()
+    /// A whole line of plain text, its spacing included.
+    var lineHeight: CGFloat { wordHeight + lineSpacing }
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
@@ -179,10 +192,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let twinned = touched.contains("![") && touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
-        let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
-            shiftBlocks(at: editedRange.location, by: delta)
+            shiftBlocks(at: editedRange.location, by: delta, in: text)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
+            // A mark that went is not among the lines the edit left.
+            whole = !fencesStand(in: text)
         }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
@@ -418,14 +433,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    private func shiftBlocks(at location: Int, by delta: Int) {
+    private func shiftBlocks(at location: Int, by delta: Int, in text: NSString) {
         guard delta != 0 else { return }
         func shift(_ r: NSRange) -> NSRange {
             if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
             if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
             return r
         }
-        fences = fences.map(shift)
+        // The line right under a closed fence is not its own: words typed there are no code.
+        fences = fences.map { NSMaxRange($0) == location && isClosed($0, in: text) ? $0 : shift($0) }
         foldRanges = foldRanges.map(shift)
         pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
         movedPages = movedPages.map(shift)
@@ -437,6 +453,30 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
+    }
+
+    /// Whether `fence` ends with its closing line, newline included.
+    private func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
+        guard fence.length > 0 else { return false }
+        let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
+        return last.location > fence.location && NSMaxRange(last) == NSMaxRange(fence) && text.character(at: NSMaxRange(last) - 1) == 10 && Self.isFenceMark(last, in: text)
+    }
+
+    /// Whether every fence, moved by an edit, still opens on its mark, and
+    /// closes on one or runs to the note's end, one after the other.
+    private func fencesStand(in text: NSString) -> Bool {
+        var end = 0
+        return fences.allSatisfy { fence in
+            guard fence.location >= end, fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
+            end = NSMaxRange(fence)
+            let first = text.lineRange(for: NSRange(location: fence.location, length: 0))
+            return first.location == fence.location && Self.isFenceMark(first, in: text) && (end == text.length || isClosed(fence, in: text))
+        }
+    }
+
+    private static func isFenceMark(_ line: NSRange, in text: NSString) -> Bool {
+        let words = text.substring(with: line).trimmingCharacters(in: .whitespaces)
+        return words.hasPrefix("```") || words.hasPrefix("~~~")
     }
 
     // MARK: Blocks
@@ -790,8 +830,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var i = start
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            let s = text.substring(with: line).trimmingCharacters(in: .whitespaces)
-            if s.hasPrefix("```") || s.hasPrefix("~~~") {
+            if isFenceMark(line, in: text) {
                 if let o = open { ranges.append(NSRange(location: o, length: NSMaxRange(line) - o)); open = nil } else { open = line.location }
             }
             i = NSMaxRange(line)
@@ -1264,10 +1303,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Blank line: a run's block break is drawn as the block gap only;
-        // its other blank lines are empty lines that show (BlockGaps, as Tauri).
+        // Blank line: the first one under a block is its break, drawn as the
+        // block gap only; the others are empty lines that show (BlockGaps).
+        // The one holding the caret shows too, whatever the syntax setting.
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
-            if !active, BlockGaps.isBreak(line, in: text) {
+            if !editingLine, BlockGaps.isBreak(line, in: text) {
                 let p = NSMutableParagraphStyle()
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 s.addAttribute(.paragraphStyle, value: p, range: line)

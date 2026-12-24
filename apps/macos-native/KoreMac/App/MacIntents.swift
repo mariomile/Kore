@@ -20,14 +20,14 @@ struct MacAddToTodayIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard await QuickEntry.add(text, asTask: asTask) else { return .result(dialog: "Open a vault in Kore Native first.") }
+        guard await QuickEntry.add(text, asTask: asTask) else { return .result(dialog: "Open a vault in Kore first.") }
         return .result(dialog: asTask ? "Added a to-do to today." : "Added to today.")
     }
 }
 
 struct MacNewNoteIntent: AppIntent {
     static let title: LocalizedStringResource = "New Note"
-    static let description = IntentDescription("Opens Kore Native on a new, empty note.")
+    static let description = IntentDescription("Opens Kore on a new, empty note.")
     static let openAppWhenRun = true
 
     @MainActor
@@ -39,7 +39,7 @@ struct MacNewNoteIntent: AppIntent {
 
 struct MacOpenTodayIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Today"
-    static let description = IntentDescription("Opens today's note in Kore Native.")
+    static let description = IntentDescription("Opens today's note in Kore.")
     static let openAppWhenRun = true
 
     @MainActor

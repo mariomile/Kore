@@ -5,14 +5,14 @@ import XCTest
 /// no step of its history, still leads to it.
 @MainActor
 final class TrashedPagesTests: XCTestCase {
-    private let gone: (MacRoute) -> Bool = { $0.isAbout("Notes/Gone.md") }
+    private let next: (MacRoute) -> MacRoute? = { $0.after([Departure(path: "Notes/Gone.md")]) }
     private let note = MacRoute.note("Notes/Gone.md")
 
     func testThePageBeforeTakesTheNotesPlace() {
         var tab = MacTab(route: .today)
         tab.visit(.allNotes)
         tab.visit(note)
-        let left = tab.without(gone)
+        let left = tab.turned(next)
         XCTAssertEqual(left?.route, .allNotes)
         XCTAssertEqual(left?.back, [.today])
         XCTAssertEqual(left?.id, tab.id, "it is the same tab")
@@ -23,30 +23,30 @@ final class TrashedPagesTests: XCTestCase {
         tab.visit(note)
         tab.visit(.today)
         tab.visit(.tasks)
-        XCTAssertEqual(tab.without(gone)?.back, [.today])
+        XCTAssertEqual(tab.turned(next)?.back, [.today])
         tab.goBack()
-        XCTAssertEqual(tab.without(gone)?.back, [], "Back would lead to the page already there")
-        XCTAssertEqual(tab.without(gone)?.forward, [.tasks])
+        XCTAssertEqual(tab.turned(next)?.back, [], "Back would lead to the page already there")
+        XCTAssertEqual(tab.turned(next)?.forward, [.tasks])
     }
 
     func testAPaneOnTheNoteCloses() {
         var tab = MacTab(route: .tasks)
         tab.split(tab.focus, side: .right, route: note)
-        let left = tab.without(gone)
+        let left = tab.turned(next)
         XCTAssertEqual(left?.panes.map(\.route), [.tasks])
         XCTAssertEqual(left?.isWhole, true)
     }
 
     func testATabOnTheNoteClosesAndTheOneInItsPlaceComesToTheFront() {
         let tabs = [MacRoute.today, note, .tasks].map(MacTab.init(route:))
-        let left = OpenTabs(tabs: tabs, active: 1).without(gone)
+        let left = OpenTabs(tabs: tabs, active: 1).turned(next)
         XCTAssertEqual(left, OpenTabs(tabs: [tabs[0], tabs[2]], active: 1))
-        XCTAssertEqual(OpenTabs(tabs: tabs, active: 2).without(gone).active, 1, "the tab in front stays in front")
-        XCTAssertEqual(OpenTabs(tabs: Array(tabs.prefix(2)), active: 1).without(gone).active, 0)
+        XCTAssertEqual(OpenTabs(tabs: tabs, active: 2).turned(next).active, 1, "the tab in front stays in front")
+        XCTAssertEqual(OpenTabs(tabs: Array(tabs.prefix(2)), active: 1).turned(next).active, 0)
     }
 
     func testTheLastTabGivesWayToToday() {
-        let left = OpenTabs(tabs: [MacTab(route: note)], active: 0).without(gone)
+        let left = OpenTabs(tabs: [MacTab(route: note)], active: 0).turned(next)
         XCTAssertEqual(left.tabs.map(\.route), [.today])
         XCTAssertEqual(left.active, 0)
     }
@@ -67,7 +67,7 @@ final class TrashedPagesTests: XCTestCase {
         session.leave(["Notes/Gone.md"])
         let after = session.openTabs
         XCTAssertEqual(session.route, .allNotes)
-        XCTAssertEqual(session.trashed, ["Notes/Gone.md"])
+        XCTAssertEqual(session.departures, [Departure(path: "Notes/Gone.md")])
 
         XCTAssertTrue(session.comeBack(to: before, from: after))
         XCTAssertEqual(session.openTabs, before)

@@ -37,4 +37,59 @@ final class GapFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text.contains("[[X posts]]\n\n\n- **Sahil"), "the empty line is kept: \(text.debugDescription)")
         shot(app, "gaps-space-before-card")
     }
+
+    /// Out of a list and a line further down: a word typed there stays there,
+    /// and so does the caret once it is deleted. The places are read off the
+    /// pictures; NotePageStackTests measures them.
+    func testAWordAfterAnEmptyLineStaysThere() {
+        let app = launch()
+        quickOpen(app, "Gaps sample")
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note opens")
+        sleep(1)
+        var text: String { (editor.value as? String) ?? "" }
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
+        editor.typeText("- Harbour")
+        for _ in 1...3 { editor.typeKey(.return, modifierFlags: []) }
+        XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "out of the list and a line further: \(text.debugDescription)")
+        shot(app, "gaps-steps-1-empty-line")
+        editor.typeText("Tide")
+        XCTAssertTrue(text.hasSuffix("- Harbour\n\n\nTide"), "the word is on the caret's line: \(text.debugDescription)")
+        shot(app, "gaps-steps-2-word")
+        for _ in 1...4 { editor.typeKey(.delete, modifierFlags: []) }
+        XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "deleted, the lines are as before: \(text.debugDescription)")
+        shot(app, "gaps-steps-3-deleted")
+    }
+
+    /// Words typed right under a task get an empty line over them. Undo with
+    /// real key presses takes that line back with the first letter: no empty
+    /// line is left behind, and Redo gives both back.
+    func testUndoTakesTheLineOverTheWordsToo() {
+        let app = launch()
+        quickOpen(app, "Undoflow")
+        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Undoflow task")).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note opens")
+        sleep(1)
+        var text: String { (editor.value as? String) ?? "" }
+        let before = text
+        XCTAssertTrue(before.hasSuffix("task\n"), "the note ends on the line under the task: \(before.debugDescription)")
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Tide")
+        XCTAssertEqual(text, before + "\nTide", "a paragraph of its own under the task")
+        shot(app, "gaps-undo-1-typed")
+
+        let states = [before] + ["T", "Ti", "Tid"].map { before + "\n" + $0 }
+        var presses = 0
+        while text != before, presses < 4 {
+            editor.typeKey("z", modifierFlags: .command)
+            presses += 1
+            XCTAssertTrue(states.contains(text), "Undo \(presses) leaves whole letters or the note as it was: \(text.debugDescription)")
+        }
+        print("[undo] \(presses) presses for one word under a task")
+        XCTAssertEqual(text, before, "the note is as it was")
+        shot(app, "gaps-undo-2-undone")
+        for _ in 0..<presses { editor.typeKey("z", modifierFlags: [.command, .shift]) }
+        XCTAssertEqual(text, before + "\nTide", "Redo gives the line and the word back")
+    }
 }

@@ -164,6 +164,23 @@ class KoreFlowTestCase: XCTestCase {
         }
     }
 
+    /// The same for a row of the sidebar: folders other flows open or make
+    /// push the later ones under its foot, where the click lands on the vault.
+    func revealInSidebar(_ app: XCUIApplication, _ row: XCUIElement) {
+        let window = app.windows.firstMatch
+        for _ in 0..<15 where row.frame.maxY > window.frame.maxY - 60 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -80)
+            usleep(300_000)
+        }
+    }
+
+    /// The middle of `frame` (screen points), as a coordinate in the app.
+    func point(_ app: XCUIApplication, _ frame: CGRect) -> XCUICoordinate {
+        let origin = app.windows.firstMatch.frame.origin
+        return app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
+    }
+
     /// Presses at `start`, carries slowly to `end` and rests there before it
     /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
     func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
@@ -192,6 +209,17 @@ class KoreFlowTestCase: XCTestCase {
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {
+    /// The app's own menu says Kore: its title and every command in it. The
+    /// file is still "Kore Native.app", and macOS falls back to that name.
+    func testTheMenuBarSaysKore() {
+        let app = launch()
+        let titles = app.menuBars.menuBarItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(titles.contains("Kore"), "the app's menu is called Kore: \(titles)")
+        let commands = app.menuBars.menuItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(commands.contains("Quit Kore"), "and so are its commands: \(commands)")
+        XCTAssertEqual((titles + commands).filter { $0.contains("Kore Native") }, [], "nothing in the menus has the old name")
+    }
+
     /// On this day opened on a short daily: the page scrolls until the
     /// card's last line shows; a day forward and back, it is still there and
     /// still reachable. (Before: the card hung past the page's end, and came

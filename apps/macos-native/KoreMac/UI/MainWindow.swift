@@ -256,7 +256,7 @@ private struct TabPages: View {
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
-                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, trashed: session.trashed, session: session, store: store)
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, departures: session.departures, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -314,8 +314,8 @@ private struct KeptPages: NSViewRepresentable {
     let sideOpen: Bool
     let column: CGFloat?
     let look: MacLook
-    /// `MacSession.trashed`.
-    let trashed: [String]
+    /// `MacSession.departures`.
+    let departures: [Departure]
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
@@ -339,22 +339,21 @@ private struct KeptPages: NSViewRepresentable {
         /// Builds a page's view (the representable's `root`, as last updated).
         var make: ((KeptPage, PageVisibility) -> AnyView)?
 
-        /// How many of `MacSession.trashed` have had their pages thrown away.
+        /// How many of `MacSession.departures` have had their pages thrown away.
         private var cleared = 0
 
-        /// A page of a trashed note is never shown again: its editor no longer
-        /// saves, and the next note of that name needs one that does. A day's
-        /// page is built anew, empty. Returns the hosts that go.
-        func clear(_ trashed: [String], holdsDays: (String) -> Bool) -> [Host] {
+        /// A page of a note that left its path is never shown again: its editor
+        /// no longer saves there, and the next note of that name needs one that
+        /// does. Returns the hosts that go.
+        func clear(_ departures: [Departure]) -> [Host] {
             var gone: [Host] = []
-            for path in trashed.dropFirst(cleared) {
-                let days = holdsDays(path)
-                let stale = { (key: KeptPage) in key.route.isAbout(path) || (days && key.route.isDaily) }
+            for path in departures.dropFirst(cleared).map(\.path) {
+                let stale = { (key: KeptPage) in key.route.isAbout(path) }
                 gone += hosts.keys.filter(stale).compactMap { hosts.removeValue(forKey: $0) }
                 recent.removeAll(where: stale)
                 front.removeAll(where: stale)
             }
-            cleared = trashed.count
+            cleared = departures.count
             return gone
         }
 
@@ -410,7 +409,7 @@ private struct KeptPages: NSViewRepresentable {
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
-        for host in hosts.clear(trashed, holdsDays: holdsDays) { takeOut(host) }
+        for host in hosts.clear(departures) { takeOut(host) }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -444,12 +443,6 @@ private struct KeptPages: NSViewRepresentable {
         let arrived = hosts.front != front
         hosts.front = front
         if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
-    }
-
-    /// A day's note, or a folder around the days or within theirs.
-    private func holdsDays(_ path: String) -> Bool {
-        let days = store.daily.folder
-        return store.daily.date(of: path) != nil || (days + "/").hasPrefix(path + "/") || path.hasPrefix(days + "/")
     }
 
     /// A page on screen leaves it. Keys never go on into a page that is out of

@@ -45,33 +45,37 @@ struct ClaudeCodeEngine: ChatEngine {
         // Photos and PDFs ride as content blocks on the stream-json input,
         // which stays open for the CLI's permission questions until the answer ends.
         let input = AgentCLI.input(history, accepts: [.image, .document])
+        let privatePaths = AgentCLI.privatePaths(in: tools.vault)
         return AgentCLI.stream(
             name: "claude",
             missing: Self.missing,
-            arguments: arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), mcp: mcp.servers, own: own),
+            arguments: arguments(root: root, privatePaths: privatePaths, mcp: mcp.servers, own: own),
             root: root,
             environment: mcp.env,
-            input: Self.userLine(input) + "\n",
+            input: Self.fence + "\n" + Self.userLine(input) + "\n",
             keepStdinOpen: true,
             friendly: Self.friendly,
-            reader: LineParser(root: root, allowOwnTools: own)
+            reader: ClaudeCodeLines(root: root, privatePaths: privatePaths, allowOwnTools: own)
         )
     }
 
     // MARK: The run
 
-    private func arguments(root: String, privatePaths: [String], mcp: [McpServer], own: Bool) -> [String] {
+    func arguments(root: String, privatePaths: [String], mcp: [McpServer], own: Bool) -> [String] {
         var args = [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--max-turns", String(Self.maxTurns),
             "--tools", Self.tools.joined(separator: ","),
+            // Whatever mode the user's own Claude Code starts in; `fence`
+            // answers for each file.
+            "--permission-mode", "default",
             "--append-system-prompt", system + "\n\n" + Self.rules,
             "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
         ]
         // By default the user's global MCP servers never ride a vault run:
         // only the ones set up in Settings > AI. A vault that opted in also
         // loads their own servers and claude.ai connectors; their names are
-        // unknown here, so each call is put to Kore (LineParser) instead.
+        // unknown here, so each call is put to Kore (ClaudeCodeLines) instead.
         args += own ? ["--permission-prompt-tool", "stdio"] : ["--strict-mcp-config"]
         if let config = McpServers.claudeConfig(mcp) { args += ["--mcp-config", config] }
         return args + Self.modelArguments(model, effort)
@@ -99,18 +103,26 @@ struct ClaudeCodeEngine: ChatEngine {
     Look notes up with Glob (e.g. "daily/2026-*.md") and Read before you answer; change them with Write and Edit. Never try any other tool.
     """ + "\n" + AgentCLI.vaultRules
 
-    /// The permission fence (claudeCliSettingsJson): every private note, the
-    /// index and the history are unreadable; attachments are read-only.
+    /// Asks the CLI to put every use of a file to Kore first (`permits`). A
+    /// refusal here stands over anything the user's own Claude Code settings,
+    /// hooks or helpers allow, which deny rules alone don't cover: they can't
+    /// say "nothing outside this folder".
+    static let fence = CodexEngine.json([
+        "type": "control_request", "request_id": "kore-fence",
+        "request": ["subtype": "initialize", "hooks": ["PreToolUse": [["matcher": "Read|Glob|Write|Edit", "hookCallbackIds": ["fence"]]]]],
+    ])
+
+    /// The rules the CLI holds itself (claudeCliSettingsJson), a second lock
+    /// behind `fence`: every private note, the index and the history are
+    /// unreadable; attachments and hidden folders are read-only.
     static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
         let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
         let fenced = privatePaths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
-        let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**"]
+        let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**", "\(anchored)/**/.*/**"]
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
             + ["Grep", "Bash", "WebSearch", "WebFetch"]
-        // A headless run can't ask, so each server's tools are allowed by name.
-        var permissions: [String: Any] = ["deny": deny]
-        if !mcp.isEmpty { permissions["allow"] = mcp.map { "mcp__\($0)" } }
+        let permissions = ["allow": mcp.map { "mcp__\($0)" }, "deny": deny]
         let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions])
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }
@@ -130,22 +142,43 @@ struct ClaudeCodeEngine: ChatEngine {
 }
 
 extension ClaudeCodeEngine {
-    /// Whether a tool the CLI asks about may run in an opted-in vault: the
-    /// user's own MCP tools, and the run's file tools only on a path inside
-    /// `root` (a relative path is read from the vault, as the CLI's cwd).
-    static func permits(_ tool: String, _ input: [String: Any], root: String) -> Bool {
+    /// Where `url` is once every link on the way is followed, also for a file
+    /// not there yet: a new note in a linked folder lands where the folder is.
+    /// Empty for a link that leads nowhere.
+    static func realPath(_ url: URL) -> String {
+        let files = FileManager.default
+        var place = url.standardizedFileURL, missing: [String] = []
+        while place.path != "/", (try? files.attributesOfItem(atPath: place.path)) == nil {
+            missing.insert(place.lastPathComponent, at: 0)
+            place.deleteLastPathComponent()
+        }
+        place = place.resolvingSymlinksInPath()
+        guard (try? files.destinationOfSymbolicLink(atPath: place.path)) == nil else { return "" }
+        return missing.reduce(place) { $0.appendingPathComponent($1) }.path
+    }
+
+    /// Whether a tool the CLI asks about may run: the user's own MCP tools,
+    /// and the run's file tools only on a path inside `root` (a relative path
+    /// is read from the vault, as the CLI's cwd) that is no private note. Only
+    /// a note outside hidden folders and attachments may be written.
+    static func permits(_ tool: String, _ input: [String: Any], root: String, privatePaths: [String]) -> Bool {
         if tool.hasPrefix("mcp__") { return true }
         guard tools.contains(tool) else { return false }
-        let vault = URL(fileURLWithPath: root, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        let vault = realPath(URL(fileURLWithPath: root, isDirectory: true))
         // The CLI reads `~` as the home folder, and a Glob pattern from its folder.
         func resolve(_ path: String, from base: String) -> String {
             let full = (path as NSString).expandingTildeInPath
             let url = full.hasPrefix("/") ? URL(fileURLWithPath: full) : URL(fileURLWithPath: base).appendingPathComponent(full)
-            return url.standardizedFileURL.resolvingSymlinksInPath().path
+            return realPath(url)
         }
         let place = resolve((input["file_path"] ?? input["path"]) as? String ?? "", from: vault)
         let targets = [place] + ((input["pattern"] as? String).map { [resolve($0, from: place)] } ?? [])
-        return targets.allSatisfy { $0 == vault || $0.hasPrefix(vault + "/") }
+        guard targets.allSatisfy({ $0 == vault || $0.hasPrefix(vault + "/") }) else { return false }
+        // The disk takes a path in any letter case.
+        let inside = place.dropFirst(vault.count + 1).lowercased()
+        guard !privatePaths.contains(where: { $0.lowercased() == inside }) else { return false }
+        guard tool == "Write" || tool == "Edit" else { return true }
+        return inside.hasSuffix(".md") && !"/\(inside)".contains("/.") && !inside.hasPrefix("assets/") && !inside.hasPrefix("audio-memos/")
     }
 }
 
@@ -154,17 +187,19 @@ extension ClaudeCodeEngine {
 /// One run's stream-json lines (createClaudeCliLineParser): top-level text
 /// deltas, each tool call as an activity line, each Write or Edit as a note
 /// the screens reload once its result lands.
-private final class LineParser: AgentLineReader {
+final class ClaudeCodeLines: AgentLineReader {
 
     let root: String
+    let privatePaths: [String]
     /// The vault opted in to the user's own MCP servers (OwnMcp).
     let allowOwnTools: Bool
-    /// Write and Edit calls waiting on their result, by id: the chat shows
-    /// an edit once it is known to have worked.
-    private var writes: [String: ToolActivity] = [:]
+    /// Calls on a note waiting for their result, by id: the chat shows a note
+    /// as read or changed once it is known to have worked, never a refused one.
+    private var waiting: [String: ToolActivity] = [:]
 
-    init(root: String, allowOwnTools: Bool) {
+    init(root: String, privatePaths: [String], allowOwnTools: Bool) {
         self.root = root.hasSuffix("/") ? root : root + "/"
+        self.privatePaths = privatePaths
         self.allowOwnTools = allowOwnTools
     }
 
@@ -186,45 +221,61 @@ private final class LineParser: AgentLineReader {
             if json["is_error"] as? Bool == true { return [.failed(json["result"] as? String ?? "Claude Code stopped.")] }
             return [.finished]
         case "assistant":
-            return blocks(json).compactMap { block in
+            return blocks(json).flatMap { block -> [AgentLine] in
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
-                      let name = block["name"] as? String else { return nil }
+                      let name = block["name"] as? String else { return [] }
                 let input = block["input"] as? [String: Any] ?? [:]
                 var line = activity(tool: name, input: input)
                 line.aside = topLevel ? nil : true
-                guard line.tool == "edit_note" else { return .chat(.activity(line)) }
-                writes[id] = line
-                return nil
+                // A helper works beside the model: only the model's own tools
+                // are what goes on now.
+                let began: [AgentLine] = topLevel ? [.chat(.began(line.tool, notes: line.paths))] : []
+                guard !line.paths.isEmpty else { return [.chat(.activity(line))] + began }
+                waiting[id] = line
+                return began
             }
         case "user":
             return blocks(json).flatMap { block -> [AgentLine] in
-                guard block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String,
-                      var line = writes.removeValue(forKey: id) else { return [] }
+                guard block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String else { return [] }
+                let ended: [AgentLine] = topLevel ? [.chat(.ended)] : []
+                guard var line = waiting.removeValue(forKey: id) else { return ended }
                 line.failed = block["is_error"] as? Bool == true
-                return [.chat(.activity(line))] + (line.failed ? [] : line.paths.map { .chat(.wrote($0)) })
+                guard line.tool == "edit_note", !line.failed else { return ended + [.chat(.activity(line))] }
+                line.changes = change(json["tool_use_result"], to: line.paths.first).map { [$0] }
+                return ended + [.chat(.activity(line))] + line.paths.map { .chat(.wrote($0)) }
             }
         default:
             return []
         }
     }
 
-    /// The CLI asks before a tool it may not use freely (claude-kore.ts). In
-    /// an opted-in vault the user's own servers are allowed, and the run's
-    /// own file tools only inside the vault; the deny rules in `--settings`
-    /// are checked before any question, so private notes stay locked. Any
-    /// other request is refused, so the CLI never waits on Kore.
+    /// The CLI asks before each use of a file (`fence`) and, in an opted-in
+    /// vault, before a tool it may not use freely (claude-kore.ts), such as
+    /// the user's own servers'. Any other request is refused, so the CLI never
+    /// waits on Kore.
     private func controlResponse(_ json: [String: Any]) -> String {
         let id = json["request_id"] as? String ?? ""
         let request = json["request"] as? [String: Any] ?? [:]
-        guard request["subtype"] as? String == "can_use_tool", allowOwnTools else {
+        let refusal = "Kore lets you read this vault and write its notes, never a private one or a file elsewhere."
+        func permits(_ tool: Any?, _ input: [String: Any]) -> Bool {
+            ClaudeCodeEngine.permits(tool as? String ?? "", input, root: root, privatePaths: privatePaths)
+        }
+        let answer: [String: Any]
+        switch request["subtype"] as? String {
+        case "hook_callback":
+            let call = request["input"] as? [String: Any] ?? [:]
+            let allowed = permits(call["tool_name"], call["tool_input"] as? [String: Any] ?? [:])
+            answer = ["hookSpecificOutput": [
+                "hookEventName": "PreToolUse", "permissionDecision": allowed ? "allow" : "deny",
+                "permissionDecisionReason": allowed ? "" : refusal,
+            ]]
+        case "can_use_tool" where allowOwnTools:
+            let input = request["input"] as? [String: Any] ?? [:]
+            answer = permits(request["tool_name"], input) ? ["behavior": "allow", "updatedInput": input] : ["behavior": "deny", "message": refusal]
+        default:
             return CodexEngine.json(["type": "control_response", "response": ["subtype": "error", "request_id": id, "error": "Not supported"]])
         }
-        let tool = request["tool_name"] as? String ?? ""
-        let input = request["input"] as? [String: Any] ?? [:]
-        let decision: [String: Any] = ClaudeCodeEngine.permits(tool, input, root: root)
-            ? ["behavior": "allow", "updatedInput": input]
-            : ["behavior": "deny", "message": "Kore allows this tool only on the notes in this vault."]
-        return CodexEngine.json(["type": "control_response", "response": ["subtype": "success", "request_id": id, "response": decision]])
+        return CodexEngine.json(["type": "control_response", "response": ["subtype": "success", "request_id": id, "response": answer]])
     }
 
     private func blocks(_ json: [String: Any]) -> [[String: Any]] {
@@ -248,7 +299,24 @@ private final class LineParser: AgentLineReader {
         }
     }
 
+    /// What a Write or Edit changed, so the chat can undo it: the text before
+    /// from the CLI's result, the text after from the file itself, which the
+    /// CLI may write a little differently than it says. Nil when it can't tell.
+    private func change(_ result: Any?, to path: String?) -> NoteChange? {
+        guard let path, let result = result as? [String: Any],
+              let after = try? String(contentsOfFile: root + path, encoding: .utf8) else { return nil }
+        guard let before = result["originalFile"] as? String else {
+            return result["type"] as? String == "create" ? NoteChange(path: path, before: nil, after: after) : nil
+        }
+        // The CLI reads every line end as "\n" and writes the file's own back.
+        let windows = after.contains("\r\n") && !before.contains("\r\n")
+        return NoteChange(path: path, before: windows ? before.replacingOccurrences(of: "\n", with: "\r\n") : before, after: after)
+    }
+
+    /// A path in the vault from its root; the CLI may name the folder a link
+    /// to the vault leads to.
     private func relative(_ path: String) -> String {
-        path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
+        let real = ClaudeCodeEngine.realPath(URL(fileURLWithPath: root, isDirectory: true)) + "/"
+        return [root, real].first(where: path.hasPrefix).map { String(path.dropFirst($0.count)) } ?? path
     }
 }

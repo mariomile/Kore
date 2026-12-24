@@ -84,6 +84,10 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
+    /// What another device or app took from its path, or may have: the Mac's
+    /// open pages follow what moved and leave what is gone.
+    @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
+
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
@@ -205,10 +209,26 @@ final class VaultStore {
     /// One search, without touching `searchResults`: the All notes list and
     /// the global search sheet each run their own.
     func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> [NoteSummary] {
-        let vault = self.vault, parsed = ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips)
+        await results(of: ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips))
+    }
+
+    /// Every note that says `query` and has `folder` in its path, with the
+    /// words it says it with, by path: what a folder's own filter adds to
+    /// titles and first lines. `query` is plain words, as that filter always
+    /// took it: no `-word`, `#tag` or `is:`. A keystroke stops the one before it.
+    func words(saying query: String, under folder: String) async -> [String: String] {
+        cancelSearch()
+        var filters = SearchFilters()
+        if !folder.isEmpty { filters.paths = [folder + "/"] }
+        let found = await results(of: ParsedSearchQuery(text: query, filters: filters, filtered: !folder.isEmpty), limit: .max)
+        return Dictionary(found.map { ($0.path, $0.preview) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func results(of parsed: ParsedSearchQuery, limit: Int = 100) async -> [NoteSummary] {
+        let vault = self.vault
         while !Task.isCancelled {
             // Nil when another page's keystroke stopped it: this one still wants its answer.
-            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed) }).value { return found }
+            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed, limit: limit) }).value { return found }
         }
         return []
     }
@@ -522,10 +542,7 @@ final class VaultStore {
     }
 
     func place(of path: String, since: Int) -> String {
-        fileMoves.dropFirst(since).reduce(path) { at, move in
-            if at == move.from { return move.to }
-            return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
-        }
+        fileMoves.dropFirst(since).reduce(path) { VaultPath.moved($0, from: $1.from, to: $1.to) }
     }
 
     /// The private links on their way to or from GitHub, one per note: kept
@@ -565,24 +582,50 @@ final class VaultStore {
         NotificationCenter.default.post(name: .koreRetireEditor, object: path, userInfo: ["revive": true])
     }
 
-    /// Renames a note and rewrites links to it. Returns its new summary.
-    func rename(_ note: NoteSummary, to title: String) async throws -> NoteSummary {
+    /// Renames a note, and the links to it. Returns its new summary.
+    /// `oldTitle` is the title it had, when a new one names the file.
+    func rename(_ note: NoteSummary, to title: String, oldTitle: String? = nil) async throws -> NoteSummary {
         moving.append(note.path)
         defer { moved(note.path) }
-        let result = try await taking(note.path) { try $0.rename(note.path, to: title) }
+        let result = try await taking(note.path) { try $0.rename(note.path, to: title, oldTitle: oldTitle) }
         if result.path == note.path { revive(note.path) }
         replace(note.path, with: result.path)
-        result.relinked.forEach(noteChangedOnDisk)
+        await relinked(result.relinked)
         return summary(at: result.path)
+    }
+
+    /// A title that changed from `old` and leaves the file's name as it is:
+    /// the links that went by the old one follow. False when they could not:
+    /// the title is not on disk, or the index is still being read.
+    @discardableResult
+    func followTitle(of path: String, from old: String) async -> Bool {
+        let vault = self.vault
+        guard await NoteWrites.shared.settled(vault.url(for: path)) else { return false }
+        let following = Task.detached(priority: .userInitiated) { try vault.followTitle(of: path, from: old) }
+        guard let changed = try? await following.value else { return false }
+        await relinked(changed)
+        return true
+    }
+
+    /// Links were rewritten in these notes and canvases: the list, sync and
+    /// whatever shows them take it in, however many they are.
+    func relinked(_ paths: [String]) async {
+        guard !paths.isEmpty else { return }
+        let notes = paths.filter(VaultPath.isNote)
+        await notesChangedOnDisk(notes, removed: [])
+        onLocalChange?(paths)
+        for path in notes { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true]) }
+        Vault.filesChanged(paths.filter { !VaultPath.isNote($0) })
     }
 
     func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
         moving.append(note.path)
         defer { moved(note.path) }
-        let next = try await taking(note.path) { try $0.move(note.path, toFolder: folder) }
-        if next == note.path { revive(note.path) }
-        replace(note.path, with: next)
-        return summary(at: next)
+        let result = try await taking(note.path) { try $0.move(note.path, toFolder: folder) }
+        if result.path == note.path { revive(note.path) }
+        replace(note.path, with: result.path)
+        await relinked(result.relinked)
+        return summary(at: result.path)
     }
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
@@ -627,11 +670,11 @@ final class VaultStore {
     }
 
     /// Renames or moves a folder: every note row under it follows, and the
-    /// notes whose `[[Folder/…]]` links were rewritten refresh.
+    /// notes whose links were rewritten refresh.
     func moveFolder(_ folder: String, to destination: String) async throws {
         moving.append(folder)
         defer { moved(folder) }
-        let relinked = try await taking(folder) { try $0.moveFolder(folder, to: destination) }
+        let changed = try await taking(folder) { try $0.moveFolder(folder, to: destination) }
         if folder == destination { revive(folder) }
         fileMoves.append((folder, destination))
         let prefix = folder + "/"
@@ -659,7 +702,7 @@ final class VaultStore {
                 await NoteSearchIndex.update(note)
             }
         }
-        relinked.forEach(noteChangedOnDisk)
+        await relinked(changed)
         // Days that moved may be notes now, and the other way round.
         if daily.folder == folder || daily.folder.hasPrefix(prefix) || folder.hasPrefix(daily.folder + "/")
             || daily.folder == destination || destination.hasPrefix(daily.folder + "/") { await load() }

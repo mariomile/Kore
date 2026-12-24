@@ -22,13 +22,13 @@ final class OutsidePageTests: XCTestCase {
         XCTAssertEqual(back.route, .outside("/tmp/loop.pdf"))
     }
 
-    func testTheCopyTakesTheFilesPlaceInEveryPaneAndItsHistory() {
+    func testTheCopyTakesTheFilesPlaceInEveryPaneAndItsHistory() throws {
         let file = MacRoute.outside("/tmp/loop.pdf"), copy = MacRoute.file("Projects/loop.pdf")
         var tab = MacTab(route: file)
         let first = tab.focus
         tab.visit(.today)
         let second = tab.split(first, side: .right, route: file)
-        tab.replace(file, with: copy)
+        tab = try XCTUnwrap(tab.turned { $0 == file ? copy : $0 })
         XCTAssertEqual(tab.pane(second)?.route, copy)
         XCTAssertEqual(tab.pane(first)?.route, .today)
         XCTAssertEqual(tab.pane(first)?.back, [copy])

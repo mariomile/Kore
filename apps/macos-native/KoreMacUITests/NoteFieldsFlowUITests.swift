@@ -108,7 +108,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             let place = add.frame.minY
             func check(_ step: String, _ ending: String) {
                 sleep(1)
-                XCTAssertTrue((editor.value as? String ?? "").hasSuffix("# \(title)" + ending), "\(step): the keys reached the note: \(String(describing: editor.value))")
+                XCTAssertTrue((editor.value as? String ?? "").hasSuffix("# \(title)" + ending), "\(step): the keys reached the note: \((editor.value as? String).debugDescription)")
                 shot(app, "empty-note-\(theme)-\(step)")
                 XCTAssertEqual(add.frame.minY, place, accuracy: 1, "\(step): the properties stay under the title")
                 XCTAssertGreaterThan(links.frame.minY, add.frame.maxY, "\(step): the backlinks are under the properties")
@@ -118,8 +118,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
             app.typeKey(.downArrow, modifierFlags: .command)
             app.typeText("\r\r\r")
-            check("three-lines", "\n\n\n\n")
-            // Back over the last newline too: the title ends the note.
+            // Three lines down, over the block break under the title.
+            check("three-lines", "\n\n\n\n\n")
+            // Three lines up, then the line under the title goes with its break.
             for _ in 0..<4 { app.typeKey(.delete, modifierFlags: []) }
             check("title-only", "")
             // Return at the end of a heading starts a bullet.
@@ -154,14 +155,18 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(show.waitForExistence(timeout: 5), "the properties are one line")
             sleep(1)
             let place = show.frame.minY
-            func check(_ step: String) {
+            // `over`: the empty lines shown above the title, which push the whole
+            // page down. The first newline is the break between two blocks and
+            // shows nothing (BlockGaps), so a shown line is written as two.
+            func check(_ step: String, over blank: Int = 0) {
                 sleep(1)
                 shot(app, "folds-\(theme)-\(step)")
                 let isOpen = hide.exists, last = isOpen ? hide : show
                 // The first field, under the tags' row.
                 let first = isOpen ? named(app, "description") : show
-                XCTAssertTrue((editor.value as? String ?? "").contains("\n# \(title)\n"), "\(step): the title is as it was: \(String(describing: editor.value))")
-                XCTAssertEqual(first.frame.minY, place + (isOpen ? 32 : 0), accuracy: 12, "\(step): the properties are right under the title")
+                let text = editor.value as? String ?? "", written = blank == 0 ? 0 : blank + 1
+                XCTAssertTrue(text.contains("---\n" + String(repeating: "\n", count: written) + "# \(title)\n"), "\(step): the title is as it was: \(text.debugDescription)")
+                XCTAssertEqual(first.frame.minY, place + (isOpen ? 32 : 0) + CGFloat(blank) * 32, accuracy: 12, "\(step): the properties are right under the title")
                 XCTAssertGreaterThan(links.frame.minY, last.frame.maxY, "\(step): the backlinks are under the properties")
             }
             func press(_ keys: (XCUIKeyboardKey, XCUIElement.KeyModifierFlags)...) { for (key, flags) in keys { app.typeKey(key, modifierFlags: flags) } }
@@ -175,8 +180,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             hide.click()
             check("hidden")
             clickText()
+            // Out of the bullet, up to the title's first letter, and Return there.
             press((.downArrow, .command), (.return, []), (.downArrow, []), (.upArrow, []), (.return, []))
-            check("returns")
+            check("returns", over: 1)
             app.typeKey("z", modifierFlags: .command)
             press((.rightArrow, .command), (.return, []))
             check("undone")

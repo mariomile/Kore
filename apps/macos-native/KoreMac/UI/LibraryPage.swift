@@ -228,7 +228,7 @@ struct LibraryFilePage: View {
                             .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceHover))
                             .padding(.bottom, MacTokens.space6)
                     }
-                    MacMarkdownText(markdown: String(body))
+                    MacMarkdownText(markdown: String(body), embeds: false)
                 }
             }
             .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)

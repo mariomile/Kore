@@ -19,33 +19,56 @@ extension Vault {
     /// it takes the new name, `kept`, instead of going to the trash. False
     /// when the two are files of their own.
     func respell(_ path: String, as kept: String) throws -> Bool {
-        let old = url(for: path), new = url(for: kept)
-        let number = { (url: URL) in
-            try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
-        }
-        guard let file = number(old), file == number(new) else { return false }
+        guard isOneFile(path, kept) else { return false }
         // A folder that changed its capitals takes them too, or its notes would be listed under the old ones.
         try writing(path, kept) {
             var folder = root
             for (was, now) in zip(path.split(separator: "/"), kept.split(separator: "/")) {
                 let place = folder.appendingPathComponent(String(now))
-                if was != now, !renamed(folder.appendingPathComponent(String(was)), place) { throw CocoaError(.fileWriteUnknown) }
+                if was != now, !renameOnDisk(folder.appendingPathComponent(String(was)), place) { throw CocoaError(.fileWriteUnknown) }
                 folder = place
             }
         }
         return true
     }
+
+    /// Files renamed here in their capitals alone, old path → new: `born` are
+    /// new to Kore Cloud, `tracked` it holds. Not two notes Kore Cloud tells
+    /// apart and this disk doesn't: those are both tracked, and both stay.
+    func renamedInCapitals(_ born: [String], tracked: some Sequence<String>) -> [String: String] {
+        guard !born.isEmpty else { return [:] }
+        let known = PathsByName(tracked)
+        return born.reduce(into: [:]) { renamed, new in
+            guard let old = known[new], isOneFile(old, new), lists(new), !lists(old) else { return }
+            renamed[old] = new
+        }
+    }
+
+    private func isOneFile(_ path: String, _ other: String) -> Bool {
+        let number = { (path: String) in
+            try? FileManager.default.attributesOfItem(atPath: self.url(for: path).resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
+        }
+        return number(path).map { $0 == number(other) } ?? false
+    }
 }
 
-/// `Vault.rename` hides the system's own.
-private func renamed(_ old: URL, _ new: URL) -> Bool { rename(old.path, new.path) == 0 }
+/// The system's own rename, which also changes capitals alone.
+func renameOnDisk(_ old: URL, _ new: URL) -> Bool {
+    #if os(Linux)
+    // Linux leaves the old name when both are one file: a step in between.
+    let between = new.path + ".renaming"
+    return rename(old.path, between) == 0 && rename(between, new.path) == 0
+    #else
+    return rename(old.path, new.path) == 0
+    #endif
+}
 
-/// The paths a pull leaves in place, to be found whatever their capitals.
-struct StayingPaths {
+/// Paths to be found whatever their capitals.
+struct PathsByName {
     private let byName: [String: String]
 
-    init(_ tracked: some Sequence<String>, removing: some Sequence<String>) {
-        byName = Dictionary(Set(tracked).subtracting(removing).map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+    init(_ paths: some Sequence<String>) {
+        byName = Dictionary(paths.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     subscript(_ path: String) -> String? { byName[path.lowercased()] }

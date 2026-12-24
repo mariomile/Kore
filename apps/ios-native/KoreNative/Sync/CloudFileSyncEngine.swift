@@ -439,12 +439,17 @@ actor CloudFileSyncEngine {
             case .undecided: break
             }
         }
+        let renamed = vault.renamedInCapitals(writes.filter { $0.write.hash != nil && state.synced($0.write.path) == nil }.map(\.write.path), tracked: state.paths)
+        writes.removeAll { renamed[$0.write.path] != nil }
+        for old in renamed.keys {
+            state.synced(old).map { writes.append(Outgoing(write: CloudFileWrite(path: old, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0)) }
+        }
         // A move deletes a path and creates one of the same name elsewhere:
         // the guard leaves it out, and each pair goes in one push.
         let moves = CloudMoves.pair(
             deleted: writes.filter { $0.write.hash == nil }.map(\.write.path),
             created: writes.filter { $0.write.hash != nil && $0.write.baseVersion == 0 }.map(\.write.path)
-        )
+        ).merging(renamed) { $1 }
         // The deletions the user said yes to go alone, confirmed; the others
         // are decided as one set before anything goes (Kore's createDeletionHold).
         let approved = writes.filter { $0.write.hash == nil && confirmedPaths.contains($0.write.path) }
@@ -604,7 +609,7 @@ actor CloudFileSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return true
         }
-        let staying = StayingPaths(removals.isEmpty ? [] : state.paths, removing: removals.map(\.path))
+        let staying = PathsByName(removals.isEmpty ? [] : Set(state.paths).subtracting(removals.map(\.path)))
         for change in removals {
             if let kept = staying[change.path], try vault.respell(change.path, as: kept) {
                 state.remember(change.path, nil)

@@ -248,6 +248,42 @@ final class CapitalsTests: XCTestCase {
         XCTAssertEqual(listed, ["Books/Other.md"])
     }
 
+    /// Renamed here, only its capitals: Kore Cloud keeps one note, not both names.
+    func testARenameOfCapitalsHereLeavesOneNote() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        try vault.append("one", to: old)
+        _ = try await sync.sync()
+        XCTAssertTrue(renameOnDisk(vault.url(for: old), vault.url(for: new)))
+        await sync.localChanged([old])
+        _ = try await sync.flush()
+        await sync.localChanged([new])
+        _ = try await sync.flush()
+        let rows = await cloud.live
+        XCTAssertEqual(rows, [new])
+        _ = try await sync.sync()
+        XCTAssertEqual(listed, [new])
+    }
+
+    /// Two notes in Kore Cloud whose names differ only by capitals: this disk
+    /// shows them as one, and neither is ever deleted for it.
+    func testTwoNotesOfOneNameBothStayInKoreCloud() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        await cloud.put(new, "two\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        for round in 0..<3 {
+            _ = try await sync.sync()
+            try vault.append("line \(round)", to: listed[0])
+        }
+        _ = try await sync.sync()
+        let rows = await cloud.rows
+        XCTAssertEqual(Set(rows.filter { $0.value.source != nil }.keys), [old, new])
+        for row in rows.values { XCTAssertTrue(row.source?.contains("line 2") == true, "\(row)") }
+    }
+
     /// A folder renamed elsewhere, only its capitals: the notes stay one each.
     func testAFolderThatChangesCapitalsTakesThemHere() async throws {
         try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")

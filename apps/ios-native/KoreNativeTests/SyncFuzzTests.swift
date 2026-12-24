@@ -176,7 +176,7 @@ private final class SyncFuzzRun: @unchecked Sendable {
         let isItself = capitals == .oneFile && next.lowercased() == path.lowercased()
         guard next != path, isItself || !FileManager.default.fileExists(atPath: to.path) else { return }
         try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard (try? FileManager.default.moveItem(at: from, to: to)) != nil else { return }
+        guard renameOnDisk(from, to) else { return }
         story.append("\(device.name) moves \(path) to \(next)")
     }
 

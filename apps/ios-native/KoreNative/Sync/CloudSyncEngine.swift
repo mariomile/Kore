@@ -413,12 +413,15 @@ actor CloudSyncEngine {
             case .undecided: break
             }
         }
+        let renamed = vault.renamedInCapitals(writes.filter { $0.source != nil && state.entry($0.path) == nil }.map(\.path), tracked: state.paths)
+        writes.removeAll { renamed[$0.path] != nil }
+        for old in renamed.keys { state.entry(old).map { writes.append(CloudWrite(path: old, source: nil, baseVersion: $0.version)) } }
         // A move deletes a path and creates one of the same name elsewhere:
         // nothing is lost, so the guard leaves it out of its count.
         moves = CloudMoves.pair(
             deleted: writes.filter { $0.source == nil && !$0.purge }.map(\.path),
             created: writes.filter { $0.source != nil && $0.baseVersion == 0 }.map(\.path)
-        )
+        ).merging(renamed) { $1 }
         let isLoss = { (write: CloudWrite) in write.source == nil && self.moves[write.path] == nil }
         if background {
             // Deletions wait for the app: the hold and its question are the
@@ -756,7 +759,7 @@ actor CloudSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return
         }
-        let staying = StayingPaths(removals.isEmpty ? [] : Array(state.paths), removing: removals.map(\.path))
+        let staying = PathsByName(removals.isEmpty ? [] : Set(state.paths).subtracting(removals.map(\.path)))
         for change in removals {
             if change.source == nil, let kept = staying[change.path], try vault.respell(change.path, as: kept) {
                 state.forget(change.path)

@@ -320,6 +320,21 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(live, ["attachments/Photo.png"])
     }
 
+    /// Renamed here, only its capitals: Kore Cloud keeps one file, not both names.
+    func testARenameOfCapitalsHereLeavesOneFile() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(FileManager.default.temporaryDirectory) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = FakeFileCloud()
+        try write("attachments/photo.png", "a photo")
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        XCTAssertTrue(renameOnDisk(root.appendingPathComponent("attachments/photo.png"), root.appendingPathComponent("attachments/Photo.png")))
+        _ = try await sync.sync()
+        _ = try await sync.sync()
+        let live = await cloud.rows.filter { $0.value.hash != nil }.map(\.key)
+        XCTAssertEqual(live, ["attachments/Photo.png"])
+        XCTAssertEqual(read("attachments/Photo.png"), "a photo")
+    }
+
     /// Kore Cloud deletes a file this device never had, under a name whose
     /// file is another: that one stays, and no second copy goes up.
     func testADeletionUnderOtherCapitalsBringsNoSecondFile() async throws {

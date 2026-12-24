@@ -345,6 +345,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/CloudFileSyncTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/LinkFollowTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/CalloutFoldTests.swift

@@ -55,11 +55,15 @@ final class NotePlaceFlowUITests: KoreFlowTestCase {
         print("[e2e] long note in a split: \(text.frame)")
         XCTAssertLessThan(text.frame.minY, start / 2, "in a split the page goes on from its line, not from the top")
         shot(app, "place-long-split")
-        menu(app, "Close Pane")
+        // The new pane, on the right, by its own button.
+        let close = app.buttons.matching(NSPredicate(format: "label == 'Close pane'"))
+        XCTAssertEqual(close.count, 2, "each half has its button")
+        close.element(boundBy: close.element(boundBy: 0).frame.minX > close.element(boundBy: 1).frame.minX ? 0 : 1).click()
         sleep(1)
         XCTAssertEqual(text.frame.minY, start, accuracy: 4, "whole again, it is back at its line")
         shot(app, "place-long-back")
-        text.click()
+        // The middle of what is in sight: the text's own middle is far below.
+        app.scrollViews["page.scroll"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         app.typeKey(.downArrow, modifierFlags: .command)
         sleep(1)
         shot(app, "place-long-end")

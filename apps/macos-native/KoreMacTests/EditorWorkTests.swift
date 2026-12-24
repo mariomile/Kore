@@ -8,8 +8,8 @@ import XCTest
 @MainActor final class EditorWorkTests: XCTestCase {
     private let table = "| Name | Notes |\n| --- | --- |\n| A | short |\n| Longer name | x |\n"
 
-    private func advanceAll(_ text: NSString, width: CGFloat, measured: inout Int) -> EditorSyntax.TableLayout? {
-        var layout = EditorSyntax.TableLayout()
+    private func advanceAll(_ text: NSString, width: CGFloat) -> (layout: EditorSyntax.TableLayout, measured: Int)? {
+        var layout = EditorSyntax.TableLayout(), measured = 0
         var i = 0
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
@@ -19,12 +19,11 @@ import XCTest
             }) else { return nil }
             i = NSMaxRange(line)
         }
-        return layout
+        return (layout, measured)
     }
 
     func testATableIsMeasuredOncePerPass() throws {
-        var measured = 0
-        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 600, measured: &measured))
+        let (layout, measured) = try XCTUnwrap(advanceAll(table as NSString, width: 600))
         // Three rows with two cells each; the separator row is never measured.
         XCTAssertEqual(measured, 6)
         XCTAssertTrue(layout.last)
@@ -92,8 +91,7 @@ import XCTest
     }
 
     func testATableWithNoRoomForItsColumnsHasNoGrid() throws {
-        var measured = 0
-        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))
+        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60)).layout
         XCTAssertTrue(layout.edges.isEmpty)
     }
 

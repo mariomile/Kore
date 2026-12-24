@@ -13,6 +13,9 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
         }
         if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0 {
             let string = paragraph.attributedString
+            if string.attribute(.macUnseen, at: 0, effectiveRange: nil) != nil {
+                return MacUnseenFragment(textElement: textElement, range: textElement.elementRange)
+            }
             if let url = string.attribute(.macCard, at: 0, effectiveRange: nil) as? String {
                 let card = MacLinkCardFragment(textElement: textElement, range: textElement.elementRange)
                 card.url = url
@@ -2007,7 +2010,13 @@ final class MacNoteTextView: NSTextView {
     }
 }
 
-/// A folded heading: the heading, then a "…" pill saying its section is shut.
+/// A line kept in the file and out of sight. Its words are drawn with no size,
+/// but the red line under one marked as misspelt before it was hidden stayed
+/// on the page as a dot.
+final class MacUnseenFragment: NSTextLayoutFragment {
+    override func draw(at point: CGPoint, in context: CGContext) {}
+}
+
 /// A `---` line as Tauri's divider: one hairline in the rule ink across
 /// the text column, the dashes themselves out of sight.
 final class MacRuleFragment: NSTextLayoutFragment {
@@ -2037,6 +2046,7 @@ final class MacRuleFragment: NSTextLayoutFragment {
     }
 }
 
+/// A folded heading: the heading, then a "…" pill saying its section is shut.
 final class MacFoldedFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: layoutFragmentFrame.width + 60, height: layoutFragmentFrame.height))

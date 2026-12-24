@@ -117,6 +117,9 @@ targets:
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/Once.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TitleRename.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/SlashCommand.swift
@@ -276,6 +279,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LinkFollowTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
         group: Shared

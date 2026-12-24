@@ -59,4 +59,51 @@ final class NoteSaveChainTests: XCTestCase {
         XCTAssertEqual(try chain.save("one\n", to: "Note.md", base: "one\ntwo\n", in: vault), .saved)
         XCTAssertEqual(try vault.read("Note.md"), "one\n")
     }
+
+    /// Another device moved the note, and changed it, as a save was on its
+    /// way: that save makes the old file again, and the next one takes its
+    /// words to where the note is.
+    func testWordsSavedAtAPathTheNoteLeftGoOnWithIt() throws {
+        let chain = NoteSaveChain()
+        try move("Note.md", to: "Moved.md")
+        try "zero\none\n".write(to: vault.url(for: "Moved.md"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault), .saved)
+        XCTAssertEqual(try chain.save("one\ntwo\nthree\n", to: "Note.md", base: "one\ntwo\n", in: vault), .saved)
+        XCTAssertTrue(chain.hasRemade)
+        XCTAssertEqual(try vault.read("Note.md"), "one\ntwo\nthree\n", "on disk all the while")
+
+        XCTAssertEqual(try chain.save("one\ntwo\nthree\n", to: "Moved.md", base: "one\ntwo\nthree\n", in: vault), .merged("zero\none\ntwo\nthree\n"))
+        XCTAssertEqual(try vault.read("Moved.md"), "zero\none\ntwo\nthree\n")
+        XCTAssertFalse(Vault.present(vault.url(for: "Note.md")), "no copy at the old name")
+        XCTAssertEqual(try vault.read(".trash/Note.md"), "one\ntwo\nthree\n", "to be found again all the same")
+        XCTAssertEqual(chain.takeCleared(), "Note.md")
+        XCTAssertNil(chain.takeCleared(), "told once")
+        XCTAssertFalse(chain.hasRemade)
+    }
+
+    /// The file made again is someone else's by now, or the very note under
+    /// its new name: it stays.
+    func testOnlyItsOwnCopyGoes() throws {
+        let chain = NoteSaveChain()
+        try move("Note.md", to: "Moved.md")
+        _ = try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)
+        try "another note\n".write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
+        _ = try chain.save("one\ntwo\nthree\n", to: "Moved.md", base: "one\ntwo\n", in: vault)
+        XCTAssertEqual(try vault.read("Note.md"), "another note\n")
+        XCTAssertNil(chain.takeCleared())
+
+        // Brought back once, then renamed as any note: nothing is left at the old name.
+        let brought = NoteSaveChain()
+        try FileManager.default.removeItem(at: vault.url(for: "Note.md"))
+        _ = try brought.save("a\nb\n", to: "Note.md", base: "a\n", in: vault)
+        try move("Note.md", to: "Renamed.md")
+        XCTAssertEqual(try brought.save("a\nb\nc\n", to: "Renamed.md", base: "a\nb\n", in: vault), .saved)
+        XCTAssertEqual(try vault.read("Renamed.md"), "a\nb\nc\n")
+        XCTAssertNil(brought.takeCleared())
+        XCTAssertFalse(brought.hasRemade)
+    }
+
+    private func move(_ path: String, to new: String) throws {
+        try FileManager.default.moveItem(at: vault.url(for: path), to: vault.url(for: new))
+    }
 }

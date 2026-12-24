@@ -20,6 +20,8 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary]
     @State private var filter = ""
+    /// The index's last answer, which joins the titles a moment later.
+    @State private var bodies = BodyMatches()
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
@@ -51,7 +53,7 @@ struct NotesPage: View {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
             let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
-            let files: [VaultFile], tagged: Int, below: Bool
+            let files: [VaultFile], tagged: Int, below: Bool, said: [String: String]
         }
         var key: Key?
         var tagged: [NoteSummary] = []
@@ -66,7 +68,7 @@ struct NotesPage: View {
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
-                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }())
+                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }(), said: said)
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
             if filter.isEmpty { Self.kept[scope] = listing }
@@ -132,10 +134,38 @@ struct NotesPage: View {
             }
             await loadFiles()
         }
+        .task(id: BodyFilter(scope: scope, text: filterText, notes: store.notesVersion)) { await readBodies() }
         // Files moved or removed here, or brought by a sync.
         .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk).receive(on: RunLoop.main)) { _ in
             Task { await loadFiles() }
         }
+    }
+
+    /// What the text search answers for: asked again when a note changes.
+    private struct BodyFilter: Equatable {
+        let scope: Scope, text: String, notes: Int
+    }
+
+    /// The notes whose text says `text`, with the words they say it in.
+    private struct BodyMatches: Equatable {
+        var text = "", words: [String: String] = [:]
+    }
+
+    private var filterText: String { filter.trimmingCharacters(in: .whitespaces) }
+
+    /// The answer stands while its words are typed on; any other filter starts without it.
+    private var said: [String: String] { filterText.hasPrefix(bodies.text) ? bodies.words : [:] }
+
+    private func readBodies() async {
+        // One letter starts a word in nearly every note.
+        guard case .folder(let folder) = scope, filterText.count > 1 else {
+            if bodies != BodyMatches() { bodies = BodyMatches() }
+            return
+        }
+        let text = filterText
+        let found = await store.words(saying: text, under: folder)
+        guard !Task.isCancelled else { return }
+        bodies = BodyMatches(text: text, words: found)
     }
 
     private func loadFiles() async {
@@ -252,8 +282,13 @@ struct NotesPage: View {
     }
 
     private var listedNotes: [NoteSummary] {
-        let q = filter.trimmingCharacters(in: .whitespaces)
-        let list = q.isEmpty ? scoped : scoped.filter { $0.matches(q) }
+        let text = filterText, said = self.said
+        let list = text.isEmpty ? scoped : scoped.compactMap { note in
+            guard let words = said[note.path] else { return note.matches(text) ? note : nil }
+            var note = note
+            note.preview = words
+            return note
+        }
         if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
         return list.sorted { $0.modified > $1.modified }
     }
@@ -264,8 +299,8 @@ struct NotesPage: View {
         let found: [VaultFile]
         switch scope {
         case .folder(let folder):
-            let q = filter.trimmingCharacters(in: .whitespaces)
-            found = files.filter { $0.folder == folder && (q.isEmpty || $0.name.localizedStandardContains(q)) }
+            let text = filterText
+            found = files.filter { $0.folder == folder && (text.isEmpty || $0.name.localizedStandardContains(text)) }
         case .all where show == ShowMenu.everything: found = files
         case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []
         case .type, .tag: found = []

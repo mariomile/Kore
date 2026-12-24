@@ -477,7 +477,7 @@ struct MacMarkdownText: View {
     /// What was read of it: other marks alone parse nothing again.
     @State private var read = Reading()
 
-    private final class Reading {
+    @MainActor private final class Reading {
         let blocks = Once<String, [Block]>()
         private var lines: [String: AttributedString] = [:]
 

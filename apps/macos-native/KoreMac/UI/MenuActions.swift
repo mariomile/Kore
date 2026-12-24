@@ -196,7 +196,7 @@ private extension MenuAction {
 
 extension NSMenu {
     /// `MenuAction`s as an AppKit menu.
-    convenience init(_ items: [MenuAction]) {
+    @MainActor convenience init(_ items: [MenuAction]) {
         self.init()
         autoenablesItems = false
         for item in items {

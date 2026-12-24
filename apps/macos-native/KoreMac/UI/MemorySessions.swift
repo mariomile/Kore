@@ -161,7 +161,7 @@ struct MemorySessionDetail: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let note = fact.note {
-                NoteLink(name: note, path: changes.first { MemoryText.stem($0.path) == note }?.path)
+                ChangedNoteLink(name: note, path: changes.first { MemoryText.stem($0.path) == note }?.path)
             } else {
                 Text(MemoryWords.unfiled(fact)).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).fixedSize()
             }
@@ -212,7 +212,7 @@ struct MemorySessionDetail: View {
 }
 
 /// The note a learned fact went to.
-private struct NoteLink: View {
+private struct ChangedNoteLink: View {
     let name: String
     let path: String?
     @Environment(MacSession.self) private var session

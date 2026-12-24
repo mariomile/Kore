@@ -115,7 +115,7 @@ private struct HeldDeletions: View {
         SettingsSection(title) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(shown, id: \.self) { path in
-                    let place = NotePlace(path)
+                    let place = ListedNote(path)
                     HStack(spacing: MacTokens.space3) {
                         Text(place.name).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1).layoutPriority(1)
                         Spacer(minLength: 0)
@@ -140,7 +140,7 @@ private struct HeldDeletions: View {
 }
 
 /// A note as a list names it: its name, and its folder ("" at the vault's root).
-private struct NotePlace {
+private struct ListedNote {
     let name: String
     let folder: String
 
@@ -181,7 +181,7 @@ private struct ReviewSections: View {
         SettingsSection(title, footer: footer) {
             ForEach(rows.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }) { row in
                 if row.path.hasSuffix(".md") {
-                    SettingsLinkRow(NotePlace(row.path).name, row.detail, action: { open(row.path) }) { KoreIcon(name: "Note", size: 16).foregroundStyle(MacTokens.textSecondary) }
+                    SettingsLinkRow(ListedNote(row.path).name, row.detail, action: { open(row.path) }) { KoreIcon(name: "Note", size: 16).foregroundStyle(MacTokens.textSecondary) }
                         .help(row.path)
                 } else {
                     LabeledRow((row.path as NSString).lastPathComponent, row.detail, tile: { KoreIcon(name: "Paperclip", size: 16).foregroundStyle(MacTokens.textSecondary) }) { EmptyView() }

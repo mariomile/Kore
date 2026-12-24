@@ -160,12 +160,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         measure()
     }
 
+    /// The height of a line of plain text.
+    static var lineHeight: CGFloat { Tokens.lineHeight(Tokens.leadingRelaxed * Tokens.bodySize) }
+
     /// The body size's own spacing, worked out again when the size moves.
     private func measure() {
         tables = EditorSyntax.TableLayout()
         body = Tokens.prose(Tokens.bodySize)
         letters = Self.letterWidths()
-        lineMultiple = Tokens.lineHeight(Tokens.leadingRelaxed * body.pointSize / body.lineHeight)
+        lineMultiple = Self.lineHeight / body.lineHeight
         blockGap = (0.4 * body.pointSize).rounded()
         listStep = (Tokens.leadingRelaxed * body.pointSize).rounded()
         let p = NSMutableParagraphStyle()
@@ -184,7 +187,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// The block break of a run of blank lines between blocks
+    /// The block break, the first blank line under a block
     /// (`BlockGaps.isBreak`), which Tauri draws as no line at all (the
     /// block gap is the space). Every other blank line is an empty line.
     private lazy var blankParagraph: NSParagraphStyle = {
@@ -505,17 +508,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // A card's lines draw as one piece: an edit in it restyles it
             // whole (a callout's kind, a table's column widths).
             // A lazy continuation line takes its indent from the item above,
-            // and that item its gap from the line below: both restyle.
+            // and that item its gap from the line below: both restyle. So does
+            // the blank line under a block, its break (BlockGaps).
             var range = lines
             if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
             if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
-            // A block that comes or goes under a run of blank lines makes or
-            // unmakes the run's break, its first line (BlockGaps).
-            if shape == .unknown {
-                while range.location > 0, BlockGaps.isBlank(text, text.paragraphRange(for: NSRange(location: range.location, length: 0))) {
-                    range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0)))
-                }
-            }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             // New words that leave a table's columns in place redraw their row alone.
@@ -583,10 +580,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// Restyles the paragraphs holding `offsets` (old and new caret lines).
-    func restyleLines(_ storage: NSTextStorage, at offsets: [Int]) {
+    /// `apart`: each line in an edit of its own. TextKit lays out again all
+    /// that lies between two lines styled in one, a long note or a whole card.
+    func restyleLines(_ storage: NSTextStorage, at offsets: [Int], apart: Bool = false) {
         let text = storage.string as NSString
         guard text.length > 0 else { return }
-        storage.beginEditing()
+        if !apart { storage.beginEditing() }
         // A folded section opens and closes whole: the caret going in or out
         // of it restyles every line under its heading or bullet, not just the caret's.
         let foldedSections = folded.isEmpty && !scan(text).hasCallout && !scan(text).hasListItem ? [] : sections(text).filter { $0.isFolded(folded) }
@@ -597,9 +596,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             // A fence or a page reads as one piece: all of it again.
             if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }) { line = NSUnionRange(line, widget.range) }
+            storage.beginEditing()
             style(storage, in: line)
+            storage.endEditing()
         }
-        storage.endEditing()
+        if !apart { storage.endEditing() }
     }
 
     /// Restyles every paragraph that holds a card (a note arrived, a height was measured).

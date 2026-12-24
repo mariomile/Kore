@@ -92,7 +92,7 @@ enum ReplyMarks {
             index = line.count
         }
 
-        /// A whole link stays as written; one on its way reads as its words.
+        /// A whole link stays as written; one on its way reads as its words, a note's as its link.
         private mutating func link() {
             if index + 1 < line.count, line[index + 1] == "[" {
                 let target = index + 2
@@ -100,8 +100,10 @@ enum ReplyMarks {
                     out += line[index...end + 1]
                     index = end + 2
                 } else {
-                    let rest = line[target...].prefix { $0 != "]" }
-                    out += rest.split(separator: "|", maxSplits: 1).last ?? []
+                    // Half a note's link is that link already, so the notes
+                    // after a sentence never stand in it as words first.
+                    let rest = line[target...].prefix { $0 != "]" }.split(separator: "|", maxSplits: 1)
+                    if !rest.isEmpty { out += "[[" + rest.joined(separator: "|") + "]]" }
                     index = line.count
                 }
                 return

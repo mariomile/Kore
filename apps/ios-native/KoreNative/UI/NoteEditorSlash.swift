@@ -169,10 +169,9 @@ extension NoteEditor.Coordinator {
         if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
             marker = (String(rest[m]) as NSString).length
         }
-        let old = NSRange(location: line.location + indentLength, length: marker)
-        view.edit(old, prefix)
-        let delta = (prefix as NSString).length - marker
-        view.selectedRange = NSRange(location: max(old.location + (prefix as NSString).length, caret + delta), length: 0)
+        let edit = BlockGaps.marking(NSRange(location: line.location, length: indentLength + marker), with: indent + prefix, in: text)
+        view.edit(edit.range, edit.text)
+        view.selectedRange = NSRange(location: max(edit.caret, caret + (edit.text as NSString).length - edit.range.length), length: 0)
     }
 
     /// The line holding `caret`; an empty range at the end on the empty
@@ -183,14 +182,10 @@ extension NoteEditor.Coordinator {
         return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
     }
 
-    /// One more than the numbered item just above at the same indent, else 1.
+    /// The number an item on the caret's line takes.
     func nextNumber(in view: UITextView) -> Int {
         let text = view.textStorage.string as NSString
-        let line = caretLine(text, view.selectedRange.location)
-        guard line.location > 0 else { return 1 }
-        let above = text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0)))
-        guard let m = above.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else { return 1 }
-        return (Int(above[m].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
+        return BlockGaps.nextNumber(on: caretLine(text, view.selectedRange.location), in: text)
     }
 
     /// A fenced block with the caret inside it.
@@ -248,10 +243,19 @@ extension NoteEditor.Coordinator {
     }
 
     func insert(_ string: String, caretAfter: Int?, in view: UITextView) {
-        let at = view.selectedRange.location
-        view.edit(NSRange(location: at, length: 0), string)
-        view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
+        write(string, over: NSRange(location: view.selectedRange.location, length: 0),
+              selecting: NSRange(location: caretAfter ?? (string as NSString).length, length: 0), in: view)
         revealCaret(in: view)
+    }
+
+    /// Writes `string` over `range`, then selects `selection`, counted from its
+    /// start. On an empty line it goes in as its first letter would, so the
+    /// blocks around stay apart from it (BlockGaps).
+    func write(_ string: String, over range: NSRange, selecting selection: NSRange, in view: UITextView) {
+        let edit = range.length > 0 ? nil : BlockGaps.change(range, typing: string, selection: range, in: view.textStorage.string as NSString)
+        let start = edit.map { $0.caret - (string as NSString).length } ?? range.location
+        view.edit(edit?.range ?? range, edit?.text ?? string)
+        view.selectedRange = NSRange(location: start + selection.location, length: selection.length)
     }
 
     /// Keeps the caret's line in view now and once UIKit has finished its

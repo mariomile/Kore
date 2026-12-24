@@ -440,6 +440,38 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(EditorSyntax.cardURL("https://example.com/a"), "https://example.com/a", "PST-05: and that line reads as a card")
     }
 
+    /// Right under words `---` makes a heading of them, in any Markdown app.
+    func testPST05b_whatIsPastedAboveADividerStaysApartFromIt() {
+        for pasted in ["words", "https://example.com/a"] {
+            let h = EditorHarness("a\n\n|\n---\n")
+            defer { h.tearDown() }
+            h.paste(pasted)
+            XCTAssertEqual(h.text, "a\n\n\(pasted)\n\n---\n", "PST-05b: a blank line stays between them")
+            h.undo()
+            XCTAssertEqual(h.text, "a\n\n\n---\n", "PST-05b: and one Undo takes both back")
+        }
+    }
+
+    /// The format bar and a picture write on the empty line too.
+    func testPST05c_whatTheBarWritesAboveADividerStaysApartFromIt() {
+        let writes: [(name: String, text: String, act: (EditorHarness) -> Void)] = [
+            ("link", "[[x]]", { $0.bar(.link); $0.key("x") }),
+            ("bold", "**x**", { $0.bar(.bold); $0.key("x") }),
+        ]
+        for (note, before, after) in [("a\n\n|\n---\n", "a\n\n", "\n\n---\n"), ("- a\n|", "- a\n\n", "")] {
+            for write in writes {
+                let h = EditorHarness(note)
+                defer { h.tearDown() }
+                write.act(h)
+                XCTAssertEqual(h.text, before + write.text + after, "PST-05c: \(write.name)")
+            }
+        }
+        let h = EditorHarness("a\n\n|\n---\n")
+        defer { h.tearDown() }
+        h.coordinator.embedImage(Data([1]), extension: "png", in: h.view)
+        XCTAssertTrue(h.text.hasPrefix("a\n\n![](") && h.text.hasSuffix(")\n\n---\n"), "PST-05c: a picture, \(h.text)")
+    }
+
     func testPST06_aUrlPastedMidParagraphStaysPlainText() {
         let h = EditorHarness("see | now")
         defer { h.tearDown() }
@@ -773,7 +805,8 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: empty, effectiveRange: nil), "SYN-30: an empty one keeps its source")
         XCTAssertNotNil(Bundle.main.url(forResource: "katex.min", withExtension: "js"), "SYN-30: KaTeX ships with the app")
         guard let key = spec?.key else { return }
-        let deadline = Date().addingTimeInterval(10)
+        // A Mac under load can take 16 s to start the card's web process; it draws at once after that.
+        let deadline = Date().addingTimeInterval(60)
         while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
         h.caret(at(h, "x^2"))

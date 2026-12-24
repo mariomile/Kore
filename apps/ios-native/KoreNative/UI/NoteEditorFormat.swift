@@ -303,8 +303,8 @@ extension NoteEditor.Coordinator {
 
     func commit(_ edit: InlineFormat.Edit, in view: UITextView) {
         Haptics.selection()
-        view.edit(edit.range, edit.text)
-        view.selectedRange = edit.selection
+        write(edit.text, over: edit.range,
+              selecting: NSRange(location: edit.selection.location - edit.range.location, length: edit.selection.length), in: view)
         textViewDidChange(view)
         textViewDidChangeSelection(view)
     }

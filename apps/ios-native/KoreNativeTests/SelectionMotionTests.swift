@@ -89,14 +89,17 @@ final class SelectionMotionTests: XCTestCase {
     }
 
     /// What is on screen before `act`, then every frame until all is at rest.
-    /// With `KoreShotsDir` set, the pictures are kept there as `name`.
-    private func film(_ name: String, _ act: () -> Void) throws -> [Frame] {
+    /// `each` runs after every one of them. With `KoreShotsDir` set, the
+    /// pictures are kept there as `name`.
+    @discardableResult
+    private func film(_ name: String, _ act: () -> Void, each: () -> Void = {}) throws -> [Frame] {
         var pictures = [picture()]
         act()
         let end = Date().addingTimeInterval(1)
         while Date() < end {
             EditorHarness.spin(0.008)
             pictures.append(picture())
+            each()
         }
         if let dir = ProcessInfo.processInfo.environment["KoreShotsDir"], !dir.isEmpty {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -245,21 +248,50 @@ final class SelectionMotionTests: XCTestCase {
     }
 
     /// The note's last block, picked while writing in it: the room it needed
-    /// under it goes with the selection, and the page ends where it did.
+    /// under it goes with the selection, and the page is at its end at once:
+    /// it does not find a second end while it is on its way there.
     func testDoneOnTheLastBlockGivesTheRoomBack() throws {
         let (view, selector, _) = try openPage()
         let end = (view.text as NSString).length, last = (view.text as NSString).range(of: "Short line", options: .backwards).location
+        let place = { view.convert(self.caret(last, in: view), to: nil).minY }
+        let foot = { view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height }
+        // A keyboard of the test's own, the system's put away: a simulator
+        // with a Mac's keyboard shows none, and the block then needs no room.
+        let keyboard: CGFloat = 300
+        view.inputView = UIView()
+        view.contentInset.bottom += keyboard
         view.becomeFirstResponder()
         view.selectedRange = NSRange(location: end, length: 0)
         EditorHarness.spin(1)
+        view.contentOffset.y = foot()
+        EditorHarness.spin(0.5)
+        let written = place()
         selector.select(last)
+        view.contentInset.bottom -= keyboard
         EditorHarness.spin(1.2)
-        selector.clear()
-        let foot = { view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height }
-        XCTAssertLessThanOrEqual(view.contentOffset.y, foot() + 1, "inside the page at once")
-        let landed = view.contentOffset.y
-        EditorHarness.spin(1.2)
-        XCTAssertEqual(view.contentOffset.y, landed, accuracy: 1, "and it stays there")
+        XCTAssertEqual(place(), written, accuracy: 1, "the block stays as the keyboard goes")
+        XCTAssertGreaterThan(view.contentInset.bottom, 100, "with room of its own under it")
+        // What the page's end is made of, each time one of them changes.
+        var ends = [String]()
+        func note() {
+            let end = String(format: "line %.0f offset %.0f size %.0f height %.0f inset %.0f+%.0f under the text %.0f keyboard %d", place(), view.contentOffset.y,
+                             view.contentSize.height, view.bounds.height, view.contentInset.bottom, view.adjustedContentInset.bottom - view.contentInset.bottom,
+                             view.textContainerInset.bottom, view.isFirstResponder ? 1 : 0)
+            if end != ends.last { ends.append(end) }
+        }
+        var landed: CGFloat = 0, seen: [CGFloat] = []
+        note()
+        try film("last-done", {
+            selector.clear()
+            landed = place()
+            note()
+            XCTAssertLessThanOrEqual(view.contentOffset.y, foot() + 1, "inside the page at once")
+        }, each: {
+            seen.append(place())
+            note()
+        })
+        XCTAssertLessThanOrEqual(seen.map { abs($0 - landed) }.max() ?? 0, 1, "the last line stays where it landed:\n" + ends.joined(separator: "\n"))
+        XCTAssertLessThanOrEqual(view.contentOffset.y, foot() + 1, "and the page ends there")
         XCTAssertEqual(moving(view.layer), 0)
         XCTAssertNil(view.foldTail)
     }

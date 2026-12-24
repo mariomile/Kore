@@ -145,7 +145,7 @@ final class VaultTests: XCTestCase {
         wait(daily, "the app on Zeta")
         p(2)
         openSettings()
-        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS '1 notes'")).firstMatch, "the card: Zeta, 1 notes")
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS '1 note'")).firstMatch, "the card: Zeta, 1 note")
         closeSettings()
 
         // Remembered across launches.

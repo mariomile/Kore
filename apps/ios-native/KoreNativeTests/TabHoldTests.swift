@@ -62,6 +62,22 @@ final class TabHoldTests: XCTestCase {
         XCTAssertFalse(hold.open, "and no menu stays")
     }
 
+    func testATapOpensWhatItCameDownOnAndNothingElse() {
+        let (hold, _) = bar()
+        var tapped: [TabHold.Slot] = []
+        hold.frames[.chat] = CGRect(x: 282, y: 784, width: 48, height: 48)
+        hold.onTap = { tapped.append($0) }
+        let tasks = CGPoint(x: 180, y: 808), chat = CGPoint(x: 306, y: 808), new = CGPoint(x: 358, y: 808)
+        hold.tapped(from: chat, to: chat)
+        hold.tapped(from: tasks, to: tasks)
+        XCTAssertEqual(tapped, [.chat, .tab(.tasks)])
+        hold.tapped(from: tasks, to: chat)
+        hold.tapped(from: chat, to: CGPoint(x: 306, y: 500))
+        XCTAssertEqual(tapped.count, 2, "a flick along the bar or off it opens nothing")
+        XCTAssertFalse(hold.open, "and no tap shows a menu")
+        XCTAssertFalse(hold.claims(new), "New keeps its own touch")
+    }
+
     func testLettingGoOfAHoldKeptStillClosesTheMenu() {
         let (hold, opened) = bar()
         let notes = CGPoint(x: 116, y: 808)

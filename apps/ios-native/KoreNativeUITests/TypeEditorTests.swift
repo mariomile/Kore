@@ -43,6 +43,12 @@ final class TypeEditorTests: XCTestCase {
         (try? String(contentsOfFile: vault + "/tags/person.md", encoding: .utf8)) ?? ""
     }
 
+    /// The next test finds the Person type as the vault came with it.
+    private func putPersonBackAfterwards() {
+        let note = URL(fileURLWithPath: vault + "/tags/person.md"), before = definition
+        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
+    }
+
     /// The Icon sheet closes with the X on the right and changes nothing;
     /// Remove icon stands under the search, away from it, only while the
     /// type has an icon.
@@ -87,6 +93,7 @@ final class TypeEditorTests: XCTestCase {
     }
 
     func testAddARelationWhoseTargetListsOnlyTypes() {
+        putPersonBackAfterwards()
         XCTAssertTrue(row("Person").waitForExistence(timeout: 4))
         row("Person").tap()
         p(1.2)
@@ -151,9 +158,8 @@ final class TypeEditorTests: XCTestCase {
     /// Views: a type without saved views lists the one its page shows. One
     /// tap adds a missing layout with the property it needs, a tap on a view
     /// opens its page, a deleted one comes back, and Save writes them.
-    func testViewsAreAddedNamedAndDeleted() throws {
-        let note = URL(fileURLWithPath: vault + "/tags/person.md"), before = definition
-        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
+    func testViewsAreAddedNamedAndDeleted() {
+        putPersonBackAfterwards()
         row("Person").tap()
         p(1.2)
         app.buttons["Person settings"].firstMatch.tap()

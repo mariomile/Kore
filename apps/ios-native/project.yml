@@ -108,6 +108,8 @@ targets:
     sources:
       - path: KoreWidgets
       - path: KoreNative/Sync/NoteMerge.swift
+      # What moves a note writes its links through it (Vault.rewrite).
+      - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
         excludes:
           [
@@ -205,6 +207,8 @@ targets:
       - path: ../desktop/src-tauri/gen/apple/ShareExtension
         excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
+      # What moves a note writes its links through it (Vault.rewrite).
+      - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
         excludes: [
             VaultStore.swift,

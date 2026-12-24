@@ -7,7 +7,7 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.51 (2026-12-24)
+## 0.3.52 (2026-12-24)
 
 ### New
 - The app is called just Kore, under its icon, in the share sheet and in the widgets.
@@ -16,6 +16,8 @@ words for the person using the app: what they can now do, what works better.
 - The AI chat says in one line what it is doing now, and its message box glows while it works.
 - Answers in the chat show note cards and pictures from your vault.
 - An answer goes on while you are in another app.
+- Chat: the notes an answer rests on show by title in a row under their point.
+- Search puts a note that says your words close together above notes that hold them far apart.
 
 ### Faster
 - A type's table opens at once, also with hundreds of notes.
@@ -25,6 +27,7 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - A note's title, properties, text and backlinks keep their places: they never overlap, and no key slips in among the properties.
 - Every property row has the same height, also in a type's filter and sort.
+- The app no longer risks stopping when two changes to a note are saved at the same moment.
 - Incoming backlinks open and close in one movement, and closed they leave only their line.
 - The title in the bar changes in place, and selecting a block never doubles its words.
 - Swiping right on a wide table inside a note moves its columns and no longer closes the note.
@@ -33,6 +36,13 @@ words for the person using the app: what they can now do, what works better.
 - Renaming a note by changing only its capitals keeps the note on every device.
 - After deleting an open note from its folder, Back never lands on the deleted note.
 - The Icon sheet closes with a round X, and Remove icon stands under the search.
+- Words pasted in a note always land where the cursor is, also at a saved post, and Undo takes them back; it could close the app.
+- What you write stays on the line the cursor was on, also after two Returns in a row.
+- A tap on Chat or on a tab always opens it, also while the app is busy.
+- Links in the chat to notes whose title ends in a date work.
+- The chat follows a growing answer and fades softly under the header.
+- Links follow every rename and move: by name or path, in properties, tables and boards, and pictures in a folder you move.
+- The cursor keeps the height of a title or heading when it stands after the last letter.
 
 ## 0.3.50 (2026-12-23)
 

@@ -773,7 +773,8 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: empty, effectiveRange: nil), "SYN-30: an empty one keeps its source")
         XCTAssertNotNil(Bundle.main.url(forResource: "katex.min", withExtension: "js"), "SYN-30: KaTeX ships with the app")
         guard let key = spec?.key else { return }
-        let deadline = Date().addingTimeInterval(10)
+        // A Mac under load can take 16 s to start the card's web process; it draws at once after that.
+        let deadline = Date().addingTimeInterval(60)
         while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
         h.caret(at(h, "x^2"))

@@ -260,19 +260,28 @@ extension NoteEditor.Coordinator {
     /// attachments and embedded; a web address over selected words
     /// links them (`[words](url)`). Anything else pastes as text, so a
     /// lone address stays bare (and draws as a link card on its own line).
+    ///
+    /// Every word is written here, at once. UIKit's own paste can land a turn
+    /// later, when the selection it was meant for has moved, and it notes an
+    /// Undo step even when its delegate has refused it and written the words
+    /// itself: undoing both cut into the note.
     func paste(in view: UITextView) -> Bool {
+        if view.markedTextRange != nil {
+            view.unmarkText()
+            textViewDidChange(view)
+        }
         // On a selected post, what is pasted goes on a line under it.
         let board = UIPasteboard.general
         if board.numberOfItems > 0, let post = selectedPost(in: view) { writeUnder(post, in: view) }
         if board.hasImages {
             if let png = board.data(forPasteboardType: UTType.png.identifier) {
                 embedImage(png, extension: "png", in: view)
-            } else if let jpeg = board.image?.jpegData(compressionQuality: 0.85) {
-                embedImage(jpeg, extension: "jpg", in: view)
-            } else {
-                return false
+                return true
             }
-            return true
+            if let jpeg = board.image?.jpegData(compressionQuality: 0.85) {
+                embedImage(jpeg, extension: "jpg", in: view)
+                return true
+            }
         }
         if let type = PastedFile.type(board.types), let provider = board.itemProviders.first {
             var name = provider.suggestedName ?? "Pasted file"
@@ -313,12 +322,10 @@ extension NoteEditor.Coordinator {
         if selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
            address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
             let words = (view.textStorage.string as NSString).substring(with: selection)
-            guard !words.contains("\n"), !words.contains("]") else { return false }
-            let link = "[\(words)](\(address))"
-            view.edit(selection, link)
-            view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
-            textViewDidChange(view)
-            return true
+            if !words.contains("\n"), !words.contains("]") {
+                write("[\(words)](\(address))", over: selection, in: view)
+                return true
+            }
         }
         let text = view.textStorage.string as NSString
         // In a code block everything pastes as plain text.
@@ -343,13 +350,22 @@ extension NoteEditor.Coordinator {
             textViewDidChange(view)
             return true
         }
-        guard let markdown = incoming else { return false }
-        view.edit(selection, markdown)
-        view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
-        styler.needsFullRestyle = true
-        textViewDidChange(view)
-        Haptics.selection()
+        guard let words = incoming ?? board.string ?? board.url?.absoluteString, !words.isEmpty else { return false }
+        if incoming != nil {
+            styler.needsFullRestyle = true
+            Haptics.selection()
+        }
+        write(words, over: selection, in: view)
         return true
+    }
+
+    /// Writes `words` over `range`, the caret after them: where the rules for
+    /// keys and posts put them, else just there.
+    private func write(_ words: String, over range: NSRange, in view: UITextView) {
+        guard textView(view, shouldChangeTextIn: range, replacementText: words) else { return }
+        view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
+        textViewDidChange(view)
+        revealCaret(in: view)
     }
 
     /// Several lines pasted on a list item (`TypingRules.pasteInItem`):

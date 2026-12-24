@@ -101,10 +101,8 @@ struct KoreTabBar: View {
                         let items = quick(item)
                         // A tap opens the tab; holding it shows its shortcuts,
                         // and the finger slides on to the next tab's (TabHold).
-                        // A tap gesture, not a Button: a Button keeps the touch
-                        // and the bar's hold (TabHoldPress) never starts.
+                        // The bar's one recognizer (TabHoldPress) reads both.
                         tabLabel(item)
-                            .onTapGesture { if !TabHold.shared.swallowTap { select(item) } }
                             .accessibilityElement()
                             .accessibilityAddTraits(.isButton)
                             .accessibilityAction { select(item) }
@@ -133,7 +131,6 @@ struct KoreTabBar: View {
                         .frame(width: 48, height: 48)
                         .contentShape(Circle())
                         .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
-                        .onTapGesture { if !TabHold.shared.swallowTap { chat() } }
                         .accessibilityElement()
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { chat() }
@@ -154,7 +151,7 @@ struct KoreTabBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
-        // One press for the whole bar: a hold slides from tab to tab.
+        // One press for the whole bar: a tap, or a hold that slides from tab to tab.
         .gesture(TabHoldPress())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
@@ -164,6 +161,12 @@ struct KoreTabBar: View {
         // switch from elsewhere closes it.
         .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
         .onAppear {
+            TabHold.shared.onTap = { slot in
+                switch slot {
+                case .tab(let item): select(item)
+                case .chat: chat()
+                }
+            }
             TabHold.shared.onTab = show
             TabHold.shared.onChat = chat
         }

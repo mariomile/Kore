@@ -164,11 +164,16 @@ struct Vault: Sendable {
     /// the note with the strongest claim on the name (a day, a title, an
     /// alias, a file name). `waiting` is for every thread but the main one.
     func resolve(link: String, waiting: Bool = true) -> String? {
-        guard let index, let reference = NoteReference.wiki(link) else { return nil }
-        func path(_ sql: String, _ value: String) -> String? {
-            let found = waiting ? index.rows(sql, [.text(value)]) { $0.text(0) } : index.rowsNow(sql, [.text(value)]) { $0.text(0) }
-            return found.first
+        guard let index else { return nil }
+        return Self.resolve(link: link) { sql, value in
+            waiting ? index.rows(sql, [value]) { $0.text(0) } : index.rowsNow(sql, [value]) { $0.text(0) }
         }
+    }
+
+    /// `resolve(link:)`, for a caller with its own way to ask the index.
+    static func resolve(link: String, asking rows: (String, SQLite.Value) -> [String]) -> String? {
+        guard let reference = NoteReference.wiki(link) else { return nil }
+        func path(_ sql: String, _ value: String) -> String? { rows(sql, .text(value)).first }
         if let exact = reference.path, let found = path("SELECT path FROM notes WHERE path_key = ? AND kind != 'template' ORDER BY path LIMIT 1", TextRules.foldPath(exact)) { return found }
         guard let key = reference.key, !key.isEmpty else { return nil }
         return path("SELECT note_path FROM note_keys WHERE key = ?", key)

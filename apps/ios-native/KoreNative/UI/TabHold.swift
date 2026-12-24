@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
 /// app): the page switches to the tab under the finger as it goes (Mario
@@ -47,15 +48,24 @@ final class TabHold {
     @ObservationIgnored var onTab: ((AppTab) -> Void)?
     /// Opens Chat, which a hold only shows the menu of until the finger lets go there.
     @ObservationIgnored var onChat: (() -> Void)?
-    /// A hold just happened: the tab's own tap that may follow is not a tap.
-    @ObservationIgnored private(set) var swallowTap = false
+    /// A short touch on a tab or on Chat.
+    @ObservationIgnored var onTap: ((Slot) -> Void)?
 
     var open: Bool { slot != nil }
+
+    /// A touch let go before it became a hold: a tap, if it ends on the slot
+    /// it came down on.
+    func tapped(from start: CGPoint, to end: CGPoint) {
+        guard let slot = slot(at: start, in: Self.reach), self.slot(at: end, in: Self.reach) == slot else { return }
+        onTap?(slot)
+    }
+
+    /// Whether a touch there is the bar's: on a tab or Chat, not on New or the sync pill.
+    func claims(_ point: CGPoint) -> Bool { slot(at: point, in: Self.reach) != nil }
 
     /// The finger, in global coordinates, at each step of the hold.
     func began(at point: CGPoint) {
         guard let slot = slot(at: point, in: Self.reach) else { return }
-        swallowTap = true
         pressing = true
         landed = point
         show(slot)
@@ -78,9 +88,6 @@ final class TabHold {
     }
 
     func ended(at point: CGPoint) {
-        defer {
-            DispatchQueue.main.async { self.swallowTap = false }
-        }
         guard pressing else { return }
         pressing = false
         let picked = row(at: point)
@@ -95,7 +102,6 @@ final class TabHold {
     }
 
     func cancelled() {
-        DispatchQueue.main.async { self.swallowTap = false }
         pressing = false
         close()
     }
@@ -166,32 +172,91 @@ final class TabHold {
     }
 }
 
-/// The press that drives `TabHold`: a UIKit long press on the whole bar, so
-/// it follows the finger across both capsules and cancels the tab's tap.
+/// One recognizer for the whole touch on the bar, short or held, across both
+/// capsules. Two of them, a tap beside a long press, lost touches: a busy app
+/// gets a quick finger's down and up late and together, and both gave up.
+final class TabPressRecognizer: UIGestureRecognizer {
+    static let holdDelay: TimeInterval = 0.35
+    /// Whether a touch at this window point is the bar's.
+    var claims: (CGPoint) -> Bool = { _ in true }
+    /// Where the finger came down, in the window.
+    private(set) var start: CGPoint = .zero
+    /// Where it is now, or was let go.
+    private(set) var point: CGPoint = .zero
+    /// The finger stayed: from here on it slides along the bar.
+    private(set) var held = false
+    private weak var finger: UITouch?
+    private var timer: Timer?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard finger == nil, let touch = touches.first else { return touches.forEach { ignore($0, for: event) } }
+        touches.subtracting([touch]).forEach { ignore($0, for: event) }
+        start = touch.location(in: nil)
+        point = start
+        guard claims(start) else { state = .failed; return }
+        finger = touch
+        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.state == .possible, self.finger != nil else { return }
+                self.held = true
+                self.state = .began
+            }
+        }
+        // While something scrolls too.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        follow(touches)
+        if held { state = .changed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        follow(touches)
+        state = .ended
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = held ? .cancelled : .failed }
+
+    private func follow(_ touches: Set<UITouch>) {
+        if let finger, touches.contains(finger) { point = finger.location(in: nil) }
+    }
+
+    override func reset() {
+        super.reset()
+        timer?.invalidate()
+        timer = nil
+        finger = nil
+        held = false
+    }
+}
+
+/// Puts the bar's one recognizer on it and tells `TabHold` what it saw.
 struct TabHoldPress: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// The tabs' own taps run beside it until the hold claims the touch.
+        /// The glass still answers the finger, and New and the sync pill keep their taps.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let press = UILongPressGestureRecognizer()
-        press.minimumPressDuration = 0.35
-        press.allowableMovement = .greatestFiniteMagnitude
+    func makeUIGestureRecognizer(context: Context) -> TabPressRecognizer {
+        let press = TabPressRecognizer()
+        press.claims = { TabHold.shared.claims($0) }
         press.delegate = context.coordinator
         return press
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ recognizer: TabPressRecognizer, context: Context) {
         // Window points are SwiftUI's global ones: the window fills the screen.
-        let point = recognizer.location(in: nil)
+        let point = recognizer.point
         let hold = TabHold.shared
         switch recognizer.state {
         case .began: hold.began(at: point)
         case .changed: hold.moved(to: point)
-        case .ended: hold.ended(at: point)
+        case .ended where recognizer.held: hold.ended(at: point)
+        case .ended: hold.tapped(from: recognizer.start, to: point)
         case .cancelled, .failed: hold.cancelled()
         default: break
         }

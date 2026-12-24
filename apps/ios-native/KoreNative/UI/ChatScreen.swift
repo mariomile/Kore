@@ -34,6 +34,7 @@ struct ChatScreen: View {
     @State private var addMounted = false
     @State private var addOut = 0
     @State private var composerHeight: CGFloat = 0
+    @State private var greetingEdges = GreetingEdges()
     @Namespace private var addGlass
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -50,7 +51,8 @@ struct ChatScreen: View {
     var body: some View {
         ZStack(alignment: .leading) {
             VStack(spacing: 0) {
-                header
+                // Over the page: its buttons' shadows fall on it, uncut.
+                header.zIndex(1)
                 if chat.isEmpty { greeting } else { transcript }
             }
             .overlay {
@@ -259,23 +261,46 @@ struct ChatScreen: View {
     /// status bar and the composer behind the keys. The greeting steps aside
     /// meanwhile, or the header would cut it in half.
     private var greeting: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: Tokens.space3) {
-                if !composing {
-                    Text(ChatGreeting.line(name: ChatSettings.name))
-                        .font(.kore(.title))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
-                        .transition(.opacity)
-                }
-                suggestions
+        GeometryReader { room in
+            PageScroll {
+                greetingPage
+                    // Low, by the thumb, while it fits; from its top when it
+                    // doesn't. A bottom scroll anchor would keep the page's end
+                    // in sight as the keyboard rises, its start under the header.
+                    .frame(minHeight: room.size.height, alignment: .bottom)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(.koreFade, value: composing)
+            .onScrollGeometryChange(for: GreetingEdges.self) { geo in
+                let top = geo.contentOffset.y + geo.contentInsets.top
+                return GreetingEdges(above: top > 1, below: geo.contentSize.height - top - room.size.height > Tokens.space3)
+            } action: { greetingEdges = $1 }
+            // Rows leave softly at both ends: none is cut by the header or
+            // reads through the composer's glass.
+            .clipped()
+            .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: greetingEdges.above) }
+            .overlay(alignment: .bottom) { ScrollEdgeFade(edge: .bottom, shown: greetingEdges.below) }
+            .modifier(LowersKeyboard(composing: $composing))
         }
-        // Low, by the thumb, while it fits; from its top when it doesn't.
-        .defaultScrollAnchor(.bottom, for: .alignment)
-        .modifier(LowersKeyboard(composing: $composing))
+    }
+
+    /// Whether the empty page has rows out of sight, at either end.
+    private struct GreetingEdges: Equatable {
+        var above = false
+        var below = false
+    }
+
+    private var greetingPage: some View {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
+            if !composing {
+                Text(ChatGreeting.line(name: ChatSettings.name))
+                    .font(.kore(.title))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
+                    .transition(.opacity)
+            }
+            suggestions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.koreFade, value: composing)
     }
 
     /// The empty transcript's lists, as Kore's (mobile/chat-suggestions.tsx):
@@ -356,21 +381,22 @@ struct ChatScreen: View {
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
-                    Color.clear.frame(maxHeight: 1).id("end")
+                    // The page's bottom margin itself: a jump that stopped
+                    // above it would leave the page short of its end, and the
+                    // scroll anchor below holds only a page that is there.
+                    Color.clear.frame(height: Tokens.space4).id("end")
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
-                .padding(.vertical, Tokens.space4)
+                .padding(.top, Tokens.space4)
             }
             .modifier(LowersKeyboard(composing: $composing))
-            // "Previous message" going back up a reply, ↓ for the latest line.
+            // Keeps to a growing reply; "Previous message" going back up it, ↓
+            // for the latest line.
             .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onChange(of: chat.current.messages.count) { _, _ in
-                withAnimation(.koreSnappy) { proxy.scrollTo("end", anchor: .bottom) }
-            }
         }
     }
 
@@ -1275,5 +1301,14 @@ private struct LowersKeyboard: ViewModifier {
             .scrollDismissesKeyboard(.immediately)
             .contentShape(Rectangle())
             .onTapGesture { composing.wrappedValue = false }
+    }
+}
+
+extension Appearance {
+    /// The chat composer's light, in the accent the app wears. Here rather than
+    /// in Appearance.swift, which the widgets and the share sheet compile too,
+    /// or beside ComposerGlow, which the Mac app compiles.
+    static var glow: GlowTones {
+        .of(KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo, on: KoreTokensGen.Theme(rawValue: theme.rawValue))
     }
 }

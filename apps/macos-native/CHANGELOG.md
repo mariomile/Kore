@@ -24,6 +24,7 @@ words for the person using the app.
 - Links follow every rename and move: by name or by path, with their own words, to a heading or a block, in properties, tables and canvases, and pictures in a folder you move. A link to another note with the same name stays on that note.
 - **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
 - The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
+- Quitting right after you type no longer leaves Kore stuck.
 - A chat answer survives a dropped connection.
 - A type's timeline names the month and the days it shows.
 - VoiceOver names every button of a type's page and of Edit type.

@@ -671,15 +671,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The line that wears an agent's mark for `line`: its own, or the first of
-    /// the card, the table or the fence it is in, which reads as one piece
-    /// (`boxed`). Nil for a line the page does not show.
+    /// the card, the callout, the table or the fence it is in, which reads as
+    /// one piece (`boxed`). Nil for a line the page does not show.
     func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, boxed: Bool)? {
         guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
         // A page zoomed into shows its lines, not its card.
         let widget = blocks.widgets.map(\.range).first { widget in
             NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
         }
-        guard let box = widget ?? BlockModel.atom(at: line, in: text, fences: fences(in: text)) else { return (line, false) }
+        guard let box = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)) else { return (line, false) }
         return (text.lineRange(for: NSRange(location: box.location, length: 0)), true)
     }
 

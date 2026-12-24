@@ -956,7 +956,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         // A card (a page, an embedded note) is drawn in room reserved above its line.
         } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
            let line = head.ownLines.first {
-            top += line.typographicBounds.minY + Self.drop(line)
+            top += line.typographicBounds.minY + (line.lettersDrop ?? 0)
         }
         // Never the empty line TextKit hangs on a note's last paragraph.
         let end: CGFloat
@@ -966,21 +966,24 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         } else if let card = part(lastOffset), card.grid, card.last, let row = tail as? MarkerFragment {
             end = row.cardHeight(card) - Tokens.space2
         } else {
-            end = tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
+            end = tail.ownLines.last.map { $0.typographicBounds.maxY + ($0.lettersDrop ?? 0) } ?? tail.layoutFragmentFrame.height
         }
         let bottom = max(tail.layoutFragmentFrame.minY + end + inset, top)
         return CGRect(x: 0, y: top - above, width: view.bounds.width, height: bottom - top + above + below)
     }
+}
 
-    /// How far the letters of `line` sit below the middle of its box: a set
-    /// line height puts the extra room above them. None for a picture's line.
-    private static func drop(_ line: NSTextLineFragment) -> CGFloat {
+extension NSTextLineFragment {
+    /// How far the letters sit below the middle of the line's box: a set line
+    /// height puts the extra room above them. Nil without letters, or in a
+    /// line as tall as the picture it holds.
+    var lettersDrop: CGFloat? {
         var font: UIFont?
-        line.attributedString.enumerateAttribute(.font, in: line.characterRange) { value, _, _ in
+        attributedString.enumerateAttribute(.font, in: characterRange) { value, _, _ in
             if let value = value as? UIFont, value.pointSize > font?.pointSize ?? 1 { font = value }
         }
-        let bounds = line.typographicBounds
-        guard let font, bounds.height < 2 * font.lineHeight else { return 0 }
-        return line.glyphOrigin.y - (font.ascender + font.descender) / 2 - bounds.height / 2
+        let bounds = typographicBounds
+        guard let font, bounds.height < 2 * font.lineHeight else { return nil }
+        return glyphOrigin.y - (font.ascender + font.descender) / 2 - bounds.height / 2
     }
 }

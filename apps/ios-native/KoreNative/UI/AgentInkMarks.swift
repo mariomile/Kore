@@ -128,10 +128,10 @@ final class AgentInkMarks {
         let placed = worn.keys.sorted().compactMap { start -> (block: AgentBlock, at: CGPoint)? in
             guard let (block, boxed) = worn[start], let words = view.words(of: text.lineRange(for: NSRange(location: start, length: 0))) else { return nil }
             // In the page's margin where the words fill the line, and always
-            // beside a table or a card.
+            // beside a table, a callout or a card.
             let margin = view.bounds.width - Tokens.space4 / 2
             let x = boxed ? margin : min(words.end + Tokens.space1 + AgentInkMark.side / 2, margin)
-            return (block, CGPoint(x: x, y: boxed ? words.box.minY + AgentInkMark.side / 2 : words.lastMidY))
+            return (block, CGPoint(x: x, y: boxed ? words.firstMidY : words.lastMidY))
         }
         while marks.count > placed.count { marks.removeLast().removeFromSuperview() }
         for (index, one) in placed.enumerated() {

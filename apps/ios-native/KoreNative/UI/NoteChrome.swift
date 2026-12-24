@@ -869,21 +869,26 @@ final class NoteTextView: HistoryTextView {
     }
 
     /// Where the words of the line holding `range` are, in view coordinates:
-    /// their box, the middle of their last row, and where it ends (after the
-    /// chevron of a heading that folds). Past the screen TextKit reads zero or
-    /// guesses: the paragraphs' own heights say where.
-    func words(of range: NSRange) -> (box: CGRect, lastMidY: CGFloat, end: CGFloat)? {
+    /// their box, the middle of the letters in their first row and in their
+    /// last, and where that one ends (after the chevron of a heading that
+    /// folds). Past the screen TextKit reads zero or guesses: the paragraphs'
+    /// own heights say where.
+    func words(of range: NSRange) -> (box: CGRect, firstMidY: CGFloat, lastMidY: CGFloat, end: CGFloat)? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         let shown = textOnScreen(around: 0).map { NSLocationInRange(range.location, $0) } ?? false
         let top = shown ? nil : fill.map { $0.heights.above(range.location) + drift }
-        var found: (CGRect, CGFloat, CGFloat)?
+        var found: (CGRect, CGFloat, CGFloat, CGFloat)?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let origin = CGPoint(x: fragment.layoutFragmentFrame.minX + textContainerInset.left, y: (top ?? fragment.layoutFragmentFrame.minY) + textContainerInset.top)
-            let rows = fragment.ownLines.map(\.typographicBounds)
-            guard let last = rows.last else { return false }
-            let end = (fragment as? MarkerFragment)?.foldFrame?.maxX ?? last.maxX
-            found = (rows.reduce(last) { $0.union($1) }.offsetBy(dx: origin.x, dy: origin.y), last.midY + origin.y, end + origin.x)
+            let rows = fragment.ownLines
+            guard let first = rows.first, let last = rows.last else { return false }
+            let end = (fragment as? MarkerFragment)?.foldFrame?.maxX ?? last.typographicBounds.maxX
+            let box = rows.dropFirst().reduce(first.typographicBounds) { $0.union($1.typographicBounds) }.offsetBy(dx: origin.x, dy: origin.y)
+            // A first row as tall as a picture has its middle at its top.
+            let head = first.typographicBounds
+            let firstMidY = first.lettersDrop.map { head.midY + $0 } ?? head.minY + AgentInkMark.side / 2
+            found = (box, firstMidY + origin.y, last.typographicBounds.midY + (last.lettersDrop ?? 0) + origin.y, end + origin.x)
             return false
         }
         return found

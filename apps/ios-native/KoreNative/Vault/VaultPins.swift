@@ -65,14 +65,10 @@ struct VaultPin: Hashable, Identifiable, Sendable {
     /// (`updateVaultPins`). Every other key of the file is kept.
     @discardableResult
     static func update(root: URL, _ change: ([VaultPin]) -> [VaultPin]) throws -> [VaultPin] {
-        var file = try ConnectorSettingsStore.readVaultFile(root: root)
-        let next = change(pins(in: file))
-        file[fileKey] = next.map(\.json)
-        let text = JSONText.stringify(file) + "\n"
-        let url = root.appendingPathComponent(ConnectorSettingsStore.vaultFile)
-        if (try? String(contentsOf: url, encoding: .utf8)) != text {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            Vault.wrote(url)
+        var next: [VaultPin] = []
+        try ConnectorSettingsStore.updateVaultFile(root: root) { file in
+            next = change(pins(in: file))
+            file[fileKey] = next.map(\.json)
         }
         return next
     }

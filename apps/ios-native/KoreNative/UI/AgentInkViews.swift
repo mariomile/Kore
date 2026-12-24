@@ -23,7 +23,7 @@ struct AwayCard: View {
                             AgentTile(agent: agent.lowercased(), size: 24)
                                 .clipShape(Circle())
                                 // Side by side, each keeps its own edge.
-                                .overlay(Circle().stroke(Color(token: Tokens.surface), lineWidth: 1.5))
+                                .decoration(Circle().stroke(Color(token: Tokens.surface), lineWidth: 1.5))
                         }
                     }
                     VStack(alignment: .leading, spacing: 2) {

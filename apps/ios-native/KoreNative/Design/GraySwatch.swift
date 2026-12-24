@@ -9,6 +9,6 @@ struct GraySwatch: View {
         }
         .clipShape(Circle())
         // Each half is lost on its own page: a hairline keeps the disc whole.
-        .overlay(Circle().strokeBorder(.gray.opacity(0.35), lineWidth: 1))
+        .decoration(Circle().strokeBorder(.gray.opacity(0.35), lineWidth: 1))
     }
 }

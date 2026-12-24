@@ -246,10 +246,6 @@ extension Vault {
     /// note's frontmatter, so the Mac app and its index agree. Returns the
     /// new file text.
     func setPinned(_ pinned: Bool, path: String) throws -> String {
-        let text = try read(path)
-        let next = NoteText.settingFrontmatter(text, key: "pinned", value: pinned ? "true" : nil)
-        try next.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return next
+        try edit(path) { NoteText.settingFrontmatter($0, key: "pinned", value: pinned ? "true" : nil) }
     }
 }

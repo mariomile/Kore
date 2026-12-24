@@ -123,7 +123,7 @@ private struct CanvasEntryCard: View {
             }
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color(token: Tokens.rule), lineWidth: 1))
+        .decoration(shape.strokeBorder(Color(token: Tokens.rule), lineWidth: 1))
     }
 
     private func load() async {

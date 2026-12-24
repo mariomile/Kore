@@ -96,7 +96,7 @@ struct AIDirectionHero: View {
             content
         }
         .frame(width: 36, height: 36)
-        .overlay(Circle().strokeBorder(Color(token: Tokens.surface), lineWidth: 2))
+        .decoration(Circle().strokeBorder(Color(token: Tokens.surface), lineWidth: 2))
     }
 
     private var models: some View {

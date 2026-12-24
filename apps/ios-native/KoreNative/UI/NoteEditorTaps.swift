@@ -487,11 +487,7 @@ extension NoteEditor.Coordinator {
             return
         }
         // The tag lives in the new note's Type field, never as a body line.
-        if let source = try? tools.read(created) {
-            let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
-            try? tagged.write(to: tools.url(for: created), atomically: true, encoding: .utf8)
-            Vault.wrote(tools.url(for: created))
-        }
+        _ = try? tools.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
         // A name already taken got a numbered file: the link names the file.
         let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension

@@ -99,7 +99,7 @@ struct AppearanceControls: View {
             ZStack {
                 if choice == .gray {
                     GraySwatch().frame(width: 28, height: 28)
-                        .overlay { Circle().inset(by: -3).strokeBorder(Color(token: selected ? Tokens.accent : .clear), lineWidth: 2) }
+                        .decoration { Circle().inset(by: -3).strokeBorder(Color(token: selected ? Tokens.accent : .clear), lineWidth: 2) }
                 } else {
                     Circle().fill(Color(uiColor: Palette.swatch(choice))).frame(width: 28, height: 28)
                     if selected { KoreIcon(name: "Check", size: 16).foregroundStyle(.white) }
@@ -136,8 +136,8 @@ private struct ThemePicture: View {
         }
         .frame(height: Self.height)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(Color(token: Tokens.border), lineWidth: 1) }
-        .overlay {
+        .decoration { shape.strokeBorder(Color(token: Tokens.border), lineWidth: 1) }
+        .decoration {
             if selected {
                 RoundedRectangle(cornerRadius: Tokens.radiusLg + Tokens.space1, style: .continuous)
                     .strokeBorder(Color(token: Tokens.accent), lineWidth: 2)

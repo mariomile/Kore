@@ -195,9 +195,7 @@ final class BasePage {
 
     private func save(_ next: String) throws {
         guard next != text else { return }
-        try next.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(store.vault.url(for: path))
-        text = next
+        if case .merged(let merged) = try store.vault.save(next, to: path, base: text) { text = merged } else { text = next }
         // The sheets set their own copy of the views after this returns:
         // the file's, re-read, replace it on the next turn.
         Task { await load(view: nil, reusingNotes: true) }

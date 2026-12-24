@@ -132,7 +132,7 @@ struct MonthZoom: View {
         return Button { read(day) } label: {
             VStack(spacing: 2) {
                 DayNumber(day: day, size: 32, ink: inMonth ? Tokens.text : Tokens.textSecondary)
-                    .overlay {
+                    .decoration {
                         if isOrigin, !isToday { Circle().strokeBorder(Color(token: Tokens.text).opacity(0.25), lineWidth: 1.5) }
                     }
                 Circle().fill(Color(token: holds ? Tokens.textMuted : .clear)).frame(width: 4, height: 4)

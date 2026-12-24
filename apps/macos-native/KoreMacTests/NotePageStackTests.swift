@@ -666,6 +666,29 @@ import XCTest
         XCTAssertEqual(item.selectedRange().location, 7)
     }
 
+    /// Undo of a longer embed, or its bin button, makes the note shorter
+    /// than what TextKit last drew: the card of the old source goes in the
+    /// same turn, or it stays over the text with buttons that do nothing.
+    func testACardGoesWithItsFence() throws {
+        func fence(_ words: String) -> String { "```embed\n<div>\(words)</div>\n```\n" }
+        let long = fence("a widget with a good many words"), short = fence("one")
+        let page = try page("# Widgets\n\n" + long + "\nAfter it.\n"), view = page.text
+        func cards() -> [NSView] { view.subviews.filter { $0 is MacHTMLEmbedCard && !$0.isHidden } }
+        func change(_ old: String, to new: String) {
+            let range = (view.string as NSString).range(of: old)
+            guard view.shouldChangeText(in: range, replacementString: new) else { return XCTFail("the edit is let through") }
+            view.textStorage?.replaceCharacters(in: range, with: new)
+            view.didChangeText()
+            view.placeEmbedsNow()
+        }
+        let first = try XCTUnwrap(cards().first, "the embed shows its card")
+        change(long, to: short)
+        XCTAssertEqual(cards().count, 1, "one card for one fence")
+        XCTAssertFalse(cards().first === first, "the card is the new source's")
+        change(short, to: "")
+        XCTAssertEqual(cards().count, 0, "no fence, no card")
+    }
+
     /// A click under a short note's last line lands in the note, whatever the
     /// window is resized to.
     func testAShortNoteFillsTheWindowItIsIn() throws {

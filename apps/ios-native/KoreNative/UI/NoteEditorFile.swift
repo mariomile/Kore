@@ -296,9 +296,9 @@ extension NoteEditor.Coordinator {
             guard both != mine else { return }
             let caret = view.selectedRange.location
             styler.needsFullRestyle = true
-            view.undoManager?.removeAllActions()
             let change = TextChange(from: view.textStorage.string, to: both)
             view.textStorage.replaceCharacters(in: change.range, with: change.string)
+            view.undoManager?.removeAllActions()
             view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
             textViewDidChange(view)
         }
@@ -377,10 +377,10 @@ extension NoteEditor.Coordinator {
         let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
         let shift = (merged as NSString).length - (mine as NSString).length
         styler.needsFullRestyle = true
-        // Another writer's lines are not this page's typing: Undo starts over.
-        view.undoManager?.removeAllActions()
         let change = TextChange(from: mine, to: merged)
         view.textStorage.replaceCharacters(in: change.range, with: change.string)
+        // Another writer's lines are not this page's typing: Undo starts over.
+        view.undoManager?.removeAllActions()
         view.selectedRange = NSRange(location: min(max(0, caret > prefix ? caret + shift : caret), view.textStorage.length), length: 0)
         textViewDidChange(view)
     }

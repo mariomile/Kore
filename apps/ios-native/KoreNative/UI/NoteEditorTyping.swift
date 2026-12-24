@@ -3,6 +3,24 @@ import UIKit
 /// What a key does: the typing rules, Delete, Return and Tab in lists, and the numbers that follow.
 extension NoteEditor.Coordinator {
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        textView.undoableKey(text, over: range) { leavesKey(range, text, in: textView) }
+    }
+
+    /// Before Undo or Redo writes `change`: when whole lines, a fence's marks
+    /// or the properties come or go, lines away from it can read otherwise.
+    func willUndo(_ change: TextHistory.Change, in view: UITextView) {
+        substitution = nil
+        let text = view.textStorage.string as NSString
+        let reshapes = [change.old, change.new].contains { words in
+            words.contains("```") || words.contains("---") || words.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline)
+        }
+        if reshapes || change.at < styler.textStart ?? 0 || text.substring(with: text.lineRange(for: change.range)).contains("``") {
+            styler.needsFullRestyle = true
+        }
+    }
+
+    /// What the key does is written here (false), or UIKit writes it (true).
+    private func leavesKey(_ range: NSRange, _ text: String, in textView: UITextView) -> Bool {
         keyTyped = DispatchTime.now().uptimeNanoseconds
         // Dictation and Japanese or Chinese input compose in marked text:
         // nothing rewrites or restyles it until the words are committed.
@@ -10,16 +28,6 @@ extension NoteEditor.Coordinator {
         if styler.composing { return true }
         let justTyped = substitution
         substitution = nil
-        // UIKit's own Undo and Redo put text back through this delegate:
-        // a restored newline is not a Return, a restored character not a
-        // Backspace. Continuing the list there wrote `- ` twice.
-        if let undo = textView.undoManager, undo.isUndoing || undo.isRedoing {
-            // Styling offscreen suppresses UIKit's automatic scroll. Once
-            // undo has restored the selection, reveal that edit explicitly.
-            DispatchQueue.main.async { [weak textView] in (textView as? NoteTextView)?.revealCaret() }
-            if text.contains("\n") || (textView.textStorage.string as NSString).substring(with: range).contains("\n") { styler.needsFullRestyle = true }
-            return true
-        }
         // A saved X post is one block: no key goes into it.
         if changeAtPost(range, text, in: textView) { return false }
         let storage = textView.textStorage.string as NSString
@@ -58,14 +66,6 @@ extension NoteEditor.Coordinator {
             return false
         }
         if text.isEmpty { return !press(.delete(range), after: justTyped, in: textView) }
-        // A correction over letters the editor wrote (an empty line's first
-        // one) is the editor's too. UIKit joined it to its own typing step,
-        // which starts after them, and Undo then left letters behind.
-        if let own = (textView as? NoteTextView)?.ownText, NSIntersectionRange(range, own).length > 0 {
-            apply(PostBlock.Edit(range: range, text: text, caret: range.location + (text as NSString).length), in: textView)
-            textViewDidChange(textView)
-            return false
-        }
         guard range.length == 0, range == textView.selectedRange, text == " " || text == "\t" || !composesWords(textView) else { return true }
         return !press(.type(text), in: textView)
     }
@@ -106,6 +106,7 @@ extension NoteEditor.Coordinator {
     }
 
     func textViewDidChange(_ textView: UITextView) {
+        textView.editorUndo?.textChanged()
         if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
         if diskChangeWaiting, textView.markedTextRange == nil { DispatchQueue.main.async { [weak self] in self?.diskChanged() } }
         web?.textChanged()

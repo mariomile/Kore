@@ -370,6 +370,9 @@ extension NoteEditor.Coordinator {
     /// Writes `words` over `range`, the caret after them: where the rules for
     /// keys and posts put them, else just there.
     private func write(_ words: String, over range: NSRange, in view: UITextView) {
+        // A paste is a step of Undo by itself, not more of the word before it.
+        view.editorUndo?.seal()
+        defer { view.editorUndo?.seal() }
         guard textView(view, shouldChangeTextIn: range, replacementText: words) else { return }
         view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
         textViewDidChange(view)

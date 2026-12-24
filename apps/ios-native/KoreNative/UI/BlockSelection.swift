@@ -741,7 +741,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let isFence = edits.contains { $0.replacement.contains("```") || text.substring(with: $0.range).contains("```") }
         for edit in edits.reversed() {
             if isFence { view.onFullEdit?() }
-            view.edit(edit.range, edit.replacement, whole: isFence)
+            view.edit(edit.range, edit.replacement)
         }
         starts = Self.starts(starts, after: edits, in: view.textStorage.string as NSString)
         if kind == .numbered { renumber(in: view) }

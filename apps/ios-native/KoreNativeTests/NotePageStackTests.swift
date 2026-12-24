@@ -272,11 +272,9 @@ final class NotePageStackTests: XCTestCase {
             let deleted = try place("the letter deleted")
             XCTAssertEqual(deleted.caret, empty.caret, accuracy: 2, "and so does the caret: \(harness.marked.suffix(20).debugDescription)")
             XCTAssertEqual(deleted.footer, empty.footer, accuracy: 2)
-            // UIKit can take the letter and its deletion back as one step.
             harness.undo()
             XCTAssertEqual(try place("undone").caret, typed.caret, accuracy: 2, "Undo stays on the line")
-            if harness.text != text { harness.type("M") }
-            XCTAssertEqual(harness.text, text)
+            XCTAssertEqual(harness.text, text, "the letter is back")
             harness.save()
             harness.reopen()
             XCTAssertEqual(harness.text, text, "the file is the note")

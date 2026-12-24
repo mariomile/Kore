@@ -170,7 +170,7 @@ struct NoteHeader: View {
 
 /// The editor's text view, with room for a header above the text and a
 /// footer below it that scroll along with it.
-final class NoteTextView: UITextView {
+final class NoteTextView: HistoryTextView {
     /// The menu a link card's appearance button opens, and where that
     /// button draws (this view's coordinates), for a point; nil elsewhere.
     var cardMenu: ((CGPoint) -> (menu: UIMenu, rect: CGRect)?)?
@@ -183,10 +183,6 @@ final class NoteTextView: UITextView {
         addSubview(button)
         return button
     }()
-
-    /// Where the editor's own last edit wrote (`edit`): letters UIKit's
-    /// typing steps know nothing of.
-    var ownText = NSRange(location: 0, length: 0)
 
     /// The keyboard's bar, which the note takes with the caret.
     var takeBar: (() -> UIView?)?
@@ -265,7 +261,7 @@ final class NoteTextView: UITextView {
     /// Paste: true when the editor handled it (a picture, a link over a
     /// selection); otherwise the system pastes the text.
     var onPaste: (() -> Bool)?
-    /// An undo is about to replace the whole text: everything restyles.
+    /// An edit reshapes lines away from it: everything restyles.
     var onFullEdit: (() -> Void)?
     /// The live cards (diagrams, HTML, framed pages) laid over the text.
     var webEmbeds: WebEmbeds?
@@ -1696,9 +1692,7 @@ final class NoteFinder: NSObject, UIFindInteractionDelegate, UITextSearching {
         guard let view else { return }
         let hits = matches(queryString, options: options)
         guard !hits.isEmpty else { return }
-        view.undoManager?.beginUndoGrouping()
         for hit in hits.reversed() { view.edit(hit, text) }
-        view.undoManager?.endUndoGrouping()
         view.delegate?.textViewDidChange?(view)
     }
 

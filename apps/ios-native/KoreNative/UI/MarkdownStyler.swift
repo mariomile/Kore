@@ -280,6 +280,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     var onEdited: ((_ range: NSRange, _ delta: Int) -> Void)?
     /// Characters were replaced: where in the text as it was, and by what.
     var onReplaced: ((_ range: NSRange, _ text: String) -> Void)?
+    /// The Undo of the text it styles, told of every change to it.
+    var history: TextHistory?
     /// `range` has its style.
     var onStyled: ((_ range: NSRange) -> Void)?
 
@@ -432,6 +434,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
         defer { if PerfBench.on { Perf.shared.record("key_style", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
         let text = textStorage.string as NSString
+        history?.changed(to: text, edited: editedRange, delta: delta)
         let lines = text.paragraphRange(for: editedRange)
         let tableChange = tables.edit(text, lines, delta: delta, on: tablePage)
         // Typing in a line's words leaves the note's shape as it was: it is

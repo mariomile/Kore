@@ -453,6 +453,7 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        c.styler.history = view.editorUndo?.history
         let fill = PageFill(view: view, styler: c.styler)
         view.fill = fill
         context.environment.tabFront?.add(fill)
@@ -482,6 +483,11 @@ struct NoteEditor: UIViewRepresentable {
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         view.onFullEdit = { [weak c] in c?.styler.needsFullRestyle = true }
+        view.onUndo = { [weak c, weak view] in
+            guard let c, let view else { return }
+            c.willUndo($0, in: view)
+        }
+        view.onUndone = { [weak view] in view?.revealCaret() }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)

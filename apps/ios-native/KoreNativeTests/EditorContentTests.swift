@@ -1623,7 +1623,8 @@ final class EditorUndoRegressionTests: XCTestCase {
 
     /// The first letter on an empty line is the editor's own edit. The
     /// keyboard's correction of that word went over it, and Undo then left
-    /// letters behind.
+    /// letters behind. Only the real keyboard shows that fault: this stays
+    /// green with it, and holds the steps and their texts.
     func testUND33_aCorrectedFirstWordIsUndoneToTheStart() {
         let places = [("above a divider", "a|\n\n---\n\nBelow.", 1), ("between two paragraphs", "a|\n\nMore words below.", 1),
                       ("the only line", "a|", 1), ("under a list", "- a|\n\nMore words below.", 2)]
@@ -1651,6 +1652,49 @@ final class EditorUndoRegressionTests: XCTestCase {
                 XCTAssertEqual(h.text, words, "UND-33, \(name), \(typed): redone to the end")
             }
         }
+    }
+
+    /// Words typed on a new empty line, one of them corrected by the
+    /// keyboard, then all deleted: Undo gave back "T", then "Teh", and never
+    /// the words. Every stop is a text the note had, the first one the words.
+    func testUND31_wordsTypedOnAnEmptyLineAndDeletedComeBack() {
+        for (name, note) in [("between two paragraphs", "a|\n\nMore words below."), ("above a divider", "a|\n\n---\n\nBelow."), ("the only line", "a|")] {
+            let h = EditorHarness(note)
+            defer { h.tearDown() }
+            let original = h.text
+            var had: Set<String> = [original]
+            let key = { (act: () -> Void) in act(); had.insert(h.text) }
+            key { h.ret() }
+            for letter in ["t", "e", "h"] { key { h.key(letter) } }
+            key { h.correct(to: "the") }
+            for letter in " gatto " { key { h.key(String(letter)) } }
+            let words = h.marked
+            XCTAssertTrue(words.contains("the gatto |"), "UND-31, \(name): typed, got \(words.debugDescription)")
+            for _ in 0..<10 { key { h.backspace() } }
+            h.undo()
+            XCTAssertEqual(h.marked, words, "UND-31, \(name): one Undo brings the deleted words back")
+            var steps = 1
+            while h.view.undoManager?.canUndo == true, steps < 20 {
+                h.undo()
+                steps += 1
+                XCTAssertTrue(had.contains(h.text), "UND-31, \(name): \(h.text.debugDescription) was never the note")
+            }
+            XCTAssertEqual(h.text, original, "UND-31, \(name): undone to the start")
+        }
+    }
+
+    /// With the keyboard down a shake asks the window for its Undo.
+    func testUND32_aTickMadeWhileReadingIsUndoneFromTheWindow() {
+        let h = EditorHarness("- [ ] a|")
+        defer { h.tearDown() }
+        h.view.resignFirstResponder()
+        h.command(.toggleDone)
+        XCTAssertEqual(h.text, "- [x] a")
+        EditorHarness.spin(0.05)
+        h.window.undoManager?.undo()
+        XCTAssertEqual(h.text, "- [ ] a", "UND-32: undone")
+        h.window.undoManager?.redo()
+        XCTAssertEqual(h.text, "- [x] a", "UND-32: redone")
     }
 
     /// Ticking a `@repeat` task leaves the next one at the end, as a `+` task (task-repeat.ts), and one Undo takes back both.

@@ -64,6 +64,14 @@ final class AgentInkTests: XCTestCase {
         mark.tap()
         XCTAssertTrue(bar("keep").waitForExistence(timeout: 3), "a tap on the mark opens its bar")
         p(0.6)
+        barStandsClear()
+    }
+
+    /// The whole bar is above the tab bar, whose capsule goes 4 pt around its buttons.
+    private func barStandsClear() {
+        let bar = app.otherElements["agent-ink-bar"].firstMatch.frame, tabs = app.buttons["Chat"].firstMatch.frame
+        XCTAssertGreaterThan(bar.height, 0, "the bar has a frame")
+        XCTAssertLessThanOrEqual(bar.maxY, tabs.minY - 4, "the bar stands clear of the tab bar")
     }
 
     func testAwayCardAndMarkWhy() {
@@ -78,6 +86,7 @@ final class AgentInkTests: XCTestCase {
         bar("why").tap()
         XCTAssertTrue(app.staticTexts["\u{201C}Logged the dentist call from your inbox\u{201D}"].firstMatch.waitForExistence(timeout: 2), "Why shows the reason")
         p(0.5)
+        barStandsClear()
         shot("agent-ink-why")
         // A tap on the page around the lines puts the bar away.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

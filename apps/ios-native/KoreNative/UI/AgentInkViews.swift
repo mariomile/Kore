@@ -152,11 +152,11 @@ struct AgentInkBar: View {
         .padding(.trailing, Tokens.space2)
         .padding(.vertical, Tokens.space1)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agent-ink-bar")
         .padding(.horizontal, Tokens.space4)
         .padding(.bottom, Tokens.space3 + tabBarClearance)
         .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("agent-ink-bar")
     }
 
     private func who(_ block: AgentBlock) -> some View {

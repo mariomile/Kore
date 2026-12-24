@@ -253,13 +253,24 @@ final class SelectionMotionTests: XCTestCase {
     func testDoneOnTheLastBlockGivesTheRoomBack() throws {
         let (view, selector, _) = try openPage()
         let end = (view.text as NSString).length, last = (view.text as NSString).range(of: "Short line", options: .backwards).location
+        let place = { view.convert(self.caret(last, in: view), to: nil).minY }
+        let foot = { view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height }
+        // A keyboard of the test's own, the system's put away: a simulator
+        // with a Mac's keyboard shows none, and the block then needs no room.
+        let keyboard: CGFloat = 300
+        view.inputView = UIView()
+        view.contentInset.bottom += keyboard
         view.becomeFirstResponder()
         view.selectedRange = NSRange(location: end, length: 0)
         EditorHarness.spin(1)
+        view.contentOffset.y = foot()
+        EditorHarness.spin(0.5)
+        let written = place()
         selector.select(last)
+        view.contentInset.bottom -= keyboard
         EditorHarness.spin(1.2)
-        let place = { view.convert(self.caret(last, in: view), to: nil).minY }
-        let foot = { view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height }
+        XCTAssertEqual(place(), written, accuracy: 1, "the block stays as the keyboard goes")
+        XCTAssertGreaterThan(view.contentInset.bottom, 100, "with room of its own under it")
         // What the page's end is made of, each time one of them changes.
         var ends = [String]()
         func note() {

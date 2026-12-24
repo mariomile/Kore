@@ -12,16 +12,18 @@ struct OutsideHeader: View {
     @Binding var reading: WebReading
     /// Copies the file into this folder of the vault.
     let add: (String) -> Void
-    @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
     @Environment(\.paneID) private var pane
+    @AppStorage(MacLook.key) private var look = MacLook.standard
 
     private var file: OutsideFile { watch.file }
     private var route: MacRoute { .outside(file.url.path) }
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
-            Text(file.name).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            Text(file.name).font(MacTokens.headline)
+                // On Flat only the pane with the focus wears its name in full ink.
+                .foregroundStyle(look == .flat && visibility.split && !visibility.focused ? MacTokens.textSecondary : MacTokens.text)
                 .lineLimit(1).truncationMode(.middle)
                 .layoutPriority(1)
             OutsidePlace(file: file, vaultPath: vaultPath, state: watch.state, short: visibility.split)
@@ -37,7 +39,7 @@ struct OutsideHeader: View {
             }
             if visibility.split, let pane { SplitPaneCorner(pane: pane, route: route) }
         }
-        .padding(.leading, visibility.split ? MacTokens.space5 : NotesTable.inset)
+        .padding(.leading, visibility.split ? MacTokens.space3 : NotesTable.inset)
         // A lone pane's split button sits in the page's own corner.
         .padding(.trailing, visibility.split ? MacTokens.space3 : PaneCorner.room(for: route))
         .frame(height: visibility.split ? MacTokens.titleBar : PaneCorner.bar(of: route))

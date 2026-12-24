@@ -27,6 +27,8 @@ private struct Columns: View {
     }
 
     private var sideWidth: CGFloat { session.sideColumn }
+    /// The same room as it is drawn, on its way from one width to the other.
+    private var drawnSide: CGFloat { CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -67,10 +69,16 @@ private struct Columns: View {
                 .padding(.bottom, look.gutter)
                 .frame(minWidth: 360)
                 // Tabs in the sidebar leave the title bar's line to the
-                // sidebar alone (Tauri #926): the card rises to the gutter,
+                // sidebar alone (Tauri #926): the card rises to the gutter
+                // (Flat's page, which has none, to the window's top),
                 // the toggle and arrows stay over the sidebar by the lights.
-                .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
+                .padding(.top, session.tabsInSidebar ? look.gutter : MacTokens.titleBar)
                 .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
+        }
+        .overlay {
+            if look == .flat {
+                FlatLines(side: drawnSide, open: sideOpen)
+            }
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -110,7 +118,7 @@ private struct Columns: View {
         }
         .background {
             if look == .flat {
-                FlatPage(side: CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen, open: sideOpen)
+                FlatPage(side: drawnSide)
             }
         }
         .background(WindowGround())
@@ -254,7 +262,7 @@ private struct TabPages: View {
         let pages = session.tabs
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
-        KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
+        KeptPages(pages: pages, front: tab.shownPages, tree: tab.tiles,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
                   column: tab.isSplit ? nil : session.route.readingColumn, look: look, departures: session.departures, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
@@ -285,6 +293,8 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
+    /// Its pane has the focus among the split's.
+    var focused = false
     init(front: Bool) { self.front = front }
 }
 
@@ -298,7 +308,7 @@ extension EnvironmentValues {
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
 /// with layer actions off, so it is never animated. A split tab's panes are
-/// tiled by `PaneArea`, each in a card of its own.
+/// tiled by `PaneArea`, each in a card of its own (`PaneBox.Shape`).
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
     let pages: [KeptPage]
@@ -392,6 +402,9 @@ private struct KeptPages: NSViewRepresentable {
             // A page no pane kept is built now and joins the recent ones, so it outlives the swipe.
             if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
             guard let next = hosts.host(key) else { return nil }
+            // It comes in under the pane's own header, as the page it takes over from.
+            next.visibility.split = tab.isSplit
+            next.visibility.focused = true
             return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
                                     peerWasOut: next.box.superview == nil)
         }
@@ -427,13 +440,16 @@ private struct KeptPages: NSViewRepresentable {
             takeOut(host)
         }
         let split = tree != nil
+        let tile: PaneBox.Shape = look == .flat ? .tile : .card
+        let shape = split ? tile : .page
         var boxes: [MacPane.ID: PaneBox] = [:]
         for key in front {
             guard let host = hosts.hosts[key] else { continue }
             boxes[key.pane] = host.box
-            host.box.carded = split
+            host.box.shape = shape
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
+            if host.visibility.focused != (key.pane == focus) { host.visibility.focused = key.pane == focus }
             if host.box.superview !== container {
                 container.addSubview(host.box)
                 host.visibility.front = true

@@ -116,8 +116,9 @@ struct NoteEditorScreen: View {
                 Task {
                     if let stem {
                         _ = try? await store.rename(note, to: stem, oldTitle: old)
-                    } else if let old {
-                        await store.followTitle(of: note.path, from: old)
+                    } else {
+                        // A note with no title went by its file's name.
+                        await store.followTitle(of: note.path, from: old ?? NoteNaming.stem(note.path))
                     }
                 }
             })

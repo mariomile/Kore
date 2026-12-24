@@ -354,6 +354,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var base = ""
     /// The note's `# ` title when its links last knew it (`settleTitle`).
     private var settledTitle: String?
+    /// The title before it, while the links that went by it are being written.
+    private var titleBeingLeft: String?
     private var pending: DispatchWorkItem?
     private var dirty = false
     private var watch: NSObjectProtocol?
@@ -643,10 +645,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let path = place, title = settledTitle
         MainActor.assumeIsolated {
             guard let store = MacSession.current?.store else { return }
+            titleBeingLeft = old
             Task { [weak self] in
-                guard await !store.followTitle(of: path, from: old), let self, self.settledTitle == title else { return }
+                let followed = await store.followTitle(of: path, from: old)
+                guard let self, self.settledTitle == title else { return }
+                self.titleBeingLeft = nil
                 // Asked again the next time the caret leaves the note.
-                self.settledTitle = old
+                if !followed { self.settledTitle = old }
             }
         }
     }
@@ -655,7 +660,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// counts as settled from here on.
     private func titleLeft() -> String? {
         guard retiredBy == nil, let text = textView?.string, let title = TitleRename.title(of: text), title != settledTitle else { return nil }
-        let old = settledTitle
+        // A note with no title went by its file's name.
+        let old = settledTitle ?? TextRules.stem(place)
         settledTitle = title
         // A day's name is its date, and a `title:` property names the note over its first line.
         guard vault.naming.daily.date(of: place) == nil,
@@ -1073,7 +1079,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         saves.sync {}
         for editor in all {
-            if let old = editor.titleLeft() { _ = try? editor.vault.followTitle(of: editor.place, from: old) }
+            for old in [editor.titleBeingLeft, editor.titleLeft()].compactMap({ $0 }) {
+                _ = try? editor.vault.followTitle(of: editor.place, from: old)
+            }
         }
     }
 

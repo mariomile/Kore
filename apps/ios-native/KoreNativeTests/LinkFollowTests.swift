@@ -151,6 +151,13 @@ final class LinkFollowTests: XCTestCase {
         XCTAssertEqual(text("L.md"), "[[Kickoff]] [[notes/z]]")
     }
 
+    func testAFirstTitleTakesTheLinksByFileName() throws {
+        try write(["notes/a.md": "text\n", "notes/z.md": "# a\n", "L.md": "[[a]]"], byFileName: false)
+        try write(["notes/a.md": "# Kickoff\n"], byFileName: false)
+        XCTAssertEqual(try vault.followTitle(of: "notes/a.md", from: "a"), ["L.md"])
+        XCTAssertEqual(text("L.md"), "[[Kickoff]]")
+    }
+
     func testANewTitleTakesNoLinksFromAnotherNote() throws {
         try write(["notes/a.md": "# Budget\n", "notes/z.md": "# Budget\n", "L.md": "[[Budget]] [[Draft]]"], byFileName: false)
         XCTAssertEqual(try vault.followTitle(of: "notes/a.md", from: "Draft"), ["L.md"])

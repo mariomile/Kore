@@ -3,9 +3,10 @@ import SwiftUI
 import XCTest
 @testable import Kore_Native
 
-/// A line that is only a hidden mark (a heading or a quote with no words yet)
-/// stands as tall as its first letter will: the caret shows there, and the
-/// letter moves nothing. In a real key window, where AppKit has its caret.
+/// A line that is only hidden marks (a heading or a quote with no words yet,
+/// a table's row with empty cells) stands as tall as its first letter will:
+/// the caret shows there, and the letter moves nothing. In a real key window,
+/// where AppKit has its caret.
 @MainActor final class CaretHeightTests: XCTestCase {
     private var root: URL!
 
@@ -16,9 +17,9 @@ import XCTest
 
     override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
 
-    /// `marked` in the note's editor, the caret at its `|`.
+    /// `marked` in the note's editor, the caret at its `^`.
     private func editor(_ marked: String) async throws -> MacNoteTextView {
-        let text = marked.replacingOccurrences(of: "|", with: ""), caret = (marked as NSString).range(of: "|").location
+        let text = marked.replacingOccurrences(of: "^", with: ""), caret = (marked as NSString).range(of: "^").location
         let vault = Vault(root: root), path = "\(UUID().uuidString).md"
         try text.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
         let window = LiveWindow.make(MacEditor(path: path, vault: vault, header: Color.clear.frame(height: 24)), size: NSSize(width: 760, height: 520), in: self)
@@ -46,7 +47,8 @@ import XCTest
     }
 
     func testTheCaretIsAsTallAsTheFirstLetterWillBe() async throws {
-        for marked in ["Tide\n\n# |\n\nEnd", "Tide\n\n## |\n\nEnd", "Tide\n\n### |", "Tide\n\n> |\n\nEnd", "Tide\n\n> |", "Tide\n\n- |\n\nEnd"] {
+        for marked in ["Tide\n\n# ^\n\nEnd", "Tide\n\n## ^\n\nEnd", "Tide\n\n### ^", "Tide\n\n> ^\n\nEnd", "Tide\n\n> ^", "Tide\n\n- ^\n\nEnd",
+                       "| a | b |\n|---|---|\n|^ |\n\nEnd", "| a | b |\n|---|---|\n| ^ | |", "|^ | |\n|---|---|\n| 1 | 2 |"] {
             let view = try await editor(marked), name = marked.debugDescription
             let empty = try caret(in: view, name), page = bottom(of: view)
             view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -57,5 +59,17 @@ import XCTest
             XCTAssertEqual(empty.minY, typed.minY, accuracy: 1, "\(name): the caret's place")
             XCTAssertEqual(page, bottom(of: view), accuracy: 1, "\(name): the lines under it stay")
         }
+    }
+
+    /// Every cell of a row emptied at once (random keys, seed 1908496).
+    func testTheCaretStaysInARowWhoseCellsAreEmptied() async throws {
+        let view = try await editor("| a | b |\n|---|---|\n| ^1 | 2 |"), full = try caret(in: view, "a row with words")
+        view.setSelectedRange((view.string as NSString).range(of: "1 | 2 "))
+        view.deleteBackward(nil)
+        try await LiveWindow.live(0.3)
+        XCTAssertEqual(view.string, "| a | b |\n|---|---|\n| |")
+        let empty = try caret(in: view, "the row emptied")
+        XCTAssertEqual(empty.height, full.height, accuracy: 1)
+        XCTAssertEqual(empty.minY, full.minY, accuracy: 1)
     }
 }

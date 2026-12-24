@@ -118,6 +118,7 @@ import XCTest
     }
 
     func cut() { press { view.cut(nil) } }
+    func slash(_ query: String) { type("/" + query); ret() }
 
     var canUndo: Bool { session.history.manager.canUndo }
     func undo() { session.history.manager.undo(); Self.wait() }

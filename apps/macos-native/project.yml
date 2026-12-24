@@ -101,6 +101,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.

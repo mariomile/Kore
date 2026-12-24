@@ -46,21 +46,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
         text.onFold = { [weak session, weak text] open in
-            guard let session, let text, let storage = text.textStorage else { return }
-            // On a bullet with lines under it, ⌥⌘[ and ⌥⌘] fold the bullet itself.
-            let ns = storage.string as NSString
-            let line = ns.paragraphRange(for: NSRange(location: min(text.selectedRange().location, ns.length), length: 0))
-            if session.foldBullet(line: line, open: open) { return }
-            session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
-            MainActor.assumeIsolated { session.find?.noteChanged() }
-            text.placeEmbedsSoon()
-            text.layoutColumnSoon()
+            guard let session, let text else { return }
+            session.fold(at: text.selectedRange().location, open: open)
         }
         text.onToggleBullet = { [weak session, weak text] start in
             guard let session, let storage = text?.textStorage else { return false }
             let ns = storage.string as NSString
             return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
         }
+        text.onToggleCallout = { [weak session] start in session?.foldCallout(at: start, open: nil) }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
@@ -402,6 +396,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         super.init()
         Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
+        styler.toggledCallouts = FoldMemory.read(path)
+        styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
@@ -584,7 +580,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
-        if let storage = textView?.textStorage { styler.settlePages(in: storage) }
+        if let storage = textView?.textStorage { styler.settle(in: storage) }
         checkForStrays()
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
@@ -781,6 +777,24 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         rest(at: min(at, storage.length))
         view.scrollRangeToVisible(view.selectedRange())
         return true
+    }
+
+    /// Folds or opens what stands at `location`: its bullet with lines under
+    /// it, else the callout it is in, else the heading over it (⌥⌘[ and ⌥⌘]).
+    func fold(at location: Int, open: Bool?) {
+        guard let view = textView, let storage = view.textStorage else { return }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
+        if foldBullet(line: line, open: open) || foldCallout(at: location, open: open) { return }
+        styler.toggleFold(at: location, in: storage, open: open)
+        foldsChanged()
+    }
+
+    /// What is hidden changed, not the text: what lies over it and Find follow.
+    func foldsChanged() {
+        MainActor.assumeIsolated { find?.noteChanged() }
+        textView?.placeEmbedsSoon()
+        textView?.layoutColumnSoon()
     }
 
     /// Folds the bullet on `line` (its marker becomes `+`, as Tauri saves a

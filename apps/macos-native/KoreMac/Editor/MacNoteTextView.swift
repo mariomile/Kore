@@ -543,18 +543,28 @@ final class MacNoteTextView: NSTextView {
     /// I-beam and the block grip leaked through Settings.
     private func ownsPointer(_ event: NSEvent) -> Bool {
         guard let content = window?.contentView else { return true }
-        guard pointerLandsHere(event) else { return false }
         let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point) else { return false }
+        guard let hit = content.hitTest(point), hit === self || hit.isDescendant(of: self) else { return false }
         return !overlays.contains { hit === $0 || hit.isDescendant(of: $0) }
     }
 
     private var pointerOwned = false
+    // TextKit resolves a point once for the cursor, tag, link and footnote
+    // checks of this event. Never reuse that position across scrolls or edits.
+    private var pointerInsertion: (point: NSPoint, index: Int)?
+
+    private func insertion(at point: NSPoint) -> Int {
+        if let pointerInsertion, pointerInsertion.point == point { return pointerInsertion.index }
+        return characterIndexForInsertion(at: point)
+    }
 
     /// No area-wide cursor rects: the cursor follows the pointer test above.
     override func resetCursorRects() {}
 
-    override func cursorUpdate(with event: NSEvent) { updatePointer(event) }
+    override func cursorUpdate(with event: NSEvent) {
+        defer { pointerInsertion = nil }
+        updatePointer(event)
+    }
 
     /// The text's own cursor (I-beam, or a link's hand) while the pointer is
     /// on the text; the arrow once when it leaves for something laid over it,
@@ -565,6 +575,7 @@ final class MacNoteTextView: NSTextView {
         defer { pointerOwned = owned }
         if owned {
             let point = convert(event.locationInWindow, from: nil)
+            pointerInsertion = (point, characterIndexForInsertion(at: point))
             // A saved post opens on a click: the pointing hand, as on a link.
             // So do a page's card, a tag, a drawn checkbox and a bullet that folds: they act on a click.
             let acts = post(at: point) != nil || pageCard(at: point) != nil || attribute(.macTag, at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
@@ -599,6 +610,7 @@ final class MacNoteTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { endHover() }
         followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
@@ -612,6 +624,7 @@ final class MacNoteTextView: NSTextView {
         // TextKit lays the text out as it scrolls into view: the cards follow.
         scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.endHover()
                 self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
                 self?.releaseHold()
@@ -634,7 +647,11 @@ final class MacNoteTextView: NSTextView {
             self.readingPending = false
             let visible = self.visibleRect
             guard visible.height > 0 else { return }
-            let offset = self.characterIndexForInsertion(at: NSPoint(x: visible.midX, y: visible.minY + visible.height / 3))
+            // The outline needs a paragraph, not a glyph. A hit in the
+            // margin of a short line need not resolve an insertion point.
+            let point = NSPoint(x: visible.midX, y: visible.minY + visible.height / 3)
+            let local = NSPoint(x: point.x - self.textContainerOrigin.x, y: point.y - self.textContainerOrigin.y)
+            let offset = self.fragment(at: local)?.paragraphStart ?? self.characterIndexForInsertion(at: point)
             guard offset != self.lastReading else { return }
             self.lastReading = offset
             self.onReadingOffset?(offset)
@@ -684,6 +701,10 @@ final class MacNoteTextView: NSTextView {
     /// The cards' lines on screen, with where each starts.
     private func embedPlaces() -> [(place: EmbedPlace, start: Int)] {
         guard let storage = textStorage, let viewport = embedRange else { return [] }
+        return embedPlaces(storage, in: viewport)
+    }
+
+    private func embedPlaces(_ storage: NSTextStorage, in viewport: NSRange) -> [(place: EmbedPlace, start: Int)] {
         let text = storage.string as NSString
         var found: [(place: EmbedPlace, start: Int)] = []
         var seen: [MacEmbedBlock: Int] = [:]
@@ -713,8 +734,9 @@ final class MacNoteTextView: NSTextView {
         if !cardedBlocks.isEmpty { placeBlockCards() }
         placePostRing()
         postWords?.place()
-        guard embedRange != nil else { return }
-        let places = embedPlaces()
+        if embedViews.isEmpty, let styler, !styler.hasEmbedCards { return }
+        guard let viewport = embedRange else { return }
+        let places = embedPlaces(storage, in: viewport)
         if let first = places.first, let last = places.last {
             layOut(through: NSRange(location: first.start, length: last.start - first.start + 1))
         }
@@ -971,7 +993,7 @@ final class MacNoteTextView: NSTextView {
     /// caret's height a pass later).
     override func layout() {
         super.layout()
-        if abs(laidOutTextHeight() - columnTextHeight) > 0.5 { columnQueued = true }
+        if !columnQueued, abs(laidOutTextHeight() - columnTextHeight) > 0.5 { columnQueued = true }
         layoutQueuedColumn()
     }
 
@@ -1060,13 +1082,14 @@ final class MacNoteTextView: NSTextView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
+        guard hoverArea == nil else { return }
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         hoverArea = area
     }
 
     override func mouseMoved(with event: NSEvent) {
+        defer { pointerInsertion = nil }
         guard updatePointer(event) else {
             hideGrip()
             hoverPost(at: nil)
@@ -1089,7 +1112,10 @@ final class MacNoteTextView: NSTextView {
     }
 
     private func endHover() {
+        guard hovered != nil else { return }
+        LinkPeek.shared.cancelRead(from: self)
         hoverTimer?.invalidate()
+        hoverTimer = nil
         hovered = nil
     }
 
@@ -1101,11 +1127,11 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// Calls off the hover card due for the link under the pointer.
-    func dropHoverCard() { hoverTimer?.invalidate() }
+    func dropHoverCard() { endHover() }
 
     /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
     func linkRect(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> NSRect {
-        let index = characterIndexForInsertion(at: point)
+        let index = insertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
         var range = NSRange()
         let at = min(max(0, index), storage.length - 1)
@@ -1224,7 +1250,7 @@ final class MacNoteTextView: NSTextView {
 
     /// The attribute under a point, only when the point is on its glyphs.
     func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
-        let index = characterIndexForInsertion(at: point)
+        let index = insertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return nil }
         for i in [index, index - 1] where i >= 0 && i < storage.length {
             if let value = storage.attribute(key, at: i, effectiveRange: nil) {

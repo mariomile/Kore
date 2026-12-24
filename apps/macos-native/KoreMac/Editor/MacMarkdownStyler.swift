@@ -40,6 +40,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
     /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
+    var hasEmbedCards: Bool { !embeds.isEmpty }
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     private var foldRanges: [NSRange] = []
@@ -1439,7 +1440,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
-        let string = text as String
+        // Matching a Swift bridge of the entire storage for every inline
+        // rule can copy the whole note per line. Keep offsets in UTF-16.
+        let string = text.substring(with: range)
+        let local = NSRange(location: 0, length: range.length)
         var taken: [NSRange] = []
         func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
         func hide(_ r: NSRange) {
@@ -1485,17 +1489,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // comment) is one blank, so words around it are still theirs and a
         // `**` inside it never is.
         lazy var blanked: String = {
-            let line = NSMutableString(string: text.substring(with: range))
+            let line = NSMutableString(string: string)
             for r in taken {
                 line.replaceCharacters(in: NSRange(location: r.location - range.location, length: r.length), with: String(repeating: "\u{FFFC}", count: r.length))
             }
             return line as String
         }()
         for (regex, kind) in Self.rules {
-            let matches = kind.wraps && !taken.isEmpty
-                ? regex.matches(in: blanked, range: NSRange(location: 0, length: range.length)).map { $0.adjustingRanges(offset: range.location) }
-                : regex.matches(in: string, range: range)
-            for m in matches {
+            // A standalone wiki link or code span already owns the whole
+            // line. No remaining rule can match outside it or wrap it.
+            if taken.first == range { break }
+            let source = kind.wraps && !taken.isEmpty ? blanked : string
+            for match in regex.matches(in: source, range: local) {
+                let m = match.adjustingRanges(offset: range.location)
                 let r = m.range
                 switch kind {
                 case .code:

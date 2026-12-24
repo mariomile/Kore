@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PropertyDraft.open?.write()
         EditorSession.saveAll(in: NSApp.windows)
         SpeedRecorder.shared.flush()
+        MacSession.current?.flushTabs()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

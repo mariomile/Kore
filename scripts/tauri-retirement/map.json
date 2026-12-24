@@ -78,9 +78,13 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
           "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt",
-          "apps/macos-native/KoreMacUITests/FileCardFlowUITests.swift#testEveryKindOfFileShowsItsContent"
+          "apps/macos-native/KoreMacUITests/FileCardFlowUITests.swift#testEveryKindOfFileShowsItsContent",
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testFoldersListTheirFiles"
         ],
-        "untested": "creating, renaming and deleting a folder"
+        "untested": "creating, renaming and deleting a folder",
+        "gaps": [
+          "the daily folder counts no notes and its page is empty: days are left out, Tauri counts and lists them (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -90,7 +94,8 @@
           "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
         ],
         "gaps": [
-          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
+          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)",
+          "the daily folder counts no notes and its page is empty: days are left out, Tauri counts and lists them (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
         ]
       },
       "items": [
@@ -593,7 +598,8 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/Editor/MacWebCard.swift"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/XPostFlowUITests.swift#testASavedXPostReadsAsItsCard"
+          "apps/macos-native/KoreMacUITests/XPostFlowUITests.swift#testASavedXPostReadsAsItsCard",
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testShowLinkAsRewritesTheLink"
         ]
       },
       "ios": {
@@ -1093,7 +1099,8 @@
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard",
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone",
-          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAnAnswersTableIsATable"
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAnAnswersTableIsATable",
+          "apps/macos-native/KoreMacUITests/AISelectionFlowUITests.swift#testRetryWithAnotherModel"
         ],
         "gaps": [
           "a picture or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
@@ -1345,7 +1352,9 @@
           "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testKeysMoveAndDuplicateABlockWithItsChildren",
           "apps/macos-native/KoreMacUITests/BulletFoldFlowUITests.swift#testABulletFoldsAndOpens",
           "apps/macos-native/KoreMacUITests/PageFlowUITests.swift#testFindStepsBothWaysIntoThePagesThatHoldTheMatches",
-          "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks"
+          "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks",
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testAClickOnATagOpensItOrTurnsTheLineIntoANote",
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testABlockDroppedOnADayMovesThere"
         ]
       },
       "ios": {
@@ -1753,10 +1762,8 @@
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows",
-          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPinnedDayOpensItsDayAndUnpinsFromIt"
-        ],
-        "gaps": [
-          "a right-click on Back or Forward does not list the pages that way (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)"
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPinnedDayOpensItsDayAndUnpinsFromIt",
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testTheArrowsListTheirPages"
         ]
       },
       "ios": {
@@ -1764,6 +1771,9 @@
         "code": ["apps/ios-native/KoreNative/App/KoreNativeApp.swift#WindowGroup"],
         "tests": [
           "apps/ios-native/KoreNativeUITests/GesturesTests.swift#testHoldATabAndSlideAlongTheBar"
+        ],
+        "gaps": [
+          "a day cannot be pinned (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
         ]
       },
       "items": [
@@ -2329,7 +2339,7 @@
       "editor-feature:link-preview-cards": "na: draws or mounts editor-feature:link-card",
       "editor-feature:link-mentions": "na: draws or mounts editor-feature:link-mention",
       "editor-feature:link-look-glyph": "na: draws or mounts editor-feature:link-layout-menu",
-      "editor-feature:link-layout-menu": "gap: a link in a note has no \"Show link as\" menu (Plain, Mention, Embed, Preview) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:link-layout-menu": "apps/macos-native/KoreMac/Editor/LinkLookMenu.swift#Show link as",
       "editor-feature:link-paste-looks": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#LinkLooks.defaultLook(for: address)",
       "editor-feature:card-press": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#func embeddedLink(at",
       "editor-feature:youtube-previews": "apps/macos-native/KoreMac/Editor/MacVideoCard.swift",
@@ -2344,7 +2354,7 @@
       "editor-feature:line-author-shading": "na: draws or mounts editor-feature:line-authors",
       "editor-feature:agent-mark": "apps/macos-native/KoreMac/Editor/MacAgentMarkViews.swift",
       "editor-feature:use-editor-ai-menu": "apps/macos-native/KoreMac/Editor/AISelection.swift#Insert below",
-      "editor-feature:ai-preview-actions": "gap: Retry keeps the same model; Tauri also offers a retry with another one (thread cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR)",
+      "editor-feature:ai-preview-actions": "apps/macos-native/KoreMac/Editor/AISelection.swift#Retry with another model",
       "editor-feature:editor-ai-keymap": "na: draws or mounts editor-feature:use-editor-ai-menu",
       "editor-feature:block-ids": "na: draws or mounts editor-feature:block-id",
       "editor-feature:block-zoom-decorations": "na: draws or mounts editor-feature:block-zoom",
@@ -2361,9 +2371,9 @@
       "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-mention-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:markdown-preview": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
-      "editor-feature:tag-actions-menu": "gap: a click on a #tag in a note does nothing; Tauri offers Open and \"Turn this line into a #tag note\" (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
-      "editor-feature:branch-drag-out": "gap: a block dragged by its grip cannot be dropped on a day in the sidebar or the calendar (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
-      "editor-feature:block-drag-haptics": "gap: the trackpad does not knock as a dragged block changes gap and lands (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)",
+      "editor-feature:tag-actions-menu": "apps/macos-native/KoreMac/Editor/TagClick.swift#Turn this line into a",
+      "editor-feature:branch-drag-out": "apps/macos-native/KoreMac/UI/MacDayDrop.swift#final class MacDayDrop",
+      "editor-feature:block-drag-haptics": "apps/macos-native/KoreMac/Editor/BlockHandle.swift#MacAppearance.knock(.alignment)",
       "editor-feature:move-branch-picker": "apps/macos-native/KoreMac/Editor/MoveToNote.swift#move-branch-picker",
       "editor-feature:selection-bubble": "apps/macos-native/KoreMac/Editor/SelectionBar.swift#final class SelectionBar",
       "editor-feature:formatting-toolbar-bridge": "na: the phone's keyboard bar",
@@ -2583,7 +2593,7 @@
       "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
       "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
       "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
-      "editor-feature:callout-highlighter": "apps/ios-native/KoreNative/UI/HeadingFolds.swift#Callouts with a fold marker",
+      "editor-feature:callout-highlighter": "apps/ios-native/KoreNative/UI/HeadingFolds.swift#Callouts with a fold sign",
       "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",

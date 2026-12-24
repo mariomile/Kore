@@ -66,14 +66,6 @@ extension NoteEditor.Coordinator {
             return false
         }
         if text.isEmpty { return !press(.delete(range), after: justTyped, in: textView) }
-        // A correction over letters the editor wrote (an empty line's first
-        // one) is the editor's too. UIKit joined it to its own typing step,
-        // which starts after them, and Undo then left letters behind.
-        if let own = (textView as? NoteTextView)?.ownText, NSIntersectionRange(range, own).length > 0 {
-            apply(PostBlock.Edit(range: range, text: text, caret: range.location + (text as NSString).length), in: textView)
-            textViewDidChange(textView)
-            return false
-        }
         guard range.length == 0, range == textView.selectedRange, text == " " || text == "\t" || !composesWords(textView) else { return true }
         return !press(.type(text), in: textView)
     }
@@ -85,8 +77,6 @@ extension NoteEditor.Coordinator {
         let page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
                                  isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
         guard let outcome = NoteKeys.press(key, on: page) else { return false }
-        // Each key is its own Undo step: UIKit's typing undo ran a burst of
-        // them together, so one Undo took them all back.
         for edit in outcome.edits { apply(edit, in: view) }
         if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
         substitution = outcome.substitution

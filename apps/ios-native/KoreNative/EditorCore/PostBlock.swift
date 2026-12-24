@@ -154,8 +154,11 @@ enum PostBlock {
             if caret.location == range.location { return forwardDelete(at: range.location, in: text, walks: walks) }
             if caret.location == NSMaxRange(range) { return backspace(at: caret.location, in: text, walks: walks) }
         }
-        // A word or a line deleted into a post selects it instead.
-        if let post = cut(by: range, in: text, walks) { return .select(post.range, removing: nil) }
+        // A word or a line deleted into a post selects it instead; words
+        // written over a part of it go under it.
+        if let post = cut(by: range, in: text, walks) {
+            return typed.isEmpty ? .select(post.range, removing: nil) : .edit(writing(typed, under: post, in: text))
+        }
         let spared = sparing(range, writing: typed, in: text, walks)
         guard spared != range else { return nil }
         return .edit(Edit(range: spared, text: typed, caret: spared.location + (typed as NSString).length))
@@ -208,7 +211,7 @@ enum PostBlock {
         return .select(post.range, removing: nil)
     }
 
-    /// The post a deletion of `range` would cut into.
+    /// The post an edit over `range` would cut into.
     private static func cut(by range: NSRange, in text: NSString, _ walks: LazyWalks) -> Post? {
         [range.location, NSMaxRange(range)].lazy.compactMap { at($0, in: text, walks: walks) }.first { post in
             let shared = NSIntersectionRange(post.range, range).length

@@ -570,7 +570,7 @@ struct NoteEditor: UIViewRepresentable {
             case .editText: c.editWords(at: post.range.location)
             }
         }
-        view.willMark = { [weak c, weak view] in
+        view.willInsert = { [weak c, weak view] in
             guard let c, let view, let post = c.selectedPost(in: view) else { return }
             c.writeUnder(post, in: view)
         }

@@ -633,8 +633,9 @@ final class NoteTextView: UITextView {
     var onPostAction: ((PostAction) -> Void)?
     /// Where a finger came down on the text; nil when it left or moved away.
     var onTouch: ((CGPoint?) -> Void)?
-    /// Before the keyboard composes over the selection.
-    var willMark: (() -> Void)?
+    /// Before words go in over the selection with no question to the delegate:
+    /// the keyboard composes, or dictation and AutoFill write.
+    var willInsert: (() -> Void)?
     /// A post's words open for editing in its card.
     var postWords: PostWords?
     private var postRing: UIView?
@@ -676,8 +677,13 @@ final class NoteTextView: UITextView {
     }
 
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
-        willMark?()
+        willInsert?()
         super.setMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    override func insertText(_ text: String) {
+        willInsert?()
+        super.insertText(text)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

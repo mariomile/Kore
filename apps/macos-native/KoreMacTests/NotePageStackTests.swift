@@ -502,6 +502,47 @@ import XCTest
             let marked = (view.string as NSString).replacingCharacters(in: NSRange(location: view.selectedRange().location, length: 0), with: "|")
             XCTAssertEqual(marked, after, "\(key) on \(before.debugDescription)")
         }
+        // A shorter block on the way does not lose the column.
+        let note = "abcdef\n\nab\n\nabcdef", view = try page(note).text
+        view.setSelectedRange(NSRange(location: 5, length: 0))
+        view.doCommand(by: down)
+        XCTAssertEqual(view.selectedRange().location, 10, "the short block's end")
+        view.doCommand(by: down)
+        XCTAssertEqual(view.selectedRange().location, 17, "the column it came with")
+        view.doCommand(by: up)
+        view.doCommand(by: up)
+        XCTAssertEqual(view.selectedRange().location, 5, "and back")
+    }
+
+    /// From a code block the note opens with down to the empty line under it:
+    /// the caret stands where the letter will.
+    func testTheCaretLeavesACodeBlockToTheLineUnderIt() throws {
+        let view = try page("```\nx\n```\n").text, end = (view.string as NSString).length
+        func place(_ step: String) throws -> NSRect {
+            wait(0.1)
+            let caret = try XCTUnwrap(view.caretRect()), manager = try XCTUnwrap(view.textLayoutManager)
+            var lines = ""
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) { fragment in
+                let words = (fragment.textElement as? NSTextParagraph)?.attributedString
+                let style = words?.length == 0 ? nil : words?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+                lines += "\(words?.string.debugDescription ?? "-") \(fragment.layoutFragmentFrame.minY) + \(fragment.layoutFragmentFrame.height), lines \(fragment.textLineFragments.map(\.typographicBounds.maxY)), after \(style?.paragraphSpacing ?? -1)\n"
+                return true
+            }
+            print("under code, \(step): caret \(caret), origin \(view.textContainerOrigin.y)\n\(lines)")
+            return caret
+        }
+        for from in [end, 4, 0] {
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            wait(0.1)
+            view.setSelectedRange(NSRange(location: end, length: 0))
+            let empty = try place("the caret from \(from)")
+            view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+            let typed = try place("a letter")
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            let deleted = try place("the letter deleted")
+            XCTAssertEqual(typed.minY, empty.minY, accuracy: 1, "a letter, the caret from \(from)")
+            XCTAssertEqual(deleted.minY, empty.minY, accuracy: 1, "the letter deleted, the caret from \(from)")
+        }
     }
 
     /// A real click anywhere from one block to the next, the hair-thin break

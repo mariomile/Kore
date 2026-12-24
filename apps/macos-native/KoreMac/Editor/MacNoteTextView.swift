@@ -1792,12 +1792,18 @@ final class MacNoteTextView: NSTextView {
 
     override func doCommand(by selector: Selector) {
         let name = NSStringFromSelector(selector), before = selectedRange()
+        let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
+        let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
+        arrowColumn = nil
         isDeleting = name.hasPrefix("delete")
         defer { isDeleting = false }
         super.doCommand(by: selector)
-        // The room between two blocks is no stop for the arrows.
-        if name.hasPrefix("move"), selectedRange() != before, isCaretOnBreak { super.doCommand(by: selector) }
+        if name.hasPrefix("move") { passBreaks(from: before, column: column, up: up) { super.doCommand(by: selector) } }
+        if let column { arrowColumn = (selectedRange().location, column) }
     }
+
+    /// The column the last arrow up or down kept, and where it left the caret.
+    var arrowColumn: (caret: Int, x: CGFloat)?
 
     /// Backspace right after a block's marker (list, task, heading, quote)
     /// takes the marker off whole and keeps the text; a nested item first

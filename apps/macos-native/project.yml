@@ -257,7 +257,19 @@ targets:
           - CFBundleTypeName: Picture
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.png, public.jpeg, public.heic, com.compuserve.gif, org.webmproject.webp, public.svg-image, public.heif, public.tiff, com.microsoft.bmp, public.avif]
+            LSItemContentTypes:
+              [
+                public.png,
+                public.jpeg,
+                public.heic,
+                com.compuserve.gif,
+                org.webmproject.webp,
+                public.svg-image,
+                public.heif,
+                public.tiff,
+                com.microsoft.bmp,
+                public.avif,
+              ]
         # Types other apps own: imported, so a Mac without them knows the files too.
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: net.daringfireball.markdown

@@ -45,7 +45,7 @@ struct NoteCard<Chips: View>: View {
                     }
                     .padding(MacTokens.space4)
                 }
-                .modifier(GridCardSurface(hovering: hovering))
+                .modifier(GridCardSurface(hovering: $hovering))
             }
             .buttonStyle(KorePress(scale: 0.99))
             .onPointer { hovering = $0 }
@@ -67,7 +67,7 @@ private struct CardBody: View {
     let look: NoteLook
 
     var body: some View {
-        Capped(limit: 180) {
+        CardPreviewLayout(limit: 180) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(look.preview.blocks.enumerated()), id: \.offset) { _, block in
                     CardBlock(block: block, look: look)
@@ -83,18 +83,36 @@ private struct CardBody: View {
 
 /// Its first view at its own height, never over `limit`; the second covers
 /// the last lines, only when some are cut.
-private struct Capped: Layout {
+struct CardPreviewLayout: Layout {
     let limit: CGFloat
     private static let fade: CGFloat = 36
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let natural = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+    /// Share the full text measurement between sizing and placement. A
+    /// changed preview gets a new layout cache, and a resize rewraps it.
+    struct Cache {
+        private var measured: (width: CGFloat?, size: CGSize)?
+
+        mutating func naturalSize(at width: CGFloat?, measure: () -> CGSize) -> CGSize {
+            if let measured, measured.width == width { return measured.size }
+            let size = measure()
+            measured = (width, size)
+            return size
+        }
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let natural = cache.naturalSize(at: proposal.width) {
+            subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        }
         return CGSize(width: proposal.width ?? natural.width, height: min(natural.height, limit))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let width = ProposedViewSize(width: bounds.width, height: nil)
-        let cut = subviews[0].sizeThatFits(width).height > bounds.height + 0.5
+        let natural = cache.naturalSize(at: bounds.width) { subviews[0].sizeThatFits(width) }
+        let cut = natural.height > bounds.height + 0.5
         subviews[0].place(at: bounds.origin, proposal: width)
         let fade = cut ? Self.fade : 0
         subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - fade), proposal: ProposedViewSize(width: bounds.width, height: fade))

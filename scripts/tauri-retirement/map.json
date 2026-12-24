@@ -2132,7 +2132,7 @@
       "setting:folderPagesWithSubfolders": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.folder.withSubfolders",
       "setting:collectionSorts": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.sorts",
       "setting:collectionGroups": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.group",
-      "setting:collectionTableGroups": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.tableGroup",
+      "setting:collectionTableGroups": "apps/macos-native/KoreMac/UI/CollectionTools.swift#view.tableGroup",
       "setting:collectionColumns": "apps/macos-native/KoreMac/UI/CollectionPage.swift#state.hidden.contains",
       "setting:collectionViewModes": "apps/macos-native/KoreMac/UI/CollectionPage.swift#SavedView.Layout.allCases",
       "setting:collectionSavedViews": "apps/macos-native/KoreMac/UI/CollectionPage.swift#vault.savedViews",

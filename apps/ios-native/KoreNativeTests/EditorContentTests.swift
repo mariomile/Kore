@@ -440,6 +440,18 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(EditorSyntax.cardURL("https://example.com/a"), "https://example.com/a", "PST-05: and that line reads as a card")
     }
 
+    /// Right under words `---` makes a heading of them, in any Markdown app.
+    func testPST05b_whatIsPastedAboveADividerStaysApartFromIt() {
+        for pasted in ["words", "https://example.com/a"] {
+            let h = EditorHarness("a\n\n|\n---\n")
+            defer { h.tearDown() }
+            h.paste(pasted)
+            XCTAssertEqual(h.text, "a\n\n\(pasted)\n\n---\n", "PST-05b: a blank line stays between them")
+            h.undo()
+            XCTAssertEqual(h.text, "a\n\n\n---\n", "PST-05b: and one Undo takes both back")
+        }
+    }
+
     func testPST06_aUrlPastedMidParagraphStaysPlainText() {
         let h = EditorHarness("see | now")
         defer { h.tearDown() }

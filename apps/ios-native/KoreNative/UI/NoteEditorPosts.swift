@@ -20,6 +20,14 @@ extension NoteEditor.Coordinator {
         return find(offset, view.textStorage.string as NSString, nil)
     }
 
+    /// Where the X logo under the finger (44 pt across) draws its button. A
+    /// tap there opens the post as one anywhere on the card does.
+    func postLogo(at point: CGPoint, in view: UITextView) -> CGRect? {
+        guard let hit = fragment(at: point, in: view), let button = hit.fragment.logoButton,
+              button.insetBy(dx: (button.width - 44) / 2, dy: (button.height - 44) / 2).contains(hit.point) else { return nil }
+        return button.offsetBy(dx: point.x - hit.point.x, dy: point.y - hit.point.y)
+    }
+
     /// The post `point` asks for an empty line under: the upper of two in a
     /// row for a touch between them (a few points into each card included: the
     /// finger is wider than the room), or the note's last block for one on the
@@ -43,12 +51,31 @@ extension NoteEditor.Coordinator {
         openExternally(address)
     }
 
-    /// The card under the finger dips. A link or a photo on it has its own answer.
+    /// "Open on X" for each post on the screen: its logo is drawn, so VoiceOver
+    /// finds it among the note's actions.
+    func openPostActions(in view: NoteTextView) -> [UIAccessibilityCustomAction] {
+        guard blockSelector?.active != true, let shown = view.textOnScreen(around: 0) else { return [] }
+        var actions: [UIAccessibilityCustomAction] = []
+        view.textStorage.enumerateAttribute(.koreByline, in: shown) { value, range, _ in
+            guard let byline = value as? XByline, let post = PostBlock.at(range.location, in: view.textStorage.string as NSString) else { return }
+            actions.append(UIAccessibilityCustomAction(name: "Open \(byline.name)'s post on X") { [weak self, weak view] _ in
+                guard let self, let view else { return false }
+                open(post, in: view)
+                return true
+            })
+        }
+        return actions
+    }
+
+    /// The logo or the card under the finger dips, never both. A link or a
+    /// photo on it has its own answer.
     func pressPost(at point: CGPoint, in view: NoteTextView) {
-        guard blockSelector?.active != true, view.postWords == nil, let post = post(at: point, in: view),
+        guard blockSelector?.active != true, view.postWords == nil else { return }
+        if let logo = postLogo(at: point, in: view) { return postPress.begin(logo, .logo, in: view) }
+        guard let post = post(at: point, in: view),
               image(at: point, in: view) == nil, link(at: point, in: view, key: .koreURL) == nil,
               let card = blockSelector?.postCard(post) else { return }
-        postPress.begin(card, in: view)
+        postPress.begin(card, .card, in: view)
     }
 
     // MARK: The keyboard

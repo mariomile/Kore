@@ -559,6 +559,10 @@ struct NoteEditor: UIViewRepresentable {
             }
             c.pressPost(at: point, in: view)
         }
+        view.postActions = { [weak c, weak view] in
+            guard let c, let view else { return [] }
+            return c.openPostActions(in: view)
+        }
         view.selectedPost = { [weak c, weak view] in
             guard let c, let view, let post = c.selectedPost(in: view) else { return nil }
             return c.blockSelector?.postCard(post)

@@ -937,7 +937,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let lineText = text.substring(with: content)
         // Away from the caret the byline draws as X does: the face, the name
-        // over the handle, the day and the X posts pill on the right.
+        // over the handle and the day, X's logo on the right.
         if card.first, let byline = XByline(lineText) {
             byline.isEditing = open != nil
             p.minimumLineHeight = XByline.height
@@ -2548,6 +2548,17 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
     }
 
+    /// An X post's byline, inside its card.
+    private var bylineFrame: CGRect? {
+        guard byline != nil, let line = textLineFragments.first else { return nil }
+        let left = (card?.inset ?? 0) + Tokens.space4
+        return CGRect(x: columnLeft + left, y: line.typographicBounds.maxY - XByline.height,
+                      width: textWidth - left - Tokens.space4, height: XByline.height)
+    }
+
+    /// X's logo on that byline, the button that opens the post.
+    var logoButton: CGRect? { bylineFrame.flatMap { byline?.logoButton(in: $0) } }
+
     /// The heading's fold chevron, just after its last word.
     var foldFrame: CGRect? {
         guard fold != nil, let line = ownLines.last else { return nil }
@@ -2669,11 +2680,9 @@ final class MarkerFragment: NSTextLayoutFragment {
                 .draw(at: CGPoint(x: point.x + columnLeft, y: point.y + bounds.midY - size.height / 2))
             UIGraphicsPopContext()
         }
-        if let byline, let line = textLineFragments.first {
+        if let byline, let bylineFrame {
             UIGraphicsPushContext(context)
-            let bounds = line.typographicBounds
-            byline.draw(in: CGRect(x: point.x + columnLeft + (card?.inset ?? 0) + Tokens.space4, y: point.y + bounds.maxY - XByline.height,
-                                   width: textWidth - (card?.inset ?? 0) - 2 * Tokens.space4, height: XByline.height),
+            byline.draw(in: bylineFrame.offsetBy(dx: point.x, dy: point.y), showsLogo: (host as? NoteTextView)?.isUserInteractionEnabled == true,
                         images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
@@ -2803,7 +2812,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     }
 
     /// `top` laid over the opaque `base`, as one solid colour.
-    private static func over(_ top: UIColor, _ base: UIColor) -> UIColor {
+    static func over(_ top: UIColor, _ base: UIColor) -> UIColor {
         var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         var (br, bg, bb, ba): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         top.getRed(&r, green: &g, blue: &b, alpha: &a)

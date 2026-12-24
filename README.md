@@ -60,7 +60,7 @@ agents read and write the same notes.
 [**getkore.xyz**](https://getkore.xyz) links the newest build of each. The Mac
 app is signed and notarized, and updates itself. On the
 [releases page](https://github.com/mariomile/Kore/releases) it is under the
-`native-mac-v…` tags, named Kore Native.
+`native-mac-v…` tags, named Kore for Mac.
 
 ### Older versions
 

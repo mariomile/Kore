@@ -71,7 +71,7 @@ struct Vault: Sendable {
     /// Every note, newest first, checked against the files as they are now.
     /// `progress` hears how far the first read is, paced (`ProgressPacer`).
     func listNotes(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) -> [NoteSummary] {
-        guard let index else { return listByWalking() }
+        guard let index else { return listByWalking(.note) }
         index.refresh(progress: progress)
         return indexedNotes()
     }
@@ -95,7 +95,7 @@ struct Vault: Sendable {
 
     /// Every note as the index has it, without another look at the folder.
     func indexedNotes() -> [NoteSummary] {
-        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking() }
+        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking(.note) }
         var aliases: [String: [String]] = [:]
         for (path, alias) in index.rows("SELECT note_path, alias FROM aliases ORDER BY rowid", [], { ($0.text(0), $0.text(1)) }) { aliases[path, default: []].append(alias) }
         return notes.map { note in
@@ -106,9 +106,22 @@ struct Vault: Sendable {
         }
     }
 
+    private static let pinnedDaysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
+
+    /// The pinned daily notes, which no list of notes holds.
+    func pinnedDays() -> [NoteSummary] {
+        guard let index, let days = try? index.current(Self.pinnedDaysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
+        return days
+    }
+
+    /// The pinned days an earlier listing stored, beside `storedNotes`.
+    func storedPinnedDays() -> [NoteSummary] {
+        index?.rowsNow(Self.pinnedDaysQuery, [], { NoteSummary($0) }) ?? []
+    }
+
     /// A widget or the share sheet has no index, and the app's may fail (a
     /// full disk): the folder, and the first 4 KB of each note, in parallel.
-    private func listByWalking() -> [NoteSummary] {
+    private func listByWalking(_ kind: IndexedNote.Kind) -> [NoteSummary] {
         let layout = NoteLayout.load(root: root)
         let files = markdownPaths()
         var notes = [NoteSummary?](repeating: nil, count: files.count)
@@ -118,7 +131,7 @@ struct Vault: Sendable {
                 let (path, modified) = files[i]
                 let target = url(for: path)
                 let head = Self.readHead(target)
-                guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == .note else { return }
+                guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == kind else { return }
                 let parsed = NoteText.summarize(head: head, path: path, naming: layout.naming) { (try? read(path)) ?? head }
                 buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
             }
@@ -357,8 +370,11 @@ struct Vault: Sendable {
     /// in `folder`, never over a file there. Nothing is written when it fails.
     func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            // No link could name a file with one.
+            .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = stem.isEmpty ? "Untitled" : stem
+        // A line turned into a note can be long.
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2

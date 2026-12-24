@@ -329,7 +329,7 @@ private struct CalendarChooser: View {
                 Text("Select the calendars Kore shows beside your daily note.")
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
             }
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: MacTokens.space4) {
                     ForEach(calendar.calendarsBySource, id: \.source) { group in
                         VStack(alignment: .leading, spacing: 2) {
@@ -346,8 +346,7 @@ private struct CalendarChooser: View {
                 SettingsButton(title: "Done", kind: .primary, action: close)
             }
         }
-        .padding(MacTokens.space6)
-        .frame(width: 420)
+        .dialogCard(width: 420)
         .accessibilityIdentifier("calendar.chooser")
     }
 }

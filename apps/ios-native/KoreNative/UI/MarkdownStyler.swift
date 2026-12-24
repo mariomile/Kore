@@ -820,13 +820,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
-        if card.first { p.paragraphSpacingBefore = Tokens.space4 }
-        if card.last { p.paragraphSpacing = Tokens.space4 }
+        if card.first { p.paragraphSpacingBefore = Tokens.space4 + Self.postMargin }
+        if card.last { p.paragraphSpacing = Tokens.space4 + Self.postMargin }
         if content.length == 0 {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: Self.postMargin), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -835,11 +835,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
         if card.first, !active, let byline = XByline(lineText) {
-            // TextKit keeps no room above a note's first line: a post that
-            // opens the day has its padding inside the line.
-            let height = XByline.height + (line.location == 0 ? Tokens.space4 : 0)
-            p.minimumLineHeight = height
-            p.maximumLineHeight = height
+            p.minimumLineHeight = XByline.height
+            p.maximumLineHeight = XByline.height
             s.addAttribute(.paragraphStyle, value: p, range: line)
             s.addAttributes(hidden, range: content)
             s.addAttribute(.koreByline, value: byline, range: line)
@@ -884,6 +881,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     static let calloutIconSize: CGFloat = 18
     /// Tauri's `0.6em` around a quote or callout (and a callout's padding).
     static var blockMargin: CGFloat { (Tokens.bodySize * 0.6).rounded() }
+
+    /// The room above and below an X post's card, outside it: two posts in
+    /// a row stand `space3` apart, as on the Mac (`MacBlock.outer`).
+    static let postMargin = Tokens.space3 / 2
 
     /// The kind's ink.
     static func calloutTone(_ kind: String) -> UIColor {
@@ -945,7 +946,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             styleInline(s, lineText, content, active: active, linkFont: heading)
         }
-        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label)
+        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label, marginAbove: Self.blockMargin)
         s.addAttribute(.koreCard, value: part, range: line)
     }
 
@@ -1718,12 +1719,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in matches {
             s.removeAttribute(.koreLink, range: at(m.range))
             // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
-            if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
                 s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
                 continue
             }
-            if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
-                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
+                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height,
+                                             maxHeight: inCard ? EmbedImage.postMaxHeight : EmbedImage.maxHeight)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
                 images?.reserve(embed.source, size)
@@ -1740,7 +1742,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             // Still downloading from iCloud: no raw Markdown in the card or
             // the page while it comes (it draws when it lands).
-            if !active, let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), images?.isComing(embed.source) == true {
+            if !active, let embed = ImageEmbed.read(ns.substring(with: m.range)), images?.isComing(embed.source) == true {
                 s.addAttributes(hidden, range: at(m.range))
                 continue
             }
@@ -2166,8 +2168,10 @@ final class CardPart: NSObject {
     let rule: Bool
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
+    /// The room above the card's first line that stays outside the card.
+    let marginAbove: CGFloat
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0, marginAbove: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2177,6 +2181,7 @@ final class CardPart: NSObject {
         self.columns = columns
         self.rule = rule
         self.inset = inset
+        self.marginAbove = marginAbove
     }
 }
 
@@ -2267,6 +2272,18 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// start wherever TextKit placed the fragment.
     private var columnLeft: CGFloat {
         -layoutFragmentFrame.minX + (host?.textContainer.lineFragmentPadding ?? 0)
+    }
+
+    /// TextKit drops the space before a note's first paragraph. What draws in
+    /// that room (a card, a page, a picture, a table's edge) keeps it there
+    /// too: without it the next line was drawn over the card and the card,
+    /// outside its own fragment, took no tap.
+    override var topMargin: CGFloat {
+        guard block != nil || linkCard != nil || images != nil || card?.rule == false,
+              let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
+              let style = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        else { return super.topMargin }
+        return style.paragraphSpacingBefore
     }
 
     /// The gutter sits left of the text, outside the glyph bounds TextKit
@@ -2604,8 +2621,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
-        // A callout keeps its 0.6em margin above, outside the tint.
-        let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
+        let margin = card.first ? card.marginAbove : 0
         let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {
@@ -2673,18 +2689,6 @@ final class MarkerFragment: NSTextLayoutFragment {
                 card.fill()
             }
         }
-    }
-}
-
-extension NSTextLayoutFragment {
-    /// The paragraph's own lines. After a note's final newline TextKit hangs
-    /// the empty last line on the last paragraph's fragment, set down by that
-    /// paragraph's room above (a whole picture's, under a picture): a card,
-    /// a rule or a chevron that counts it draws far below its paragraph.
-    var ownLines: ArraySlice<NSTextLineFragment> {
-        let lines = textLineFragments
-        guard lines.count > 1, lines.last?.characterRange.length == 0 else { return lines[...] }
-        return lines.dropLast()
     }
 }
 

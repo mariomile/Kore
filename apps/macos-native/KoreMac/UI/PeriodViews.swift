@@ -240,6 +240,8 @@ struct MonthZoom: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            // A block carried from the note beside: each day takes it.
+            .overlay { if MacDayDrop.shared.active { DayCatcher(weeks: weeks) } }
             .onGeometryChange(for: Bool.self) { ($0.size.width - 6 * MacTokens.space2) / 7 >= DayTile.roomyWidth } action: { roomy = $0 }
             HStack(alignment: .bottom, spacing: MacTokens.space6) {
                 stat(inMonth.filter { !$0.preview.isEmpty }.count, "days written")
@@ -281,7 +283,8 @@ struct MonthZoom: View {
     private func tile(_ day: Date) -> some View {
         DayTile(day: day, digest: digests[day], roomy: roomy,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
-                isOrigin: Calendar.current.isDate(day, inSameDayAs: origin)) {
+                isOrigin: Calendar.current.isDate(day, inSameDayAs: origin),
+                hot: MacDayDrop.shared.hover == day && MacDayDrop.shared.takes(day)) {
             session.go(.on(day))
             close()
         }
@@ -345,6 +348,8 @@ private struct DayTile: View {
     let roomy: Bool
     let inMonth: Bool
     let isOrigin: Bool
+    /// A carried block would land here.
+    let hot: Bool
     let open: () -> Void
     @State private var hovering = false
 
@@ -383,9 +388,9 @@ private struct DayTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                .fill(hovering ? MacTokens.surfaceHover : (digest.map { !$0.isEmpty } ?? false) ? MacTokens.surfaceApp : .clear))
+                .fill(hot ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : (digest.map { !$0.isEmpty } ?? false) ? MacTokens.surfaceApp : .clear))
             .overlay {
-                if isToday {
+                if isToday || hot {
                     RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
                 } else if isOrigin {
                     RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.text.opacity(0.2), lineWidth: 1)

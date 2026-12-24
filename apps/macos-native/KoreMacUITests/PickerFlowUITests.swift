@@ -41,6 +41,38 @@ final class PickerFlowUITests: KoreFlowTestCase {
                        "the pick is the note's Priority: \(priority.value ?? "nil")")
     }
 
+    /// Options wider than the picker (an episode's `runs:`) once pushed the
+    /// field and every row off its left edge (Mario 2026-12-22).
+    func testLongOptionsStayInsideThePicker() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme])
+            for (note, body, shotName) in [("Episode flow", "Episode flow body", "picker-runs"), ("Long option flow", "Long option body", "picker-long")] {
+                quickOpen(app, note)
+                let text = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", body, body)).firstMatch
+                XCTAssertTrue(text.waitForExistence(timeout: 30), "\(note) opens")
+                let runs = app.buttons["runs"].firstMatch
+                XCTAssertTrue(runs.waitForExistence(timeout: 30), "\(note) shows its runs")
+                runs.click()
+                let picker = app.popovers.firstMatch
+                let field = picker.textFields.firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 10), "the value opens its picker")
+                let rows = picker.descendants(matching: .any).matching(identifier: "picker.row").allElementsBoundByIndex
+                XCTAssertGreaterThan(rows.count, 3, "the options and Clear are listed")
+                shot(app, "\(shotName)-\(theme)")
+                let edges = picker.frame
+                XCTAssertGreaterThan(field.frame.minX, edges.minX, "the field starts inside the picker: \(field.frame) in \(edges)")
+                for row in rows {
+                    XCTAssertGreaterThan(row.frame.minX, edges.minX, "\(row.label) starts inside the picker: \(row.frame) in \(edges)")
+                    XCTAssertLessThan(row.frame.maxX, edges.maxX, "\(row.label) ends inside the picker: \(row.frame) in \(edges)")
+                    XCTAssertEqual(row.frame.minX, rows[0].frame.minX, accuracy: 1, "the rows share their left edge")
+                }
+                app.typeKey(.escape, modifierFlags: [])
+                XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Esc closes the picker")
+            }
+            app.terminate()
+        }
+    }
+
     func testTheTabStripPlusAsksWhatTheTabOpens() {
         let app = launch(["-kore.mac.sidebarTabs", "NO"])
         let plus = element(app, "tabs.new")

@@ -28,8 +28,8 @@ enum UnlinkedMentions {
     /// Markdown links and images, label and address both (core's
     /// MARKDOWN_LINK_RE): linking the label would write `[[[Title]]](url)`,
     /// and the label is already a link. Replace in vault rewrites labels, so
-    /// `ReplaceScan` leaves them in.
-    private static let markdownLink = try! NSRegularExpression(pattern: #"!?\[[^\]\n]*\]\([^)\n]*\)"#)
+    /// `ReplaceScan` leaves them in. Comments too: an embed's snapshot is one.
+    private static let markdownLink = try! NSRegularExpression(pattern: #"!?\[[^\]\n]*\]\([^)\n]*\)|<!--.*?-->"#)
 
     /// The first linkable occurrence of `title` in `text`, as UTF-16 offsets.
     static func occurrence(of title: String, in text: String) -> Range<Int>? {
@@ -55,20 +55,16 @@ enum UnlinkedMentions {
         return raw.replacingCharacters(in: range, with: link)
     }
 
-    /// The occurrence's line, with an ellipsis where it was cut.
+    /// The occurrence's line as a reader sees it, with an ellipsis where it was cut.
     static func snippet(around found: Range<Int>, in text: String) -> (text: String, match: Range<Int>) {
         let raw = text as NSString
         let line = raw.lineRange(for: NSRange(location: found.lowerBound, length: 0))
-        var from = line.location
-        var to = line.location + line.length
-        var prefix = "", suffix = ""
-        if found.lowerBound - from > context { from = found.lowerBound - context; prefix = "…" }
-        if to - found.upperBound > context { to = found.upperBound + context; suffix = "…" }
-        let body = raw.substring(with: NSRange(location: from, length: to - from)) as NSString
-        let leading = body.length - (body as String).drop { $0.isWhitespace }.utf16.count
-        let trimmed = (body as String).trimmingCharacters(in: .whitespacesAndNewlines)
-        let start = (prefix as NSString).length + (found.lowerBound - from) - leading
-        return (prefix + trimmed + suffix, start..<(start + found.count))
+        func reading(_ from: Int, _ to: Int) -> NSString { InlineEmbeds.reading(raw.substring(with: NSRange(location: from, length: to - from))) as NSString }
+        let before = reading(line.location, found.lowerBound), after = reading(found.upperBound, NSMaxRange(line))
+        let head = before.length > context ? "…" + before.substring(from: before.length - context) : String((before as String).drop(while: \.isWhitespace))
+        let tail = after.length > context ? after.substring(to: context) + "…" : (after as String).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        let start = (head as NSString).length
+        return (head + raw.substring(with: NSRange(location: found.lowerBound, length: found.count)) + tail, start..<(start + found.count))
     }
 }
 

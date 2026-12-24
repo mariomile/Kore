@@ -16,6 +16,7 @@ def flow_env(name, value):
 
 root = pathlib.Path(sys.argv[1]).resolve()
 flow_env("KORE_UITEST_VAULT", root)
+flow_env("KORE_UITEST_CLOUD", "http://127.0.0.1:8791")
 flow_env("KORE_FIXTURES", pathlib.Path(__file__).resolve().parents[2] / "ios-native/bench/connector-fixtures")
 # An X post as the share sheet saves it, on today's daily (XPostFlowUITests).
 w = h = 80
@@ -26,6 +27,9 @@ png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 
 daily = root / "daily" / (datetime.date.today().isoformat() + ".md"); daily.parent.mkdir(exist_ok=True)
 text = daily.read_text() if daily.exists() else "# Today\n"
 daily.write_text(text.rstrip("\n") + "\n\n## Links\n- ![|40](assets/x-avatar-flow_author.png) **Flow Author** [@flow_author](https://x.com/flow_author) [17 Dec 2026](https://x.com/flow_author/status/2001234567890123456) [[X posts]]\n  > We are in the hottest B2B ad sales market I've ever seen.\n  >\n  > If you're a B2B creator, now is the time to get rich.\n")
+# Two saved posts in a row as closed blocks (PostBlockFlowUITests), the second with a picture.
+(root / "assets" / "post-picture.png").write_bytes(png)
+(root / "Posts sample.md").write_text("# Posts sample\nWords above.\n\n- ![|40](assets/x-avatar-flow_author.png) **Flow One** [@flow_one](https://x.com/flow_one) [17 Dec 2026](https://x.com/flow_one/status/2001234567890123401) [[X posts]]\n\n  > The first post says its piece.\n- **Flow Two** [@flow_two](https://x.com/flow_two) [18 Dec 2026](https://x.com/flow_two/status/2001234567890123402) [[X posts]]\n\n  > The second post answers it.\n  >\n  > ![](assets/post-picture.png)\n\nWords below.\n")
 # The UX audit's flows (AuditFlowUITests): a saved X post for the
 # palette's preview, and this week's note with nothing in it.
 post = '![](https://x.com/kore/status/1868000000000000001)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000001","createdAt":"2026-12-17T09:30:00.000Z","author":{"name":"Audit Author","handle":"audit"},"body":[{"type":"text","text":"Auditflow words of the post."}]}}} -->'
@@ -39,6 +43,8 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Knowledge" / "Note embed twice.md").write_text("# Note embed twice\n\n![[Embedded flow card]]\n\nBetween the two.\n\n![[Embedded flow card]]\n\nEnd.\n")
 # Task states, comments, footnotes (NoteMarksFlowUITests).
 (root / "Knowledge" / "Marks flow.md").write_text("# Marks flow\n\n- [ ] Write the landing\n- [/] Copy reviewed by Giulia\n- [-] Launch on Product Hunt\n- [>] Video demo\n\nThe launch moves to Friday[^1] because pricing is open. %%ask about the budget%%\n\n[^1]: Decided on the call of the 18th.\n")
+# Marks inside marks, a callout's title and a divider (NoteMarksFlowUITests).
+(root / "Knowledge" / "Trip flow.md").write_text("# Trip flow\n\n> [!tip] Booked [[2031-03-04]] with [[Ada Moss|Ada]]\n> Trains on [[2031-03-05]], see [the guide](https://example.com/guide).\n\n*\"Pack **light** and leave early\"*\n\nSome **bold with *both* inside** it.\n\n---\n\nAfter the line.\n")
 # Diagrams (DiagramFlowUITests): a flowchart, a chart and a formula, drawn with Pele and KaTeX.
 (root / "Diagram flow.md").write_text("# Diagram flow\n\nThe plan.\n\n```mermaid\nflowchart LR\n  F[\"Basics\"] --> B1[\"Block 1: read APIs\"]\n  B1 --> B2[\"Block 2: build\"]\n  B2 --> C[\"Cheatsheet\"]\n  classDef base fill:#e8f3ff,stroke:#2563eb,color:#0f172a;\n  class F base;\n```\n\nWhere the time goes.\n\n```mermaid\npie title Week\n  \"Build\" : 45\n  \"Review\" : 30\n  \"Meetings\" : 25\n```\n\n```math\nE = mc^2\n```\n\nThe end.\n")
 # Nested tags for the sidebar's tag tree (SidebarFlowUITests).
@@ -46,6 +52,9 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
 # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
 (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
+# A note with a backlink to click before a search (SearchFlowUITests).
+(root / "Keysflow harbor.md").write_text("# Keysflow harbor\n\nA short note.\n")
+(root / "Keysflow source.md").write_text("# Keysflow source\n\nSee [[Keysflow harbor]].\n")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
@@ -74,9 +83,27 @@ shutil.copytree(pathlib.Path(__file__).resolve().parents[3] / "crates/kit-script
 # once pushed every other field off the page (Mario 2026-12-21).
 runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i % 3 + 1}\"\n" for i in range(12))
 (root / "Episode flow.md").write_text("---\ntype: episode\nagent: claude\ndate: 2026-12-21\nduration_min: 1\nby: user\nruns:\n" + runs + "---\n# Episode flow\n\nEpisode flow body.\n")
+# A title, its properties and nothing written yet, linked from two notes (NoteFieldsFlowUITests).
+# One per theme: the flow types in it, and the next launch opens what it left.
+for theme in ("light", "dark"):
+    (root / f"Harbour plan {theme}.md").write_text(f"---\nstatus: active\nowner: Lina\narea: Harbour\ndue: 2031-03-04\n---\n# Harbour plan {theme}\n")
+for title in ("Tide table", "Crane rota"):
+    (root / f"{title}.md").write_text(f"# {title}\n\nGoes with [[Harbour plan light]] and [[Harbour plan dark]].\n")
+# Eight properties, four of them empty, over one empty bullet and two backlinks, in a
+# note named by a word no dictionary has (NoteFieldsFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    (root / f"Harbur log {theme}.md").write_text(
+        "---\ntags: [quay]\ndescription: Berths and who holds them\nstatus: backlog\ncategory: other\n"
+        f"email:\nphone:\ncompany:\nmet:\n---\n# Harbur log {theme}\n- ")
+    for title in ("Buoy list", "Winch list"):
+        (root / f"{title} {theme}.md").write_text(f"# {title} {theme}\n\nKept with [[Harbur log {theme}]].\n")
+# Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
+(root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
 (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
 (root / "Dragflow Source.md").write_text("# Dragflow Source\n\n- Dragflow block ^dragf1\n\nSee [[#^dragf1]] and [[#^stays1]].\n\nStays here ^stays1\n")
+# Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
+(root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
 # they name, and two notes to swipe between.
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")
@@ -92,10 +119,17 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Moveflow" / "Moveflow.md").write_text("# Moveflow\n\n## Next\n\n- [ ] Already planned\n\n## Later\n\nSomeday.\n")
 (root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox\n")
 (root / "Keyflow errands.md").write_text("# Keyflow errands\n\n- [ ] Fold the keyflowmap\n- [ ] Charge the keyflowlamp\n- [ ] Water the keyflowplant\n")
+(root / "Linkflow errands.md").write_text("# Linkflow errands\n\nTagged #linkflowtag.\n\n- [ ] Read the linkflowchart\n- [ ] File the linkflowmemo\n")
 # Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
 (root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
+(root / "Heading flow.md").write_text("# Heading flow\n\nHeading body.\n")
 (root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
+# Move to Trash (TrashFlowUITests), high enough in the sidebar to click: a note that is only a title, as a quick capture leaves it, and two more.
+(root / "Bin flow").mkdir(exist_ok=True)
+(root / "Bin flow" / "- Trashflow harbor.md").write_text("# - Trashflow harbor\n")
+for name in ("Trashflow lantern", "Trashflow kept"):
+    (root / "Bin flow" / f"{name}.md").write_text(f"# {name}\n\nA line under it.\n")
 # Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
 # settings.json with one type-event automation behind a gate script.
 here = root.parent
@@ -133,10 +167,12 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # Pinned notes in the vault's own order (SidebarArrangeFlowUITests), beside the bare-pinned Recipes.
 (root / "Knowledge" / "Pin flow alpha.md").write_text("---\npinned: 1\n---\n# Pin flow alpha\n")
 (root / "Knowledge" / "Pin flow beta.md").write_text("---\npinned: 0\n---\n# Pin flow beta\n")
+# A pinned day, after the numbered notes and before Recipes (a day's title sorts as its date).
+(root / "daily" / "2026-02-03.md").write_text("---\npinned: true\n---\nThe day we chose Lisbon.\n")
 # Pages inside a note (PageFlowUITests): one page with lines in it, a note to make pages in, a note to move a line to.
 (root / "Page flow.md").write_text("# Page flow\n\nThe plan for the spring.\n\n- Trip plan ^page-tr1p01\n  - Book the flights\n  - [ ] Renew the insurance\n  - [x] Pick the dates\n  - Lisbon first, then Porto by train\n  - Pack light\n  - Call the hotel\n- Shopping list\n  - Sunscreen\n\nEverything else can wait.\n")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
-(root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\nAfter.\n")
+(root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
@@ -144,12 +180,35 @@ for name in ("clip.mp4", "clip.webm", "memo.m4a"):
     (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))
 (root / "Media flow.md").write_text("# Media flow\n\nThe call, recorded:\n\n![Studio call](attachments/flow-memo.m4a)\n\n- [ ] ![[flow-memo.m4a|Call to transcribe]]\n\nThe demo:\n\n![[flow-clip.mp4]]\n\nThe same in WebM:\n\n![[flow-clip.webm]]\n\nThe end.\n")
 video = '![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {"snapshot":{"kind":"youtube-video","data":{"title":"Flow video","author_name":"Flow channel"}}} -->'
+# Tasks that hold a post, a video and a pasted picture (TaskEmbedFlowUITests).
+embedded = post.replace("Audit Author", "Ada Lovelace").replace("Auditflow words of the post.", "An embedflow bar that follows the note you are in, and says who is writing.")
+(root / "Embedflow home.md").write_text("# Embedflow home\n\nWhere the bar lives.\n")
+(root / "Embedflow tasks.md").write_text("# Embedflow tasks\n\n- [ ] Build an embedflow bar for [[Embedflow home]] like " + embedded + "\n- [ ] Watch the embedflow talk " + video + "\n- [ ] Drop the embedflow column ![[Pasted image 20260712181836.png]], then give the buttons room.\n- [ ] " + embedded + "\n")
 moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 (root / "Video flow.md").write_text("# Video flow\n\n" + video + "\n\n" + moment % ("1:30", 90, "What a neuron is") + moment % ("5:12", 312, "Weights and biases") + "\n" + "\n\n".join(f"Notes on the talk, paragraph {n}." for n in range(1, 60)) + "\n")
+# One of every kind of file, and notes with something to show (FileCardFlowUITests).
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci"))
+import card_files
+card_files.write(root / "Card flow")
+# The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
+# drop on a day, and a file in the folder the project type keeps its notes in.
+(daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
+(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\n#tagclick\n\nAfter it.\n")
+for theme in ("light", "dark"):
+    (root / f"Link look {theme}.md").write_text(f"# Link look {theme}\n\nBefore the {theme} link.\n\n[Example site](https://example.com/look)\n\nAfter it.\n")
+(root / "Day drop flow.md").write_text("# Day drop flow\n\n- [ ] Daydrop task\n\t- Daydrop child\n\nDaydrop stays.\n")
+(root / "Projects").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Projects" / "Files flow brief.pdf")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
+# Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
+rank = root.parent / "rank-vault"
+subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
+flow_env("KORE_UITEST_RANK_VAULT", rank)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
+# Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-cursor.py", "seed", root], check=True)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
@@ -165,3 +224,12 @@ git("commit", "-qm", "Kore sync")
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
+(root / "tags").mkdir(exist_ok=True)
+fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),
+          ("stage", "Stage", "select"), ("papers", "Papers", "relations"), ("insured", "Insured", "checkbox")]
+(root / "tags" / "berth.md").write_text("---\nkore: tag\nproperties:\n" + "".join(
+    f"  - key: {key}\n    name: {name}\n    type: {kind}\n" + ("    options: [Booked, Moored, Left]\n" if kind == "select" else "")
+    for key, name, kind in fields) + "---\n# berth\n")
+for name in ("light", "dark", "mouse", "calendar"):
+    (root / f"Berth flow {name}.md").write_text(f"---\ntags: [berth]\nquay: Dock\nagent:\n---\n# Berth flow {name}\n\nThe berth is ready.\n")

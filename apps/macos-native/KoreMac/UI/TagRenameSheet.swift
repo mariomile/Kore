@@ -30,7 +30,7 @@ struct TagRenameSheet: View {
             if let outcome {
                 result(outcome)
             } else {
-                SettingsTextField(placeholder: "New name", text: $name, width: 392)
+                SettingsTextField(placeholder: "New name", text: $name, width: nil)
                     .focused($focused)
                     .onSubmit { Task { await apply() } }
                 Text(summary).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(problem == nil ? MacTokens.textSecondary : MacTokens.textMuted)
@@ -50,8 +50,7 @@ struct TagRenameSheet: View {
             }
             .padding(.top, MacTokens.space2)
         }
-        .padding(MacTokens.space6)
-        .frame(width: 440)
+        .dialogCard(width: 440)
         .onAppear { name = tag; focused = true }
         .task(id: request.to) {
             plan = nil

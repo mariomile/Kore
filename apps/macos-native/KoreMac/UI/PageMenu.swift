@@ -53,7 +53,7 @@ private struct PageMenu: View {
     /// The note's text, read once as the menu opens.
     @State private var text = ""
 
-    private var path: String? { session.notePath(of: route) }
+    private var path: String? { session.writtenPath(on: route) }
 
     private var isNote: Bool {
         if case .note = route { return true }
@@ -96,7 +96,7 @@ private struct PageMenu: View {
                     }
                     let folded = PropertyPanelPrefs.shared.isFolded(path)
                     MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
-                        run { PropertyPanelPrefs.shared.toggleFold(path) }
+                        run { PageFold.perform { PropertyPanelPrefs.shared.toggleFold(path) } }
                     }
                 }
                 gap
@@ -107,8 +107,7 @@ private struct PageMenu: View {
                 footer(foot)
             }
         }
-        .padding(6)
-        .frame(width: 296)
+        .menuCard(width: 296)
         .task(id: path) {
             guard let path else { return }
             text = session.currentText(of: path) ?? ""
@@ -148,10 +147,8 @@ private struct PageMenu: View {
                 NotificationCenter.default.post(name: .koreFocusMode, object: nil)
             }
         }
-        if isNote {
-            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) {
-                run { FileActions.edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: pinned ? nil : "true") } }
-            }
+        MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) {
+            run { FileActions.togglePin(path, store: store, session: session) }
         }
         MenuRow(icon: "Lock", title: locked ? "Unlock" : "Lock from AI", active: locked) {
             run { FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "private", value: locked ? nil : .bool(true)) } }
@@ -182,7 +179,7 @@ private struct PageMenu: View {
         }
         if isNote, let note {
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { Task { _ = try? await store.trash(note) } }
+                run { FileActions.trash([note], store: store, session: session) }
             }
         }
     }

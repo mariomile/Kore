@@ -181,7 +181,7 @@ private struct LibraryFolder: View {
         Text(text)
             .font(MacTokens.font(MacTokens.text2xs))
             .foregroundStyle(MacTokens.textMuted)
-            .padding(.leading, MacTokens.space3 + CGFloat(depth + 1) * MacTokens.space4 + MacTokens.sidebarIcon + MacTokens.space2)
+            .padding(.leading, MacTokens.space2 + CGFloat(depth + 1) * MacTokens.space4 + MacTokens.sidebarIcon + MacTokens.space2)
             .frame(height: 24)
     }
 }
@@ -195,7 +195,7 @@ struct LibraryFilePage: View {
     @State private var text: String??
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: MacTokens.space1) {
                     Text(Library.title(path))

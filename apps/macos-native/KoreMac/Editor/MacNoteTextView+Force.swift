@@ -12,9 +12,20 @@ extension MacNoteTextView {
             if pageCard(at: convert(event.locationInWindow, from: nil))?.lineStart == page { session?.openPage(at: page) }
             return
         }
+        if let press = pressedPost {
+            pressedPost = nil
+            releasePost(press, event)
+            return
+        }
         if let target = pressedLink {
             pressedLink = nil
             if !forceTaken { onLink?(target) }
+            return
+        }
+        if let tag = pressedTag {
+            pressedTag = nil
+            let point = convert(event.locationInWindow, from: nil)
+            if attribute(.macTag, at: point) as? String == tag { onTag?(tag, point) }
             return
         }
         super.mouseUp(with: event)
@@ -41,6 +52,8 @@ extension MacNoteTextView {
             onForceLink?(target, linkRect(at: point))
             return true
         }
+        // A saved post is drawn over its Markdown: nothing there to look up. Nor in a tag, which opens on mouse up.
+        if post(at: point) != nil || pressedTag != nil { return true }
         let selection = selectedRange()
         let at = characterIndexForInsertion(at: point)
         if selection.length > 0, at >= selection.location, at <= NSMaxRange(selection), onLinkMenu?() == true {

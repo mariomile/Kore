@@ -182,7 +182,10 @@ final class TaskDesk {
         static let delete = Change(name: "Delete Task", told: true) { _ = try $0.removeTask($1) }
         static let bullet = Change(name: "Convert to Bullet") { _ = try $0.convertTaskToBullet($1) }
         static func words(_ words: String) -> Change {
-            Change(name: "Edit Task") { _ = try $0.updateTask($1, text: words, due: $1.due, time: $1.dueTime, priority: $1.priority) }
+            Change(name: "Edit Task") { vault, task in
+                _ = try vault.updateTask(task, text: words, due: task.linkedDay(in: words) ?? task.due,
+                                         time: task.linkedTime(in: words) ?? task.dueTime, priority: task.priority)
+            }
         }
         static func due(_ day: Date?) -> Change {
             Change(name: "Schedule Task") {
@@ -313,14 +316,9 @@ final class TaskDesk {
         follow()
     }
 
-    /// Puts the change on ⌘Z and returns the same undo for a notice; it
-    /// runs once, whichever asks first.
+    /// Puts the change on ⌘Z and returns the same undo for a notice.
     private func undoable(_ rewrites: [NoteRewrite], named name: String) -> @MainActor () -> Void {
-        let step = UndoStep()
-        // The window's: a popover's own manager goes when it closes.
-        let manager = NSApp.mainWindow?.undoManager
-        let undo: @MainActor () -> Void = { [weak self, weak manager] in
-            manager?.removeAllActions(withTarget: step)
+        let undo = UndoOnce(named: name) { [weak self] in
             self?.enqueue {
                 guard let self, let store = self.store else { return }
                 let ok = await store.undo(rewrites)
@@ -328,11 +326,7 @@ final class TaskDesk {
                 if !ok { self.session?.notify("The note changed since, so this can’t be undone.", failed: true) }
             }
         }
-        manager?.registerUndo(withTarget: step) { _ in MainActor.assumeIsolated { undo() } }
-        manager?.setActionName(name)
-        return undo
+        undo.register()
+        return { undo.run() }
     }
-
-    /// What the undo manager holds one change by.
-    private final class UndoStep {}
 }

@@ -52,4 +52,31 @@ final class SearchFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(places.contains { $0.contains("Readwise") }, "one row says Readwise")
         XCTAssertTrue(places.contains { !$0.contains("Readwise") }, "the other says another folder")
     }
+
+    /// ⌘K right after a click on a button in the note: what is typed goes into
+    /// the search, with no click on its field first. (Before: it went to the
+    /// sidebar's button, and a space folded the sidebar.)
+    func testSearchTakesTheKeysAfterAClickOnBacklinks() {
+        let app = launch()
+        quickOpen(app, "Keysflow harbor")
+        let backlinks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlinks'")).firstMatch
+        XCTAssertTrue(backlinks.waitForExistence(timeout: 30), "the note lists its backlink")
+        reveal(app, backlinks)
+        let folder = element(app, "sidebar.folder.Archive")
+        XCTAssertTrue(folder.isHittable, "the sidebar shows")
+        for round in ["first", "second"] {
+            backlinks.click()
+            sleep(1)
+            app.typeKey("k", modifierFlags: .command)
+            let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search notes'")).firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "⌘K opens the search")
+            sleep(1)
+            app.typeText("Keysflow source")
+            XCTAssertEqual(field.value as? String, "Keysflow source", "the \(round) search takes what is typed")
+            if round == "first" { shot(app, "search-after-backlinks") }
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Esc closes it")
+            XCTAssertTrue(folder.isHittable, "the space did not fold the sidebar")
+        }
+    }
 }

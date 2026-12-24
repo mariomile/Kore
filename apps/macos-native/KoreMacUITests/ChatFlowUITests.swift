@@ -31,7 +31,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "model-apple/apple").exists, "the on-device model")
         shot(app, "chat-model-menu")
         sonnet.click()
-        XCTAssertTrue(chip.label.contains("Sonnet 5.5") || app.descendants(matching: .any)["Model: Sonnet 5.5"].waitForExistence(timeout: 5),
+        XCTAssertTrue(chip.label.contains("Sonnet 5.6") || app.descendants(matching: .any)["Model: Sonnet 5.6"].waitForExistence(timeout: 5),
                       "the chip shows the pick: \(chip.label)")
 
         // A message carries the split's note; the answer comes back.
@@ -48,5 +48,63 @@ final class ChatFlowUITests: KoreFlowTestCase {
             close.click()
             XCTAssertFalse(element(app, "chat.context.note").waitForExistence(timeout: 2), "the pill went")
         }
+    }
+
+    /// A table in an answer is a table, on a wide page and in a narrow split,
+    /// and what follows a step is a paragraph of its own.
+    func testAnAnswersTableIsATable() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("Show a table of my types\r")
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
+        }
+        XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
+        shot(app, "chat-table-arriving")
+        // Watched while it arrives: the pipes never show as words.
+        let end = said("That's all of them."), raw = said("| Type"), limit = Date().addingTimeInterval(30)
+        while !end.exists, Date() < limit { XCTAssertFalse(raw.exists, "no raw table while it arrives") }
+        XCTAssertTrue(end.exists, "the answer ends")
+        XCTAssertFalse(said("|---").exists, "no raw table")
+        XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
+        shot(app, "chat-table")
+        menu(app, "Split Right")
+        sleep(1)
+        shot(app, "chat-table-narrow")
+    }
+
+    /// Settings > AI in Kore picks the model new chats start on, and takes a
+    /// model out of the chat's menu.
+    func testSettingsPickTheDefaultAndTheShownModels() {
+        let app = launch(["-KoreDemoChat", "YES"])
+        menu(app, "Settings…")
+        let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", "AI in Kore", "AI in Kore")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings opens")
+        page.click()
+        let standard = element(app, "model-default")
+        XCTAssertTrue(standard.waitForExistence(timeout: 10), "the default model's menu")
+        shot(app, "settings-models")
+        pick(app, "Sonnet 5.6", from: standard)
+        XCTAssertTrue(element(app, "chat.effort").waitForExistence(timeout: 5), "Sonnet takes an effort")
+        element(app, "model-shown-claude-cli/haiku").click()
+        app.typeKey(.escape, modifierFlags: [])
+        let left = standard.waitForNonExistence(timeout: 5)
+        shot(app, "settings-after-escape")
+        XCTAssertTrue(left, "Escape puts Settings away")
+
+        menu(app, "Chat")
+        let chip = element(app, "chat.model")
+        XCTAssertTrue(chip.waitForExistence(timeout: 15), "the model chip")
+        let options = named(app, "Chat options"), split = named(app, "Split")
+        XCTAssertTrue(options.exists && split.exists, "the chat's options and the pane's split")
+        XCTAssertFalse(options.frame.intersects(split.frame), "each has its own place: \(options.frame) \(split.frame)")
+        XCTAssertTrue(named(app, "Model: Sonnet 5.6").exists, "a new chat starts on the default: \(chip.label)")
+        chip.click()
+        XCTAssertTrue(element(app, "model-claude-cli/sonnet").waitForExistence(timeout: 10), "the menu opens")
+        XCTAssertFalse(element(app, "model-claude-cli/haiku").exists, "the hidden model left the menu")
+        shot(app, "chat-menu-after-settings")
     }
 }

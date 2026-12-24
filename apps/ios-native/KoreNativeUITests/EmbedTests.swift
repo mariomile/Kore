@@ -57,15 +57,25 @@ final class EmbedTests: XCTestCase {
         shot("notes-opened")
     }
 
+    /// Taps a card drawn in the text, where VoiceOver finds it, until it is gone.
+    private func press(_ label: String) {
+        let card = app.buttons[label].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "\(label) is a button")
+        // The finger lands on the page under the button, which takes no touches.
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(label) did it")
+    }
+
     func testDiagramsAndFrames() {
         start(with: "Diagrams.md", "# Diagrams\n\n```mermaid\ngraph TD\n  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Build]\n  B -->|no| D[Drop]\n```\n\nAfter the diagram.\n\n```embed\n<div style=\"padding:16px;font-family:-apple-system\"><h3>Hello widget</h3><p>Raw HTML in a card.</p></div>\n```\n\n<iframe src=\"https://example.com\" title=\"Example\" height=\"240\"></iframe>\n\nThe end.\n")
-        p(1.5)
+        _ = app.webViews.staticTexts["Idea"].firstMatch.waitForExistence(timeout: 20)
+        p(1.0)
         shot("diagrams")
-        // The Show buttons are drawn in the cards; the framed page's first, as the HTML card grows when shown.
-        pt(338, 724).tap()
-        p(1.5)
-        pt(338, 624).tap()
-        p(2.5)
+        // The framed page's first: the HTML card grows when shown.
+        press("Show Example")
+        press("Show HTML embed")
+        XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "Show draws the markup")
+        p(1.0)
         shot("diagrams-shown")
     }
 
@@ -95,10 +105,14 @@ final class EmbedTests: XCTestCase {
         pt(300, 285).press(forDuration: 0.02, thenDragTo: pt(150, 285), withVelocity: .slow, thenHoldForDuration: 0.1)
         p(1.0)
         shot("pages-selected")
-        let zoomOrOpen = app.buttons["Open"].firstMatch
-        XCTAssertTrue(zoomOrOpen.waitForExistence(timeout: 3), "a page block offers Open")
+        let more = app.buttons["block-more"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 4), "the bar ends with More")
         XCTAssertTrue(app.buttons["Ask AI"].firstMatch.exists, "Ask AI is in the bar")
-        zoomOrOpen.tap()
+        more.tap()
+        let open = app.buttons["block-zoom"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 4), "More offers Open")
+        XCTAssertEqual(open.label, "Open", "a page opens, a block zooms")
+        open.tap()
         p(1.5)
         shot("pages-zoomed")
         let back = app.buttons["Back to Pages"].firstMatch

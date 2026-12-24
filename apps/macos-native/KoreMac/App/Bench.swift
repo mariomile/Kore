@@ -83,6 +83,11 @@ struct Bench {
             await media()
             return
         }
+        // `-KoreBenchProfile YES`: only where the slow actions spend their time.
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") {
+            await profileActions()
+            return
+        }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }
@@ -150,11 +155,12 @@ struct Bench {
     /// done and undone six times under `sample`.
     private func profileActions() async {
         let session = session
-        let pairs: [(String, () -> Void, () -> Void)] = [
+        var pairs: [(String, () -> Void, () -> Void)] = [
             ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
             // A fresh tab each time: the page's first build, as the timed round sees it.
             ("page all notes first", { session.newTab(.allNotes) }, { session.closeActiveTab() }),
             ("page tasks first", { session.newTab(.tasks) }, { session.closeActiveTab() }),
+            ("page graph first", { session.newTab(.graph) }, { session.closeActiveTab() }),
             ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
             ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
             ("month", { session.showsMonth = true }, { session.showsMonth = false }),
@@ -164,7 +170,11 @@ struct Bench {
                 UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
                 MacAppearance.accentChanged()
             }, { session.showsSettings = false }),
+            ("split right", { session.split(.right) }, { session.closePane(session.tabs[session.active].focus) }),
         ]
+        if let collectionKey {
+            pairs.append(("collection first", { session.newTab(.type(collectionKey)) }, { session.closeActiveTab() }))
+        }
         session.go(.today); await settle()
         for (label, there, back) in pairs {
             let sampler = Self.startSample(seconds: 4)
@@ -509,7 +519,7 @@ struct Bench {
         for _ in 0..<5 {
             let t0 = CACurrentMediaTime()
             autoreleasepool {
-                let host = NSHostingView(rootView: rows.frame(width: 800))
+                let host = NSHostingView(rootView: rows.panelWidth(800))
                 host.frame = NSRect(x: 0, y: 0, width: 800, height: 6_000)
                 host.layoutSubtreeIfNeeded()
                 if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -544,8 +554,7 @@ struct Bench {
         let deadline = CACurrentMediaTime() + 0.7
         var settled: Double?
         if panel, let layer = MacSession.find(PaneArea.self, in: window.contentView)?.layer {
-            while layer.animationKeys()?.contains(where: { $0.hasPrefix("kore.column.") }) == true,
-                  CACurrentMediaTime() < deadline {
+            while layer.isSettling, CACurrentMediaTime() < deadline {
                 try? await Task.sleep(for: .milliseconds(8))
             }
             settled = (CACurrentMediaTime() - t0) * 1000
@@ -615,7 +624,7 @@ struct Bench {
             await settle()
             let t0 = CACurrentMediaTime()
             let bodies = IncomingBacklinks.bodies
-            session.backlinksOpen = true
+            PageFold.perform { session.backlinksOpen = true }
             await Task.yield()
             let t1 = CACurrentMediaTime()
             window.contentView?.layoutSubtreeIfNeeded()

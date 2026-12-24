@@ -289,7 +289,7 @@ private struct BacklinkSnippet: View {
 
     static func rows(_ markdown: String) -> [Row] {
         markdown.split(separator: "\n", omittingEmptySubsequences: true).compactMap { raw in
-            var line = String(raw)
+            var line = InlineEmbeds.reading(String(raw))
             let indent = line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
             line = line.trimmingCharacters(in: .whitespaces)
             var quote = false
@@ -376,9 +376,4 @@ enum BlockContext {
         while end < lines.count, !blank(lines[end]), !isHeading(lines[end]), !isItem(lines[end]) { end += 1 }
         return slice(lines, start..<end, dedent: indent(line)).joined(separator: "\n")
     }
-}
-
-extension VaultStore {
-    /// The day a daily note's path is for, or nil for any other note.
-    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
 }

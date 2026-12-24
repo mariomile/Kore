@@ -37,12 +37,12 @@ extension MacMarkdownStyler {
               !LinkLooks.namesItself(text.substring(with: label), href) else { return }
         s.addAttributes([.foregroundColor: MacTokens.ns(.text), .macChip: MacChip.mention.rawValue,
                          .macMention: MacMention(href: href, icons: previewsAllowed)], range: label)
-        // Medium, as a mention reads; bold words in it stay bolder.
+        // Medium, as a mention reads; a title's words, and bold or italic
+        // ones, keep their own face.
+        let plain = MacAppearance.noteFont(base.pointSize)
         s.enumerateAttribute(.font, in: label) { value, run, _ in
-            let font = value as? NSFont
-            if let font, font.pointSize <= 1 { return }
-            let heavy = font.map { NSFontManager.shared.weight(of: $0) >= 8 } ?? false
-            s.addAttribute(.font, value: MacAppearance.noteFont(base.pointSize, heavy ? .bold : .medium), range: run)
+            guard value as? NSFont == plain else { return }
+            s.addAttribute(.font, value: MacAppearance.noteFont(base.pointSize, .medium), range: run)
         }
         // The room for the icon tile, and a word space clear of the words
         // before (`outside`): on the letter before the link, as the tag

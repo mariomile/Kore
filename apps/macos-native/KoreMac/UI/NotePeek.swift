@@ -141,7 +141,7 @@ private struct NotePeekCard: View {
                       types: store.types,
                       onCreated: { store.noteChangedOnDisk($0) })
         }
-        .frame(width: NotePeek.size.width, height: NotePeek.size.height)
+        .panelWidth(NotePeek.size.width).frame(height: NotePeek.size.height)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("note.peek")
     }

@@ -7,6 +7,7 @@ import SwiftUI
 struct QuickOpen: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    private static let prompt = "Search notes, or > for commands…"
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     /// Notes close in meaning to the query, shown under the word matches.
@@ -17,7 +18,6 @@ struct QuickOpen: View {
     /// the semantic index skips queries nobody waits for any more.
     @State private var searching: Task<Void, Never>?
     @State private var meaning: Task<Void, Never>?
-    @FocusState private var focused: Bool
     /// The panel settles into place as it opens; typing works from the first frame.
     @State private var lifted = false
     /// The selection glides between rows under the arrow keys.
@@ -32,7 +32,7 @@ struct QuickOpen: View {
                     .onTapGesture { close() }
                 // max-w-4xl, h-[min(60vh,36rem)], pt-[12vh]; zoom-in-95 slide-in-from-top-2.
                 panel
-                    .frame(width: min(896, geo.size.width - 64), height: min(576, geo.size.height * 0.6))
+                    .panelWidth(min(896, geo.size.width - 64)).frame(height: min(576, geo.size.height * 0.6))
                     .scaleEffect(lifted ? 1 : 0.95, anchor: .top)
                     .offset(y: lifted ? 0 : -8)
                     .padding(.top, geo.size.height * 0.12)
@@ -40,26 +40,26 @@ struct QuickOpen: View {
         }
         .onAppear {
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
-            focused = true; refresh(); selected = resting; withAnimation(MacTokens.smooth) { lifted = true } }
+            refresh(); selected = resting; withAnimation(MacTokens.smooth) { lifted = true } }
         .onChange(of: query) { _, _ in refresh(); selected = resting }
-        .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
-        .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+        // For when a click in the panel took the keys from its field.
+        .onKeyPress(.downArrow) { step(.down); return .handled }
+        .onKeyPress(.upArrow) { step(.up); return .handled }
         .onKeyPress(.escape) { close(); return .handled }
     }
 
     private var panel: some View {
         VStack(spacing: 0) {
-            TextField("Search notes, or > for commands…", text: $query)
-                .textFieldStyle(.plain)
-                .font(MacTokens.font(MacTokens.textBase))
-                .focused($focused)
-                .onSubmit(open)
+            // Takes the keys itself: `@FocusState` left them in the sidebar
+            // when the last click was on a button in the note.
+            KeyField(text: $query, placeholder: Self.prompt, size: MacTokens.textBase, weight: .regular,
+                     accessibilityLabel: Self.prompt, submit: { open() }, cancel: { close() }, keys: { step($0) })
                 .padding(.horizontal, MacTokens.space4)
                 .frame(height: 52)
             Rectangle().fill(MacTokens.border).frame(height: 1)
             HStack(spacing: 0) {
                 list
-                    .frame(width: 360)
+                    .panelWidth(360)
                 Rectangle().fill(MacTokens.border).frame(width: 1)
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -261,6 +261,13 @@ struct QuickOpen: View {
         selected = rows.firstIndex { $0.isSame(as: picked) } ?? resting
     }
 
+    private func step(_ key: KeyField.Arrow) {
+        switch key {
+        case .down: selected = min(selected + 1, max(0, rows.count - 1))
+        case .up: selected = max(selected - 1, 0)
+        }
+    }
+
     private func open() {
         guard rows.indices.contains(selected) else { return }
         open(rows[selected])
@@ -353,7 +360,6 @@ private struct QuickRow: View {
                 }
                 .buttonStyle(.korePlain)
                 .opacity(selected || hovering ? 1 : 0)
-                .onChange(of: hovering) { _, now in print("[kore-mac] pointer × \(now)") }
                 .iconHelp("Remove saved search “\(search.query)”")
             case .save(let words):
                 KoreIcon(name: "Sym-bookmark", size: 16).foregroundStyle(MacTokens.accent)
@@ -371,7 +377,7 @@ private struct QuickRow: View {
         }
         .contentShape(Rectangle())
         // SwiftUI's own hover never fired on these rows on macOS 27.3, with the pointer resting on one.
-        .onPointer { print("[kore-mac] pointer palette row \($0)"); hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -450,10 +456,10 @@ enum PaletteCommand: String, CaseIterable, Hashable {
     }
 
     /// Whether it does something on the page in front: a pane command needs a
-    /// pane over there, a note one a note (a day's counts for the summary).
+    /// pane over there, a note one a note (a day's counts for the summary and the pin).
     @MainActor func applies(in session: MacSession) -> Bool {
         if let paneSide { return session.hasPane(toward: paneSide) }
-        if self == .summarizeNote { return session.notePath(of: session.route) != nil }
+        if self == .summarizeNote || self == .pinNote { return session.notePath(of: session.route) != nil }
         guard needsNote else { return true }
         if case .note = session.route { return true }
         return false
@@ -461,7 +467,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
 
     /// Commands about the note in front: only offered on a note.
     var needsNote: Bool {
-        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
+        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote].contains(self)
     }
 
     /// The shortcut, as the menus bind it.
@@ -626,7 +632,9 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .showLogs: session.showLogs()
         case .focusPaneLeft, .focusPaneRight, .focusPaneAbove, .focusPaneBelow:
             if let paneSide { session.focusPane(toward: paneSide) }
-        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
+        case .pinNote:
+            if let path = session.writtenPath(on: session.route) { FileActions.togglePin(path, store: store, session: session) }
+        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
             case .copyLink:
@@ -640,7 +648,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)
             case .renameNote: FileActions.rename(note, store: store, session: session)
-            default: Task { await store.setPinned(!note.pinned, note: note) }
+            default: break
             }
         }
     }
@@ -654,7 +662,7 @@ struct NotePreview: View {
     @State private var markdown: String = ""
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 Text(note.displayTitle)
                     .font(MacTokens.font(MacTokens.text2xl, .bold))
@@ -702,7 +710,7 @@ struct NotePreview: View {
                 comment = nil
             }
             if let preview = LinkLooks.preview(line) {
-                lines += web || LinkLooks.snapshot(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
+                lines += web || EmbedSnapshot.parse(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
                 continue
             }
             (line, comment) = Self.uncommented(line)

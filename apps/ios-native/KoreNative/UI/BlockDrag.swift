@@ -100,9 +100,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         track(g.state, at: g.location(in: view))
     }
 
-    /// A hold on a word that turned into a carry (`HoldLink`): lifts the
-    /// block under `point` as if the hold had started here; false when
-    /// there is nothing to move.
+    /// Lifts the block under `point` as a hold there does, with no finger
+    /// (how tests hold a block); false when there is nothing to move.
     func begin(at point: CGPoint) -> Bool {
         guard let view, collect(at: point, in: view) else { return false }
         track(.began, at: point)
@@ -304,7 +303,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         view.addSubview(card)
         lifted = card
         // Alone, the block may rest for its menu; a carried selection only moves.
-        if carried.isEmpty { holdMenu?.arm(card: card) }
+        if carried.isEmpty { holdMenu?.arm(card: card, at: CGPoint(x: liftX, y: y)) }
         grab = y - rect.midY
         // The other carried blocks gather under the card, the rest close up.
         if !riders.isEmpty {
@@ -675,7 +674,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         var cut = range
         // The last line has no newline of its own: take the one before it.
         if NSMaxRange(cut) == text.length, !text.substring(with: cut).hasSuffix("\n"), cut.location > 0 { cut = NSRange(location: cut.location - 1, length: cut.length + 1) }
-        let block = DayDrop.block(text.substring(with: range), for: day)
+        let block = DayMove.block(text.substring(with: range), for: day)
         let removed = text.substring(with: cut)
         let reduce = UIAccessibility.isReduceMotionEnabled
         let location = cut.location
@@ -700,7 +699,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 Haptics.notify(.success)
                 view.edit(cut, "")
                 saved()
-                drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(DayDrop.words(of: block))") { [weak view] in
+                drop.moved = DayDrop.Moved(text: "Moved to \(DayMove.name(of: day)): \(DayMove.words(of: block))") { [weak view] in
                     guard let view else { return Haptics.notify(.error) }
                     Self.putBack(removed, at: location, in: view, from: landed, saved: saved)
                 }

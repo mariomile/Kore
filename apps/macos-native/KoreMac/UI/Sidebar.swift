@@ -31,9 +31,8 @@ struct Sidebar: View {
             }
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
-                .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
-            ScrollView {
+            PageScroll {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {
@@ -53,14 +52,19 @@ struct Sidebar: View {
             // list scrolls above them and fades into that edge, so a row
             // half out of view reads as more to scroll, never as cut.
             .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .overlay(alignment: .top) {
+                SidebarDayDrop()
+                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.top, MacTokens.space1)
+            }
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
-                    Circle().fill(MacTokens.accent).frame(width: 6, height: 6)
+                    Circle().fill(MacTokens.accent).frame(width: 6, height: 6).frame(width: MacTokens.sidebarIcon)
                     Text(reading.label).font(MacTokens.font(MacTokens.textXs, .medium)).monospacedDigit()
                         .foregroundStyle(MacTokens.textSecondary).lineLimit(1)
                 }
-                .padding(.horizontal, MacTokens.space5)
+                .padding(.horizontal, MacTokens.space4)
                 .padding(.bottom, MacTokens.space2)
                 .transition(.opacity)
             }
@@ -228,7 +232,7 @@ struct SidebarLists {
         let notes = store.notes
         let lists = SidebarLists(
             version: store.notesVersion,
-            pinned: notes.pinnedInOrder,
+            pinned: store.pinned,
             folders: MacFolderTree.index(notes),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
@@ -312,7 +316,8 @@ struct Shelf<Content: View>: View {
                 }
                 if let place { ShelfMenu(title: title, place: place, shelfHovered: hovering) }
             }
-            .padding(.horizontal, MacTokens.space2)
+            .padding(.leading, MacTokens.space2)
+            .padding(.trailing, SidebarAxis.glyphPad(20))
             .frame(height: 20)
             .padding(.top, MacTokens.space4)
             .contentShape(Rectangle())
@@ -328,17 +333,18 @@ struct Shelf<Content: View>: View {
 
     /// Esc clears the field, then folds it; leaving it empty folds it.
     private func field(_ text: Binding<String>) -> some View {
-        HStack(spacing: MacTokens.space1) {
+        HStack(spacing: MacTokens.space2) {
             KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
+                .frame(width: MacTokens.sidebarIcon)
             KeyField(text: text, placeholder: searchLabel, size: MacTokens.textXs, weight: .regular, accessibilityLabel: searchLabel,
                      submit: {}, cancel: {
                          if text.wrappedValue.isEmpty { searching = false } else { text.wrappedValue = "" }
                      }, leave: { if text.wrappedValue.isEmpty { searching = false } })
         }
-        .padding(.horizontal, MacTokens.space3)
+        .padding(.leading, MacTokens.space2)
+        .padding(.trailing, MacTokens.space3)
         .frame(height: 28)
         .background(Capsule().fill(MacTokens.surfaceHover))
-        .padding(.horizontal, 2)
         .padding(.top, MacTokens.space2)
         .padding(.bottom, MacTokens.space1)
     }
@@ -391,7 +397,7 @@ struct SidebarRow: View {
                 }
             }
             .padding(.leading, MacTokens.space2 + CGFloat(depth) * MacTokens.space4)
-            .padding(.trailing, MacTokens.space3)
+            .padding(.trailing, MacTokens.space2)
             .frame(height: MacTokens.sidebarRow)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
                 .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
@@ -535,6 +541,7 @@ struct SearchPill: View {
         Button(action: action) {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14)
+                    .frame(width: MacTokens.sidebarIcon)
                 Text("Search")
                     .font(MacTokens.row)
                     .lineLimit(1)
@@ -552,7 +559,8 @@ struct SearchPill: View {
                 }
             }
             .foregroundStyle(MacTokens.textSecondary)
-            .padding(.horizontal, MacTokens.space3)
+            .padding(.leading, MacTokens.space2)
+            .padding(.trailing, MacTokens.space3)
             .frame(maxWidth: .infinity)
             .frame(height: 32)
             .background(Capsule().fill(MacGlass.on ? .clear : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
@@ -616,6 +624,7 @@ private struct VaultFooter: View {
                 HStack(spacing: MacTokens.space2) {
                     VaultSwatch(color: VaultColor.of(session.store?.vault.root.standardizedFileURL.path ?? ""))
                         .id(colorTick)
+                        .frame(width: MacTokens.sidebarIcon)
                     Text(session.vaultName)
                         .font(MacTokens.row)
                         .foregroundStyle(MacTokens.text)
@@ -637,5 +646,6 @@ private struct VaultFooter: View {
             SidebarTrashButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }
+        .padding(.trailing, SidebarAxis.glyphPad(28))
     }
 }

@@ -19,7 +19,7 @@ extension MacNoteTextView {
             let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text)
             let words = ListItem.parse(text.substring(with: line)).map { String(text.substring(with: line).dropFirst($0.markerLength)) } ?? ""
             let rect = box.offsetBy(dx: fragment.layoutFragmentFrame.minX + textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
-            let element = TaskBoxElement()
+            let element = self.boxElements.next { TaskBoxElement() }
             let raw = text.substring(with: text.paragraphRange(for: line))
             element.press = { [weak self] in
                 guard let self, self.stillReads(raw, at: start) else { return NSSound.beep() }

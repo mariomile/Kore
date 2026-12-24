@@ -58,6 +58,30 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue((editor(app, holding: "gammakeys").value as? String ?? "").contains("Left body."), "to the left pane")
     }
 
+    /// Text typed before a note's `# ` makes that line plain text, and the
+    /// file's name shows as the title above it: the text moves down for it.
+    func testTheTextMakesRoomForTheTitleThatComesBack() throws {
+        let app = launch(["-kore.mac.theme", "light"])
+        quickOpen(app, "Heading flow")
+        let text = editor(app, holding: "Heading body.")
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "the note opens")
+        text.click()
+        app.typeKey(.upArrow, modifierFlags: [.command])
+        app.typeText("titlekeys ")
+        let title = element(app, "note.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the file's name is the title now")
+        XCTAssertEqual(title.value as? String, "Heading flow")
+        sleep(1)
+        shot(app, "title-over-text")
+        // Only the title's own ink: the strip just above it is the bare page.
+        let window = app.windows.firstMatch, frame = title.frame
+        print("[e2e] title \(frame) in \(window.frame)")
+        let image = try XCTUnwrap(window.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let scale = CGFloat(image.width) / window.frame.width
+        let strip = CGRect(x: (frame.minX - window.frame.minX) * scale, y: (frame.minY - 12 - window.frame.minY) * scale, width: 100 * scale, height: 10 * scale)
+        XCTAssertGreaterThan(try brightness(try XCTUnwrap(image.cropping(to: strip))), 0.99, "no line of text runs into the title")
+    }
+
     /// The same keys go on stepping the day where no pane lies that way.
     func testArrowsStepTheDayWhereThereIsNoPane() {
         let app = launch(["-kore.mac.sidebarTabs", "NO"])
@@ -137,10 +161,13 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         let before = try brightness(app)
+        let close = app.windows.firstMatch.buttons[XCUIIdentifierCloseWindow].firstMatch
+        let lights = close.frame
         menu(app, "Toggle Theme")
         sleep(2)
         let after = try brightness(app)
         shot(app, "theme-toggled")
+        XCTAssertEqual(close.frame.midY, lights.midY, accuracy: 1, "the window's buttons stay on the bar's line")
         quickOpen(app, ">Toggle theme")
         sleep(2)
         let back = try brightness(app)
@@ -164,16 +191,6 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.activate()
     }
 
-    /// TEMPORARY: the pointer lines of the app's log.
-    private func pointerLog(_ mark: String) {
-        print("[e2e] == \(mark)")
-        guard let home = getpwuid(getuid()) else { return }
-        let folder = URL(fileURLWithPath: String(cString: home.pointee.pw_dir)).appendingPathComponent("Library/Logs/app.kore.native.mac")
-        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
-        let text = (try? String(contentsOf: folder.appendingPathComponent("kore.\(day).log"), encoding: .utf8)) ?? ""
-        for line in text.split(separator: "\n").filter({ $0.contains("pointer") }).suffix(45) { print("[e2e] \(line)") }
-    }
-
     func testASearchIsSavedRecalledAndRemoved() {
         let app = launch()
         var field = search(app)
@@ -187,7 +204,6 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         for _ in 0..<20 where !(save.exists && save.frame.maxY < foot) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
         XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
         sleep(1)
-        print("[e2e] save row \(save.frame) in \(app.windows.firstMatch.frame)")
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")
         XCTAssertEqual(field.value as? String, "is:daily", "the search stays open on it")
@@ -202,23 +218,20 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
 
         field = search(app)
         let kept = words(app, "is:daily"), remove = app.buttons["Remove saved search “is:daily”"].firstMatch
-        print("[e2e] saved row \(kept.frame)")
         rest(on: kept)
-        let shows = remove.waitForExistence(timeout: 5)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "the row under the pointer shows its ×")
         shot(app, "saved-search-hover")
-        pointerLog("first rest, × \(shows)")
-        if !shows {
-            print("[e2e] saved row \(kept.frame)")
-            rest(on: kept)
-            pointerLog("second rest, × \(remove.waitForExistence(timeout: 5))")
-            shot(app, "saved-search-hover-again")
-            print("[e2e] rows " + app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is:daily' OR value CONTAINS 'is:daily' OR title CONTAINS 'is:daily'")).allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | "))
-        }
-        XCTAssertTrue(shows, "the row under the pointer shows its ×")
-        remove.click()
+        let window = app.windows.firstMatch, corner = window.frame.origin, cross = remove.frame
+        rest(on: remove)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "the × stays under the pointer that came for it")
+        shot(app, "saved-search-remove")
+        // Pressed where the pointer rests. A hidden × takes no click: the row
+        // would, and type its search.
+        window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: cross.midX - corner.x, dy: cross.midY - corner.y)).click()
         XCTAssertTrue(words(app, "Saved searches").waitForNonExistence(timeout: 5), "its × removes it")
+        XCTAssertNotEqual(field.value as? String, "is:daily", "the × took the click, not its row")
         app.typeKey(.escape, modifierFlags: [])
-        rest(on: words(app, "Archive"))
+        rest(on: element(app, "sidebar.folder.Archive"))
         shot(app, "sidebar-row-hover")
     }
 
@@ -270,7 +283,10 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
 
     /// The window's mean brightness, 0 black to 1 white.
     private func brightness(_ app: XCUIApplication) throws -> Double {
-        let image = try XCTUnwrap(app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        try brightness(try XCTUnwrap(app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+    }
+
+    private func brightness(_ image: CGImage) throws -> Double {
         let side = 32
         let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
                                               space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))

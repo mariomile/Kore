@@ -69,7 +69,7 @@ jobs:
           python3 ci/seed-media.py "$PWD/bench-vault"
           head_app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          mkdir -p ab/head ab/base
+          mkdir -p ab/head ab/base ab/again
           run() {
             ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus YES \
                 -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > /dev/null & echo $! > app.pid )
@@ -77,15 +77,21 @@ jobs:
             kill $(cat app.pid) 2>/dev/null || true
           }
           for round in $(seq 1 "$RUNS"); do
-            # The order swaps every round: whoever runs second finds a warmer machine.
-            if [ $((round % 2)) = 1 ]; then order="head base"; else order="base head"; fi
+            # The order turns every round: whoever runs later finds a warmer machine.
+            # `again` is the base once more: what the same app differs from itself.
+            case $((round % 4)) in
+              1) order="head base again" ;;
+              2) order="again base head" ;;
+              3) order="base head again" ;;
+              *) order="again head base" ;;
+            esac
             for side in $order; do
               if [ "$side" = head ]; then app=$head_app; else app=$base_app; fi
               run "$app" "$PWD/ab/$side/run-$round.json"
               [ -s "ab/$side/run-$round.json" ] || { echo "::error::$side run $round wrote no numbers"; exit 1; }
             done
           done
-          node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
+          node ci/ab-compare.mjs ab/head ab/base ab/again | tee -a "$GITHUB_STEP_SUMMARY"
       # The same run says where head's slow actions spend their time, so one
       # Mac run both judges a fix and points at the next.
       - name: Where the slow actions spend their time

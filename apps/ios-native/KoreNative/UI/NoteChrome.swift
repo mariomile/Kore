@@ -181,6 +181,10 @@ final class NoteTextView: UITextView {
         return button
     }()
 
+    /// Where the editor's own last edit wrote (`edit`): letters UIKit's
+    /// typing steps know nothing of.
+    var ownText = NSRange(location: 0, length: 0)
+
     /// The keyboard's bar, which the note takes with the caret.
     var takeBar: (() -> UIView?)?
 

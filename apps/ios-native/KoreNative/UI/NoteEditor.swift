@@ -785,7 +785,7 @@ struct NoteEditor: UIViewRepresentable {
         var clash: (base: String, theirs: String)?
 
         /// The substitution just made, until the next key or caret move.
-        var substitution: (range: NSRange, original: String)?
+        var substitution: NoteKeys.Substitution?
 
         var linkReads = 0
         var tints = 0

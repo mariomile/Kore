@@ -44,6 +44,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         hold.delegate = self
         view.addGestureRecognizer(hold)
         view.addInteraction(UIDropInteraction(delegate: self))
+        view.textDropDelegate = self
     }
 
     // MARK: Embedded notes

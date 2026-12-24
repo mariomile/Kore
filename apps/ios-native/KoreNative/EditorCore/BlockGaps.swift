@@ -112,12 +112,10 @@ enum BlockGaps {
         return Edit(range: rest, text: over + typed + text.substring(with: rest) + under, caret: range.location + ((over + typed) as NSString).length)
     }
 
-    private static let fenceMarks = ["```", "~~~"]
-
     /// Whether `typed`, on an empty line, opens a code block: the lines under
     /// it are its code, where a break would show as one more line.
     private static func opensFence(_ typed: String) -> Bool {
-        fenceMarks.contains { typed.hasPrefix($0) } && !typed.contains("\n")
+        BlockModel.fenceMark(typed) != nil && !typed.contains("\n")
     }
 
     /// The third mark of a code block's opening line, typed or taken back at
@@ -290,11 +288,7 @@ enum BlockGaps {
         let protected = BlockModel.protectedRanges(text)
         if let properties = protected.frontmatter, NSLocationInRange(line.location, properties) { return true }
         return protected.fences.contains { fence in
-            if NSLocationInRange(line.location, fence) { return !(atEnd && NSMaxRange(fence) == NSMaxRange(line)) }
-            // The empty last line of a note whose last fence is still open.
-            guard line.location == text.length, NSMaxRange(fence) == text.length else { return false }
-            let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
-            return last.location == fence.location || !text.substring(with: last).trimmingCharacters(in: .whitespaces).hasPrefix("```")
+            BlockModel.holds(fence, line, in: text) && !(atEnd && NSMaxRange(fence) == NSMaxRange(line))
         }
     }
 

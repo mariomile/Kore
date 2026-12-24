@@ -469,6 +469,16 @@ final class EditorKeysTests: XCTestCase {
         }
     }
 
+    func testUndoTakesBackACutThatEmptiesALine() {
+        let h = EditorHarness("- a\n\n[words]\n\nb")
+        defer { h.tearDown() }
+        h.cut()
+        XCTAssertFalse(h.text.contains("words"), "cut")
+        var steps = 0
+        while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+        XCTAssertEqual(h.text, "- a\n\nwords\n\nb", "the cut taken back")
+    }
+
     func testTYP08_fenceRestylesTheLinesBelow() {
         let h = EditorHarness("|\nafter")
         defer { h.tearDown() }

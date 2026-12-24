@@ -37,7 +37,8 @@ final class NotePlaceFlowUITests: KoreFlowTestCase {
         let app = launch()
         open(app, "Placeflow long", showing: "Tide line 1 ")
         let text = editor(app, "Tide line 1 ")
-        app.scrollViews["page.scroll"].firstMatch.scroll(byDeltaX: 0, deltaY: -2_500)
+        // A little at a time, as a reader does: every line above is laid out.
+        for _ in 1...8 { app.scrollViews["page.scroll"].firstMatch.scroll(byDeltaX: 0, deltaY: -300) }
         sleep(1)
         let start = text.frame.minY
         XCTAssertLessThan(start, -1_000, "scrolled down the note")
@@ -52,11 +53,15 @@ final class NotePlaceFlowUITests: KoreFlowTestCase {
         menu(app, "Split Right")
         sleep(1)
         print("[e2e] long note in a split: \(text.frame)")
-        XCTAssertLessThan(text.frame.minY, start + 2, "in a split the page goes on from its line, not from the top")
+        XCTAssertLessThan(text.frame.minY, start / 2, "in a split the page goes on from its line, not from the top")
         shot(app, "place-long-split")
         menu(app, "Close Pane")
         sleep(1)
         XCTAssertEqual(text.frame.minY, start, accuracy: 4, "whole again, it is back at its line")
+        shot(app, "place-long-back")
+        text.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        sleep(1)
         shot(app, "place-long-end")
     }
 

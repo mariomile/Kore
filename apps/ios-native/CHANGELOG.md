@@ -7,6 +7,18 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.52 (2026-12-24)
+
+### New
+- Chat: the notes an answer rests on show by title in a row under their point.
+
+### Fixed
+- What you write stays on the line the cursor was on, also after two Returns in a row.
+- A tap on Chat or on a tab always opens it, also while the app is busy.
+- Links in the chat to notes whose title ends in a date work.
+- The chat follows a growing answer and fades softly under the header.
+- The cursor keeps the height of a title or heading when it stands after the last letter.
+
 ## 0.3.51 (2026-12-24)
 
 ### New

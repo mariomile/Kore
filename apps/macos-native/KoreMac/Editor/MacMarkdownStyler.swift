@@ -192,10 +192,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let twinned = touched.contains("![") && touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
-        let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
             shiftBlocks(at: editedRange.location, by: delta, in: text)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
+            // A mark that went is not among the lines the edit left.
+            whole = !fencesStand(in: text)
         }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
@@ -457,8 +459,24 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
         guard fence.length > 0 else { return false }
         let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
-        let mark = text.substring(with: last).trimmingCharacters(in: .whitespaces)
-        return last.location > fence.location && NSMaxRange(last) == NSMaxRange(fence) && mark.hasSuffix("\n") && (mark.hasPrefix("```") || mark.hasPrefix("~~~"))
+        return last.location > fence.location && NSMaxRange(last) == NSMaxRange(fence) && text.character(at: NSMaxRange(last) - 1) == 10 && Self.isFenceMark(last, in: text)
+    }
+
+    /// Whether every fence, moved by an edit, still opens on its mark, and
+    /// closes on one or runs to the note's end, one after the other.
+    private func fencesStand(in text: NSString) -> Bool {
+        var end = 0
+        return fences.allSatisfy { fence in
+            guard fence.location >= end, fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
+            end = NSMaxRange(fence)
+            let first = text.lineRange(for: NSRange(location: fence.location, length: 0))
+            return first.location == fence.location && Self.isFenceMark(first, in: text) && (end == text.length || isClosed(fence, in: text))
+        }
+    }
+
+    private static func isFenceMark(_ line: NSRange, in text: NSString) -> Bool {
+        let words = text.substring(with: line).trimmingCharacters(in: .whitespaces)
+        return words.hasPrefix("```") || words.hasPrefix("~~~")
     }
 
     // MARK: Blocks
@@ -812,8 +830,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var i = start
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            let s = text.substring(with: line).trimmingCharacters(in: .whitespaces)
-            if s.hasPrefix("```") || s.hasPrefix("~~~") {
+            if isFenceMark(line, in: text) {
                 if let o = open { ranges.append(NSRange(location: o, length: NSMaxRange(line) - o)); open = nil } else { open = line.location }
             }
             i = NSMaxRange(line)

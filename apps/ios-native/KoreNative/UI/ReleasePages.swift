@@ -218,7 +218,7 @@ struct ReleaseDots: View {
                 Circle().fill(Color(token: Tokens.textMuted)).frame(width: 7, height: 7).frame(width: Self.slot)
             }
         }
-        .overlay(alignment: .leading) {
+        .decoration(alignment: .leading) {
             Capsule().fill(Color(token: Tokens.text)).frame(width: 18, height: 7).frame(width: Self.slot)
                 .offset(x: CGFloat(index) * Self.slot)
                 .animation(reduceMotion ? nil : .koreSnappy, value: index)

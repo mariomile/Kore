@@ -201,7 +201,7 @@ struct ChatAside: ViewModifier {
     @State private var safe = EdgeInsets()
 
     func body(content: Content) -> some View {
-        let shape = ScreenShape(radius: aside ? 56 : 0, bleed: safe)
+        let shape = ScreenShape(radius: aside ? 56 : 0, bleed: safe), shade = scheme == .dark ? 0.35 : 0.08
         content
             .accessibilityHidden(aside)
             .overlay {
@@ -217,7 +217,7 @@ struct ChatAside: ViewModifier {
             .background(shape.fill(Color(token: Tokens.surfaceApp)))
             .clipShape(shape)
             // Cast by the page's shape, not by its pixels, which would blur the whole chat on every frame.
-            .background(shape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(aside ? scheme == .dark ? 0.35 : 0.08 : 0), radius: 12, x: -6))
+            .background(shape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(shade), radius: 12, x: -6).opacity(aside ? 1 : 0))
             .overlay(shape.stroke(Color(token: Tokens.border), lineWidth: 1).opacity(aside ? 1 : 0).allowsHitTesting(false))
             .offset(x: aside ? ChatMenu.width : 0)
             .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safe = $0 }

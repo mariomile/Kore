@@ -188,9 +188,10 @@ final class NoteTextView: HistoryTextView {
     var takeBar: (() -> UIView?)?
 
     /// What takes touches in this view beside its text.
-    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } + laidOver }
-    /// The agents' marks and the shade an open one brings.
-    var laidOver: [UIView] = []
+    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } + (laidOver ?? []) }
+    /// The agents' marks and the shade an open one brings. Optional, as every
+    /// stored property here (`ticks`).
+    var laidOver: [UIView]?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if focusedSinceTouch, event?.type == .touches {
@@ -1466,7 +1467,7 @@ final class NoteTextView: HistoryTextView {
             let point = g.location(in: self)
             if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
             if postWords?.contains(point) == true || webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
-            if laidOver.contains(where: { $0.point(inside: convert(point, to: $0), with: nil) }) { return false }
+            if laidOver?.contains(where: { $0.point(inside: convert(point, to: $0), with: nil) }) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)
     }

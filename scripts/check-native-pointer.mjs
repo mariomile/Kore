@@ -7,9 +7,11 @@
 //   hosting view of its own. `.onPointer`
 //   (apps/macos-native/KoreMac/UI/PointerCover.swift) does.
 //
-//   node scripts/check-native-pointer.mjs [folder ...]
+//   node scripts/check-native-pointer.mjs [--fix] [folder ...]
+//
+// `--fix` turns what it finds into the right call.
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const APPS = ['apps/ios-native/KoreNative', 'apps/macos-native/KoreMac']
@@ -84,15 +86,33 @@ export function deafHovers(file, text) {
   )
 }
 
+/** `file`'s text with every drawing let through and every deaf hover hearing. */
+export function repaired(file, text) {
+  const lines = text.split('\n')
+  for (const line of solidDrawings(text)) {
+    lines[line - 1] = lines[line - 1].replace(/\.overlay\b/, '.decoration')
+  }
+  for (const line of deafHovers(file, text)) {
+    lines[line - 1] = lines[line - 1].replace('.onHover', '.onPointer')
+  }
+  return lines.join('\n')
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const folders = process.argv.slice(2)
+  const folders = process.argv.slice(2).filter((argument) => argument !== '--fix')
+  const fixes = process.argv.includes('--fix')
   const files = execFileSync('git', ['ls-files', '--', ...(folders.length > 0 ? folders : APPS)], {
     encoding: 'utf8',
   })
     .split('\n')
     .filter((file) => file.endsWith('.swift') && file !== HOME)
   const found = files.flatMap((file) => {
-    const source = readFileSync(file, 'utf8')
+    let source = readFileSync(file, 'utf8')
+    if (fixes) {
+      const next = repaired(file, source)
+      if (next !== source) writeFileSync(file, next)
+      source = next
+    }
     return [
       ...solidDrawings(source).map((line) => `${file}:${line}: use .decoration`),
       ...deafHovers(file, source).map((line) => `${file}:${line}: use .onPointer`),

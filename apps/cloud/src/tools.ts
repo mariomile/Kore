@@ -382,7 +382,7 @@ export const TOOLS: readonly Tool[] = [
   },
   {
     name: 'move_note',
-    description: `Move or rename a note to another vault-relative path, and retarget the [[old/path]] links other notes hold to it, in one write. Pass exact paths with .md (from search or read_note). Fails, moving nothing, when \`from\` is not a note, \`to\` already exists, or the note changes while moving. Links by title are left as they are (they still resolve). A move rewrites the links of at most ${linkingNotes}: \`rewritten\` lists them, \`failed\` names any note that may still link to the old path, with the reason, for you to fix with edit_note.`,
+    description: `Move or rename a note to another vault-relative path, and retarget the links other notes hold to it, in one write: [[old/path]] always, [[Old name]] when the file name changes and no other note has that name. Pass exact paths with .md (from search or read_note). Fails, moving nothing, when \`from\` is not a note, \`to\` already exists, or the note changes while moving. Links by a title that differs from the file name are left as they are (they still resolve). A move rewrites the links of at most ${linkingNotes}: \`rewritten\` lists them, \`failed\` names any note that may still link to the old path or name, with the reason, for you to fix with edit_note.`,
     inputSchema: {
       type: 'object',
       properties: {

@@ -1,14 +1,14 @@
 import { isNotePath as isGraphNotePath } from '@kore/core/graph/paths'
-import { rewritePathLinksForMove } from '@kore/core/indexing/rename'
 import type { Caller } from './caller'
 import type { Refuse } from './cyber-brain-tools'
+import { followLinks, planLinkMove } from './follow-links'
 import { MAX_SOURCE_BYTES, byteLength } from './note'
 import { sameFile } from './spelling'
-import type { NoteStore, StoredNote, WriteRequest } from './store'
+import type { NoteStore, WriteRequest } from './store'
 
 /**
  * Most linking notes one move rewrites, in the same atomic batch as the move.
- * Each costs two parses of the note (find its links, then index it), about
+ * Each costs two parses of the note (respell its links, then index it), about
  * 0.3 ms per KB: measured locally on a real vault, 0.7 ms fixed and 4.1 ms
  * per linker at p95. Five is the bound a push already gives unparsed writes
  * (`MAX_UNPARSED_PUSH_WRITES`), and less than the ~32 ms the cyber-brain run
@@ -36,9 +36,9 @@ export interface MoveFailure {
 export interface MoveResult {
   from: string
   to: string
-  /** Notes whose `[[old/path]]` links now name the new path, written with the move. */
+  /** Notes whose links to the note now reach it by its new path or name, written with the move. */
   rewritten: string[]
-  /** Notes that may still link to the old path. The move itself happened. */
+  /** Notes that may still link to the old path or name. The move itself happened. */
   failed: MoveFailure[]
 }
 
@@ -48,10 +48,11 @@ export interface MovedNote extends MoveResult {
 }
 
 /**
- * Move a live note from `from` to `to` and retarget the path links other
- * notes hold to it, in one D1 batch. The batch writes only while `from` is
- * still at the version read and `to` is still free, so a concurrent edit or
- * create fails the whole move cleanly. The old path's tombstone names `to`,
+ * Move a live note from `from` to `to` and retarget the links other notes
+ * hold to it, by path and (when the file's name changes) by name, in one D1
+ * batch. A name another note has too is left alone. The batch writes only
+ * while `from` is still at the version read and `to` is still free, so a
+ * concurrent edit or create fails the whole move cleanly. The old path's tombstone names `to`,
  * so Kore Cloud and every device treat it as a move, not a deletion (no
  * Recently deleted entry, no mass-deletion count). A linking note edited
  * between the read and the batch keeps its old link and is reported in
@@ -93,46 +94,46 @@ export async function moveNote(
     refuse(`A note already exists at "${to}". Pick another path.`)
   }
 
-  const others = (await store.mentioning(from, MAX_CANDIDATES)).filter(
-    (candidate) => candidate.path !== from,
-  )
-  const checked = new Map(others.slice(0, MAX_LINK_REWRITES).map((other) => [other.path, other]))
-  const next = new Map<string, string>()
-  let planned: { rewritten: string[]; failed: string[] }
-  try {
-    planned = await rewritePathLinksForMove(from, to, {
-      pathLinkSources: async () => [...checked.keys()],
-      read: async (path) => (checked.get(path) as StoredNote).source,
-      write: async (path, content) => {
-        next.set(path, content)
-      },
-    })
-  } catch {
-    refuse(
-      `"${to}" has no wiki-link spelling ([, ], |, # or a line break), so links could not name it.`,
-    )
+  const move = await planLinkMove(store, note, to)
+  if (move === null) {
+    refuse(`"${to}" has no wiki-link spelling (it holds [, ], |, # or a line break).`)
   }
+  const { name } = move
+  // At the vault's top only `[[/Plan]]` is a path: `[[Plan]]` is the name.
+  const oldPath = from.includes('/') ? move.path.from : `/${move.path.from}`
+  const [byPath, byName] = await Promise.all([
+    store.mentioning(oldPath, MAX_CANDIDATES),
+    name === null ? [] : store.mentioning(name.from, MAX_CANDIDATES),
+  ])
+  const linkers = new Map([...byPath, ...byName].map((linker) => [linker.path, linker]))
+  linkers.delete(from)
+  const others = [...linkers.values()]
 
-  const failed: MoveFailure[] = planned.failed.map((path) => ({
-    path,
-    reason: 'its links could not be rewritten; it still links to the old path',
-  }))
+  const failed: MoveFailure[] = []
+  const own = followLinks(rewrite?.(note.source) ?? note.source, move)
+  if (own.left !== null) {
+    failed.push({ path: to, reason: own.left })
+  }
   const rewrites: WriteRequest[] = []
-  for (const path of planned.rewritten) {
-    const source = next.get(path) as string
-    if (byteLength(source) > MAX_SOURCE_BYTES) {
-      failed.push({ path, reason: 'too large after the rewrite; it still links to the old path' })
+  for (const linker of others.slice(0, MAX_LINK_REWRITES)) {
+    const { source, left } = followLinks(linker.source, move)
+    if (left !== null) {
+      failed.push({ path: linker.path, reason: left })
+    }
+    if (source === linker.source) {
       continue
     }
-    const linker = checked.get(path) as StoredNote
-    rewrites.push({ path, source, baseVersion: linker.version, ...by })
+    if (byteLength(source) > MAX_SOURCE_BYTES) {
+      failed.push({ path: linker.path, reason: 'too large after the rewrite; its links stay old' })
+      continue
+    }
+    rewrites.push({ path: linker.path, source, baseVersion: linker.version, ...by })
   }
-  // A vault-root destination is linked by name, which the move leaves alone.
-  const unchecked = to.includes('/') ? others.slice(MAX_LINK_REWRITES) : []
-  for (const other of unchecked) {
+  const spellings = [oldPath, ...(name === null ? [] : [name.from])].map((link) => `[[${link}]]`)
+  for (const other of others.slice(MAX_LINK_REWRITES)) {
     failed.push({
       path: other.path,
-      reason: `not checked: a move rewrites the links of at most ${linkingNotes}. Fix any [[${from.replace(/\.md$/, '')}]] link here with edit_note`,
+      reason: `not checked: a move rewrites the links of at most ${linkingNotes}. Fix any ${spellings.join(' or ')} link here with edit_note`,
     })
   }
 
@@ -143,7 +144,7 @@ export async function moveNote(
     ],
     [
       { path: from, source: null, baseVersion: note.version, ...by, movedTo: to },
-      { path: to, source: rewrite?.(note.source) ?? note.source, baseVersion: 0, ...by },
+      { path: to, source: own.source, baseVersion: 0, ...by },
       ...rewrites,
     ],
   )
@@ -159,7 +160,7 @@ export async function moveNote(
     } else {
       failed.push({
         path: request.path,
-        reason: 'changed while moving; it still links to the old path. Read it and fix the link',
+        reason: 'changed while moving, so its links stay old. Read it and fix them',
       })
     }
   }

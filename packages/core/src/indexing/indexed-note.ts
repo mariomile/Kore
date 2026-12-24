@@ -176,8 +176,10 @@ import {
  * reference. Existing rows lack it until reprojected.
  * 42 - in a title-named (Obsidian) vault a note whose H1 differs from its
  * filename is titled by the filename (`fileNameNamesNote`), as Obsidian does.
+ * 43 - a table cell's `[[Note\|words]]` is a link to `Note`; the stored key
+ * kept the backslash and reached nothing.
  */
-export const PROJECTION_VERSION = 42
+export const PROJECTION_VERSION = 43
 
 /**
  * The `index_meta` key holding the {@link PROJECTION_VERSION} the stored rows

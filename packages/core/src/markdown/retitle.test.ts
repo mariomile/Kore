@@ -28,6 +28,18 @@ describe('retitleWikiLinks', () => {
     )
   })
 
+  it('repoints a link with words in a table cell, keeping the escaped bar', () => {
+    const source = String.raw`| a |
+| - |
+| [[Foo\|bar]] [[area/Foo.md\|b]] |`
+    expect(retitleWikiLinks(source, repointOnly('foo', 'Baz'))).toBe(
+      source.replace('[[Foo', '[[Baz'),
+    )
+    expect(repointPathWikiLinks(source, { fromPathKey: 'area/foo.md', to: 'area/Baz' })).toBe(
+      source.replace('area/Foo', 'area/Baz'),
+    )
+  })
+
   it('leaves same-named path links and self fragments to their own rewrites', () => {
     const source = '[[Area/Foo]] and [[#Foo]]'
     expect(retitleWikiLinks(source, repointOnly('foo', 'Baz'))).toBe(source)

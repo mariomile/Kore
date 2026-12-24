@@ -77,12 +77,10 @@
         "code": ["apps/macos-native/KoreMac/UI/FileActions.swift"],
         "tests": [
           "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
-          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt"
+          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt",
+          "apps/macos-native/KoreMacUITests/FileCardFlowUITests.swift#testEveryKindOfFileShowsItsContent"
         ],
-        "untested": "creating, renaming and deleting a folder",
-        "gaps": [
-          "a PDF or an HTML page in a folder's grid shows its glyph; Tauri shows the first page and the page itself (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)"
-        ]
+        "untested": "creating, renaming and deleting a folder"
       },
       "ios": {
         "status": "covered",
@@ -155,6 +153,7 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/AgentIndex.swift"],
         "tests": [
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testTheBundledKoreIndexesAVault"
         ]
       },
@@ -793,6 +792,7 @@
           "apps/macos-native/KoreMac/UI/VaultMenu.swift#kore/recent-graphs.json"
         ],
         "tests": [
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testRecordsTheVaultInTheListTheKoreAppAndKoreMcpRead",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
         ]
@@ -947,6 +947,7 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"],
         "tests": [
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere",
           "apps/macos-native/KoreMacTests/AgentLinksTests.swift#testPointsOtherAppBundlesKoreAtThisOneKeepingTheRest"
         ]
       },
@@ -1054,7 +1055,8 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/UI/SettingsAI.swift"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp"
+          "apps/macos-native/KoreMacUITests/AIParityFlowUITests.swift#testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp",
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testSettingsPickTheDefaultAndTheShownModels"
         ],
         "untested": "a sign-in to ChatGPT, Claude Code, Codex or Cursor carried to its end: CI has no accounts"
       },
@@ -1090,10 +1092,11 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard",
-          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone"
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone",
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAnAnswersTableIsATable"
         ],
         "gaps": [
-          "a table, a picture, a rule or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
+          "a picture or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
         ]
       },
       "ios": {
@@ -1301,13 +1304,11 @@
           "apps/ios-native/KoreNative/Vault/TaskReminders.swift#UNUserNotificationCenter"
         ],
         "tests": [
-          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce"
+          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce",
+          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testATaskLinksANoteAndATagWhileItIsTyped",
+          "apps/macos-native/KoreMacTests/TaskDeskTests.swift#testTheFiltersOpenFromTheListAndFromAField"
         ],
-        "untested": "filters, layouts, due dates and a reminder that arrives",
-        "gaps": [
-          "⌘⇧E does not open the task filters",
-          "[[ and # open no menu while a task is typed inline"
-        ]
+        "untested": "filters, layouts, due dates and a reminder that arrives"
       },
       "ios": {
         "status": "covered",
@@ -1343,6 +1344,7 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testKeysMoveAndDuplicateABlockWithItsChildren",
           "apps/macos-native/KoreMacUITests/BulletFoldFlowUITests.swift#testABulletFoldsAndOpens",
+          "apps/macos-native/KoreMacUITests/PageFlowUITests.swift#testFindStepsBothWaysIntoThePagesThatHoldTheMatches",
           "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks"
         ]
       },
@@ -1739,7 +1741,10 @@
       "note": "Mario 2026-12-18: Native Mac has no right sidebar, only splits",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs"],
+        "code": [
+          "apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs",
+          "apps/macos-native/KoreMac/UI/PinnedShelf.swift#store.pinnedRow"
+        ],
         "tests": [
           "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
           "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPageHidesComesBackAndStaysHiddenAfterARelaunch",
@@ -1747,10 +1752,10 @@
           "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testShelvesMoveByMenuAndByDragHideAndStaySo",
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
-          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows"
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testArrowsMoveBetweenPanesAndTypingFollows",
+          "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPinnedDayOpensItsDayAndUnpinsFromIt"
         ],
         "gaps": [
-          "a pinned daily note does not show in the Pinned shelf (its rows come from the notes list, which leaves dailies out) (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)",
           "a right-click on Back or Forward does not list the pages that way (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8WPiA1pNhZYtwKgZDrMMkLP)"
         ]
       },
@@ -1842,7 +1847,7 @@
       "mac": {
         "status": "covered",
         "code": [
-          "apps/macos-native/project.yml#[korenativemac, kore]",
+          "apps/macos-native/project.yml#[korenativemac, korenative, kore]",
           "apps/macos-native/KoreMac/App/MacSession.swift#KoreLink.parse"
         ]
       },
@@ -2147,8 +2152,8 @@
       "setting:sidebarTabs": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#sidebarTabs",
       "setting:libraryShelfDefaulted": "apps/macos-native/KoreMac/UI/Sidebar.swift#LibraryShelf",
       "setting:aiProviders": "apps/ios-native/KoreNative/Chat/AIProviders.swift#enum AIProvider",
-      "setting:defaultAiProviderId": "apps/macos-native/KoreMac/UI/SettingsAI.swift#store.defaultProvider",
-      "setting:chatModelSelection": "apps/ios-native/KoreNative/Chat/ChatModels.swift#\"chat.model\"",
+      "setting:defaultAiProviderId": "apps/macos-native/KoreMac/UI/ModelSettings.swift#\"model-default\"",
+      "setting:chatModelSelection": "apps/macos-native/KoreMac/UI/ModelSettings.swift#\"model-default\"",
       "setting:chatSystemPrompt": "apps/ios-native/KoreNative/Chat/ChatModels.swift#\"chat.instructions\"",
       "setting:activeAgentProfile": "apps/ios-native/KoreNative/Chat/AgentProfiles.swift#activeAgentProfile",
       "setting:agentRoutines": "apps/macos-native/KoreMac/Chat/Routines.swift#kore.mac.routines",
@@ -2201,9 +2206,9 @@
       "app-command:browser.open": "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage",
       "app-command:capture.quick": "apps/macos-native/KoreMac/App/QuickEntry.swift#class QuickEntry",
       "app-command:note.openInNewWindow": "apps/macos-native/KoreMac/UI/NotesPage.swift#openWindow(id: \"note\"",
-      "app-command:note.find": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
-      "app-command:note.findNext": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
-      "app-command:note.findPrevious": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
+      "app-command:note.find": "apps/macos-native/KoreMac/App/MacSession.swift#func find(_ step: FindStep)",
+      "app-command:note.findNext": "apps/macos-native/KoreMac/App/MacSession.swift#func find(_ step: FindStep)",
+      "app-command:note.findPrevious": "apps/macos-native/KoreMac/App/MacSession.swift#func find(_ step: FindStep)",
       "app-command:nav.insights": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Insights\")",
       "app-command:nav.memory": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Memory\")",
       "app-command:nav.activity": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Activity\")",

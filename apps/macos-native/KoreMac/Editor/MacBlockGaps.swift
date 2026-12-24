@@ -3,6 +3,15 @@ import AppKit
 /// The keys that would move the lines around the caret (BlockGaps, the rule
 /// the iPhone shares): what each writes on the page.
 extension MacNoteTextView {
+    /// Whether the caret stands on a block break, which opens to a line of its
+    /// own while it does.
+    var isCaretOnBreak: Bool {
+        let caret = selectedRange(), text = string as NSString
+        guard caret.length == 0, inFence?(caret.location) != true else { return false }
+        let line = text.lineRange(for: caret)
+        return BlockGaps.isBlank(text, line) && BlockGaps.isBreak(line, in: text)
+    }
+
     /// The first letter of an empty line, or a deletion that empties one or
     /// goes over a block break; true when it is done here.
     func changeKeepingLines(_ range: NSRange, _ typed: String) -> Bool {

@@ -427,6 +427,54 @@ import XCTest
         }
     }
 
+    /// The caret put on the room between two blocks opens it to a line, with
+    /// the syntax hidden or shown: a letter typed there moves nothing.
+    func testALetterBetweenTwoBlocksMovesNothing() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        for marks in MarkdownMarks.allCases {
+            UserDefaults.standard.set(marks.rawValue, forKey: MacAppearance.marksKey)
+            for (above, below) in [("abc\n", "\nabc"), ("abc\n", "\n\nabc"), ("- abc\n", "\n- abc"), ("- abc\n", "\n\nabc"), ("## abc\n", "\n> abc")] {
+                let page = try page("Harbour\n\n" + above + below), view = page.text
+                let context = "\(marks), \((above + "|" + below).debugDescription)"
+                func place() throws -> (caret: NSRect, last: CGFloat) {
+                    wait(0.1)
+                    return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(lines(view).last).rect.minY)
+                }
+                view.setSelectedRange(NSRange(location: ("Harbour\n\n" + above as NSString).length, length: 0))
+                let empty = try place()
+                XCTAssertGreaterThan(empty.caret.height, 10, "a whole line: \(context)")
+                view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+                let typed = try place()
+                view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+                let deleted = try place()
+                for (step, now) in [("typed", typed), ("deleted", deleted)] {
+                    XCTAssertEqual(now.caret.midY, empty.caret.midY, accuracy: 4, "the caret, \(step): \(context)")
+                    XCTAssertEqual(now.last, empty.last, accuracy: 1, "the block under it, \(step): \(context)")
+                }
+            }
+        }
+    }
+
+    /// The arrows go from block to block, in the same column, and stop on the
+    /// empty lines alone.
+    func testTheArrowsPassTheRoomBetweenBlocks() throws {
+        let down = #selector(NSResponder.moveDown(_:)), up = #selector(NSResponder.moveUp(_:))
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        for (before, key, after) in [
+            ("abc|def\n\nabcdef", down, "abcdef\n\nabc|def"), ("abcdef\n\nabc|def", up, "abc|def\n\nabcdef"),
+            ("abc|\n\ndef", right, "abc\n\n|def"), ("abc\n\n|def", left, "abc|\n\ndef"),
+            ("abc|\n\n\ndef", right, "abc\n\n|\ndef"), ("abc|\n\n", down, "abc\n\n|"),
+            ("```\na|\n\nb\n```", right, "```\na\n|\nb\n```"),
+        ] {
+            let caret = (before as NSString).range(of: "|").location
+            let view = try page(before.replacingOccurrences(of: "|", with: "")).text
+            view.setSelectedRange(NSRange(location: caret, length: 0))
+            view.doCommand(by: key)
+            let marked = (view.string as NSString).replacingCharacters(in: NSRange(location: view.selectedRange().location, length: 0), with: "|")
+            XCTAssertEqual(marked, after, "\(key) on \(before.debugDescription)")
+        }
+    }
+
     /// The keys around an empty line, and the text each leaves in the file.
     func testTheKeysAroundAnEmptyLine() throws {
         UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)

@@ -1495,7 +1495,7 @@ final class MacNoteTextView: NSTextView {
                     let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: web ? LinkPreviews.shared.preview(address)?.title : nil)
                     // A post's card brings the lines around it (XPostCard.landing).
                     let isPost = XPostCard.head(address) == markdown
-                    if isPost || !changeKeepingLines(selection, markdown) {
+                    if isPost || selection != selectedRange() || !press(.type(markdown)) {
                         type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
                     }
                     if web, isPost { onPostCardHead?(address, markdown, selection.location) }
@@ -1553,7 +1553,7 @@ final class MacNoteTextView: NSTextView {
             return type(edit.text, in: edit.range, caret: edit.caret)
         }
         // On an empty line, as typed words: the lines around stay put.
-        if changeKeepingLines(selection, pasted) { return }
+        if selection.length == 0, selection == selectedRange(), press(.type(pasted)) { return }
         if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
             type(edit.replacement, in: edit.range, caret: edit.caret)
         } else {

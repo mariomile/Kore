@@ -31,6 +31,23 @@ struct NoteBarMiddle: View {
     }
 }
 
+/// The end of a note's bar: its ⋯ menu, or Done while blocks are selected.
+/// The menu stays, unseen, over the place that Done takes: taken away and put
+/// back, it is built again row by row under the finger.
+struct NoteBarEnd<Actions: View>: View {
+    let menu: Actions
+    @State private var blocks = BlockSelectionModel.shared
+
+    var body: some View {
+        let selecting = blocks.active
+        Group {
+            if selecting { BlockSelectionDone() } else { KoreIcon(name: "MoreHorizontal").hidden() }
+        }
+        .overlay { menu.fixedSize().shown(!selecting) }
+        .transaction { $0.animation = nil }
+    }
+}
+
 private extension View {
     /// Fades in and out where it stands; out, it is not there to touch or hear.
     func shown(_ shown: Bool) -> some View {

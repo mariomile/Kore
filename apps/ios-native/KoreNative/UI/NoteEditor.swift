@@ -159,7 +159,7 @@ struct NoteEditorScreen: View {
         // And Done in the place of ⋯: one item whose content changes, so that
         // the bar isn't built again under the finger.
         ToolbarItem(placement: .topBarTrailing) {
-            WhileSelecting { BlockSelectionDone() } otherwise: { noteMenu }
+            NoteBarEnd(menu: noteMenu)
         }
     }
 

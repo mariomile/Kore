@@ -139,7 +139,7 @@ private struct PulledField: View, Animatable {
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .lineLimit(1)
                     .opacity(fieldLeads ? 1 : ramp(pulled, 0.45, 0.9))
-                    .overlay(alignment: .leading) {
+                    .decoration(alignment: .leading) {
                         Capsule().fill(ink).frame(width: 2, height: 20)
                             .opacity(armed ? 1 : 0)
                     }

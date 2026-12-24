@@ -18,7 +18,8 @@ contract browsers implement.
 
 - **The note is the hero.** Chrome is small (12–14px), quiet, and grey. The
   user's prose is the only thing that gets the full `--text` at 16px+.
-- **One accent.** `--accent` (indigo by default, user-selectable) marks the
+- **One accent.** `--accent` (user-selectable; grey, the text's own ink, by
+  default in the Native apps, indigo in Tauri) marks the
   primary action, the selected state, links, and keyboard focus. Nothing else
   is saturated. If a surface has two accent-colored things, one is wrong.
 - **Hairlines, not boxes.** Separation is a 1px `--border` (7% ink) or a step
@@ -51,6 +52,7 @@ Use the semantic aliases; reach for a ramp step (`--indigo-500`,
 | Drop target highlight | `--border-focus` | `border-border-focus` |
 | Keyboard focus on controls | `--focus-ring` | global rule, see States |
 | Accent as ink (links, rings, checks) | `--accent`, `--accent-hover`, `--accent-soft`, `--accent-soft-text` | `text-accent`, `bg-accent-soft`, `text-accent-soft-text` |
+| Accent as a quiet line (a link's underline, today's ring) when the accent is grey | `--accent-mark` | Native only: `Tokens.accentMark`, `MacTokens.accentMark` |
 | Accent as fill (a solid block with a label) | `--accent-fill`, `--accent-fill-hover`, label `--text-on-brand` | `bg-primary` / `bg-accent-fill`, `text-primary-foreground` |
 | Status | `--danger`, `--warning`, `--success`, `--info`, each with `-soft` | `text-danger`, `bg-warning-soft`, `bg-success` (dots) |
 | Danger (shadcn name) | `--destructive` = `--danger` | `text-destructive`, `bg-destructive/10` |

@@ -87,7 +87,7 @@ enum AgentActivity {
     /// breaks. A line with no word in it (`---`, a fence) is never one, and
     /// neither is one of the frontmatter's.
     static func lineRanges(in text: String, lines: [String]) -> [NSRange] {
-        let wanted = Set(lines.filter { $0.utf16.count >= minLine && $0.contains { $0.isLetter || $0.isNumber } })
+        let wanted = Set(lines.filter { $0.utf16.count >= minLine && hasWords($0) })
         guard !wanted.isEmpty else { return [] }
         let whole = text as NSString
         var ranges: [NSRange] = []
@@ -99,6 +99,8 @@ enum AgentActivity {
         }
         return ranges
     }
+
+    static func hasWords(_ line: String) -> Bool { line.contains { $0.isLetter || $0.isNumber } }
 
     /// The line at `location` without its line break, and where the next starts.
     private static func line(at location: Int, in text: NSString) -> (content: NSRange, next: Int) {

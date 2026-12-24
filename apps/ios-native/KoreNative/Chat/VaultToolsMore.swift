@@ -381,8 +381,8 @@ enum WebPages {
         nonisolated(unsafe) var result: (Data?, URLResponse?, Error?) = (nil, nil, nil)
         URLSession.shared.dataTask(with: request) { result = ($0, $1, $2); done.signal() }.resume()
         done.wait()
-        if let error = result.2 { throw VaultTools.ToolError.noMatch("Couldn't load the page: \(error.localizedDescription)") }
-        guard let data = result.0, let response = result.1 else { throw VaultTools.ToolError.noMatch("Couldn't load the page.") }
+        if let error = result.2 { throw VaultTools.ToolError.noMatch("Couldn’t load the page: \(error.localizedDescription)") }
+        guard let data = result.0, let response = result.1 else { throw VaultTools.ToolError.noMatch("Couldn’t load the page.") }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw VaultTools.ToolError.noMatch("The page answered with status \(http.statusCode).") }
         return (data.prefix(2_097_152), response)
     }

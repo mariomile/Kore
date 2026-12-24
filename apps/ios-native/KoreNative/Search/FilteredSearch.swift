@@ -35,7 +35,7 @@ extension Vault {
 }
 
 /// One search, worded for SQLite.
-private struct VaultSearch {
+struct VaultSearch {
     private let query: ParsedSearchQuery
     private let limit: Int
     private var values: [SQLite.Value] = []
@@ -98,7 +98,7 @@ private struct VaultSearch {
                 UNION ALL SELECT id, tier, 0, 0 FROM named WHERE tier IS NOT NULL AND kept AND id NOT IN (SELECT id FROM best))
             SELECT \(NoteSummary.columns), shown.hit FROM shown CROSS JOIN notes n ON n.id = shown.id
             ORDER BY shown.tier, shown.score, n.is_pinned DESC, n.mtime DESC, n.path LIMIT \(limit)
-            """, values) { (note: NoteSummary($0), id: $0.int(5)) }
+            """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
         // The words around the match, for the rows shown alone: asked of
         // every match, it would read each of their notes whole. A note shows
@@ -153,13 +153,16 @@ private struct VaultSearch {
             }
             // A scalar, a multi-select entry (the stored JSON list), or a relation's [[value]].
             let escaped = value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
-            conditions.append("""
+            let holds = """
                 EXISTS (SELECT 1 FROM note_properties p WHERE p.note_path = n.path AND p.key = \(bind(property.key)) AND (
                     lower(p.value) = lower(\(bind(value)))
                     OR lower(p.value) = lower(\(bind("[[\(value)]]")))
                     OR (p.value_type = 'list' AND lower(p.value) LIKE lower(\(bind("%\"\(escaped)\"%"))) ESCAPE '\\')
                     OR lower(p.value) LIKE lower(\(bind("[[\(escaped)|%"))) ESCAPE '\\'))
-                """)
+                """
+            // A type is a tag in Kore, a `type:` line in other apps: `[type:book]` finds both.
+            let type = property.key.lowercased() == "type" ? TextRules.fold(value.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) : ""
+            conditions.append(type.isEmpty ? holds : "(\(holds) OR EXISTS \(carrying(type, asMember: true)) OR EXISTS \(carrying("type/" + type, asMember: true)))")
         }
 
         let fileName = "replace(n.path_key, rtrim(n.path_key, replace(n.path_key, '/', '')), '')"
@@ -182,8 +185,8 @@ private struct VaultSearch {
 
     /// The tag itself or one nested under it: every `type/…` key sorts
     /// between `type/` and `type0`.
-    private mutating func carrying(_ tag: String) -> String {
-        "(SELECT 1 FROM tags t WHERE t.note_path = n.path AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
+    private mutating func carrying(_ tag: String, asMember: Bool = false) -> String {
+        "(SELECT 1 FROM tags t WHERE t.note_path = n.path\(asMember ? " AND t.member = 1" : "") AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
     }
 
     private static func note(named target: String, in db: SQLite) throws -> String? {
@@ -231,7 +234,7 @@ private struct VaultSearch {
 
     /// Thai, Japanese, Chinese, Korean and their neighbours write no spaces
     /// between words, so a title is searched anywhere in it.
-    private static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
+    static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1100...0x11FF, 0x1780...0x17FF, 0x3005...0x3007, 0x3040...0x30FF, 0x3130...0x318F,
              0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x2FA1F: true

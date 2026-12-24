@@ -1,4 +1,4 @@
-import UIKit
+import SwiftUI
 
 extension UIPanGestureRecognizer {
     /// Whether this drag started on something inside its view that scrolls
@@ -77,5 +77,32 @@ private extension UIScrollView {
     var scrollsSideways: Bool {
         let inset = adjustedContentInset
         return isScrollEnabled && contentSize.width + inset.left + inset.right > bounds.width + 1
+    }
+}
+
+/// A sideways swipe across a whole page, told how far it went once it ends.
+/// It takes the touch, so the button it started on isn't pressed; what
+/// scrolls sideways under the finger keeps its own drag.
+struct PageSwipe: UIGestureRecognizerRepresentable {
+    let ended: (CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let speed = pan.velocity(in: pan.view)
+            return abs(speed.y) < abs(speed.x) / 2 && !pan.startsOnSidewaysScroller
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        if recognizer.state == .ended { ended(recognizer.translation(in: nil).x) }
     }
 }

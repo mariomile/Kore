@@ -69,57 +69,71 @@ final class PageFoldTests: XCTestCase {
         let chrome = harness.coordinator.chrome, footer = try XCTUnwrap(harness.view.footer)
         chrome.onThisDay = OnThisDay(made: (1...6).map { NoteSummary(path: "notes/Day \($0).md", title: "Day \($0)", preview: "", modified: Date(), folder: "notes") })
         EditorHarness.spin(0.4)
-        func foot() -> CGFloat { harness.view.contentOffset.y + harness.view.bounds.height - harness.view.adjustedContentInset.bottom }
-        harness.view.contentOffset.y = footer.frame.maxY + 20 - harness.view.bounds.height + harness.view.adjustedContentInset.bottom
-        EditorHarness.spin(0.3)
+        func foot() -> CGFloat { harness.view.contentOffset.y + clearHeight(harness.view) }
+        scrollToFoot(harness.view)
         let closed = footer.frame.height
 
         // As the header's button does it.
-        chrome.folds { SessionFolds.shared.onThisDay = true }
+        chrome.folds(.foot) { SessionFolds.shared.onThisDay = true }
         XCTAssertGreaterThan(footer.frame.height, closed + 200, "the page is as long as the open section at once")
         EditorHarness.spin(1)
-        XCTAssertGreaterThanOrEqual(foot(), footer.frame.maxY - 1, "its rows come into view")
+        XCTAssertEqual(foot(), footer.frame.maxY, accuracy: 1, "its rows come into view, and the page no higher")
 
         // Closed and opened again on the way.
-        chrome.folds { SessionFolds.shared.onThisDay = false }
+        chrome.folds(.foot) { SessionFolds.shared.onThisDay = false }
         EditorHarness.spin(0.1)
-        chrome.folds { SessionFolds.shared.onThisDay = true }
+        chrome.folds(.foot) { SessionFolds.shared.onThisDay = true }
         EditorHarness.spin(1)
-        XCTAssertGreaterThanOrEqual(foot(), footer.frame.maxY - 1)
+        XCTAssertEqual(foot(), footer.frame.maxY, accuracy: 1)
 
         let (top, offset) = (footer.frame.minY, harness.view.contentOffset.y)
-        chrome.folds { SessionFolds.shared.onThisDay = false }
+        chrome.folds(.foot) { SessionFolds.shared.onThisDay = false }
         EditorHarness.spin(0.5)
         XCTAssertEqual(footer.frame.height, closed, accuracy: 1)
         XCTAssertEqual(footer.frame.minY - harness.view.contentOffset.y, top - offset, accuracy: 1, "the line tapped stays under the finger")
     }
 
-    /// Incoming backlinks: one tap is one new height, folded only its header
-    /// line is left, and a source folds its own lines (Mario 2026-12-23).
+    /// How much of the page shows over the room it keeps for the tab bar.
+    private func clearHeight(_ view: NoteTextView) -> CGFloat {
+        view.bounds.height - view.adjustedContentInset.bottom - view.baseInsets.bottom
+    }
+
+    /// Scrolled to the page's end: the closed section's line is the last
+    /// thing over the tab bar, where a thumb taps it.
+    private func scrollToFoot(_ view: NoteTextView) {
+        view.contentOffset.y = (view.footer?.frame.maxY ?? 0) - clearHeight(view)
+        EditorHarness.spin(0.3)
+    }
+
+    /// A page with three sources, two lines each.
+    private func pageWithBacklinks() throws -> EditorHarness {
+        let harness = page(), chrome = harness.coordinator.chrome
+        chrome.vault = harness.vault
+        harness.show(backlinks: (1...3).map { number in
+            let quotes = [SourceQuote(pieces: [.words("Moored beside "), .here("Case"), .words(" all week")]), .words("A second line")]
+            return Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""), quotes: quotes, mentions: 2)
+        })
+        EditorHarness.spin(0.8)
+        return harness
+    }
+
+    /// Incoming backlinks: one tap is one new height, and folded its header
+    /// line alone is left.
     func testTheBacklinksOpenAndCloseInOneStep() throws {
         SessionFolds.shared.backlinks = false
         defer { SessionFolds.shared.backlinks = false }
-        let harness = page()
+        let harness = try pageWithBacklinks()
         defer { harness.tearDown() }
         let chrome = harness.coordinator.chrome, footer = try XCTUnwrap(harness.view.footer)
-        let stem = ((chrome.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let links = try (1...3).map { number in
-            let path = "Berth \(number).md", line = "- Moored beside [[\(stem)]] all week"
-            try "# Berth \(number)\n\n\(line)\n\t- Two lines\n\t- under it\n".write(to: harness.root.appendingPathComponent(path), atomically: true, encoding: .utf8)
-            return Backlink(note: NoteSummary(path: path, title: "Berth \(number)", preview: "", modified: Date(), folder: ""), context: line)
-        }
-        chrome.vault = harness.vault
-        harness.show(backlinks: links)
-        EditorHarness.spin(0.8)
         let closed = footer.frame.height
         XCTAssertGreaterThan(closed, 44, "the header line shows")
-        XCTAssertLessThan(closed, Tokens.space6 + 44 + 60, "folded, the header line is all there is")
+        XCTAssertLessThan(closed, 28 + 44 + 60, "folded, the header line is all there is")
         func tap() -> CGFloat {
-            chrome.folds { SessionFolds.shared.backlinks.toggle() }
+            chrome.folds(.foot) { SessionFolds.shared.backlinks.toggle() }
             return footer.frame.height
         }
         let open = tap()
-        XCTAssertGreaterThan(open, closed + 3 * 60, "each source has its title and its lines in the turn of the tap")
+        XCTAssertGreaterThan(open, closed + 3 * (44 + 2 * 28), "each source has its name and its lines in the turn of the tap")
         EditorHarness.spin(1)
         XCTAssertEqual(footer.frame.height, open, accuracy: 1, "nothing comes in after it")
         for turn in 1...5 {
@@ -128,5 +142,94 @@ final class PageFoldTests: XCTestCase {
         }
         EditorHarness.spin(1)
         XCTAssertEqual(footer.frame.height, closed, accuracy: 1)
+    }
+
+    /// Sources read from the vault that reach the page long after it opened,
+    /// as on a busy phone. Each brings its lines with it and no row reads any
+    /// of its own, so the section opens whole, the page brings it into view
+    /// and nothing moves after that.
+    func testBacklinksThatComeLateOpenWhole() throws {
+        SessionFolds.shared.backlinks = false
+        defer { SessionFolds.shared.backlinks = false }
+        let harness = page()
+        defer {
+            harness.tearDown()
+            VaultIndex.forget(harness.root)
+        }
+        let chrome = harness.coordinator.chrome, view = harness.view, footer = try XCTUnwrap(view.footer)
+        chrome.vault = harness.vault
+        for number in 1...3 {
+            let words = "# Berth \(number)\n\nMoored beside [[Case]] all week.\n\nNew ropes for [[Case]] on Friday.\n"
+            try words.write(to: harness.root.appendingPathComponent("notes/Berth \(number).md"), atomically: true, encoding: .utf8)
+        }
+        let links = harness.vault.backlinks(to: harness.path)
+        XCTAssertEqual(links.map(\.quotes.count), [2, 2, 2])
+        func place() -> CGFloat { footer.frame.minY - view.contentOffset.y }
+        func staysPut(_ height: CGFloat, _ step: String) {
+            let top = place()
+            for tenth in 1...12 {
+                EditorHarness.spin(0.1)
+                XCTAssertEqual(footer.frame.height, height, accuracy: 1, "\(step), \(tenth) tenths later")
+                XCTAssertEqual(place(), top, accuracy: 1, "\(step), \(tenth) tenths later")
+            }
+        }
+        /// The page only ever comes up, as far as the section needs.
+        func comesIntoView(_ height: CGFloat) {
+            for tenth in 1...6 {
+                let top = place()
+                EditorHarness.spin(0.1)
+                XCTAssertEqual(footer.frame.height, height, accuracy: 1, "coming into view, \(tenth) tenths later")
+                XCTAssertLessThanOrEqual(place(), top + 1, "coming into view, \(tenth) tenths later")
+            }
+            XCTAssertLessThanOrEqual(place() + height, clearHeight(view) + 1, "all of it shows, over the tab bar")
+            XCTAssertGreaterThanOrEqual(place(), view.adjustedContentInset.top - 1, "its header line too")
+        }
+
+        EditorHarness.spin(1.2)
+        harness.show(backlinks: links)
+        EditorHarness.spin(0.3)
+        scrollToFoot(view)
+        let closed = footer.frame.height
+        chrome.folds(.foot) { SessionFolds.shared.backlinks = true }
+        let open = footer.frame.height
+        XCTAssertGreaterThan(open, closed + 3 * (44 + 2 * 28), "each source has its name and its lines in the turn of the tap")
+        comesIntoView(open)
+        staysPut(open, "opened")
+
+        // Left open from another note, the section comes in whole too.
+        harness.show(backlinks: [])
+        EditorHarness.spin(1.2)
+        XCTAssertLessThan(footer.frame.height, closed)
+        harness.show(backlinks: links)
+        EditorHarness.spin(0.3)
+        staysPut(open, "come in open")
+    }
+
+    /// One source folds its own lines, and the page stands still around it.
+    func testASourceFoldsInPlace() throws {
+        SessionFolds.shared.backlinks = true
+        defer { SessionFolds.shared.backlinks = false }
+        let harness = try pageWithBacklinks()
+        let chrome = harness.coordinator.chrome, view = harness.view, footer = try XCTUnwrap(view.footer)
+        defer {
+            SessionFolds.shared.fold(["Berth 1.md", "Berth 2.md", "Berth 3.md"], on: chrome.path, false)
+            harness.tearDown()
+        }
+        func fold(_ sources: [String], _ isFolded: Bool) -> CGFloat {
+            chrome.folds(.row) { SessionFolds.shared.fold(sources, on: chrome.path, isFolded) }
+            return footer.frame.height
+        }
+        // The section is half in sight: opening a row must not pull the page up.
+        view.contentOffset.y = footer.frame.minY + 120 - view.bounds.height
+        EditorHarness.spin(0.3)
+        let open = footer.frame.height, offset = view.contentOffset.y
+        let one = fold(["Berth 2.md"], true)
+        XCTAssertLessThan(one, open - 2 * 28, "its lines are gone in the turn of the tap")
+        XCTAssertGreaterThan(one, open - 100, "its name and the other sources stay")
+        XCTAssertEqual(fold(["Berth 2.md"], false), open, accuracy: 1)
+        EditorHarness.spin(0.6)
+        XCTAssertEqual(view.contentOffset.y, offset, accuracy: 1, "the row tapped stays under the finger")
+        let none = fold(["Berth 1.md", "Berth 2.md", "Berth 3.md"], true)
+        XCTAssertEqual(open - none, 3 * (open - one), accuracy: 2, "Collapse all folds each of them")
     }
 }

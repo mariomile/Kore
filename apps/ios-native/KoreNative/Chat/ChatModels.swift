@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 // Kore's chat on the iPhone, natively: the conversation, the models that can
 // answer it, and the history kept on the device. The tools the models call
@@ -59,6 +58,8 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     var activity: [ToolActivity] = []
     /// Set when the reply stopped on an error; shown under it with Retry.
     var error: String?
+    /// Set when the user stopped the reply.
+    var stopped: Bool? = nil
     /// An answer written by the on-device model: it may quote private notes,
     /// so it is never sent on to a cloud model.
     var onDevice: Bool? = nil
@@ -71,6 +72,33 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     var thinking: ChatThinking? = nil
     /// On a reply: paths of the notes that rode along with the question.
     var sources: [String]? = nil
+
+    private static let attached = "\n\n(Attached notes: "
+
+    /// The line that names the notes riding along with a question, for the
+    /// model's eyes: `[[Title]] (path: a/b.md)` each.
+    static func attaching(_ notes: [String]) -> String {
+        notes.isEmpty ? "" : attached + notes.joined(separator: ", ") + ")"
+    }
+
+    /// The message as it was typed, without that line.
+    var typed: String {
+        guard role == .user, let range = text.range(of: Self.attached) else { return text }
+        return String(text[..<range.lowerBound])
+    }
+
+    /// The question as its bubble shows it: the words, then those notes' names.
+    var shown: String {
+        guard let notes = Self.attachedNotes(in: text) else { return text }
+        let names = notes.dropLast().components(separatedBy: ", ")
+            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
+        return (typed.isEmpty ? "" : typed + "\n") + "Attached: " + names.joined(separator: ", ")
+    }
+
+    /// That line's notes, as it names them; nil without one.
+    static func attachedNotes(in question: String) -> Substring? {
+        question.range(of: attached).map { question[$0.upperBound...] }
+    }
 
     /// Takes back the words and thoughts that came after `earlier`; the steps
     /// taken stay.
@@ -102,11 +130,9 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
             switch message.role {
             case .user:
                 if !turn.isEmpty { sections.append(turn.joined(separator: "\n\n")); turn = [] }
-                var words = message.text
-                if let range = words.range(of: "\n\n(Attached notes: ") { words = String(words[..<range.lowerBound]) }
                 let count = message.images?.count ?? 0
                 let names = (message.files ?? []).map(\.name).joined(separator: ", ")
-                let block = [words.trimmingCharacters(in: .whitespacesAndNewlines),
+                let block = [message.typed.trimmingCharacters(in: .whitespacesAndNewlines),
                              count == 0 ? "" : "_[\(count) \(count == 1 ? "image" : "images") attached]_",
                              names.isEmpty ? "" : "_[attached: \(names)]_"]
                     .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -206,6 +232,9 @@ enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
 /// What a model streams back while it answers.
 enum ChatEvent: Sendable {
     case text(String)
+    /// The model is writing a tool call: a long note takes seconds. `began`
+    /// follows once the call is whole.
+    case calling(String)
     /// A tool call starts, with the notes it names.
     case began(String, notes: [String])
     /// The tool that began is over.
@@ -398,90 +427,4 @@ enum ChatSettings {
         if !custom.isEmpty { prompt += "\n\nThe user's own instructions:\n" + custom }
         return prompt
     }
-}
-
-/// Every conversation, kept as one JSON file each under Application Support
-/// (never in the vault: chats are not notes until the user saves one).
-@MainActor
-@Observable
-final class ChatHistory {
-    private(set) var conversations: [Conversation] = []
-    /// Every read and write of the files, in the order they were asked for: a
-    /// chat deleted right after a save stays deleted.
-    nonisolated private static let disk = DispatchQueue(label: "app.kore.chats", qos: .userInitiated)
-    nonisolated private static let folder: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Chats", isDirectory: true)
-    }()
-
-    init() {
-        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let decoder = JSONDecoder()
-        conversations = Self.disk.sync {
-            ((try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [])
-                .filter { $0.pathExtension == "json" }
-                .compactMap { try? decoder.decode(Conversation.self, from: Data(contentsOf: $0)) }
-                .sorted { $0.updated > $1.updated }
-        }
-    }
-
-    var pinned: [Conversation] { conversations.filter(\.pinned) }
-    var recents: [Conversation] { conversations.filter { !$0.pinned } }
-
-    func conversation(_ id: UUID) -> Conversation? { conversations.first { $0.id == id } }
-
-    func save(_ conversation: Conversation) {
-        guard !conversation.messages.isEmpty else { return }
-        conversations.removeAll { $0.id == conversation.id }
-        conversations.insert(conversation, at: 0)
-        conversations.sort { $0.updated > $1.updated }
-        let url = Self.file(conversation.id)
-        let data = try? JSONEncoder().encode(conversation)
-        Self.disk.async { try? data?.write(to: url, options: .atomic) }
-    }
-
-    /// Puts a conversation on disk before it returns, for a move that must
-    /// know it is there; a history opened after that has it.
-    nonisolated static func store(_ conversation: Conversation) throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(conversation)
-        try disk.sync { try data.write(to: file(conversation.id), options: .atomic) }
-    }
-
-    /// The conversations on disk.
-    nonisolated static func storedIDs() -> Set<UUID> {
-        let names = disk.sync { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
-        return Set(names.compactMap { UUID(uuidString: ($0 as NSString).deletingPathExtension) })
-    }
-
-    /// Adds conversations from elsewhere (the Kore app's saved chats, a
-    /// restored backup), keeping the one already here when an id repeats.
-    func adopt(_ found: [Conversation]) {
-        let known = Set(conversations.map(\.id))
-        for conversation in found where !known.contains(conversation.id) { save(conversation) }
-    }
-
-    func setPinned(_ pinned: Bool, _ id: UUID) {
-        guard var c = conversation(id) else { return }
-        c.pinned = pinned
-        save(c)
-    }
-
-    func rename(_ id: UUID, to title: String) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var c = conversation(id), !t.isEmpty else { return }
-        c.title = t
-        save(c)
-    }
-
-    func delete(_ id: UUID) {
-        if let gone = conversation(id) {
-            ChatImages.remove(gone.messages.flatMap { $0.images ?? [] })
-            ChatFiles.remove(gone.messages.flatMap { $0.files ?? [] })
-        }
-        conversations.removeAll { $0.id == id }
-        Self.disk.sync { try? FileManager.default.removeItem(at: Self.file(id)) }
-    }
-
-    nonisolated private static func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }
 }

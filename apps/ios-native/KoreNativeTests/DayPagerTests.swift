@@ -29,7 +29,7 @@ final class DayPagerTests: XCTestCase {
 
     override func setUp() async throws {
         pager = DayPagerController(day: today)
-        pager.makePage = { [log] in AnyView(Probe(day: $0, log: log)) }
+        pager.makePage = { [log] day, _ in AnyView(Probe(day: day, log: log)) }
         pager.onRest = { [weak self] in self?.rested.append($0) }
         window = UIWindow(windowScene: try EditorHarness.scene())
         window.rootViewController = pager

@@ -42,7 +42,7 @@ struct PerfSheet: View {
             SpeedRecorder.shared.flush()
             speedReady = SpeedRecorder.shared.file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         }
-        .navigationTitle("Timings")
+        .navigationTitle("Speed")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

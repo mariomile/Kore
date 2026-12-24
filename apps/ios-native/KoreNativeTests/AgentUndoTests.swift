@@ -15,6 +15,18 @@ final class AgentUndoTests: XCTestCase {
 
     override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
 
+    // MARK: What agents did, in words
+
+    func testTheSummarySaysTheNounOnce() {
+        func run(_ agent: String, _ at: Int64, made: [String], edited: [String]) -> AgentRun {
+            AgentRun(id: agent, agent: agent, writes: made.map { AgentWrite(path: $0, agent: agent, why: nil, atMs: at, seq: 0, before: nil, after: "new") }
+                + edited.map { AgentWrite(path: $0, agent: agent, why: nil, atMs: at, seq: 0, before: "old", after: "new") })
+        }
+        XCTAssertEqual(AgentInk.summary([run("Codex", 1, made: ["d.md"], edited: []), run("Claude", 2, made: ["a.md"], edited: ["b.md", "c.md"])]),
+                       ["Claude added 1 note, edited 2.", "Codex added 1."])
+        XCTAssertEqual(AgentInk.summary([run("Claude", 1, made: [], edited: ["b.md", "c.md"])]), ["Claude edited 2 notes."])
+    }
+
     // MARK: Lines both changed
 
     func testALineTheOwnerRewroteStaysAlone() {

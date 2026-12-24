@@ -506,8 +506,10 @@ extension Vault {
     /// Writes `next` over `path` only while it still holds `expected`,
     /// through the compare-before-write save.
     private func rewrite(_ path: String, expected: String, next: String) throws {
-        guard (try? read(path)) == expected else { throw TagRenameError.editedMeanwhile }
-        _ = try save(next, to: path, base: expected)
+        try writing(path) {
+            guard (try? read(path)) == expected else { throw TagRenameError.editedMeanwhile }
+            _ = try save(next, to: path, base: expected)
+        }
     }
 
     /// Moves a definition note, never over an existing file.
@@ -515,9 +517,17 @@ extension Vault {
         let target = url(for: to)
         guard !FileManager.default.fileExists(atPath: target.path) else { throw TagRenameError.occupied }
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: url(for: from), to: target)
+        try writing(from, to) { try FileManager.default.moveItem(at: url(for: from), to: target) }
         Vault.wrote(url(for: from))
         Vault.wrote(target)
+        // What the type's notes hide follows its tag. The rename has landed
+        // by now, so a settings file that can't be read never undoes it.
+        try? HiddenNoteFields.typeRenamed(from: Self.definedTag(at: from), to: Self.definedTag(at: to), root: root)
+    }
+
+    /// The folded tag a definition note at `path` (`tags/<tag>.md`) defines.
+    private static func definedTag(at path: String) -> String {
+        NoteType.fold(String((path as NSString).deletingPathExtension.dropFirst("tags/".count)))
     }
 
     /// Applies a plan: note rewrites first, then `.base` files, then the

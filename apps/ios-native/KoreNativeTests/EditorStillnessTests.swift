@@ -88,13 +88,6 @@ final class EditorStillnessTests: XCTestCase {
         return places
     }
 
-    /// `text` in the same editor: what was typed is saved first, so no late save meets it.
-    private func open(_ text: String, in harness: EditorHarness) throws {
-        harness.save()
-        try text.write(to: harness.root.appendingPathComponent(harness.path), atomically: true, encoding: .utf8)
-        harness.reopen()
-    }
-
     func testWritingMovesNothingElse() throws {
         let harness = EditorHarness("")
         defer { harness.tearDown() }
@@ -102,7 +95,7 @@ final class EditorStillnessTests: XCTestCase {
         var broken: [String: [String]] = [:]
         for note in Self.cases {
             for (at, place) in carets(in: note.text as NSString) {
-                if harness.text != note.text { try open(note.text, in: harness) }
+                if harness.text != note.text { try harness.open(note.text) }
                 guard harness.text == note.text else { XCTFail("could not open \(note.text.debugDescription)"); return }
                 harness.caret(at)
                 tried += 1
@@ -118,7 +111,7 @@ final class EditorStillnessTests: XCTestCase {
                 if abs(before.caret - back.caret) > 4 { broken["a deleted letter gives the caret back", default: []].append("\(story) caret from \(before.caret) to \(back.caret)") }
                 if place == .emptyLine, let last = before.lines.last {
                     // Off the empty line, to the end of the first line of words that can hold the caret.
-                    if harness.text != note.text { try open(note.text, in: harness) }
+                    if harness.text != note.text { try harness.open(note.text) }
                     harness.caret(at)
                     let resting = try page(harness)
                     if let away = carets(in: note.text as NSString).first(where: { $0.on == .words })?.at {

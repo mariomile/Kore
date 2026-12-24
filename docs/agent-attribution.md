@@ -84,6 +84,14 @@ Kore-Why: Logged the call
   `NoteUndo` (his line alone where both changed one; a note it cannot take apart is
   left as it is), and says how many of his lines stayed.
 - **Why** shows the reasons the run's writes gave, joined with ` · `.
+- **The mark** (Kore Native): lines in a row by one agent wear one, its logo in
+  the text's quiet ink after the first of them, with no colour behind the words
+  and no text moved for it. Opened, it says who and when, offers Keep, Undo and
+  Why, and leaves lit only the lines its Undo takes back. On the iPhone a tap
+  opens it as a bar at the page's foot, and holding a line names its writer; on
+  the Mac it opens under the pointer, and resting on any of those lines names
+  the writer. Once a run is no longer inked the mark goes, or, with Show who
+  wrote each line, stays and says only who and when.
 
 ### On a client without git (Kore Native)
 

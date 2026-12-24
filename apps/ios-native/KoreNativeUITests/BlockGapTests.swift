@@ -221,7 +221,15 @@ final class BlockGapTests: XCTestCase {
         XCTAssertTrue(ring.exists, "the post stays selected whole")
         shot("post-edited")
         // Anywhere else on the card: the post on X.
+        let edited = ring.frame
         tap(card.midX, card.maxY - 24)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "a tap opens the post on X")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "back in the note")
+        p(1.5)
+        shot("post-logo")
+        // X's logo, in the middle of the byline on the right.
+        tap(edited.maxX - 34, edited.minY + 42)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "and so does X's logo")
     }
 }

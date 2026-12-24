@@ -2,10 +2,37 @@
 
 One section per TestFlight version, newest first: `## <version> (<YYYY-MM-DD>)`,
 then the changes under `### New`, `### Faster` and `### Fixed` (only the
-groups it has), one `- ` line each. Settings, About Kore, What's new lists
-every version this way, and after an update a toast names the headline change.
+groups it has), one `- ` line each. In What's new a `- **[Icon] Title:** one
+line` item (Icon is a Kore icon name) with pictures made by
+`scripts/whats-new.py stage` gets a page of its own, up to four per version;
+every other line is on the last page. After an update a toast names the first
+such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
+
+## 0.3.53 (2026-12-25)
+
+### New
+- **[Search] Find a note:** search shows which words it found and where each note lives.
+- **[Chat] Your chats:** the list of chats opens beside the one you are in, by day, with a search.
+- **[Link] Incoming backlinks:** each note that links here shows the words around the link.
+- **[Sun] Black, white and grey:** Kore starts in neutral grey; purple stays among the colors you can pick.
+- What's new gives each new thing a page of its own.
+- Settings, menus and pages such as Tasks, Memory and Sync are tidier, with the same names everywhere.
+- Open a Markdown file from Files with Kore, edit it where it is, or add it to your vault.
+- Pinned daily notes stand in Pinned, in the order you set on the Mac.
+- A note's properties that its type doesn't have are shown apart, and can join the type.
+- One quiet mark says which agent wrote a passage.
+- The X logo on a saved post opens the original.
+- Versions of a note and Recently deleted read by day, and a note changed on two devices lets you choose, with Undo.
+
+### Fixed
+- Undo and Redo follow every change in a note, one step at a time, and never bring back the wrong letters.
+- Done with the keyboard up keeps the block you were on in its place.
+- Return, Backspace, Space and the slash menu follow the same rules everywhere in a note.
+- Words you write while Kore syncs are never lost.
+- Two notes whose names differ only in capitals both stay: the second takes another name.
+- The chat's status line no longer names the same tool twice.
 
 ## 0.3.52 (2026-12-24)
 

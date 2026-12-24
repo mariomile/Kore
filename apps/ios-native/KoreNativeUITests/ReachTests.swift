@@ -123,7 +123,7 @@ final class ReachTests: XCTestCase {
                 toTop()
                 app.buttons["sync-with-koreCloud"].firstMatch.tap()
                 p(1.0)
-                XCTAssertTrue(app.navigationBars["Connect to Kore Cloud"].waitForExistence(timeout: 4), "the Kore Cloud card opens its steps")
+                XCTAssertTrue(app.navigationBars["Connect to Kore Cloud"].waitForExistence(timeout: 4), "the Kore Cloud row opens its steps")
                 XCTAssertTrue(app.buttons["pairing-paste"].isHittable, "Paste takes a tap")
                 shot("join")
                 app.buttons["Close"].firstMatch.tap()

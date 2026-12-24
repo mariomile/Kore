@@ -20,7 +20,7 @@ own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTest
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
 # Flows written for a vault of their own: the classes that open bench/make-<name>-vault.py's.
 # Every other class opens ci/make-vault.py's.
-types="BackPlacementTests PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableGridTests TypeTableSpeedTests TypeTableTests"
+types="BackPlacementTests PinsTests PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableGridTests TypeTableSpeedTests TypeTableTests"
 search="SearchTests"
 page="PageTests"
 daily="DailyParityTests"

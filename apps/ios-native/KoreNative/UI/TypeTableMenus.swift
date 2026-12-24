@@ -33,7 +33,7 @@ struct TypeViewCommands {
             do {
                 try withAnimation(.koreSnappy) { try state.change(edit) }
             } catch {
-                failed("Couldn't save the view.")
+                failed("Couldn’t save the view.")
             }
         }
         self.filter = filter
@@ -95,11 +95,11 @@ enum TypeRowMenu {
             items.append(TypeMenuItem(title: "Change \(status.name.lowercased())", icon: "Check", sections: options(row, status, actions: actions)))
         }
         items += [
-            TypeMenuItem(title: "Copy Link", icon: "Link") { NoteShare.copyLink(note) },
-            TypeMenuItem(title: "Share", icon: "Share") { actions.share(note) },
-            TypeMenuItem(title: "Move to folder", icon: "FolderMove") { actions.move(note) },
+            TypeMenuItem(title: "Move to…", icon: "FolderMove") { actions.move(note) },
+            TypeMenuItem(title: "Copy link", icon: "Link") { NoteShare.copyLink(note) },
+            TypeMenuItem(title: "Send a copy…", icon: "Share") { actions.share(note) },
         ]
-        return [items, [TypeMenuItem(title: "Delete", icon: "Trash", destructive: true) { actions.delete(note) }]]
+        return [items, [TypeMenuItem(title: "Move to Trash", icon: "Trash", destructive: true) { actions.delete(note) }]]
     }
 
     /// The options of a select field, the current one ticked; picking it
@@ -142,7 +142,7 @@ private struct TypeMenuLine: View {
     }
 
     @ViewBuilder private var label: some View {
-        if let icon = item.icon { Label(item.title, image: icon) } else { Text(item.title) }
+        if let icon = item.icon { MenuLabel(item.title, icon: icon, destructive: item.destructive) } else { Text(item.title) }
     }
 }
 
@@ -153,7 +153,8 @@ extension UIMenu {
     }
 
     private static func element(_ item: TypeMenuItem) -> UIMenuElement {
-        let image = item.icon.flatMap { UIImage.kore($0, size: 20) }
+        // UIKit reads an image's own colour, light and dark included.
+        let image = item.icon.flatMap { UIImage.kore($0, size: 20) }.map { item.destructive ? $0 : $0.withTintColor(Tokens.textSecondary, renderingMode: .alwaysOriginal) }
         if !item.sections.isEmpty { return UIMenu(title: item.title, image: image, children: lines(item.sections).children) }
         return UIAction(title: item.title, image: image, attributes: item.destructive ? .destructive : [], state: item.ticked == true ? .on : .off) { _ in item.run() }
     }

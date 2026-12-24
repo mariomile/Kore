@@ -42,6 +42,20 @@ extension MacNoteTextView {
         return waysOut(of: line).first ?? proposed
     }
 
+    /// Where an arrow or a press puts the caret: never in a folded section,
+    /// which would open under it, but past it the way the arrow goes, or at
+    /// the end of its title (a press, or a section that ends the note).
+    func outOfFolds(_ proposed: NSRange) -> NSRange {
+        guard proposed.length == 0, let styler else { return proposed }
+        let text = string as NSString, back = isPressing || proposed.location < selectedRange().location
+        var caret = proposed.location
+        while let fold = styler.fold(hiding: caret, in: text) {
+            let edge = back || fold.holds(caret: NSMaxRange(fold), in: text) ? fold.location - 1 : NSMaxRange(fold)
+            caret = arrow?.column.map { place(at: $0, edge) } ?? edge
+        }
+        return NSRange(location: caret, length: 0)
+    }
+
     /// The end of the line above the unseen `line` and the start of the one
     /// below, but a post, which takes no caret.
     private func waysOut(of line: NSRange) -> [NSRange] {

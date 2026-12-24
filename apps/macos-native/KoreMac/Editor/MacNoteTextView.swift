@@ -1238,7 +1238,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// AppKit follows a press on the text: the selection is the pointer's.
-    private var isPressing = false
+    private(set) var isPressing = false
 
     /// Opens a web address (`flip`: the other way than Settings says); one of
     /// a video the note shows plays it from its moment.
@@ -1624,6 +1624,7 @@ final class MacNoteTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
         if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
+        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfFolds(ranges[0].rangeValue))] }
         // A post is a closed block (PostBlock), before its own pictures: a
         // caret set on one of them passes over the post, not onto the picture.
         if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
@@ -1821,11 +1822,16 @@ final class MacNoteTextView: NSTextView {
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
         isDeleting = name.hasPrefix("delete")
-        defer { isDeleting = false }
+        arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
+        defer { isDeleting = false; arrow = nil }
         super.doCommand(by: selector)
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }
     }
+
+    /// A key that moves the caret is being carried out; up and down keep `column`.
+    struct Arrow { let column: CGFloat? }
+    private(set) var arrow: Arrow?
 
     /// The column the last arrow up or down kept, and where it left the caret.
     var arrowColumn: (caret: Int, x: CGFloat)?
@@ -1927,6 +1933,7 @@ final class MacNoteTextView: NSTextView {
             guard shouldChangeText(in: at, replacementString: "\t") else { return true }
             storage.replaceCharacters(in: at, with: "\t")
             didChangeText()
+            session?.openBullets(over: line.location)
             setSelectedRange(NSRange(location: sel.location + 1, length: sel.length))
         } else {
             guard let remove = Self.indentUnit(raw) else { return true }

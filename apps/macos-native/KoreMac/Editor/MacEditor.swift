@@ -779,52 +779,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return true
     }
 
-    /// Folds or opens what stands at `location`: its bullet with lines under
-    /// it, else the callout it is in, else the heading over it (⌥⌘[ and ⌥⌘]).
-    func fold(at location: Int, open: Bool?) {
-        guard let view = textView, let storage = view.textStorage else { return }
-        let text = storage.string as NSString
-        let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
-        if foldBullet(line: line, open: open) || foldCallout(at: location, open: open) { return }
-        styler.toggleFold(at: location, in: storage, open: open)
-        foldsChanged()
-    }
-
-    /// What is hidden changed, not the text: what lies over it and Find follow.
-    func foldsChanged() {
-        MainActor.assumeIsolated { find?.noteChanged() }
-        textView?.placeEmbedsSoon()
-        textView?.layoutColumnSoon()
-    }
-
-    /// Folds the bullet on `line` (its marker becomes `+`, as Tauri saves a
-    /// collapsed bullet) or opens it; `open` nil toggles. False when the line
-    /// is no bullet with lines under it. One undo step; the caret leaves the
-    /// lines it hides.
-    @discardableResult
-    func foldBullet(line: NSRange, open: Bool?) -> Bool {
-        guard let view = textView, let storage = view.textStorage else { return false }
-        let text = storage.string as NSString
-        guard let edit = MacMarkdownStyler.bulletFoldEdit(line, text, open: open) else { return false }
-        let block = BlockModel.block(at: line, in: text)
-        let selection = view.selectedRange()
-        guard view.shouldChangeText(in: edit.range, replacementString: edit.marker) else { return false }
-        storage.replaceCharacters(in: edit.range, with: edit.marker)
-        view.didChangeText()
-        // The lines under it hide or show at once, whatever the caret does
-        // next (a fold with the caret on the bullet's own line left them drawn).
-        styler.refold(around: line, in: storage)
-        view.layoutColumnSoon()
-        let lineEnd = MacMarkdownStyler.trimmingNewline(line, text).upperBound
-        if edit.marker == "+", selection.location > lineEnd, selection.location <= NSMaxRange(block) {
-            view.setSelectedRange(NSRange(location: lineEnd, length: 0))
-        } else {
-            view.setSelectedRange(selection)
-        }
-        view.placeEmbedsSoon()
-        return true
-    }
-
     /// A click on a task's box: an open task (to do, in progress, deferred)
     /// is done, a done or cancelled one is open again.
     func toggleTask(lineStart: Int) {

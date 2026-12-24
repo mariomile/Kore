@@ -557,6 +557,7 @@ extension EditorSession {
                 deltas.append(remove > 0 && replace(NSRange(location: start, length: remove), with: "") ? -remove : 0)
             }
         }
+        if step > 0 { openBullets(over: block.location) }
         renumber(around: block.location)
         return deltas.reversed()
     }

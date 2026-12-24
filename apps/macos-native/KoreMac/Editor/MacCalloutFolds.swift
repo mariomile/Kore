@@ -19,41 +19,20 @@ extension MacMarkdownStyler {
         return FoldSection.callouts(in: text, heads: heads)
     }
 
-    /// It has lines to fold, and is not the page a zoom shows.
-    private func canFold(_ fold: FoldSection, in text: NSString) -> Bool {
-        fold.body.length > 0 && !isZoomRoot(fold.body, in: text)
-    }
-
-    /// Out of sight now: folded, without the caret in its body.
-    func isShut(_ fold: FoldSection, in text: NSString) -> Bool {
-        fold.isFolded(toggledCallouts) && canFold(fold, in: text) && !(caret.map { fold.body.holds(caret: $0, in: text) } ?? false)
-    }
-
     /// The callout that can fold at `location`, on its title or in its body.
     func calloutFold(at location: Int, in text: NSString) -> FoldSection? {
         calloutFolds.first { (NSLocationInRange(location, $0.whole) || $0.body.holds(caret: location, in: text)) && canFold($0, in: text) }
     }
 
-    /// The folded callouts the caret goes into or leaves: each shows or hides whole.
-    func callouts(turnedByCaretFrom old: Int?, to new: Int?, in text: NSString) -> [FoldSection] {
-        calloutFolds.filter { fold in
-            func holds(_ caret: Int?) -> Bool { caret.map { fold.body.holds(caret: $0, in: text) } ?? false }
-            return fold.isFolded(toggledCallouts) && holds(old) != holds(new)
-        }
-    }
-
-    /// The folds worked out again after an edit in `lines` (its neighbours
-    /// included); the lines of every callout that came, went or was renamed,
-    /// or nil.
-    func refoldedCallouts(in lines: NSRange, of text: NSString) -> NSRange? {
-        guard !calloutFolds.isEmpty || text.range(of: "[!", options: .literal, range: lines).location != NSNotFound else { return nil }
+    /// The callouts worked out again after an edit in `lines`: every one that
+    /// came, went or was renamed.
+    func refoldedCallouts(in lines: NSRange, of text: NSString) -> [FoldSection] {
+        guard !calloutFolds.isEmpty || text.range(of: "[!", options: .literal, range: lines).location != NSNotFound else { return [] }
         let old = calloutFolds
         calloutFolds = Self.calloutFolds(in: text, fences: fences)
-        guard old != calloutFolds else { return nil }
+        guard old != calloutFolds else { return [] }
         keepToggles(from: old)
-        let changed = old.filter { !calloutFolds.contains($0) } + calloutFolds.filter { !old.contains($0) }
-        guard let first = changed.first else { return nil }
-        return text.paragraphRange(for: changed.dropFirst().reduce(first.whole) { NSUnionRange($0, $1.whole) })
+        return old.filter { !calloutFolds.contains($0) } + calloutFolds.filter { !old.contains($0) }
     }
 
     /// A callout whose title was edited, or that has fewer equal ones above
@@ -81,9 +60,7 @@ extension EditorSession {
         let isShut = styler.isShut(fold, in: text), shutting = open.map { !$0 } ?? !isShut
         guard shutting != isShut else { return false }
         if fold.isFolded(styler.toggledCallouts) != shutting { styler.toggledCallouts.formSymmetricDifference([fold.key]) }
-        if shutting, fold.body.holds(caret: view.selectedRange().location, in: text) {
-            view.setSelectedRange(NSRange(location: MacMarkdownStyler.trimmingNewline(fold.line, text).upperBound, length: 0))
-        }
+        if shutting { leave(fold.body, under: fold.line) }
         styler.restyle(fold.whole, in: storage)
         foldsChanged()
         return true

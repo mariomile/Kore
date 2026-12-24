@@ -343,6 +343,10 @@ extension NoteEditor.Coordinator {
             textViewDidChange(view)
             return true
         }
+        // What the keys' rules write themselves (words on an empty line under a
+        // list) never reaches UIKit's paste: it notes an Undo step even for a
+        // paste its delegate refuses, and undoing both ran past the text's end.
+        if let words = incoming ?? board.string, !words.isEmpty, !textView(view, shouldChangeTextIn: selection, replacementText: words) { return true }
         guard let markdown = incoming else { return false }
         view.edit(selection, markdown)
         view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)

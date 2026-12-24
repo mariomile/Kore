@@ -17,6 +17,7 @@ words for the person using the app: what they can now do, what works better.
 - A tap on Chat or on a tab always opens it, also while the app is busy.
 - Links in the chat to notes whose title ends in a date work.
 - The chat follows a growing answer and fades softly under the header.
+- Links follow every rename and move: by name or path, in properties, tables and boards, and pictures in a folder you move.
 - The cursor keeps the height of a title or heading when it stands after the last letter.
 
 ## 0.3.51 (2026-12-24)

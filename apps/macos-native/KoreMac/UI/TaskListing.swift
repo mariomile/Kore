@@ -11,9 +11,7 @@ final class TaskListing {
     struct Source: Equatable {
         let store: ObjectIdentifier
         let tasks: Int
-        /// The pinned notes, whose groups come first: a save that pins
-        /// nothing and changes no task groups nothing.
-        let pinned: Set<String>
+        let notes: Int
         let filters: TaskFilters
         let day: Date
         let daily: String
@@ -37,26 +35,16 @@ final class TaskListing {
     /// How many times every view was grouped and the tags scanned.
     private(set) var groupings = 0
 
-    private var pins: (store: ObjectIdentifier, version: Int, paths: Set<String>)?
-
-    /// The pinned notes, read again only when the list of notes changed.
-    func pinned(in store: VaultStore) -> Set<String> {
-        let id = ObjectIdentifier(store), version = store.notesVersion
-        if let pins, pins.store == id, pins.version == version { return pins.paths }
-        let paths = Set(store.notes.lazy.filter(\.pinned).map(\.path))
-        pins = (id, version, paths)
-        return paths
-    }
-
     /// Groups again only when `source` changed.
-    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date) {
+    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date, pinned: () -> Set<String>) {
         guard source != self.source else { return }
         self.source = source
         groupings += 1
+        let pins = pinned()
         // Show archived lists the ticked tasks with the open ones.
         let listed = openTasks + (source.filters.archived ? done : [])
         byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, pinned: source.pinned))
+            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, pinned: pins))
         })
         open = openTasks.filter { !$0.checked }.count
         tags = TasksPage.tagCounts(openTasks)

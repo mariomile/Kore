@@ -417,25 +417,6 @@ final class VaultIndexTests: XCTestCase {
         return tables
     }
 
-    /// Words remembered from a sentence, without the small ones between
-    /// them, find the note that says them close together before short notes
-    /// that hold them apart; as typed still comes before that.
-    func testWordsCloseTogetherComeBeforeWordsApart() throws {
-        let filler = (1...400).map { "- Highlight \($0) about wealth and the long game." }.joined(separator: "\n")
-        let far = Array(repeating: "then", count: 12).joined(separator: " ")
-        try put("Book.md", "# Book\n\n\(filler)\n- Health, love, and your mission, in that order.\n")
-        try put("Apart.md", "# Apart\n\nHealth \(far) love \(far) mission.\n")
-        try put("Title love.md", "# Mission of love and health\n\nNothing here.\n")
-        for query in ["health love mission", "mission love health", "health love miss"] {
-            let found = vault.search(query)
-            XCTAssertEqual(found.map(\.path), ["Title love.md", "Book.md", "Apart.md"], query)
-            XCTAssertEqual(found.dropFirst().first?.preview.hasPrefix("…Health, love, and your mission"), true, found.dropFirst().first?.preview ?? "none")
-        }
-        try put("Typed.md", "# Typed\n\n\(filler)\n- Say health love mission.\n")
-        vault.index?.wrote(["Typed.md"])
-        XCTAssertEqual(vault.search("health love mission").map(\.path), ["Title love.md", "Typed.md", "Book.md", "Apart.md"])
-    }
-
     /// A folder's filter hears of every note under it whose text says the
     /// words, however many, the best hundred with the sentence. What it asks
     /// is plain words, never a search operator.

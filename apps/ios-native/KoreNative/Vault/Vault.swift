@@ -386,61 +386,6 @@ struct Vault: Sendable {
         }
     }
 
-    /// Changes a file's bytes from what it holds now (a canvas after an
-    /// edit). Nil from `next` leaves the file as it is.
-    func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
-        let target = url(for: path)
-        if outside != nil {
-            try Self.inPlace(target) { place in
-                if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
-            }
-        } else {
-            guard let data = try next(Data(contentsOf: target)) else { return }
-            try data.write(to: target, options: .atomic)
-        }
-        Vault.wrote(target)
-    }
-
-    /// Reads and writes a file another app may hold too. iCloud Drive and any
-    /// app that has it open wait meanwhile, so none writes between the two.
-    /// One that doesn't let go in time fails this write, never the next.
-    private static func inPlace(_ target: URL, _ body: (URL) throws -> Void) throws {
-        #if canImport(Darwin)
-        let coordinator = NSFileCoordinator()
-        let limit = DispatchWorkItem { coordinator.cancel() }
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3, execute: limit)
-        defer { limit.cancel() }
-        var refused: NSError?
-        var failure: Error?
-        coordinator.coordinate(writingItemAt: target, options: .forMerging, error: &refused) { place in
-            do { try body(place) } catch { failure = error }
-        }
-        if let error = refused ?? failure { throw error }
-        #else
-        try body(target)
-        #endif
-    }
-
-    /// Puts `data` in place of a file: all of it or none, with the file's own
-    /// dates, tags and permissions. In a folder Kore may not write in, it goes
-    /// straight into the file, which gets its old bytes back if that fails.
-    private static func swapIn(_ data: Data, at target: URL) throws {
-        let fm = FileManager.default
-        // A swap only asks the folder: a locked file stays as it is.
-        guard fm.isWritableFile(atPath: target.path) else { throw CocoaError(.fileWriteNoPermission) }
-        if let place = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true) {
-            defer { try? fm.removeItem(at: place) }
-            let next = place.appendingPathComponent(target.lastPathComponent)
-            try data.write(to: next)
-            if (try? fm.replaceItemAt(target, withItemAt: next)) != nil { return }
-        }
-        let old = try Data(contentsOf: target)
-        do { try data.write(to: target) } catch {
-            try? old.write(to: target)
-            throw error
-        }
-    }
-
     /// Takes moved lines back out of `path` (an undone move), only where
     /// they are sure to be the ones that landed: at their place while the
     /// note still starts as the move left it, else the one copy of them in

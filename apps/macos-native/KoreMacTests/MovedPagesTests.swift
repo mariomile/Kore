@@ -69,8 +69,10 @@ final class MovedPagesTests: XCTestCase {
     func testAFolderTakenElsewhereClosesUnlessItsNoteHasWordsLeft() async throws {
         let store = try store(with: ["Trips/Typed.md": "# Typed\n", "Boards/Plan.canvas": "{}", "Kept.canvas": "{}"])
         let typed = editor(on: "Trips/Typed.md", in: store.vault)
-        typed.text.insertText("Late words\n", replacementRange: NSRange(location: 8, length: 0))
-        for name in ["Trips", "Boards"] { try FileManager.default.removeItem(at: store.vault.url(for: name)) }
+        try beforeAnySave {
+            typed.text.insertText("Late words\n", replacementRange: NSRange(location: 8, length: 0))
+            for name in ["Trips", "Boards"] { try FileManager.default.removeItem(at: store.vault.url(for: name)) }
+        }
 
         let gone = await store.gone(among: ["Trips", "Boards", "Boards/Plan.canvas", "Kept.canvas"].map { Departure(path: $0) })
         XCTAssertEqual(gone.map(\.path), ["Boards", "Boards/Plan.canvas"])
@@ -83,8 +85,10 @@ final class MovedPagesTests: XCTestCase {
     func testWordsNotSavedYetBringADeletedNoteBack() async throws {
         let store = try store(with: ["Typed.md": "# Typed\n", "Read.md": "# Read\n"])
         let typed = editor(on: "Typed.md", in: store.vault), read = editor(on: "Read.md", in: store.vault)
-        typed.text.insertText("Late words\n", replacementRange: NSRange(location: 8, length: 0))
-        for name in ["Typed.md", "Read.md"] { try FileManager.default.removeItem(at: store.vault.url(for: name)) }
+        try beforeAnySave {
+            typed.text.insertText("Late words\n", replacementRange: NSRange(location: 8, length: 0))
+            for name in ["Typed.md", "Read.md"] { try FileManager.default.removeItem(at: store.vault.url(for: name)) }
+        }
 
         let gone = await store.gone(among: [Departure(path: "Typed.md"), Departure(path: "Read.md")])
         XCTAssertEqual(gone, [Departure(path: "Read.md")], "only the note with nothing left to save")
@@ -99,10 +103,12 @@ final class MovedPagesTests: XCTestCase {
         let store = try store(with: ["Old.md": "# Trip\n", "Far.md": "# Far\n"])
         let here = editor(on: "Old.md", in: store.vault), far = editor(on: "Far.md", in: store.vault)
         NotificationCenter.default.post(name: .koreRetireEditor, object: "Old.md")
-        here.text.insertText("Typed meanwhile\n", replacementRange: NSRange(location: 7, length: 0))
-        far.text.insertText("Typed too\n", replacementRange: NSRange(location: 6, length: 0))
-        try FileManager.default.moveItem(at: store.vault.url(for: "Old.md"), to: store.vault.url(for: "New.md"))
-        try FileManager.default.moveItem(at: store.vault.url(for: "Far.md"), to: store.vault.url(for: "Near.md"))
+        try beforeAnySave {
+            here.text.insertText("Typed meanwhile\n", replacementRange: NSRange(location: 7, length: 0))
+            far.text.insertText("Typed too\n", replacementRange: NSRange(location: 6, length: 0))
+            try FileManager.default.moveItem(at: store.vault.url(for: "Old.md"), to: store.vault.url(for: "New.md"))
+            try FileManager.default.moveItem(at: store.vault.url(for: "Far.md"), to: store.vault.url(for: "Near.md"))
+        }
 
         MacSession().apply([Departure(path: "Old.md", movedTo: "New.md"), Departure(path: "Far.md", movedTo: "Near.md")])
         for name in ["New.md", "Near.md"] { _ = await store.settle(name) }
@@ -110,6 +116,31 @@ final class MovedPagesTests: XCTestCase {
         XCTAssertEqual(try store.vault.read("Near.md"), "# Far\nTyped too\n")
         XCTAssertFalse(store.exists("Old.md") || store.exists("Far.md"))
         withExtendedLifetime((here, far)) {}
+    }
+
+    /// A save was on its way as another device moved the note, and changed
+    /// it: it makes the old file again, its words go on to the note where it
+    /// is now, and no copy stays behind.
+    func testASaveUnderWayAsItsNoteMovesGoesWithIt() async throws {
+        let store = try store(with: ["Far.md": "# Far\n"])
+        let far = editor(on: "Far.md", in: store.vault)
+        try beforeAnySave {
+            far.text.insertText("Typed too\n", replacementRange: NSRange(location: 6, length: 0))
+            far.session.flush()
+            XCTAssertGreaterThan(far.session.saving, 0)
+            try FileManager.default.removeItem(at: store.vault.url(for: "Far.md"))
+            try "Theirs\n# Far\n".write(to: store.vault.url(for: "Near.md"), atomically: true, encoding: .utf8)
+        }
+
+        let left = [Departure(path: "Far.md", movedTo: "Near.md")]
+        let gone = await store.gone(among: left)
+        XCTAssertTrue(store.exists("Far.md"), "its words are on disk all the while")
+        XCTAssertEqual(gone, left, "the page follows all the same")
+        MacSession().apply(gone)
+        _ = await store.settle("Near.md")
+        XCTAssertEqual(try store.vault.read("Near.md"), "Theirs\n# Far\nTyped too\n")
+        XCTAssertFalse(store.exists("Far.md"))
+        withExtendedLifetime(far) {}
     }
 
     /// A property's value is typed in a field of its own, not in the text: it
@@ -156,6 +187,14 @@ final class MovedPagesTests: XCTestCase {
         _ = await store.settle("One.md")
         XCTAssertEqual(try store.vault.read("One.md"), "New day")
         withExtendedLifetime(two) {}
+    }
+
+    /// Runs `body` with the disk's side of every save held back, so what it
+    /// types is not saved before it moves or deletes the file.
+    private func beforeAnySave(_ body: () throws -> Void) rethrows {
+        EditorSession.saves.suspend()
+        defer { EditorSession.saves.resume() }
+        try body()
     }
 
     private func editor(on path: String, in vault: Vault) -> (session: EditorSession, text: MacNoteTextView) {

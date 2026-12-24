@@ -15,6 +15,9 @@ extension EditorSession {
     /// Words typed at `path`, or in the folder there, that are not on their way to disk yet.
     static func hasWords(at path: String) -> Bool { all.contains { VaultPath.holds(path, $0.place) && $0.hasWords } }
 
+    /// The file at `path` is there only because a save under way made it again.
+    static func hasRemade(at path: String) -> Bool { all.contains { $0.place == path && $0.hasRemade } }
+
     /// Starts the save of what is typed at `path`, or in the folder there. False when nothing waited.
     static func save(at path: String) -> Bool {
         var started = false

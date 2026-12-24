@@ -78,7 +78,8 @@ extension VaultStore {
         for departure in left {
             let moved = departure.movedTo.map { Vault.present(vault.url(for: $0)) } ?? false
             if moved {
-                // A save under way still goes to the old path: it lands before anyone looks there.
+                // A save under way still goes to the old path. It lands first, and its words
+                // go on to the new one with the page (`EditorSession.noteLeft`).
                 _ = await NoteWrites.shared.settled(vault.url(for: departure.path))
                 gone.append(departure)
             } else if await settle(departure.path) { gone.append(Departure(path: departure.path)) }
@@ -86,7 +87,8 @@ extension VaultStore {
         return gone.filter { left in
             // The Mac's disk takes a new name that differs only in capitals for the old one.
             if let new = left.movedTo, new.compare(left.path, options: .caseInsensitive) == .orderedSame { return true }
-            return !Vault.present(vault.url(for: left.path)) && (left.movedTo != nil || !EditorSession.hasWords(at: left.path))
+            let isThere = Vault.present(vault.url(for: left.path))
+            return left.movedTo != nil ? !isThere || EditorSession.hasRemade(at: left.path) : !isThere && !EditorSession.hasWords(at: left.path)
         }
     }
 

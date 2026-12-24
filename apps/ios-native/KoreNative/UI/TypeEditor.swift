@@ -81,6 +81,8 @@ struct TypeEditorSheet: View {
     @State private var memberFolders: [(folder: String, count: Int)] = []
     /// The notes carrying the tag, for the header line.
     @State private var noteCount: Int?
+    /// What the type's notes hold beyond its saved fields, nil until read.
+    @State private var found: [FoundProperty]?
 
     enum Route: Hashable {
         case field(UUID)
@@ -123,6 +125,11 @@ struct TypeEditorSheet: View {
                 tagSection
                 propertiesSection
                 if draft.properties.isEmpty { presetsSection }
+                if let found, !draft.isNew {
+                    TypeFoundSection(type: type.name, found: draft.open(found, types: store.types)) { property in
+                        withAnimation(.koreSmooth) { draft.properties.append(property.property) }
+                    }
+                }
                 newNotesSection
                 TypeViewsSection(draft: $draft, edit: $viewsEdit) { path.append(.view($0)) }
                 advancedSection
@@ -206,6 +213,7 @@ struct TypeEditorSheet: View {
         folders = await store.folders()
         memberFolders = await Task.detached(priority: .userInitiated) { vault.memberFolders(ofType: tag, among: paths) }.value
         noteCount = await store.notes(tagged: key).count
+        found = await store.foundProperties(ofType: key, declared: [])
     }
 
     /// Runs `then`, asking first when there are edits to lose (the discard guard).

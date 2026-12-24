@@ -10,6 +10,7 @@ struct NoteChromeSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { model.present = { sheet = $0 } }
+            .modifier(PropertyNoticeToast(model: model, covered: sheet != nil))
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case let .properties(focus): PropertiesSheet(model: model, focus: focus)

@@ -164,7 +164,7 @@ struct NoteHeader: View {
             .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
             .frame(minHeight: 44)
         }
-        NoteFieldList(model: model)
+        NoteFieldList(model: model, types: [])
     }
 }
 

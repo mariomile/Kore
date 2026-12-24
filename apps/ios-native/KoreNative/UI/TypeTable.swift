@@ -155,7 +155,7 @@ struct TypeTable: View {
         let values = (self.values[target.note.path] ?? [:]).map { (key: $0.key, value: $0.value) }
         let schema = TagSchema(tag: type.tag, icon: type.icon, properties: type.properties)
         return NoteField.fields(values: values, schemas: [schema]).first { $0.key == target.property.key }
-            ?? NoteField(key: target.property.key, name: target.property.name, kind: .text, options: [], target: nil, value: nil, typed: false)
+            ?? NoteField(key: target.property.key, name: target.property.name, kind: .text, options: [], target: nil, value: nil)
     }
 
     private func tapped(_ note: NoteSummary, _ property: SchemaProperty) {

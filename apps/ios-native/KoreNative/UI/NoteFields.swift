@@ -51,6 +51,15 @@ enum ChromeSheet: Identifiable, Equatable {
     }
 }
 
+/// What the page says after a change that went further than the value in
+/// front of the person, with a way back when there is one.
+struct PropertyNotice: Identifiable {
+    let id = UUID()
+    let text: String
+    var icon = "Check"
+    var undo: (() -> Void)?
+}
+
 /// The conflict prompt's answers (Tauri's keepMine, loadTheirs, keepBoth).
 enum ClashChoice { case mine, theirs, both }
 
@@ -127,6 +136,10 @@ final class NoteChromeModel {
     /// The title carries the chevron, so the properties need none of their own.
     var foldsFromTitle: Bool { hasProperties && (titleFold != nil || inlineName != nil) }
     @ObservationIgnored var titleFoldChanged: () -> Void = {}
+    /// What the last change to a property says over the page, with its Undo.
+    var notice: PropertyNotice?
+    /// The property that just joined the note's type: its row shows it.
+    var landed: String?
     /// Writes what the open value editor holds, now. Its page leaves the screen
     /// only once its sheet has slid away: too late for the cell behind it.
     @ObservationIgnored var writeTyped: () -> Void = {}

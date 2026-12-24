@@ -585,7 +585,7 @@ final class EndToEndTests: XCTestCase {
         for tag in ["client", "voice"] { XCTAssertTrue(app.buttons["Tag \(tag)"].firstMatch.exists, tag) }
         p(1)
         shot("typed-tags-open")
-        XCTAssertLessThan(app.buttons["add-property"].firstMatch.frame.minY - app.buttons["Tag client"].firstMatch.frame.maxY, 20, "nothing between the tags and the footer")
+        XCTAssertLessThan(app.buttons["2 empty"].firstMatch.frame.minY - app.buttons["Tag client"].firstMatch.frame.maxY, 20, "nothing between the tags and the quiet line")
     }
 
     func test18APlainNoteShowsItsTags() throws {

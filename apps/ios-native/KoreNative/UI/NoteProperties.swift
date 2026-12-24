@@ -20,34 +20,11 @@ struct PropertiesSheet: View {
     var body: some View {
         NavigationStack(path: $stack) {
             List {
-                ForEach(model.fields) { field in
-                    if field.kind == .checkbox {
-                        Toggle(isOn: Binding(get: { field.value == .bool(true) }, set: { model.set(field.key, .bool($0)) })) {
-                            Text(field.name).font(.kore(.row, .medium))
-                        }
-                        .toggleStyle(.kore)
-                        .frame(minHeight: 44)
-                        .listRowBackground(Color(token: Tokens.surface))
-                        .listRowSeparator(.hidden)
-                        .contextMenu { actions(field) }
-                    } else {
-                        NavigationLink(value: field.key) {
-                            HStack(spacing: Tokens.space3) {
-                                Text(field.name)
-                                    .font(.kore(.row, .medium))
-                                    .foregroundStyle(Color(token: Tokens.text))
-                                Spacer(minLength: Tokens.space2)
-                                Text(field.isEmpty ? "Empty" : field.display)
-                                    .font(.kore(.control))
-                                    .foregroundStyle(Color(token: field.isEmpty ? Tokens.textMuted : Tokens.textSecondary))
-                                    .lineLimit(1)
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .listRowBackground(Color(token: Tokens.surface))
-                        .listRowSeparator(.hidden)
-                        .contextMenu { actions(field) }
-                    }
+                let types = model.types
+                let loose = types.isEmpty ? [] : model.fields.filter { !$0.typed }
+                Section { rows(model.fields.filter { field in !loose.contains { $0.key == field.key } }) }
+                if !loose.isEmpty {
+                    Section { rows(loose) } header: { SectionTitle(text: "Not in \(types.count == 1 ? types[0].name : "its types")") }
                 }
                 Button { adding = true } label: {
                     HStack(spacing: Tokens.space2) {
@@ -92,98 +69,38 @@ struct PropertiesSheet: View {
     }
 }
 
-extension PropertiesSheet {
-    /// Holding a row: rename a loose key, remove it (a typed field clears).
-    @ViewBuilder func actions(_ field: NoteField) -> some View {
-        if !field.typed {
-            Button { renaming = field } label: { Label("Rename", image: "NoteEdit") }
+private extension PropertiesSheet {
+    func rows(_ fields: [NoteField]) -> some View {
+        ForEach(fields) { field in
+            row(field)
+                .listRowBackground(Color(token: Tokens.surface))
+                .listRowSeparator(.hidden)
+                .contextMenu { PropertyActions(field: field, model: model, renaming: $renaming) }
         }
-        Button(role: .destructive) {
-            Haptics.impact(.light)
-            model.set(field.key, nil)
-        } label: { Label(field.typed ? "Clear value" : "Remove property", image: "Trash") }
-    }
-}
-
-/// A new property: its name and what it holds. The note carries it as a
-/// loose key; its type is read back from the value, as Kore does for any
-/// property no tag declares.
-struct AddPropertySheet: View {
-    let model: NoteChromeModel
-    let added: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var kind = NoteField.Kind.text
-    @FocusState private var focused: Bool
-
-    private static let kinds: [(NoteField.Kind, String)] = [(.text, "Text"), (.number, "Number"), (.checkbox, "Checkbox"), (.date, "Date"), (.multiselect, "List"), (.rating, "Rating"), (.relation, "Link")]
-
-    private var key: String { NoteField.key(for: name) }
-
-    private var valid: Bool { !key.isEmpty && !NoteField.reserved.contains(key) && !model.fields.contains { $0.key == key } }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    TextField("Name", text: $name)
-                        .font(.kore(.row))
-                        .focused($focused)
-                        .submitLabel(.done)
-                        .onSubmit(create)
-                        .frame(minHeight: 44)
-                        .listRowBackground(Color(token: Tokens.surface))
-                        .listRowSeparator(.hidden)
-                } header: { SectionTitle(text: "Name") }
-                Section {
-                    ForEach(Self.kinds, id: \.0) { item in
-                        Button { kind = item.0 } label: {
-                            HStack {
-                                Text(item.1).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
-                                Spacer(minLength: 0)
-                                if kind == item.0 { KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent)) }
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(Color(token: kind == item.0 ? Tokens.accentSoft : Tokens.surface))
-                        .listRowSeparator(.hidden)
-                    }
-                } header: { SectionTitle(text: "Type") }
-            }
-            .koreList()
-            .navigationTitle("Add a property")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Label("Cancel", image: "Close") }
-                        .accessibilityLabel("Cancel")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add", action: create).disabled(!valid).fontWeight(.semibold)
-                }
-            }
-            .onAppear { focused = true }
-        }
-        .presentationDetents([.large])
     }
 
-    private func create() {
-        guard valid else { return }
-        let today = Date.now.formatted(.iso8601.year().month().day())
-        let start: FrontmatterValue = switch kind {
-        case .checkbox: .bool(false)
-        case .number, .rating: .number(kind == .rating ? 1 : 0)
-        case .date: .string(today)
-        case .multiselect, .relations: .list([])
-        default: .string("")
+    @ViewBuilder func row(_ field: NoteField) -> some View {
+        if field.kind == .checkbox {
+            Toggle(isOn: Binding(get: { field.value == .bool(true) }, set: { model.set(field.key, .bool($0)) })) {
+                Text(field.name).font(.kore(.row, .medium))
+            }
+            .toggleStyle(.kore)
+            .frame(minHeight: 44)
+        } else {
+            NavigationLink(value: field.key) {
+                HStack(spacing: Tokens.space3) {
+                    Text(field.name)
+                        .font(.kore(.row, .medium))
+                        .foregroundStyle(Color(token: Tokens.text))
+                    Spacer(minLength: Tokens.space2)
+                    Text(field.isEmpty ? "Empty" : field.display)
+                        .font(.kore(.control))
+                        .foregroundStyle(Color(token: field.isEmpty ? Tokens.textMuted : Tokens.textSecondary))
+                        .lineLimit(1)
+                }
+                .frame(minHeight: 44)
+            }
         }
-        model.set(key, start)
-        Haptics.notify(.success)
-        dismiss()
-        // A text, link or list starts empty: open it to fill it in.
-        if start == .string("") || start == .list([]) { added(key) }
     }
 }
 
@@ -215,8 +132,12 @@ struct PropertyEditor: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button(role: .destructive) {
-                        Haptics.impact(.light)
-                        model.set(field.key, nil)
+                        if field.typed {
+                            Haptics.impact(.light)
+                            model.set(field.key, nil)
+                        } else {
+                            model.remove(field)
+                        }
                         dismiss()
                     } label: { Label(field.typed ? "Clear value" : "Remove property", image: "Trash") }
                 } label: { KoreIcon(name: "MoreHorizontal") }
@@ -562,56 +483,10 @@ private struct RelationEditorPage: View {
 
 // MARK: On the page
 
-/// The note's properties above the title, as Kore's note field list on the
-/// iPhone (note-field-list.tsx): a row per field, its name with the kind's
-/// glyph on the left, the whole value on the right. A tap on the value edits
-/// it (a checkbox flips in place); the name opens rename and remove. Empty
-/// fields fold behind "N empty"; "Add a property" ends the list.
-struct NoteFieldList: View {
-    let model: NoteChromeModel
-    @State private var unfolded = false
-    @State private var renaming: NoteField?
-
-    var body: some View {
-        let fields = model.fields
-        let shown = fields.filter { !$0.isEmpty || $0.kind == .checkbox }
-        let folded = fields.count - shown.count
-        if !fields.isEmpty || !model.tags.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(unfolded ? fields : shown) { NotePropertyRow(field: $0, model: model, renaming: $renaming) }
-                HStack(spacing: Tokens.space1) {
-                    footerButton("Add a property", icon: "Plus") { model.present(.addProperty) }
-                    if folded > 0 {
-                        footerButton(unfolded ? "Show less" : "\(folded) empty", icon: "ChevronDown", turned: !unfolded) {
-                            model.folds { unfolded.toggle() }
-                        }
-                    }
-                }
-                .padding(.leading, -Tokens.space2)
-            }
-            .renamesProperty($renaming, model: model)
-        }
-    }
-
-    private func footerButton(_ title: String, icon: String, turned: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: icon, size: 16).rotationEffect(.degrees(turned ? -90 : 0))
-                Text(title)
-            }
-            .font(.kore(.control, .medium))
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.horizontal, Tokens.space2)
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-}
-
 /// One property of a note: its name on the left, its value on the right. A
 /// row of one line is 44 pt for every kind of value, and a value that wraps
-/// keeps its first line level with the name.
+/// keeps its first line level with the name. A field its types don't have is
+/// quieter, with a "+" that offers to add it.
 struct NotePropertyRow: View {
     let field: NoteField
     let model: NoteChromeModel
@@ -619,6 +494,9 @@ struct NotePropertyRow: View {
     @Environment(\.displayScale) private var displayScale
 
     private static let labelWidth: CGFloat = 112
+    private static let buttonSize: CGFloat = 28
+
+    private var isLoose: Bool { !field.typed && !model.types.isEmpty }
 
     var body: some View {
         HStack(alignment: .top, spacing: Tokens.space3) {
@@ -633,7 +511,7 @@ struct NotePropertyRow: View {
                 .contentShape(Rectangle())
             }
             Button(action: tap) {
-                PropertyValue(field: field)
+                PropertyValue(field: field, ink: isLoose ? Tokens.textSecondary : Tokens.text)
                     .padding(.vertical, inset)
                     .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
                     .contentShape(Rectangle())
@@ -641,7 +519,26 @@ struct NotePropertyRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(field.name), \(field.isEmpty ? "empty" : field.display)")
             .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edits the property")
+            if isLoose { more }
         }
+        .opacity(model.isHidden(field) ? 0.6 : 1)
+        .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
+            .fill(Color(token: model.landed == field.key ? Tokens.accentSoft : .clear))
+            .padding(.horizontal, -Tokens.space2))
+        .animation(.koreSmooth, value: model.landed)
+    }
+
+    private var more: some View {
+        Menu { PropertyActions(field: field, model: model, renaming: $renaming) } label: {
+            KoreIcon(name: "Plus", size: 16)
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .frame(width: Self.buttonSize, height: Self.buttonSize)
+                .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+                .frame(width: KoreLayout.rowSingle, height: KoreLayout.rowSingle, alignment: .trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(field.name) to the type")
     }
 
     /// What centres the value's first line in the row, a line of text being
@@ -665,6 +562,7 @@ struct NotePropertyRow: View {
 /// links in the accent, a checkbox as its tick.
 struct PropertyValue: View {
     let field: NoteField
+    var ink = Tokens.text
 
     private static let chipHeight: CGFloat = 24
     private static let tickSize: CGFloat = 20
@@ -704,11 +602,11 @@ struct PropertyValue: View {
             case .relation, .relations:
                 Text(field.display).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.accent))
             case .date:
-                Text(Self.date(field.display)).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
+                Text(Self.date(field.display)).font(.kore(.control)).foregroundStyle(Color(token: ink))
             default:
                 Text(field.display)
                     .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.text))
+                    .foregroundStyle(Color(token: ink))
                     .lineLimit(6)
                     .multilineTextAlignment(.leading)
             }
@@ -722,8 +620,7 @@ struct PropertyValue: View {
     }
 }
 
-/// A property's name, holding its actions: edit, rename (a loose key) and
-/// remove (a typed field only clears, its tag declares it).
+/// A property's name, holding its actions.
 struct PropertyLabelMenu<Label: View>: View {
     let field: NoteField
     let model: NoteChromeModel
@@ -735,18 +632,12 @@ struct PropertyLabelMenu<Label: View>: View {
             if field.kind != .checkbox {
                 Button { model.present(.properties(field.key)) } label: { SwiftUI.Label("Edit", image: "Pencil") }
             }
-            if !field.typed {
-                Button { renaming = field } label: { SwiftUI.Label("Rename", image: "NoteEdit") }
-            }
-            Button(role: .destructive) {
-                Haptics.impact(.light)
-                model.set(field.key, nil)
-            } label: { SwiftUI.Label(field.typed ? "Clear value" : "Remove property", image: "Trash") }
+            PropertyActions(field: field, model: model, renaming: $renaming)
         } label: { label() }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .accessibilityLabel(field.name)
-        .accessibilityHint("Rename or remove")
+        .accessibilityHint("Property actions")
     }
 }
 

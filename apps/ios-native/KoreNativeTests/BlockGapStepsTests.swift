@@ -18,6 +18,27 @@ final class BlockGapStepsTests: XCTestCase {
         }
     }
 
+    /// Words typed right above a block stay a paragraph of their own in any
+    /// Markdown app: a break goes under them where the next line would join
+    /// them, or, a row of dashes, make a heading of them. Deleted, they leave
+    /// the note as it was.
+    func testWordsTypedAboveABlockStayApartFromIt() {
+        let joins = ["words", "2. two", "---", "===", "![a](b.png)", "| a | b |\n| - | - |", "-"]
+        let startsItsOwn = ["- item", "\t- item", "- [ ] task", "1. one", "> quote", "# title", "```\ncode\n```", "***"]
+        for (blocks, newline) in [(joins, "\n\n"), (startsItsOwn, "\n")] {
+            for block in blocks {
+                var page = GapPage("a|\n\n\(block)\n")
+                page.ret()
+                let empty = page.marked, row = page.row, rows = page.rows
+                page.type("M")
+                XCTAssertEqual(page.marked, "a\n\nM|\(newline)\(block)\n")
+                XCTAssertEqual([page.row, page.rows], [row, rows], "nothing moves: \(page.marked.debugDescription)")
+                page.backspace()
+                XCTAssertEqual(page.marked, empty)
+            }
+        }
+    }
+
     /// Random keys on small notes: Return is one line down, Backspace on an
     /// empty line one up, a letter typed or deleted moves nothing, and an
     /// empty line does not vanish when the caret leaves it.
@@ -73,9 +94,9 @@ struct GapPage {
     var caret: Int
 
     init(_ marked: String) {
-        let at = (marked as NSString).range(of: "|").location
-        text = marked.replacingOccurrences(of: "|", with: "") as NSString
-        caret = at
+        let at = (marked as NSString).range(of: "|")
+        text = (marked as NSString).replacingCharacters(in: at, with: "") as NSString
+        caret = at.location
     }
 
     var marked: String { text.replacingCharacters(in: NSRange(location: caret, length: 0), with: "|") }

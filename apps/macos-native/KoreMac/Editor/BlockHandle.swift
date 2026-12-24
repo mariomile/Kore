@@ -308,13 +308,15 @@ extension EditorSession {
     }
 
     /// Takes `block` out of the note; the list it leaves counts on. Returns
-    /// where it was.
+    /// where the caret goes in its place.
     @discardableResult
     func takeOut(_ block: NSRange) -> Int {
         guard let storage = textView?.textStorage else { return block.location }
         let gone = BlockOps.removal(of: block, in: storage.string as NSString)
-        if replace(gone, with: ""), storage.length > 0 { renumber(around: min(gone.location, storage.length - 1)) }
-        return min(gone.location, storage.length)
+        guard replace(gone, with: "") else { return block.location }
+        let caret = BlockGaps.caret(afterRemovalAt: gone.location, in: storage.string as NSString)
+        if storage.length > 0 { renumber(around: min(caret, storage.length - 1)) }
+        return caret
     }
 
     /// Runs `change` as one undo step with the caret on `line`, a card's
@@ -501,13 +503,7 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
             self?.onBlock(line, removes: true) { view, text in
-                // The person's words under a post stay, as Backspace on it leaves them.
-                let left = PostBlock.deletions(at: [line.location], in: text).first
-                let gone = left?.range ?? BlockOps.removal(of: block, in: text)
-                guard self?.replace(gone, with: left?.text ?? "") == true else { return }
-                let length = (view.string as NSString).length
-                view.setSelectedRange(NSRange(location: min(gone.location, length), length: 0))
-                if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }
+                self?.remove([block], in: text)
             }
         })
         return (menu, block)
@@ -574,13 +570,13 @@ extension EditorSession {
         guard let point else {
             let target = dropTarget
             endDrag(in: view)
-            guard let target, let move = BlockOps.relocate(block, to: target, in: text),
-                  editStaysInZoom(move.range) else { return }
+            guard let target, let move = BlockOps.relocate([block], to: target, in: text), let landed = move.starts.first,
+                  editStaysInZoom(move.edit.range) else { return }
             onBlock(line) { view, _ in
-                guard self.replace(move.range, with: move.replacement) else { return }
+                guard self.replace(move.edit.range, with: move.edit.replacement) else { return }
                 MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
-                view.setSelectedRange(NSRange(location: move.caret, length: 0))
-                self.renumber(around: move.caret)
+                view.setSelectedRange(NSRange(location: landed, length: 0))
+                self.renumber(around: landed)
                 // The list the block left counts on too.
                 let left = target > block.location ? block.location : NSMaxRange(block)
                 if left < (view.string as NSString).length { self.renumber(around: left) }

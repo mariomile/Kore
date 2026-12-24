@@ -143,6 +143,35 @@ import XCTest
         }
     }
 
+    /// The hidden YAML over a title takes no room: every note's title starts at one height.
+    func testTheTitleStandsAtOneHeightInEveryNote() throws {
+        func top(_ text: String) throws -> CGFloat {
+            let page = try page(text)
+            let title = try XCTUnwrap(lines(page.text).first(where: \.isTitle)?.rect)
+            return title.minY - (try XCTUnwrap(page.text.header)).frame.maxY
+        }
+        let plain = try top("# Made up\n\nWords.\n")
+        XCTAssertEqual(try top("---\ntype: note\ntags: [one, two]\n---\n# Made up\n\nWords.\n"), plain, accuracy: 0.6, "properties over it")
+        XCTAssertEqual(try top("---\ntype: note\n---\n\n# Made up\n\nWords.\n"), plain, accuracy: 0.6, "and a blank line")
+        XCTAssertEqual(plain, MacTokens.space1, accuracy: 0.6, "as the title drawn from a file's name")
+    }
+
+    /// A link's card has the block gap over it as under it, inside its paragraph.
+    func testALinkCardKeepsTheBlockGapOverIt() throws {
+        for card in ["https://example.com/page", "```embed\nhttps://example.com/page\n```"] {
+            let page = try page("# Made up\n\nWords.\n\n\(card)\n\nMore words.\n")
+            let manager = try XCTUnwrap(page.text.textLayoutManager)
+            var found: MacLinkCardFragment?
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) { fragment in
+                found = fragment as? MacLinkCardFragment
+                return found == nil
+            }
+            let link = try XCTUnwrap(found, card)
+            XCTAssertEqual(link.cardRect.minY - link.layoutFragmentFrame.minY, 6, accuracy: 0.6, card)
+            XCTAssertLessThanOrEqual(link.cardRect.maxY, link.layoutFragmentFrame.maxY + 0.6, "\(card): all of it in its own fragment")
+        }
+    }
+
     func testReturnUnderTheTitleMakesRoomAndBackspaceTakesItBack() throws {
         UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
         let page = try page(Self.fields + "# Harbour plan"), view = page.text

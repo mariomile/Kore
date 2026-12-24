@@ -75,8 +75,8 @@ extension NSTextLayoutFragment {
     }
 
     /// The room above a note's first line that TextKit drops, for what draws
-    /// in it (a picture, a card's edge, a table's header); 0 on any other
-    /// line. The text starts that much lower on the page (`layoutColumn`).
+    /// in it (a picture, a card's edge, a table's header) and for the title;
+    /// 0 on any other line. The text starts that much lower on the page (`layoutColumn`).
     var openingRoom: CGFloat {
         guard let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
               let string = (textElement as? NSTextParagraph)?.attributedString else { return 0 }
@@ -96,7 +96,7 @@ extension NSAttributedString {
     /// a text's first.
     var openingRoom: CGFloat {
         guard length > 0, let style = attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
-        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage]
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage, .macTitle]
         return drawn.contains { attribute($0, at: 0, effectiveRange: nil) != nil } ? style.paragraphSpacingBefore + style.lineSpacing : 0
     }
 }
@@ -1289,6 +1289,8 @@ final class MacNoteTextView: NSTextView {
     var pressedPost: PostPress?
     /// The post under the pointer, by its start.
     var hoveredPost: Int?
+    /// The line made under a post for words, while the caret is on it.
+    var openedLine: PostBlock.Opened?
     /// The words of a post, open for editing on its card.
     var postWords: MacPostWords?
     private(set) lazy var postRing = PostRing(frame: .zero)
@@ -1349,8 +1351,12 @@ final class MacNoteTextView: NSTextView {
     @discardableResult
     func write(_ string: String, over range: NSRange) -> Bool {
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return false }
+        // The text view first puts the caret after `string`, a line too low
+        // when that ends with a newline: no reason to forget the opened line.
+        let opened = openedLine
         storage.replaceCharacters(in: range, with: string)
         didChangeText()
+        openedLine = opened
         return true
     }
 
@@ -1417,7 +1423,9 @@ final class MacNoteTextView: NSTextView {
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection))
-        if !changeAtPost(selection, ""), !press(.delete(selection)) { type("", in: selection, caret: selection.location) }
+        if !deleteSelected(selection), !press(.delete(selection)) {
+            type("", in: selection, caret: selection.location)
+        }
     }
 
     /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
@@ -1640,6 +1648,7 @@ final class MacNoteTextView: NSTextView {
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let made = substitution, selectedRange() != NSRange(location: NSMaxRange(made.range), length: 0) { substitution = nil }
+        if let openedLine, BlockModel.line(at: selectedRange().location, in: string as NSString).location != openedLine.line { self.openedLine = nil }
         updateSelectedPicture()
         placePostRing()
         followCaretSoon()
@@ -1713,7 +1722,7 @@ final class MacNoteTextView: NSTextView {
     override func deleteBackward(_ sender: Any?) {
         let selection = selectedRange()
         if selection.length > 0 {
-            if changeAtPost(selection, "") { return }
+            if deleteSelected(selection) { return }
         } else if substitution != nil {
             if press(.delete(NSRange(location: selection.location - 1, length: 1))) { return }
         } else if picturesAreBlocks, let atom = ImageAtoms.backspace(at: selection.location, in: string as NSString) {
@@ -1724,10 +1733,15 @@ final class MacNoteTextView: NSTextView {
         whileDeleting(true) { super.deleteBackward(sender) }
     }
 
+    /// A selected post or blocks go whole; true when they did.
+    private func deleteSelected(_ selection: NSRange) -> Bool {
+        changeAtPost(selection, "") || session?.removeSelectedBlocks() == true
+    }
+
     /// Delete before a page's card or a post selects it, as Backspace after one.
     override func deleteForward(_ sender: Any?) {
         let selection = selectedRange()
-        if selection.length > 0 ? changeAtPost(selection, "") : selectPageBeside(forward: true) || selectPostBeside(forward: true) { return }
+        if selection.length > 0 ? deleteSelected(selection) : selectPageBeside(forward: true) || selectPostBeside(forward: true) { return }
         whileDeleting(true) { super.deleteForward(sender) }
     }
 

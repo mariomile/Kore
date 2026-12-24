@@ -700,7 +700,7 @@ struct PaneLauncher: View {
     @Environment(\.paneID) private var pane
     @State private var query = ""
     @State private var results: [NoteSummary] = []
-    @State private var highlight = 0
+    @State private var highlight = LitRow()
     @FocusState private var focused: Bool
 
     /// Also the kinds the tab strip's + offers (NewTabPicker).
@@ -740,7 +740,7 @@ struct PaneLauncher: View {
                 .textFieldStyle(.plain)
                 .font(MacTokens.row)
                 .focused($focused)
-                .onSubmit { if let note = results.indices.contains(highlight) ? results[highlight] : results.first { open(note) } }
+                .onSubmit { if let note = results.indices.contains(highlight.index) ? results[highlight.index] : results.first { open(note) } }
                 .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.upArrow) { step(-1) }
                 .accessibilityLabel("Open in this pane")
@@ -766,21 +766,21 @@ struct PaneLauncher: View {
                 .padding(.horizontal, MacTokens.space3)
                 .padding(.bottom, MacTokens.space1)
             ForEach(Array(results.enumerated()), id: \.element.path) { index, note in
-                LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight) { open(note) }
-                    .onPointer { if $0 { highlight = index } }
+                LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight.index) { open(note) }
+                    .onPointerMove { if $0 != nil, let row = highlight.pointed(at: index) { highlight = row } }
             }
         }
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
         guard !results.isEmpty else { return .ignored }
-        highlight = max(0, min(results.count - 1, highlight + by))
+        highlight.light(max(0, min(results.count - 1, highlight.index + by)))
         return .handled
     }
 
     private func refresh() async {
         let q = trimmed
-        highlight = 0
+        highlight.light(0)
         results = []
         if q.isEmpty {
             let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in

@@ -1103,7 +1103,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 switch drawn {
                 case .card(let block):
                     p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
-                    p.paragraphSpacingBefore = blockGap
                     attrs[.macEmbed] = block
                 case .link(let url, let large):
                     let picture = large ? MacCardPicture(of: url, column: columnWidth) : nil
@@ -1112,7 +1111,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     attrs[.macCard] = url; attrs[.macURL] = url
                     attrs[.macCardPicture] = picture
                 }
-                p.paragraphSpacing = blockGap
+                p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
                 attrs[.paragraphStyle] = p
                 s.addAttributes(attrs, range: line)
             } else {
@@ -1257,7 +1256,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if !active, previewsAllowed, let url = Self.cardURL(raw) {
             let p = NSMutableParagraphStyle()
             p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
-            p.paragraphSpacing = blockGap
+            p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
             s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macCard: url, .macURL: url], range: content)
             return
         }
@@ -1270,6 +1269,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let font = MacAppearance.noteFont(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
                              .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 + titleGap : 4, spacing: 4)], range: content)
+            if isTitle { s.addAttribute(.macTitle, value: true, range: content) }
             let marker = NSRange(location: content.location, length: min(markerLength, content.length))
             styleLead(s, marker, of: content, active: active, words: font)
             styleInline(s, text, NSRange(location: NSMaxRange(marker), length: content.length - marker.length), active: active, base: font)
@@ -1789,6 +1789,8 @@ extension NSAttributedString.Key {
     static let macImage = NSAttributedString.Key("app.kore.mac.image")
     /// A collection fence's first line: the card the text view lays over it.
     static let macEmbed = NSAttributedString.Key("app.kore.mac.embed")
+    /// On the note's own title: it stands as high with hidden properties over it or none.
+    static let macTitle = NSAttributedString.Key("app.kore.mac.title")
     /// On a folded heading: the fragment draws the "…" pill after it.
     static let macFolded = NSAttributedString.Key("app.kore.mac.folded")
     /// A `---` line drawn as Tauri's divider (MacRuleFragment).

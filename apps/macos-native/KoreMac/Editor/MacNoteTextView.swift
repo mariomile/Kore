@@ -1277,6 +1277,8 @@ final class MacNoteTextView: NSTextView {
     var pressedPost: PostPress?
     /// The post under the pointer, by its start.
     var hoveredPost: Int?
+    /// The line made under a post for words, while the caret is on it.
+    var openedLine: PostBlock.Opened?
     /// The words of a post, open for editing on its card.
     var postWords: MacPostWords?
     private(set) lazy var postRing = PostRing(frame: .zero)
@@ -1612,6 +1614,7 @@ final class MacNoteTextView: NSTextView {
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
+        if let openedLine, BlockModel.line(at: selectedRange().location, in: string as NSString).location != openedLine.line { self.openedLine = nil }
         updateSelectedPicture()
         placePostRing()
         followCaretSoon()

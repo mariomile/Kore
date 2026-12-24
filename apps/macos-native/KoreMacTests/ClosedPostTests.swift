@@ -167,6 +167,29 @@ import XCTest
         XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
     }
 
+    /// Words written on the page under a post, then deleted: Backspace gets
+    /// back to the post and the note is as it was, its empty lines and its
+    /// last newline too.
+    func testWordsUnderAPostDeletedLeaveTheNoteAsItWas() throws {
+        for after in ["", "\n", "\n\n- [ ] Call the harbour\n", "\n- [ ] Call the harbour\n", "\n\n\nBelow\n"] {
+            let view = try editor("Above\n\n\(Self.ada)\(after)"), before = view.string
+            let post = try XCTUnwrap(PostBlock.at(range("Ada", in: view).location, in: before as NSString))
+            func type(_ keys: String) { for key in keys { view.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+            func backspace(_ times: Int) { for _ in 0..<times { view.deleteBackward(nil) } }
+            for keys in ["", "Hi there"] {
+                view.writeUnder(post)
+                type(keys)
+                backspace(keys.count + 1)
+                XCTAssertEqual(view.string, before, "\(keys.debugDescription) typed, before \(after.debugDescription)")
+                XCTAssertEqual(view.selectedRange(), post.range, "the post is selected, before \(after.debugDescription)")
+            }
+            // Typed on the selected post, the words go under it: the same.
+            type("Hi")
+            backspace(3)
+            XCTAssertEqual(view.string, before, "typed on the post, before \(after.debugDescription)")
+        }
+    }
+
     func testNothingIsSelectedWhileAPostsWordsAreOpen() throws {
         let view = try editor(), post = range(Self.ada, in: view)
         view.setSelectedRange(post)

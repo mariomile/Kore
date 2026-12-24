@@ -1444,8 +1444,12 @@ final class MacNoteTextView: NSTextView {
                 if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
                     let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: web ? LinkPreviews.shared.preview(address)?.title : nil)
-                    type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
-                    if web, XPostCard.head(address) == markdown { onPostCardHead?(address, markdown, selection.location) }
+                    // A post's card brings the lines around it (XPostCard.landing).
+                    let isPost = XPostCard.head(address) == markdown
+                    if isPost || !changeKeepingLines(selection, markdown) {
+                        type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
+                    }
+                    if web, isPost { onPostCardHead?(address, markdown, selection.location) }
                     return true
                 }
                 // In an empty bullet a post's card takes the bullet's place, as deep (iPhone's rule).
@@ -1498,6 +1502,8 @@ final class MacNoteTextView: NSTextView {
         if case .edit(let edit) = PostBlock.change(selection, typing: pasted, caret: selection, in: string as NSString) {
             return type(edit.text, in: edit.range, caret: edit.caret)
         }
+        // On an empty line, as typed words: the lines around stay put.
+        if changeKeepingLines(selection, pasted) { return }
         if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
             type(edit.replacement, in: edit.range, caret: edit.caret)
         } else {

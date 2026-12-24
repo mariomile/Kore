@@ -31,6 +31,20 @@ import XCTest
         XCTAssertEqual(text.selectedRange(), NSRange(location: (text.string as NSString).length, length: 0))
     }
 
+    /// Pasted on the empty line right above a divider, words and a link stay
+    /// apart from it: right under them `---` would make a heading of them.
+    func testWhatIsPastedAboveADividerStaysApartFromIt() {
+        for pasted in ["words", "https://kore.app/x"] {
+            board.clearContents()
+            board.setString(pasted, forType: .string)
+            let text = view("a\n\n\n---\n", selected: NSRange(location: 3, length: 0))
+            XCTAssertTrue(text.pasteAsKore(board))
+            XCTAssertTrue(text.string.hasPrefix("a\n\n"), text.string.debugDescription)
+            XCTAssertTrue(text.string.contains(pasted), text.string.debugDescription)
+            XCTAssertTrue(text.string.hasSuffix("\n\n---\n"), text.string.debugDescription)
+        }
+    }
+
     /// A private note's post is a card with no fetch behind it.
     func testAPrivateNotesPostIsNeverFetched() {
         let post = "https://x.com/kore/status/1868000000000000001"

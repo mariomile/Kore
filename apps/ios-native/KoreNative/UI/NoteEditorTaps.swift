@@ -87,7 +87,7 @@ extension NoteEditor.Coordinator {
             bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
         }
         guard textView.isFirstResponder else { return }
-        if keepOutOfPosts(textView) { return }
+        if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
         // The caret never rests inside a hidden list marker.
         let selection = textView.selectedRange
@@ -138,7 +138,19 @@ extension NoteEditor.Coordinator {
     func textViewDidBeginEditing(_ textView: UITextView) {
         PerfBench.enter()
         defer { PerfBench.leave() }
+        if keepOutOfProperties(textView) { return }
         moveCaret(to: textView.selectedRange.location, in: textView)
+    }
+
+    /// The caret and a selection's edges stay in the text: the properties
+    /// above it are not drawn there. True when it moved them. Not while Undo
+    /// or Redo runs: UIKit puts text back at the selection it sets.
+    private func keepOutOfProperties(_ view: UITextView) -> Bool {
+        let proposed = view.selectedRange
+        guard view.markedTextRange == nil, let start = styler.textStart, proposed.location < start else { return false }
+        if let undo = view.undoManager, undo.isUndoing || undo.isRedoing { return false }
+        view.selectedRange = NSRange(location: start, length: max(NSMaxRange(proposed), start) - start)
+        return true
     }
 
     /// The note's sections, read again when nobody is typing (the bar names
@@ -204,7 +216,7 @@ extension NoteEditor.Coordinator {
         // caret moved between them (an empty heading's `# ` stayed
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
-        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 }, apart: true)
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
         inkMarks?.shownChanged()

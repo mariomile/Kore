@@ -91,12 +91,7 @@ extension NoteEditor.Coordinator {
         // Read by the edit itself. Set after it, the next key paid for the whole
         // page (50 ms): a line that only comes in is styled with its neighbours.
         if edit.range.length > 0 { styler.needsFullRestyle = true }
-        let caret = NSRange(location: edit.caret, length: 0)
-        if edit.range.length > 0 || !edit.text.isEmpty {
-            view.edit(edit.range, edit.text, selecting: caret)
-        } else {
-            view.selectedRange = caret
-        }
+        apply(edit, in: view)
         textViewDidChange(view)
         (view as? NoteTextView)?.revealCaret()
     }

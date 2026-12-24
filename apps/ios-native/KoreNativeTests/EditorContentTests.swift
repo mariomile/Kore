@@ -402,8 +402,6 @@ final class EditorContentTests: XCTestCase {
             ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
             ("- a|", "x\n\ny", "- ax\n\n  y|"),
             ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
-            // In the properties a list is YAML: the paste stays as it was copied.
-            ("---\ntags:\n  - a|\n---\nBody\n", "b\nc", "---\ntags:\n  - ab\nc|\n---\nBody\n"),
         ] {
             let h = EditorHarness(start)
             h.paste(pasted)
@@ -556,15 +554,22 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "```\nbold text\n```", "PST-27: plain text in code, no rich-text Markdown conversion")
     }
 
-    func testPST28_pasteInsideFrontmatterIsPlainText() {
-        let h = opened("---\na: 1\n\n---\nbody")
-        defer { h.tearDown() }
-        let before = h.text
-        h.caret(9)
-        h.paste("---")
-        XCTAssertEqual(h.text, "---\na: 1\n---\n---\nbody", "PST-28: the pasted line lands as plain text (before: \(before.debugDescription), caret \(h.view.selectedRange))")
-        h.caret((h.text as NSString).length)
-        XCTAssertEqual(h.coordinator.styler.needsFullRestyle, false, "PST-28: the blocks below were restyled for the new fence")
+    /// The caret never stands in the hidden properties, so a paste there goes
+    /// where the note's text starts, and one undo takes it back.
+    func testPST28_aPasteNeverEntersTheProperties() {
+        for (note, pasted, want) in [
+            ("---\na: 1\n|\n---\nbody", "---", "---\na: 1\n\n---\n---|body"),
+            ("---\ntags:\n  - a|\n---\nBody\n", "b\nc", "---\ntags:\n  - a\n---\nb\nc|Body\n"),
+        ] {
+            let h = EditorHarness(note)
+            defer { h.tearDown() }
+            let before = h.text
+            h.paste(pasted)
+            XCTAssertEqual(h.marked, want, "PST-28: the text starts with it")
+            XCTAssertEqual(h.coordinator.styler.needsFullRestyle, false, "PST-28: the blocks below were restyled for the new line")
+            h.undo()
+            XCTAssertEqual(h.text, before, "PST-28: one undo takes the whole paste")
+        }
     }
 
     // MARK: UND
@@ -768,7 +773,8 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: empty, effectiveRange: nil), "SYN-30: an empty one keeps its source")
         XCTAssertNotNil(Bundle.main.url(forResource: "katex.min", withExtension: "js"), "SYN-30: KaTeX ships with the app")
         guard let key = spec?.key else { return }
-        let deadline = Date().addingTimeInterval(10)
+        // A Mac under load can take 16 s to start the card's web process; it draws at once after that.
+        let deadline = Date().addingTimeInterval(60)
         while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
         h.caret(at(h, "x^2"))

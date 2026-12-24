@@ -42,13 +42,11 @@ enum Tokens {
     static let amber = rgb(0xF59E0B)
     static let purple = rgb(0xA855F7)
     static let coolgray = rgb(0x9CA3AF)
-    /// The accent glow (`--indigo-400`, `--purple-light`, `--indigo-600`,
-    /// `--purple-glow`, `--indigo-300`): the chat's thinking light, the same
-    /// in both themes.
-    static let glow = [rgb(0x818CF8), rgb(0x9465FF), rgb(0x4F46E5), rgb(0x712FFF), rgb(0xA5B4FC)]
     /// `--scrim`: behind a menu or modal, black in every theme, its strength
     /// an opacity step.
     static let scrim = UIColor.black
+    /// Ink on a scrim, white in every theme.
+    static let onScrim = UIColor.white
     /// `--rule`: the theme's ink at 16%.
     static let rule = UIColor { Palette.rule($0) }
     /// `--border`: hairline dividers, the theme's ink at 7% (8% in dark).
@@ -129,6 +127,7 @@ enum Tokens {
     static let space4: CGFloat = 16
     static let space5: CGFloat = 20
     static let space6: CGFloat = 24
+    static let space8: CGFloat = 32
 
     // MARK: Layout keylines (Apple HIG, Layout and Lists and tables)
     //

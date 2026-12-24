@@ -85,11 +85,22 @@ enum PerfBench {
             DayDriver(count: Int(value("n") ?? "") ?? 10).start()
         case "focus":
             focus()
+        case "busy":
+            busy(for: Double(value("ms") ?? "") ?? 700, times: Int(value("n") ?? "") ?? 20)
         case let name?:
             Task { await StoreBench.run(name, store: store) }
         case nil:
             break
         }
+    }
+
+    /// A phone with too much to do: the main thread is held for `ms`, `times`
+    /// over, with a moment free in between. A quick tap then reaches the app
+    /// late, its down and its up together.
+    private static func busy(for ms: Double, times: Int) {
+        guard times > 0 else { return }
+        Thread.sleep(forTimeInterval: ms / 1000)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { busy(for: ms, times: times - 1) }
     }
 
     /// A tap into the open note, up to the frame that shows its caret:

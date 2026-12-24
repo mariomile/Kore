@@ -11,7 +11,6 @@ struct TypeTableGrid: View {
     let commands: TypeViewCommands
     let actions: TypeRowActions
     @Environment(VaultStore.self) private var store
-    @State private var paneWidth: CGFloat = 0
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -23,30 +22,33 @@ struct TypeTableGrid: View {
                     if let lane = stretch.lane { groupHead(lane, folded: stretch.folded) }
                     if let window = plot.windows[stretch.id], !stretch.rows.isEmpty {
                         TypeTableRows(rows: stretch.rows, window: window, plot: plot, actions: actions, store: store)
-                            .frame(width: max(paneWidth, plot.width), height: window.height)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: window.height)
                     }
                 }
                 if plot.grouping == nil {
                     NewTypeRow(add: actions.addTitled)
-                        .frame(width: max(paneWidth, 1), alignment: .leading)
+                        .containerRelativeFrame(.horizontal, alignment: .leading)
                         .pinnedToLeading()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .gridLine(.bottom)
                 }
                 if !plot.totals.isEmpty { TypeTotalsRow(plot: plot) }
             }
-            .frame(minWidth: paneWidth, alignment: .leading)
+            // Never narrower than the screen, known as the page is laid out:
+            // a width kept in state would lay the whole table out twice.
+            .containerRelativeFrame(.horizontal, alignment: .leading) { [width = plot.width] screen, _ in max(screen, width) }
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(ColumnSnap(stops: plot.stops))
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
     }
 
     private func groupHead(_ lane: BoardLane, folded: Bool) -> some View {
         TypeGroupHead(lane: lane, folded: folded, toggle: { actions.toggle(lane) }, add: {
             if let grouping = plot.grouping { actions.add(lane, grouping) }
         })
-        .frame(width: max(paneWidth, 1), height: TypeTablePlot.groupHeight, alignment: .bottom)
+        .frame(height: TypeTablePlot.groupHeight, alignment: .bottom)
+        .containerRelativeFrame(.horizontal)
         .pinnedToLeading()
         .frame(maxWidth: .infinity, alignment: .leading)
         .gridLine(.bottom)
@@ -65,7 +67,7 @@ private struct ColumnSnap: ScrollTargetBehavior {
     }
 }
 
-private extension View {
+extension View {
     /// Stays at the sideways scroll's left edge.
     func pinnedToLeading(_ stays: Bool = true) -> some View {
         visualEffect { content, proxy in
@@ -79,86 +81,6 @@ private extension View {
         visualEffect { content, proxy in
             content.offset(y: min(max(0, -proxy.frame(in: .scrollView(axis: .vertical)).minY), height))
         }
-    }
-}
-
-// MARK: Header
-
-/// The columns' names. A tap opens the column's menu; the sorted one is in
-/// full ink with its arrow.
-private struct TypeTableHeader: View {
-    let plot: TypeTablePlot
-    let lens: SavedView
-    let commands: TypeViewCommands
-
-    var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                titleCell
-                ForEach(plot.pinned) { cell($0) }
-            }
-            .background(Color(token: Tokens.surfaceApp))
-            .pinnedToLeading(plot.titleStays)
-            ForEach(plot.sliding) { cell($0) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: TypeTablePlot.headerHeight)
-        .background(alignment: .bottom) {
-            // Reaches up behind the status bar, so no row shows above the names.
-            Color(token: Tokens.surfaceApp).frame(height: TypeTablePlot.headerHeight + 120)
-        }
-        .gridLine(.bottom)
-    }
-
-    private var titleCell: some View {
-        let sort = sort(ViewSort.title)
-        return Menu {
-            TypeSortMenu(key: ViewSort.title, kind: "text", sort: sort, commands: commands)
-        } label: {
-            name("Title", sort: sort)
-                .padding(.leading, Tokens.space4)
-                .frame(width: TypeTablePlot.titleWidth, height: TypeTablePlot.headerHeight, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Title")
-        .accessibilityValue(spoken(sort, "text"))
-        .accessibilityIdentifier("column-title")
-        .gridLine(.trailing, shown: !plot.columns.isEmpty)
-    }
-
-    private func cell(_ column: TypeTablePlot.Column) -> some View {
-        let sort = sort(column.id)
-        return Menu {
-            TypeColumnMenu(property: column.property, sort: sort, commands: commands)
-        } label: {
-            name(column.property.name, sort: sort)
-                .padding(.horizontal, TypeTablePlot.cellPadding)
-                .frame(width: column.width, height: TypeTablePlot.headerHeight, alignment: column.trailing ? .trailing : .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(column.property.name)
-        .accessibilityValue(spoken(sort, column.property.type))
-        .accessibilityIdentifier("column-\(column.id)")
-        .gridLine(.trailing, shown: column != plot.columns.last)
-    }
-
-    private func name(_ text: String, sort: ViewSort?) -> some View {
-        HStack(spacing: Tokens.space1) {
-            Text(text).lineLimit(1)
-            if let sort { KoreIcon(name: sort.ascending ? "ArrowUp" : "ArrowDown", size: 14) }
-        }
-        .font(.kore(.secondary, .medium))
-        .foregroundStyle(Color(token: sort == nil ? Tokens.textSecondary : Tokens.text))
-    }
-
-    /// The view's first sort, when it is by this column.
-    private func sort(_ key: String) -> ViewSort? { lens.sorts.first.flatMap { $0.key == key ? $0 : nil } }
-
-    private func spoken(_ sort: ViewSort?, _ kind: String) -> String {
-        let words = TypeLens.sortWords(kind)
-        return sort.map { $0.ascending ? words.ascending : words.descending } ?? ""
     }
 }
 

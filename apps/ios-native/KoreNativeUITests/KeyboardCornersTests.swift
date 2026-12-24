@@ -116,7 +116,8 @@ final class KeyboardCornersTests: XCTestCase {
         checkCorners("settings-search")
     }
 
-    /// The key's field is a secure one: its keyboard has no suggestions bar.
+    /// The key's field is a secure one, whose keyboard the picture leaves out:
+    /// there the check reads the sheet's colour where the keyboard stands.
     func testAISettings() {
         launch(at: "settings")
         tap(app.buttons["AI in Kore"].firstMatch)

@@ -1,7 +1,11 @@
 {
+  "blur Design/ComposerGlow.swift": {
+    "count": 1,
+    "why": "Stands still: the halo is a mask drawn once, and only the light behind it turns."
+  },
   "blur UI/Motion.swift": {
-    "count": 2,
-    "why": "To fix: the thinking glow turns a blurred ring forever, and streamed words sharpen as they arrive."
+    "count": 1,
+    "why": "To fix: streamed words sharpen as they arrive."
   },
   "shadow UI/BlockDrag.swift": {
     "count": 4,

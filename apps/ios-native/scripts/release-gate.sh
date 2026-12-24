@@ -44,12 +44,14 @@ echo "gate: unit (every suite)"
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
 grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
 
-# Two thousand hosted editors wear a process out: a process of their own.
-echo "gate: editor fuzz"
-"$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
-  -derivedDataPath build-chk -only-testing:KoreNativeTests/EditorFuzzTests > "$work/fuzz.log" 2>&1 \
-  || { grep "error:" "$work/fuzz.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz.log)" >&2; exit 1; }
-grep -E "Executed [1-9][0-9]* test" "$work/fuzz.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz.log)" >&2; exit 1; }
+# Two thousand hosted editors wear a process out: a process for each half.
+for half in testRandomEditSequences testRandomEditSequencesSecondHalf; do
+  echo "gate: editor fuzz ($half)"
+  "$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
+    -derivedDataPath build-chk "-only-testing:KoreNativeTests/EditorFuzzTests/$half" > "$work/fuzz-$half.log" 2>&1 \
+    || { grep "error:" "$work/fuzz-$half.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz-$half.log)" >&2; exit 1; }
+  grep -E "Executed [1-9][0-9]* test" "$work/fuzz-$half.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz-$half.log)" >&2; exit 1; }
+done
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 # A fresh app: a demo or a test run can leave a made-up Kore Cloud connection

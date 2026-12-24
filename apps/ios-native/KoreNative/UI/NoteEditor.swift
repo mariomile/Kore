@@ -21,6 +21,8 @@ struct NoteEditorScreen: View {
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
     @State private var blocks = BlockSelectionModel.shared
+    /// The page's middle, across the window.
+    @State private var middle: CGFloat?
     @State private var showAbout = false
     @State private var showVersions = false
     /// The file's text while it carries conflict markers.
@@ -104,15 +106,22 @@ struct NoteEditorScreen: View {
         } else {
             NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
                 store.didSave(path: note.path, text: text)
-            }, onTitleSettled: { title in
+            }, onTitleSettled: { title, old in
                 // The page was left with a new title line: the file takes it.
                 let vault = store.vault, note = note
-                guard !NoteTemplates.isTemplate(note.path, in: vault),
-                      let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
+                guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
+                let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
                           let folder = (note.path as NSString).deletingLastPathComponent
                           return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
-                      }) else { return }
-                Task { _ = try? await store.rename(note, to: stem) }
+                      })
+                Task {
+                    if let stem {
+                        _ = try? await store.rename(note, to: stem, oldTitle: old)
+                    } else {
+                        // A note with no title went by its file's name.
+                        await store.followTitle(of: note.path, from: old ?? NoteNaming.stem(note.path))
+                    }
+                }
             })
         }
     }
@@ -121,6 +130,7 @@ struct NoteEditorScreen: View {
         editorOrConflict
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { middle = $0 }
         // Scrolled, the text fades out under the bar instead of reading
         // through its glass (the editor is UIKit: no system scroll edge).
         .overlay(alignment: .top) { TopEdgeFade(shown: chrome.scrolled) }
@@ -142,22 +152,21 @@ struct NoteEditorScreen: View {
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
-        // Selected blocks: how many and Done, in the place of the folder and ⋯.
+        // Where the note lives (Tauri's two nearest folders, #863), then its
+        // title and section, centred in the bar; while blocks are selected, how many.
+        ToolbarItem(placement: .principal) {
+            NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
+        }
+        // And Done in the place of ⋯.
         if blocks.active {
-            ToolbarItem(placement: .principal) { BlockSelectionCount() }
             ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
         } else {
             noteItems
         }
     }
 
-    /// The note's own items: where it lives, and its actions.
+    /// The note's own actions.
     @ToolbarContentBuilder private var noteItems: some ToolbarContent {
-            // Where the note lives (Tauri's two nearest folders, #863), then
-            // its title and section, centred in the bar.
-            ToolbarItem(placement: .principal) {
-                NoteBarTitle(title: note.displayTitle, folder: note.folder, chrome: chrome)
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
                 // here are in its menu with the note's actions.
@@ -274,9 +283,8 @@ struct NoteEditorScreen: View {
 }
 
 extension EnvironmentValues {
-    /// The editor's tab is the one on screen: a long note behind another tab
-    /// waits to fill in (`PageFill`).
-    @Entry var editorTabActive: Bool = true
+    /// The tab the editor is in; nil outside the tabs, always on screen.
+    @Entry var tabFront: TabFront? = nil
 }
 
 struct NoteEditor: UIViewRepresentable {
@@ -316,7 +324,7 @@ struct NoteEditor: UIViewRepresentable {
     var seed: (() -> String?)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
     /// The note page was left with a changed title line (the words).
-    var onTitleSettled: ((String) -> Void)? = nil
+    var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         let c = Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
@@ -427,8 +435,9 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
-        view.fill = PageFill(view: view, styler: c.styler)
-        view.fill?.isActive = context.environment.editorTabActive
+        let fill = PageFill(view: view, styler: c.styler)
+        view.fill = fill
+        context.environment.tabFront?.add(fill)
         c.observe(UIContentSizeCategory.didChangeNotification) { [weak c, weak view] _ in
             MainActor.assumeIsolated {
                 Tokens.bodySize = Tokens.scaledBody()
@@ -438,7 +447,7 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         c.styler.images = c.images
-        c.styler.folded = HeadingFolds.read(path)
+        c.styler.folded = FoldMemory.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
@@ -568,7 +577,7 @@ struct NoteEditor: UIViewRepresentable {
             case .editText: c.editWords(at: post.range.location)
             }
         }
-        view.willMark = { [weak c, weak view] in
+        view.willInsert = { [weak c, weak view] in
             guard let c, let view, let post = c.selectedPost(in: view) else { return }
             c.writeUnder(post, in: view)
         }
@@ -620,7 +629,6 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        view.fill?.isActive = context.environment.editorTabActive
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.
@@ -767,7 +775,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The title line's words when the note opened, and what to do with
         /// a different one when the page is left.
         var titleAtOpen: String?
-        var onTitleSettled: ((String) -> Void)?
+        var onTitleSettled: ((_ title: String, _ old: String?) -> Void)?
 
         /// A file change that arrived while a word was being composed,
         /// applied once it is committed.

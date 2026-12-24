@@ -50,6 +50,65 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
+    /// Words pasted in a post or right under it go on a line of their own, and
+    /// Undo gives the note back as it was, however many steps it has.
+    func testUndoTakesBackWordsPastedUnderAPost() throws {
+        let post = byline + "  > Words of the post.\n"
+        for (text, caret) in [(post, (post as NSString).length), (post, (post as NSString).length - 3), (post + "\nAfter it.\n", (post as NSString).length)] {
+            for pasted in ["pasted", "two\nlines"] {
+                let h = try editor(text)
+                defer { h.tearDown() }
+                h.caret(caret)
+                h.paste(pasted)
+                XCTAssertTrue(h.text.hasPrefix(post + "\n" + pasted), "on a line of its own: \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+                XCTAssertEqual(h.text, text, "\(pasted.debugDescription) at \(caret) taken back")
+            }
+        }
+    }
+
+    /// Whatever puts words in or takes them out with the caret in a post, the
+    /// words and the post are both there, and Undo gives the note back.
+    func testWordsAndPostsSurviveEveryWayIn() throws {
+        let post = byline + "  > Words of the post.\n", text = "Above it.\n\n" + post + "\nAfter it.\n"
+        let whole = text as NSString, inside = whole.range(of: "of the post"), after = whole.range(of: "After")
+        let words: [(String, (EditorHarness) -> Void)] = [
+            ("paste", { $0.paste("Hi") }),
+            ("pasted lines", { $0.paste("Hi\nyou") }),
+            ("an address", { $0.paste("https://example.com/Hi") }),
+            ("a key", { $0.key("Hi") }),
+            ("dictation", { $0.view.insertText("Hi") }),
+        ]
+        let selections: [(String, NSRange)] = [
+            ("caret in it", NSRange(location: inside.location, length: 0)),
+            ("a word of it", inside),
+            ("over its end", NSRange(location: inside.location, length: after.location + 3 - inside.location)),
+            ("over its start", NSRange(location: 3, length: inside.location - 3)),
+        ]
+        for (place, selection) in selections {
+            for (way, write) in words {
+                let h = try editor(text)
+                defer { h.tearDown() }
+                h.select(selection)
+                let before = h.view.selectedRange
+                write(h)
+                XCTAssertTrue(h.text.contains("Hi"), "\(way), \(place): the words are there: \(h.marked.debugDescription)")
+                XCTAssertTrue(h.text.contains(post) || before.length > (post as NSString).length, "\(way), \(place): the post is whole: \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 8 { h.undo(); steps += 1 }
+                XCTAssertEqual(h.text, text, "\(way), \(place): taken back")
+            }
+            let h = try editor(text)
+            defer { h.tearDown() }
+            h.select(selection)
+            h.cut()
+            var steps = 0
+            while h.view.undoManager?.canUndo == true, steps < 8 { h.undo(); steps += 1 }
+            XCTAssertEqual(h.text, text, "cut, \(place): taken back")
+        }
+    }
+
     /// Two posts saved one after the other are two cards with page between
     /// them, as on the Mac, never one card touching the next.
     func testPostsInARowStandApart() throws {

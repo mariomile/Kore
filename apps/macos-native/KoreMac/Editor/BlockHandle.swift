@@ -478,11 +478,12 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Duplicate", icon: "Layers") { [weak self] in self?.duplicateBlock(at: line) })
         menu.addItem(BlockMenuItem("Copy", icon: "Copy") { [weak self] in
-            guard let text = self?.textView?.string as NSString? else { return }
+            guard let view = self?.textView else { return }
+            let text = view.string as NSString
             // Without its line ids, a page with one of its own.
             let markdown = PageBlocks.copied(BlockOps.markdown(of: [block], in: text), in: text)
             // Menu actions run on the main thread.
-            MainActor.assumeIsolated { RichText.copy(markdown) }
+            MainActor.assumeIsolated { RichText.copy(markdown, to: view.clipboard) }
         })
         if let post = PostBlock.at(line.location, in: text), !PostBlock.words(of: post, in: text).isEmpty {
             menu.addItem(BlockMenuItem("Copy text", icon: "Sym-document-text") { [weak self] in

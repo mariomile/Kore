@@ -268,7 +268,7 @@ extension MacNoteTextView {
     func copyWords(ofPostAt start: Int) {
         let text = string as NSString
         guard let post = PostBlock.at(start, in: text) else { return }
-        RichText.copy(PostBlock.plainText(of: post, in: text))
+        RichText.copy(PostBlock.plainText(of: post, in: text), to: clipboard)
     }
 
     /// Edit text: the post's words as fields on its card. Meanwhile the note

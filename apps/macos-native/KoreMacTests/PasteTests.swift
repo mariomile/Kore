@@ -70,6 +70,21 @@ import XCTest
         XCTAssertEqual(text.string, "- [ ] task")
     }
 
+    /// Copy and cut write the clipboard the editor was given, never the Mac's
+    /// own behind it: the tests that press them count on it.
+    func testCopyAndCutWriteTheEditorsClipboard() {
+        let markdown = NSPasteboard.PasteboardType(RichText.markdownType)
+        let text = view("one **two** three", selected: NSRange(location: 4, length: 7))
+        text.clipboard = board
+        text.copy(nil)
+        XCTAssertEqual(board.string(forType: markdown), "**two**")
+        XCTAssertEqual(board.string(forType: .string), "two")
+        text.setSelectedRange(NSRange(location: 0, length: 4))
+        text.cut(nil)
+        XCTAssertEqual(board.string(forType: markdown), "one ")
+        XCTAssertEqual(text.string, "**two** three")
+    }
+
     func testAWebCopyArrivesAsMarkdown() {
         board.setString("<p><b>Bold</b> and <a href=\"https://kore.app/docs\">a link</a></p>", forType: .html)
         board.setString("Bold and a link", forType: .string)

@@ -1404,8 +1404,12 @@ final class MacNoteTextView: NSTextView {
         super.readablePasteboardTypes + [.png, .tiff, .html, .rtf, .fileURL, NSPasteboard.PasteboardType(RichText.markdownType)]
     }
 
+    /// What copy, cut and paste use: the Mac's clipboard. A test gives its
+    /// own, so a run never replaces what the person copied.
+    var clipboard = NSPasteboard.general
+
     override func paste(_ sender: Any?) {
-        if !pasteAsKore(NSPasteboard.general) { super.paste(sender) }
+        if !pasteAsKore(clipboard) { super.paste(sender) }
         session?.keepInPage()
     }
 
@@ -1417,14 +1421,14 @@ final class MacNoteTextView: NSTextView {
         let text = storage.string as NSString
         let markdown = text.substring(with: selection)
         // Whole blocks copy without their line ids, a page with one of its own (Tauri).
-        RichText.copy(session?.blockMode == true ? PageBlocks.copied(markdown, in: text) : markdown)
+        RichText.copy(session?.blockMode == true ? PageBlocks.copied(markdown, in: text) : markdown, to: clipboard)
     }
 
     override func cut(_ sender: Any?) {
         let selection = selectedRange()
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
-        RichText.copy((string as NSString).substring(with: selection))
+        RichText.copy((string as NSString).substring(with: selection), to: clipboard)
         if !deleteSelected(selection), !press(.delete(selection)) {
             type("", in: selection, caret: selection.location)
         }

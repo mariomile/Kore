@@ -14,8 +14,8 @@ import XCTest
     }
 }
 
-/// The window the sequences' editors stand in, one after the other, and the
-/// pasteboard they paste from. Taller than any of their notes: a caret the
+/// The window the sequences' editors stand in, one after the other, and their
+/// clipboard, never the Mac's own. Taller than any of their notes: a caret the
 /// window's bottom edge cuts would read as a short one.
 @MainActor private final class MacFuzzPage {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 2000), styleMask: [.titled], backing: .buffered, defer: false)
@@ -55,6 +55,7 @@ import XCTest
         view = try XCTUnwrap(find(host))
         session = try XCTUnwrap(view.session)
         page.window.makeFirstResponder(view)
+        view.clipboard = page.board
         // The system's spelling corrections are its own, and come when it likes.
         view.isAutomaticSpellingCorrectionEnabled = false
         // A whole test runs inside one event, and a manager keeps one group for
@@ -109,14 +110,12 @@ import XCTest
     func bold() { press { view.wrap("**") } }
     func moveBlock(up: Bool) { press { _ = view.onMoveBlock?(up) } }
 
-    /// From a pasteboard of the test's own, as ⌘V does from the Mac's.
     func paste(_ string: String) {
         page.board.clearContents()
         page.board.setString(string, forType: .string)
         press { _ = view.pasteAsKore(page.board) }
     }
 
-    /// ⌘X itself: it writes the Mac's own clipboard.
     func cut() { press { view.cut(nil) } }
 
     var canUndo: Bool { session.history.manager.canUndo }

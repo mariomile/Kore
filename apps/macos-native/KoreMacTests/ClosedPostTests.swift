@@ -62,6 +62,15 @@ import XCTest
         view.mouseUp(with: try event(.leftMouseUp, NSPoint(x: point.x, y: point.y + distance)))
     }
 
+    /// Asked again, the text names the same posts: VoiceOver sits on one of them.
+    func testAPostStaysTheSameElement() throws {
+        let view = try editor()
+        let posts = { (view.accessibilityChildren() ?? []).compactMap { $0 as? MacPostBylineElement } }
+        let first = posts(), again = posts()
+        XCTAssertEqual(first.map { $0.accessibilityLabel() }, ["X post by Ada @ada", "X post by Grace @grace"])
+        XCTAssertTrue(zip(first, again).allSatisfy { $0 === $1 } && first.count == again.count)
+    }
+
     func testTheCaretPassesOverPosts() throws {
         let view = try editor()
         view.setSelectedRange(NSRange(location: NSMaxRange(range(Self.grace, in: view)) - 4, length: 0))
@@ -117,10 +126,19 @@ import XCTest
     }
 
     func testAClickBetweenPostsMakesRoom() throws {
+        try clickBetweenPosts(-MacBlock.outer)
+    }
+
+    func testTheRoomBetweenPostsReachesIntoTheirCards() throws {
+        try clickBetweenPosts(MacBlock.outer / 2)
+    }
+
+    /// Clicks `offset` from the lower post's top edge, and writes.
+    private func clickBetweenPosts(_ offset: CGFloat) throws {
         let view = try editor()
         let lower = try XCTUnwrap(PostBlock.at(range("Second", in: view).location, in: view.string as NSString))
         let card = try XCTUnwrap(view.postCard(lower))
-        try press(view, at: NSPoint(x: card.midX, y: card.minY - MacBlock.outer))
+        try press(view, at: NSPoint(x: card.midX, y: card.minY + offset))
         view.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual(view.string, "Above\n\n\(Self.ada)\n\nHi\n\(Self.grace)\n\nBelow\n")
     }
@@ -147,6 +165,21 @@ import XCTest
         view.deleteBackward(nil)
         XCTAssertEqual(view.string, Self.note)
         XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
+    }
+
+    func testNothingIsSelectedWhileAPostsWordsAreOpen() throws {
+        let view = try editor(), post = range(Self.ada, in: view)
+        view.setSelectedRange(post)
+        view.editWords(ofPostAt: post.location)
+        XCTAssertEqual(view.selectedRange().length, 0, "AppKit would paint it grey under the card")
+        let field = try XCTUnwrap(view.postWords?.views.first as? PostWordsField)
+        field.insertText(" More.", replacementRange: field.selectedRange())
+        view.postWords?.finish()
+        let grown = NSRange(location: post.location, length: post.length + 6)
+        XCTAssertEqual(view.selectedRange(), grown, "the post is selected again, whole")
+        view.editWords(ofPostAt: post.location)
+        view.postWords?.finish()
+        XCTAssertEqual(view.selectedRange(), grown, "also when nothing changed")
     }
 
     func testEditTextChangesOnlyTheWords() throws {

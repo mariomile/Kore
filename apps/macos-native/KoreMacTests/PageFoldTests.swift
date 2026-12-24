@@ -37,7 +37,7 @@ import XCTest
     private func wait(_ seconds: TimeInterval = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     /// A note with a title, its properties under it and a section at its end.
-    private func page(lines: Int) -> Page {
+    private func page(lines: Int, footer content: AnyView? = nil) -> Page {
         let styler = MacMarkdownStyler()
         let text = MacNoteTextView(usingTextLayoutManager: true)
         text.isVerticallyResizable = true
@@ -59,13 +59,13 @@ import XCTest
             text.placeEmbedsSoon()
         }
         let column = ColumnWidth(), properties = Section(), foot = Section()
-        func host(_ section: Section) -> ColumnHost<ColumnFrame<Rows>> {
-            let host = ColumnHost(rootView: ColumnFrame(column: column, content: Rows(section: section)))
+        func host(_ content: AnyView) -> ColumnHost<ColumnFrame<AnyView>> {
+            let host = ColumnHost(rootView: ColumnFrame(column: column, content: content))
             host.sizingOptions = [.intrinsicContentSize]
             host.landsFold = { [weak text] in text?.landFold() ?? false }
             return host
         }
-        let accessory = host(properties), footer = host(foot)
+        let accessory = host(AnyView(Rows(section: properties))), footer = host(content ?? AnyView(Rows(section: foot)))
         accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
         footer.onResize = { [weak text] in text?.layoutColumn() }
         text.titleAccessory = accessory
@@ -140,6 +140,41 @@ import XCTest
         let place = footer.frame.minY - clip.bounds.minY
         wait(0.6)
         XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
+    }
+
+    /// Incoming backlinks (Mario 2026-12-23: it dropped in two movements, and
+    /// its titles stayed when it closed): one click is one new height, and
+    /// folded only its header line is left.
+    func testTheBacklinksOpenAndCloseInOneStep() throws {
+        let session = MacSession.current ?? MacSession(), wasOpen = session.backlinksOpen
+        defer { session.backlinksOpen = wasOpen }
+        session.backlinksOpen = false
+        let links = (1...3).map { number in
+            Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
+                     context: "- Moored beside [[Harbour plan]] all week", date: Date(timeIntervalSince1970: Double(number)))
+        }
+        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(links: links).environment(session)))
+        defer { page.window.close() }
+        let footer = try XCTUnwrap(page.text.footer), closed = footer.frame.height
+        XCTAssertLessThan(closed, MacTokens.space8 + 40, "folded, the header line is all there is")
+        func press() -> CGFloat {
+            PageFold.perform { session.backlinksOpen.toggle() }
+            return footer.frame.height
+        }
+        let open = press()
+        XCTAssertGreaterThan(open, closed + 90, "each source has its title and its line in the turn of the click")
+        wait(1)
+        XCTAssertEqual(footer.frame.height, open, accuracy: 0.5, "nothing comes in after it")
+        XCTAssertEqual(press(), closed, accuracy: 0.5, "folded in the turn of the click")
+        wait(1)
+        XCTAssertEqual(footer.frame.height, closed, accuracy: 0.5)
+        // Clicks one after the other, each before the last has settled.
+        for turn in 1...6 {
+            XCTAssertEqual(press(), turn % 2 == 1 ? open : closed, accuracy: 0.5, "click \(turn)")
+            wait(0.08)
+        }
+        wait(1)
+        XCTAssertEqual(footer.frame.height, closed, accuracy: 0.5)
     }
 
     /// Content taller than its host hangs from the host's top.

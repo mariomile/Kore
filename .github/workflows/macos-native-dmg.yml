@@ -41,8 +41,9 @@ jobs:
         run: |
           set -euo pipefail
           version=$(sed -n "s/^ *MARKETING_VERSION: '\(.*\)'/\1/p" apps/macos-native/project.yml | head -1)
-          out=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[].tag_name | select(startswith(\"native-mac-v$version-\"))" | head -1)
-          if [ -n "$out" ]; then echo "::notice::$version is out already ($out): no DMG"; exit 0; fi
+          # Out is what the installed apps are offered; a held build can be made again.
+          feed=$(curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/native-mac-updates/appcast.xml")
+          if grep -qF "/native-mac-v$version-" <<< "$feed"; then echo "::notice::$version is out already: no DMG"; exit 0; fi
           tag="native-mac-v$version-$(date -u +%Y%m%d%H%M)"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -228,6 +229,7 @@ jobs:
       - name: Appcast
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOLD: ${{ contains(github.event.head_commit.message, '[hold]') && '1' || '' }}
         run: |
           set -euo pipefail
           # The feed the installed apps check (SUFeedURL in project.yml): one
@@ -261,6 +263,14 @@ jobs:
           </rss>
           XML
           cat appcast.xml
+          # "[hold]" beside "[dmg]": a signed build to check by hand first. Its
+          # feed waits on its own release, where no installed app looks;
+          # ci/offer-update.sh puts that same file in the real one.
+          if [ -n "$HOLD" ]; then
+            gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=appcast.xml" --jq .browser_download_url
+            exit 0
+          fi
           feed=native-mac-updates
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$feed" --jq .id 2>/dev/null || true)
           # A 404 prints its JSON body: only a number is a release id.
@@ -283,7 +293,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for old in $(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/native-mac-v$VERSION-" --jq '.[].ref'); do
-            [ "$old" = "refs/tags/$TAG" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$old"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/${old#refs/tags/}" > /dev/null 2>&1 || gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$old"
           done
       - name: Clean up the keychain
         if: always()

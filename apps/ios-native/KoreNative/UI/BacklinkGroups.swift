@@ -379,8 +379,3 @@ enum BlockContext {
         return slice(lines, start..<end, dedent: indent(line)).joined(separator: "\n")
     }
 }
-
-extension VaultStore {
-    /// The day a daily note's path is for, or nil for any other note.
-    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
-}

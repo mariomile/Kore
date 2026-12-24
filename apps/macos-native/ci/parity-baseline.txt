@@ -43,6 +43,8 @@ Sort ascending = in the words of the field's kind (TypeLens.sortWords): A to Z, 
 Sort descending = in the words of the field's kind (TypeLens.sortWords): A to Z, Earliest first
 Then by, ascending = under Then sort by this
 Then by, descending = under Then sort by this
+Add date = "Calendar" under Add a view brings the Date it needs (TypeViewsEdit)
+Add status = "Board" under Add a view brings the Status it needs (TypeViewsEdit)
 Field name = Property name
 Tags that build on this one | all-notes/tag-children-filter.tsx
 Opening your vault | app-boot-screen.tsx
@@ -253,7 +255,6 @@ Retry install | settings/update-field.tsx
 You're up to date. | settings/update-field.tsx
 Retry update install | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
-Move to a day | sidebar/sidebar-day-drop.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
 Already in the list | tags/options-list-editor.tsx
@@ -281,7 +282,6 @@ Add task | tasks/task-quick-add.tsx
 Call Anna tomorrow at 3pm p1 #Project | tasks/task-quick-add.tsx
 Understood | tasks/task-quick-add.tsx
 Priority: none → ! → !! | tasks/task-row.tsx
-Clear date | tasks/task-schedule-calendar.tsx
 Add a task in plain words (Q) | tasks/tasks-screen.tsx
 Couldn’t load tasks. | tasks/tasks-screen.tsx
 Cycle the selection | tasks/tasks-screen.tsx

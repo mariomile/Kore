@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 enum AISelection {
     private static var popover: NSPopover?
+    private static let privacy = "Its content is never sent to an AI."
 
     static func show(in view: MacNoteTextView, vault: Vault) {
         let text = view.string as NSString
@@ -26,7 +27,7 @@ enum AISelection {
         guard !NoteText.isPrivate(view.string) else {
             let alert = NSAlert()
             alert.messageText = "This note is private"
-            alert.informativeText = "Its content is never sent to an AI."
+            alert.informativeText = privacy
             alert.runModal()
             return
         }
@@ -75,11 +76,10 @@ enum AISelection {
     fileprivate static func run(_ pick: Pick) {
         guard let view = pick.view else { return }
         popover?.close()
-        let model = AIResultModel(prompt: pick.prompt)
+        let model = AIResultModel(prompt: pick.prompt) { answer(pick, by: $0) }
         let card = AIResultCard(model: model,
                                 replace: { apply(pick, model.text, replace: true) },
                                 insert: { apply(pick, model.text, replace: false) },
-                                retry: { model.start(pick.selection, vault: pick.vault) },
                                 close: { popover?.close() })
         let host = NSHostingController(rootView: card)
         host.sizingOptions = [.preferredContentSize]
@@ -89,7 +89,28 @@ enum AISelection {
         pop.animates = true
         popover = pop
         pop.show(relativeTo: anchor(in: view, range: pick.range), of: view, preferredEdge: .maxY)
-        model.start(pick.selection, vault: pick.vault)
+        model.start()
+    }
+
+    /// The prompt's answer from `choice` itself: on the device, as an agent
+    /// CLI, or from its provider. The note may have turned private since the
+    /// card opened, so every run asks again.
+    private static func answer(_ pick: Pick, by choice: ChatModelChoice) -> AsyncThrowingStream<String, Error> {
+        guard let view = pick.view, !NoteText.isPrivate(view.string) else {
+            return AsyncThrowingStream { $0.finish(throwing: LLM.Failure(message: "This note is private. \(privacy)")) }
+        }
+        let system = LLMWire.transformSystemPrompt
+        let prompt = AIBuiltIns.render(pick.prompt.body, selection: pick.selection)
+        func text(from engine: ChatEngine) -> AsyncThrowingStream<String, Error> {
+            engine.text(for: prompt, tools: VaultTools(vault: pick.vault, allowPrivate: false))
+        }
+        if DemoEngine.on { return text(from: DemoEngine()) }
+        if let host = choice.host {
+            return text(from: host.engine(system: system + " Do not use any tools.", model: choice.model, effort: ChatSettings.effort))
+        }
+        if choice.onDevice { return AppleEngine.stream(system: system, prompt: prompt) }
+        guard let config = choice.config else { return AsyncThrowingStream { $0.finish(throwing: ChatError.noKey) } }
+        return LLM.stream(config, system: system, prompt: prompt)
     }
 
     private static func apply(_ pick: Pick, _ result: String, replace: Bool) {
@@ -106,49 +127,55 @@ enum AISelection {
     }
 }
 
+/// One prompt's run behind the card: its words as they stream in, and the
+/// model they come from.
 @MainActor
 @Observable
 final class AIResultModel {
+    typealias Answer = @MainActor (ChatModelChoice) -> AsyncThrowingStream<String, Error>
+
     let prompt: AIPrompt
-    var text = ""
-    var error: String?
-    var working = false
+    private(set) var choice: ChatModelChoice
+    private(set) var text = ""
+    private(set) var error: String?
+    private(set) var working = false
+    private let answer: Answer
     @ObservationIgnored nonisolated(unsafe) private var task: Task<Void, Never>?
 
-    init(prompt: AIPrompt) { self.prompt = prompt }
+    init(prompt: AIPrompt, choice: ChatModelChoice = ChatSettings.model, answer: @escaping Answer) {
+        self.prompt = prompt
+        self.choice = choice
+        self.answer = answer
+    }
 
-    /// The default model answers: on the device, from its provider, or as an agent CLI.
-    func start(_ selection: String, vault: Vault) {
+    /// Runs the prompt, afresh when it already ran: on `other`, else on the
+    /// model of the last run. The default model stays what it is.
+    func start(on other: ChatModelChoice? = nil) {
         task?.cancel()
+        if let other { choice = other }
         text = ""
         error = nil
-        let rendered = AIBuiltIns.render(prompt.body, selection: selection)
-        let stream: AsyncThrowingStream<String, Error>
-        let choice = ChatSettings.model
-        if choice.onDevice {
-            stream = AppleEngine.stream(system: LLMWire.transformSystemPrompt, prompt: rendered)
-        } else if let config = choice.config, AIStore.shared.apiKey(for: config) != nil || config.provider == .chatgpt {
-            stream = LLM.stream(config, system: LLMWire.transformSystemPrompt, prompt: rendered)
-        } else if let engine = MacChatEngine.make(system: LLMWire.transformSystemPrompt + " Do not use any tools.", profile: nil, vault: vault) {
-            stream = engine.text(for: rendered, tools: VaultTools(vault: vault, allowPrivate: false))
-        } else {
-            error = "Install Claude Code or Codex, or add a provider in Settings > AI in Kore."
-            return
-        }
         working = true
+        let stream = answer(choice)
         task = Task { [weak self] in
+            var failure: String?
             do {
                 for try await chunk in stream {
-                    guard let self, !Task.isCancelled else { break }
+                    guard let self, !Task.isCancelled else { return }
                     self.text += chunk
                 }
             } catch is CancellationError {
             } catch {
-                self?.error = error.localizedDescription
+                failure = error.localizedDescription
             }
-            self?.working = false
+            // A run that a retry replaced says nothing about the new one.
+            guard let self, !Task.isCancelled else { return }
+            self.error = failure
+            self.working = false
         }
     }
+
+    func cancel() { task?.cancel() }
 
     deinit { task?.cancel() }
 }
@@ -157,7 +184,6 @@ private struct AIResultCard: View {
     let model: AIResultModel
     let replace: () -> Void
     let insert: () -> Void
-    let retry: () -> Void
     let close: () -> Void
 
     var body: some View {
@@ -177,7 +203,10 @@ private struct AIResultCard: View {
             }
             .frame(minHeight: 40, maxHeight: 260)
             HStack(spacing: MacTokens.space2) {
-                SettingsButton(title: "Retry", icon: "Refresh", kind: .link, disabled: model.working, action: retry)
+                HStack(spacing: 0) {
+                    SettingsButton(title: "Retry", icon: "Refresh", kind: .link) { model.start() }
+                    RetryModelMenu(current: model.choice) { model.start(on: $0) }
+                }
                 Spacer()
                 SettingsButton(title: "Discard", kind: .link, action: close)
                 let ready = !model.working && model.error == nil && !model.text.isEmpty
@@ -191,5 +220,31 @@ private struct AIResultCard: View {
             }
         }
         .popoverCard(width: 420)
+        // Discard, a choice or a click outside: the model stops there.
+        .onDisappear { model.cancel() }
+    }
+}
+
+/// The arrow beside Retry: the models of the chat's menu, the one that
+/// answered marked. A pick runs the prompt again on that model, this once.
+private struct RetryModelMenu: View {
+    let current: ChatModelChoice
+    let pick: (ChatModelChoice) -> Void
+
+    var body: some View {
+        Menu {
+            ModelOptions(sections: AIStore.shared.modelSections(current: current), shown: \.listed, picked: current, pick: pick)
+        } label: {
+            KoreIcon(name: "ChevronDown", size: 12, spoken: "Retry with another model, now \(current.macName)")
+                .foregroundStyle(MacTokens.accent)
+                .frame(width: 24, height: 26)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Retry with another model")
+        .accessibilityIdentifier("ai-retry-model")
     }
 }

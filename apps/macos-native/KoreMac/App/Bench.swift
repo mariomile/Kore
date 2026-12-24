@@ -83,6 +83,11 @@ struct Bench {
             await media()
             return
         }
+        // `-KoreBenchProfile YES`: only where the slow actions spend their time.
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") {
+            await profileActions()
+            return
+        }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }
@@ -150,11 +155,12 @@ struct Bench {
     /// done and undone six times under `sample`.
     private func profileActions() async {
         let session = session
-        let pairs: [(String, () -> Void, () -> Void)] = [
+        var pairs: [(String, () -> Void, () -> Void)] = [
             ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
             // A fresh tab each time: the page's first build, as the timed round sees it.
             ("page all notes first", { session.newTab(.allNotes) }, { session.closeActiveTab() }),
             ("page tasks first", { session.newTab(.tasks) }, { session.closeActiveTab() }),
+            ("page graph first", { session.newTab(.graph) }, { session.closeActiveTab() }),
             ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
             ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
             ("month", { session.showsMonth = true }, { session.showsMonth = false }),
@@ -164,7 +170,11 @@ struct Bench {
                 UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
                 MacAppearance.accentChanged()
             }, { session.showsSettings = false }),
+            ("split right", { session.split(.right) }, { session.closePane(session.tabs[session.active].focus) }),
         ]
+        if let collectionKey {
+            pairs.append(("collection first", { session.newTab(.type(collectionKey)) }, { session.closeActiveTab() }))
+        }
         session.go(.today); await settle()
         for (label, there, back) in pairs {
             let sampler = Self.startSample(seconds: 4)

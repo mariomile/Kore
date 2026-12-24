@@ -117,7 +117,7 @@ extension EditorSession {
     /// Typing or deleting over all of the zoomed item keeps the item, and a
     /// page a page (`ZoomedItem.replaced`). True when it made that edit instead.
     func keepsZoomedItem(_ range: NSRange, _ string: String?) -> Bool {
-        guard !caretRulesOff, let string, let view = textView, view.undoManager?.isUndoing != true, view.undoManager?.isRedoing != true,
+        guard !caretRulesOff, let string, let view = textView, !view.isRestoring,
               let edit = styler.zoomedItem(in: view.string as NSString)?.replaced(range, with: string, in: view.string as NSString) else { return false }
         blockMode = false
         if replace(edit.range, with: edit.replacement) { view.setSelectedRange(NSRange(location: edit.caret, length: 0)) }
@@ -130,7 +130,7 @@ extension EditorSession {
     func keepInPage() {
         guard mayStray, let view = textView, let storage = view.textStorage, !view.hasMarkedText() else { return }
         mayStray = false
-        guard view.undoManager?.isUndoing != true, view.undoManager?.isRedoing != true,
+        guard !view.isRestoring,
               let item = styler.zoomedItem(in: storage.string as NSString) else { return }
         let edits = item.strays(in: storage.string as NSString, fences: styler.fences)
         guard !edits.isEmpty else { return }
@@ -150,7 +150,7 @@ extension EditorSession {
     /// An edit may have left a line at the margin of the zoomed item: checked
     /// at the end of the key, command or menu that made it, else this turn.
     func checkForStrays() {
-        guard styler.zoom != nil, !mayStray, textView?.undoManager?.isUndoing != true, textView?.undoManager?.isRedoing != true else { return }
+        guard styler.zoom != nil, !mayStray, textView?.isRestoring != true else { return }
         mayStray = true
         DispatchQueue.main.async { [weak self] in self?.keepInPage() }
     }
@@ -255,7 +255,7 @@ extension MacNoteTextView {
                   let page = styler.pages.first(where: { $0.line.location == start }) else { return true }
             let origin = fragment.layoutFragmentFrame.origin
             let rect = box.offsetBy(dx: origin.x + self.textContainerOrigin.x, dy: origin.y + self.textContainerOrigin.y)
-            let element = MacPageElement()
+            let element = self.pageElements.next { MacPageElement() }
             element.open = { [weak self] in self?.session?.openPage(at: start) }
             element.setAccessibilityRole(.link)
             element.setAccessibilityLabel("Open " + card.title)

@@ -28,6 +28,25 @@ import XCTest
         XCTAssertEqual(PropertyLine.fold(lines, hidden: ["owner"]).shown.map(\.key), ["language"])
         XCTAssertEqual(PropertyLine.fold(Array(lines.prefix(2)), hidden: ["owner"]).label, "1 hidden")
         XCTAssertNil(PropertyLine.fold(Array(lines.prefix(2)), hidden: []).label)
+        let kept = PropertyLine.fold(lines, hidden: [], kept: Set(lines.map(\.key)))
+        XCTAssertEqual(kept.shown, lines, "a field just emptied keeps its row")
+        XCTAssertNil(kept.label)
+    }
+
+    /// The note's own field stays the row it was: a picker open on it, or the
+    /// keyboard, would go with a row of another kind.
+    func testTheNotesOwnFieldKeepsItsKindWhenEmptied() {
+        for (yaml, kind) in [("- calm", "multiselect"), ("- \"[[Tide table]]\"", "relations"), ("2031-03-04", "date"), ("\"[[Tide table]]\"", "relation"), ("12", "number")] {
+            let text = "---\nberths:\(yaml.hasPrefix("-") ? "\n  " : " ")\(yaml)\n---\nBody\n"
+            let line = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: [])[0]
+            XCTAssertEqual(line.type, kind)
+            let after = NoteText.settingProperty(text, key: "berths", value: line.emptied)
+            let emptied = PropertyLine.lines(values: NoteText.frontmatterValues(after), types: [], kept: ["berths": kind])
+            XCTAssertEqual(emptied.map(\.type), [kind], "\(kind): its row stays")
+            XCTAssertTrue(emptied.allSatisfy(\.isEmpty), "\(kind): with nothing in it")
+        }
+        let typed = PropertyLine(key: "stage", name: "Stage", type: "select", value: .string("Moored"), typed: true)
+        XCTAssertNil(typed.emptied, "a type's field leaves nothing in the note")
     }
 
     func testAFoldedPanelFollowsItsNoteAndItsFolder() {

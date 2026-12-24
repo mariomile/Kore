@@ -166,6 +166,11 @@ final class NoteFind {
         guard let session, let view else { return }
         session.styler.styleTail(through: NSMaxRange(hit))
         view.scrollRangeToVisible(hit)
+        // The other matches there, now rather than with the next layout.
+        defer {
+            view.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            paint()
+        }
         guard !session.embedded, let scroll = view.enclosingScrollView else { return }
         // Clear of the bar over the page's top.
         view.textLayoutManager?.textViewportLayoutController.layoutViewport()
@@ -190,7 +195,9 @@ final class NoteFind {
         let span = NSRange(location: start, length: min(storage.length, NSMaxRange(shown) + Self.overdraw) - start)
         painted = span
         for key in [NSAttributedString.Key.backgroundColor, .foregroundColor] { layout.removeRenderingAttribute(key, for: layout.documentRange) }
-        for (index, hit) in matches.ranges.enumerated() where NSIntersectionRange(hit, span).length > 0 {
+        // The match it is on wears its wash however far it is: Find goes there
+        // next, and the text is drawn on arrival, before this is asked again.
+        for (index, hit) in matches.ranges.enumerated() where index == active || NSIntersectionRange(hit, span).length > 0 {
             guard let from = content.location(content.documentRange.location, offsetBy: hit.location),
                   let to = content.location(from, offsetBy: hit.length), let range = NSTextRange(location: from, end: to) else { continue }
             layout.addRenderingAttribute(.backgroundColor, value: index == active ? MacTokens.foundActiveNS : MacTokens.foundNS, for: range)

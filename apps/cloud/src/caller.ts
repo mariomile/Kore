@@ -33,14 +33,18 @@ export function cleanWhy(value: unknown): string | null {
   return cleaned === '' ? null : cleaned
 }
 
-/** An agent name as typed at consent: one line, trimmed, capped; empty falls back. */
+/** One line, trimmed and capped, without the invisible characters that could disguise it. */
+function oneLineName(name: string): string {
+  return name
+    .replaceAll(/\p{Cf}/gu, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_AGENT_NAME)
+}
+
+/** An agent name as it gives it or as typed at consent; empty falls back. */
 export function cleanAgentName(name: string, fallback: string): string {
-  const cleaned = name.replaceAll(/\s+/g, ' ').trim().slice(0, MAX_AGENT_NAME)
-  if (cleaned !== '') {
-    return cleaned
-  }
-  const backup = fallback.replaceAll(/\s+/g, ' ').trim().slice(0, MAX_AGENT_NAME)
-  return backup === '' ? 'Agent' : backup
+  return oneLineName(name) || oneLineName(fallback) || 'Agent'
 }
 
 /** The caller an OAuth grant's props describe; anything malformed reads as read-only. */

@@ -1,7 +1,7 @@
 {
-  "apps/cloud/src/consent.ts": {
-    "count": 12,
-    "reason": "Kore Cloud worker's OAuth consent page: a self-contained HTML response served by Cloudflare, with no access to the app's token files."
+  "apps/cloud/src/page.ts": {
+    "count": 19,
+    "reason": "The shell of Kore Cloud's own browser pages: self-contained HTML served by Cloudflare, with no access to the app's token files."
   },
   "apps/desktop/index.html": {
     "count": 2,

@@ -36,6 +36,7 @@
     "./tasks/task-vault": "./src/tasks/task-vault.ts",
     "./tags/tag-type": "./src/tags/tag-type.ts",
     "./x/post-note": "./src/x/post-note.ts",
+    "./cloud/agent-brands": "./src/cloud/agent-brands.ts",
     "./cloud/worker-version": "./src/cloud/worker-version.ts",
     "./cloud/storage-plan": "./src/cloud/storage-plan.ts",
     "./cloud/upload": "./src/cloud/upload.ts",
@@ -64,6 +65,7 @@
     "ai": "^7.0.181",
     "defuddle": "^0.19.1",
     "kysely": "^0.28.17",
+    "simple-icons": "^16.28.0",
     "ulidx": "^2.4.1",
     "yaml": "^2.9.0",
     "zod": "^4.6.7"

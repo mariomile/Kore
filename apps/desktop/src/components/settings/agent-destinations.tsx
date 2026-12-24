@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react'
 import { siClaude, siCursor } from 'simple-icons'
 import { claudeConnectorInstallUrl, type KoreCloudAgent } from '@kore/core'
+import { CLOUD_AGENT_BRANDS, OPENAI_PATH, isAgentHost } from '@kore/core/cloud/agent-brands'
 import { Check, ChevronRight, Terminal } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { BrandMark, GROK_PATH, OPENAI_PATH } from './provider-brands'
+import { BrandMark } from './provider-brands'
 
 /**
  * How Kore gets into an agent: an install link that opens its connector
@@ -52,42 +53,36 @@ const INSTINCT_PATH =
 export const CLOUD_AGENTS: readonly CloudAgentDestination[] = [
   {
     id: 'claude',
-    name: 'Claude',
+    ...CLOUD_AGENT_BRANDS.claude,
     where: 'Web, desktop and iPhone',
-    path: siClaude.path,
     addBy: {
       kind: 'install',
       url: claudeConnectorInstallUrl,
       howTo: 'Claude opens Add custom connector with Kore filled in: press Add.',
     },
-    hosts: ['claude.ai', 'claude.com'],
     matches: /claude/i,
   },
   {
     id: 'chatgpt',
-    name: 'ChatGPT',
+    ...CLOUD_AGENT_BRANDS.chatgpt,
     where: 'Web and app',
-    path: OPENAI_PATH,
     addBy: {
       kind: 'connector',
       url: 'https://chatgpt.com/plugins',
       howTo:
         'In ChatGPT, open Plugins, press +, choose Add custom MCP server and paste the link as the Server URL.',
     },
-    hosts: ['chatgpt.com', 'openai.com'],
     matches: /chatgpt|openai/i,
   },
   {
     id: 'grok',
-    name: 'Grok',
+    ...CLOUD_AGENT_BRANDS.grok,
     where: 'Web and app',
-    path: GROK_PATH,
     addBy: {
       kind: 'connector',
       url: 'https://grok.com/connectors',
       howTo: 'In Grok, open Connectors, choose New Connector, then Custom, and paste the link.',
     },
-    hosts: ['grok.com', 'x.ai'],
     matches: /grok|xai/i,
   },
   {
@@ -115,10 +110,6 @@ export const MAC_AGENTS = [
 
 export type MacAgent = (typeof MAC_AGENTS)[number]
 
-function servesHost(destination: CloudAgentDestination, host: string): boolean {
-  return destination.hosts.some((site) => host === site || host.endsWith(`.${site}`))
-}
-
 /** Coding agents sign in to Kore Cloud from the computer they run on. */
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -144,7 +135,7 @@ export function cloudAgentOf(agent: KoreCloudAgent): CloudAgentDestination | und
   }
   const host = agent.host ?? null
   return CLOUD_AGENTS.find((destination) =>
-    host !== null ? servesHost(destination, host) : destination.matches.test(agent.name),
+    host !== null ? isAgentHost(destination.hosts, host) : destination.matches.test(agent.name),
   )
 }
 

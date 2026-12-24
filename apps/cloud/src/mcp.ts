@@ -25,7 +25,7 @@ export const SERVER_INFO = {
   name: 'kore-cloud',
   title: 'Kore',
   version: '0.1.0',
-  icons: [{ src: ICON_DATA_URI, mimeType: 'image/png', sizes: ['64x64'] }],
+  icons: [{ src: ICON_DATA_URI, mimeType: 'image/png', sizes: ['128x128'] }],
 } as const
 
 const rpcRequestSchema = z.object({

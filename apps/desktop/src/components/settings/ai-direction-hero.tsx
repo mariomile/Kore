@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react'
+import { GROK_PATH, OPENAI_PATH } from '@kore/core/cloud/agent-brands'
 import { siClaude } from 'simple-icons'
 import { ArrowRight } from '@/components/icons'
-import { BrandMark, GROK_PATH, OPENAI_PATH } from './provider-brands'
+import { BrandMark } from './provider-brands'
 
 const KORE_MARK = new URL('../kore-mark.png', import.meta.url).href
 const AI_PATHS = [siClaude.path, OPENAI_PATH, GROK_PATH] as const

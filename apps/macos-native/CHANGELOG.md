@@ -23,6 +23,7 @@ words for the person using the app.
 - Rename or move a note or a folder and every tab, split and Back lead to it in its new place, and keep saving there. A note deleted on another device or by another app closes its page and Kore says so; words you had just typed are saved first.
 - Links follow every rename and move: by name or by path, with their own words, to a heading or a block, in properties, tables and canvases, and pictures in a folder you move. A link to another note with the same name stays on that note.
 - **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
+- Shift-Tab with part of a list selected keeps exactly your words selected, and Undo after a corrected word leaves no letters behind.
 - The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
 - Quitting right after you type no longer leaves Kore stuck.
 - A chat answer survives a dropped connection.

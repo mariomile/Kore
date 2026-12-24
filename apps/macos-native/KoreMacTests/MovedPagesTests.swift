@@ -109,13 +109,21 @@ final class MovedPagesTests: XCTestCase {
         trip.text.addSubview(field)
         window.contentView = trip.text
         XCTAssertTrue(window.makeFirstResponder(field))
-        PropertyDraft.open = PropertyDraft(id: UUID(), write: { trip.session.rewrite { $0.contains("city") ? $0 : "---\ncity: Rome\n---\n" + $0 } }, drop: {})
+        var city = "Rome"
+        PropertyDraft.open = PropertyDraft(id: UUID(), write: { trip.session.rewrite { NoteText.settingFrontmatter($0, key: "city", value: city) } }, drop: {})
         defer { PropertyDraft.open = nil }
 
         _ = await store.settle("Far.md")
         XCTAssertFalse(trip.text.string.contains("city"), "another note's page leaves the field alone")
         _ = await store.settle("Trip.md")
-        XCTAssertEqual(try store.vault.read("Trip.md"), "---\ncity: Rome\n---\n# Trip\n")
+        XCTAssertTrue(try store.vault.read("Trip.md").contains("city: Rome"), "on disk once it settled")
+
+        city = "Lisbon"
+        try FileManager.default.moveItem(at: store.vault.url(for: "Trip.md"), to: store.vault.url(for: "Away.md"))
+        MacSession().apply([Departure(path: "Trip.md", movedTo: "Away.md")])
+        _ = await store.settle("Away.md")
+        XCTAssertTrue(try store.vault.read("Away.md").contains("city: Lisbon"), "where the note is now")
+        XCTAssertFalse(store.exists("Trip.md"), "nothing is written at the old name")
         withExtendedLifetime((window, far)) {}
     }
 

@@ -590,14 +590,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var textUpdate: DispatchWorkItem?
     private func scheduleText() {
         textUpdate?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, let view = self.textView else { return }
-            if let storage = view.textStorage { self.styler.refreshMoments(in: storage) }
-            self.onText(view.string)
-            MainActor.assumeIsolated { self.agentMarks.update() }
-        }
+        let work = DispatchWorkItem { [weak self] in self?.sendText() }
         textUpdate = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+    }
+
+    private func sendText() {
+        textUpdate?.cancel()
+        textUpdate = nil
+        guard let view = textView else { return }
+        if let storage = view.textStorage { styler.refreshMoments(in: storage) }
+        onText(view.string)
+        MainActor.assumeIsolated { agentMarks.update() }
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
@@ -816,21 +820,20 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// for the disk.
     private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
     /// Writes queued and not yet done.
-    private var saving = 0
+    private(set) var saving = 0
     /// Keeps a write queued behind a failed one from merging its lines away.
     private let chain = NoteSaveChain()
 
     /// Writes now if anything is unsaved. The text this write puts on disk is
     /// the next write's base straight away, so writes in a row never read as
-    /// a conflict with each other. False when nothing is written.
-    @discardableResult
-    func flush() -> Bool {
+    /// a conflict with each other.
+    func flush() {
         pending?.cancel()
         pending = nil
-        guard retiredBy == nil, dirty, let text = textView?.string else { return false }
+        guard retiredBy == nil, dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
-        if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return false }
+        if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
         let (vault, path, was, chain) = (vault, place, base, chain)
         // The list and the page at the note's new path hear of it as of any write.
         let saved = movedTo == nil ? onSaved : { _ in NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
@@ -881,7 +884,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 }
             }
         }
-        return true
     }
 
     /// The other side of a clash and the text both started from, while the
@@ -953,6 +955,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let at = was.location <= same ? was.location : min(length, max(0, was.location + length - all.length))
         view.setSelectedRange(NSRange(location: at, length: 0))
         flush()
+        // One pick, not typing: the page shows it now. A beat behind, the
+        // field's old value was drawn again as its card closed.
+        sendText()
     }
 
     // MARK: Who wrote each line
@@ -1052,12 +1057,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The note left its path: for `new`, with the words typed here meanwhile,
     /// or for good. The page of a `day` stays, empty again.
     func noteLeft(for new: String?, day: Bool) {
+        // First of all: taking the words in may write them itself, and nothing
+        // is written at the old path any more.
+        if let new { (movedTo, retiredBy) = (new, nil) }
         takeInWords()
-        if let new {
-            movedTo = new
-            retiredBy = nil
-            flush()
-        }
+        if new != nil { flush() }
         guard day else { return }
         pending?.cancel()
         pending = nil

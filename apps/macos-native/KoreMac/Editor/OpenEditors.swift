@@ -19,8 +19,11 @@ extension EditorSession {
     static func save(at path: String) -> Bool {
         var started = false
         for editor in all where editor.place == path {
+            // Counted, as taking the words in may write them itself.
+            let before = editor.saving
             editor.takeInWords()
-            if editor.flush() { started = true }
+            editor.flush()
+            if editor.saving > before { started = true }
         }
         return started
     }

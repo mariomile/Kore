@@ -1156,6 +1156,8 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        let received = CACurrentMediaTime()
+        pressedLink = nil
         endHover()
         forceTaken = false
         pressedPost = nil
@@ -1180,7 +1182,7 @@ final class MacNoteTextView: NSTextView {
         }
         // A link opens when the press ends as a click: held harder, it peeks instead (`force`).
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) {
-            pressedLink = target
+            pressedLink = (target, event.timestamp, received, CACurrentMediaTime())
             return
         }
         // So does a tag (TagClick.swift).
@@ -1208,7 +1210,7 @@ final class MacNoteTextView: NSTextView {
     /// link's glyphs in this view.
     var onForceLink: ((String, NSRect) -> Void)?
     /// The link a press began on, opened on mouse up unless it was force-clicked.
-    var pressedLink: String?
+    var pressedLink: (target: String, down: CFTimeInterval, received: CFTimeInterval, hit: CFTimeInterval)?
     /// The tag a press began on, and what a click on one does.
     var pressedTag: String?
     var onTag: ((String, NSPoint) -> Void)?

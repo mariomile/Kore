@@ -35,7 +35,9 @@ struct ReplyTable: Equatable {
             let line = lines[index].trimmingCharacters(in: .whitespaces)
             // A row looks like its header; a list item naming `[[Note|label]]` is no row.
             guard head.hasPrefix("|") ? line.hasPrefix("|") : isBareRow(line) else { break }
-            let row = cells(line, arriving: streaming && index == lines.count - 1)
+            let arriving = streaming && index == lines.count - 1
+            var row = cells(line, arriving: arriving)
+            if arriving, let last = row.popLast() { row.append(ReplyEmbed.settled(last)) }
             rows.append(header.indices.map { $0 < row.count ? row[$0] : "" })
             index += 1
         }

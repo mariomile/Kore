@@ -77,11 +77,4 @@ final class NoteMarksFlowUITests: KoreFlowTestCase {
         sleep(2)
         shot(app, "marks-dark")
     }
-
-    /// The middle of `frame` (screen points), as a coordinate in the app.
-    private func point(_ app: XCUIApplication, _ frame: CGRect) -> XCUICoordinate {
-        let origin = app.windows.firstMatch.frame.origin
-        return app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
-    }
 }

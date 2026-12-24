@@ -45,17 +45,23 @@ final class AgentInputTests: XCTestCase {
 
     func testOwnToolsAreAllowedAndFileToolsStayInTheVault() {
         let root = "/Users/mario/Vault"
-        XCTAssertTrue(ClaudeCodeEngine.permits("mcp__linear__list_issues", [:], root: root), "the user's own MCP tools")
-        XCTAssertTrue(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault/Notes/Plan.md"], root: root))
-        XCTAssertTrue(ClaudeCodeEngine.permits("Edit", ["file_path": "Notes/Plan.md"], root: root), "relative to the vault")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/.ssh/id_ed25519"], root: root))
-        XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": "../Vault-other/x.md"], root: root), "no climbing out")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault-other/x.md"], root: root), "a sibling folder is outside")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root), "no shell")
-        XCTAssertTrue(ClaudeCodeEngine.permits("Glob", ["pattern": "**/*.md"], root: root), "a vault-relative pattern")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "/Users/mario/Documents/**"], root: root), "an absolute pattern outside")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "../*"], root: root), "a pattern that climbs out")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "~/.ssh/id_ed25519"], root: root), "the home folder")
+        XCTAssertTrue(ClaudeCodeEngine.permits("mcp__linear__list_issues", [:], root: root, privatePaths: ["Journal/Secret.md"]), "the user's own MCP tools")
+        XCTAssertTrue(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault/Notes/Plan.md"], root: root, privatePaths: ["Journal/Secret.md"]))
+        XCTAssertTrue(ClaudeCodeEngine.permits("Edit", ["file_path": "Notes/Plan.md"], root: root, privatePaths: ["Journal/Secret.md"]), "relative to the vault")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/.ssh/id_ed25519"], root: root, privatePaths: ["Journal/Secret.md"]))
+        XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": "../Vault-other/x.md"], root: root, privatePaths: ["Journal/Secret.md"]), "no climbing out")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault-other/x.md"], root: root, privatePaths: ["Journal/Secret.md"]), "a sibling folder is outside")
+        for file in ["Notes/run.sh", ".obsidian/app.md", "Notes/.hidden/x.md", "assets/photo.md", ""] {
+            XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": file], root: root, privatePaths: ["Journal/Secret.md"]), "not a note: \(file)")
+        }
+        for tool in ["Read", "Write", "Edit"] {
+            XCTAssertFalse(ClaudeCodeEngine.permits(tool, ["file_path": "journal/SECRET.md"], root: root, privatePaths: ["Journal/Secret.md"]), "\(tool): a private note, in any letter case")
+        }
+        XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root, privatePaths: ["Journal/Secret.md"]), "no shell")
+        XCTAssertTrue(ClaudeCodeEngine.permits("Glob", ["pattern": "**/*.md"], root: root, privatePaths: ["Journal/Secret.md"]), "a vault-relative pattern")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "/Users/mario/Documents/**"], root: root, privatePaths: ["Journal/Secret.md"]), "an absolute pattern outside")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "../*"], root: root, privatePaths: ["Journal/Secret.md"]), "a pattern that climbs out")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "~/.ssh/id_ed25519"], root: root, privatePaths: ["Journal/Secret.md"]), "the home folder")
     }
 
     func testCursorReadsButNeverWritesOrOpensAPrivateNote() throws {
@@ -85,6 +91,84 @@ final class AgentInputTests: XCTestCase {
         XCTAssertEqual(AgentCLI.denyPatterns("idea [draft] (v2).md"), ["idea [draft] (v2).md", "idea ?draft? ?v2?.md"])
         XCTAssertTrue(CursorEngine.permissions(privatePaths: ["idea [draft].md"]).contains("Read(idea ?draft?.md)"))
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
+    }
+
+    func testClaudeCodeMayWriteOnlyTheVaultsNotesAndNeverAPrivateOne() throws {
+        for own in [false, true] {
+            let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)
+            func value(_ flag: String) throws -> String { arguments[try XCTUnwrap(arguments.firstIndex(of: flag)) + 1] }
+            XCTAssertEqual(try value("--permission-mode"), "default")
+            let settings = try JSONSerialization.jsonObject(with: Data(try value("--settings").utf8)) as? [String: [String: [String]]]
+            let rules = try XCTUnwrap(settings?["permissions"])
+            XCTAssertEqual(rules["allow"], [], "Kore answers for each file")
+            for rule in ["Read(//v/Secret.md)", "Edit(//v/Secret.md)", "Edit(//v/.kore/**)", "Edit(//v/**/.*/**)", "Bash"] {
+                XCTAssertEqual(rules["deny"]?.contains(rule), true, "denied: \(rule)")
+            }
+        }
+    }
+
+    func testKoreAnswersForEachFileClaudeCodeAsksAbout() throws {
+        for own in [false, true] {
+            let lines = ClaudeCodeLines(root: "/v", privatePaths: ["Secret.md"], allowOwnTools: own)
+            func decision(_ tool: String, _ file: String) throws -> String? {
+                let call: [String: Any] = ["subtype": "hook_callback", "callback_id": "fence", "input": ["tool_name": tool, "tool_input": ["file_path": file]]]
+                var sent = ""
+                _ = lines.read(CodexEngine.json(["type": "control_request", "request_id": "7", "request": call])) { sent = $0 }
+                let answer = try JSONSerialization.jsonObject(with: Data(sent.utf8)) as? [String: Any]
+                let response = answer?["response"] as? [String: Any]
+                XCTAssertEqual(response?["request_id"] as? String, "7")
+                return ((response?["response"] as? [String: Any])?["hookSpecificOutput"] as? [String: Any])?["permissionDecision"] as? String
+            }
+            XCTAssertEqual(try decision("Write", "/v/Plan.md"), "allow")
+            XCTAssertEqual(try decision("Read", "/v/Secret.md"), "deny")
+            XCTAssertEqual(try decision("Edit", "/v/Secret.md"), "deny")
+            XCTAssertEqual(try decision("Write", "/elsewhere/Plan.md"), "deny")
+        }
+    }
+
+    func testALinkInTheVaultLeadsNowhereElseAndARefusalShows() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("kore-links-\(UUID().uuidString)")
+        let root = base.appendingPathComponent("vault"), away = base.appendingPathComponent("away")
+        for folder in [root, away] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Linked"), withDestinationURL: away)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Gone.md"), withDestinationURL: away.appendingPathComponent("Gone.md"))
+        func writes(_ file: String) -> Bool { ClaudeCodeEngine.permits("Write", ["file_path": file], root: root.path, privatePaths: []) }
+        XCTAssertTrue(writes("New folder/New.md"))
+        XCTAssertFalse(writes("Linked/New.md"), "a linked folder leads out")
+        XCTAssertFalse(writes("Gone.md"), "a link to a file not there yet")
+
+        let lines = ClaudeCodeLines(root: root.path, privatePaths: ["Secret.md"], allowOwnTools: false)
+        let call: [String: Any] = ["type": "tool_use", "id": "1", "name": "Read", "input": ["file_path": root.path + "/Secret.md"]]
+        let refused: [String: Any] = ["type": "tool_result", "tool_use_id": "1", "content": "No", "is_error": true]
+        for (type, block) in [("assistant", call), ("user", refused)] {
+            for case .chat(.activity(let line)) in lines.read(CodexEngine.json(["type": type, "message": ["content": [block]]]), send: { _ in }) {
+                XCTAssertTrue(line.failed, "never shown as read")
+                XCTAssertEqual(type, "user", "shown once it is known")
+            }
+        }
+    }
+
+    func testWhatClaudeCodeChangedCanBeUndone() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-undo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let lines = ClaudeCodeLines(root: root.path, privatePaths: [], allowOwnTools: false)
+        func change(_ tool: String, leaving after: String, _ result: [String: Any]) throws -> [NoteChange]? {
+            try after.write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
+            let call: [String: Any] = ["type": "tool_use", "id": "1", "name": tool, "input": ["file_path": root.path + "/Plan.md"]]
+            _ = lines.read(CodexEngine.json(["type": "assistant", "message": ["content": [call]]])) { _ in }
+            let done: [String: Any] = ["type": "user", "message": ["content": [["type": "tool_result", "tool_use_id": "1", "content": "ok"]]], "tool_use_result": result]
+            for case .chat(.activity(let line)) in lines.read(CodexEngine.json(done), send: { _ in }) { return line.changes }
+            XCTFail("no line for \(tool)")
+            return nil
+        }
+        XCTAssertEqual(try change("Write", leaving: "new", ["type": "create", "originalFile": NSNull()]), [NoteChange(path: "Plan.md", before: nil, after: "new")])
+        XCTAssertEqual(try change("Edit", leaving: "- a\n- c\n", ["originalFile": "- a\n- b\n- c\n", "oldString": "- b", "newString": ""]),
+                       [NoteChange(path: "Plan.md", before: "- a\n- b\n- c\n", after: "- a\n- c\n")], "a deleted line goes with its line end")
+        XCTAssertEqual(try change("Edit", leaving: "a\r\nc\r\n", ["originalFile": "a\nb\n"]),
+                       [NoteChange(path: "Plan.md", before: "a\r\nb\r\n", after: "a\r\nc\r\n")], "a note with Windows line ends")
+        XCTAssertNil(try change("Edit", leaving: "x", ["filePath": "Plan.md"]), "a result that doesn't say what was there offers no Undo")
     }
 
     func testPastedFilesAndPicturesAttachButWordsStayWithTheField() {

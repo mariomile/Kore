@@ -325,7 +325,8 @@ enum ActivityLog {
     struct UndoOutcome: Sendable {
         var restored: [String] = []
         var removed: [String] = []
-        var renamedAway: [String] = []
+        /// What is no longer at its path: the removed files and the renamed ones.
+        var departures: [Departure] = []
         /// Lines written since in the notes that went back, which stay.
         var stayed = 0
         var left: [LeftNote] = []
@@ -361,7 +362,7 @@ enum ActivityLog {
             case .renameBack(let target, let text):
                 try renameBack(step.path, to: target, text, in: vault)
                 restored(target)
-                outcome.renamedAway.append(step.path)
+                outcome.departures.append(Departure(path: step.path, movedTo: target))
             case .moveBack(let target, let text):
                 let there = Disk.read(target, root: vault.root)
                 guard there.isFree(for: text) else { return LeftNote(path: target, reason: "a note is there again") }
@@ -377,10 +378,12 @@ enum ActivityLog {
         }
         switch step.action {
         case .remove, .moveBack:
+            let target: String? = if case .moveBack(let target, _) = step.action { target } else { nil }
             guard (try? vault.trash(step.path)) != nil else {
                 return LeftNote(path: step.path, reason: "couldn’t be moved to the trash")
             }
             outcome.removed.append(step.path)
+            outcome.departures.append(Departure(path: step.path, movedTo: target))
         case .rewrite, .renameBack:
             break
         }
@@ -429,17 +432,13 @@ struct ActivityPage: View {
         let sittings = ActivityLog.sittings(commits)
         PageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                PageTitle("Activity").frame(height: 56)
+                PageTitle("Activity").frame(height: MacTokens.pageBar)
                 Text("What you and your agents changed in this vault, newest first.")
                     .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
                 if noHistory {
                     EmptyState(icon: "History", title: "Turn on backup to see activity",
-                               detail: "Activity is read from the vault’s backup history: once backup is on, everything you and your agents change is listed here.")
-                    HStack {
-                        Spacer()
-                        SettingsButton(title: "Open backup settings") { session.openSettings(.sync) }
-                        Spacer()
-                    }
+                               detail: "Activity is read from the vault’s backup history: once backup is on, everything you and your agents change is listed here.",
+                               action: ("Open backup settings", { session.openSettings(.sync) }))
                 } else if loaded {
                     content(sittings)
                 }
@@ -599,37 +598,30 @@ private struct UndoSittingDialog: View {
     @State private var result: (words: String, left: [ActivityLog.LeftNote])?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
-            Text("Undo \(sitting.author.label)’s changes?").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
+        DialogCard(title: "Undo \(sitting.author.label)’s changes?") {
             if let result {
-                Text(result.words)
+                DialogText(result.words)
                     .accessibilityIdentifier("activity.undo.left")
-                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, MacTokens.space2)
                 ForEach(result.left, id: \.path) { note in
                     HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                         Text(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)
-                            .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
-                        Text(note.reason).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+                            .font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                        Text(note.reason).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
                     }
+                    .padding(.vertical, MacTokens.space1)
                 }
             } else {
-                Text("This puts back \(sitting.notes.count == 1 ? "1 note" : "\(sitting.notes.count) notes") as they were before. What was written since stays. The undo shows up here as your own change, so you can undo it too.")
-                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                DialogText("This puts back \(sitting.notes.count == 1 ? "1 note as it was" : "\(sitting.notes.count) notes as they were") before. What was written since stays. The undo shows up here as your own change, so you can undo it too.")
             }
-            HStack(spacing: MacTokens.space2) {
-                Spacer()
-                SettingsButton(title: result == nil ? "Cancel" : "Close") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                if result == nil {
-                    SettingsButton(title: busy ? "Undoing…" : "Undo changes", kind: .primary, disabled: busy) { Task { await run() } }
-                        .keyboardShortcut(.defaultAction)
-                }
+        } foot: {
+            SettingsButton(title: result == nil ? "Cancel" : "Close", kind: .soft) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            if result == nil {
+                SettingsButton(title: busy ? "Undoing…" : "Undo changes", kind: .primary, disabled: busy) { Task { await run() } }
+                    .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, MacTokens.space2)
         }
-        .dialogCard(width: 440)
     }
 
     private func run() async {
@@ -642,9 +634,8 @@ private struct UndoSittingDialog: View {
         // notices go out where their observers expect them.
         let outcome = ActivityLog.apply(plan.steps, in: vault)
         for path in outcome.restored { store.noteChangedOnDisk(path) }
-        let gone = outcome.removed + outcome.renamedAway
-        for path in gone { store.noteRemovedOnDisk(path) }
-        session.leave(gone)
+        for left in outcome.departures { store.noteRemovedOnDisk(left.path) }
+        session.apply(await store.gone(among: outcome.departures))
         await done()
         busy = false
         let left = plan.left + outcome.left

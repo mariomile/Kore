@@ -216,15 +216,7 @@ private struct TabPill: View {
             withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
             return true
         }
-        .contextMenu {
-            Button("Close Tab") { session.close(tab.id) }
-            Button("Close Other Tabs") { session.closeOthers(tab.id) }
-                .disabled(session.tabs.count < 2)
-            Button("Duplicate Tab") { session.newTab(tab.route) }
-            Divider()
-            Button("New Tab") { session.newTab() }
-            RouteFileItems(route: tab.route)
-        }
+        .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }
     }
 }
 

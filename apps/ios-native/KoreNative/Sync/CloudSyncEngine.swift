@@ -42,6 +42,8 @@ actor CloudSyncEngine {
     /// Largest note Kore Cloud stores (D1 caps a row at 2 MB), and the
     /// Worker's own words for one past it (apps/cloud/src/sync.ts).
     static let maxSourceBytes = 1_000_000
+    /// Whether a note's text goes to Kore Cloud: a private or outsized one stays on the device.
+    static func sends(_ text: String) -> Bool { !NoteText.isPrivate(text) && text.utf8.count <= maxSourceBytes }
     static let tooLarge = "larger than Kore Cloud stores (1 MB)"
     /// This app's own words: Kore Cloud only ever sees text.
     static let notText = "not UTF-8 text"
@@ -76,6 +78,8 @@ actor CloudSyncEngine {
     private var deletedHere: [String: Int] = [:]
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
+    /// Where the notes moved in Kore Cloud since then went, one move each.
+    private var movedAway: [String: String] = [:]
     /// Whether this engine compared the whole disk with what was agreed: the
     /// first cycle does, whatever was asked (path-sync.ts `scanned`).
     private var scanned = false
@@ -163,9 +167,16 @@ actor CloudSyncEngine {
     }
 
     /// The notes written and removed on disk since the last call.
-    func takeDiskChanges() -> (changed: [String], removed: [String]) {
-        defer { changed = []; removed = [] }
-        return (Array(changed.subtracting(removed)), Array(removed))
+    func takeDiskChanges() -> (changed: [String], removed: [Departure]) {
+        defer { changed = []; removed = []; movedAway = [:] }
+        return (Array(changed.subtracting(removed)), removed.map { Departure(path: $0, movedTo: end(of: $0)) })
+    }
+
+    /// Where a note that moved, maybe more than once, is now; nil for a deletion.
+    private func end(of path: String) -> String? {
+        var passed: Set<String> = [path], at = path
+        while let next = movedAway[at], passed.insert(next).inserted { at = next }
+        return at == path ? nil : at
     }
 
     var trackedCount: Int { state.count }
@@ -579,6 +590,8 @@ actor CloudSyncEngine {
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
+            // Also of a note never here: a move may have passed through it.
+            movedAway[change.path] = change.movedTo
             // Deleted in Kore Cloud. A note born here since this device
             // joined was never the one deleted there: it stays.
             if localSource == nil || untouched || (base == nil && state.joining) {
@@ -750,6 +763,7 @@ actor CloudSyncEngine {
         guard rename(old.path, new.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         state.forget(path)
         removed.insert(path)
+        movedAway[path] = kept
         changed.insert(kept)
         return true
     }

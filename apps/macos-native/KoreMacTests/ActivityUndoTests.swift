@@ -110,6 +110,7 @@ final class ActivityUndoTests: XCTestCase {
         let outcome = ActivityLog.apply(steps, in: vault)
         XCTAssertEqual(outcome.left, [])
         XCTAssertTrue(outcome.removed.isEmpty, "the one file is renamed back, never trashed")
+        XCTAssertEqual(outcome.departures.map(\.movedTo), outcome.restored, "and its page goes with it")
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".md") }
         XCTAssertTrue(names.contains("note.md"), "\(names)")
         XCTAssertFalse(names.contains("Note.md"), "\(names)")
@@ -123,6 +124,7 @@ final class ActivityUndoTests: XCTestCase {
         let outcome = ActivityLog.apply(plannedSteps(), in: vault)
         XCTAssertEqual(outcome.left, [])
         XCTAssertEqual(outcome.removed, ["New.md"])
+        XCTAssertEqual(outcome.departures, [Departure(path: "New.md")])
         XCTAssertNil(read("New.md"))
     }
 

@@ -158,21 +158,21 @@ private struct ConnectorDetail: View {
     }
 
     @ViewBuilder private var connected: some View {
-        SettingsSwitch("Sync", "Checks for new items every few minutes while Kore Native is open.", isOn: Binding(
+        SettingsSwitch("Sync", "Checks for new items every few minutes while Kore is open.", isOn: Binding(
             get: { sync.current(id).enabled },
             set: { on in sync.update(id) { $0.enabled = on } }))
         LabeledRow("Folder", "Where its notes land, one Markdown file per item.") {
-            Text(sync.current(id).folder ?? def.defaultFolder).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
+            Text(sync.current(id).folder ?? def.defaultFolder).font(Font(MacTokens.mono(12))).foregroundStyle(MacTokens.textSecondary)
         }
         LabeledRow("Last run", outcome) {
             HStack(spacing: MacTokens.space2) {
                 SettingsButton(title: sync.running.contains(id) ? "Syncing…" : "Sync now", icon: "Refresh",
                                disabled: sync.running.contains(id) || session.koreAppRunning) { sync.syncNow(id) }
-                SettingsButton(title: "Disconnect", kind: .danger) { sync.disconnect(id) }
+                SettingsButton(title: "Disconnect", kind: .removal) { sync.disconnect(id) }
             }
         }
         if session.koreAppRunning {
-            SettingsNote("Kore is open and brings \(def.label) in itself, so this app waits.")
+            SettingsNote("Kore T, the older app, is open and brings \(def.label) in itself, so Kore waits.")
         }
     }
 
@@ -211,7 +211,6 @@ private struct XBookmarksDetail: View {
     let model: XBookmarksModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var clientId = ""
-    @State private var copied = false
 
     var body: some View {
         CloudSyncDetail(title: "X", model: model, reads: "your bookmarks are read there", feature: "X bookmarks",
@@ -237,15 +236,7 @@ private struct XBookmarksDetail: View {
         if let callback = model.callbackURL {
             LabeledRow("2. Make it a Native App and add this callback URL",
                        "User authentication settings: type Native App (a public client), read permission, and this address.") {
-                HStack(spacing: MacTokens.space2) {
-                    Text(callback).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled).frame(maxWidth: 220)
-                    SettingsButton(title: copied ? "Copied" : "Copy", icon: copied ? "Check" : "Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(callback, forType: .string)
-                        copied = true
-                    }
-                }
+                SettingsCopyPill(callback)
             }
         }
         LabeledRow("3. Add credits and set a spending cap", "X charges for each post it reads. A cap keeps the bill where you want it.") { EmptyView() }
@@ -292,7 +283,7 @@ private struct CalendarDetail: View {
         switch calendar.status {
         case .fullAccess: "They show under the date on the daily page."
         case .notDetermined: "Kore asks macOS once for your calendars."
-        default: "macOS has calendar access off for Kore Native."
+        default: "macOS has calendar access off for Kore."
         }
     }
 }
@@ -391,7 +382,7 @@ private struct ContactsSection: View {
             SettingsSwitch("Contacts in links", "Typing [[ offers people from your Mac’s contacts; picking one makes a person note with their email and phone.",
                            isOn: $enabled)
             if enabled, status == .denied || status == .restricted {
-                LabeledRow("Access", "macOS has contacts access off for Kore Native.") {
+                LabeledRow("Access", "macOS has contacts access off for Kore.") {
                     SettingsButton(title: "Open System Settings", icon: "ExternalLink") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") { NSWorkspace.shared.open(url) }
                     }
@@ -407,290 +398,5 @@ private struct ContactsSection: View {
             _ = try? await CNContactStore().requestAccess(for: .contacts)
             status = CNContactStore.authorizationStatus(for: .contacts)
         }
-    }
-}
-
-// MARK: Vault
-
-/// Settings > Vault > Search (search-section.tsx): search by meaning with
-/// the folders it leaves out, and Rebuild index. ⌘K runs on Apple's own
-/// language model; the agents on this Mac run on the one they share with
-/// every Kore (`AgentModel`), downloaded once when it is turned on.
-private struct SearchSettings: View {
-    @Environment(MacSession.self) private var session
-    @State private var rebuilding = false
-    @State private var rebuilt: Int?
-    @State private var semantic = SemanticPrefs.enabled
-    @State private var semanticStatus: String?
-    @State private var excluded: [String] = []
-    @State private var folders: [String] = []
-    @State private var ocrAuto = AssetOCR.automatic
-    @State private var backfilling = false
-    @State private var backfilled: AssetOCR.Outcome?
-
-    var body: some View {
-        SettingsSection("Search") {
-            SettingsSwitch("Semantic search", "Find notes by meaning, not just keywords: smarter ⌘K results. Runs entirely on this Mac with Apple’s own language model, nothing to download.", isOn: $semantic)
-                .onChange(of: semantic) { _, on in
-                    SemanticPrefs.enabled = on
-                    if on, let store = session.store { MacSemantic.update(store) }
-                }
-            if semantic {
-                if let semanticStatus { LabeledRow("Status", semanticStatus) { EmptyView() } }
-                excludedField
-            }
-            agentsField
-            SettingsSwitch("OCR assets", "Make text in images and PDFs searchable, read on this Mac by Apple’s own text recognition. Private notes are skipped.", isOn: $ocrAuto)
-                .onChange(of: ocrAuto) { _, on in AssetOCR.automatic = on }
-            LabeledRow("Backfill assets", backfilled.map { "\($0.described) read, \($0.skipped) skipped: already read, private or not shown in any note." }
-                       ?? "Read the assets already in the vault. Those already read are skipped.") {
-                SettingsButton(title: backfilling ? "Backfilling…" : "Backfill assets", disabled: backfilling) {
-                    guard let root = session.store?.vault.root else { return }
-                    backfilling = true
-                    Task {
-                        backfilled = await AssetOCR.run(root: root)
-                        backfilling = false
-                    }
-                }
-            }
-            LabeledRow("Rebuild index", "Kore keeps a list of your notes for search, links and Spotlight. If results ever look stale or incomplete, rebuild it. Your notes are never changed.") {
-                SettingsButton(title: rebuilding ? "Rebuilding…" : rebuilt.map { "\($0) notes read" } ?? "Rebuild", disabled: rebuilding) {
-                    guard !rebuilding else { return }
-                    rebuilding = true
-                    Task {
-                        await session.rebuildIndex()
-                        rebuilt = session.store?.notes.count
-                        rebuilding = false
-                    }
-                }
-            }
-        }
-        .task(id: semantic) { await load() }
-    }
-
-    @ViewBuilder private var agentsField: some View {
-        let model = AgentModel.shared
-        SettingsSwitch("Semantic search for agents", "Claude Code, Codex and your other agents find notes by meaning too. Downloads a 330 MB model once, then runs entirely on this Mac.",
-                       isOn: Binding(get: { model.on }, set: { model.set($0) }))
-        if model.on {
-            switch model.state {
-            case .downloading(let fraction):
-                LabeledRow("Model", "Downloading… \(Int(fraction * 100))%") { EmptyView() }
-            case .failed(let why):
-                LabeledRow("Model", why) { SettingsButton(title: "Try again") { model.set(true) } }
-            case .ready:
-                LabeledRow("Model", "Ready on this Mac") { EmptyView() }
-            case .unknown, .missing:
-                EmptyView()
-            }
-        }
-    }
-
-    /// Tauri's Excluded folders: chips with a way back in, and a menu of the
-    /// folders not already covered by an excluded parent.
-    private var excludedField: some View {
-        SettingsField("Excluded folders", "Notes in these folders are left out of search by meaning. Keyword search still finds them. Saved in the vault.") {
-            VStack(alignment: .leading, spacing: MacTokens.space1) {
-                ForEach(excluded, id: \.self) { folder in
-                    HStack(spacing: MacTokens.space2) {
-                        KoreIcon(name: "Folder", size: 14).foregroundStyle(MacTokens.textMuted)
-                        Text(folder).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text).lineLimit(1)
-                        Spacer(minLength: 0)
-                        Button { save(excluded.filter { $0 != folder }) } label: {
-                            KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.korePlain).iconHelp("Include \(folder) again")
-                    }
-                    .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
-                }
-                let offered = folders.filter { !SemanticExclusions.isExcluded($0 + "/", excluded) }
-                if !offered.isEmpty {
-                    Menu {
-                        ForEach(offered, id: \.self) { folder in Button(folder) { save(excluded + [folder]) } }
-                    } label: {
-                        Text("Exclude a folder…").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
-                    }
-                    .menuStyle(.button).buttonStyle(.korePlain).fixedSize()
-                }
-            }
-        }
-    }
-
-    private func load() async {
-        guard let store = session.store else { return }
-        excluded = SemanticExclusions.excluded(root: store.vault.root)
-        folders = await store.folders()
-        guard semantic else { semanticStatus = nil; return }
-        for _ in 0..<40 {
-            let state = await SemanticIndex.shared.status()
-            semanticStatus = state.building ? "Indexing… \(state.notes) notes" : "Ready, \(state.notes) notes"
-            if !state.building { return }
-            try? await Task.sleep(for: .seconds(1.5))
-        }
-    }
-
-    private func save(_ next: [String]) {
-        guard let store = session.store else { return }
-        try? SemanticExclusions.setExcluded(next, root: store.vault.root)
-        excluded = SemanticExclusions.excluded(root: store.vault.root)
-        MacSemantic.update(store)
-    }
-}
-
-/// Settings > Vault: the folder, another vault, and the danger zone.
-struct VaultSettings: View {
-    @Environment(MacSession.self) private var session
-    @State private var confirmDelete = false
-
-    var body: some View {
-        SettingsSection("Folder") {
-            if let root = session.store?.vault.root {
-                LabeledRow(root.lastPathComponent, root.deletingLastPathComponent().path(percentEncoded: false)) {
-                    HStack(spacing: MacTokens.space2) {
-                        SettingsButton(title: "Show in Finder", icon: "Folder") { NSWorkspace.shared.activateFileViewerSelecting([root]) }
-                        SettingsButton(title: "Open another…") { session.chooseVault() }
-                    }
-                }
-                SettingsNote("Plain Markdown files. The folder opens in Obsidian and any editor as it is.")
-            } else {
-                LabeledRow("No vault open", "Pick a folder of Markdown notes.") {
-                    SettingsButton(title: "Open a vault…", kind: .primary) { session.chooseVault() }
-                }
-            }
-        }
-        if session.store != nil { SearchSettings() }
-        if let store = session.store, FileManager.default.fileExists(atPath: store.vault.root.appending(path: ".obsidian").path(percentEncoded: false)) {
-            ConvertSettings(store: store)
-        }
-        if let root = session.store?.vault.root {
-            SettingsSection("Danger zone") {
-                LabeledRow("Forget vault", "Kore Native stops opening this folder. Your notes stay where they are.") {
-                    SettingsButton(title: "Forget", kind: .danger) { close() }
-                }
-                LabeledRow("Delete vault", "Moves the whole folder to the Trash. You can put it back from there.") {
-                    SettingsButton(title: "Delete…", kind: .danger) { confirmDelete = true }
-                }
-            }
-            .alert("Move “\(root.lastPathComponent)” to the Trash?", isPresented: $confirmDelete) {
-                Button("Move to Trash", role: .destructive) {
-                    NSWorkspace.shared.recycle([root]) { _, _ in }
-                    close()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Every note in it goes with it. Notes already synced stay in Kore Cloud’s Recently deleted.")
-            }
-        }
-    }
-
-    private func close() {
-        session.showsSettings = false
-        session.closeVault()
-    }
-}
-
-// MARK: About
-
-/// Settings > About Kore: the version and what's new, updates, and the
-/// memory this app holds (Tauri's About and Updates).
-struct AboutSettings: View {
-    @Environment(MacSession.self) private var session
-    @State private var autoUpdate = Updates.shared.installsAutomatically
-    @State private var memory = MemoryUse.now()
-
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
-
-    var body: some View {
-        SettingsSection("About") {
-            LabeledRow("Kore Native for Mac") {
-                HStack(spacing: MacTokens.space3) {
-                    Text("v\(version)").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
-                    SettingsButton(title: "What’s new", icon: "Sparkles") {
-                        session.showsSettings = false
-                        session.showsWhatsNew = true
-                    }
-                }
-            }
-            if let file = SpeedRecorder.shared.file {
-                LabeledRow("Speed data", "How long opening, typing, searching and saving took on this Mac. Only numbers: no titles, no text, nothing you searched for. It stays here until you share it.") {
-                    SettingsButton(title: "Show in Finder", icon: "Folder") {
-                        SpeedRecorder.shared.flush()
-                        NSWorkspace.shared.activateFileViewerSelecting([file])
-                    }
-                }
-            }
-            SettingsField("Memory", "What this app holds right now. Web pages in notes run apart and are not counted.") {
-                VStack(spacing: 6) {
-                    row("Footprint", memory.footprint)
-                    row("Peak", memory.peak)
-                    row("Resident (RSS)", memory.resident)
-                    HStack {
-                        SettingsButton(title: "Refresh") { memory = MemoryUse.now() }
-                        Spacer()
-                    }
-                    .padding(.top, 6)
-                }
-            }
-        }
-        SettingsSection("Updates") {
-            SettingsSwitch("Install updates automatically",
-                           Updates.shared.available
-                           ? "Kore downloads new versions in the background and opens the new one the next time you start it."
-                           : "This build doesn’t update itself. Install the signed DMG from the Kore releases page.",
-                           isOn: $autoUpdate)
-                .disabled(!Updates.shared.available)
-                .onChange(of: autoUpdate) { _, on in Updates.shared.installsAutomatically = on }
-            LabeledRow("New version", updateStatus) {
-                if case .ready = Updates.shared.phase {
-                    SettingsButton(title: "Restart now", icon: "Refresh") { Updates.shared.restart() }
-                } else {
-                    SettingsButton(title: Updates.shared.phase == .checking ? "Checking…" : "Check now",
-                                   disabled: !Updates.shared.available || Updates.shared.phase == .checking) { Updates.shared.check() }
-                }
-            }
-        }
-        SettingsSection("Privacy") {
-            SettingsNote("Your notes stay plain Markdown files in your folder. Notes marked private never leave this Mac.")
-        }
-    }
-
-    /// What the updater is doing, in the row's detail line.
-    private var updateStatus: String {
-        switch Updates.shared.phase {
-        case .idle, .checking: "Kore checks once a day on its own."
-        case .upToDate: "You have the latest version."
-        case .downloading(let version, let progress):
-            progress.map { "Downloading \(version) · \(Int($0 * 100))%" } ?? "Downloading \(version)…"
-        case .ready(let version): "\(version) is downloaded. It installs when you quit, or restart now."
-        case .installing: "Installing…"
-        case .failed(let message): "Couldn’t check: \(message)"
-        }
-    }
-
-    private func row(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
-            Spacer()
-            Text(value).font(MacTokens.font(MacTokens.textSm)).monospacedDigit().foregroundStyle(MacTokens.text)
-        }
-    }
-}
-
-/// This process's memory, as Activity Monitor counts it (task_vm_info).
-private struct MemoryUse {
-    let footprint: String
-    let peak: String
-    let resident: String
-
-    static func now() -> MemoryUse {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
-        }
-        guard result == KERN_SUCCESS else { return MemoryUse(footprint: "Unavailable", peak: "Unavailable", resident: "Unavailable") }
-        func bytes(_ n: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .memory) }
-        return MemoryUse(footprint: bytes(info.phys_footprint), peak: bytes(UInt64(max(0, info.ledger_phys_footprint_peak))), resident: bytes(info.resident_size))
     }
 }

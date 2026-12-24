@@ -71,6 +71,13 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     var thinking: ChatThinking? = nil
     /// On a reply: paths of the notes that rode along with the question.
     var sources: [String]? = nil
+
+    /// Takes back the words and thoughts that came after `earlier`; the steps
+    /// taken stay.
+    mutating func unsay(since earlier: ChatMessage) {
+        text = earlier.text
+        thinking = earlier.thinking
+    }
 }
 
 struct Conversation: Codable, Hashable, Identifiable, Sendable {
@@ -199,22 +206,55 @@ enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
 /// What a model streams back while it answers.
 enum ChatEvent: Sendable {
     case text(String)
+    /// A tool call starts, with the notes it names.
+    case began(String, notes: [String])
+    /// The tool that began is over.
+    case ended
     case activity(ToolActivity)
     /// More of the model's reasoning summary.
     case reasoning(String)
     /// A tool changed a note: the screens showing it reload.
     case wrote(String)
+    /// What was said so far stands. With a checkpoint the reply can also go on
+    /// from here later; a CLI, which keeps its own rounds, has none to give.
+    case checkpoint(ReplyCheckpoint?)
+    /// The connection dropped and the engine asks again: what the model said
+    /// since the last checkpoint is coming a second time.
+    case again
+}
+
+/// A reply's finished rounds as its provider takes them back, so Retry goes on
+/// from there. Kept in memory only.
+struct ReplyCheckpoint: @unchecked Sendable {
+    /// JSON values on the wire of one model. Nothing changes them once here,
+    /// which is what makes them safe to pass between tasks.
+    let messages: [[String: Any]]
+}
+
+extension AsyncThrowingStream.Continuation where Element == ChatEvent {
+    /// Tells the chat what a tool did. A reply stopped while the tool ran
+    /// listens no more, and the note it wrote is recorded all the same.
+    func report(_ output: VaultTools.Output) {
+        yield(.activity(output.activity))
+        for path in output.wrote {
+            guard case .terminated = yield(.wrote(path)) else { continue }
+            Task { @MainActor in
+                AIWrites.record(path)
+                noteChanged(path)
+            }
+        }
+    }
 }
 
 enum ChatError: LocalizedError {
-    case noKey, http(Int, String), refused, appleUnavailable(String), cutOff, tooManySteps
+    case noKey, refused, appleUnavailable(String), cutOff, tooManySteps, interrupted
 
     var errorDescription: String? {
         switch self {
         case .noKey: "Add an AI provider in Settings to use a cloud model."
-        case .http(let code, let message): message.isEmpty ? "The request failed (\(code))." : message
         case .refused: "Claude declined to answer this one."
         case .appleUnavailable(let why): why
+        case .interrupted: "Kore was closed before the answer was finished."
         case .cutOff: "The answer was too long and stopped early."
         case .tooManySteps: "Claude looked through too many notes without an answer. Try a narrower question."
         }
@@ -234,7 +274,17 @@ extension ChatEngine {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    for try await event in events { if case .text(let chunk) = event { continuation.yield(chunk) } }
+                    var said = false
+                    for try await event in events {
+                        switch event {
+                        case .text(let chunk):
+                            said = said || !chunk.isEmpty
+                            continuation.yield(chunk)
+                        // Words already handed over can't be taken back.
+                        case .again where said: throw ModelWire.cut
+                        default: break
+                        }
+                    }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
             }
@@ -354,6 +404,9 @@ enum ChatSettings {
 @Observable
 final class ChatHistory {
     private(set) var conversations: [Conversation] = []
+    /// Every read and write of the files, in the order they were asked for: a
+    /// chat deleted right after a save stays deleted.
+    nonisolated private static let disk = DispatchQueue(label: "app.kore.chats", qos: .userInitiated)
     nonisolated private static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Chats", isDirectory: true)
@@ -362,11 +415,12 @@ final class ChatHistory {
     init() {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let decoder = JSONDecoder()
-        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
-        conversations = files
-            .filter { $0.pathExtension == "json" }
-            .compactMap { try? decoder.decode(Conversation.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.updated > $1.updated }
+        conversations = Self.disk.sync {
+            ((try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "json" }
+                .compactMap { try? decoder.decode(Conversation.self, from: Data(contentsOf: $0)) }
+                .sorted { $0.updated > $1.updated }
+        }
     }
 
     var pinned: [Conversation] { conversations.filter(\.pinned) }
@@ -381,19 +435,20 @@ final class ChatHistory {
         conversations.sort { $0.updated > $1.updated }
         let url = Self.file(conversation.id)
         let data = try? JSONEncoder().encode(conversation)
-        Task.detached(priority: .utility) { try? data?.write(to: url, options: .atomic) }
+        Self.disk.async { try? data?.write(to: url, options: .atomic) }
     }
 
     /// Puts a conversation on disk before it returns, for a move that must
     /// know it is there; a history opened after that has it.
     nonisolated static func store(_ conversation: Conversation) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try JSONEncoder().encode(conversation).write(to: file(conversation.id), options: .atomic)
+        let data = try JSONEncoder().encode(conversation)
+        try disk.sync { try data.write(to: file(conversation.id), options: .atomic) }
     }
 
     /// The conversations on disk.
     nonisolated static func storedIDs() -> Set<UUID> {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let names = disk.sync { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
         return Set(names.compactMap { UUID(uuidString: ($0 as NSString).deletingPathExtension) })
     }
 
@@ -423,7 +478,7 @@ final class ChatHistory {
             ChatFiles.remove(gone.messages.flatMap { $0.files ?? [] })
         }
         conversations.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: Self.file(id))
+        Self.disk.sync { try? FileManager.default.removeItem(at: Self.file(id)) }
     }
 
     nonisolated private static func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }

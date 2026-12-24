@@ -17,6 +17,12 @@ final class FolderTreeTests: XCTestCase {
         XCTAssertEqual(tree.subfolders(of: "Active"), [])
     }
 
+    func testNestedListsEveryFolderUnderItsParent() {
+        let small = FolderTree(folders: ["Home", "Home/Garden", "Work/Trail map/Print"], notes: [], newNoteFolder: "")
+        XCTAssertEqual(small.nested().map { "\($0.depth) \($0.path)" }, ["0 Home", "1 Home/Garden", "0 Work", "1 Work/Trail map", "2 Work/Trail map/Print"])
+        XCTAssertEqual(small.nested(excluding: "Work/Trail map").map(\.path), ["Home", "Home/Garden", "Work"], "a folder can't go into itself")
+    }
+
     func testDetailLines() {
         XCTAssertEqual(tree.contents(of: "Input"), "3 folders \u{00B7} 4 notes", "notes at every depth")
         XCTAssertEqual(tree.contents(of: "Active"), "1 note")

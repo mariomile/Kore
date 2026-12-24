@@ -530,13 +530,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// The caret at `offset` stands in `body`: at the note's end too, after
-    /// the last line's words, where what is typed would not show.
-    private static func holds(_ body: NSRange, _ offset: Int, in text: NSString) -> Bool {
-        NSLocationInRange(offset, body)
-            || offset == NSMaxRange(body) && offset == text.length && body.length > 0 && text.character(at: offset - 1) != 10
-    }
-
     /// Restyles the paragraphs holding `offsets` (old and new caret lines).
     func restyleLines(_ storage: NSTextStorage, at offsets: [Int]) {
         let text = storage.string as NSString
@@ -547,7 +540,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let foldedSections = folded.isEmpty && !scan(text).hasCallout && !scan(text).hasListItem ? [] : sections(text).filter { $0.isFolded(folded) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
-            for section in foldedSections where Self.holds(section.body, offset, in: text) {
+            for section in foldedSections where section.body.holds(caret: offset, in: text) {
                 line = NSUnionRange(line, NSUnionRange(section.line, section.body))
             }
             // A fence or a page reads as one piece: all of it again.
@@ -731,7 +724,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
-            .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }
+            .map(\.body).filter { body in !(caret.map { body.holds(caret: $0, in: text) } ?? false) }
         let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var table = EditorSyntax.TableLayout()
         var location = range.location
@@ -1719,7 +1712,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in matches {
             s.removeAttribute(.koreLink, range: at(m.range))
             // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
-            if let embed = ImageEmbed.read(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), ImageEmbed.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
                 s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
                 continue
             }

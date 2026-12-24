@@ -5,8 +5,8 @@ import Foundation
 /// phrases go to full-text search (every word may be the start of one), every
 /// other token becomes a predicate on the notes, their tags, properties and
 /// links. A title that says the words comes before a body that does, and a
-/// note that says them as typed, side by side, before one that has them
-/// scattered.
+/// note that says them as typed, side by side, before one that says them
+/// close together, and that before one that has them scattered.
 extension Vault {
     /// The notes `query` finds, best first.
     func search(_ query: String, limit: Int = 20) -> [NoteSummary] {
@@ -34,10 +34,14 @@ extension Vault {
 }
 
 /// One search, worded for SQLite.
-private struct VaultSearch {
+struct VaultSearch {
     private let query: ParsedSearchQuery
     private let limit: Int
     private var values: [SQLite.Value] = []
+
+    /// How many notes, best first, say the words around the match. Each is
+    /// read whole for it, and the other searches wait: the rest keep their preview.
+    private static let snippetLimit = 100
 
     init(_ query: ParsedSearchQuery, limit: Int) {
         self.query = query
@@ -63,10 +67,13 @@ private struct VaultSearch {
             return "instr(' ' || f.title_key, \(bind(key.unicodeScalars.contains(where: Self.isUnsegmented) ? key : " " + key))) > 0"
         }
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
-        // The words as typed, in a row: a quote from a long note finds it
-        // before the short ones that hold the same words apart, which bm25 favors.
-        let asTyped = Self.phrase(terms)
-        let saysAsTyped = asTyped.map { "f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind($0)))" } ?? "0"
+        // The words as typed, in a row, then the same words close together: a
+        // quote from a long note finds it before the short ones that hold
+        // those words apart, which bm25 favors.
+        let closest = Self.closest(terms)
+        let bodyTiers = closest.enumerated().map { tier, words in
+            "WHEN f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind(words))) THEN \(3 + tier)"
+        }.joined(separator: " ")
         let found = try db.rows("""
             WITH lexical AS MATERIALIZED (SELECT rowid AS id, bm25(search_fts, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
               body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
@@ -75,19 +82,18 @@ private struct VaultSearch {
             FROM f LEFT JOIN lexical ON lexical.id = f.id LEFT JOIN body_hits ON body_hits.id = lexical.id
             WHERE lexical.id IS NOT NULL OR \(titleSaysAll)
             ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2
-                WHEN \(saysAsTyped) THEN 3 ELSE 4 END,
+                \(bodyTiers) ELSE \(3 + closest.count) END,
               CASE WHEN body_hits.id IS NOT NULL OR NOT \(titleSaysAll) THEN coalesce(lexical.rank, 0) ELSE 0 END,
               f.is_pinned DESC, f.mtime DESC, f.path
             LIMIT \(limit)
             """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
-        // The words around the match, for the rows shown alone: asked of
-        // every match, it would read each of their notes whole. A note that
-        // says them as typed shows where it does, and is read once.
+        // The words around the match. A note shows where it says them
+        // closest, and is read once.
         var words: [Int64: String] = [:]
-        for (match, cut) in [(asTyped.map { "body : \($0)" }, true), (match, false)] {
-            let left = found.filter { $0.id != 0 && words[$0.id] == nil }
-            guard let match, !left.isEmpty else { continue }
+        for (match, cut) in closest.map({ ("body : \($0)", true) }) + [(match, false)] {
+            let left = found.prefix(Self.snippetLimit).filter { $0.id != 0 && words[$0.id] == nil }
+            guard !left.isEmpty else { break }
             let titles = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.note.title) })
             let snippets = try db.rows("""
                 SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
@@ -134,13 +140,16 @@ private struct VaultSearch {
             }
             // A scalar, a multi-select entry (the stored JSON list), or a relation's [[value]].
             let escaped = value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
-            conditions.append("""
+            let holds = """
                 EXISTS (SELECT 1 FROM note_properties p WHERE p.note_path = n.path AND p.key = \(bind(property.key)) AND (
                     lower(p.value) = lower(\(bind(value)))
                     OR lower(p.value) = lower(\(bind("[[\(value)]]")))
                     OR (p.value_type = 'list' AND lower(p.value) LIKE lower(\(bind("%\"\(escaped)\"%"))) ESCAPE '\\')
                     OR lower(p.value) LIKE lower(\(bind("[[\(escaped)|%"))) ESCAPE '\\'))
-                """)
+                """
+            // A type is a tag in Kore, a `type:` line in other apps: `[type:book]` finds both.
+            let type = property.key.lowercased() == "type" ? TextRules.fold(value.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) : ""
+            conditions.append(type.isEmpty ? holds : "(\(holds) OR EXISTS \(carrying(type, asMember: true)) OR EXISTS \(carrying("type/" + type, asMember: true)))")
         }
 
         let fileName = "replace(n.path_key, rtrim(n.path_key, replace(n.path_key, '/', '')), '')"
@@ -163,8 +172,8 @@ private struct VaultSearch {
 
     /// The tag itself or one nested under it: every `type/…` key sorts
     /// between `type/` and `type0`.
-    private mutating func carrying(_ tag: String) -> String {
-        "(SELECT 1 FROM tags t WHERE t.note_path = n.path AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
+    private mutating func carrying(_ tag: String, asMember: Bool = false) -> String {
+        "(SELECT 1 FROM tags t WHERE t.note_path = n.path\(asMember ? " AND t.member = 1" : "") AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
     }
 
     private static func note(named target: String, in db: SQLite) throws -> String? {
@@ -195,12 +204,16 @@ private struct VaultSearch {
         return "body : (\(terms.map { quoted($0) + "*" }.joined(separator: " OR ")))"
     }
 
-    /// Two words or more as one phrase, the last still being typed: nil for
-    /// one word, which the other tiers already rank.
-    private static func phrase(_ terms: [String]) -> String? {
+    /// How two words or more may stand in a note, closest first: in a row as
+    /// typed, then in any order with up to ten others between them. The last
+    /// is still being typed. Empty for one word, which the other tiers already
+    /// rank.
+    private static func closest(_ terms: [String]) -> [String] {
         let words = terms.filter(ParsedSearchQuery.isTokenizable)
-        guard words.count > 1 else { return nil }
-        return quoted(words.joined(separator: " ")) + "*"
+        guard words.count > 1 else { return [] }
+        // NEAR counts what stands between the first and the last word, the ones asked for included.
+        let near = "NEAR(\(words.map(quoted).joined(separator: " "))*, \(words.count - 2 + 10))"
+        return [quoted(words.joined(separator: " ")) + "*", near]
     }
 
     private static func match(phrases: [String]) -> String? {
@@ -214,7 +227,7 @@ private struct VaultSearch {
 
     /// Thai, Japanese, Chinese, Korean and their neighbours write no spaces
     /// between words, so a title is searched anywhere in it.
-    private static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
+    static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1100...0x11FF, 0x1780...0x17FF, 0x3005...0x3007, 0x3040...0x30FF, 0x3130...0x318F,
              0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x2FA1F: true

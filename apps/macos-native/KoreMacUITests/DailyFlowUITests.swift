@@ -164,6 +164,23 @@ class KoreFlowTestCase: XCTestCase {
         }
     }
 
+    /// The same for a row of the sidebar: folders other flows open or make
+    /// push the later ones under its foot, where the click lands on the vault.
+    func revealInSidebar(_ app: XCUIApplication, _ row: XCUIElement) {
+        let window = app.windows.firstMatch
+        for _ in 0..<15 where row.frame.maxY > window.frame.maxY - 60 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -80)
+            usleep(300_000)
+        }
+    }
+
+    /// The middle of `frame` (screen points), as a coordinate in the app.
+    func point(_ app: XCUIApplication, _ frame: CGRect) -> XCUICoordinate {
+        let origin = app.windows.firstMatch.frame.origin
+        return app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
+    }
+
     /// Presses at `start`, carries slowly to `end` and rests there before it
     /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
     func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
@@ -192,6 +209,17 @@ class KoreFlowTestCase: XCTestCase {
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {
+    /// The app's own menu says Kore: its title and every command in it. The
+    /// file is still "Kore Native.app", and macOS falls back to that name.
+    func testTheMenuBarSaysKore() {
+        let app = launch()
+        let titles = app.menuBars.menuBarItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(titles.contains("Kore"), "the app's menu is called Kore: \(titles)")
+        let commands = app.menuBars.menuItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(commands.contains("Quit Kore"), "and so are its commands: \(commands)")
+        XCTAssertEqual((titles + commands).filter { $0.contains("Kore Native") }, [], "nothing in the menus has the old name")
+    }
+
     /// On this day opened on a short daily: the page scrolls until the
     /// card's last line shows; a day forward and back, it is still there and
     /// still reachable. (Before: the card hung past the page's end, and came
@@ -282,7 +310,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
 }
 
 /// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
-/// pill opens Add event, and Add to daily note writes it under Meetings.
+/// pill opens the add dialog, and Add to daily note writes it under Meetings.
 final class EventFlowUITests: KoreFlowTestCase {
     func testAnEventPillAddsTheMeetingToTheDaily() {
         let app = launch(["-KoreDemoEvents"])
@@ -290,12 +318,13 @@ final class EventFlowUITests: KoreFlowTestCase {
         let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
         XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
         pill.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
-        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
-        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
+        let add = app.buttons["Add to daily note"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "a meeting with no note opens the add dialog")
+        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Make a note for the meeting too'")).firstMatch
+        XCTAssertTrue(backlink.exists, "the dialog offers a note for the meeting")
         shot(app, "add-event")
-        app.buttons["Add to daily note"].firstMatch.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
+        add.click()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10), "the dialog closes once written")
         // On disk first (the vault the app writes), then in the open editor.
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])

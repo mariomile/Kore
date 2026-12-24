@@ -16,11 +16,11 @@ import SwiftUI
     /// Runs `change`, which folds or unfolds a section. Every page on screen
     /// takes part: two panes on one note share its folds. What stands under
     /// the section in its own view travels on the page's spring.
-    static func perform(_ change: () -> Void) {
+    static func perform(_ place: FoldPlace = .header, _ change: () -> Void) {
         ActionSignpost.begin("pageFold")
         let shown = pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !$0.embedded }
-        for page in shown { page.beginFold() }
-        withAnimation(MacTokens.smooth, change)
+        for page in shown { page.beginFold(place) }
+        withAnimation(place.animation(reduceMotion: MacTokens.reduceMotion), change)
         for page in shown {
             page.drawSections()
             page.landFold()
@@ -37,6 +37,7 @@ struct PageFoldStart {
     /// Where the properties end, under the title.
     let edge: CGFloat
     let scroll: CGFloat
+    let place: FoldPlace
     /// The page is being laid out for the fold right now.
     var isLanding = false
 
@@ -72,13 +73,13 @@ extension MacNoteTextView {
     }
 
     /// Remembers how the page stands before a section changes height.
-    func beginFold() {
+    func beginFold(_ place: FoldPlace) {
         guard let scroll = enclosingScrollView else { return }
         let clip = scroll.contentView
         // Pressed again while the last fold still brings its rows up.
         scroll.stopGlide()
         let start = PageFoldStart(heights: heights { $0.frame.height }, room: roomOverText,
-                                  edge: foldEdge, scroll: clip.bounds.minY)
+                                  edge: foldEdge, scroll: clip.bounds.minY, place: place)
         foldStart = start
         // A change that left every height alone leaves nothing to follow.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -130,7 +131,7 @@ extension MacNoteTextView {
 
         if abs(moved) > 0.5 {
             if start.isInSight { travel(moved) }
-        } else if let footer, landed.footer > start.heights.footer {
+        } else if let footer, start.place == .foot, landed.footer > start.heights.footer {
             // Opened at the page's end: enough of it comes up into view, and
             // the line that was clicked stays on screen. With the footer's top
             // out of sight, that is its last section's, where the footer ended.

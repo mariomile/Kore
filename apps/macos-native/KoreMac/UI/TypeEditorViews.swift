@@ -32,7 +32,7 @@ struct TypeEditorViews: View {
             ChipFlow(spacing: MacTokens.space2) {
                 ForEach(edit.missing(in: draft), id: \.self) { layout in
                     Button { add(layout) } label: { PillLabel(title: layout.label, icon: "Plus", chevron: false) }
-                        .buttonStyle(.korePlain)
+                        .buttonStyle(.korePlain).fixedSize()
                         .accessibilityLabel("Add \(layout.label)")
                         .accessibilityIdentifier("type-view-add-\(layout.rawValue)")
                 }

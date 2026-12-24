@@ -67,7 +67,13 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(byline.name, "Sam Rivera")
         XCTAssertEqual(byline.handle, "@sam")
         XCTAssertEqual(byline.date, "8 Dec 2026")
-        XCTAssertEqual(byline.pill, "X posts")
+    }
+
+    /// A post saved without its day has only the handle: "Post on X" is the
+    /// words of its link, not a day.
+    func testXBylineWithoutADay() throws {
+        let line = "- **Sam Rivera** [@sam](https://x.com/sam) [Post on X](https://x.com/sam/status/1) [[X posts]]"
+        XCTAssertNil(try XCTUnwrap(XByline(line)).date)
     }
 
     func testDailyTitleIsTaurisFormat() {

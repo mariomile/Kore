@@ -213,6 +213,8 @@ private struct StyledSnippet: UIViewRepresentable {
         let view = host.text
         let c = context.coordinator
         host.isUserInteractionEnabled = false
+        // On the text as well: a post's card asks its own view whether to show X's logo.
+        view.isUserInteractionEnabled = false
         view.isEditable = false
         view.isSelectable = false
         view.isScrollEnabled = false

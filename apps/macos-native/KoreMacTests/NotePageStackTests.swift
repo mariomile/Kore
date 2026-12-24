@@ -504,6 +504,43 @@ import XCTest
         }
     }
 
+    /// A real click anywhere from one block to the next, the hair-thin break
+    /// included, lands on their words and moves neither.
+    func testAClickBetweenTwoBlocksMovesNothing() throws {
+        for note in ["abcdef\n\nghijkl", "- abc\n\n- def", "## abc\n\n> def"] {
+            let view = try page(note).text, at = (note as NSString).range(of: "\n\n").location + 1
+            func tops() throws -> [CGFloat] { try lines(view).map(\.rect).filter { $0.height > 1 }.map(\.minY) }
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            wait(0.1)
+            let before = try tops(), rows = try lines(view).map(\.rect)
+            let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
+            let gap = try XCTUnwrap(manager.textLayoutFragment(for: XCTUnwrap(content.location(content.documentRange.location, offsetBy: at)))).layoutFragmentFrame
+            XCTAssertEqual(before.count, 2, "two lines of words show: \(note.debugDescription)")
+            let thin = view.textContainerOrigin.y + gap.minY
+            let first = try XCTUnwrap(rows.first), last = try XCTUnwrap(rows.last)
+            for y in [thin, thin + gap.height / 2] + stride(from: first.midY, through: last.midY, by: 1) {
+                view.setSelectedRange(NSRange(location: 0, length: 0))
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(NSPoint(x: view.textContainerOrigin.x + 40, y: y), to: nil), modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
+                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                }
+                // AppKit follows the press until this release.
+                NSApp.postEvent(try event(.leftMouseUp), atStart: true)
+                view.mouseDown(with: try event(.leftMouseDown))
+                wait(0.02)
+                let context = "a click at \(y), the break at \(thin), \(note.debugDescription)"
+                XCTAssertNotEqual(view.selectedRange().location, at, context)
+                XCTAssertEqual(try tops(), before, context)
+            }
+            // A caret already there keeps its line.
+            view.setSelectedRange(NSRange(location: at, length: 0))
+            XCTAssertEqual(view.outOfBreak(view.selectedRange()).location, at)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            XCTAssertEqual(view.outOfBreak(NSRange(location: at, length: 0)).location, at - 1)
+        }
+    }
+
     /// The keys around an empty line, and the text each leaves in the file.
     func testTheKeysAroundAnEmptyLine() throws {
         UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)

@@ -1220,8 +1220,13 @@ final class MacNoteTextView: NSTextView {
             openAddress(u, flip: event.modifierFlags.contains(.option))
             return
         }
+        isPressing = true
+        defer { isPressing = false }
         super.mouseDown(with: event)
     }
+
+    /// AppKit follows a press on the text: the selection is the pointer's.
+    private var isPressing = false
 
     /// Opens a web address (`flip`: the other way than Settings says); one of
     /// a video the note shows plays it from its moment.
@@ -1593,6 +1598,7 @@ final class MacNoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
+        if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
         // A post is a closed block (PostBlock), before its own pictures: a
         // caret set on one of them passes over the post, not onto the picture.
         if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }

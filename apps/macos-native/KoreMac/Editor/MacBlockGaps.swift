@@ -5,11 +5,25 @@ import AppKit
 extension MacNoteTextView {
     /// Whether the caret stands on a block break, which opens to a line of its
     /// own while it does.
-    var isCaretOnBreak: Bool {
-        let caret = selectedRange(), text = string as NSString
-        guard caret.length == 0, inFence?(caret.location) != true else { return false }
+    var isCaretOnBreak: Bool { breakLine(at: selectedRange()) != nil }
+
+    /// Where a press puts the caret: never on a closed block break, which would
+    /// open under the pointer, but at the end of the block above it, or at the
+    /// start of the one below when the first is a post. Between two posts it
+    /// opens, the one way to write there.
+    func outOfBreak(_ proposed: NSRange) -> NSRange {
+        let text = string as NSString
+        guard let line = breakLine(at: proposed), text.lineRange(for: selectedRange()) != line else { return proposed }
+        let beside = [line.location - 1, NSMaxRange(line)].map { NSRange(location: $0, length: 0) }
+        return beside.first { !closesPosts || PostBlock.snap($0, previous: $0, in: text, zoom: styler?.zoom) == $0 } ?? proposed
+    }
+
+    /// The block break a caret at `caret` stands on.
+    private func breakLine(at caret: NSRange) -> NSRange? {
+        let text = string as NSString
+        guard caret.length == 0, caret.location <= text.length, inFence?(caret.location) != true else { return nil }
         let line = text.lineRange(for: caret)
-        return BlockGaps.isBlank(text, line) && BlockGaps.isBreak(line, in: text)
+        return BlockGaps.isBlank(text, line) && BlockGaps.isBreak(line, in: text) ? line : nil
     }
 
     /// The first letter of an empty line, or a deletion that empties one or

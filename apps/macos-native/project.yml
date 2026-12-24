@@ -311,6 +311,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared
+      # The random edits both editors are put through.
+      - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
+        group: Shared
       # The rules both apps' type tables share.
       - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
         group: Shared

@@ -276,7 +276,7 @@ final class AgentInk {
     #if DEBUG
     /// UI tests: `-KoreAgentInkSeed <json>` writes runs as if pulled, each
     /// `{ "path", "agent", "why"?, "minutesAgo", "added" }`: the note on disk
-    /// as the text after, and the same text without the `added` line before.
+    /// as the text after, and the same text without the `added` lines before.
     /// Each launch starts from its seed alone: runs an earlier one kept or
     /// undid are forgotten.
     func seed(from file: String, vault: Vault) {
@@ -289,7 +289,8 @@ final class AgentInk {
         let nowMs = Int64(now().timeIntervalSince1970 * 1000)
         record(seeds.enumerated().compactMap { index, seed in
             guard let after = try? vault.read(seed.path) else { return nil }
-            let before = seed.added.map { line in after.components(separatedBy: "\n").filter { $0 != line }.joined(separator: "\n") }
+            let added = seed.added?.components(separatedBy: "\n")
+            let before = added.map { added in after.components(separatedBy: "\n").filter { !added.contains($0) }.joined(separator: "\n") }
             return AgentWrite(path: seed.path, agent: seed.agent, why: seed.why, atMs: nowMs - Int64(seed.minutesAgo * 60_000),
                               seq: 1_000_000 + index, before: seed.added == nil ? nil : before, after: after)
         })

@@ -127,10 +127,11 @@ enum NoteChromeMenuItems {
     }
 }
 
-/// Reads who wrote a note's lines from Kore Cloud while "Show who wrote each
-/// line" is on: when the page opens, and again when the editor takes in
-/// another writer's text. What is typed here has no agent, so it needs no asking.
-struct LineAuthorsLoader: ViewModifier {
+/// The page's part in who wrote its lines: the bar an open mark brings, and
+/// the writers Kore Cloud knows while "Show who wrote each line" is on. Those
+/// are read when the page opens, and again when the editor takes in another
+/// writer's text: what is typed here has no agent, so it needs no asking.
+struct NoteWriters: ViewModifier {
     let path: String
     let chrome: NoteChromeModel
     @Environment(VaultStore.self) private var store
@@ -140,24 +141,27 @@ struct LineAuthorsLoader: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .overlay(alignment: .bottom) {
+                if let open = chrome.openInk { AgentInkBar(open: open).id(open.block.range.location) }
+            }
             .task(id: "\(path)|\(on)|\(on ? chrome.outsideChanges : 0)") { await load() }
     }
 
     private func load() async {
         let justAsked = wasOn == false && on
         wasOn = on
-        guard on else { chrome.lineAgents = nil; return }
+        guard on else { chrome.lineWriters = nil; return }
         if VersionsDemo.on {
             let current = (try? store.vault.read(path)) ?? ""
-            chrome.lineAgents = LineAgents(history: VersionsDemo.history(current: current), agreed: (5, current))
+            chrome.lineWriters = LineWriters(history: VersionsDemo.history(current: current), agreed: (5, current))
             return
         }
-        guard let cloud, let client = cloud.client else { chrome.lineAgents = nil; return }
+        guard let cloud, let client = cloud.client else { chrome.lineWriters = nil; return }
         do {
             let history = try await client.history(path: path)
             let agreed = await cloud.agreed(on: path)
-            let found = await Task.detached(priority: .userInitiated) { LineAgents(history: history, agreed: agreed) }.value
-            if !Task.isCancelled { chrome.lineAgents = found }
+            let found = await Task.detached(priority: .userInitiated) { LineWriters(history: history, agreed: agreed) }.value
+            if !Task.isCancelled { chrome.lineWriters = found }
         } catch {
             // Said to who just asked for it, not on every note opened offline.
             if justAsked, !Task.isCancelled { Operations.shared.fail("Showing who wrote each line", error.localizedDescription) }

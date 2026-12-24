@@ -73,7 +73,7 @@ final class NotePageStackTests: XCTestCase {
         above = max(above, under.map(\.maxY).max() ?? 0)
         XCTAssertGreaterThanOrEqual(footer.frame.minY, above - slack, "the footer is under the text: \(context)", file: file, line: line)
         // Right under it, or under the least height a page's text has.
-        let least = max(above, view.textContainerInset.top + max(view.bodyMinHeight, view.inkReach))
+        let least = max(above, view.textContainerInset.top + view.bodyMinHeight)
         XCTAssertLessThanOrEqual(footer.frame.minY, least + Tokens.space4 + 8, "nothing opens over the footer: \(context)", file: file, line: line)
         if let yaml = BlockModel.frontmatter(harness.text as NSString) {
             view.textStorage.enumerateAttribute(.foregroundColor, in: yaml) { ink, range, _ in

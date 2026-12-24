@@ -33,7 +33,7 @@ struct NoteEditorScreen: View {
     var body: some View {
         page
             .modifier(NoteChromeSheets(model: chrome))
-            .modifier(LineAuthorsLoader(path: note.path, chrome: chrome))
+            .modifier(NoteWriters(path: note.path, chrome: chrome))
             .asksName($naming)
             .asksTrash($trashing)
             .sheet(isPresented: $moving) {
@@ -561,7 +561,7 @@ struct NoteEditor: UIViewRepresentable {
             c.link(range, words: words, to: note, in: view)
         }
         c.holdLink = holdLink
-        let ink = AgentInkMarks(view: view, path: path, vault: c.vault, styler: c.styler, flush: { [weak c] in c?.flush() })
+        let ink = AgentInkMarks(view: view, path: path, vault: c.vault, styler: c.styler, chrome: c.chrome, flush: { [weak c] in c?.flush() })
         c.inkMarks = ink
         let live = AgentLiveMarks(view: view, path: path)
         c.liveMarks = live
@@ -823,7 +823,6 @@ struct NoteEditor: UIViewRepresentable {
         var substitution: (range: NSRange, original: String)?
 
         var linkReads = 0
-        var tints = 0
 
         /// The selection as last seen, to tell which edge a Shift-arrow moved.
         var lastSelection: NSRange?

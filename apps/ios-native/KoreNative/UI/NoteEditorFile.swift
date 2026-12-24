@@ -74,7 +74,6 @@ extension NoteEditor.Coordinator {
         (view as? NoteTextView)?.picked = nil
         refreshOutline()
         inkMarks?.refresh()
-        tintLines()
         guardWritingTools(text, in: view)
         PerfBench.lap("load_done")
         PerfBench.stamp("editor_loaded")
@@ -251,7 +250,7 @@ extension NoteEditor.Coordinator {
             self?.closePostWords()
             self?.flush()
         }
-        chrome.tintLines = { [weak self] in self?.tintLines() }
+        chrome.writersChanged = { [weak self] in self?.inkMarks?.refresh() }
         chrome.openOutline = { [weak self] in (self?.textView as? NoteTextView)?.openOutline() }
         observe(.koreNoteChangedOnDisk) { [weak self] note in
             guard let self, let changed = note.object as? String, changed == self.path else { return }
@@ -427,23 +426,6 @@ extension NoteEditor.Coordinator {
         chrome.lineTags = lineTags
         placeTitleIcon()
         DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
-    }
-
-    /// The agents' lines in their own washes (Tauri's line authors), in
-    /// the text as it is now: what changed since has no agent.
-    private func tintLines() {
-        guard let view = textView else { return }
-        tints += 1
-        guard let known = chrome.lineAgents else { return styler.setLineWash([:], in: view.textStorage) }
-        // Compared line by line off the main thread; only the latest counts.
-        let turn = tints, text = view.textStorage.string
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = known.carried(to: text).byWords
-            DispatchQueue.main.async {
-                guard let self, self.tints == turn, let view = self.textView else { return }
-                self.styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
-            }
-        }
     }
 
     /// Replaces the text with what `change` makes of it (nil keeps it), the

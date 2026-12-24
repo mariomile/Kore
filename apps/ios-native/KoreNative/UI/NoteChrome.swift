@@ -188,7 +188,9 @@ final class NoteTextView: UITextView {
     var takeBar: (() -> UIView?)?
 
     /// What takes touches in this view beside its text.
-    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } }
+    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } + laidOver }
+    /// The agents' marks and the shade an open one brings.
+    var laidOver: [UIView] = []
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if focusedSinceTouch, event?.type == .touches {
@@ -215,6 +217,8 @@ final class NoteTextView: UITextView {
 
     /// After the header and footer were measured and placed.
     var onChromeLaidOut: (() -> Void)?
+    /// Every frame of scrolling, after the text is laid out.
+    var onFollow: (() -> Void)?
     /// The empty strip the header ends with: a tap there is meant for the
     /// first line under it.
     var headerFoot: CGFloat = 0
@@ -614,6 +618,7 @@ final class NoteTextView: UITextView {
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
         webEmbeds?.place()
+        onFollow?()
         followOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
@@ -766,7 +771,7 @@ final class NoteTextView: UITextView {
             // The fields' room is the title's spacing, which TextKit leaves out
             // when the title is the note's last line: the footer clears them too.
             let fieldsEnd = fieldsTop.map { $0 + fieldsHeight + Tokens.space4 } ?? 0
-            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, inkReach, fieldsEnd))
+            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, fieldsEnd))
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays
@@ -856,18 +861,25 @@ final class NoteTextView: UITextView {
         return laidOutBottom(before: NSMaxRange(shown)).map { $0 + textContainerInset.top }
     }
 
-    /// How far down, in the text container, agent ink's mark under the note's
-    /// last line reaches: the footer starts below it.
-    var inkReach: CGFloat = 0 { didSet { if abs(inkReach - oldValue) > 0.5 { chromeChanged() } } }
-
-    /// Where a mark under the line holding `range` can start, in view
-    /// coordinates: below the fields under the title, below a card's edge.
-    func inkTop(under range: NSRange) -> CGFloat? {
-        if let titleLine, titleLine.location == range.location, let belowTitle, !belowTitle.isHidden { return belowTitle.frame.maxY }
-        // Past the screen TextKit reads zero or guesses: the paragraphs' own heights say where.
+    /// Where the words of the line holding `range` are, in view coordinates:
+    /// their box, the middle of their last row, and where it ends (after the
+    /// chevron of a heading that folds). Past the screen TextKit reads zero or
+    /// guesses: the paragraphs' own heights say where.
+    func words(of range: NSRange) -> (box: CGRect, lastMidY: CGFloat, end: CGFloat)? {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         let shown = textOnScreen(around: 0).map { NSLocationInRange(range.location, $0) } ?? false
         let top = shown ? nil : fill.map { $0.heights.above(range.location) + drift }
-        return lineBottom(range, card: true, top: top).map { $0 + textContainerInset.top }
+        var found: (CGRect, CGFloat, CGFloat)?
+        manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+            let origin = CGPoint(x: fragment.layoutFragmentFrame.minX + textContainerInset.left, y: (top ?? fragment.layoutFragmentFrame.minY) + textContainerInset.top)
+            let rows = fragment.ownLines.map(\.typographicBounds)
+            guard let last = rows.last else { return false }
+            let end = (fragment as? MarkerFragment)?.foldFrame?.maxX ?? last.maxX
+            found = (rows.reduce(last) { $0.union($1) }.offsetBy(dx: origin.x, dy: origin.y), last.midY + origin.y, end + origin.x)
+            return false
+        }
+        return found
     }
 
     /// Lays out the lines on screen now. Restyled, they wait for the next pass
@@ -876,18 +888,14 @@ final class NoteTextView: UITextView {
         textLayoutManager?.textViewportLayoutController.layoutViewport()
     }
 
-    /// Where the laid-out line holding `range` ends, in the text container,
-    /// or with `card` the card it is the last line of. `top` is where the line
-    /// starts when TextKit has not placed it.
-    private func lineBottom(_ range: NSRange, card: Bool = false, top: CGFloat? = nil) -> CGFloat? {
+    /// Where the laid-out line holding `range` ends, in the text container.
+    private func lineBottom(_ range: NSRange) -> CGFloat? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         var bottom: CGFloat?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
-            let frame = fragment.layoutFragmentFrame, top = top ?? frame.minY
             // The title's line, without the room left under it.
-            bottom = top + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
-            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last { bottom = top + marker.cardHeight(part) }
+            bottom = fragment.layoutFragmentFrame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? fragment.layoutFragmentFrame.height)
             return false
         }
         return bottom
@@ -1452,6 +1460,7 @@ final class NoteTextView: UITextView {
             let point = g.location(in: self)
             if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
             if postWords?.contains(point) == true || webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
+            if laidOver.contains(where: { $0.point(inside: convert(point, to: $0), with: nil) }) { return false }
         }
         return super.gestureRecognizerShouldBegin(g)
     }

@@ -204,11 +204,16 @@ final class EditorHarness {
     /// The note opened again from its file.
     func reopen() { coordinator.load(); Self.spin(0.01) }
 
-    /// The lines agent ink has a mark under, in the note's order.
+    /// The agents' marks on the page, top to bottom.
+    var inkMarks: [AgentInkMark] {
+        view.subviews.compactMap { $0 as? AgentInkMark }.sorted { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// The first line of each block that wears an agent's mark, in the note's order.
     var inkedLines: [String] {
         let whole = text as NSString
-        return coordinator.styler.inkPlaces.map {
-            whole.substring(with: whole.lineRange(for: NSRange(location: $0.start, length: 0))).trimmingCharacters(in: .newlines)
+        return inkMarks.compactMap(\.block).map {
+            whole.substring(with: whole.lineRange(for: NSRange(location: $0.range.location, length: 0))).trimmingCharacters(in: .newlines)
         }
     }
 

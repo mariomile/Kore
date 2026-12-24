@@ -379,66 +379,37 @@ final class NotePageExportTests: XCTestCase {
     }
 }
 
-/// Who wrote each line, from Kore Cloud's kept texts.
-final class LineAgentsTests: XCTestCase {
-    private func kept(_ version: Int, _ author: String?, _ source: String?) -> CloudKeptVersion {
-        CloudKeptVersion(id: version, path: "n.md", version: version, author: author, writtenAt: "", replacedAt: "", deleted: false, source: source)
-    }
-    private func live(_ version: Int, _ author: String?) -> CloudLiveVersion {
-        CloudLiveVersion(version: version, author: author, device: nil, why: nil, writtenAt: "")
-    }
-
-    func testEachLineKeepsItsLastWriter() {
-        let history = CloudNoteHistory(live: live(3, "Codex"), versions: [kept(2, "Claude", "a\nb\nc\n"), kept(1, nil, "a\n")])
-        let found = LineAgents(history: history, agreed: (3, "a\nB\nc\n"))
-        XCTAssertEqual(found.lines, ["a", "B", "c"])
-        XCTAssertEqual(found.agents, [nil, "Codex", "Claude"])
-        // Typed since, not yet in Kore Cloud: the owner's.
-        XCTAssertEqual(found.carried(to: "new\na\nB\nc mine\n").agents, [nil, nil, "Codex", nil])
-    }
-
-    func testAWriterIsNeverGuessed() {
-        // The oldest kept text is not the note's first: its lines have no known writer.
-        XCTAssertEqual(LineAgents(history: CloudNoteHistory(live: nil, versions: [kept(7, "Claude", "a\n")]), agreed: nil).agents, [nil])
-        // The note's first text is all its writer's.
-        XCTAssertEqual(LineAgents(history: CloudNoteHistory(live: live(1, "Claude"), versions: []), agreed: (1, "a\n")).agents, ["Claude"])
-        // This device is behind Kore Cloud: the newest writer is left out.
-        let behind = CloudNoteHistory(live: live(3, "Claude"), versions: [kept(2, nil, "a\n"), kept(1, nil, "a\n")])
-        XCTAssertEqual(LineAgents(history: behind, agreed: (2, "a\n")).carried(to: "a\nb\n").agents, [nil, nil])
-        // A kept text that came without its words breaks the chain.
-        let gap = CloudNoteHistory(live: nil, versions: [kept(3, "Claude", "a\nb\n"), kept(2, "Codex", nil), kept(1, nil, "a\n")])
-        XCTAssertEqual(LineAgents(history: gap, agreed: nil).agents, [nil, nil])
-    }
-
-    func testWordsTheOwnerAlsoWroteNameNoOne() {
-        let history = CloudNoteHistory(live: live(2, "Claude"), versions: [kept(1, nil, "- [ ] call\n")])
-        XCTAssertEqual(LineAgents(history: history, agreed: (2, "- [ ] call\n- [ ] call\n\nmine\n")).byWords, ["mine": "Claude"])
+/// Who wrote each line, in the editor.
+final class LineWritersInTheEditorTests: XCTestCase {
+    @MainActor
+    func testTheEditorMarksAnAgentsLineUntilItIsEdited() {
+        let h = EditorHarness("one\ntwo|\nthree")
+        defer { h.tearDown() }
+        h.coordinator.chrome.lineWriters = LineWriters("one\ntwo\nthree") { _, line in
+            line == "two" ? LineWriter(agent: "Claude", atMs: 1, source: .history) : nil
+        }
+        // The lines are read off the main thread.
+        let deadline = Date().addingTimeInterval(2)
+        while h.inkedLines.isEmpty, Date() < deadline { EditorHarness.spin(0.01) }
+        XCTAssertEqual(h.inkedLines, ["two"])
+        XCTAssertEqual(h.inkMarks.first?.block?.runIds, [], "nothing to keep or undo")
+        h.type("!")
+        EditorHarness.spin(0.8)
+        XCTAssertEqual(h.inkedLines, [], "edited here: the owner's line now")
+        h.coordinator.chrome.lineWriters = nil
+        XCTAssertEqual(h.inkedLines, [])
     }
 
     @MainActor
-    func testTheEditorTintsAnAgentsLineUntilItIsEdited() {
+    func testOnlyAnotherWritersTextAsksWhoWroteTheLinesAgain() {
         let h = EditorHarness("one\ntwo|\nthree")
         defer { h.tearDown() }
-        func tint(_ word: String) -> Any? {
-            h.view.textStorage.attribute(.backgroundColor, at: (h.text as NSString).range(of: word).location, effectiveRange: nil)
-        }
-        let history = CloudNoteHistory(live: live(2, "Claude"), versions: [kept(1, nil, "one\nthree")])
-        h.coordinator.chrome.lineAgents = LineAgents(history: history, agreed: (2, "one\ntwo\nthree"))
-        // The lines are compared off the main thread.
-        let deadline = Date().addingTimeInterval(2)
-        while tint("two") == nil, Date() < deadline { EditorHarness.spin(0.01) }
-        XCTAssertNil(tint("one"))
-        XCTAssertNotNil(tint("two"))
         h.type("!")
-        XCTAssertNil(tint("two"), "edited here: the owner's line now")
-        // Its own save is nothing to ask Kore Cloud about; another writer's is.
         h.save()
         let asked = h.coordinator.chrome.outsideChanges
         h.diskChange(h.file)
-        XCTAssertEqual(h.coordinator.chrome.outsideChanges, asked)
+        XCTAssertEqual(h.coordinator.chrome.outsideChanges, asked, "its own save")
         h.diskChange(h.file + "\nfour")
         XCTAssertEqual(h.coordinator.chrome.outsideChanges, asked + 1)
-        h.coordinator.chrome.lineAgents = nil
-        XCTAssertNil(tint("two"))
     }
 }

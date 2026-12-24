@@ -278,6 +278,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private(set) var pending = IndexSet()
     /// The characters of `range` changed, `delta` more than before.
     var onEdited: ((_ range: NSRange, _ delta: Int) -> Void)?
+    /// Characters were replaced: where in the text as it was, and by what.
+    var onReplaced: ((_ range: NSRange, _ text: String) -> Void)?
     /// `range` has its style.
     var onStyled: ((_ range: NSRange) -> Void)?
 
@@ -453,7 +455,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             pending.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
             pending.shift(startingAt: editedRange.location + replaced, by: delta)
         }
-        inkPlaces = inkPlaces.moved(in: text, edited: editedRange, by: delta)
+        onReplaced?(NSRange(location: editedRange.location, length: editedRange.length - delta), text.substring(with: editedRange))
         // The membership lines move with the edit: only a change in them restyles far lines.
         // One the edit replaced any of is gone: read again, it restyles.
         if !membership.isEmpty {
@@ -653,19 +655,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// The marks agent ink has in the note (`AgentInkMarks`), moving with the
-    /// edits. Each one's line keeps `inkRoom` after it: the mark sits in it.
-    private(set) var inkPlaces: [InkPlace] = []
-    /// The mark and a little air.
-    static let inkRoom: CGFloat = 48
-
-    func setInkPlaces(_ places: [InkPlace], in storage: NSTextStorage) {
-        guard places != inkPlaces else { return }
-        let moved = places.map(\.start) != inkPlaces.map(\.start)
-        inkPlaces = places
-        if moved { restyleUnlessComposing(storage) }
-    }
-
     /// The parts of the note its page does not show: the properties, what a
     /// fold or the zoom put away, the lines that are only tags.
     func unseen(_ text: NSString) -> [NSRange] {
@@ -678,29 +667,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return parts
     }
 
-    /// Where the line starts that a mark about `line` sits under: the last of
-    /// its block, as a card, a table and a fence each read as one piece. Nil
-    /// for a line the page does not show.
-    func inkSpot(_ line: NSRange, in text: NSString, unseen: [NSRange]) -> Int? {
+    /// The line that wears an agent's mark for `line`: its own, or the first of
+    /// the card, the table or the fence it is in, which reads as one piece
+    /// (`boxed`). Nil for a line the page does not show.
+    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, boxed: Bool)? {
         guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
         // A page zoomed into shows its lines, not its card.
         let widget = blocks.widgets.map(\.range).first { widget in
             NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
         }
-        guard let block = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)), block.length > 0 else { return line.location }
-        let last = text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)).location
-        // A folded callout ends at its title.
-        return unseen.holds(last) ? line.location : last
-    }
-
-    /// The wash behind each line an agent wrote ("Show who wrote each
-    /// line"), by the line's trimmed text: a line edited since has none.
-    private(set) var lineWash: [String: UIColor] = [:]
-
-    func setLineWash(_ wash: [String: UIColor], in storage: NSTextStorage) {
-        guard wash != lineWash else { return }
-        lineWash = wash
-        restyleUnlessComposing(storage)
+        guard let box = widget ?? BlockModel.atom(at: line, in: text, fences: fences(in: text)) else { return (line, false) }
+        return (text.lineRange(for: NSRange(location: box.location, length: 0)), true)
     }
 
     /// Words still being composed keep their marks: `finishComposing` styles
@@ -715,23 +692,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Attributes laid over the styling, for a version's differences.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
 
-    /// What lies over a line once its words are styled: who wrote it, what changed in it.
+    /// What lies over a line once its words are styled: what changed in it.
     private func wash(_ storage: NSTextStorage, _ text: NSString, _ content: NSRange) {
-        if !lineWash.isEmpty { washLine(storage, text, content) }
         for overlay in overlays {
             let part = NSIntersectionRange(overlay.range, content)
             if part.length > 0 { storage.addAttributes(overlay.attributes, range: part) }
         }
-    }
-
-    /// Under the words only where nothing else (code, a highlight) has its own.
-    private func washLine(_ storage: NSTextStorage, _ text: NSString, _ content: NSRange) {
-        guard content.length > 0, let wash = lineWash[text.substring(with: content).trimmingCharacters(in: .whitespaces)] else { return }
-        var bare: [NSRange] = []
-        storage.enumerateAttribute(.backgroundColor, in: content) { value, range, _ in
-            if value == nil { bare.append(range) }
-        }
-        for range in bare { storage.addAttribute(.backgroundColor, value: wash, range: range) }
     }
 
     func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
@@ -822,9 +788,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         let hiddenBodies = foldedBodies(text)
-        // Agent ink's room goes under any kind of line the page shows.
-        let inked = Set(inkPlaces.map(\.start))
-        let unseen = inked.isEmpty ? [] : self.unseen(text)
         let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var location = range.location
         let end = NSMaxRange(range)
@@ -884,11 +847,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 } else if let titleFold, titleLineRange(in: text) == line {
                     storage.addAttribute(.koreFold, value: FoldMark(key: HeadingFolds.properties, folded: titleFold), range: line)
                 }
-            }
-            if inked.contains(line.location), !unseen.holds(line.location),
-               let spaced = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
-                spaced.paragraphSpacing += Self.inkRoom
-                storage.addAttribute(.paragraphStyle, value: spaced, range: line)
             }
             wash(storage, text, content)
             location = NSMaxRange(line)

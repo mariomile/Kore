@@ -361,7 +361,7 @@ private struct DayPage: View {
         .overlay(alignment: .bottom) {
             if chrome.clash { ClashBanner(chrome: chrome) }
         }
-        .modifier(LineAuthorsLoader(path: path, chrome: chrome))
+        .modifier(NoteWriters(path: path, chrome: chrome))
         // Again once the vault's notes have loaded (they may not have yet).
         .task(id: "\(path)|\(store.revision)|\(store.notes.count)") {
             chrome.onThisDayDate = day

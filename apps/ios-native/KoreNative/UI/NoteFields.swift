@@ -63,6 +63,13 @@ struct PropertyNotice: Identifiable {
 /// The conflict prompt's answers (Tauri's keepMine, loadTheirs, keepBoth).
 enum ClashChoice { case mine, theirs, both }
 
+/// An agent's block with its mark open, and what the bar's buttons do.
+struct OpenInk {
+    let block: AgentBlock
+    let keep: () -> Void
+    let undo: () -> Void
+}
+
 /// What the page's header and footer show, kept current by the editor as the
 /// text changes, and the way back to the editor for every change they make.
 @Observable
@@ -183,7 +190,10 @@ final class NoteChromeModel {
     /// What the note's private link is busy with ("Sharing…"), one at a time.
     @MainActor var linkBusy: String? { store?.linkWork(on: path) }
     /// Which agent wrote each line, while the editor shows it (nil: off).
-    @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
+    @ObservationIgnored var lineWriters: LineWriters? { didSet { if lineWriters != oldValue { writersChanged() } } }
+    @ObservationIgnored var writersChanged: () -> Void = {}
+    /// The agent's block whose mark is open: the bar at the page's foot is about it.
+    var openInk: OpenInk?
     /// The file is outside the vault: only the properties it has show, and
     /// the bar has its name.
     @ObservationIgnored var isOutside = false
@@ -195,8 +205,6 @@ final class NoteChromeModel {
     @ObservationIgnored var shownText: () -> String? = { nil }
     /// Saves what is typed without waiting for the pause.
     @ObservationIgnored var saveNow: () -> Void = {}
-    /// Tints the agents' lines in the editor.
-    @ObservationIgnored var tintLines: () -> Void = {}
     /// Grows when the open note takes in text another writer put in its file,
     /// never for its own saves.
     var outsideChanges = 0

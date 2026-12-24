@@ -33,6 +33,7 @@ words for the person using the app.
 - **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
 - Shift-Tab with part of a list selected keeps exactly your words selected, and Undo after a corrected word leaves no letters behind.
 - The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
+- Words you type right above a divider, a table or other text stay a paragraph of their own in Obsidian and other Markdown apps too.
 - Quitting right after you type no longer leaves Kore stuck.
 - A chat answer survives a dropped connection.
 - A type's timeline names the month and the days it shows.

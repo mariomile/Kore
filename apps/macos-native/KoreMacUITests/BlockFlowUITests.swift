@@ -16,12 +16,15 @@ final class BlockFlowUITests: KoreBlockFlowTestCase {
         // The caret on beta's line, then the block (beta and its child) goes up.
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [.option, .shift])
-        var text = waitForFile("Blockflow child") { $0.contains("- Blockflow beta\n\t- Blockflow child\n- Blockflow alpha") }
-        XCTAssertTrue(text.contains("- Blockflow beta\n\t- Blockflow child\n- Blockflow alpha"), "⌥⇧↑ moved beta with its child above alpha: \(text)")
+        // Tab nests by the note's own step: a tab, or two spaces.
+        func count(_ lines: String, in text: String) -> Int { text.replacingOccurrences(of: "\n  - ", with: "\n\t- ").components(separatedBy: lines).count - 1 }
+        let moved = "- Blockflow beta\n\t- Blockflow child\n- Blockflow alpha"
+        var text = waitForFile("Blockflow child") { count(moved, in: $0) == 1 }
+        XCTAssertEqual(count(moved, in: text), 1, "⌥⇧↑ moved beta with its child above alpha: \(text)")
         shot(app, "blocks-moved")
         app.typeKey("d", modifierFlags: [.command, .shift])
         text = waitForFile("Blockflow child") { $0.components(separatedBy: "Blockflow child").count == 3 }
-        XCTAssertEqual(text.components(separatedBy: "- Blockflow beta\n\t- Blockflow child\n").count, 3, "⌘⇧D duplicated beta with its child: \(text)")
+        XCTAssertEqual(count("- Blockflow beta\n\t- Blockflow child\n", in: text), 2, "⌘⇧D duplicated beta with its child: \(text)")
         shot(app, "blocks-duplicated")
     }
 

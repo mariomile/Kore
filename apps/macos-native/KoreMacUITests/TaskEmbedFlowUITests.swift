@@ -51,7 +51,7 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         let app = launch()
         quickOpen(app, "Embedflow home")
         // The list opens folded, its header line alone.
-        let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlinks' OR title BEGINSWITH 'Incoming backlinks'")).firstMatch
+        let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlink' OR title BEGINSWITH 'Incoming backlink'")).firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 30), "the note lists its backlink")
         header.click()
         let quote = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Ada Lovelace · An embedflow bar'")).firstMatch

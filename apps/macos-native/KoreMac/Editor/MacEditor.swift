@@ -818,7 +818,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Saves run one after another off the main thread: typing never waits
     /// for the disk.
-    private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
+    static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
     /// Writes queued and not yet done.
     private(set) var saving = 0
     /// Keeps a write queued behind a failed one from merging its lines away.
@@ -854,6 +854,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     if case .success = result { NoteWrites.shared.ended(file, landed: true) } else { NoteWrites.shared.ended(file, landed: false) }
                     // You wrote here: agents' runs from now on are "while you were away".
                     if case .success = result { AgentInk.shared.ownerWrote() }
+                }
+                // The words are in the note where it moved: the copy made at its old path went.
+                if let copy = chain.takeCleared() {
+                    MainActor.assumeIsolated {
+                        guard let store = MacSession.current?.store, store.vault.root == vault.root else { return }
+                        store.noteRemovedOnDisk(copy)
+                    }
                 }
                 guard let self else { return }
                 self.saving -= 1
@@ -1051,6 +1058,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Words typed here that are not on their way to disk yet.
     var hasWords: Bool { retiredBy == nil && (dirty || textView?.postWords != nil) }
 
+    /// A save found the note gone from `place` and made its file again (NoteSaveChain).
+    var hasRemade: Bool { chain.hasRemade }
+
     /// The note is a file, or was one when last looked at.
     var hasFile: Bool { modified != nil }
 
@@ -1061,7 +1071,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // is written at the old path any more.
         if let new { (movedTo, retiredBy) = (new, nil) }
         takeInWords()
-        if new != nil { flush() }
+        if new != nil {
+            // A save still on its way to the old path, or one that made the
+            // file again there, has words the note at the new path lacks.
+            if saving > 0 || hasRemade { dirty = true }
+            flush()
+        }
         guard day else { return }
         pending?.cancel()
         pending = nil

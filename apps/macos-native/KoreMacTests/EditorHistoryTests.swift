@@ -17,7 +17,9 @@ import XCTest
         (one, two) = (try note("One.md"), try note("Two.md"))
         editors = NoteEditors([one, two])
         window = editors.window
-        turn()
+        // A whole test runs inside one event, and a manager keeps one group for
+        // an event: `step` stands for the event here.
+        for manager in [window.undoManager, one.history.manager, two.history.manager] { manager?.groupsByEvent = false }
     }
 
     override func tearDown() async throws {
@@ -29,27 +31,31 @@ import XCTest
 
     private func note(_ name: String) throws -> EditorSession {
         let vault = Vault(root: root)
-        try "- [ ] task\n".write(to: vault.url(for: name), atomically: true, encoding: .utf8)
+        try "- [ ] task\n\n".write(to: vault.url(for: name), atomically: true, encoding: .utf8)
         return EditorSession(path: name, vault: vault)
     }
 
-    /// The end of the event an edit was made in, where its undo group closes:
-    /// a whole test runs inside one event, so it is closed here.
-    private func turn() {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        for manager in [window.undoManager, one.history.manager, two.history.manager].compactMap({ $0 }) {
-            while manager.groupingLevel > 0 { manager.endUndoGrouping() }
-        }
+    /// One event with an edit in it: a group on each manager the edit leaves
+    /// something on, its note's own and, made without the keys, `keys`.
+    private func step(_ managers: UndoManager?..., edit: () -> Void) {
+        let managers = managers.compactMap { $0 }
+        managers.forEach { $0.beginUndoGrouping() }
+        edit()
+        managers.forEach { $0.endUndoGrouping() }
     }
 
     private func type(_ words: String, in session: EditorSession) throws {
         let view = try XCTUnwrap(session.textView)
         XCTAssertTrue(window.makeFirstResponder(view))
-        view.insertText(words, replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
-        turn()
+        step(session.history.manager) {
+            view.insertText(words, replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
+        }
     }
 
-    private func tick(_ session: EditorSession) { session.toggleTask(lineStart: 0); turn() }
+    private func tick(_ session: EditorSession, keys: UndoManager?) {
+        step(session.history.manager, keys) { session.toggleTask(lineStart: 0) }
+    }
+
     private func text(_ session: EditorSession) -> String { session.textView?.string ?? "" }
 
     func testEachNoteUndoesItsOwnTyping() throws {
@@ -57,10 +63,10 @@ import XCTest
         try type("two", in: two)
         XCTAssertTrue(one.textView?.undoManager === one.history.manager)
         one.textView?.undoManager?.undo()
-        XCTAssertEqual(text(one), "- [ ] task\n")
-        XCTAssertEqual(text(two), "- [ ] task\ntwo")
+        XCTAssertEqual(text(one), "- [ ] task\n\n")
+        XCTAssertEqual(text(two), "- [ ] task\n\ntwo")
         two.history.manager.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [ ] task\n", "- [ ] task\n"], "an undo is no edit: it leaves no step here")
+        XCTAssertEqual([text(one), text(two)], ["- [ ] task\n\n", "- [ ] task\n\n"], "an undo is no edit: it leaves no step here")
     }
 
     func testReadingANoteAgainLeavesTheOthersUndo() throws {
@@ -73,40 +79,39 @@ import XCTest
     func testATickWithoutTheKeysIsUndoneAndRedoneFromTheWindow() throws {
         window.makeFirstResponder(nil)
         let keys = try XCTUnwrap(window.undoManager)
-        tick(one)
-        tick(two)
-        tick(two)
+        tick(one, keys: keys)
+        tick(two, keys: keys)
+        tick(two, keys: keys)
         keys.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [x] task\n"], "the last one first")
+        XCTAssertEqual([text(one), text(two)], ["- [x] task\n\n", "- [x] task\n\n"], "the last one first")
         keys.undo()
-        XCTAssertEqual(text(two), "- [ ] task\n")
+        XCTAssertEqual(text(two), "- [ ] task\n\n")
         keys.undo()
-        XCTAssertEqual(text(one), "- [ ] task\n", "each tick has a step of its own")
+        XCTAssertEqual(text(one), "- [ ] task\n\n", "each tick has a step of its own")
         keys.redo()
-        XCTAssertEqual(text(one), "- [x] task\n")
+        XCTAssertEqual(text(one), "- [x] task\n\n")
     }
 
     /// A repeating task's tick changes the text twice, in one step.
     func testAnEditInTwoPartsIsOneStepElsewhere() throws {
         try type("a", in: two)
         let view = try XCTUnwrap(one.textView)
-        view.undoManager?.beginUndoGrouping()
-        for words in ["x", "y"] { view.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
-        view.undoManager?.endUndoGrouping()
-        turn()
+        step(one.history.manager, two.history.manager) {
+            for words in ["x", "y"] { view.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
+        }
         two.history.manager.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [ ] task\n", "- [ ] task\na"])
+        XCTAssertEqual([text(one), text(two)], ["- [ ] task\n\n", "- [ ] task\n\na"])
         two.history.manager.undo()
-        XCTAssertEqual(text(two), "- [ ] task\n", "then this note's own")
+        XCTAssertEqual(text(two), "- [ ] task\n\n", "then this note's own")
     }
 
     /// A step never undoes another edit than its own.
     func testAStepGoesOnceTheNoteIsTypedInAgain() throws {
         window.makeFirstResponder(nil)
-        tick(one)
+        tick(one, keys: window.undoManager)
         try type("later", in: one)
         window.undoManager?.undo()
-        XCTAssertEqual(text(one), "- [x] task\nlater")
+        XCTAssertEqual(text(one), "- [x] task\n\nlater")
     }
 
     /// A block dragged from the note with the keys: it lands there, the keys
@@ -114,30 +119,32 @@ import XCTest
     func testABlockThatMovedGoesBackInTwoSteps() throws {
         try type("x", in: one)
         let view = try XCTUnwrap(two.textView)
-        view.insertText("block\n", replacementRange: NSRange(location: 0, length: 0))
+        step(two.history.manager, one.history.manager) {
+            view.insertText("block\n", replacementRange: NSRange(location: 0, length: 0))
+        }
         window.makeFirstResponder(view)
-        turn()
-        one.textView?.insertText("", replacementRange: NSRange(location: 0, length: 11))
-        turn()
-        XCTAssertEqual([text(one), text(two)], ["x", "block\n- [ ] task\n"])
+        step(one.history.manager, two.history.manager) {
+            one.textView?.insertText("", replacementRange: NSRange(location: 0, length: 12))
+        }
+        XCTAssertEqual([text(one), text(two)], ["x", "block\n- [ ] task\n\n"])
         two.history.manager.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [ ] task\nx", "block\n- [ ] task\n"])
+        XCTAssertEqual([text(one), text(two)], ["- [ ] task\n\nx", "block\n- [ ] task\n\n"])
         two.history.manager.undo()
-        XCTAssertEqual(text(two), "- [ ] task\n")
+        XCTAssertEqual(text(two), "- [ ] task\n\n")
     }
 
     /// Ticked here from the window, then the keys came here and another note
     /// was ticked: the window's step is not that note's.
     func testAStepNeverReachesThroughToAThirdPlace() throws {
         window.makeFirstResponder(nil)
-        tick(one)
+        tick(one, keys: window.undoManager)
         window.makeFirstResponder(one.textView)
-        tick(two)
+        tick(two, keys: one.history.manager)
         window.undoManager?.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [x] task\n"])
+        XCTAssertEqual([text(one), text(two)], ["- [x] task\n\n", "- [x] task\n\n"])
         one.history.manager.undo()
-        XCTAssertEqual([text(one), text(two)], ["- [x] task\n", "- [ ] task\n"])
+        XCTAssertEqual([text(one), text(two)], ["- [x] task\n\n", "- [ ] task\n\n"])
         one.history.manager.undo()
-        XCTAssertEqual(text(one), "- [ ] task\n")
+        XCTAssertEqual(text(one), "- [ ] task\n\n")
     }
 }

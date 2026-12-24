@@ -292,8 +292,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          released=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
           for old in $(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/native-mac-v$VERSION-" --jq '.[].ref'); do
-            gh api "repos/$GITHUB_REPOSITORY/releases/tags/${old#refs/tags/}" > /dev/null 2>&1 || gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$old"
+            grep -qxF "${old#refs/tags/}" <<< "$released" || gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$old"
           done
       - name: Clean up the keychain
         if: always()

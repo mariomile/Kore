@@ -125,6 +125,28 @@ import XCTest
         XCTAssertEqual(MacMarkdownStyler.fenceRanges("```\ncode\n```\n" as NSString, from: 0).count, 1)
     }
 
+    /// An edit that takes a code block's mark away leaves no code behind it,
+    /// whatever lines it touched: every single deletion in a note with two
+    /// blocks, and the whole note replaced.
+    func testCodeEndsWithItsMarks() {
+        let notes = ["a\n\n```\nx\n```\nb\n\n~~~\ny\n~~~\nc", "```\nx\n```", "a\n```\nx\n\nb"]
+        for note in notes {
+            let length = (note as NSString).length
+            for start in 0..<length {
+                for end in (start + 1)...length {
+                    for typed in ["", "words\n"] {
+                        let styler = MacMarkdownStyler(), storage = NSTextStorage()
+                        storage.delegate = styler
+                        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
+                        storage.replaceCharacters(in: NSRange(location: start, length: end - start), with: typed)
+                        XCTAssertEqual(styler.fences, MacMarkdownStyler.fenceRanges(storage.string as NSString, from: 0),
+                                       "\(note.debugDescription), \(start)..<\(end) became \(typed.debugDescription)")
+                    }
+                }
+            }
+        }
+    }
+
     /// A long note's last line, a heading far past the first slice.
     private func longNote() -> String {
         String(repeating: "A plain line of words to fill the note.\n", count: 600) + "# Far heading\n"

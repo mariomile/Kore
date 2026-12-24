@@ -364,7 +364,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     var onLink: ((String) -> Void)?
-    /// The gliding caret, while Smooth caret animation is on (SmoothCaret.swift).
+    /// Kore's caret bar over AppKit's (SmoothCaret.swift).
     var smoothCaret: MacSmoothCaret?
     var onToggleTask: ((Int) -> Void)?
     /// ⌘⇧J: the AI menu on the selection.
@@ -464,9 +464,26 @@ final class MacNoteTextView: NSTextView {
         layoutColumn()
     }
 
+    /// The view is as tall as its column, from the header to under the
+    /// backlinks, whatever height AppKit asks for: AppKit goes by TextKit's
+    /// height of the text, a line off after some edits, and the page ended
+    /// over its last lines or long after them. AppKit asks after most keys:
+    /// one that moved nothing costs no column.
     override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
+        var size = newSize
+        if isPage {
+            let textHeight = laidOutTextHeight()
+            size.height = columnHeight(over: textHeight)
+            guard size != frame.size || hasMoved(textHeight) else { return }
+        }
+        fittedHeight = size.height
+        super.setFrameSize(size)
         layoutColumn()
+    }
+
+    override func sizeToFit() {
+        guard isPage else { return super.sizeToFit() }
+        setFrameSize(frame.size)
     }
 
     /// The text starts under the header; the inset's height is split so the
@@ -898,9 +915,18 @@ final class MacNoteTextView: NSTextView {
     /// The least height the view takes: the page it sits in.
     private var floorHeight: CGFloat { max(minSize.height, enclosingScrollView?.contentSize.height ?? 0) }
 
+    /// In a scroll view and laid out there: its height is its column's.
+    /// Before that, or on its own in a window, AppKit sizes it.
+    private var isPage: Bool { !columnStale && isVerticallyResizable && enclosingScrollView != nil }
+
+    /// The header, the text and the footer, or the page when that is taller.
+    private func columnHeight(over text: CGFloat) -> CGFloat { max(floorHeight, headerHeight + text + footerHeight) }
+
     /// Longer than any text that fits a page: TextKit's height can read short
     /// for a moment in a long note, which is never laid out whole for it.
     private static let pageLength = 8_000
+    /// Characters under the screen that are laid out to find the text's end.
+    private static let nearEnd = 1_000
 
     /// Where the text ends, the empty line after a final newline included.
     /// Never read off the view, which AppKit may resize long after the text
@@ -912,17 +938,21 @@ final class MacNoteTextView: NSTextView {
         guard let manager = textLayoutManager else { return 0 }
         let used = manager.usageBoundsForTextContainer.maxY, document = manager.documentRange
         let isShort = used <= floorHeight && (textStorage?.length ?? 0) <= Self.pageLength
-        let shown = manager.textViewportLayoutController.viewportRange.flatMap { $0.endLocation.compare(document.endLocation) == .orderedSame ? $0 : nil }
-        guard let lines = isShort ? document : shown else {
+        let near = manager.textViewportLayoutController.viewportRange.flatMap { shown in
+            manager.offset(from: shown.endLocation, to: document.endLocation) <= Self.nearEnd ? NSTextRange(location: shown.location, end: document.endLocation) : nil
+        }
+        guard let lines = isShort ? document : near else {
             if let end = lastEnd, abs(end.used - used) < 0.5 { return end.height }
             return used
         }
         manager.ensureLayout(for: lines)
+        let lineHeight = styler?.lineHeight ?? 0
         var end: CGFloat?
         manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame
             let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            end = max(end ?? 0, frame.maxY, frame.minY + words)
+            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(frame.height, words)
+            end = max(end ?? 0, frame.minY + bottom)
             return true
         }
         guard let height = end else { return used }
@@ -936,7 +966,7 @@ final class MacNoteTextView: NSTextView {
     private var lastEnd: (height: CGFloat, used: CGFloat)?
     /// The text's height the column was last laid out for.
     private var columnTextHeight: CGFloat = 0
-    /// The height the view was last asked to take for its text.
+    /// The height the view last took, or was asked to take, for its column.
     private var fittedHeight: CGFloat = 0
     private var usage: NSKeyValueObservation?
     private var usedHeight: CGFloat = 0
@@ -952,7 +982,7 @@ final class MacNoteTextView: NSTextView {
                 let height = manager.usageBoundsForTextContainer.maxY
                 guard abs(height - self.usedHeight) > 0.5 else { return }
                 self.usedHeight = height
-                self.layoutColumnSoon()
+                self.followTextEndSoon()
             }
         }
     }
@@ -960,7 +990,7 @@ final class MacNoteTextView: NSTextView {
     /// A layout asked for while the page was hidden (a day stepped away
     /// from, a tab in the back) waits for the page to show again: skipping
     /// it for good left the footer where an earlier, empty layout put it.
-    private var columnStale = false
+    private var columnStale = true
 
     private var columnQueued = false
 
@@ -969,6 +999,8 @@ final class MacNoteTextView: NSTextView {
     /// that came back. In the next layout pass, so the text and what stands
     /// under it reach the screen in the same frame, or in the next turn for a
     /// window that lays nothing out.
+    /// For a change that may leave the text's end where it was, use
+    /// `followTextEndSoon`: a column measures the header and the backlinks.
     func layoutColumnSoon() {
         guard !columnQueued else { return }
         columnQueued = true
@@ -987,9 +1019,32 @@ final class MacNoteTextView: NSTextView {
     /// caret's height a pass later).
     override func layout() {
         super.layout()
-        if abs(laidOutTextHeight() - columnTextHeight) > 0.5 { columnQueued = true }
+        followTextEnd()
+    }
+
+    private var followQueued = false
+
+    /// TextKit's height dips and comes back within most keys. The column is
+    /// laid out again only when the text's end is somewhere else afterwards,
+    /// at the same moment as `layoutColumnSoon`.
+    private func followTextEndSoon() {
+        guard !followQueued else { return }
+        followQueued = true
+        needsLayout = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.followQueued else { return }
+            self.followTextEnd()
+        }
+    }
+
+    private func followTextEnd() {
+        followQueued = false
+        if hasMoved(laidOutTextHeight()) { columnQueued = true }
         layoutQueuedColumn()
     }
+
+    /// Whether the text ends elsewhere than the column was laid out for.
+    private func hasMoved(_ textHeight: CGFloat) -> Bool { abs(textHeight - columnTextHeight) > 0.5 }
 
     override func didChangeText() {
         undoWatch?.told()
@@ -1042,12 +1097,11 @@ final class MacNoteTextView: NSTextView {
                 self?.followCaretSoon()
             }
         }
-        // AppKit can leave the view at its old height when the text alone
-        // moved: the page would end before the footer does, or long after it.
-        let height = max(floorHeight, textHeight + 2 * inset.height)
-        if abs(height - fittedHeight) > 0.5 {
+        // AppKit leaves the view at its old height when the text alone moved.
+        let height = columnHeight(over: textHeight)
+        if isPage, abs(height - fittedHeight) > 0.5 {
             fittedHeight = height
-            if abs(height - bounds.height) > 1 { DispatchQueue.main.async { [weak self] in self?.sizeToFit() } }
+            DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
         }
         placeEmbedsSoon()
     }
@@ -1183,9 +1237,14 @@ final class MacNoteTextView: NSTextView {
             openAddress(u, flip: event.modifierFlags.contains(.option))
             return
         }
+        isPressing = true
+        defer { isPressing = false }
         if pressInCells(event, at: point) { return }
         super.mouseDown(with: event)
     }
+
+    /// AppKit follows a press on the text: the selection is the pointer's.
+    private var isPressing = false
 
     /// Opens a web address (`flip`: the other way than Settings says); one of
     /// a video the note shows plays it from its moment.
@@ -1295,6 +1354,12 @@ final class MacNoteTextView: NSTextView {
         setSelectedRange(NSRange(location: caret, length: 0))
     }
 
+    /// A `PostBlock` or `BlockGaps` edit; one that only moves the caret writes nothing.
+    func apply(_ edit: PostBlock.Edit) {
+        if edit.range.length == 0, edit.text.isEmpty { return setSelectedRange(NSRange(location: edit.caret, length: 0)) }
+        type(edit.text, in: edit.range, caret: edit.caret)
+    }
+
     // MARK: Paste
 
     /// Saves a pasted file's bytes into the vault's attachments (data, file
@@ -1352,7 +1417,7 @@ final class MacNoteTextView: NSTextView {
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection))
-        if !changeAtPost(selection, "") { type("", in: selection, caret: selection.location) }
+        if !changeAtPost(selection, ""), !changeKeepingLines(selection, "") { type("", in: selection, caret: selection.location) }
     }
 
     /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
@@ -1515,7 +1580,8 @@ final class MacNoteTextView: NSTextView {
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string
         if let typed, changeAtPost(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, typed) { flushComposition(); return }
         if let typed, typeBesidePictures(typed, replacementRange: replacementRange) { flushComposition(); return }
-        super.insertText(string, replacementRange: replacementRange)
+        let isKept = typed.map { changeKeepingLines(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, $0) } ?? false
+        if !isKept { super.insertText(string, replacementRange: replacementRange) }
         flushComposition()
         guard typed == " " || typed == "\t", !hasMarkedText() else { return }
         applyTypingRule(TypingRules.afterSpace)
@@ -1548,6 +1614,7 @@ final class MacNoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
+        if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
         // A post is a closed block (PostBlock), before its own pictures: a
         // caret set on one of them passes over the post, not onto the picture.
         if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
@@ -1613,7 +1680,7 @@ final class MacNoteTextView: NSTextView {
         if splitZoomedTitle() { return }
         let text = storage.string as NSString
         let sel = selectedRange()
-        let (line, content, raw, nest) = shownLine(at: sel.location)
+        let (_, content, raw, nest) = shownLine(at: sel.location)
         // Return at the end of a heading starts a bullet (Settings > Writing).
         if MacAppearance.bulletAfterHeading, sel.length == 0, sel.location == NSMaxRange(content),
            raw.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
@@ -1626,35 +1693,25 @@ final class MacNoteTextView: NSTextView {
             insertText(next, replacementRange: sel)
             return
         }
-        // An emptied line between two blocks takes a second newline, so the
-        // empty line it leaves shows once the caret goes (BlockGaps).
-        let emptied = (BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : "") + nest
-        /// The line emptied of its marker, the caret on what is left.
-        func empty() { type(emptied, in: MacMarkdownStyler.trimmingNewline(line, text), caret: line.location + emptied.utf16.count) }
         // A quote or a callout goes on; an empty quote line ends it.
         if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
             let marker = String(raw[quote])
             if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
-                empty()
+                removeMarker(content)
             } else {
                 let lead = marker.hasSuffix(" ") ? marker : marker + " "
                 insertText("\n" + nest + lead, replacementRange: sel)
             }
             return
         }
-        guard let item = ListItem.parse(raw) else {
-            // Between two blocks Return writes the empty line it shows.
-            let at = sel.location == content.location ? line.location : sel.location
-            if sel.length == 0, BlockGaps.returnWritesTwo(at: at, in: text) { return insertText("\n\n" + nest, replacementRange: sel) }
-            return plainNewline(sender, nest: nest)
-        }
+        guard let item = ListItem.parse(raw) else { return sel.length == 0 ? returnKeepingLines() : plainNewline(sender, nest: nest) }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {
             // An empty nested item steps out a level; at the top, Return ends the list.
             if item.depth > 0, let unit = Self.indentUnit(raw) {
                 type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
             } else {
-                empty()
+                removeMarker(content)
             }
             return
         }
@@ -1685,7 +1742,7 @@ final class MacNoteTextView: NSTextView {
     /// The line at `location` as it reads: `content` and its text `raw` leave
     /// out the whitespace an open page hides (and the newline); `nest` is that
     /// whitespace, what a new line on the page starts with.
-    private func shownLine(at location: Int) -> (line: NSRange, content: NSRange, raw: String, nest: String) {
+    func shownLine(at location: Int) -> (line: NSRange, content: NSRange, raw: String, nest: String) {
         let text = string as NSString
         let line = text.paragraphRange(for: NSRange(location: location, length: 0))
         let item = styler?.zoomedItem(in: text)
@@ -1743,11 +1800,28 @@ final class MacNoteTextView: NSTextView {
     /// AppKit delete command, back or forward, is named `delete…`.
     private(set) var isDeleting = false
 
+    /// Runs an edit the app makes in place of the delete key being carried out.
+    func asOwnEdit(_ edit: () -> Void) {
+        let wasDeleting = isDeleting
+        isDeleting = false
+        defer { isDeleting = wasDeleting }
+        edit()
+    }
+
     override func doCommand(by selector: Selector) {
-        isDeleting = NSStringFromSelector(selector).hasPrefix("delete")
+        let name = NSStringFromSelector(selector), before = selectedRange()
+        let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
+        let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
+        arrowColumn = nil
+        isDeleting = name.hasPrefix("delete")
         defer { isDeleting = false }
         super.doCommand(by: selector)
+        if name.hasPrefix("move") { passBreaks(from: before, column: column, up: up) { super.doCommand(by: selector) } }
+        if let column { arrowColumn = (selectedRange().location, column) }
     }
+
+    /// The column the last arrow up or down kept, and where it left the caret.
+    var arrowColumn: (caret: Int, x: CGFloat)?
 
     /// Backspace right after a block's marker (list, task, heading, quote)
     /// takes the marker off whole and keeps the text; a nested item first
@@ -1778,6 +1852,7 @@ final class MacNoteTextView: NSTextView {
         let (line, content, raw, _) = shownLine(at: caret)
         let offset = caret - content.location
         let inCode = inFence?(caret) == true
+        if offset == 0, !inCode, deleteBreak(above: line, lead: content.location - line.location) { return }
         if offset == 0, let edit = ZoomedItem.joined(line, lead: content.location - line.location, code: inCode, in: text) {
             return type(edit.replacement, in: edit.range, caret: edit.caret)
         }
@@ -1787,13 +1862,13 @@ final class MacNoteTextView: NSTextView {
                 type("", in: NSRange(location: content.location, length: unit), caret: caret - unit)
             } else {
                 let indent = (String(raw.prefix { $0 == " " || $0 == "\t" }) as NSString).length
-                type("", in: NSRange(location: content.location + indent, length: item.markerLength - indent), caret: content.location + indent)
+                removeMarker(NSRange(location: content.location + indent, length: item.markerLength - indent))
             }
             return
         }
         if let block = raw.range(of: #"^(#{1,6} |(> ?)+)"#, options: .regularExpression),
            offset == (String(raw[block]) as NSString).length {
-            type("", in: NSRange(location: content.location, length: offset), caret: content.location)
+            removeMarker(NSRange(location: content.location, length: offset))
             return
         }
         super.deleteBackward(sender)

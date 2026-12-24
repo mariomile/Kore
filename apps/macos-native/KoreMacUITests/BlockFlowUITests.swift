@@ -144,5 +144,25 @@ final class BlockFlowUITests: KoreBlockFlowTestCase {
         XCTAssertFalse(left.contains("Dragflow block"), "the block left the source")
         XCTAssertTrue(left.contains("See [[Dragflow Target#^dragf1]] and [[#^stays1]]."), "the source's link follows the block, the other stays: \(left)")
         shot(app, "blocks-drag-moved")
+        // Undo in the note it was dropped in gives the source its block first, then takes this one away.
+        app.typeKey("z", modifierFlags: .command)
+        let back = waitForFile("Stays here") { $0.contains("- Dragflow block ^dragf1") }
+        XCTAssertTrue(back.contains("- Dragflow block ^dragf1"), "the block is back in the source: \(back)")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertFalse(waitForFile("Landing spot") { !$0.contains("Dragflow block") }.contains("Dragflow block"), "and gone from the target")
+    }
+
+    /// Quitting with the last words not saved yet writes them, and the app
+    /// goes: the save must not wait for the main thread, which waits for it.
+    func testQuittingRightAfterTypingSavesAndQuits() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\rQuitflow last words")
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "the app quits")
+        XCTAssertTrue(waitForFile("Quitflow last words") { $0.contains("Quitflow last words") }.contains("Quitflow last words"), "with the words on disk")
     }
 }

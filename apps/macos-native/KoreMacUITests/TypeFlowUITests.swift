@@ -268,7 +268,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
         let more = named(app, "More")
         XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
         pick(app, "Edit the type", from: more)
-        let editor = element(app, "type-editor")
+        let editor = element(app, "kore.dialog")
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
         XCTAssertTrue(element(app, "type-editor-count").waitForExistence(timeout: 10), "the header counts the type's notes")
         XCTAssertTrue(element(app, "type-template").exists, "New notes has Template")
@@ -302,16 +302,16 @@ final class TypeFlowUITests: KoreFlowTestCase {
 
     /// Edit type, Views: the type's own views, one out and back, one more of
     /// a layout it has, a name typed over; Save writes them and the tabs follow.
+    /// The type keeps its new views: the runner can't write the vault, and no
+    /// later flow reads them.
     func testTheTypesViewsAreAddedNamedAndRemoved() throws {
         let note = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "").appending(path: "tags/project.md")
-        let before = try String(contentsOf: note, encoding: .utf8)
-        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
         let app = launch()
         openProjects(app)
         let more = named(app, "More")
         XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
         pick(app, "Edit the type", from: more)
-        let editor = element(app, "type-editor")
+        let editor = element(app, "kore.dialog")
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
         let name = { (place: Int) in app.textFields["type-view-name-\(place)"].firstMatch }
         XCTAssertTrue(name(4).waitForExistence(timeout: 5), "five views, one row each")
@@ -367,7 +367,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
     /// Scrolls the open type editor until the whole Views section stands above
     /// the Save bar.
     private func showViews(_ app: XCUIApplication) {
-        let editor = element(app, "type-editor"), another = element(app, "type-view-another"), save = element(app, "type-save")
+        let editor = element(app, "kore.dialog"), another = element(app, "type-view-another"), save = element(app, "type-save")
         XCTAssertTrue(another.waitForExistence(timeout: 10), "the editor has its Views section")
         for _ in 0..<20 where another.frame.maxY > save.frame.minY - 24 { editor.scroll(byDeltaX: 0, deltaY: -80) }
         XCTAssertLessThan(another.frame.maxY, save.frame.minY, "Views is on screen")

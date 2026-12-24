@@ -14,9 +14,9 @@ final class UndoOnce {
         self.work = work
     }
 
-    /// Puts it on ⌘Z in the main window: a popover's own manager goes when it closes.
+    /// Puts it where ⌘Z goes in the main window: a popover's own manager goes when it closes.
     func register() {
-        guard !done, let manager = NSApp.mainWindow?.undoManager else { return }
+        guard !done, let manager = NSApp.mainWindow.flatMap(EditorHistory.reached) else { return }
         self.manager = manager
         // An undo manager does not hold its targets: the step holds itself.
         manager.registerUndo(withTarget: self) { _ in MainActor.assumeIsolated { self.run() } }

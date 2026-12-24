@@ -27,6 +27,7 @@ struct MacTypeEditor: View {
     @State private var original = TypeDefinition(tag: "", properties: [], isNew: true)
     @State private var viewsEdit = Self.viewsEdit(of: TypeDefinition(tag: "", properties: [], isNew: true))
     @State private var failure: String?
+    @State private var isRebinding = false
     @State private var loaded = false
     /// Renamed keys some notes still hold: Save asks whether to move them.
     @State private var pendingMoves: [KeyMove]?
@@ -85,6 +86,10 @@ struct MacTypeEditor: View {
         }
         .onDisappear { dialogGuard.shouldClose = nil }
         .task { await loadChoices() }
+        // A new type's name decides the view its page starts with (Image: a grid).
+        .onChange(of: folded) { _, tag in
+            if isNew { viewsEdit.follow(TypeViewState.live(of: tag), in: draft) }
+        }
         .confirmationDialog("Discard edits?", isPresented: Binding(get: { afterDiscard != nil }, set: { if !$0 { afterDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) { let then = afterDiscard; afterDiscard = nil; then?() }
             Button("Keep editing", role: .cancel) { afterDiscard = nil }
@@ -99,9 +104,6 @@ struct MacTypeEditor: View {
             Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
                 + ". Move the stored values to the new name, or keep them under the old one?")
         }
-        // Contained, so its name does not replace those of the buttons inside.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("type-editor")
     }
 
     // MARK: Pieces
@@ -408,12 +410,12 @@ struct MacTypeEditor: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
+        defer { viewsEdit.types = store.types }
         guard !isNew else { return }
         let definition = store.vault.typeDefinition(editing.tag)
         draft = definition
         original = definition
         viewsEdit = Self.viewsEdit(of: definition)
-        viewsEdit.types = store.types
     }
 
     private static func viewsEdit(of definition: TypeDefinition) -> TypeViewsEdit {
@@ -481,27 +483,35 @@ struct MacTypeEditor: View {
             failure = "#\(suggestion.key) already has its own settings."
             return
         }
-        do {
-            if draft.isNew {
-                var definition = draft
-                definition.tag = suggestion.key
-                try vault.save(definition)
-                store.noteChangedOnDisk(definition.path)
-            } else {
-                try vault.save(draft)
-                let from = draft.path
-                let next = try vault.move(from, toFolder: (target.path as NSString).deletingLastPathComponent)
-                store.noteRemovedOnDisk(from)
-                store.noteChangedOnDisk(next)
+        guard !isRebinding else { return }
+        isRebinding = true
+        let draft = draft
+        Task {
+            defer { isRebinding = false }
+            do {
+                if draft.isNew {
+                    var definition = draft
+                    definition.tag = suggestion.key
+                    try vault.save(definition)
+                    store.noteChangedOnDisk(definition.path)
+                } else {
+                    try vault.save(draft)
+                    let from = draft.path, folder = (target.path as NSString).deletingLastPathComponent
+                    let moved = try await Task.detached(priority: .userInitiated) { try vault.move(from, toFolder: folder) }.value
+                    store.noteRemovedOnDisk(from)
+                    store.noteChangedOnDisk(moved.path)
+                    session.follow(from: from, to: moved.path)
+                    await store.relinked(moved.relinked)
+                }
+                Task { await store.reloadTypes() }
+                original = draft
+                dialogGuard.shouldClose = nil
+                dismiss()
+                session.go(.type(suggestion.key))
+                DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
+            } catch {
+                failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
             }
-            Task { await store.reloadTypes() }
-            original = draft
-            dialogGuard.shouldClose = nil
-            dismiss()
-            session.go(.type(suggestion.key))
-            DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
-        } catch {
-            failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
         }
     }
 
@@ -527,6 +537,7 @@ struct MacTypeEditor: View {
         do {
             let vault = store.vault
             try vault.save(definition)
+            if !isNew, let id = viewsEdit.savedLive(in: definition) { TypeViewState.liveSaved(as: id, of: folded) }
             store.noteChangedOnDisk(definition.path)
             var written = try vault.moveValues(moves)
             let options = definition.properties.map { OptionRenames(key: $0.key, renames: $0.optionChanges) }.filter { !$0.renames.isEmpty }

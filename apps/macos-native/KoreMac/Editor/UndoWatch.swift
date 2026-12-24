@@ -16,7 +16,7 @@ import AppKit
         super.init()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(textEdited), name: NSTextStorage.didProcessEditingNotification, object: view.textStorage)
-        // The window's undo manager is not the view's to name yet: `stepEnded` asks whose it is.
+        // The view has no undo manager to name before its session: `stepEnded` asks whose it is.
         for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
             center.addObserver(self, selector: #selector(stepEnded), name: name, object: nil)
         }

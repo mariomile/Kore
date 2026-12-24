@@ -105,6 +105,12 @@ for theme in ("light", "dark"):
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
 (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
 (root / "Dragflow Source.md").write_text("# Dragflow Source\n\n- Dragflow block ^dragf1\n\nSee [[#^dragf1]] and [[#^stays1]].\n\nStays here ^stays1\n")
+# One Undo per note (EditorHistoryFlowUITests): two notes side by side, one with a task
+# (done, so it takes no place in the Tasks page's open ones).
+(root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
+(root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
+# Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
+(root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -128,11 +134,12 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
 (root / "Heading flow.md").write_text("# Heading flow\n\nHeading body.\n")
 (root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
-# Move to Trash (TrashFlowUITests), high enough in the sidebar to click: a note that is only a title, as a quick capture leaves it, and two more.
+# Move to Trash and moved notes (TrashFlowUITests, MovedPagesFlowUITests), high enough in the sidebar to click: a note that is only a title, as a quick capture leaves it, and two more.
 (root / "Bin flow").mkdir(exist_ok=True)
 (root / "Bin flow" / "- Trashflow harbor.md").write_text("# - Trashflow harbor\n")
-for name in ("Trashflow lantern", "Trashflow kept"):
+for name in ("Trashflow lantern", "Trashflow kept", "Movedflow ferry", "Movedflow anchor"):
     (root / "Bin flow" / f"{name}.md").write_text(f"# {name}\n\nA line under it.\n")
+(root / "Movedflow guide.md").write_text("# Movedflow guide\n\n[[Movedflow ferry]] and [[Bin flow/Movedflow ferry|the boat]]\n")
 # Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
 # settings.json with one type-event automation behind a gate script.
 here = root.parent

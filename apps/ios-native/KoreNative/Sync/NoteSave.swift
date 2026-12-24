@@ -54,10 +54,37 @@ extension Vault {
 /// landed would read its lines as removed on disk and drop them. So a save
 /// whose base never landed starts from what the file kept instead, however
 /// many writes failed in a row.
+///
+/// A save under way while another device moves its note finds no file, and
+/// makes it again so its words are on disk. The save that follows the note to
+/// its new path takes them there, and that copy goes to the vault's trash.
 final class NoteSaveChain: @unchecked Sendable {
     /// The texts no write landed since the last that did, and what the file kept.
     private var lost: (texts: Set<String>, kept: String)?
+    /// The file a save made again: the text the note had before it, and what it holds.
+    private var remade: (path: String, base: String, text: String)?
+    /// The copy `save` cleared since the caller last asked.
+    private var cleared: String?
+    /// Held for the three above only, never while a file is written: the
+    /// main thread asks for them as the next save runs.
     private let lock = NSLock()
+    /// One save at a time, so only the one running changes the three above.
+    private let saving = NSLock()
+
+    /// Whether the last save to find its note gone made the file again.
+    var hasRemade: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return remade != nil
+    }
+
+    /// The path of the copy that went once its words were at the note's new
+    /// path, told once.
+    func takeCleared() -> String? {
+        lock.lock()
+        defer { cleared = nil; lock.unlock() }
+        return cleared
+    }
 
     /// What the file holds while the last writes failed, for the editor to
     /// go on from; nil once one landed.
@@ -68,17 +95,41 @@ final class NoteSaveChain: @unchecked Sendable {
     }
 
     func save(_ text: String, to path: String, base: String, in vault: Vault) throws -> Vault.EditOutcome {
-        lock.lock()
-        defer { lock.unlock() }
-        if let known = lost, !known.texts.contains(base) { lost = nil }
-        let from = lost?.kept ?? base
+        saving.lock()
+        defer { saving.unlock() }
+        if let known = lost, !known.texts.contains(base) { lock.withLock { lost = nil } }
+        let copy = remade.flatMap { isCopy($0, of: path, in: vault) ? $0 : nil }
+        let from = copy?.base ?? lost?.kept ?? base
+        let isGone = !from.isEmpty && !Vault.present(vault.url(for: path))
         do {
             let outcome = try vault.saveEdit(text, to: path, base: from)
-            lost = nil
+            let isCleared = copy.map { (try? vault.trash($0.path)) != nil } ?? false
+            let landed = if case .merged(let merged) = outcome { merged } else { text }
+            lock.withLock {
+                lost = nil
+                if isCleared { cleared = copy?.path }
+                if isGone {
+                    remade = (path, from, landed)
+                } else if remade?.path == path {
+                    remade?.text = landed
+                } else {
+                    remade = nil
+                }
+            }
             return outcome
         } catch {
-            lost = ((lost?.texts ?? []).union([text]), from)
+            lock.withLock { lost = ((lost?.texts ?? []).union([text]), from) }
             throw error
         }
+    }
+
+    /// The file made again is still as the last save left it, and is not the
+    /// note at `path` under a name that differs in capitals only.
+    private func isCopy(_ remade: (path: String, base: String, text: String), of path: String, in vault: Vault) -> Bool {
+        let number = { (path: String) in
+            (try? FileManager.default.attributesOfItem(atPath: vault.url(for: path).path))?[.systemFileNumber] as? Int
+        }
+        guard remade.path != path, let copy = number(remade.path), copy != number(path) else { return false }
+        return (try? vault.read(remade.path)) == remade.text
     }
 }

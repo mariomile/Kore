@@ -328,8 +328,14 @@ struct Bench {
         if profiled { await profileSave(note, label: "save, Tasks beside") }
         session.closeActiveTab(); await settle()
 
-        for _ in 0..<5 { await quickSearch("searchQuiet") }
         let store = store, vault = store.vault
+        for _ in 0..<5 {
+            // The answer alone, to tell its cost from the panel's.
+            let start = CACurrentMediaTime()
+            _ = await store.lookup("design")
+            record("lookupQuiet", (CACurrentMediaTime() - start) * 1000)
+            await quickSearch("searchQuiet")
+        }
         for round in 0..<6 {
             let line = "\nSynced.\n"
             await Task.detached(priority: .userInitiated) {

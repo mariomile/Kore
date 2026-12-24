@@ -90,6 +90,10 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
+    /// What another device or app took from its path, or may have: the Mac's
+    /// open pages follow what moved and leave what is gone.
+    @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
+
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
@@ -231,10 +235,26 @@ final class VaultStore {
     /// One search, without touching `searchResults`: the All notes list and
     /// the global search sheet each run their own.
     func lookup(_ query: String, chips: SearchFilters = SearchFilters(), waits: Bool = true) async -> [NoteSummary] {
-        let vault = self.vault, parsed = ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips)
+        await results(of: ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips), waits: waits)
+    }
+
+    /// Every note that says `query` and has `folder` in its path, with the
+    /// words it says it with, by path: what a folder's own filter adds to
+    /// titles and first lines. `query` is plain words, as that filter always
+    /// took it: no `-word`, `#tag` or `is:`. A keystroke stops the one before it.
+    func words(saying query: String, under folder: String) async -> [String: String] {
+        cancelSearch()
+        var filters = SearchFilters()
+        if !folder.isEmpty { filters.paths = [folder + "/"] }
+        let found = await results(of: ParsedSearchQuery(text: query, filters: filters, filtered: !folder.isEmpty), limit: .max)
+        return Dictionary(found.map { ($0.path, $0.preview) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func results(of parsed: ParsedSearchQuery, limit: Int = 100, waits: Bool = true) async -> [NoteSummary] {
+        let vault = self.vault
         while !Task.isCancelled {
             // Nil when another page's keystroke stopped it: this one still wants its answer.
-            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed, waits: waits) }).value { return found }
+            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed, limit: limit, waits: waits) }).value { return found }
         }
         return []
     }
@@ -557,10 +577,7 @@ final class VaultStore {
     }
 
     func place(of path: String, since: Int) -> String {
-        fileMoves.dropFirst(since).reduce(path) { at, move in
-            if at == move.from { return move.to }
-            return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
-        }
+        fileMoves.dropFirst(since).reduce(path) { VaultPath.moved($0, from: $1.from, to: $1.to) }
     }
 
     /// The private links on their way to or from GitHub, one per note: kept

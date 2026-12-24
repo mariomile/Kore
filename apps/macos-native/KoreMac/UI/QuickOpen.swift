@@ -250,13 +250,6 @@ struct QuickOpen: View {
         }
     }
 
-    private func step(_ key: KeyField.Arrow) {
-        switch key {
-        case .down: selected = min(selected + 1, max(0, rows.count - 1))
-        case .up: selected = max(selected - 1, 0)
-        }
-    }
-
     /// The word matches, then the near notes they do not hold. A second
     /// answer can come (a sync being read): a row picked with the arrows
     /// meanwhile stays the one Return opens.
@@ -266,6 +259,13 @@ struct QuickOpen: View {
         results = found + near.filter { !shown.contains($0.path) }
         guard let picked else { return }
         selected = rows.firstIndex { $0.isSame(as: picked) } ?? resting
+    }
+
+    private func step(_ key: KeyField.Arrow) {
+        switch key {
+        case .down: selected = min(selected + 1, max(0, rows.count - 1))
+        case .up: selected = max(selected - 1, 0)
+        }
     }
 
     private func open() {

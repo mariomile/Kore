@@ -1,4 +1,4 @@
-"""An agent for AgentLiveFlowUITests: the test runner cannot write the vault,
+"""An agent for AgentLiveFlowUITests and MovedPagesFlowUITests: the test runner cannot write the vault,
 so a word typed in a note on the real app sets this off. It writes the note
 and logs it to .kore/agent-activity.jsonl exactly as `kore mcp` does
 (apps/cli), then takes its log away: the next test starts with no agent.
@@ -17,6 +17,8 @@ SHOWN = "Agentshown flow.md"
 PASSAGE = "Ship to **ten teams** first."
 WRITES = ("Agentink flow.md", "Agentdark flow.md")
 ASKS = {"Agentask flow.md": SHOWN}
+# The note with the word, and the open one it makes the agent delete.
+DELETES = {"Agentdelete flow.md": "Bin flow/Movedflow anchor.md"}
 ADDED = "\n- Ask Giulia for the logos\n- Book the demo room\n"
 
 
@@ -25,6 +27,8 @@ def seed(vault: pathlib.Path) -> None:
         (vault / name).write_text(f"# {name[:-3]}\n\nThe launch plan.\n\n- Beta on Friday\n")
     for name in ASKS:
         (vault / name).write_text(f"# {name[:-3]}\n\nWhat to do first.\n")
+    for name in DELETES:
+        (vault / name).write_text(f"# {name[:-3]}\n\nWhat goes.\n")
     before = "\n\n".join(f"Background paragraph {n} of the plan." for n in range(1, 41))
     after = "\n\n".join(f"Later paragraph {n} of the plan." for n in range(1, 21))
     (vault / SHOWN).write_text(f"# {SHOWN[:-3]}\n\n{before}\n\n{PASSAGE}\n\n{after}\n")
@@ -50,12 +54,16 @@ def write(vault: pathlib.Path, name: str) -> None:
 
 
 def run(vault: pathlib.Path) -> None:
-    waiting = set(WRITES) | set(ASKS)
+    waiting = set(WRITES) | set(ASKS) | set(DELETES)
     while waiting:
         for name in sorted(waiting):
             if GO not in (vault / name).read_text():
                 continue
             waiting.discard(name)
+            if name in DELETES:
+                (vault / DELETES[name]).unlink()
+                print(f"[agent] {name}", flush=True)
+                continue
             if name in ASKS:
                 log(vault, kind="show", path=ASKS[name], title=ASKS[name][:-3], passages=[PASSAGE])
             else:

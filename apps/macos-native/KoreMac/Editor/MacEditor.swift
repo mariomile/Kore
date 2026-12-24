@@ -315,6 +315,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         MainActor.assumeIsolated { coordinator.find?.close(returnKeys: false) }
         coordinator.slash.hide()
         coordinator.links.hide()
+        coordinator.history.dropSteps()
     }
 }
 
@@ -333,6 +334,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// What agents wrote or show in this note, drawn over its text.
     private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
     weak var textView: MacNoteTextView?
+    /// What Undo takes back in this note, and in no other.
+    let history = EditorHistory()
     /// The page this editor is in, whose corner Find's bar takes.
     weak var page: PageVisibility?
     /// Find, while its bar is open on this note.
@@ -353,6 +356,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// The text this editor last read from or wrote to disk.
     private var base = ""
+    /// The note's `# ` title when its links last knew it (`settleTitle`).
+    private var settledTitle: String?
+    /// The title before it, while the links that went by it are being written.
+    private var titleBeingLeft: String?
     private var pending: DispatchWorkItem?
     private var dirty = false
     private var watch: NSObjectProtocol?
@@ -368,6 +375,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// was typed is saved, and nothing writes to the old path after. The
     /// path that took it, so a failed action can give it back.
     private var retiredBy: String?
+    /// Where the note is now, once it moved (`place`).
+    private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
@@ -392,6 +401,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         slash = MacSlashController(vault: vault)
         links = MacLinkCompleter(vault: vault)
         super.init()
+        Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
@@ -404,7 +414,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // path again. The store waits for that save (NoteWrites).
         retireWatch = NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, let taken = note.object as? String, self.path == taken || self.path.hasPrefix(taken + "/") else { return }
+                guard let self, let taken = note.object as? String, VaultPath.holds(taken, self.place) else { return }
                 if note.userInfo?["revive"] as? Bool == true {
                     // The action failed and the file stayed: save again, with what was typed meanwhile.
                     guard self.retiredBy == taken else { return }
@@ -414,7 +424,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 }
                 guard self.retiredBy == nil else { return }
                 if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
-                self.closePostWords()
+                self.takeInWords()
                 self.flush()
                 self.retiredBy = taken
             }
@@ -525,6 +535,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let text = (try? vault.read(path)) ?? ""
         MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
+        settledTitle = TitleRename.title(of: text)
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
@@ -557,7 +568,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         let length = (text as NSString).length
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
-        view.undoManager?.removeAllActions()
+        history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
             agentMarks.textReplaced()
@@ -568,8 +579,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     // MARK: Edit
 
+    func undoManager(for view: NSTextView) -> UndoManager? { history.manager }
+
     func textDidChange(_ notification: Notification) {
         dirty = true
+        if let textView { history.changed(in: textView) }
         agentMarks.typed()
         if let storage = textView?.textStorage { styler.settlePages(in: storage) }
         checkForStrays()
@@ -628,6 +642,38 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         slash.hide()
         links.hide()
         flush()
+        settleTitle()
+    }
+
+    /// A new `# ` title is whole once the caret leaves the note, never a
+    /// letter at a time: the links that went by the old one follow then.
+    private func settleTitle() {
+        guard let old = titleLeft() else { return }
+        let path = place, title = settledTitle
+        MainActor.assumeIsolated {
+            guard let store = MacSession.current?.store else { return }
+            titleBeingLeft = old
+            Task { [weak self] in
+                let followed = await store.followTitle(of: path, from: old)
+                guard let self, self.settledTitle == title else { return }
+                self.titleBeingLeft = nil
+                // Asked again the next time the caret leaves the note.
+                if !followed { self.settledTitle = old }
+            }
+        }
+    }
+
+    /// The title the note's links still go by, when it has a new one, which
+    /// counts as settled from here on.
+    private func titleLeft() -> String? {
+        guard retiredBy == nil, let text = textView?.string, let title = TitleRename.title(of: text), title != settledTitle else { return nil }
+        // A note with no title went by its file's name.
+        let old = settledTitle ?? TextRules.stem(place)
+        settledTitle = title
+        // A day's name is its date, and a `title:` property names the note over its first line.
+        guard vault.naming.daily.date(of: place) == nil,
+              NoteTitleField.source(text: text, path: place, naming: vault.naming) != .frontmatter else { return nil }
+        return old
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -687,6 +733,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
         guard !keepsProperties(range, replacementString) else { return false }
         guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
+        // Any delete key: the lines around the one it empties stay put (BlockGaps).
+        if let view = self.textView, view.isDeleting, replacementString == "", view.changeKeepingLines(range, "") { return false }
         agentMarks.edited(range, replacementString)
         return true
     }
@@ -816,9 +864,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Saves run one after another off the main thread: typing never waits
     /// for the disk.
-    private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
+    static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
     /// Writes queued and not yet done.
-    private var saving = 0
+    private(set) var saving = 0
     /// Keeps a write queued behind a failed one from merging its lines away.
     private let chain = NoteSaveChain()
 
@@ -832,7 +880,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = false
         // A daily note with nothing typed stays unwritten.
         if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
-        let (vault, path, was, saved, chain) = (vault, path, base, onSaved, chain)
+        let (vault, path, was, chain) = (vault, place, base, chain)
+        // The list and the page at the note's new path hear of it as of any write.
+        let saved = movedTo == nil ? onSaved : { _ in NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
         base = text
         saving += 1
         // A rename, move or delete waits for this write before it takes the file.
@@ -850,6 +900,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     if case .success = result { NoteWrites.shared.ended(file, landed: true) } else { NoteWrites.shared.ended(file, landed: false) }
                     // You wrote here: agents' runs from now on are "while you were away".
                     if case .success = result { AgentInk.shared.ownerWrote() }
+                }
+                // The words are in the note where it moved: the copy made at its old path went.
+                if let copy = chain.takeCleared() {
+                    MainActor.assumeIsolated {
+                        guard let store = MacSession.current?.store, store.vault.root == vault.root else { return }
+                        store.noteRemovedOnDisk(copy)
+                    }
                 }
                 guard let self else { return }
                 self.saving -= 1
@@ -1020,21 +1077,67 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Writes the words of a post open for editing into the note.
     func closePostWords() { textView?.postWords?.finish() }
 
+    /// Before the page gives way: what is being typed on it outside the text,
+    /// a post's words or a property's value, goes into the note.
+    func takeInWords() {
+        closePostWords()
+        guard let view = textView, let field = view.window?.firstResponder as? NSView,
+              field !== view, field.isDescendant(of: view) else { return }
+        MainActor.assumeIsolated { PropertyDraft.open?.write() }
+    }
+
     /// Quitting writes what every open note still holds, and waits for it.
-    static func saveAll(in windows: [NSWindow]) {
-        func save(_ view: NSView) {
-            if let session = (view as? MacNoteTextView)?.session {
-                session.closePostWords()
-                session.flush()
-            }
-            view.subviews.forEach(save)
+    /// The links to a note whose title just changed follow before it ends.
+    static func saveAll() {
+        for editor in all {
+            editor.closePostWords()
+            editor.flush()
         }
-        windows.compactMap(\.contentView).forEach(save)
         saves.sync {}
+        for editor in all {
+            for old in [editor.titleBeingLeft, editor.titleLeft()].compactMap({ $0 }) {
+                _ = try? editor.vault.followTitle(of: editor.place, from: old)
+            }
+        }
+    }
+
+    // MARK: The note moves or goes
+
+    /// Where the note is: its path, or where it moved. Its last words typed
+    /// here go there, until this page gives way to one of the new path.
+    var place: String { movedTo ?? path }
+
+    /// Words typed here that are not on their way to disk yet.
+    var hasWords: Bool { retiredBy == nil && (dirty || textView?.postWords != nil) }
+
+    /// A save found the note gone from `place` and made its file again (NoteSaveChain).
+    var hasRemade: Bool { chain.hasRemade }
+
+    /// The note is a file, or was one when last looked at.
+    var hasFile: Bool { modified != nil }
+
+    /// The note left its path: for `new`, with the words typed here meanwhile,
+    /// or for good. The page of a `day` stays, empty again.
+    func noteLeft(for new: String?, day: Bool) {
+        // First of all: taking the words in may write them itself, and nothing
+        // is written at the old path any more.
+        if let new { (movedTo, retiredBy) = (new, nil) }
+        takeInWords()
+        if new != nil {
+            // A save still on its way to the old path, or one that made the
+            // file again there, has words the note at the new path lacks.
+            if saving > 0 || hasRemade { dirty = true }
+            flush()
+        }
+        guard day else { return }
+        pending?.cancel()
+        pending = nil
+        (movedTo, retiredBy, dirty) = (nil, nil, false)
+        load()
     }
 
     private func checkDisk() {
-        guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
+        guard movedTo == nil, !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
         // Words of a post open for editing go into the note first: its save merges them.
         closePostWords()
         guard !dirty else { return }
@@ -1044,6 +1147,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private func reloadFromDisk() {
         modified = mtime()
         guard let disk = try? vault.read(path), disk != base else { return }
+        // A title written elsewhere took its links along there. One typed
+        // here has not yet, whatever else changed in the note.
+        let title = TitleRename.title(of: disk)
+        if title != TitleRename.title(of: base) { settledTitle = title }
         base = disk
         if disk != textView?.string { set(disk) }
     }

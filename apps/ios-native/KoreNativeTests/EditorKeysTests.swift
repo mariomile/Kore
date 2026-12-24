@@ -457,6 +457,18 @@ final class EditorKeysTests: XCTestCase {
         XCTAssertEqual(h.file, "a\tb", "TYP-10: saved byte exact, got \(h.file.debugDescription)")
     }
 
+    func testUndoTakesBackWordsPastedUnderAList() {
+        for pasted in ["pasted", "two\nlines"] {
+            let h = EditorHarness("- a\n|\n")
+            defer { h.tearDown() }
+            h.paste(pasted)
+            XCTAssertEqual(h.marked, "- a\n\n\(pasted)|\n", "they stay a paragraph of their own")
+            var steps = 0
+            while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+            XCTAssertEqual(h.text, "- a\n\n", "\(pasted.debugDescription) taken back")
+        }
+    }
+
     func testTYP08_fenceRestylesTheLinesBelow() {
         let h = EditorHarness("|\nafter")
         defer { h.tearDown() }

@@ -47,10 +47,8 @@ final class TypeViewStateTests: XCTestCase {
 
     func testTheLiveViewStaysOnScreenOnceTheSettingsSaveItBehindAnother() throws {
         let s = state()
-        try s.change { $0.sorts = [ViewSort(key: "status", ascending: true)] }
-        var table = s.current
-        table.id = "table"
-        s.reload([SavedView(id: "board", name: "Board", view: .board), table])
+        TypeViewState.liveSaved(as: "table", of: "project", defaults: defaults)
+        s.reload([SavedView(id: "board", name: "Board", view: .board), SavedView(id: "table", name: "All", view: .table)])
         XCTAssertEqual(s.current.id, "table")
         XCTAssertEqual(state(s.saved).current.id, "table", "and the next time the page opens")
     }

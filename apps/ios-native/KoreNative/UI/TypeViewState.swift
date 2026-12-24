@@ -67,19 +67,18 @@ final class TypeViewState {
     var current: SavedView { saved.first { $0.id == activeID } ?? saved.first ?? live }
 
     /// The type's note changed on disk (a sync, the Mac, its settings): its
-    /// views follow. The live view stays on screen once it is saved, wherever
-    /// it now stands among the tabs.
+    /// views follow, and so does the one on screen when the settings saved
+    /// the live view (`liveSaved`).
     func reload(_ views: [SavedView]) {
         guard views != saved else { return }
-        if saved.isEmpty {
-            // What the settings save it as: the live view as this device keeps it.
-            var kept = Self.live(of: typeKey, defaults: defaults)
-            for view in views {
-                kept.id = view.id
-                if view == kept { show(view.id); break }
-            }
-        }
+        if saved.isEmpty, let id = defaults.string(forKey: key("activeView")) { activeID = id }
         saved = views
+    }
+
+    /// The settings saved the live view under `id`: the page stays on it,
+    /// wherever it now stands among the tabs.
+    static func liveSaved(as id: String, of typeKey: String, defaults: UserDefaults = .standard) {
+        defaults.set(id, forKey: key("activeView", of: typeKey))
     }
 
     // MARK: The view on screen

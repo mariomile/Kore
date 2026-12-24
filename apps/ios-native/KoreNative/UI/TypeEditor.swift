@@ -462,6 +462,7 @@ struct TypeEditorSheet: View {
         let vault = store.vault
         do {
             try vault.save(draft)
+            if let id = viewsEdit.savedLive(in: draft) { TypeViewState.liveSaved(as: id, of: type.key) }
             store.noteChangedOnDisk(draft.path)
             var written = try vault.moveValues(moves)
             let options = draft.properties.map { OptionRenames(key: $0.key, renames: $0.optionChanges) }.filter { !$0.renames.isEmpty }

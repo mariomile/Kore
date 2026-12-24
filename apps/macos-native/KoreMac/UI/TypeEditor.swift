@@ -87,7 +87,7 @@ struct MacTypeEditor: View {
         .task { await loadChoices() }
         // A new type's name decides the view its page starts with (Image: a grid).
         .onChange(of: folded) { _, tag in
-            if isNew, draft.views.isEmpty { startViews(of: TypeDefinition(tag: tag, properties: [], isNew: true)) }
+            if isNew { viewsEdit.follow(TypeViewState.live(of: tag), in: draft) }
         }
         .confirmationDialog("Discard edits?", isPresented: Binding(get: { afterDiscard != nil }, set: { if !$0 { afterDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) { let then = afterDiscard; afterDiscard = nil; then?() }
@@ -412,17 +412,12 @@ struct MacTypeEditor: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        viewsEdit.types = store.types
+        defer { viewsEdit.types = store.types }
         guard !isNew else { return }
         let definition = store.vault.typeDefinition(editing.tag)
         draft = definition
         original = definition
-        startViews(of: definition)
-    }
-
-    private func startViews(of definition: TypeDefinition) {
         viewsEdit = Self.viewsEdit(of: definition)
-        viewsEdit.types = store.types
     }
 
     private static func viewsEdit(of definition: TypeDefinition) -> TypeViewsEdit {
@@ -536,6 +531,7 @@ struct MacTypeEditor: View {
         do {
             let vault = store.vault
             try vault.save(definition)
+            if !isNew, let id = viewsEdit.savedLive(in: definition) { TypeViewState.liveSaved(as: id, of: folded) }
             store.noteChangedOnDisk(definition.path)
             var written = try vault.moveValues(moves)
             let options = definition.properties.map { OptionRenames(key: $0.key, renames: $0.optionChanges) }.filter { !$0.renames.isEmpty }

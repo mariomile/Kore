@@ -440,6 +440,38 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(EditorSyntax.cardURL("https://example.com/a"), "https://example.com/a", "PST-05: and that line reads as a card")
     }
 
+    /// Right under words `---` makes a heading of them, in any Markdown app.
+    func testPST05b_whatIsPastedAboveADividerStaysApartFromIt() {
+        for pasted in ["words", "https://example.com/a"] {
+            let h = EditorHarness("a\n\n|\n---\n")
+            defer { h.tearDown() }
+            h.paste(pasted)
+            XCTAssertEqual(h.text, "a\n\n\(pasted)\n\n---\n", "PST-05b: a blank line stays between them")
+            h.undo()
+            XCTAssertEqual(h.text, "a\n\n\n---\n", "PST-05b: and one Undo takes both back")
+        }
+    }
+
+    /// The format bar and a picture write on the empty line too.
+    func testPST05c_whatTheBarWritesAboveADividerStaysApartFromIt() {
+        let writes: [(name: String, text: String, act: (EditorHarness) -> Void)] = [
+            ("link", "[[x]]", { $0.bar(.link); $0.key("x") }),
+            ("bold", "**x**", { $0.bar(.bold); $0.key("x") }),
+        ]
+        for (note, before, after) in [("a\n\n|\n---\n", "a\n\n", "\n\n---\n"), ("- a\n|", "- a\n\n", "")] {
+            for write in writes {
+                let h = EditorHarness(note)
+                defer { h.tearDown() }
+                write.act(h)
+                XCTAssertEqual(h.text, before + write.text + after, "PST-05c: \(write.name)")
+            }
+        }
+        let h = EditorHarness("a\n\n|\n---\n")
+        defer { h.tearDown() }
+        h.coordinator.embedImage(Data([1]), extension: "png", in: h.view)
+        XCTAssertTrue(h.text.hasPrefix("a\n\n![](") && h.text.hasSuffix(")\n\n---\n"), "PST-05c: a picture, \(h.text)")
+    }
+
     func testPST06_aUrlPastedMidParagraphStaysPlainText() {
         let h = EditorHarness("see | now")
         defer { h.tearDown() }
@@ -1587,6 +1619,38 @@ final class EditorUndoRegressionTests: XCTestCase {
         var guardCount = 0
         while h.view.undoManager?.canUndo == true, guardCount < 20 { h.undo(); guardCount += 1 }
         XCTAssertEqual(NoteEditor.Coordinator.unseeded(h.text), "- abc", "UND-30: undo all gives the original, got \(h.text.debugDescription)")
+    }
+
+    /// The first letter on an empty line is the editor's own edit. The
+    /// keyboard's correction of that word went over it, and Undo then left
+    /// letters behind.
+    func testUND33_aCorrectedFirstWordIsUndoneToTheStart() {
+        let places = [("above a divider", "a|\n\n---\n\nBelow.", 1), ("between two paragraphs", "a|\n\nMore words below.", 1),
+                      ("the only line", "a|", 1), ("under a list", "- a|\n\nMore words below.", 2)]
+        for (name, note, returns) in places {
+            for (typed, corrected) in [("teh", "the"), ("dont", "don't")] {
+                let h = EditorHarness(note)
+                defer { h.tearDown() }
+                let original = h.text
+                var had: Set<String> = [original]
+                for _ in 0..<returns { h.ret(); had.insert(h.text) }
+                for letter in typed { h.key(String(letter)); had.insert(h.text) }
+                h.correct(to: corrected)
+                had.insert(h.text)
+                for letter in " gatto " { h.key(String(letter)); had.insert(h.text) }
+                let words = h.text
+                XCTAssertTrue(h.marked.contains(corrected + " gatto |"), "UND-33, \(name): typed, got \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 20 {
+                    h.undo()
+                    steps += 1
+                    XCTAssertTrue(had.contains(h.text), "UND-33, \(name), \(typed): \(h.text.debugDescription) was never the note")
+                }
+                XCTAssertEqual(h.text, original, "UND-33, \(name), \(typed): undone to the start")
+                while h.view.undoManager?.canRedo == true, steps < 40 { h.redo(); steps += 1 }
+                XCTAssertEqual(h.text, words, "UND-33, \(name), \(typed): redone to the end")
+            }
+        }
     }
 
     /// Ticking a `@repeat` task leaves the next one at the end, as a `+` task (task-repeat.ts), and one Undo takes back both.

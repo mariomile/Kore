@@ -104,6 +104,14 @@ extension NoteEditor.Coordinator {
             textViewDidChange(textView)
             return false
         }
+        // A correction over letters the editor wrote (an empty line's first
+        // one) is the editor's too. UIKit joined it to its own typing step,
+        // which starts after them, and Undo then left letters behind.
+        if !text.isEmpty, let own = (textView as? NoteTextView)?.ownText, NSIntersectionRange(range, own).length > 0 {
+            apply(PostBlock.Edit(range: range, text: text, caret: range.location + (text as NSString).length), in: textView)
+            textViewDidChange(textView)
+            return false
+        }
         return true
     }
 

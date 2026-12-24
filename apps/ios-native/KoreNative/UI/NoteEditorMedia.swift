@@ -301,8 +301,14 @@ extension NoteEditor.Coordinator {
             if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
                 let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: pageTitle(address))
-                view.edit(selection, markdown)
-                view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
+                // A post's card brings the lines around it (XPostCard.landing).
+                if XPostCard.head(address) != markdown,
+                   let edit = BlockGaps.change(selection, typing: markdown, selection: selection, in: text) {
+                    apply(edit, in: view)
+                } else {
+                    view.edit(selection, markdown)
+                    view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
+                }
                 textViewDidChange(view)
                 readPostCard(address, head: markdown, near: selection.location, in: view)
                 return true

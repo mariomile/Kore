@@ -59,10 +59,8 @@ final class ChatMenuFlowUITests: KoreFlowTestCase {
         app.typeText("Focaccia")
         XCTAssertTrue(row(app, "Offline map launch").waitForNonExistence(timeout: 4))
         app.typeKey(.return, modifierFlags: .option)
-        let rename = app.menuItems["Rename"].firstMatch
-        XCTAssertTrue(rename.waitForExistence(timeout: 4), "the row's menu by keyboard")
-        rename.click()
-        XCTAssertTrue(element(app, "chatMenu.rename").waitForExistence(timeout: 4))
+        pickOpen(app, "Rename")
+        XCTAssertTrue(element(app, "chatMenu.rename").waitForExistence(timeout: 4), "the row's menu by keyboard")
         app.typeText("Focaccia for a crowd\r")
         XCTAssertTrue(row(app, "Focaccia for a crowd").waitForExistence(timeout: 4), "the new name in the list")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value == 'Focaccia for a crowd'")).firstMatch.exists, "and over the open chat")

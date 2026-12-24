@@ -144,7 +144,7 @@ final class MediaFlowUITests: KoreFlowTestCase {
         noteShot(app, "media-pdf")
 
         report.click()
-        XCTAssertTrue(app.staticTexts["Card flow/Harbor report.pdf"].waitForExistence(timeout: 10), "the card opens the file")
+        XCTAssertTrue(named(app, "Harbor report.pdf").waitForExistence(timeout: 10), "the card opens the file")
     }
 
     func testMediaInTheDarkTheme() {

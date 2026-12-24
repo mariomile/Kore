@@ -13,7 +13,7 @@ final class MemoryUndoFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Open its note'")).firstMatch.exists, "and opens its note")
         undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
 
-        let ask = app.staticTexts["Undo this session?"].firstMatch
+        let ask = named(app, "Undo this session?")
         XCTAssertTrue(ask.waitForExistence(timeout: 5), "Undo asks first")
         shot(app, "memory-undo-ask")
         app.typeKey(.escape, modifierFlags: [])

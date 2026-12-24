@@ -265,8 +265,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
 
             let line = try XCTUnwrap(top.last)
             let origin = window.coordinate(withNormalizedOffset: .zero)
-            origin.withOffset(CGVector(dx: line + 0.5, dy: 300))
-                .press(forDuration: 0.2, thenDragTo: origin.withOffset(CGVector(dx: line + 60.5, dy: 300)))
+            drag(from: origin.withOffset(CGVector(dx: line + 0.5, dy: 300)), to: origin.withOffset(CGVector(dx: line + 60.5, dy: 300)))
             sleep(1)
             XCTAssertEqual(try XCTUnwrap(try lines(app, at: 3, from: edge).last), line + 60, accuracy: 8, "the line goes with the pointer")
             shot(app, "flat-split-line-pointed-\(theme)")

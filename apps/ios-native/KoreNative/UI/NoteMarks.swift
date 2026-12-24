@@ -82,12 +82,6 @@ enum NoteMarks {
     /// A task's box with any of its marks, for a line's pattern (no capture).
     static let box = TaskMarks.box
 
-    /// The task's state when `marker` (a list marker as typed, indent
-    /// included) has a box, for the next item: Return starts it open.
-    static func openMarker(_ marker: String) -> String {
-        marker.replacingOccurrences(of: #"\[[xX/>-]\]"#, with: "[ ]", options: .regularExpression)
-    }
-
     // MARK: Comments
 
     /// `%%words%%` on one line: out of sight, as Obsidian keeps it; the

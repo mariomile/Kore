@@ -99,7 +99,7 @@ extension NoteEditor.Coordinator {
             let movedEnd = selection.location == last.location
             let edge = movedEnd ? end : selection.location
             let previous = movedEnd ? NSMaxRange(last) : last.location
-            if let marker = listMarker(around: edge, in: textView, listsOnly: true), edge > marker.location, edge < NSMaxRange(marker) {
+            if let marker = listMarker(around: edge, in: textView), edge > marker.location, edge < NSMaxRange(marker) {
                 let snapped = edge >= previous ? NSMaxRange(marker) : marker.location
                 let next = movedEnd
                     ? NSRange(location: selection.location, length: snapped - selection.location)
@@ -111,7 +111,7 @@ extension NoteEditor.Coordinator {
                 }
             }
         }
-        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView, listsOnly: true),
+        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView),
            selection.location < NSMaxRange(marker), selection.location >= marker.location {
             textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
             return
@@ -500,5 +500,14 @@ extension NoteEditor.Coordinator {
         Haptics.notify(.success)
         flush()
         onOpenLink(target)
+    }
+
+    /// The `- `, or `- [ ] `, the line at `offset` starts with, its indent included.
+    private func listMarker(around offset: Int, in view: UITextView) -> NSRange? {
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return nil }
+        let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+        let marker = text.range(of: #"^\s*[-*+] ("# + NoteMarks.box + #" )?"#, options: .regularExpression, range: line)
+        return marker.location == NSNotFound ? nil : marker
     }
 }

@@ -707,6 +707,10 @@ final class NoteTextView: UITextView {
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0
     private var footerHoldBase: CGFloat = 0
+    /// A selected block says where the page stands (`BlockHold`), and makes
+    /// its own room: a page also kept at its old length would step to its real
+    /// end later, under the lines on their way there.
+    var isHeldByBlock = false
 
     /// The header, the fields and the footer measured, and the text's width.
     private func measureChrome(width: CGFloat) {
@@ -764,7 +768,7 @@ final class NoteTextView: UITextView {
             // folded rows (as Tauri's page does). Scrolling up gives it back.
             let contentEnd = textEnd + footerHeight + insets.bottom
             footerHoldBase = contentEnd
-            footerHold = max(0, contentOffset.y + bounds.height - adjustedContentInset.bottom - contentEnd)
+            footerHold = isHeldByBlock ? 0 : max(0, contentOffset.y + bounds.height - adjustedContentInset.bottom - contentEnd)
             // The page ends below the footer: the room between the last line
             // and the footer (the gap, or the body's least height on a short
             // day) counts too, or the end of "On this day" stayed under the

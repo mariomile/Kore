@@ -973,7 +973,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     /// Whether a pasted or dropped file can be kept with this note: a file
-    /// outside the vault has no attachments folder to keep it in.
+    /// outside the vault has nowhere to keep it.
     func takesFiles() -> Bool {
         guard outside != nil else { return true }
         MainActor.assumeIsolated { _ = MacSession.current?.notify("Add this file to the vault to keep pictures in it", failed: true) }

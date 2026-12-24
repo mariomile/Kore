@@ -48,12 +48,13 @@ extension MacSession {
     /// The notes, files or folders at `paths` left the vault, and their pages go.
     func leave(_ paths: [String]) { apply(paths.map { Departure(path: $0) }) }
 
-    /// Another device or app took notes from their paths. The page of one that
-    /// moved follows it; one with words not saved yet stays (`VaultStore.gone`).
+    /// Another device or app took notes, files or folders from their paths, or
+    /// may have (`gone` looks). The page of one that moved follows it; one with
+    /// words not saved yet stays (`VaultStore.gone`).
     /// The others close, and a notice says why when one was in a pane.
     func takenAway(_ left: [Departure]) {
         let pages = Set((tabs + closedTabs.map(\.tab)).flatMap(\.pages).compactMap(\.path)).union(EditorSession.openPaths)
-        let known = left.filter { pages.contains($0.path) }
+        let known = left.filter { left in pages.contains { VaultPath.holds(left.path, $0) } }
         guard let store, !known.isEmpty else { return }
         Task {
             let gone = await store.gone(among: known)
@@ -61,7 +62,7 @@ extension MacSession {
             let shown = gone.filter { left in left.movedTo == nil && tabs.contains { $0.panes.contains { $0.route.isAbout(left.path) } } }
             apply(gone)
             guard let first = shown.first?.path else { return }
-            let name = shown.count == 1 ? "“\(((first as NSString).lastPathComponent as NSString).deletingPathExtension)” was" : "\(shown.count) open notes were"
+            let name = shown.count == 1 ? "“\(((first as NSString).lastPathComponent as NSString).deletingPathExtension)” was" : "\(shown.count) open pages were"
             notify("\(name) moved or deleted by another device or app", seconds: 5)
         }
     }
@@ -76,7 +77,11 @@ extension VaultStore {
         var gone: [Departure] = []
         for departure in left {
             let moved = departure.movedTo.map { Vault.present(vault.url(for: $0)) } ?? false
-            if moved { gone.append(departure) } else if await settle(departure.path) { gone.append(Departure(path: departure.path)) }
+            if moved {
+                // A save under way still goes to the old path: it lands before anyone looks there.
+                _ = await NoteWrites.shared.settled(vault.url(for: departure.path))
+                gone.append(departure)
+            } else if await settle(departure.path) { gone.append(Departure(path: departure.path)) }
         }
         return gone.filter { left in
             // The Mac's disk takes a new name that differs only in capitals for the old one.

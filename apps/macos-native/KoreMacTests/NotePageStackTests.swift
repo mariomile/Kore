@@ -657,12 +657,27 @@ import XCTest
     /// note read halfway down keeps its line where it is, and never goes by
     /// its top on the way.
     func testALongNoteKeepsItsPlaceWhateverThePageIsWide() throws {
-        let words = (1...160).map { "Line \($0) of the harbour log, long enough to wrap onto a second line of the page at this width, tide after tide." }.joined(separator: "\n\n")
+        try readHalfway(paragraphs: 160, laidOut: true)
+    }
+
+    /// Reached by a link or a search: TextKit has only guessed what is above.
+    func testANoteReachedInItsMiddleKeepsItsPlace() throws {
+        try readHalfway(paragraphs: 160, laidOut: false)
+    }
+
+    func testAVeryLongNoteKeepsItsPlace() throws {
+        try readHalfway(paragraphs: 1_600, laidOut: false)
+    }
+
+    private func readHalfway(paragraphs: Int, laidOut: Bool) throws {
+        // Of every length, so that a narrower column gives more rows.
+        let words = (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }.joined(separator: "\n\n")
         let page = try page(Self.fields + "# Harbour log\n" + words, properties: 9, links: 3, height: 600), view = page.text
         page.window.setContentSize(NSSize(width: 1000, height: 600))
         wait(0.4)
-        let clip = try XCTUnwrap(view.enclosingScrollView).contentView
-        let line = (view.string as NSString).range(of: "Line 80 ")
+        let clip = try XCTUnwrap(view.enclosingScrollView).contentView, layout = try XCTUnwrap(view.textLayoutManager)
+        let line = (view.string as NSString).range(of: "Line \(paragraphs / 2) ")
+        if laidOut { layout.ensureLayout(for: layout.documentRange) }
         view.scrollRangeToVisible(line)
         wait(0.4)
         clip.setBoundsOrigin(NSPoint(x: 0, y: try XCTUnwrap(view.firstRectForLine(line)).minY - 30))
@@ -675,6 +690,7 @@ import XCTest
             MainActor.assumeIsolated { highest = min(highest, clip.bounds.minY) }
         }
         defer { NotificationCenter.default.removeObserver(watch) }
+        var ends: Set<Int> = []
         // The column is as wide in the first three; in the others every line wraps again.
         for width in [900.0, 1_101, 1_000, 560, 480, 640, 1_000] {
             let began = CFAbsoluteTimeGetCurrent()
@@ -683,12 +699,31 @@ import XCTest
             let spent = (CFAbsoluteTimeGetCurrent() - began) * 1000, now = try place()
             wait(0.4)
             let after = try place()
-            print("[e2e] page \(width) wide in \(spent) ms: the line at \(now), then \(after), the page at \(clip.bounds.minY) of \(view.frame.height)")
+            ends.insert(Int(clip.bounds.minY))
+            print("[e2e] \(paragraphs) paragraphs, page \(width) wide in \(spent) ms: the line at \(now), then \(after), the page at \(clip.bounds.minY) of \(view.frame.height), the column \(view.textContainer?.size.width ?? 0)")
             XCTAssertEqual(now, start, accuracy: 2, "\(width): the line being read stays, at once")
             XCTAssertEqual(after, start, accuracy: 2, "\(width): and once the page has settled")
         }
+        XCTAssertGreaterThan(ends.count, 2, "the lines above did wrap again")
         XCTAssertGreaterThan(highest, scrolled / 2, "never by the top of the page")
-        XCTAssertEqual(clip.bounds.minY, scrolled, accuracy: 4, "back where it began")
+        if laidOut { XCTAssertEqual(clip.bounds.minY, scrolled, accuracy: 4, "back where it began") }
+
+        // The reader scrolls: the page goes where it is taken, and stays there.
+        clip.setBoundsOrigin(NSPoint(x: 0, y: clip.bounds.minY - 400))
+        view.needsLayout = true
+        wait(0.4)
+        XCTAssertEqual(try place(), start + 400, accuracy: 2, "the reader moves the page")
+
+        // Nothing empty is left between the lines.
+        var end: CGFloat?, holes: [String] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            if let end, abs(frame.minY - end) > 1 { holes.append("\(frame.minY - end) over \(frame)") }
+            end = frame.maxY
+            return true
+        }
+        print("[e2e] \(paragraphs) paragraphs end at \(end ?? 0), TextKit says \(layout.usageBoundsForTextContainer.maxY)")
+        XCTAssertEqual(holes, [], "the lines stand one under the other")
     }
 
     /// Hundreds of keys in no order a person would think of.

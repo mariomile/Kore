@@ -461,7 +461,7 @@ final class MacNoteTextView: NSTextView {
             guard size != frame.size || hasMoved(textHeight) else { return }
         }
         fittedHeight = size.height
-        super.setFrameSize(size)
+        layingOut { super.setFrameSize(size) }
         layoutColumn()
     }
 
@@ -632,6 +632,7 @@ final class MacNoteTextView: NSTextView {
                 self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
                 self?.releaseHold()
+                self?.releasePlace()
             }
         }
         readingSoon()
@@ -1005,8 +1006,9 @@ final class MacNoteTextView: NSTextView {
     /// every move of the last line is announced (the empty one takes the
     /// caret's height a pass later).
     override func layout() {
-        super.layout()
+        layingOut { super.layout() }
         followTextEnd()
+        keepPlace()
     }
 
     private var followQueued = false
@@ -1040,16 +1042,28 @@ final class MacNoteTextView: NSTextView {
 
     /// Gives the text the column's width, and nothing while that stays the
     /// same: left to follow the view, the text wrapped again at each step of a
-    /// sidebar or a window's edge, for a column as wide as it was. Returns the
-    /// place being read when the lines do wrap again.
-    private func wrap(to width: CGFloat) -> ReadingPlace? {
-        guard width > 0, let container = textContainer else { return nil }
+    /// sidebar or a window's edge, for a column as wide as it was. When the
+    /// lines do wrap again, the one being read is held.
+    private func wrap(to width: CGFloat) {
+        guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
-        guard abs(container.size.width - width) > 0.5 else { return nil }
-        let place = readingPlace
+        guard abs(container.size.width - width) > 0.5 else { return }
+        if heldPlace == nil { heldPlace = readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
-        return place
+    }
+
+    /// The line being read, from the moment the lines wrap again until the
+    /// page is scrolled, folded or written on (ReadingPlace.swift).
+    var heldPlace: ReadingPlace?
+    /// What scrolls the page now is its own layout, not the reader.
+    private(set) var isLayingOut = false
+
+    func layingOut(_ body: () -> Void) {
+        let outer = isLayingOut
+        isLayingOut = true
+        body()
+        isLayingOut = outer
     }
 
     func layoutColumn() {
@@ -1060,7 +1074,7 @@ final class MacNoteTextView: NSTextView {
         let room = max(0, bounds.width - 2 * MacTokens.space8)
         let width = MacAppearance.fullWidth ? room : min(room, MacTokens.readingWidth)
         let side = ((bounds.width - width) / 2).rounded()
-        let place = wrap(to: width)
+        wrap(to: width)
         onColumnWidth?(width)
         let textHeight = laidOutTextHeight()
         columnTextHeight = textHeight
@@ -1106,7 +1120,7 @@ final class MacNoteTextView: NSTextView {
             fittedHeight = height
             DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
         }
-        if let place { keep(place) }
+        keepPlace()
         placeEmbedsSoon()
     }
 

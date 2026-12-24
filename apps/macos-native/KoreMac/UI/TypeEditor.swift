@@ -12,8 +12,8 @@ struct EditingType: Identifiable, Equatable {
 /// A type's settings on Mac (Tauri's TagConfigDialog), in one column: the
 /// type (its icon, picked from the app's symbols, its name and how many
 /// notes carry it), its properties (an empty type offers Suggest with AI
-/// and starter schemas), New notes (template and home folder), the views
-/// the properties unlock, Builds on. Nothing is written until Save, and
+/// and starter schemas), New notes (template and home folder), its views,
+/// Builds on. Nothing is written until Save, and
 /// leaving with edits asks first (useDiscardGuard); the shared
 /// TypeDefinition writes only the keys it manages.
 struct MacTypeEditor: View {
@@ -25,6 +25,7 @@ struct MacTypeEditor: View {
     @State private var name = ""
     @State private var draft = TypeDefinition(tag: "", properties: [], isNew: true)
     @State private var original = TypeDefinition(tag: "", properties: [], isNew: true)
+    @State private var viewsEdit = Self.viewsEdit(of: TypeDefinition(tag: "", properties: [], isNew: true))
     @State private var failure: String?
     @State private var loaded = false
     /// Renamed keys some notes still hold: Save asks whether to move them.
@@ -59,7 +60,7 @@ struct MacTypeEditor: View {
                     properties
                     if draft.properties.isEmpty { starters }
                     newNotes
-                    views
+                    TypeEditorViews(draft: $draft, edit: $viewsEdit)
                     buildsOn
                     Text("Stored in tags/\(folded.isEmpty ? "…" : folded).md, a note that syncs with the vault, so agents read the same schema.")
                         .font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
@@ -84,6 +85,10 @@ struct MacTypeEditor: View {
         }
         .onDisappear { dialogGuard.shouldClose = nil }
         .task { await loadChoices() }
+        // A new type's name decides the view its page starts with (Image: a grid).
+        .onChange(of: folded) { _, tag in
+            if isNew { viewsEdit.follow(TypeViewState.live(of: tag), in: draft) }
+        }
         .confirmationDialog("Discard edits?", isPresented: Binding(get: { afterDiscard != nil }, set: { if !$0 { afterDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) { let then = afterDiscard; afterDiscard = nil; then?() }
             Button("Keep editing", role: .cancel) { afterDiscard = nil }
@@ -98,6 +103,8 @@ struct MacTypeEditor: View {
             Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
                 + ". Move the stored values to the new name, or keep them under the old one?")
         }
+        // Contained, so its name does not replace those of the buttons inside.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("type-editor")
     }
 
@@ -223,19 +230,13 @@ struct MacTypeEditor: View {
                                 move: { move(property.id, by: $0) },
                                 remove: { remove(property.id) })
                 }
-                if let removed {
-                    HStack(spacing: MacTokens.space2) {
-                        Text("Removed \(removed.property.name.trimmingCharacters(in: .whitespaces).isEmpty ? "a property" : removed.property.name)")
-                            .font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
-                        Button("Undo") {
-                            draft.properties.insert(removed.property, at: min(removed.index, draft.properties.count))
-                            self.removed = nil
-                        }
-                        .buttonStyle(.korePlain).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.accent)
-                        Spacer(minLength: 0)
+                // Gone once its key is taken again, by a view's own property or a new one.
+                if let removed, !draft.properties.contains(where: { !$0.key.isEmpty && $0.key == removed.property.key }) {
+                    let name = removed.property.name.trimmingCharacters(in: .whitespaces)
+                    RemovedRow(name: name.isEmpty ? "a property" : name) {
+                        draft.properties.insert(removed.property, at: min(removed.index, draft.properties.count))
+                        self.removed = nil
                     }
-                    .padding(.horizontal, MacTokens.space3)
-                    .frame(minHeight: MacTokens.rowSingle)
                 }
                 Button { addProperty(TypeProperty(name: "", key: "", type: "text")) } label: {
                     HStack(spacing: MacTokens.space2) {
@@ -261,11 +262,11 @@ struct MacTypeEditor: View {
             SectionHeading(title: "Or start from a schema")
             SettingGroup {
                 if !isNew {
-                    StarterRow(icon: "Sparkles", title: "Suggest with AI", detail: "Chat reads its notes and proposes properties", tint: MacTokens.accent, action: suggestWithAI)
+                    TypeStarterRow(icon: "Sparkles", title: "Suggest with AI", detail: "Chat reads its notes and proposes properties", tint: MacTokens.accent, action: suggestWithAI)
                         .accessibilityIdentifier("type-suggest-ai")
                 }
                 ForEach(TypePreset.all) { preset in
-                    StarterRow(icon: preset.icon, title: preset.name, detail: preset.summary, tint: MacTokens.textMuted) {
+                    TypeStarterRow(icon: preset.icon, title: preset.name, detail: preset.summary, tint: MacTokens.textMuted) {
                         draft.properties = preset.seeded
                         removed = nil
                     }
@@ -302,35 +303,6 @@ struct MacTypeEditor: View {
                                 pickingFolder = false
                             }
                         }
-                }
-            }
-        }
-    }
-
-    /// The views the properties unlock (TagViewsList), each Ready or with the
-    /// one button that adds what it needs.
-    private var views: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            SectionHeading(title: "Views")
-            SettingGroup {
-                ForEach(TypeViewUnlock.rows(draft.properties)) { view in
-                    SettingLine(icon: view.icon, title: view.label, detail: view.ready ?? view.needs) {
-                        if view.ready != nil {
-                            HStack(spacing: 4) {
-                                KoreIcon(name: "CheckCircle", size: 14)
-                                Text("Ready").font(MacTokens.font(MacTokens.textXs, .medium))
-                            }
-                            .foregroundStyle(MacTokens.accent)
-                        } else if let add = view.add {
-                            Button { addProperty(TypeViewUnlock.freeStarter(add.starter, among: draft.properties)) } label: {
-                                PillLabel(title: add.label, chevron: false)
-                            }
-                            .buttonStyle(.korePlain)
-                            .accessibilityIdentifier("type-view-add-\(view.label.lowercased())")
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("type-view-\(view.label.lowercased())")
                 }
             }
         }
@@ -440,10 +412,16 @@ struct MacTypeEditor: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
+        defer { viewsEdit.types = store.types }
         guard !isNew else { return }
         let definition = store.vault.typeDefinition(editing.tag)
         draft = definition
         original = definition
+        viewsEdit = Self.viewsEdit(of: definition)
+    }
+
+    private static func viewsEdit(of definition: TypeDefinition) -> TypeViewsEdit {
+        TypeViewsEdit(of: definition, live: TypeViewState.live(of: NoteType.fold(definition.tag)), layouts: CollectionPage.layouts)
     }
 
     /// What the pickers offer and the header counts, read off the main thread.
@@ -553,6 +531,7 @@ struct MacTypeEditor: View {
         do {
             let vault = store.vault
             try vault.save(definition)
+            if !isNew, let id = viewsEdit.savedLive(in: definition) { TypeViewState.liveSaved(as: id, of: folded) }
             store.noteChangedOnDisk(definition.path)
             var written = try vault.moveValues(moves)
             let options = definition.properties.map { OptionRenames(key: $0.key, renames: $0.optionChanges) }.filter { !$0.renames.isEmpty }
@@ -732,99 +711,6 @@ private struct FolderChoiceRow: View {
     }
 }
 
-private struct SectionHeading: View {
-    let title: String
-    var count: Int?
-
-    var body: some View {
-        HStack(spacing: MacTokens.space2) {
-            Text(title).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-            if let count { Text("\(count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted) }
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-/// Rows on one rounded card, as the Properties list.
-private struct SettingGroup<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(spacing: MacTokens.space1) { content }
-            .padding(MacTokens.space1)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
-    }
-}
-
-/// One setting (tag-setting-row.tsx): glyph, title over its line, the control on the right.
-private struct SettingLine<Control: View>: View {
-    let icon: String
-    let title: String
-    let detail: String
-    @ViewBuilder let control: Control
-
-    var body: some View {
-        HStack(spacing: MacTokens.space3) {
-            KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textMuted).frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text)
-                Text(detail).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
-            }
-            Spacer(minLength: MacTokens.space3)
-            control
-        }
-        .padding(.horizontal, MacTokens.space3)
-        .frame(minHeight: 48)
-    }
-}
-
-/// An empty type's starter: a row that acts on a click.
-private struct StarterRow: View {
-    let icon: String
-    let title: String
-    let detail: String
-    let tint: Color
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: icon, size: 16).foregroundStyle(tint).frame(width: 20)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text)
-                    Text(detail).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, MacTokens.space3)
-            .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
-    }
-}
-
-/// The editor's pill control face: its value, then a chevron.
-private struct PillLabel: View {
-    let title: String
-    var chevron = true
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(title).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
-            if chevron { KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted) }
-        }
-        .padding(.horizontal, MacTokens.space3)
-        .frame(height: 28)
-        .frame(maxWidth: 200)
-        .background(Capsule().fill(MacTokens.surfaceHover))
-        .contentShape(Capsule())
-    }
-}
-
 /// One property: name, kind, then its kind's settings on a second line.
 private struct PropertyRow: View {
     @Binding var property: TypeProperty
@@ -856,9 +742,9 @@ private struct PropertyRow: View {
                 }
                 kindMenu
                 HStack(spacing: 0) {
-                    iconButton("ArrowUp", "Move up") { move(-1) }
-                    iconButton("ArrowDown", "Move down") { move(1) }
-                    iconButton("Trash", "Remove property", action: remove)
+                    SettingIconButton("ArrowUp", "Move up") { move(-1) }
+                    SettingIconButton("ArrowDown", "Move down") { move(1) }
+                    SettingIconButton("Trash", "Remove property", action: remove)
                 }
                 .opacity(hovering ? 1 : 0)
             }
@@ -903,7 +789,7 @@ private struct PropertyRow: View {
     private var options: some View {
         HStack(spacing: MacTokens.space1) {
             ForEach(Array(property.options.enumerated()), id: \.offset) { index, option in
-                let color = OptionColor.of(option, colors: property.colors)
+                let color = OptionColor.palette(property.options, colors: property.colors)[option] ?? OptionColor.of(option)
                 HStack(spacing: 2) {
                     Menu {
                         ForEach(OptionColor.allCases, id: \.self) { pick in
@@ -1054,15 +940,6 @@ private struct PropertyRow: View {
                     .frame(width: 180)
             }
         }
-    }
-
-    private func iconButton(_ icon: String, _ help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted)
-                .frame(width: 24, height: 24).contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .iconHelp(help)
     }
 }
 

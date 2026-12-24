@@ -48,7 +48,7 @@ struct TypeSettingsSheet: View {
 /// type's name, Save. Tag (its name, which renames it, and its icon), the
 /// properties list (drag to reorder, tap to edit, Add property; an empty
 /// type offers Suggest with AI and starter schemas), New notes (template and
-/// folder), the views the properties unlock, Builds on. Nothing is written
+/// folder), its views (drag to reorder, tap to edit, one tap to add), Builds on. Nothing is written
 /// until Save; leaving with edits asks first.
 struct TypeEditorSheet: View {
     let type: NoteType
@@ -61,6 +61,7 @@ struct TypeEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TypeDefinition
     @State private var original: TypeDefinition
+    @State private var viewsEdit: TypeViewsEdit
     @State private var path: [Route] = []
     @State private var confirmDiscard = false
     /// What waits on the discard question: leaving, or Suggest with AI.
@@ -83,6 +84,7 @@ struct TypeEditorSheet: View {
 
     enum Route: Hashable {
         case field(UUID)
+        case view(SavedView.ID)
         case folder
     }
 
@@ -93,6 +95,7 @@ struct TypeEditorSheet: View {
         self.rename = rename
         _draft = State(initialValue: definition)
         _original = State(initialValue: definition)
+        _viewsEdit = State(initialValue: TypeViewsEdit(of: definition, live: TypeViewState.live(of: type.key), layouts: SavedView.Layout.allCases))
     }
 
     private var key: String { NoteType.fold(type.tag) }
@@ -121,7 +124,7 @@ struct TypeEditorSheet: View {
                 propertiesSection
                 if draft.properties.isEmpty { presetsSection }
                 newNotesSection
-                viewsSection
+                TypeViewsSection(draft: $draft, edit: $viewsEdit) { path.append(.view($0)) }
                 advancedSection
                 Section {
                     Button(action: saveAndShow) {
@@ -148,6 +151,11 @@ struct TypeEditorSheet: View {
                             path.removeAll()
                             draft.properties.remove(at: index)
                         }
+                    }
+                case let .view(id):
+                    TypeDraftViewPage(draft: $draft, edit: $viewsEdit, id: id) {
+                        path.removeAll()
+                        viewsEdit.remove(id, from: &draft)
                     }
                 case .folder:
                     TypeFolderPage(folder: $draft.folder, folders: folders, members: memberFolders) { path.removeAll() }
@@ -188,6 +196,7 @@ struct TypeEditorSheet: View {
     }
 
     private func load() async {
+        viewsEdit.types = store.types
         let others = store.types.map(\.key).filter { $0 != key }
         var builds: [String: [String]] = [:]
         for other in others { builds[other] = store.vault.typeDefinition(store.types.first { $0.key == other }?.tag ?? other).parents }
@@ -365,38 +374,6 @@ struct TypeEditorSheet: View {
         return templates.first { $0.path == template }?.title ?? ((template as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
-    // MARK: Views
-
-    private var viewsSection: some View {
-        Section {
-            ForEach(TypeViewUnlock.rows(draft.properties)) { view in
-                KoreRow(glyph: view.icon, title: view.label, subtitle: view.ready ?? view.needs, glyphTint: Tokens.textMuted, trailingView: AnyView(viewTrailing(view)))
-                    .listRowBackground(Color(token: Tokens.surface))
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(.koreRow)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("type-view-\(view.label.lowercased())")
-            }
-        } header: { SectionTitle(text: "Views") }
-    }
-
-    @ViewBuilder private func viewTrailing(_ view: TypeViewUnlock) -> some View {
-        if view.ready != nil {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: "CheckCircle", size: 16)
-                Text("Ready").font(.kore(.secondary, .medium))
-            }
-            .foregroundStyle(Color(token: Tokens.accent))
-        } else if let add = view.add {
-            Button { open(TypeViewUnlock.freeStarter(add.starter, among: draft.properties)) } label: {
-                Text(add.label).font(.kore(.secondary, .medium))
-            }
-            .buttonStyle(.bordered)
-            .tint(Color(token: Tokens.accent))
-            .accessibilityIdentifier("type-view-add-\(view.label.lowercased())")
-        }
-    }
-
     // MARK: Builds on
 
     /// "Builds on" (`extends:`): the tags whose properties this one inherits.
@@ -485,6 +462,7 @@ struct TypeEditorSheet: View {
         let vault = store.vault
         do {
             try vault.save(draft)
+            if let id = viewsEdit.savedLive(in: draft) { TypeViewState.liveSaved(as: id, of: type.key) }
             store.noteChangedOnDisk(draft.path)
             var written = try vault.moveValues(moves)
             let options = draft.properties.map { OptionRenames(key: $0.key, renames: $0.optionChanges) }.filter { !$0.renames.isEmpty }

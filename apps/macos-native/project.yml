@@ -116,6 +116,7 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/Once.swift
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/SlashCommand.swift
@@ -274,6 +275,13 @@ targets:
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
+      # The rules both apps' type tables share.
+      - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeTableModelTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeViewsEditTests.swift
         group: Shared
       # So are the cards' pictures.
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift

@@ -37,6 +37,40 @@ final class NoteKeysTests: XCTestCase {
     }
 }
 
+extension NoteKeysTests {
+    /// Every pair of blocks, a pick everywhere the menu opens: no word is lost
+    /// and no row or code block cut.
+    func testNoPickBreaksABlock() {
+        let commands: [SlashCommand] = [.heading2, .todo, .bullet, .numbered, .quote, .code, .table, .callout("note"), .divider, .embedLink, .link]
+        for text in KeyedNote.pairs.map({ $0.replacingOccurrences(of: "[x]", with: "[ ]") }) {
+            for caret in 0...(text as NSString).length {
+                let typed = (text as NSString).replacingCharacters(in: NSRange(location: caret, length: 0), with: "/")
+                let start = KeyedNote(text: typed, caret: caret + 1), before = KeyedNote(text: text, caret: caret)
+                guard SlashCommand.query(in: typed as NSString, caret: caret + 1) != nil, start.wholeRows == before.wholeRows, start.blocks == before.blocks else { continue }
+                for command in SlashCommand.found(commands, by: "", at: caret + 1, in: typed as NSString) {
+                    var note = start, alone = KeyedNote("/‸")
+                    note.press(.pick(command))
+                    alone.press(.pick(command))
+                    let story = "\(command) in \(start.marked.debugDescription) gave \(note.marked.debugDescription)"
+                    XCTAssertLessThanOrEqual(NSMaxRange(note.selection), (note.text as NSString).length, story)
+                    XCTAssertEqual(note.words.count, start.words.count + alone.words.count, story)
+                    XCTAssertGreaterThanOrEqual(note.wholeRows, before.wholeRows + alone.wholeRows, story)
+                    XCTAssertGreaterThanOrEqual(note.blocks, before.blocks + alone.blocks, story)
+                }
+            }
+        }
+    }
+
+    func testTheMenuKeepsOutOfCodeAndOfWhatATableCannotTake() {
+        for (marked, opens) in [("/‸", true), ("a /‸", true), ("a/‸", false), ("```\n/‸\n```", false), ("~~~\n/‸", false), ("---\nx: /‸\n---\n", false)] {
+            let (text, selection) = NoteKeyCase.parse(marked)
+            XCTAssertEqual(SlashCommand.query(in: text as NSString, caret: selection.location) != nil, opens, marked)
+        }
+        let (row, selection) = NoteKeyCase.parse("| a /‸ | b |\n|---|---|\n| 1 | 2 |")
+        XCTAssertEqual(SlashCommand.found([.heading1, .link, .table, .now], by: "", at: selection.location, in: row as NSString), [.link, .now], "in a table")
+    }
+}
+
 /// A note the keys are pressed in: `NoteKeys` where it has a rule, else what a
 /// plain text view does.
 struct KeyedNote {
@@ -67,12 +101,25 @@ struct KeyedNote {
     /// The lines that are a table's row, bar to bar.
     var wholeRows: Int { text.components(separatedBy: "\n").filter { $0.hasPrefix("|") && $0.hasSuffix("|") }.count }
 
+    /// The tables, closed code blocks and callouts, each whole.
+    var blocks: Int {
+        let note = text as NSString
+        var found = Set<Int>(), at = 0
+        while at < note.length {
+            let line = note.lineRange(for: NSRange(location: at, length: 0))
+            if let whole = BlockModel.whole(at: line, in: note) { found.insert(whole.location) }
+            at = NSMaxRange(line)
+        }
+        return found.count
+    }
+
     var marked: String { NoteKeyCase.mark(text, selection) }
 
     mutating func press(_ key: NoteKeyCase.Key) {
         let string = text as NSString
         var plain = (range: selection, text: "")
         if case .type(let typed) = key { plain.text = typed }
+        if case .pick = key { plain.range = NoteKeyCase.slash(in: string, at: selection) }
         if key == .backspace || key == .forwardDelete, selection.length == 0 {
             let at = key == .backspace ? selection.location - 1 : selection.location
             guard at >= 0, at < string.length else { return }
@@ -90,6 +137,11 @@ struct KeyedNote {
     }
 }
 
+extension NoteKeyCase {
+    /// The `/query` a pick stands on.
+    static func slash(in text: NSString, at caret: NSRange) -> NSRange { SlashCommand.query(in: text, caret: caret.location)?.range ?? caret }
+}
+
 extension NoteKeyCase.Key {
     /// The key as the rules take it: a delete names what the text view would take.
     func pressed(deleting range: NSRange) -> NoteKeys.Key {
@@ -100,6 +152,7 @@ extension NoteKeyCase.Key {
         case .backtab: .backtab
         case .backspace, .forwardDelete: .delete(range)
         case .type(let typed): .type(typed)
+        case .pick(let command): .pick(command.pick(today: "2026-12-24", now: "9:41")!, over: range)
         }
     }
 }

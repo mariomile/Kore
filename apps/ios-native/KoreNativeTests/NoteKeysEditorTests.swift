@@ -31,6 +31,9 @@ final class NoteKeysEditorTests: XCTestCase {
         case .tab: harness.tab()
         case .backtab: harness.shiftTab()
         case .type(let words): harness.type(words)
+        case .pick(let command):
+            harness.coordinator.updateSlash(in: harness.view)
+            harness.coordinator.run(command)
         }
     }
 }

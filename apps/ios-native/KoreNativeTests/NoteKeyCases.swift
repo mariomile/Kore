@@ -1,4 +1,5 @@
 import Foundation
+@testable import Kore_Native
 
 /// What each key must leave, one table for the rules themselves and for both
 /// editors on their real text views, so the iPhone and the Mac can't drift
@@ -9,6 +10,8 @@ struct NoteKeyCase {
     enum Key: Equatable {
         case enter, lineBreak, backspace, forwardDelete, tab, backtab
         case type(String)
+        /// Picked in the slash menu, its `/query` typed already.
+        case pick(SlashCommand)
     }
 
     let id: String, start: String, keys: [Key], expect: String
@@ -40,7 +43,7 @@ struct NoteKeyCase {
 
     private static let table = "| a | b |\n|---|---|\n| 1 | 2 |"
 
-    static let all = enter + leaving + backspace + tab + typing + quotes + ids + code + windows
+    static let all = [enter, leaving, backspace, tab, typing, quotes, ids, code, windows, picks].flatMap { $0 }
 
     static let enter = [
         NoteKeyCase("RET-01", "abc‸", .enter, gives: "abc\n‸"),
@@ -193,6 +196,43 @@ struct NoteKeyCase {
         NoteKeyCase("BSP-15 still open", "```\n‸", .backspace, gives: "‸"),
         NoteKeyCase("BSP-19 in code", "```\n| a |‸\n|---|\n```", .backspace, gives: "```\n| a ‸\n|---|\n```"),
         NoteKeyCase("TAB-11 on the last line, still open", "```\ncode\n‸", .tab, gives: "```\ncode\n\t‸"),
+    ]
+
+    private static let grid = "| ⟦Column 1⟧ | Column 2 |\n| --- | --- |\n|  |  |"
+
+    /// The slash menu. A block keeps the one it was asked in whole, and the
+    /// line under it out of it.
+    static let picks = [
+        NoteKeyCase("PCK-03", "/heading 1‸", .pick(.heading1), gives: "# ‸"),
+        NoteKeyCase("PCK-03 for an item", "- a /heading 2‸", .pick(.heading2), gives: "## a ‸"),
+        NoteKeyCase("PCK-04", "/todo‸", .pick(.todo), gives: "- [ ] ‸"),
+        NoteKeyCase("PCK-04 under a list", "- a\n\n/todo‸", .pick(.todo), gives: "- a\n- [ ] ‸"),
+        NoteKeyCase("PCK-05", "abc /todo‸", .pick(.todo), gives: "- [ ] abc ‸"),
+        NoteKeyCase("PCK-05 in a callout", "> [!note] T\n> a /todo‸\n> b", .pick(.todo), gives: "> [!note] T\n> - [ ] a ‸\n> b"),
+        NoteKeyCase("PCK-05 a callout's title", "> [!note] T /todo‸\n> b", .pick(.todo), gives: "> [!note] T ‸\n> b"),
+        NoteKeyCase("PCK-05 an item in a quote", "> - a\n> - b /todo‸", .pick(.todo), gives: "> - a\n> - [ ] b ‸"),
+        NoteKeyCase("PCK-05 a quote over a callout", "a /quote‸\n> [!note] T\n> b", .pick(.quote), gives: "> a ‸\n\n> [!note] T\n> b"),
+        NoteKeyCase("PCK-06", "1. a\n/numbered‸", .pick(.numbered), gives: "1. a\n2. ‸"),
+        NoteKeyCase("PCK-06 the rest counts on", "1. a\nb /numbered‸\n2. c", .pick(.numbered), gives: "1. a\n2. b ‸\n3. c"),
+        NoteKeyCase("PCK-07", "intro\n/code‸", .pick(.code), gives: "intro\n```\n‸\n```"),
+        NoteKeyCase("PCK-07 over words", "/code‸\nb", .pick(.code), gives: "```\n‸\n```\n\nb"),
+        NoteKeyCase("PCK-07 in an empty bullet", "- /code‸", .pick(.code), gives: "```\n‸\n```"),
+        NoteKeyCase("PCK-08", "/table‸", .pick(.table), gives: grid),
+        NoteKeyCase("PCK-08 under words", "a\n/table‸", .pick(.table), gives: "a\n\n\(grid)"),
+        NoteKeyCase("PCK-08 after words, over words", "a /table‸\nb", .pick(.table), gives: "a \n\n\(grid)\n\nb"),
+        NoteKeyCase("PCK-08 in an empty bullet", "- a\n- /table‸\n- b", .pick(.table), gives: "- a\n\n\(grid)\n\n- b"),
+        NoteKeyCase("PCK-08 in an item with lines under it", "- a /table‸\n  - b\n- c", .pick(.table), gives: "- a \n  - b\n\n\(grid)\n\n- c"),
+        NoteKeyCase("PCK-08 in a callout", "> [!note] T\n> a /table‸\n> b", .pick(.table), gives: "> [!note] T\n> a \n> b\n\n\(grid)"),
+        NoteKeyCase("PCK-08 on a callout's empty last line", "> [!note] T\n> a\n> /table‸", .pick(.table), gives: "> [!note] T\n> a\n\n\(grid)"),
+        NoteKeyCase("PCK-09", "/warning‸", .pick(.callout("warning")), gives: "> [!WARNING]\n> ‸"),
+        NoteKeyCase("PCK-09 over words", "/warning‸\nb", .pick(.callout("warning")), gives: "> [!WARNING]\n> ‸\n\nb"),
+        NoteKeyCase("PCK-09 under a quote", "> a\n> /warning‸", .pick(.callout("warning")), gives: "> a\n\n> [!WARNING]\n> ‸"),
+        NoteKeyCase("PCK-10 a link", "a /link‸", .pick(.link), gives: "a [[‸]]"),
+        NoteKeyCase("PCK-12", "/embed a‸", .pick(.embedLink), gives: "```embed\nhttps://‸\n```\n"),
+        NoteKeyCase("PCK-12 over words", "/embed a‸\n\nb", .pick(.embedLink), gives: "```embed\nhttps://‸\n```\n\nb"),
+        NoteKeyCase("PCK-42", "/divider‸", .pick(.divider), gives: "---\n‸"),
+        NoteKeyCase("PCK-42 under words", "a\n/divider‸", .pick(.divider), gives: "a\n\n---\n‸"),
+        NoteKeyCase("PCK-42 over words", "a /divider‸\n\nb", .pick(.divider), gives: "a \n\n---\n\n‸\nb"),
     ]
 
     /// A file written on Windows: `\r\n` ends its lines.

@@ -34,6 +34,7 @@ struct ChatScreen: View {
     @State private var addMounted = false
     @State private var addOut = 0
     @State private var composerHeight: CGFloat = 0
+    @State private var greetingEdges = GreetingEdges()
     @Namespace private var addGlass
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -50,7 +51,8 @@ struct ChatScreen: View {
     var body: some View {
         ZStack(alignment: .leading) {
             VStack(spacing: 0) {
-                header
+                // Over the page: its buttons' shadows fall on it, uncut.
+                header.zIndex(1)
                 if chat.isEmpty { greeting } else { transcript }
             }
             .overlay {
@@ -154,8 +156,7 @@ struct ChatScreen: View {
                     if let path { openNote(path) }
                 }
             }
-            if url.scheme == "kore-note" {
-                let target = String(url.absoluteString.dropFirst("kore-note://".count)).removingPercentEncoding ?? ""
+            if let target = ReplyLinks.target(of: url) {
                 openFound { $0.resolve(target) }
                 return .handled
             }
@@ -260,23 +261,46 @@ struct ChatScreen: View {
     /// status bar and the composer behind the keys. The greeting steps aside
     /// meanwhile, or the header would cut it in half.
     private var greeting: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: Tokens.space3) {
-                if !composing {
-                    Text(ChatGreeting.line(name: ChatSettings.name))
-                        .font(.kore(.title))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
-                        .transition(.opacity)
-                }
-                suggestions
+        GeometryReader { room in
+            PageScroll {
+                greetingPage
+                    // Low, by the thumb, while it fits; from its top when it
+                    // doesn't. A bottom scroll anchor would keep the page's end
+                    // in sight as the keyboard rises, its start under the header.
+                    .frame(minHeight: room.size.height, alignment: .bottom)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(.koreFade, value: composing)
+            .onScrollGeometryChange(for: GreetingEdges.self) { geo in
+                let top = geo.contentOffset.y + geo.contentInsets.top
+                return GreetingEdges(above: top > 1, below: geo.contentSize.height - top - room.size.height > Tokens.space3)
+            } action: { greetingEdges = $1 }
+            // Rows leave softly at both ends: none is cut by the header or
+            // reads through the composer's glass.
+            .clipped()
+            .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: greetingEdges.above) }
+            .overlay(alignment: .bottom) { ScrollEdgeFade(edge: .bottom, shown: greetingEdges.below) }
+            .modifier(LowersKeyboard(composing: $composing))
         }
-        // Low, by the thumb, while it fits; from its top when it doesn't.
-        .defaultScrollAnchor(.bottom, for: .alignment)
-        .modifier(LowersKeyboard(composing: $composing))
+    }
+
+    /// Whether the empty page has rows out of sight, at either end.
+    private struct GreetingEdges: Equatable {
+        var above = false
+        var below = false
+    }
+
+    private var greetingPage: some View {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
+            if !composing {
+                Text(ChatGreeting.line(name: ChatSettings.name))
+                    .font(.kore(.title))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
+                    .transition(.opacity)
+            }
+            suggestions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.koreFade, value: composing)
     }
 
     /// The empty transcript's lists, as Kore's (mobile/chat-suggestions.tsx):
@@ -357,21 +381,22 @@ struct ChatScreen: View {
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
-                    Color.clear.frame(maxHeight: 1).id("end")
+                    // The page's bottom margin itself: a jump that stopped
+                    // above it would leave the page short of its end, and the
+                    // scroll anchor below holds only a page that is there.
+                    Color.clear.frame(height: Tokens.space4).id("end")
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
-                .padding(.vertical, Tokens.space4)
+                .padding(.top, Tokens.space4)
             }
             .modifier(LowersKeyboard(composing: $composing))
-            // "Previous message" going back up a reply, ↓ for the latest line.
+            // Keeps to a growing reply; "Previous message" going back up it, ↓
+            // for the latest line.
             .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onChange(of: chat.current.messages.count) { _, _ in
-                withAnimation(.koreSnappy) { proxy.scrollTo("end", anchor: .bottom) }
-            }
         }
     }
 
@@ -871,12 +896,14 @@ struct MarkdownText: View {
     /// The reply is still arriving: new words fade in.
     var streaming = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(VaultStore.self) private var store
+    @State private var titles = ReplyTitles()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             let blocks = Self.blocks(markdown, streaming: streaming)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block)
+                view(block, arriving: streaming && index == blocks.count - 1)
                     // A paragraph after a list reads as a new thought: give it air.
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }
@@ -894,21 +921,21 @@ struct MarkdownText: View {
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    @ViewBuilder private func view(_ block: Block) -> some View {
+    @ViewBuilder private func view(_ block: Block, arriving: Bool) -> some View {
         switch block {
         case .heading(let text, let level):
-            StreamingText(text: Self.inline(text), animate: animates)
+            StreamingText(text: inline(text), animate: animates)
                 .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 Text(marker).font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
-                StreamingText(text: Self.inline(text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(3)
+                words(text, arriving: arriving, lineSpacing: 3)
             }
             .padding(.leading, CGFloat(depth) * Tokens.space4)
         case .quote(let text):
-            Text(Self.inline(text))
+            Text(inline(text))
                 .font(.kore(.row))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .padding(.horizontal, Tokens.space3)
@@ -923,7 +950,7 @@ struct MarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
-            StreamingText(text: Self.inline(text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
+            words(text, arriving: arriving, lineSpacing: 4)
         case .rule:
             // A pause in the answer, drawn as space and a short tone mark, never a full-width line.
             Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
@@ -933,7 +960,7 @@ struct MarkdownText: View {
             ReplyTableView(table: table, style: ReplyTableStyle(
                 band: Color(token: Tokens.surfaceHover), radius: Tokens.radiusLg,
                 headFont: .kore(.control, .semibold), headInk: Color(token: Tokens.textSecondary),
-                font: .kore(.control), ink: Color(token: Tokens.text)), inline: Self.inline)
+                font: .kore(.control), ink: Color(token: Tokens.text)), inline: inline)
                 .equatable()
         case .embed(.note(let path)):
             ChatNoteCard(path: path)
@@ -943,6 +970,27 @@ struct MarkdownText: View {
     }
 
     private var animates: Bool { streaming && !reduceMotion }
+
+    /// A paragraph's or a point's words, the notes named after them in a list
+    /// below. While it is still `arriving` they wait: the next word may make
+    /// them part of a sentence.
+    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+        let sources = ReplySources(ReplyEmbed.words(text), isDay: { EditorSyntax.dateChipLabel($0) != nil }, path: { titles.path($0, in: store) })
+        return VStack(alignment: .leading, spacing: 0) {
+            if !sources.text.isEmpty {
+                StreamingText(text: inline(sources.text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)
+            }
+            if !sources.notes.isEmpty, !arriving {
+                ReplySourcesList(sources: sources) { ReplyLinks.name($0, title: title) }
+                    // The next point stays further off than its own notes.
+                    .padding(.bottom, Tokens.space3)
+            }
+        }
+    }
+
+    private func title(_ target: String) -> String? { titles.title(target, in: store) }
+
+    private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
 
     private static func blocks(_ source: String, streaming: Bool) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil
@@ -991,15 +1039,9 @@ struct MarkdownText: View {
         return blocks
     }
 
-    /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
-    /// `kore-note://` links first.
-    static func inline(_ text: String) -> AttributedString {
-        let linked = ReplyEmbed.words(text).replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
-            let target = String(match.1)
-            let label = match.2.map(String.init) ?? target
-            let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
-            return "[\(label)](kore-note://\(encoded))"
-        }
+    /// Inline Markdown, its notes and days as links that open them.
+    private static func inline(_ text: String, title: (String) -> String?) -> AttributedString {
+        let linked = ReplyLinks.markdown(ReplyEmbed.words(text), dayLabel: { EditorSyntax.dateChipLabel($0) }, title: title)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
@@ -1226,8 +1268,7 @@ private struct ChatNoteCard: View {
         let note = store.vault.summary(of: path)
         let folder = (path as NSString).deletingLastPathComponent
         Button {
-            let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? path
-            if let url = URL(string: "kore-note://" + encoded) { openURL(url) }
+            if let url = URL(string: ReplyLinks.address(path)) { openURL(url) }
         } label: {
             HStack(spacing: Tokens.space3) {
                 KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
@@ -1260,5 +1301,14 @@ private struct LowersKeyboard: ViewModifier {
             .scrollDismissesKeyboard(.immediately)
             .contentShape(Rectangle())
             .onTapGesture { composing.wrappedValue = false }
+    }
+}
+
+extension Appearance {
+    /// The chat composer's light, in the accent the app wears. Here rather than
+    /// in Appearance.swift, which the widgets and the share sheet compile too,
+    /// or beside ComposerGlow, which the Mac app compiles.
+    static var glow: GlowTones {
+        .of(KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo, on: KoreTokensGen.Theme(rawValue: theme.rawValue))
     }
 }

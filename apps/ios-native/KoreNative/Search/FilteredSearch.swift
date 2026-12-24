@@ -5,8 +5,8 @@ import Foundation
 /// phrases go to full-text search (every word may be the start of one), every
 /// other token becomes a predicate on the notes, their tags, properties and
 /// links. A title that says the words comes before a body that does, and a
-/// note that says them as typed, side by side, before one that has them
-/// scattered.
+/// note that says them as typed, side by side, before one that says them
+/// close together, and that before one that has them scattered.
 extension Vault {
     /// The notes `query` finds, best first.
     func search(_ query: String, limit: Int = 20) -> [NoteSummary] {
@@ -64,10 +64,13 @@ private struct VaultSearch {
         }
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
         let titleTier = "CASE WHEN n.title_key = \(titleKey) THEN 0 WHEN instr(n.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2"
-        // The words as typed, in a row: a quote from a long note finds it
-        // before the short ones that hold the same words apart, which bm25 favors.
-        let asTyped = Self.phrase(terms)
-        let saysAsTyped = asTyped.map { "search_fts.rowid IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind($0)))" } ?? "0"
+        // The words as typed, in a row, then the same words close together: a
+        // quote from a long note finds it before the short ones that hold
+        // those words apart, which bm25 favors.
+        let closest = Self.closest(terms)
+        let bodyTier = closest.isEmpty ? "3" : "CASE " + closest.enumerated().map { tier, words in
+            "WHEN search_fts.rowid IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind(words))) THEN \(3 + tier)"
+        }.joined(separator: " ") + " ELSE \(3 + closest.count) END"
         // Most notes hold a common word, so what is asked of each counts:
         // `named`, one read of the titles, has the few a title or a filter
         // sets apart, and full-text search is walked once for the score. Only
@@ -82,7 +85,7 @@ private struct VaultSearch {
                 SELECT n.id, \(titleTier) END AS tier, (\(kept)) IS 1 AS kept
                 FROM notes n WHERE \(titleSaysAll) OR (\(kept)) IS NOT 1),
               scored AS MATERIALIZED (
-                SELECT search_fts.rowid AS id, coalesce(named.tier, CASE WHEN \(saysAsTyped) THEN 3 ELSE 4 END) AS tier,
+                SELECT search_fts.rowid AS id, coalesce(named.tier, \(bodyTier)) AS tier,
                   CASE WHEN named.tier IS NOT NULL AND bm25(search_fts, 0.0, 1.0) = 0 THEN 0 ELSE bm25(search_fts, 10.0, 1.0) END AS score
                 FROM search_fts LEFT JOIN named ON named.id = search_fts.rowid
                 WHERE search_fts MATCH \(matched) AND coalesce(named.kept, 1)),
@@ -98,12 +101,12 @@ private struct VaultSearch {
             """, values) { (note: NoteSummary($0), id: $0.int(5)) }
 
         // The words around the match, for the rows shown alone: asked of
-        // every match, it would read each of their notes whole. A note that
-        // says them as typed shows where it does, and is read once.
+        // every match, it would read each of their notes whole. A note shows
+        // where it says them closest, and is read once.
         var words: [Int64: String] = [:]
-        for (match, cut) in [(asTyped.map { "body : \($0)" }, true), (match, false)] {
+        for (match, cut) in closest.map({ ("body : \($0)", true) }) + [(match, false)] {
             let left = found.filter { $0.id != 0 && words[$0.id] == nil }
-            guard let match, !left.isEmpty else { continue }
+            guard !left.isEmpty else { break }
             let titles = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.note.title) })
             let snippets = try db.rows("""
                 SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
@@ -205,12 +208,16 @@ private struct VaultSearch {
         return terms.map { "(title : \(quoted($0))* OR body : \(quoted($0))*)" }.joined(separator: " AND ")
     }
 
-    /// Two words or more as one phrase, the last still being typed: nil for
-    /// one word, which the other tiers already rank.
-    private static func phrase(_ terms: [String]) -> String? {
+    /// How two words or more may stand in a note, closest first: in a row as
+    /// typed, then in any order with up to ten others between them. The last
+    /// is still being typed. Empty for one word, which the other tiers already
+    /// rank.
+    private static func closest(_ terms: [String]) -> [String] {
         let words = terms.filter(ParsedSearchQuery.isTokenizable)
-        guard words.count > 1 else { return nil }
-        return quoted(words.joined(separator: " ")) + "*"
+        guard words.count > 1 else { return [] }
+        // NEAR counts what stands between the first and the last word, the ones asked for included.
+        let near = "NEAR(\(words.map(quoted).joined(separator: " "))*, \(words.count - 2 + 10))"
+        return [quoted(words.joined(separator: " ")) + "*", near]
     }
 
     private static func match(phrases: [String]) -> String? {

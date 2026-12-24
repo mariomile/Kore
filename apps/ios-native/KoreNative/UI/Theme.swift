@@ -127,6 +127,7 @@ enum Tokens {
     static let space4: CGFloat = 16
     static let space5: CGFloat = 20
     static let space6: CGFloat = 24
+    static let space8: CGFloat = 32
 
     // MARK: Layout keylines (Apple HIG, Layout and Lists and tables)
     //

@@ -135,4 +135,44 @@ final class ChatKeyboardUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Atlas'")).firstMatch.waitForExistence(timeout: 8), "the card opens its note")
     }
+
+    /// The notes an answer rests on read by title under their point, a long
+    /// list folds, and a tap opens the note.
+    func testAnAnswersSourcesReadAsNotes() throws {
+        // A note whose file name is a moment and a slug, as agents write them:
+        // there before the app opens the vault.
+        app.terminate()
+        let file = URL(fileURLWithPath: try XCTUnwrap(env["KORE_VAULT"])).appendingPathComponent("Inbox/2026-12-21-0930-one-oven-for-two-shops.md")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "# A shared oven\nThe trial runs in two shops.\n".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        app.launch()
+        XCTAssertTrue(app.buttons["Chat"].firstMatch.waitForExistence(timeout: 25))
+        Thread.sleep(forTimeInterval: 1.2)
+        app.buttons["Chat"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the composer")
+
+        type()
+        app.typeText("My week with its sources")
+        app.buttons["Send"].firstMatch.tap()
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+        XCTAssertTrue(said("That's the week.").waitForExistence(timeout: 40), "the answer ends")
+        func source(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'chat.source' AND label == %@", "Open \(title)")).firstMatch
+        }
+        for title in ["A shared oven", "Project Atlas", "Oven notes 2026-12-21"] {
+            XCTAssertTrue(source(title).exists, title)
+            XCTAssertGreaterThanOrEqual(source(title).frame.height, 43.5, "\(title): a full touch target")
+        }
+        for raw in ["0930", "kore-note", "]("] { XCTAssertFalse(said(raw).exists, "no raw \(raw)") }
+        XCTAssertFalse(source("Ada Lovelace").exists, "a long list folds")
+        shot("chat-sources")
+        app.buttons["chat.sources.more"].firstMatch.tap()
+        XCTAssertTrue(source("Ada Lovelace").waitForExistence(timeout: 5), "and opens")
+        shot("chat-sources-all")
+        source("Project Atlas").tap()
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Atlas'")).firstMatch.waitForExistence(timeout: 8), "a tap opens the note")
+    }
 }

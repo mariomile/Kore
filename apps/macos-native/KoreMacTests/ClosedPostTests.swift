@@ -31,7 +31,7 @@ import XCTest
         let styler = MacMarkdownStyler()
         styler.titleFromFirstHeading = false
         styler.imageURL = { [folder] in folder?.appendingPathComponent($0) }
-        let view = MacNoteTextView(usingTextLayoutManager: true)
+        let view = MacNoteTextView.make()
         view.frame = NSRect(x: 0, y: 0, width: 700, height: 900)
         view.isRichText = false
         view.allowsUndo = true
@@ -100,6 +100,35 @@ import XCTest
         }
         view.mouseDown(with: try event(.leftMouseDown, point))
         view.mouseUp(with: try event(.leftMouseUp, NSPoint(x: point.x, y: point.y + distance)))
+    }
+
+    /// Without the keyboard AppKit paints a selection grey, through the card
+    /// of a selected post. The test's window never has the keyboard.
+    func testASelectedPostHasNoHighlightWithoutTheKeyboard() throws {
+        let view = try editor(), post = try card("First words", in: view).frame
+        let inCard = NSRect(x: post.minX + MacBlock.postPad, y: post.minY + MacBlock.postPad, width: post.width - 2 * MacBlock.postPad, height: post.height - 2 * MacBlock.postPad)
+        let below = (view.string as NSString).range(of: "Below")
+        let word = try XCTUnwrap(view.window).convertFromScreen(view.firstRect(forCharacterRange: below, actualRange: nil))
+        let underBelow = view.convert(word, from: nil)
+        let plainCard = try picture(of: inCard, in: view), plainWord = try picture(of: underBelow, in: view)
+
+        let text = view.string as NSString
+        view.setSelectedRange(try XCTUnwrap(PostBlock.at(text.range(of: "First words").location, in: text)).range)
+        view.showBlockSelection([])
+        XCTAssertNotNil(view.selectedPost)
+        XCTAssertEqual(try picture(of: inCard, in: view), plainCard, "nothing shows through the card")
+
+        view.setSelectedRange(below)
+        view.showBlockSelection([])
+        XCTAssertNotEqual(try picture(of: underBelow, in: view), plainWord, "selected words show their highlight again")
+    }
+
+    private func picture(of rect: NSRect, in view: NSView) throws -> Data {
+        view.needsDisplay = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let map = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: rect))
+        view.cacheDisplay(in: rect, to: map)
+        return try XCTUnwrap(map.tiffRepresentation)
     }
 
     /// Asked again, the text names the same posts: VoiceOver sits on one of them.

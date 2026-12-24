@@ -1109,6 +1109,21 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.marked, "a\nB|\nc", "CON-07: reloaded, caret kept")
     }
 
+    /// Another device writes while the caret waits: it stays by its words, and never lands inside an emoji.
+    func testCON07_theCaretStaysByItsWordsWhenAnotherWriterChangesTheNote() {
+        let h = EditorHarness("one\ntwo\nthree")
+        defer { h.tearDown() }
+        h.caret(7)
+        h.diskChange("one\nadded above\ntwo\nthree")
+        XCTAssertEqual(h.marked, "one\nadded above\ntwo|\nthree", "CON-07: a line added above")
+        h.diskChange("one\nadded above\ntwo\nthree\nadded below")
+        XCTAssertEqual(h.marked, "one\nadded above\ntwo|\nthree\nadded below", "CON-07: a line added below")
+        h.caret(2)
+        h.diskChange("o\u{1F600}\nadded above\ntwo")
+        h.type("x")
+        XCTAssertTrue(h.text.contains("\u{1F600}"), "CON-07: the emoji under the caret stays whole, got \(h.text.debugDescription)")
+    }
+
     func testCON08_aTouchWithIdenticalContentIsIgnored() {
         let h = EditorHarness("a|")
         defer { h.tearDown() }

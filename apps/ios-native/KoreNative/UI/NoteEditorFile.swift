@@ -86,9 +86,8 @@ extension NoteEditor.Coordinator {
         } else if !arrived, seedText == nil, !text.isEmpty {
             // Back in a note: the caret where it was left, else the end of
             // its title line (a daily note has none: it starts at the top).
-            let length = (text as NSString).length
             if let saved = CaretMemory.saved(path) {
-                view.selectedRange = CaretMemory.clamped(saved, to: length)
+                view.selectedRange = CaretMemory.clamped(saved, to: text as NSString)
             } else if chrome.inlineName == nil, let line = styler.titleLineRange(in: text as NSString) {
                 view.selectedRange = NSRange(location: CaretMemory.titleEnd(of: line, in: text as NSString), length: 0)
             }
@@ -294,12 +293,12 @@ extension NoteEditor.Coordinator {
             let both = NoteMerge.merge(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
                 ?? NoteMerge.keepBoth(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
             guard both != mine else { return }
-            let caret = view.selectedRange.location
+            let caret = TextChange.caret(view.selectedRange.location, from: view.textStorage.string, to: both)
             styler.needsFullRestyle = true
             let change = TextChange(from: view.textStorage.string, to: both)
             view.textStorage.replaceCharacters(in: change.range, with: change.string)
             view.undoManager?.removeAllActions()
-            view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
+            view.selectedRange = NSRange(location: caret, length: 0)
             textViewDidChange(view)
         }
     }
@@ -343,9 +342,9 @@ extension NoteEditor.Coordinator {
         guard let view = textView as? NoteTextView else { return }
         chrome.outsideChanges += 1
         let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
-        let length = view.textStorage.length
+        let shown = view.textStorage.string, length = view.textStorage.length
         guard let change = load() else { return }
-        let selection = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+        let selection = NSRange(location: TextChange.caret(caret.location, from: shown, to: view.textStorage.string), length: 0)
         if view.selectedRange != selection { view.selectedRange = selection }
         if length > 0, change.range.location == length { return }
         view.chromeChanged()
@@ -374,14 +373,12 @@ extension NoteEditor.Coordinator {
         // A private note never asks the web about its links (Kore's note pane).
         readPrivacy(merged)
         guard merged != mine else { return }
-        let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
-        let shift = (merged as NSString).length - (mine as NSString).length
         styler.needsFullRestyle = true
         let change = TextChange(from: mine, to: merged)
         view.textStorage.replaceCharacters(in: change.range, with: change.string)
         // Another writer's lines are not this page's typing: Undo starts over.
         view.undoManager?.removeAllActions()
-        view.selectedRange = NSRange(location: min(max(0, caret > prefix ? caret + shift : caret), view.textStorage.length), length: 0)
+        view.selectedRange = NSRange(location: TextChange.caret(caret, from: mine, to: merged), length: 0)
         textViewDidChange(view)
     }
 

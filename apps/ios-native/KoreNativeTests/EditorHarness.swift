@@ -41,6 +41,7 @@ final class EditorHarness {
         view = found
         coordinator = found.delegate as! NoteEditor.Coordinator
         Self.spin(0.05)
+        guard spot == nil else { return }
         _ = view.becomeFirstResponder()
         view.selectedRange = selection
         Self.spin(0.02)

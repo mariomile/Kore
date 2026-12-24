@@ -1233,10 +1233,14 @@ final class NoteTextView: HistoryTextView {
     /// property here starts, is no landing.
     private var landing: (place: Place, length: Int)?
 
-    /// Keeps the paragraph at `offset` where the jump just put it.
+    /// Keeps the paragraph at `offset` where the jump just put it. A page not
+    /// yet as long as its text stops the jump short, the paragraph still below
+    /// the screen: it comes near the top once the page has grown.
     private func hold(_ offset: Int) {
         guard let top = paragraphTop(offset) else { return }
-        landing = (Place(offset: offset, y: top - contentOffset.y - adjustedContentInset.top), textStorage.length)
+        let y = top - contentOffset.y - adjustedContentInset.top
+        let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        landing = (Place(offset: offset, y: y < page ? y : Tokens.space4), textStorage.length)
     }
 
     private func holdLanding() {

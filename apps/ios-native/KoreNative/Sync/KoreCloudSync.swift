@@ -218,13 +218,12 @@ final class KoreCloudSync {
         }
         if attachmentWatch == nil {
             // What Tauri's watcher does: every write of this app, whoever made it.
-            let root = store.vault.root.path + "/"
-            attachmentWatch = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: .main) { [weak self] note in
-                guard let path = (note.object as? URL)?.path, path.hasPrefix(root) else { return }
+            let root = store.vault.root
+            attachmentWatch = Vault.onWrote(under: root) { [weak self] path in
                 // A folder: everything in it moved.
                 var isFolder: ObjCBool = false
-                let all = FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
-                MainActor.assumeIsolated { self?.localChanged(all ? nil : [String(path.dropFirst(root.count))]) }
+                let all = FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isFolder) && isFolder.boolValue
+                self?.localChanged(all ? nil : [path])
             }
         }
         // The look at every file a foreground owes runs quietly, as Tauri's

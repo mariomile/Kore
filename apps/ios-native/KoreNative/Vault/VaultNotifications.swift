@@ -7,6 +7,26 @@ extension Vault {
         NotificationCenter.default.post(name: .koreVaultWrote, object: url)
     }
 
+    /// Calls `body` on the main thread with the vault-relative path of every
+    /// write under `root`. The one writing never waits for it: a save holds
+    /// locks the main thread may want, and quitting waits for the save, so an
+    /// observer on the `.main` queue (a post waits for those) would stop the
+    /// app for good.
+    static func onWrote(under root: URL, _ body: @escaping @MainActor (String) -> Void) -> NSObjectProtocol {
+        let folders = [root.path + "/", root.standardizedFileURL.path + "/"]
+        return NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: nil) { note in
+            guard let url = note.object as? URL else { return }
+            let places = zip([url.path, url.standardizedFileURL.path], folders)
+            guard let (place, folder) = places.first(where: { $0.hasPrefix($1) }) else { return }
+            let path = String(place.dropFirst(folder.count))
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { body(path) }
+            } else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { body(path) } }
+            }
+        }
+    }
+
     /// Says sync wrote or removed attachments at `paths`: the pages showing
     /// them look again.
     static func filesChanged(_ paths: [String]) {

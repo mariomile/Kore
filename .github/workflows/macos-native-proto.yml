@@ -263,6 +263,13 @@ jobs:
                       print(f"::group::{tid} UI hierarchy")
                       print("\n".join(src.read_text(errors="replace").splitlines()[:400]))
                       print("::endgroup::")
+                  elif "Spindump" in name:
+                      # A flow that ran out of time: what the app's main thread was doing.
+                      lines = src.read_text(errors="replace").splitlines()
+                      at = next((n for n, line in enumerate(lines) if line.startswith("Process:") and "Kore Native" in line), None)
+                      print(f"::group::{tid} spindump")
+                      print("\n".join(lines[at:at + 260]) if at is not None else "the app is not in it")
+                      print("::endgroup::")
                   elif connector and src.suffix.lower() == ".png" and (name.startswith("readwise-") or name.startswith("x-")):
                       print(f"SHOT-BEGIN {name.split('_')[0]}")
                       print(base64.b64encode(src.read_bytes()).decode())

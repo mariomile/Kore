@@ -151,4 +151,18 @@ final class BlockFlowUITests: KoreBlockFlowTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssertFalse(waitForFile("Landing spot") { !$0.contains("Dragflow block") }.contains("Dragflow block"), "and gone from the target")
     }
+
+    /// Quitting with the last words not saved yet writes them, and the app
+    /// goes: the save must not wait for the main thread, which waits for it.
+    func testQuittingRightAfterTypingSavesAndQuits() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\rQuitflow last words")
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "the app quits")
+        XCTAssertTrue(waitForFile("Quitflow last words") { $0.contains("Quitflow last words") }.contains("Quitflow last words"), "with the words on disk")
+    }
 }

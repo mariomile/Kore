@@ -15,6 +15,11 @@ import XCTest
     /// Where the value column starts, and a row's pitch: its height and the gap.
     private static let column: CGFloat = 136
     private static let pitch = PropertyRowMetrics.height + 2
+    /// An unfolded panel with nothing filled in: tags, the checkbox (an answer
+    /// even unticked), the line that opens the rest, then the empty fields and
+    /// last the note's own.
+    private static let firstEmptyRow = 3
+    private static func emptyRow(_ kind: String) -> Int { firstEmptyRow + (kinds.firstIndex(of: kind) ?? 0) }
 
     private var root: URL!
 
@@ -132,12 +137,10 @@ import XCTest
 
     func testEveryEmptyValueIsOnItsNamesLineInOneGrey() async throws {
         for dark in [false, true] {
-            // Tags, the checkbox (an answer even unticked), the line that
-            // opens the rest, then the empty fields and last the note's own.
             let drawing = try await draw("Empty:\n", dark: dark)
-            let first = drawing.pixels(value(3))
+            let first = drawing.pixels(value(Self.firstEmptyRow))
             for (index, kind) in (Self.kinds + ["rating", "loose"]).enumerated() where !Self.glyphs.contains(kind) {
-                let row = index + 3
+                let row = Self.firstEmptyRow + index
                 let names = try XCTUnwrap(drawing.span(name(row)), "\(kind): its name is where the pitch puts it")
                 let words = try XCTUnwrap(drawing.span(value(row)), "\(kind): its value is where the pitch puts it")
                 print("Executed rows \(dark ? "dark" : "light") \(kind): name \(names) value \(words) strength \(drawing.strength(value(row)))")
@@ -216,7 +219,7 @@ import XCTest
     func testADateKoreCannotReadShowsAsWritten() async throws {
         let empty = try await draw("", dark: false), written = try await draw("a_date: Empty\n", dark: false)
         // Filled, it stands under Tags; empty, among the others under the line that opens them.
-        let row = (Self.kinds.firstIndex(of: "date") ?? 0) + 3
+        let row = Self.emptyRow("date")
         XCTAssertGreaterThan(written.strength(value(1)), empty.strength(value(row)) + 100, "in the text's ink, not in the grey of nothing")
     }
 
@@ -313,7 +316,7 @@ import XCTest
     /// As a card closes, the row that comes under the pointer hears it, though
     /// nobody moved it: the ring stays the only mark.
     func testAPointerAtRestLightsNoRowBesideTheRing() async throws {
-        let ringed = 6, under = 9 // select and date
+        let ringed = Self.emptyRow("select"), under = Self.emptyRow("date")
         for keys in [false, true] {
             let host = try await panel("", dark: false), window = try XCTUnwrap(host.window)
             func views<Kind: NSView>(_ kind: Kind.Type, _ row: Int) -> [Kind] {

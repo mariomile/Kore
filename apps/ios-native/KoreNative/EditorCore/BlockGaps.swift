@@ -82,6 +82,7 @@ enum BlockGaps {
     /// stands, so that the lines around it stay put; nil when the key as it is
     /// already does. Return has its own rule (`returning`).
     static func change(_ range: NSRange, typing typed: String, selection: NSRange, in text: NSString) -> Edit? {
+        if let fence = fencing(range, typed, in: text) { return fence }
         if typed.isEmpty {
             guard range.length > 0 else { return nil }
             if text.rangeOfCharacter(from: .newlines, options: [], range: range).location != NSNotFound {
@@ -101,6 +102,7 @@ enum BlockGaps {
         guard isBlank(text, line) else { return nil }
         let over = line.length <= 1 && isTakenIn(typed, under: line, in: text) ? "\n" : ""
         let under = switch below(line, in: text) {
+        case _ where opensFence(typed): ""
         case .blank: "\n"
         case .block: takesIn(NSMaxRange(line), in: text) ? "\n" : ""
         case .end: ""
@@ -108,6 +110,35 @@ enum BlockGaps {
         guard !over.isEmpty || !under.isEmpty, !isLiteral(line, in: text) else { return nil }
         let rest = NSRange(location: range.location, length: contentEnd(of: line, in: text) - range.location)
         return Edit(range: rest, text: over + typed + text.substring(with: rest) + under, caret: range.location + ((over + typed) as NSString).length)
+    }
+
+    /// Whether `typed`, on an empty line, opens a code block: the lines under
+    /// it are its code, where a break would show as one more line.
+    private static func opensFence(_ typed: String) -> Bool {
+        BlockModel.fenceMark(typed) != nil && !typed.contains("\n")
+    }
+
+    /// The third mark of a code block's opening line, typed or taken back at
+    /// its end. The first mark was words still, with a break under them: the
+    /// block takes it out, as in code it would show, and gives it back.
+    private static func fencing(_ range: NSRange, _ typed: String, in text: NSString) -> Edit? {
+        let mark = typed.isEmpty && range.length == 1 ? text.substring(with: range) : range.length == 0 ? typed : ""
+        guard mark == "`" || mark == "~" else { return nil }
+        let line = text.lineRange(for: range), end = contentEnd(of: line, in: text)
+        guard NSMaxRange(range) == end else { return nil }
+        let left = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
+        let under = below(line, in: text)
+        guard under != .end, left.trimmingCharacters(in: .whitespaces) + mark == String(repeating: mark, count: 3) else { return nil }
+        guard typed.isEmpty else {
+            guard under == .blank, !isLiteral(line, in: text) else { return nil }
+            return Edit(range: NSRange(location: end, length: 1), text: typed, caret: end + 1)
+        }
+        guard under == .blank || takesIn(NSMaxRange(line), in: text) else { return nil }
+        // A closing line's break was never taken.
+        let protected = BlockModel.protectedRanges(text)
+        guard !protected.fences.contains(where: { $0.location != line.location && NSLocationInRange(line.location, $0) }),
+              protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) != true else { return nil }
+        return Edit(range: range, text: "\n", caret: range.location)
     }
 
     /// Whether `typed`, on the empty `line`, would be more of the item or the

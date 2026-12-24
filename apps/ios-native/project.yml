@@ -28,6 +28,10 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
+      # Its highlights' pictures (scripts/whats-new.py makes them).
+      - path: WhatsNew
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare

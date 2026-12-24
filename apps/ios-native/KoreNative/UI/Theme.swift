@@ -60,6 +60,9 @@ enum Tokens {
     /// `--scrim`: behind a menu or modal, black in every theme, its strength
     /// an opacity step.
     static let scrim = UIColor.black
+    /// The ground a What's new picture stands on; scripts/whats-new.py draws
+    /// the same one into the picture (`STAGE`).
+    static let stage = UIColor { $0.userInterfaceStyle == .dark ? rgb(0x27272D) : rgb(0xE8E8EB) }
     /// Ink on a scrim, white in every theme.
     static let onScrim = UIColor.white
     /// `--rule`: the theme's ink at 16%.

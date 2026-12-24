@@ -438,8 +438,6 @@ struct KoreSheet<Content: View>: View {
     /// Done (a check) instead of Close (an X): the sheet stages changes.
     var done: (() -> Void)? = nil
     var doneDisabled = false
-    /// Full height, while a page inside needs the room.
-    var tall = false
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 320
@@ -474,15 +472,14 @@ struct KoreSheet<Content: View>: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .koreFittedDetent(tall ? .infinity : height + 72)
+        .koreFittedDetent(height + 72)
     }
 }
 
 extension View {
-    /// The one helper that fits a sheet to its content (no hand-typed heights);
-    /// `.infinity` is the full height.
+    /// The one helper that fits a sheet to its content (no hand-typed heights).
     func koreFittedDetent(_ height: CGFloat) -> some View {
-        presentationDetents(height == .infinity ? [.large] : [.height(min(max(height, 200), UIScreen.main.bounds.height * 0.9)), .large])
+        presentationDetents([.height(min(max(height, 200), UIScreen.main.bounds.height * 0.9)), .large])
     }
 }
 

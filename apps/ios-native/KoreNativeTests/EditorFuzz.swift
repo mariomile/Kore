@@ -31,6 +31,9 @@ protocol FuzzedEditor: AnyObject {
 
     /// What is wrong with the caret where it stands now, if anything.
     func caretFault() -> String?
+    /// What is wrong with what stands under the text, if anything: it never
+    /// covers the last line, and no gap opens over it.
+    func footerFault() -> String?
     /// Saves, waits for the write, and reads the file.
     func save() -> String
     /// The note read again from its file.
@@ -39,9 +42,10 @@ protocol FuzzedEditor: AnyObject {
 }
 
 /// Random edit sequences on fixture notes, the same for both apps. After
-/// every step the caret is a full line high inside the text. After every
-/// sequence: the saved file is the text, the text survives a reopen byte for
-/// byte, and undoing everything gives back the original exactly.
+/// every step the caret is a full line high inside the text, and what is under
+/// the text stands right there. After every sequence: the saved file is the
+/// text, the text survives a reopen byte for byte, and undoing everything
+/// gives back the original exactly.
 ///
 /// Reproducible: a failure prints its seed; `KORE_FUZZ_SEED=<n>` replays that
 /// sequence alone, `KORE_FUZZ_SEQUENCES` sets how many run, `KORE_FUZZ_STEPS`
@@ -125,7 +129,7 @@ struct EditorFuzz {
         for _ in 0..<steps {
             let before = editor.marked
             log.append(Self.apply(rng.pick(Op.allCases), to: editor, rng: &rng))
-            if let fault = editor.caretFault() { return told("after \(log.last ?? "") on \(before.debugDescription): \(fault)") }
+            if let fault = editor.caretFault() ?? editor.footerFault() { return told("after \(log.last ?? "") on \(before.debugDescription): \(fault)") }
         }
         let file = editor.save(), written = editor.written
         if file != written { return told("file \(file.debugDescription) is not the text \(written.debugDescription)") }

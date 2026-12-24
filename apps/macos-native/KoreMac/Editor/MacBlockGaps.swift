@@ -3,25 +3,57 @@ import AppKit
 /// The keys that would move the lines around the caret (BlockGaps, the rule
 /// the iPhone shares): what each writes on the page.
 extension MacNoteTextView {
-    /// Whether the caret stands on a block break, which opens to a line of its
-    /// own while it does.
-    var isCaretOnBreak: Bool { breakLine(at: selectedRange()) != nil }
+    /// An arrow never stops on a block break, which would open to a line under
+    /// it: `move` has just carried the caret from `before`, and goes on until
+    /// it is off one. Up and down keep their `column`, which the break, with
+    /// no words, would lose.
+    func passBreaks(from before: NSRange, column: CGFloat?, up: Bool, move: () -> Void) {
+        var last = before
+        while selectedRange() != last, let line = breakLine(at: selectedRange()), !waysOut(of: line).isEmpty {
+            last = selectedRange()
+            guard let column else { move(); continue }
+            setSelectedRange(NSRange(location: place(at: column, up ? line.location - 1 : NSMaxRange(line)), length: 0))
+        }
+    }
+
+    /// The column up and down keep from the caret at `caret`: its own, or the
+    /// one they came with over a shorter line.
+    func columnForArrows(from caret: Int) -> CGFloat? {
+        if let known = arrowColumn, known.caret == caret { return known.x }
+        return glyphRect(for: NSRange(location: caret, length: 0))?.minX
+    }
+
+    /// The place at `column` on the last row of the line ending at `edge`, or
+    /// on the first row of the one starting there.
+    private func place(at column: CGFloat, _ edge: Int) -> Int {
+        guard let row = glyphRect(for: NSRange(location: edge, length: 0)) else { return edge }
+        let text = string as NSString, line = text.lineRange(for: NSRange(location: edge, length: 0))
+        let end = NSMaxRange(line) - (line.length > 0 && text.character(at: NSMaxRange(line) - 1) == 10 ? 1 : 0)
+        return min(max(characterIndexForInsertion(at: NSPoint(x: column, y: row.midY)), line.location), end)
+    }
 
     /// Where a press puts the caret: never on a closed block break, which would
     /// open under the pointer, but at the end of the block above it, or at the
     /// start of the one below when the first is a post. Between two posts it
     /// opens, the one way to write there.
     func outOfBreak(_ proposed: NSRange) -> NSRange {
-        let text = string as NSString
-        guard let line = breakLine(at: proposed), text.lineRange(for: selectedRange()) != line else { return proposed }
-        let beside = [line.location - 1, NSMaxRange(line)].map { NSRange(location: $0, length: 0) }
-        return beside.first { !closesPosts || PostBlock.snap($0, previous: $0, in: text, zoom: styler?.zoom) == $0 } ?? proposed
+        guard let line = breakLine(at: proposed), (string as NSString).lineRange(for: selectedRange()) != line else { return proposed }
+        return waysOut(of: line).first ?? proposed
     }
 
-    /// The block break a caret at `caret` stands on.
+    /// The end of the block above the break `line` and the start of the one
+    /// below, but a post, which takes no caret.
+    private func waysOut(of line: NSRange) -> [NSRange] {
+        let text = string as NSString
+        return [line.location - 1, NSMaxRange(line)].map { NSRange(location: $0, length: 0) }
+            .filter { !closesPosts || PostBlock.snap($0, previous: $0, in: text, zoom: styler?.zoom) == $0 }
+    }
+
+    /// The block break a caret at `caret` stands on, out of a folded section.
     private func breakLine(at caret: NSRange) -> NSRange? {
         let text = string as NSString
-        guard caret.length == 0, caret.location <= text.length, inFence?(caret.location) != true else { return nil }
+        guard caret.length == 0, caret.location <= text.length, inFence?(caret.location) != true,
+              styler?.fold(hiding: caret.location, in: text) == nil else { return nil }
         let line = text.lineRange(for: caret)
         return BlockGaps.isBlank(text, line) && BlockGaps.isBreak(line, in: text) ? line : nil
     }

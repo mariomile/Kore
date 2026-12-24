@@ -191,12 +191,14 @@ export const SCHEMA: readonly string[] = [
     INSERT INTO notes_meta(rowid, meta)
       SELECT new.id, ${frontmatterOf('new.source')} WHERE ${frontmatterOf('new.source')} <> '';
   END`,
-  // The seed reads the vault once per database, never again: the NOT EXISTS
-  // holds no column of `notes`, so SQLite checks it before the loop.
+  // The seed reads the vault once per database, never again. The check is the
+  // outer side of a CROSS JOIN, which SQLite never reorders: in the WHERE it
+  // would run for every note, at each Worker start (`rows-read.test.ts`).
   `INSERT INTO notes_meta(rowid, meta)
-     SELECT id, ${frontmatterOf('source')} FROM notes
-     WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'notes_meta')
-       AND ${frontmatterOf('source')} <> ''`,
+     SELECT id, ${frontmatterOf('source')}
+     FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'notes_meta'))
+     CROSS JOIN notes
+     WHERE ${frontmatterOf('source')} <> ''`,
   `INSERT OR IGNORE INTO counters(name, value) VALUES ('notes_meta', 1)`,
   // The bytes of every blob, for the Settings meter (`GET /devices`, polled by
   // the Mac): a sum over `blobs` read one row per attachment on each call.

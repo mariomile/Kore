@@ -6,7 +6,7 @@
  * history, trash, devices). The split into notes, history and trash weighs
  * the text each kind holds and gives the rest of the file (index, pages,
  * bookkeeping) to the notes; it reads every row, so it is cached in the
- * `counters` table and recomputed at most hourly.
+ * `counters` table and recomputed at most daily.
  *
  * The cap follows the user's Cloudflare plan: the Mac that set Kore Cloud up
  * reads it from Cloudflare and stores it here (`PUT /storage/plan`), so a
@@ -27,7 +27,7 @@ export const D1_FREE_LIMIT_BYTES = 500 * 1024 * 1024
 export const D1_PAID_LIMIT_BYTES = 10 * 1024 * 1024 * 1024
 
 /** Recompute the split at most this often: it reads every note and version. */
-const PARTS_EVERY_MS = 60 * 60_000
+const PARTS_EVERY_MS = 24 * 60 * 60_000
 
 const COUNTER = {
   plan: 'storage_plan_paid',

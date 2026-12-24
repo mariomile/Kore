@@ -88,7 +88,7 @@ enum InlineEmbeds {
             alias = parts.dropFirst(isWiki ? 1 : 0).first { !$0.isEmpty && $0.range(of: #"^\d+(?:x\d+)?$"#, options: .regularExpression) == nil }
         }
 
-        private var isWeb: Bool { source.hasPrefix("https://") || source.hasPrefix("http://") }
+        private var isWeb: Bool { ImageEmbed.isWeb(source) }
 
         /// The post or video it shows, however its link is written, else its source.
         var address: String { URL(string: source).flatMap(LinkIDs.xPost) ?? LinkIDs.youtube(source) ?? source }

@@ -118,8 +118,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
             editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
             app.typeKey(.downArrow, modifierFlags: .command)
             app.typeText("\r\r\r")
-            check("three-lines", "\n\n\n\n")
-            // Back over the last newline too: the title ends the note.
+            // Three lines down, over the block break under the title.
+            check("three-lines", "\n\n\n\n\n")
+            // Three lines up, then the line under the title goes with its break.
             for _ in 0..<4 { app.typeKey(.delete, modifierFlags: []) }
             check("title-only", "")
             // Return at the end of a heading starts a bullet.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What's new (Captoo's, Mario 2026-12-18): one release at a time, centred.
-/// Its picture on the accent gradient, "Kore Native X" with its date and
+/// Its picture on the accent gradient, "Kore X" with its date and
 /// headline, three or four items with an icon, then Restart to update while
 /// that version waits (Got it otherwise), and the way to the previous and
 /// next versions and every release on GitHub.
@@ -59,7 +59,7 @@ struct WhatsNewSheet: View {
                 .frame(height: hero)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    Text("Kore Native \(story.version)")
+                    Text("Kore \(story.version)")
                         .font(MacTokens.font(MacTokens.textXl, .semibold))
                         .monospacedDigit()
                         .foregroundStyle(MacTokens.text)
@@ -170,7 +170,7 @@ struct WhatsNewSheet: View {
         .opacity(story == nil ? 0.4 : 1)
         .disabled(story == nil)
         .keyboardShortcut(older ? .leftArrow : .rightArrow, modifiers: [])
-        .help(story.map { "Kore Native \($0.version)" } ?? "")
+        .help(story.map { "Kore \($0.version)" } ?? "")
     }
 }
 

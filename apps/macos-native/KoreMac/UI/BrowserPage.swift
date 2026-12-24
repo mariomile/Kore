@@ -176,6 +176,25 @@ extension MacSession {
         MacBrowser.shared.load(url.absoluteString)
         go(.browser)
     }
+
+    /// A link in Markdown the app shows to read (an answer, a preview, an
+    /// embed): a note or a day opens here, also by its path as agents write
+    /// it (PR 937); one outside the vault does nothing. The rest is the web's.
+    func openReadLink(_ url: URL) {
+        if let target = ReplyLinks.target(of: url) {
+            // The note whose title the link shows; a day, a heading or a note
+            // not made yet as the editor opens them.
+            if MacMarkdownStyler.isoDay(target) == nil, !target.contains("#"), let note = store?.resolve(target) {
+                go(.note(note.path))
+            } else {
+                openLink(target)
+            }
+        } else if let scheme = url.scheme, scheme.lowercased() != "file" {
+            openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
+        } else if let store, let path = AnswerLinks.note(for: url.absoluteString, roots: [store.vault.root.path], resolve: { self.linkedNote($0)?.path }) {
+            go(.note(path))
+        }
+    }
 }
 
 struct BrowserPage: View {

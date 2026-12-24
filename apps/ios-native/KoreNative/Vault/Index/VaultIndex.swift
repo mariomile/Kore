@@ -484,18 +484,19 @@ final class VaultIndex: @unchecked Sendable {
 
     // MARK: Asking
 
-    /// Rows of the index once it is current. Throws when it cannot be read,
-    /// which says nothing about the vault.
-    func current<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) throws -> [T] {
+    /// Rows of the index once it is current, or as it stands for one that
+    /// does not wait. Throws when it cannot be read, which says nothing about
+    /// the vault.
+    func current<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) throws -> [T] {
         try repairing {
-            try settle()
+            if waits { try settle() }
             return try connection(\.reader).rows(sql, values, read)
         }
     }
 
     /// `current`, for what may go without: none when it cannot be read.
-    func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
-        (try? current(sql, values, read)) ?? []
+    func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) -> [T] {
+        (try? current(sql, values, waits: waits, read)) ?? []
     }
 
     /// Rows as the index stands, without waiting for writes under way: for

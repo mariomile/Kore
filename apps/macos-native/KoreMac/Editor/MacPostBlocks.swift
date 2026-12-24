@@ -190,7 +190,7 @@ extension MacNoteTextView {
         guard closesPosts, isEditable,
               let change = PostBlock.change(range, typing: typed, caret: selectedRange(), in: string as NSString) else { return false }
         switch change {
-        case .edit(let edit): write(edit)
+        case .edit(let edit): apply(edit)
         case .select(let post, let line):
             guard session?.editStaysInZoom(post) != false else { return false }
             if let line { type("", in: line, caret: line.location) }
@@ -216,14 +216,8 @@ extension MacNoteTextView {
 
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "") {
-        write(PostBlock.writing(typed, under: post, in: string as NSString))
+        apply(PostBlock.writing(typed, under: post, in: string as NSString))
         scrollRangeToVisible(selectedRange())
-    }
-
-    private func write(_ edit: PostBlock.Edit) {
-        if edit.range.length == 0, edit.text.isEmpty { setSelectedRange(NSRange(location: edit.caret, length: 0)) } else {
-            type(edit.text, in: edit.range, caret: edit.caret)
-        }
     }
 
     /// Tab and ⇧Tab on a selected post nest it as a block.

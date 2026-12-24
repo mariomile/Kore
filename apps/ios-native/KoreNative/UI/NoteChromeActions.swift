@@ -202,7 +202,7 @@ extension NoteChromeModel {
             let images = EditorImages(vault: vault, folder: folder)
             let page = RichText.page(body, title: name, palette: palette) { source in
                 // A picture on the web stays a link to it, as on any page.
-                if EditorImages.isWeb(source) { return source }
+                if ImageEmbed.isWeb(source) { return source }
                 return images.fileURL(source).flatMap(EditorImages.dataURI)
             }
             // Earlier pages, perhaps of a locked note, go: all but the last

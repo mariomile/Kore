@@ -4,7 +4,7 @@ import XCTest
 /// The type editor's new parts against Tauri's own cases: template and
 /// folder (tag-type-write.test.ts), option colours and deletes
 /// (tag-config-drafts.test.ts), starting values (starting-values.test.ts,
-/// tag-config-drafts.test.ts), presets, the views list and the AI prompt.
+/// tag-config-drafts.test.ts), presets and the AI prompt.
 final class TypeEditorTests: XCTestCase {
     private var root: URL!
     private var vault: Vault!
@@ -275,21 +275,6 @@ final class TypeEditorTests: XCTestCase {
         ---
 
         """)
-    }
-
-    func testViewsListSaysWhatEachViewNeeds() {
-        let none = TypeViewUnlock.rows([])
-        XCTAssertEqual(none.map(\.ready), [nil, nil, nil])
-        XCTAssertEqual(none.map(\.needs), ["Needs a property", "Needs a Select or Status", "Needs a Date"])
-        let text = TypeProperty(name: "Status", key: "status", type: "text")
-        let rows = TypeViewUnlock.rows([text])
-        XCTAssertEqual(rows[0].ready, "A column for each property")
-        // The starter never claims a taken key or name.
-        XCTAssertEqual(rows[1].add?.starter.name, "Status 2")
-        XCTAssertEqual(rows[1].add?.starter.key, "status-2")
-        XCTAssertEqual(rows[1].add?.starter.options, ["To do", "In progress", "Done"])
-        let ready = TypeViewUnlock.rows([TypeProperty(name: "Stage", key: "stage", type: "select"), TypeProperty(name: "Due", key: "due", type: "date")])
-        XCTAssertEqual(ready.map(\.ready), ["A column for each property", "Grouped by Stage", "Placed by Due"])
     }
 
     /// schema-ai-prompt.test.ts.

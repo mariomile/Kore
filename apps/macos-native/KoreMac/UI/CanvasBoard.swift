@@ -344,6 +344,8 @@ struct CanvasPage: View {
     /// Changes the file's JSON as it is on disk now: every key Kore doesn't
     /// touch, and a change made elsewhere meanwhile, is kept.
     private func write(_ change: (inout [String: Any]) -> Void) {
+        CanvasFollow.writing.lock()
+        defer { CanvasFollow.writing.unlock() }
         guard let before = try? Data(contentsOf: store.vault.url(for: path)) else { saveFailed(); return }
         do {
             guard let after = try CanvasEdit.apply(change, to: before) else { return }
@@ -356,6 +358,8 @@ struct CanvasPage: View {
     /// someone else changed it since: that would throw their change away.
     private func undo() {
         guard let last = history.popLast() else { return }
+        CanvasFollow.writing.lock()
+        defer { CanvasFollow.writing.unlock() }
         guard (try? Data(contentsOf: store.vault.url(for: path))) == last.after else {
             history = []
             session.notify("This canvas changed elsewhere, so there’s nothing to undo")

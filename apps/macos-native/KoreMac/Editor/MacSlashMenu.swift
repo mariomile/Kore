@@ -187,20 +187,14 @@ final class MacSlashController {
         let caret = caret
         // The title of an open page stays a page's.
         if session?.isOpenPageTitle(caretLine(), in: text) == true { return NSSound.beep() }
-        let edit = BlockOps.retyped(caretLine(), prefix: prefix, in: text)
-        self.edit(edit.range, edit.replacement)
-        let delta = (edit.replacement as NSString).length - edit.range.length
-        select(max(NSMaxRange(edit.range) + delta, caret + delta))
+        let retyped = BlockOps.retyped(caretLine(), prefix: prefix, in: text)
+        let edit = BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
+        self.edit(edit.range, edit.text)
+        select(max(edit.caret, caret + (edit.text as NSString).length - edit.range.length))
     }
 
-    /// One more than the numbered item just above at the same indent, else 1.
-    private func nextNumber() -> Int {
-        let text = text, line = caretLine()
-        guard line.location > 0 else { return 1 }
-        let above = text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0)))
-        guard let m = above.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else { return 1 }
-        return (Int(above[m].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
-    }
+    /// The number an item on the caret's line takes.
+    private func nextNumber() -> Int { BlockGaps.nextNumber(on: caretLine(), in: text) }
 
     /// A block with the caret `caret` characters into it: on this line when
     /// it is empty, else below it; `gap` keeps a blank line above.

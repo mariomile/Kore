@@ -679,12 +679,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if handleBlockCommand(commandSelector) { return true }
         // Nothing drawn stands before the text's first letter to swap it with.
         if commandSelector == #selector(NSResponder.transpose(_:)), textView.selectedRange().location == styler.frontmatter.map(NSMaxRange) { return true }
-        // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
-        if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
-           let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
-           tail.location == textView.selectedRange().location {
-            withoutCaretRules { textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0)) }
-        }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
             zoom(in: false)
@@ -730,8 +724,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
         guard !keepsProperties(range, replacementString) else { return false }
         guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
-        // Any delete key: the lines around the one it empties stay put (BlockGaps).
-        if let view = self.textView, view.isDeleting, replacementString == "", view.changeKeepingLines(range, "") { return false }
+        // What any delete key takes is the shared rules' (NoteKeys).
+        if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
         agentMarks.edited(range, replacementString)
         return true
     }

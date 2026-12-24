@@ -630,10 +630,10 @@ import XCTest
         item.setSelectedRange(NSRange(location: 7, length: 0))
         item.doCommand(by: enter)
         item.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual(item.string, "- a\n  b\n\n  M\n- c")
+        XCTAssertEqual(item.string, "- a\n  b\n  M\n- c", "the page ends there, as a note would")
         item.doCommand(by: back)
         item.doCommand(by: back)
-        XCTAssertEqual(item.string, "- a\n  b\n  \n- c", "the letter, then up to the words above in one key")
+        XCTAssertEqual(item.string, "- a\n  b\n- c", "the letter, then up to the words above in one key")
         XCTAssertEqual(item.selectedRange().location, 7)
     }
 

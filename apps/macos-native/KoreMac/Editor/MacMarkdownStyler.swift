@@ -219,7 +219,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
             // A mark that went is not among the lines the edit left.
-            whole = !fencesStand(in: text)
+            whole = fences != BlockModel.fences(in: text, after: frontmatter)
         }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
@@ -372,7 +372,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
         readPrivacy(text)
-        fences = Self.fenceRanges(text, from: frontmatter.map(NSMaxRange) ?? 0)
+        fences = BlockModel.fences(in: text, after: frontmatter)
         folds = workOutFolds(in: text)
         calloutFolds = Self.calloutFolds(in: text, fences: fences)
         pages = closedPages(in: text)
@@ -467,7 +467,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return NSRange(location: from, length: max(0, to - from))
         }
         // The line right under a closed fence is not its own: words typed there are no code.
-        fences = fences.map { NSMaxRange($0) == location && isClosed($0, in: text) ? $0 : shift($0) }
+        fences = fences.map { NSMaxRange($0) == location && BlockModel.isClosed($0, in: text) ? $0 : shift($0) }
         func move(_ fold: inout FoldSection) {
             fold.line = shift(fold.line)
             fold.body = shift(fold.body)
@@ -484,30 +484,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
-    }
-
-    /// Whether `fence` ends with its closing line, newline included.
-    private func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
-        guard fence.length > 0 else { return false }
-        let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
-        return last.location > fence.location && NSMaxRange(last) == NSMaxRange(fence) && text.character(at: NSMaxRange(last) - 1) == 10 && Self.isFenceMark(last, in: text)
-    }
-
-    /// Whether every fence, moved by an edit, still opens on its mark, and
-    /// closes on one or runs to the note's end, one after the other.
-    private func fencesStand(in text: NSString) -> Bool {
-        var end = 0
-        return fences.allSatisfy { fence in
-            guard fence.location >= end, fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
-            end = NSMaxRange(fence)
-            let first = text.lineRange(for: NSRange(location: fence.location, length: 0))
-            return first.location == fence.location && Self.isFenceMark(first, in: text) && (end == text.length || isClosed(fence, in: text))
-        }
-    }
-
-    private static func isFenceMark(_ line: NSRange, in text: NSString) -> Bool {
-        let words = text.substring(with: line).trimmingCharacters(in: .whitespaces)
-        return words.hasPrefix("```") || words.hasPrefix("~~~")
     }
 
     // MARK: Blocks
@@ -562,12 +538,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// (embedded-media.tsx). nil for other code. A web card keeps the height
     /// it measured last.
     private func face(_ fence: NSRange, _ text: NSString) -> FenceFace? {
-        guard drawsCards, NSMaxRange(fence) <= text.length else { return nil }
+        guard drawsCards, NSMaxRange(fence) <= text.length, BlockModel.isClosed(fence, in: text) else { return nil }
         var lines = text.substring(with: fence).components(separatedBy: "\n")
         guard let opener = lines.first?.trimmingCharacters(in: .whitespaces) else { return nil }
         lines.removeFirst()
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.isEmpty { lines.removeLast() }
-        if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("```") || last.hasPrefix("~~~") { lines.removeLast() } else { return nil }
+        lines.removeLast()
         let body = lines.joined(separator: "\n")
         lazy var twin = self.twin(of: fence, in: text)
         if opener == "```collection" || opener == "~~~collection" {
@@ -762,23 +738,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    static func fenceRanges(_ text: NSString, from start: Int) -> [NSRange] {
-        guard text.range(of: "```", options: .literal).location != NSNotFound ||
-              text.range(of: "~~~", options: .literal).location != NSNotFound else { return [] }
-        var ranges: [NSRange] = []
-        var open: Int?
-        var i = start
-        while i < text.length {
-            let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            if isFenceMark(line, in: text) {
-                if let o = open { ranges.append(NSRange(location: o, length: NSMaxRange(line) - o)); open = nil } else { open = line.location }
-            }
-            i = NSMaxRange(line)
-        }
-        if let o = open { ranges.append(NSRange(location: o, length: text.length - o)) }
-        return ranges
-    }
-
     // MARK: Styling
 
     private func style(_ s: NSTextStorage, in range: NSRange) {
@@ -888,18 +847,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return ceil(numbers + (shown as NSString).size(withAttributes: [.font: font, .kern: tracking]).width)
     }
 
-    private static func isFenceLine(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        return trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
-    }
-
     /// One line of a code block's card: `padding: 0.75em 1em`, monospaced
     /// at 0.9em, the fences out of sight unless the caret is in the block
     /// (or it has no code yet).
     private func styleCodeLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, raw: String, fence: NSRange) {
         let opener = text.lineRange(for: NSRange(location: fence.location, length: 0))
         let end = text.lineRange(for: NSRange(location: max(fence.location, NSMaxRange(fence) - 1), length: 0))
-        let closer = end.location != opener.location && Self.isFenceLine(text.substring(with: end)) ? end : nil
+        let closer = BlockModel.isClosed(fence, in: text) ? end : nil
         let bodyEnd = closer?.location ?? NSMaxRange(fence)
         // The caret anywhere from the opener to the closer's last character.
         let stop = NSMaxRange(Self.trimmingNewline(end, text))

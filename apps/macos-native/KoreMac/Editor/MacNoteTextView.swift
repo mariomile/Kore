@@ -1336,20 +1336,25 @@ final class MacNoteTextView: NSTextView {
 
     // MARK: Markdown keys
 
-    /// Return continues a list (an empty item ends it), as Kore's editor.
     /// Whether an offset sits inside a ``` fence (the styler knows): text
     /// rules for lists and quotes stay out of code.
     var inFence: ((Int) -> Bool)?
 
     /// One typed replacement, the caret at `caret` after it.
     func type(_ string: String, in range: NSRange, caret: Int) {
-        guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return }
-        storage.replaceCharacters(in: range, with: string)
-        didChangeText()
-        setSelectedRange(NSRange(location: caret, length: 0))
+        if write(string, over: range) { setSelectedRange(NSRange(location: caret, length: 0)) }
     }
 
-    /// A `PostBlock` or `BlockGaps` edit; one that only moves the caret writes nothing.
+    /// One replacement in the note; false when its delegate refused it.
+    @discardableResult
+    func write(_ string: String, over range: NSRange) -> Bool {
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return false }
+        storage.replaceCharacters(in: range, with: string)
+        didChangeText()
+        return true
+    }
+
+    /// A `PostBlock` edit; one that only moves the caret writes nothing.
     func apply(_ edit: PostBlock.Edit) {
         if edit.range.length == 0, edit.text.isEmpty { return setSelectedRange(NSRange(location: edit.caret, length: 0)) }
         type(edit.text, in: edit.range, caret: edit.caret)
@@ -1380,7 +1385,7 @@ final class MacNoteTextView: NSTextView {
         let indent = String(head.prefix { $0 == " " || $0 == "\t" })
         let landing = XPostCard.landing(XPostCard.indented(card, by: indent), over: at, caret: selectedRange())
         guard shouldChangeText(in: at, replacementString: landing.text) else { return }
-        undoableTyping = nil
+        substitution = nil
         storage.replaceCharacters(in: at, with: landing.text)
         didChangeText()
         setSelectedRange(landing.caret)
@@ -1412,7 +1417,7 @@ final class MacNoteTextView: NSTextView {
         guard selection.length > 0, isEditable else { return super.cut(sender) }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection))
-        if !changeAtPost(selection, ""), !changeKeepingLines(selection, "") { type("", in: selection, caret: selection.location) }
+        if !changeAtPost(selection, ""), !press(.delete(selection)) { type("", in: selection, caret: selection.location) }
     }
 
     /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
@@ -1423,7 +1428,7 @@ final class MacNoteTextView: NSTextView {
     /// list item stay in that item. False leaves the paste to AppKit.
     func pasteAsKore(_ board: NSPasteboard) -> Bool {
         guard let storage = textStorage, isEditable else { return false }
-        undoableTyping = nil
+        substitution = nil
         // Over a selected post a paste goes on a line under it.
         if closesPosts, board.pasteboardItems?.isEmpty == false, let post = selectedPost { writeUnder(post) }
         let selection = selectedRange()
@@ -1482,7 +1487,8 @@ final class MacNoteTextView: NSTextView {
         }
         if inFence?(selection.location) == true {
             guard let plain else { return false }
-            let nested = plain.replacingOccurrences(of: "\n", with: "\n" + shownLine(at: selection.location).nest)
+            let item = styler?.zoomedItem(in: text).flatMap { selection.location >= NSMaxRange($0.root) ? $0 : nil }
+            let nested = plain.replacingOccurrences(of: "\n", with: "\n" + (item?.hang ?? ""))
             type(nested, in: selection, caret: selection.location + (nested as NSString).length)
             return true
         }
@@ -1571,18 +1577,14 @@ final class MacNoteTextView: NSTextView {
     /// A typed space or tab runs Meowdown's typing rules (substitutions,
     /// `[] ` tasks); Backspace right after a substitution undoes it.
     override func insertText(_ string: Any, replacementRange: NSRange) {
-        undoableTyping = nil
-        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
-        if let typed, changeAtPost(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, typed) { flushComposition(); return }
-        if let typed, typeBesidePictures(typed, replacementRange: replacementRange) { flushComposition(); return }
-        let isKept = typed.map { changeKeepingLines(replacementRange.location == NSNotFound ? selectedRange() : replacementRange, $0) } ?? false
-        if !isKept {
-            endTyping(before: replacementRange)
-            super.insertText(string, replacementRange: replacementRange)
+        defer { flushComposition() }
+        let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+        if let typed = (string as? String) ?? (string as? NSAttributedString)?.string {
+            if changeAtPost(range, typed) || typeBesidePictures(typed, replacementRange: replacementRange) { return }
+            if range.length == 0, range == selectedRange(), press(.type(typed)) { return }
         }
-        flushComposition()
-        guard typed == " " || typed == "\t", !hasMarkedText() else { return }
-        applyTypingRule(TypingRules.afterSpace)
+        endTyping(before: replacementRange)
+        super.insertText(string, replacementRange: replacementRange)
     }
 
     /// A word replaced whole (a correction, a text replacement) can start with
@@ -1596,7 +1598,7 @@ final class MacNoteTextView: NSTextView {
         breakUndoCoalescing()
     }
 
-    /// The plain insert, for MacPictureBlocks' own typing beside pictures.
+    /// The plain insert: Return's (`press`), and MacPictureBlocks' beside pictures.
     func insertTextIgnoringPictures(_ string: String, replacementRange: NSRange) {
         super.insertText(string, replacementRange: replacementRange)
     }
@@ -1619,7 +1621,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The substitution just made, while the caret sits right after it.
-    private var undoableTyping: (range: NSRange, original: String)?
+    var substitution: NoteKeys.Substitution?
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
@@ -1637,7 +1639,7 @@ final class MacNoteTextView: NSTextView {
             if snapped != proposed { ranges = [closesPosts ? outOfPosts(NSValue(range: snapped)) : NSValue(range: snapped)] }
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
+        if let made = substitution, selectedRange() != NSRange(location: NSMaxRange(made.range), length: 0) { substitution = nil }
         updateSelectedPicture()
         placePostRing()
         followCaretSoon()
@@ -1660,148 +1662,14 @@ final class MacNoteTextView: NSTextView {
     /// Opens a picture large, on its own page (the name as written).
     var onOpenPicture: ((String) -> Void)?
 
-    /// Applies `rule` to the caret's line up to the caret; true when it changed it.
-    @discardableResult
-    private func applyTypingRule(_ rule: (String) -> TypingRules.Edit?) -> Bool {
-        guard let storage = textStorage, selectedRange().length == 0 else { return false }
-        let caret = selectedRange().location
-        guard inFence?(caret) != true else { return false }
-        let text = storage.string as NSString
-        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
-        guard let edit = rule(text.substring(with: NSRange(location: line.location, length: caret - line.location))) else { return false }
-        let range = NSRange(location: line.location + edit.range.location, length: edit.range.length)
-        let length = (edit.replacement as NSString).length
-        type(edit.replacement, in: range, caret: caret + length - range.length)
-        undoableTyping = edit.undoable ? (NSRange(location: range.location, length: length), edit.original) : nil
-        return true
-    }
-
     override func insertNewline(_ sender: Any?) {
-        guard let storage = textStorage else { return super.insertNewline(sender) }
         if changeAtPost(selectedRange(), "\n") || openSelectedPicture() || openSelectedPage() { return }
-        // In code, Return is a new line and nothing else.
-        if inFence?(selectedRange().location) == true { return plainNewline(sender, nest: shownLine(at: selectedRange().location).nest) }
-        undoableTyping = nil
-        stepOutOfClosingLink()
-        applyTypingRule(TypingRules.atReturn)
-        // In an open page's title Return starts the page's first line.
-        if splitZoomedTitle() { return }
-        let text = storage.string as NSString
-        let sel = selectedRange()
-        let (_, content, raw, nest) = shownLine(at: sel.location)
-        // Return at the end of a heading starts a bullet (Settings > Writing).
-        if MacAppearance.bulletAfterHeading, sel.length == 0, sel.location == NSMaxRange(content),
-           raw.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
-            insertText("\n" + nest + "- ", replacementRange: sel)
-            return
-        }
-        // At the very end of an X post's card the next item starts under it,
-        // never a new line of the saved post (BlockGaps, as the iPhone).
-        if sel.length == 0, let next = BlockGaps.returnLeavingCard(at: sel.location, in: text) {
-            insertText(next, replacementRange: sel)
-            return
-        }
-        // A quote or a callout goes on; an empty quote line ends it.
-        if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
-            let marker = String(raw[quote])
-            if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
-                removeMarker(content)
-            } else {
-                let lead = marker.hasSuffix(" ") ? marker : marker + " "
-                insertText("\n" + nest + lead, replacementRange: sel)
-            }
-            return
-        }
-        guard let item = ListItem.parse(raw) else { return sel.length == 0 ? returnKeepingLines() : plainNewline(sender, nest: nest) }
-        let marker = (raw as NSString).substring(to: item.markerLength)
-        if content.length == item.markerLength {
-            // An empty nested item steps out a level; at the top, Return ends the list.
-            if item.depth > 0, let unit = Self.indentUnit(raw) {
-                type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
-            } else {
-                removeMarker(content)
-            }
-            return
-        }
-        // The next task starts open, whatever state this one is in.
-        var next = NoteMarks.openMarker(marker)
-        // After a folded bullet (`+ `) the new sibling starts open (Tauri).
-        if item.kind == .bullet, MacMarkdownStyler.isFoldedBullet(marker) {
-            let lead = marker.prefix { $0 == " " || $0 == "\t" }
-            next = lead + "-" + marker.dropFirst(lead.count + 1)
-        }
-        if item.kind == .ordered, let n = Int(marker.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) {
-            let lead = marker.prefix { $0 == " " || $0 == "\t" }
-            let punct = marker.trimmingCharacters(in: .whitespaces).contains(")") ? ")" : "."
-            next = "\(lead)\(n + 1)\(punct) "
-        }
-        // Return at the end of a folded bullet: the new sibling goes after
-        // its hidden children, not between it and them (Tauri's doSplitList).
-        if item.kind == .bullet, sel.length == 0,
-           let split = BlockModel.returnAfterFoldedBullet(sel.location, in: string as NSString), split.at > NSMaxRange(content) {
-            insertText(split.insert, replacementRange: NSRange(location: split.at, length: 0))
-            // insertText leaves the caret where it was: put it on the new line.
-            setSelectedRange(NSRange(location: split.caret, length: 0))
-            return
-        }
-        insertText("\n" + nest + next, replacementRange: sel)
-    }
-
-    /// The line at `location` as it reads: `content` and its text `raw` leave
-    /// out the whitespace an open page hides (and the newline); `nest` is that
-    /// whitespace, what a new line on the page starts with.
-    func shownLine(at location: Int) -> (line: NSRange, content: NSRange, raw: String, nest: String) {
-        let text = string as NSString
-        let line = text.paragraphRange(for: NSRange(location: location, length: 0))
-        let item = styler?.zoomedItem(in: text)
-        let lead = item?.lead(of: line, in: text) ?? 0
-        let whole = MacMarkdownStyler.trimmingNewline(line, text)
-        let content = NSRange(location: whole.location + lead, length: whole.length - lead)
-        let nest = item.map { line.location > $0.root.location ? $0.hang : "" } ?? ""
-        return (line, content, text.substring(with: content), nest)
-    }
-
-    /// A new line with no rule of its own, under the open page's title.
-    private func plainNewline(_ sender: Any?, nest: String) {
-        nest.isEmpty ? super.insertNewline(sender) : insertText("\n" + nest, replacementRange: selectedRange())
-    }
-
-    /// Return with the selection in the zoomed item's own line: what follows
-    /// it becomes the item's first line (ZoomedItem.split).
-    private func splitZoomedTitle() -> Bool {
-        let text = string as NSString
-        guard let edit = styler?.zoomedItem(in: text)?.split(selectedRange(), in: text) else { return false }
-        type(edit.replacement, in: edit.range, caret: edit.caret)
-        return true
-    }
-
-    /// Return never splits a link that ends its line (BlockGaps.returnCaret).
-    private func stepOutOfClosingLink() {
-        guard selectedRange().length == 0 else { return }
-        let caret = selectedRange().location
-        let at = BlockGaps.returnCaret(at: caret, in: string as NSString)
-        if at != caret { setSelectedRange(NSRange(location: at, length: 0)) }
-    }
-
-    /// The length of a line's first indent level: a tab, or two spaces.
-    private static func indentUnit(_ raw: String) -> Int? {
-        raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : nil
+        if !press(.enter) { super.insertNewline(sender) }
     }
 
     /// Shift-Return: a new line in the same block, never U+2028 in the file.
-    /// In a list item the line lines up under the item's text.
     override func insertLineBreak(_ sender: Any?) {
-        if changeAtPost(selectedRange(), "\n") { return }
-        if splitZoomedTitle() { return }
-        let sel = selectedRange()
-        let (_, _, raw, nest) = shownLine(at: sel.location)
-        var hang = ""
-        if inFence?(sel.location) != true, let item = ListItem.parse(raw) {
-            let marker = (raw as NSString).substring(to: item.markerLength)
-            let indent = marker.prefix { $0 == " " || $0 == "\t" }
-            hang = String(indent) + String(repeating: " ", count: (marker as NSString).length - (String(indent) as NSString).length)
-        }
-        typePasted("\n" + nest + hang, in: sel)
+        if !changeAtPost(selectedRange(), "\n"), !press(.lineBreak) { super.insertNewline(sender) }
     }
 
     /// A delete key is being carried out, not an edit of the app's own: every
@@ -1810,8 +1678,12 @@ final class MacNoteTextView: NSTextView {
 
     /// Runs an edit the app makes in place of the delete key being carried out.
     func asOwnEdit(_ edit: () -> Void) {
+        whileDeleting(false, edit)
+    }
+
+    private func whileDeleting(_ isKey: Bool, _ edit: () -> Void) {
         let wasDeleting = isDeleting
-        isDeleting = false
+        isDeleting = isKey
         defer { isDeleting = wasDeleting }
         edit()
     }
@@ -1821,10 +1693,9 @@ final class MacNoteTextView: NSTextView {
         let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
-        isDeleting = name.hasPrefix("delete")
         arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
-        defer { isDeleting = false; arrow = nil }
-        super.doCommand(by: selector)
+        defer { arrow = nil }
+        whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }
     }
@@ -1836,117 +1707,36 @@ final class MacNoteTextView: NSTextView {
     /// The column the last arrow up or down kept, and where it left the caret.
     var arrowColumn: (caret: Int, x: CGFloat)?
 
-    /// Backspace right after a block's marker (list, task, heading, quote)
-    /// takes the marker off whole and keeps the text; a nested item first
-    /// steps out a level (Meowdown's list keymap).
+    /// Backspace after a picture, a page's card or a post selects it first; a
+    /// second one deletes it. What any other takes is `NoteKeys`, asked by the
+    /// session as AppKit names the range (`shouldChangeTextIn`).
     override func deleteBackward(_ sender: Any?) {
-        guard let storage = textStorage, selectedRange().length == 0 else {
-            if !changeAtPost(selectedRange(), "") { super.deleteBackward(sender) }
+        let selection = selectedRange()
+        if selection.length > 0 {
+            if changeAtPost(selection, "") { return }
+        } else if substitution != nil {
+            if press(.delete(NSRange(location: selection.location - 1, length: 1))) { return }
+        } else if picturesAreBlocks, let atom = ImageAtoms.backspace(at: selection.location, in: string as NSString) {
+            return setSelectedRange(atom)
+        } else if selectPageBeside(forward: false) || selectPostBeside(forward: false) {
             return
         }
-        let text = storage.string as NSString
-        let caret = selectedRange().location
-        // Backspace after a picture selects it first; a second one deletes it.
-        if picturesAreBlocks, undoableTyping == nil, let atom = ImageAtoms.backspace(at: caret, in: text) {
-            setSelectedRange(atom)
-            return
-        }
-        if undoableTyping == nil, selectPageBeside(forward: false) || selectPostBeside(forward: false) { return }
-        if let undo = undoableTyping {
-            undoableTyping = nil
-            if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {
-                type(undo.original, in: undo.range, caret: undo.range.location + (undo.original as NSString).length)
-                return
-            }
-        }
-        guard caret > 0 else { return super.deleteBackward(sender) }
-        // The zoomed item stays one: nothing goes before its first letter.
-        if let item = styler?.zoomedItem(in: text), caret <= item.title(in: text).location { return }
-        let (line, content, raw, _) = shownLine(at: caret)
-        let offset = caret - content.location
-        let inCode = inFence?(caret) == true
-        if offset == 0, !inCode, deleteBreak(above: line, lead: content.location - line.location) { return }
-        if offset == 0, let edit = ZoomedItem.joined(line, lead: content.location - line.location, code: inCode, in: text) {
-            return type(edit.replacement, in: edit.range, caret: edit.caret)
-        }
-        guard !inCode else { return super.deleteBackward(sender) }
-        if let item = ListItem.parse(raw), offset == item.markerLength {
-            if item.depth > 0, let unit = Self.indentUnit(raw) {
-                type("", in: NSRange(location: content.location, length: unit), caret: caret - unit)
-            } else {
-                let indent = (String(raw.prefix { $0 == " " || $0 == "\t" }) as NSString).length
-                removeMarker(NSRange(location: content.location + indent, length: item.markerLength - indent))
-            }
-            return
-        }
-        if let block = raw.range(of: #"^(#{1,6} |(> ?)+)"#, options: .regularExpression),
-           offset == (String(raw[block]) as NSString).length {
-            removeMarker(NSRange(location: content.location, length: offset))
-            return
-        }
-        super.deleteBackward(sender)
+        whileDeleting(true) { super.deleteBackward(sender) }
     }
 
-    /// Delete before a page's card selects it, as Backspace after one; at a
-    /// line's visible end it brings the next line up, past what is hidden.
+    /// Delete before a page's card or a post selects it, as Backspace after one.
     override func deleteForward(_ sender: Any?) {
-        guard selectedRange().length == 0 else {
-            if !changeAtPost(selectedRange(), "") { super.deleteForward(sender) }
-            return
-        }
-        undoableTyping = nil
-        if selectPageBeside(forward: true) || selectPostBeside(forward: true) { return }
-        guard let styler else { return super.deleteForward(sender) }
-        let text = string as NSString
-        let caret = selectedRange().location
-        let (line, content, _, _) = shownLine(at: caret)
-        let end = styler.hiddenIdTail(at: caret, in: text)?.location ?? NSMaxRange(content)
-        guard caret >= end, NSMaxRange(line) < text.length else { return super.deleteForward(sender) }
-        // What follows the zoomed block is out of sight: nothing joins it.
-        if let zoom = styler.zoom, NSMaxRange(line) >= NSMaxRange(zoom) { return }
-        let next = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
-        // A code block, a table or an X card starts as it is written.
-        let isCode = inFence?(caret) == true || BlockModel.atom(at: next, in: text, fences: styler.fences) != nil
-        guard let edit = ZoomedItem.joined(next, lead: styler.hiddenLead(of: next, in: text), code: isCode, in: text) else { return super.deleteForward(sender) }
-        type(edit.replacement, in: edit.range, caret: edit.caret)
+        let selection = selectedRange()
+        if selection.length > 0 ? changeAtPost(selection, "") : selectPageBeside(forward: true) || selectPostBeside(forward: true) { return }
+        whileDeleting(true) { super.deleteForward(sender) }
     }
 
-    /// Tab and Shift-Tab nest a list item.
     override func insertTab(_ sender: Any?) {
-        if !nestPost(by: 1), !indentListLine(by: 1) { super.insertTab(sender) }
+        if !nestPost(by: 1), !press(.tab) { super.insertTab(sender) }
     }
 
     override func insertBacktab(_ sender: Any?) {
-        if !nestPost(by: -1), !indentListLine(by: -1) { super.insertBacktab(sender) }
-    }
-
-    private func indentListLine(by step: Int) -> Bool {
-        guard let storage = textStorage else { return false }
-        let text = storage.string as NSString
-        let sel = selectedRange()
-        let (line, content, raw, _) = shownLine(at: sel.location)
-        guard ListItem.parse(raw) != nil else { return false }
-        // The zoomed item stays where it is, with what is under it.
-        if styler?.isZoomedTitle(line, in: text) == true { return true }
-        if step > 0 {
-            let at = NSRange(location: content.location, length: 0)
-            guard shouldChangeText(in: at, replacementString: "\t") else { return true }
-            storage.replaceCharacters(in: at, with: "\t")
-            didChangeText()
-            session?.openBullets(over: line.location)
-            setSelectedRange(NSRange(location: sel.location + 1, length: sel.length))
-        } else {
-            guard let remove = Self.indentUnit(raw) else { return true }
-            let r = NSRange(location: content.location, length: remove)
-            guard shouldChangeText(in: r, replacementString: "") else { return true }
-            storage.replaceCharacters(in: r, with: "")
-            didChangeText()
-            // Both ends follow their words: a selection that began in the
-            // indentation gone is shorter by it.
-            let start = max(content.location, sel.location - remove), end = max(start, NSMaxRange(sel) - remove)
-            setSelectedRange(NSRange(location: start, length: end - start))
-        }
-        return true
+        if !nestPost(by: -1), !press(.backtab) { super.insertBacktab(sender) }
     }
 
     /// Wraps the selection in a Markdown mark (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H).

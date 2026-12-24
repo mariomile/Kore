@@ -49,7 +49,7 @@ import XCTest
 
     /// Nested under a folded bullet, a line opens it (Tauri's indentList).
     func testTabUnderAFoldedBulletOpensIt() async throws {
-        for (before, after) in [("+ Tide\n\t- Kelp\n- Reef|", "- Tide\n\t- Kelp\n\t- Reef|"), ("+ Tide\n- Reef|", "- Tide\n\t- Reef|"),
+        for (before, after) in [("+ Tide\n\t- Kelp\n- Reef|", "- Tide\n\t- Kelp\n\t- Reef|"), ("+ Tide\n- Reef|", "- Tide\n  - Reef|"),
                                 ("+ Tide\n\t- Kelp\n\n- |Reef", "- Tide\n\t- Kelp\n\n\t- |Reef")] {
             for byKey in [false, true] {
                 let view = try await editor(before), session = try XCTUnwrap(view.session), step = before.debugDescription + (byKey ? " ⌘]" : " Tab")

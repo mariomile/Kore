@@ -87,6 +87,13 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
+      # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.
@@ -292,6 +299,15 @@ targets:
       - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      # What must stay still while writing is one list for both editors.
+      - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared

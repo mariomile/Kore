@@ -102,8 +102,7 @@ enum BlockOps {
             if BlockModel.isBlank(l) { continue }
             var new: String
             if step > 0 { new = unit + l }
-            else if l.hasPrefix("\t") { new = String(l.dropFirst()) }
-            else { new = String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count))) }
+            else { new = String(l.dropFirst(outdent(of: l, unit: unit))) }
             let delta = (new as NSString).length - length
             // Lines starting at or before the caret move it with their indent.
             if offset <= caret { caretDelta += delta }
@@ -111,6 +110,12 @@ enum BlockOps {
         }
         let joined = lines.joined(separator: "\n") + (trailing ? "\n" : "")
         return Move(range: block, replacement: joined, caret: max(block.location, caret + caretDelta), firstNumber: nil)
+    }
+
+    /// How many characters `line` loses one step out: a tab, or the spaces of
+    /// the note's `unit` as far as it has them.
+    static func outdent(of line: String, unit: String) -> Int {
+        line.hasPrefix("\t") ? 1 : min(unit == "\t" ? 2 : unit.count, line.prefix { $0 == " " }.count)
     }
 
     // MARK: Duplicate, delete, copy
@@ -294,8 +299,12 @@ enum BlockOps {
         let top = lines.map { BlockModel.width(of: text.substring(with: $0)) }.min() ?? 0
         var counters: [Int: Int] = [:]
         var edits: [(range: NSRange, number: String)] = []
+        var code: String?
         for l in lines {
             let t = text.substring(with: l)
+            // Numbers in an item's code are its own.
+            if let mark = BlockModel.fenceMark(t), code == nil || code == mark { code = code == nil ? mark : nil; continue }
+            if code != nil { continue }
             let width = BlockModel.width(of: t)
             counters = counters.filter { $0.key <= width }
             guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {

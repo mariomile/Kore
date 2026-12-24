@@ -534,8 +534,8 @@ extension EditorSession {
         onBlock(first) { _, _ in nest(block, by: step) }
     }
 
-    /// One step deeper (a tab) or shallower (a tab or two spaces) for every
-    /// line of `block`, numbered lists counted again. The characters each
+    /// One step of the note's own indent deeper or shallower for every line of
+    /// `block`, numbered lists counted again. The characters each
     /// line gained (or lost, negative), from the first line on.
     @discardableResult
     func nest(_ block: NSRange, by step: Int) -> [Int] {
@@ -543,6 +543,7 @@ extension EditorSession {
         let text = view.string as NSString
         let lines = self.lines(of: block, in: text)
         let zoomed = styler.zoomedItem(in: text)
+        let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
         var deltas: [Int] = []
         for line in lines.reversed() {
             // A step starts after what an open page hides, and never moves its title.
@@ -550,10 +551,10 @@ extension EditorSession {
             let lead = zoomed?.lead(of: line, in: text) ?? 0
             let start = line.location + lead
             if step > 0 {
-                deltas.append(replace(NSRange(location: start, length: 0), with: "\t") ? 1 : 0)
+                deltas.append(replace(NSRange(location: start, length: 0), with: unit) ? (unit as NSString).length : 0)
             } else {
                 let raw = text.substring(with: NSRange(location: start, length: line.length - lead))
-                let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
+                let remove = BlockOps.outdent(of: raw, unit: unit)
                 deltas.append(remove > 0 && replace(NSRange(location: start, length: remove), with: "") ? -remove : 0)
             }
         }

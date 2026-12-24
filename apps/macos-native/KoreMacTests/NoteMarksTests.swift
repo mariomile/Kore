@@ -36,10 +36,6 @@ import XCTest
         XCTAssertEqual(NoteMarks.TaskState.cancelled.toggled, .todo)
     }
 
-    func testReturnAfterAnyTaskStartsAnOpenOne() {
-        for mark in ["x", "/", "-", ">"] { XCTAssertEqual(NoteMarks.openMarker("  - [\(mark)] "), "  - [ ] ") }
-    }
-
     func testACancelledTaskIsStruckAndMutedAndADeferredOneIsNot() {
         let (_, storage) = styled("# T\n\n- [-] Launch on Product Hunt\n- [>] Video demo\n\nEnd.\n")
         XCTAssertNotNil(storage.attribute(.strikethroughStyle, at: at(storage, "Launch"), effectiveRange: nil))

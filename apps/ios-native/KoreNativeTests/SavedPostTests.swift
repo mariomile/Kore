@@ -268,6 +268,30 @@ final class SavedPostTests: XCTestCase {
         XCTAssertEqual(text.range(of: "Hi").location, NSMaxRange(one.range) + 2)
     }
 
+    /// Words written on the page under a post, then deleted: Backspace gets
+    /// back to the post and the note is as it was, its empty lines and its
+    /// last newline too.
+    func testWordsUnderAPostDeletedLeaveTheNoteAsItWas() throws {
+        let post = byline + "  > Words of the post."
+        for after in ["", "\n", "\n\n- [ ] Call the harbour\n", "\n- [ ] Call the harbour\n", "\n\n\nWords.\n"] {
+            let h = try editor("A line above.\n\n" + post + after)
+            defer { h.tearDown() }
+            let before = h.text, at = (before as NSString).range(of: "- ![|40]").location
+            let one = try XCTUnwrap(PostBlock.at(at, in: before as NSString))
+            for keys in ["", "Hi there"] {
+                h.coordinator.writeUnder(one, in: h.view)
+                h.type(keys)
+                h.backspace(keys.count + 1)
+                XCTAssertEqual(h.text, before, "\(keys.debugDescription) typed, before \(after.debugDescription)")
+                XCTAssertEqual(h.view.selectedRange, one.range, "the post is selected, before \(after.debugDescription)")
+            }
+            // Typed on the selected post, the words go under it: the same.
+            h.type("Hi")
+            h.backspace(3)
+            XCTAssertEqual(h.text, before, "typed on the post, before \(after.debugDescription)")
+        }
+    }
+
     /// The menu of a post holds only what a closed block can do.
     func testAPostsMenu() throws {
         let (h, first, _) = try twoPosts()

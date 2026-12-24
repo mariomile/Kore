@@ -76,6 +76,7 @@ extension NoteEditor.Coordinator {
             textView.typingAttributes = styler.baseAttributes
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
+        if let openedLine, caretLine(textView.textStorage.string as NSString, textView.selectedRange.location).location != openedLine.line { self.openedLine = nil }
         (textView as? NoteTextView)?.updateCaret()
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
@@ -164,8 +165,9 @@ extension NoteEditor.Coordinator {
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
-    /// `[[#Heading]]`: scrolls to that section of this note.
-    func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
+    /// `[[#Heading]]`: scrolls to that section of this note, which may just
+    /// be opening on it (`arriving`).
+    func jumpToHeading(_ target: String, in view: NoteTextView, arriving: Bool = false) -> Bool {
         guard target.hasPrefix("#") else { return false }
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
@@ -176,7 +178,7 @@ extension NoteEditor.Coordinator {
             return true
         }
         Haptics.selection()
-        view.reveal(found)
+        view.reveal(found, arriving: arriving)
         return true
     }
 

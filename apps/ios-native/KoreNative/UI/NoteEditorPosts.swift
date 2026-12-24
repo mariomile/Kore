@@ -66,7 +66,7 @@ extension NoteEditor.Coordinator {
 
     /// A key, a paste or a deletion that meets a post; true when it is done here.
     func changeAtPost(_ range: NSRange, _ typed: String, in view: UITextView) -> Bool {
-        switch PostBlock.change(range, typing: typed, caret: view.selectedRange, in: view.textStorage.string as NSString) {
+        switch PostBlock.change(range, typing: typed, caret: view.selectedRange, opened: openedLine, in: view.textStorage.string as NSString) {
         case nil:
             return false
         case .select(let post, let line):
@@ -74,9 +74,10 @@ extension NoteEditor.Coordinator {
             view.selectedRange = post
             if line != nil { textViewDidChange(view) }
         case .edit(let edit):
-            let deletesPost = typed.isEmpty && selectedPost(in: view)?.range == range
+            let post = selectedPost(in: view).flatMap { $0.range == range ? $0 : nil }
+            if let post, !typed.isEmpty { writeUnder(post, typed, in: view); return true }
             write(edit, in: view)
-            if deletesPost { Haptics.impact(.light) }
+            if post != nil { Haptics.impact(.light) }
         }
         return true
     }
@@ -84,7 +85,10 @@ extension NoteEditor.Coordinator {
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "", in view: UITextView) {
         if !view.isFirstResponder { view.becomeFirstResponder() }
-        write(PostBlock.writing(typed, under: post, in: view.textStorage.string as NSString), in: view)
+        let text = view.textStorage.string as NSString, edit = PostBlock.writing(typed, under: post, in: text)
+        let opened = PostBlock.Opened(edit, under: post, in: text)
+        write(edit, in: view)
+        openedLine = opened
     }
 
     private func write(_ edit: PostBlock.Edit, in view: UITextView) {

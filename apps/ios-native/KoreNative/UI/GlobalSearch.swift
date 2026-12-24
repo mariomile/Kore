@@ -40,7 +40,7 @@ private struct GlobalSearchRows: View, Equatable {
                 let turn = Double(firstScreen.firstIndex(of: note.id) ?? firstScreen.count)
                 NoteRowButton(note: note, zoom: zoom, open: { note in
                     // The note opens on the words that found it.
-                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, target: words, find: true)
+                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, spot: .words(words))
                     open(note)
                 }, swipe: true) { NoteRow(note: note, words: marked, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
                 .opacity(arrived ? 1 : 0)

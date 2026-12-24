@@ -65,24 +65,77 @@ enum BlockOps {
 
     // MARK: Drag
 
-    /// The block at `block` taken out and put back at the line starting at
-    /// `target` (a block drag): nil when `target` is inside the block or
-    /// leaves it where it is. The caret lands at the block's new start.
-    static func relocate(_ block: NSRange, to target: Int, in text: NSString) -> Move? {
-        guard target < block.location || target > NSMaxRange(block) else { return nil }
-        let whole = NSUnionRange(block, NSRange(location: target, length: 0))
+    /// Blocks set down somewhere else in their note: the edit, and where each
+    /// of them starts once it is in.
+    struct Relocation {
+        let edit: Edit
+        let starts: [Int]
+    }
+
+    /// `blocks` taken out and set down together, in order, at the line
+    /// starting at `target` (a block drag); nil when they stay where they are.
+    /// No empty line stays where they were (`removals`), and a block that
+    /// stood apart from its neighbours stands apart where it lands, except
+    /// right under a heading, and beside an item when it is one. `piece` may rewrite a block's Markdown
+    /// for its place, between the lines `next` and `previous`.
+    static func relocate(_ blocks: [NSRange], to target: Int, in text: NSString,
+                         piece: (_ block: String, _ next: String?, _ previous: String?) -> String = { block, _, _ in block }) -> Relocation? {
         // Work with every line ending in a newline; a note without a final
         // one gets it back off at the end.
-        let lastOpen = NSMaxRange(whole) == text.length && !text.hasSuffix("\n")
-        let span = (text.substring(with: whole) + (lastOpen ? "\n" : "")) as NSString
-        let inner = NSRange(location: block.location - whole.location,
-                            length: block.length + (lastOpen && NSMaxRange(block) == text.length ? 1 : 0))
-        let moved = span.substring(with: inner)
-        let rest = span.replacingCharacters(in: inner, with: "") as NSString
-        let at = target < block.location ? 0 : rest.length
-        var out = rest.replacingCharacters(in: NSRange(location: at, length: 0), with: moved)
-        if lastOpen { out.removeLast() }
-        return Move(range: whole, replacement: out, caret: whole.location + at, firstNumber: nil)
+        let open = text.length > 0 && !text.hasSuffix("\n")
+        let whole = open ? text.appending("\n") as NSString : text
+        // An item picked with one it holds goes along in it.
+        let blocks = blocks.sorted { ($0.location, -$0.length) < ($1.location, -$1.length) }.reduce(into: [NSRange]()) { blocks, block in
+            if let last = blocks.last, block.location < NSMaxRange(last) { return }
+            let isLast = open && NSMaxRange(block) == text.length
+            blocks.append(NSRange(location: block.location, length: block.length + (isLast ? 1 : 0)))
+        }
+        let target = open && target == text.length ? whole.length : target
+        guard let first = blocks.first, !blocks.contains(where: { target > $0.location && target < NSMaxRange($0) }) else { return nil }
+
+        let gone = removals(of: blocks, in: whole)
+        let kept = gone.reversed().reduce(whole) { $0.replacingCharacters(in: $1, with: "") as NSString }
+        let at = target - gone.reduce(0) { $0 + max(0, min(target, NSMaxRange($1)) - $1.location) }
+        // Where the text starts, under the properties: nothing moves over them.
+        let body = BlockModel.protectedRanges(whole).frontmatter.map(NSMaxRange) ?? 0
+        let previous = at > body ? kept.substring(with: kept.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
+        let next = at < kept.length ? kept.substring(with: kept.lineRange(for: NSRange(location: at, length: 0))) : nil
+
+        let isApart = blocks.contains { block in
+            let isClear = { (location: Int) in location >= whole.length || BlockGaps.blankLine(at: location, in: whole) != nil }
+            return isClear(NSMaxRange(block)) && (block.location <= body || isClear(block.location - 1) || isUnderHeading(block.location, in: whole))
+        }
+        // The blank line between two blocks that end up side by side.
+        let gap = { (above: String?, below: String?) -> String in
+            guard isApart, let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below), !BlockModel.isHeading(above) else { return "" }
+            return BlockModel.isItem(above) && BlockModel.isItem(below) ? "" : "\n"
+        }
+        var landed = "", above = previous
+        var starts: [Int] = []
+        for block in blocks {
+            let moved = piece(whole.substring(with: block), next, previous)
+            landed += gap(above, moved)
+            starts.append(at + (landed as NSString).length)
+            landed += moved
+            above = moved
+        }
+        landed += gap(above, next)
+
+        var result = kept.replacingCharacters(in: NSRange(location: at, length: 0), with: landed) as NSString
+        if open { result = result.substring(to: result.length - 1) as NSString }
+        // Nothing changed before the first of the two places, or after the last.
+        let low = min(gone.first?.location ?? first.location, target)
+        let high = min(max(gone.last.map(NSMaxRange) ?? first.location, target), text.length)
+        let range = NSRange(location: low, length: high - low)
+        let replacement = result.substring(with: NSRange(location: low, length: result.length - (text.length - high) - low))
+        guard replacement != text.substring(with: range) else { return nil }
+        return Relocation(edit: (range, replacement), starts: starts)
+    }
+
+    /// Whether the line over `location` is a heading: what follows one
+    /// starts there, with or without a blank line between.
+    private static func isUnderHeading(_ location: Int, in text: NSString) -> Bool {
+        location > 0 && BlockModel.isHeading(text.substring(with: text.lineRange(for: NSRange(location: location - 1, length: 0))))
     }
 
     // MARK: Indent
@@ -127,11 +180,36 @@ enum BlockOps {
         return (NSMaxRange(block), copy)
     }
 
-    /// The span deleting `block` removes: on the note's last block, which has
-    /// no newline of its own, the newline before it too, so no empty line stays.
+    /// The span deleting `block` removes (`removals`).
     static func removal(of block: NSRange, in text: NSString) -> NSRange {
-        guard NSMaxRange(block) == text.length, block.location > 0, !text.substring(with: block).hasSuffix("\n") else { return block }
-        return NSRange(location: block.location - 1, length: block.length + 1)
+        removals(of: [block], in: text).first ?? block
+    }
+
+    /// The spans deleting `blocks` together removes, in order, so that no
+    /// empty line stays in their place: the blocks, the blank lines between
+    /// two of them, the one that parted them from their neighbours, and at
+    /// the end of a note with no final newline, the newline before them.
+    static func removals(of blocks: [NSRange], in text: NSString) -> [NSRange] {
+        let blocks = joined(blocks)
+        let between = zip(blocks, blocks.dropFirst())
+            .map { NSRange(location: NSMaxRange($0), length: $1.location - NSMaxRange($0)) }
+            .filter { BlockGaps.isBlank(text, $0) }
+        var gone = joined(joined(blocks + between).map { span in BlockGaps.spare(around: span, in: text).map { NSUnionRange($0, span) } ?? span })
+        if let last = gone.last, NSMaxRange(last) == text.length, last.location > 0, !text.hasSuffix("\n") {
+            gone[gone.count - 1] = NSRange(location: last.location - 1, length: last.length + 1)
+        }
+        return gone
+    }
+
+    /// `ranges` in order, those that touch as one.
+    static func joined(_ ranges: [NSRange]) -> [NSRange] {
+        ranges.sorted { $0.location < $1.location }.reduce(into: []) { spans, range in
+            if let last = spans.last, range.location <= NSMaxRange(last) {
+                spans[spans.count - 1] = NSUnionRange(last, range)
+            } else {
+                spans.append(range)
+            }
+        }
     }
 
     /// The Markdown Copy puts on the clipboard for the selected blocks, in order.

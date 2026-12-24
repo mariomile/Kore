@@ -836,17 +836,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func remove() {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
-        // The note's last block takes the newline before it, so no empty line is left behind.
-        // The person's words under a post stay, as Backspace on it leaves them.
-        let posts = PostBlock.deletions(at: starts, in: text)
-        let ranges = starts.map { start in posts.first { $0.range.location == start }?.range ?? BlockOps.removal(of: editor.blockRange(at: start), in: text) }
-        // Blocks next to each other go as one span.
-        var spans: [NSRange] = []
-        for range in ranges.sorted(by: { $0.location < $1.location }) {
-            if let last = spans.last, range.location <= NSMaxRange(last) { spans[spans.count - 1] = NSUnionRange(last, range) } else { spans.append(range) }
-        }
+        let edits = PostBlock.removals(of: starts.map { editor.blockRange(at: $0) }, in: text)
         starts = []
-        for range in spans.reversed() { view.edit(range, posts.filter { NSLocationInRange($0.range.location, range) }.map(\.text).joined()) }
+        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
         editor.blocksEdited()
         refresh()
         Haptics.impact(.medium)

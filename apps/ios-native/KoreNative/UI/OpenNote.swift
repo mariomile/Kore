@@ -43,7 +43,7 @@ struct OpenNoteAction: Equatable {
             // `[[Note#Heading]]`, `[[Note#^id]]`: the editor scrolls there.
             let spot = link.split(separator: "#", maxSplits: 1).dropFirst().first
                 .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            IntentInbox.shared.anchor = spot.isEmpty ? nil : NoteAnchor(path: path, target: spot)
+            IntentInbox.shared.anchor = spot.isEmpty ? nil : NoteAnchor(path: path, spot: .fragment(spot))
             push(listed ?? store.summary(at: path))
         case .download(let path):
             IntentInbox.shared.notice = "Downloading “\(target)” from iCloud…"
@@ -77,6 +77,22 @@ extension EnvironmentValues {
 }
 
 extension VaultStore {
+    /// Opens a note listed at the foot of a page, on the line at `offset` in
+    /// it when one is given: a daily note shows in Daily at its date.
+    func openSource(_ note: NoteSummary, at offset: Int?, push: (NoteSummary) -> Void) {
+        IntentInbox.shared.anchor = offset.map { NoteAnchor(path: note.path, spot: .offset($0)) }
+        if let day = dailyDate(of: note.path) {
+            NotificationCenter.default.post(name: .koreOpenDay, object: day)
+            NotificationCenter.default.post(name: .koreLand, object: note.path)
+        } else {
+            Perf.shared.begin("note_open")
+            push(note)
+        }
+    }
+
+    /// The day a daily note's path is for, or nil for any other note.
+    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
+
     /// The `.canvas` or `.base` file a link names: by vault path, else by file name.
     func filePath(_ target: String) -> String? {
         if exists(target) { return target }

@@ -110,13 +110,17 @@ final class DailyScreenTests: XCTestCase {
         XCTAssertEqual(y - last, 24, accuracy: 4, "the card's padding under its last picture")
 
         folded.tap()
-        p(0.6)
-        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
         p(1)
         _ = shot("post-end-unfolded")
         // Its one-line card ends 60 pt under the year's line.
-        let year = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label == '1 year ago'"))), "its days show")
-        XCTAssertLessThanOrEqual(year.frame.maxY + 60, tabBarTop, "clear of the tab bar: \(year.frame)")
+        func expectClearOfTheBar(_ when: String) throws {
+            let year = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label == '1 year ago'"))), "its days show")
+            XCTAssertLessThanOrEqual(year.frame.maxY + 60, tabBarTop, "clear of the tab bar \(when): \(year.frame)")
+        }
+        try expectClearOfTheBar("in the turn of the tap")
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        p(1)
+        try expectClearOfTheBar("at the page's end")
     }
 
     func testTheDotsUnderTheDaysAreWhole() throws {

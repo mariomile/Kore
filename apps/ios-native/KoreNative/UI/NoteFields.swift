@@ -91,7 +91,6 @@ final class NoteChromeModel {
     /// A daily note's "On this day", with the day it is for (nil elsewhere).
     var onThisDay: OnThisDay?
     @ObservationIgnored var onThisDayDate = Date()
-    var onThisDayYear: Int { Calendar.current.component(.year, from: onThisDayDate) }
     /// The page has scrolled past the title: the bar shows it instead.
     var pastTitle = false
     /// How far the title has gone into the bar as the page scrolls, 0 (on
@@ -115,7 +114,7 @@ final class NoteChromeModel {
     @ObservationIgnored var relayout: () -> Void = {}
     /// Runs a change that opens or closes a section of the page (the
     /// properties, On this day): the page follows it in the same frame.
-    @ObservationIgnored var fold: (_ change: () -> Void) -> Void = { $0() }
+    @ObservationIgnored var fold: (_ place: FoldPlace, _ change: () -> Void) -> Void = { $1() }
     /// Opens the find bar over the note (Find in Note, from its menu).
     @ObservationIgnored var find: () -> Void = {}
     /// The same lines changed here and on another device: the prompt shows.
@@ -161,8 +160,9 @@ final class NoteChromeModel {
     @ObservationIgnored var openOutline: () -> Void = {}
     /// Opens a note on the stack the page is on.
     @ObservationIgnored var openNote: (NoteSummary) -> Void = { _ in }
-    /// Opens the note a backlink comes from: a daily note shows in Daily at its date.
-    @ObservationIgnored var openSource: (NoteSummary) -> Void = { _ in }
+    /// Opens a note listed at the foot of the page, on the line at a place in
+    /// it when one is given.
+    @ObservationIgnored var openSource: (NoteSummary, Int?) -> Void = { _, _ in }
     /// Applies a change to the editor's text (nil leaves it as it is); the
     /// editor saves it like any typing.
     @ObservationIgnored var edit: (@escaping (String) -> String?) -> Void = { _ in }

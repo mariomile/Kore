@@ -1,8 +1,8 @@
 import XCTest
 @testable import Kore_Native
 
-/// Device feedback 2026-12-09: readable Kore Cloud errors, Tauri's backlink
-/// block context, heading folds and the X byline.
+/// Device feedback 2026-12-09: readable Kore Cloud errors,
+/// heading folds and the X byline.
 final class ParityTests: XCTestCase {
     func testWorkerFailureReadsAsASentenceWithItsCloudflareCode() {
         let html = "<!DOCTYPE html><!--[if lt IE 7]> <html class=\"no-js ie6\"> ... Error 1101 Worker threw exception"
@@ -15,22 +15,6 @@ final class ParityTests: XCTestCase {
         // The failing call is named, and the code is found deep in the page.
         let deep = "<!DOCTYPE html>" + String(repeating: "<meta x>", count: 200) + "<h1>Error 1102</h1>"
         XCTAssertEqual(CloudError.http(500, deep, path: "/sync/push?x=1").errorDescription, "Kore Cloud had a problem (/sync/push: 500, Cloudflare 1102). Kore tries again in a moment.")
-    }
-
-    func testBacklinkContextIsTheHeadingSection() {
-        let lines = ["- [ ] Call the bank", "", "## [[Links]]", "", "- A post", "  - a note on it", "", "## Later", "words"]
-        XCTAssertEqual(BlockContext.at(2, in: lines), "## [[Links]]\n\n- A post\n  - a note on it")
-    }
-
-    func testBacklinkContextIsTheItemWithChildrenUnderItsParent() {
-        let lines = ["- Parent", "  - child [[Links]]", "    - grandchild", "  - sibling", "- Other"]
-        XCTAssertEqual(BlockContext.at(1, in: lines), "- Parent\n  - child [[Links]]\n    - grandchild")
-        XCTAssertEqual(BlockContext.at(0, in: ["- top [[Links]]", "  - under", "- next"]), "- top [[Links]]\n  - under")
-    }
-
-    func testBacklinkContextIsTheParagraph() {
-        let lines = ["# Title", "", "First line", "second with [[Links]]", "", "Other"]
-        XCTAssertEqual(BlockContext.at(3, in: lines), "First line\nsecond with [[Links]]")
     }
 
     func testHeadingSectionsAndKeys() {

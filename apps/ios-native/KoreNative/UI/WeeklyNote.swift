@@ -3,6 +3,9 @@ import SwiftUI
 extension Notification.Name {
     /// object: a `Date`. Shows that day in the Daily tab.
     static let koreOpenDay = Notification.Name("koreOpenDay")
+    /// object: a note's path. Its editor, if one is open, goes to the place
+    /// waiting in `IntentInbox.anchor`; one that opens later takes it itself.
+    static let koreLand = Notification.Name("koreLand")
     /// object: a tag. Shows All notes filtered by it.
     static let koreOpenTag = Notification.Name("koreOpenTag")
 }

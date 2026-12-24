@@ -1259,14 +1259,15 @@ final class NoteTextView: UITextView {
     /// Makes the way to `offset` safe to scroll. A screen or two away, the
     /// text in between is laid out, so it holds still under a smooth scroll.
     /// Further, the page goes straight there, its paragraph `y` from the top:
-    /// true then, with nothing left to animate.
-    private func goNear(_ offset: Int, y: CGFloat? = nil) -> Bool {
+    /// true then, with nothing left to animate. `straight` goes there from
+    /// any distance.
+    private func goNear(_ offset: Int, y: CGFloat? = nil, straight: Bool = false) -> Bool {
         fill?.style(around: NSRange(location: offset, length: 0))
         layoutIfNeeded()
         guard let shown = textOnScreen(around: 0), let top = paragraphTop(offset) else { return false }
         let visible = bounds.height - adjustedContentInset.top
         let distance = top - contentOffset.y - adjustedContentInset.top
-        guard distance < -visible || distance > 2 * visible else {
+        guard straight || distance < -visible || distance > 2 * visible else {
             let way = NSUnionRange(shown, NSRange(location: min(offset, textStorage.length), length: 0))
             if let layout = textLayoutManager, let content = layout.textContentManager,
                let start = content.location(content.documentRange.location, offsetBy: way.location),
@@ -1375,10 +1376,12 @@ final class NoteTextView: UITextView {
         return sections.lastIndex { $0.location <= offset }
     }
 
-    /// Scrolls so the heading at `location` sits near the top of the page.
-    func reveal(_ location: Int) {
+    /// Scrolls so the line at `location` sits near the top of the page. A note
+    /// that opens on it (`arriving`) is there from the start: what loads under
+    /// the text just then cut a smooth scroll short, the line still below.
+    func reveal(_ location: Int, arriving: Bool = false) {
         picked = location
-        let there = goNear(location, y: Tokens.space4)
+        let there = goNear(location, y: Tokens.space4, straight: arriving)
         // Past the marker: hidden, it stands at the foot of its line.
         let text = textStorage.mutableString
         guard location <= text.length else { return }

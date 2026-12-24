@@ -23,10 +23,16 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     /// The title to show: a daily note named by its date (`2026-12-03`)
     /// reads as the day, "Thursday 3 December", like Today shows it.
     var displayTitle: String {
-        guard title.utf8.count == 10, let day = Self.isoDay.date(from: title) else { return title }
         // Tauri's daily title (`EEEE, MMMM d`, its mdy default): "Tuesday, December 8".
-        return DatePrefs.mobileDayTitle(day)
+        Self.day(titled: title).map { DatePrefs.mobileDayTitle($0) } ?? title
     }
+
+    /// The name as a source at the foot of a page: a day with its weekday and
+    /// year ("Tue, December 22nd, 2026"), since a list's days can be years apart.
+    var sourceTitle: String { Self.day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
+
+    /// The day a note titled by its date is about.
+    static func day(titled title: String) -> Date? { title.utf8.count == 10 ? isoDay.date(from: title) : nil }
 
     private static let isoDay: DateFormatter = {
         let formatter = DateFormatter()

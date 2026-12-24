@@ -157,9 +157,9 @@ final class NotePageStackTests: XCTestCase {
         try key("caret at the end") { harness.caret((harness.text as NSString).length) }
         try key("undo again") { harness.undo() }
         try fold("fields shown after the keys", chrome.toggleProperties)
-        try fold("On this day opened") { chrome.folds { SessionFolds.shared.onThisDay = true } }
+        try fold("On this day opened") { chrome.folds(.foot) { SessionFolds.shared.onThisDay = true } }
         try fold("fields hidden over it", chrome.toggleProperties)
-        try fold("On this day closed") { chrome.folds { SessionFolds.shared.onThisDay = false } }
+        try fold("On this day closed") { chrome.folds(.foot) { SessionFolds.shared.onThisDay = false } }
     }
 
     /// A delete by word from the text's start takes in the closing fence, a

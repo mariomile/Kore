@@ -368,22 +368,14 @@ private struct DayPage: View {
             chrome.onThisDay = await store.onThisDay(day)
         }
         // The notes that link to this day sit under it, as on Kore's day slide.
+        .modifier(BacklinksLoader(path: path, backlinks: $backlinks))
         .task(id: path) {
             let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
             chrome.path = path
             chrome.title = stem
             chrome.vault = store.vault
             chrome.store = store
-            chrome.openSource = { source in
-                if let linked = store.dailyDate(of: source.path) {
-                    NotificationCenter.default.post(name: .koreOpenDay, object: linked)
-                } else {
-                    openNote(source)
-                }
-            }
-            backlinks = nil
-            let note = NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent)
-            await store.backlinks(to: note) { found in withAnimation(.koreSnappy) { backlinks = found } }
+            chrome.openSource = { source, offset in store.openSource(source, at: offset) { openNote($0) } }
         }
     }
 }

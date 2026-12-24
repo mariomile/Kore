@@ -23,8 +23,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// reads as the text's first heading, one step under the name (Kore's
     /// `text-2xl`).
     var demotesTitleLine = false
-    /// Headings read as plain text (a backlink's context, as Tauri's snippet).
-    var plainHeadings = false
     /// Marked text is being composed (dictation, IME): edits are not styled.
     var composing = false
     private var needsRestyleAfterComposing = false
@@ -878,7 +876,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 // Every heading or list item with something under it has its
                 // fold chevron, as Tauri's iPhone draws a heading's; one with
                 // nothing to fold has none. A folded bullet wears Tauri's ring.
-                if !plainHeadings, let section = foldable[line.location],
+                if let section = foldable[line.location],
                    section.body.length > 0 || section.isFolded(folded) {
                     let shut = hiddenBodies.contains(section.body)
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
@@ -1300,11 +1298,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         if let m = Self.heading.firstMatch(in: lineText, range: local) {
             let level = m.range(at: 1).length
-            if plainHeadings {
-                marker(s, NSRange(location: line.location, length: level + 1), active: active)
-                styleInline(s, lineText, line, active: active)
-                return
-            }
             let size = level == 1 && demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Self.headingSize(level)
             let weight = Tokens.Weight.semibold
             let p = NSMutableParagraphStyle()

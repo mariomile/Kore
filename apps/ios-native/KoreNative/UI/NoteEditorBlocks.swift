@@ -99,7 +99,7 @@ extension NoteEditor.Coordinator: BlockEditing {
             Haptics.notify(.error)
             return
         }
-        for range in ranges.reversed() { view.edit(range, "") }
+        for range in BlockOps.removals(of: ranges, in: text).reversed() { view.edit(range, "") }
         for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
         blocksEdited()
         flush()

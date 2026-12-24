@@ -80,9 +80,7 @@ struct NoteEditorScreen: View {
                 store.recordOpen(note.path)
             }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
-            .task {
-                await store.backlinks(to: note) { found in withAnimation(.snappy) { backlinks = found } }
-            }
+            .modifier(BacklinksLoader(path: note.path, backlinks: $backlinks))
             .overlay(alignment: .bottom) {
                 if chrome.clash { ClashBanner(chrome: chrome) }
             }
@@ -233,14 +231,7 @@ struct NoteEditorScreen: View {
             Perf.shared.begin("note_open")
             open(target)
         }
-        chrome.openSource = { source in
-            if let day = store.dailyDate(of: source.path) {
-                NotificationCenter.default.post(name: .koreOpenDay, object: day)
-            } else {
-                Perf.shared.begin("note_open")
-                open(source)
-            }
-        }
+        chrome.openSource = { source, offset in store.openSource(source, at: offset) { open($0) } }
         let adding = $addingTag
         chrome.addTag = { adding.wrappedValue = true }
         chrome.reloadSchemas(force: true)
@@ -382,7 +373,7 @@ struct NoteEditor: UIViewRepresentable {
                 // height changes (a section folding, "On this day" arriving):
                 // otherwise SwiftUI centres shorter content in the old frame, and
                 // the sections drift down into empty room.
-                let footer = UIHostingController(rootView: VStack(spacing: 0) {
+                let footer = UIHostingController(rootView: VStack(spacing: Tokens.space4) {
                     BacklinksFooter(model: c.chrome)
                     OnThisDayFooter(model: c.chrome)
                 }
@@ -449,9 +440,9 @@ struct NoteEditor: UIViewRepresentable {
             guard let view else { return }
             if view.window != nil { view.relayoutChrome() } else { view.chromeChanged() }
         }
-        c.chrome.fold = { [weak view] change in
+        c.chrome.fold = { [weak view] place, change in
             guard let view, view.window != nil else { return change() }
-            view.fold(change)
+            view.fold(place, change)
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
@@ -480,6 +471,14 @@ struct NoteEditor: UIViewRepresentable {
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
         c.images.onPixels = { [weak c] in (c?.textView as? NoteTextView)?.redrawText() }
         c.setUpEmbeds(in: view)
+        // This note is open already: it goes to the place it was asked for at.
+        c.observe(.koreLand) { [weak c, weak view] note in
+            let target = note.object as? String
+            MainActor.assumeIsolated {
+                guard let c, let view, c.arrived, target == c.path else { return }
+                c.revealAnchor(in: view)
+            }
+        }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         view.onFullEdit = { [weak c] in c?.styler.needsFullRestyle = true }
@@ -828,6 +827,8 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The selection as last seen, to tell which edge a Shift-arrow moved.
         var lastSelection: NSRange?
+        /// The line made under a post for words, while the caret is on it.
+        var openedLine: PostBlock.Opened?
         /// Code is moving a block and reads it from the caret, which may stand
         /// in a closed post meanwhile (`freely`).
         var placesFreely = false

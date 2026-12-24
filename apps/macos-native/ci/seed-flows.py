@@ -63,6 +63,17 @@ year, week, _ = datetime.date.today().isocalendar()
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
+# A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
+# an open note per theme, and three more that give `status` its few values.
+fields = [("email", "Email", "email"), ("company", "Company", "text"), ("birthday", "Birthday", "date"), ("phone", "Phone", "phone")]
+(root / "tags" / "crew.md").write_text("---\nkore: tag\nproperties:\n" + "".join(
+    f"  - key: {key}\n    name: {name}\n    type: {kind}\n" for key, name, kind in fields) + "---\n# crew\n")
+for name in ("light", "dark"):
+    (root / f"Crew flow {name}.md").write_text(
+        "---\ntags: [crew]\ncompany: Tide Works\ndescription: Met at the harbour fair, keeps the winches running\n"
+        f"status: backlog\ncategory: other\n---\n# Crew flow {name}\n\nAsk about the north quay.\n")
+for name, status in (("Ama Reef", "active"), ("Bo Keel", "backlog"), ("Cleo Mast", "active")):
+    (root / f"{name}.md").write_text(f"---\ntags: [crew]\nstatus: {status}\n---\n# {name}\n")
 # Folder pages (FolderFlowUITests): a subfolder holding a note and a folder with one more.
 for rel in ("Folder flow/Top.md", "Folder flow/Inner/Alpha.md", "Folder flow/Inner/Deep/Beta.md"):
     (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text("# " + pathlib.Path(rel).stem + "\n")

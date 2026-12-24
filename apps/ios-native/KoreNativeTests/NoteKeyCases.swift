@@ -55,6 +55,8 @@ struct NoteKeyCase {
         NoteKeyCase("RET-12", "- [ ] a‸", .enter, gives: "- [ ] a\n- [ ] ‸"),
         NoteKeyCase("RET-13", "- [x] a‸", .enter, gives: "- [x] a\n- [ ] ‸"),
         NoteKeyCase("RET-13 in progress", "- [/] a‸", .enter, gives: "- [/] a\n- [ ] ‸"),
+        NoteKeyCase("RET-13 cancelled", "- [-] a‸", .enter, gives: "- [-] a\n- [ ] ‸"),
+        NoteKeyCase("RET-13 deferred", "- [>] a‸", .enter, gives: "- [>] a\n- [ ] ‸"),
         NoteKeyCase("RET-16", "+ [ ] a‸", .enter, gives: "+ [ ] a\n+ [ ] ‸"),
         NoteKeyCase("RET-17", "1. a‸", .enter, gives: "1. a\n2. ‸"),
         NoteKeyCase("RET-18", "1. a‸\n2. b", .enter, gives: "1. a\n2. ‸\n3. b"),

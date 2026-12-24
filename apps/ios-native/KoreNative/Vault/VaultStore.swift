@@ -61,6 +61,8 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// The fields the person hid from the notes' properties.
+    var hiddenFields = HiddenNoteFields()
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
     /// what the "Last opened" sort reads. A per-device view memory, so it
     /// lives in the app's defaults per vault and follows renames.
@@ -169,6 +171,7 @@ final class VaultStore {
     /// before a vault's first listing.
     func showStored() async {
         guard !loaded else { return }
+        reloadHiddenFields()
         let vault = self.vault
         guard let (stored, days) = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes().map { ($0, vault.storedPinnedDays()) } }).value, !loaded else { return }
         notes = stored

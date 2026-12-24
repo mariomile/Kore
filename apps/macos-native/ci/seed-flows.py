@@ -63,6 +63,17 @@ year, week, _ = datetime.date.today().isocalendar()
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
+# A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
+# an open note per theme, and three more that give `status` its few values.
+fields = [("email", "Email", "email"), ("company", "Company", "text"), ("birthday", "Birthday", "date"), ("phone", "Phone", "phone")]
+(root / "tags" / "crew.md").write_text("---\nkore: tag\nproperties:\n" + "".join(
+    f"  - key: {key}\n    name: {name}\n    type: {kind}\n" for key, name, kind in fields) + "---\n# crew\n")
+for name in ("light", "dark"):
+    (root / f"Crew flow {name}.md").write_text(
+        "---\ntags: [crew]\ncompany: Tide Works\ndescription: Met at the harbour fair, keeps the winches running\n"
+        f"status: backlog\ncategory: other\n---\n# Crew flow {name}\n\nAsk about the north quay.\n")
+for name, status in (("Ama Reef", "active"), ("Bo Keel", "backlog"), ("Cleo Mast", "active")):
+    (root / f"{name}.md").write_text(f"---\ntags: [crew]\nstatus: {status}\n---\n# {name}\n")
 # Folder pages (FolderFlowUITests): a subfolder holding a note and a folder with one more.
 for rel in ("Folder flow/Top.md", "Folder flow/Inner/Alpha.md", "Folder flow/Inner/Deep/Beta.md"):
     (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text("# " + pathlib.Path(rel).stem + "\n")
@@ -118,6 +129,8 @@ for theme in ("light", "dark"):
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
+# Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
+(root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
 # they name, and two notes to swipe between.
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")
@@ -190,6 +203,9 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 (root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
+# The caret on a line with a mark and no words (CaretFlowUITests).
+for theme in ("light", "dark"):
+    (root / f"Caret flow {theme}.md").write_text(f"# Caret flow {theme}\n\nHigh tide at nine.\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):
     (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))
@@ -208,6 +224,23 @@ card_files.write(root / "Card flow")
 # A table wider than the page (NoteTableFlowUITests).
 long = "for a job that takes a whole sentence to explain, much longer than its column is wide, so its words have to wrap onto more lines than one"
 (root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Posts sample\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
+# PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
+(root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
+# Files opened from Finder (OutsidePageFlowUITests): beside the vault, never in it.
+outside = root.parent / "outside-files"
+shutil.rmtree(outside, ignore_errors=True)
+outside.mkdir()
+card_files.page(outside / "lake-loop.pdf", 595, 842, f"BT /F2 34 Tf 60 740 Td (Lake loop) Tj ET BT /F1 16 Tf 60 706 Td (Nine kilometres, three hours) Tj ET 0.16 0.45 0.38 rg 60 560 475 110 re f 0 g BT /F1 18 Tf 26 TL 60 510 Td {card_files.PROSE} ET")
+card_files.picture(outside / "map.png", 480, 300, lambda x, y: (120, 180, 200) if (x - .5) ** 2 * 2.6 + (y - .5) ** 2 < .05 else (214, 226, 200))
+(outside / "trail.html").write_text("<!doctype html><meta charset=utf-8><style>body{margin:56px;font:20px/1.5 system-ui;background:#fff;color:#17181c}h1{font-size:44px;margin:0 0 12px}</style><h1>The lake loop</h1><p>Start from the north car park and keep the water on your left.</p>")
+(outside / "route-notes.md").write_text("# Route notes\n\nStart early, the north car park is full by nine.\n\n![Map](map.png)\n\n- [x] Print the map\n- [ ] Check the weather\n\nThe way back is on the east side.\n")
+(outside / "loop-notes.md").write_text("# Loop notes\n\n![[lake-loop.pdf]]\n\nThe end.\n")
+(outside / "board.canvas").write_text(json.dumps({"nodes": [
+    {"id": "a", "type": "text", "text": "North car park", "x": 0, "y": 0, "width": 240, "height": 120, "color": "4"},
+    {"id": "b", "type": "file", "file": "route-notes.md", "x": 340, "y": 0, "width": 260, "height": 200}], "edges": [{"id": "e", "fromNode": "a", "toNode": "b"}]}))
+(outside / "locked.md").write_text("# Rules of the park\n\nDogs on a lead, no fires.\n")
+(outside / "locked.md").chmod(0o444)
+flow_env("KORE_UITEST_OUTSIDE", outside)
 # The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
 # drop on a day, and a file in the folder the project type keeps its notes in.
 (daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
@@ -253,3 +286,27 @@ fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Dep
     for key, name, kind in fields) + "---\n# berth\n")
 for name in ("light", "dark", "mouse", "calendar"):
     (root / f"Berth flow {name}.md").write_text(f"---\ntags: [berth]\nquay: Dock\nagent:\n---\n# Berth flow {name}\n\nThe berth is ready.\n")
+# A note edited on two devices at once, markers and all (KeptNotesFlowUITests).
+(root / "Conflict flow.md").write_text("""# Conflict flow
+
+Three chapters, one per season.
+
+<<<<<<< this device
+The test print is on January 12, at the studio.
+The test print is on January 14. The printer called.
+>>>>>>> other device
+
+Ask about the winter routes.
+
+<<<<<<< this device
+Bring twelve copies and the tape.
+>>>>>>> other device
+""")
+# A note linked from a typed note, a day and the end of a long log, and named by a letter (BacklinksFlowUITests). One per theme.
+for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
+    home = f"Moorflow plan {theme}"
+    (root / f"{home}.md").write_text(f"# {home}\n\nWhat the quay needs before winter.\n")
+    (root / f"Ropeflow list {theme}.md").write_text(f"---\ntags: [berth]\n---\n# Ropeflow list {theme}\n\n- [ ] Splice the lines for [[{home}]]\n- [x] Count the ropes in [[{home}|the plan]]\n\nNothing else yet.\n")
+    (root / f"Tideflow log {theme}.md").write_text(f"# Tideflow log {theme}\n\n" + "".join(f"Tide {n}, nothing to report.\n\n" for n in range(1, 81)) + f"High water moved [[{home}]] by a week.\n")
+    (root / "daily" / f"{day}.md").write_text(f"# {day}\n\nWalked the quay with [[{home}]] in hand.\n")
+    (root / f"Sailflow letter {theme}.md").write_text(f"# Sailflow letter {theme}\n\nThe moorflow plan {theme} is ready to sign.\n")

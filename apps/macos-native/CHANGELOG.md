@@ -7,7 +7,7 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
-## 0.2.52 (2026-12-24)
+## 0.2.53 (2026-12-25)
 
 > Wide tables keep their columns
 
@@ -16,6 +16,17 @@ words for the person using the app.
 
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+
+## 0.2.52 (2026-12-24)
+
+> A note shows what its type is made of
+
+### New
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one quiet line, "3 not in Person". Open it to add a field to every note of the type, or take it out of this one, each with Undo.
+- Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+
+### Fixed
+- ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
 
 ## 0.2.51 (2026-12-24)
 

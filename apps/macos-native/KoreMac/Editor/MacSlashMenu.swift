@@ -10,6 +10,8 @@ import SwiftUI
 final class MacSlashController {
     weak var textView: NSTextView?
     let vault: Vault
+    /// A note that can keep a picture beside it: `/image` is offered.
+    let keepsPictures: Bool
     /// The types a collection view can show (`/type`), from the page.
     var types: [SlashCommand] = []
     /// The note's title, for a template's `{{title}}`.
@@ -22,7 +24,10 @@ final class MacSlashController {
     private let model = SlashModel()
     private var running = false
 
-    nonisolated init(vault: Vault) { self.vault = vault }
+    nonisolated init(vault: Vault, keepsPictures: Bool = true) {
+        self.vault = vault
+        self.keepsPictures = keepsPictures
+    }
 
     // MARK: Following the caret
 
@@ -35,12 +40,12 @@ final class MacSlashController {
         guard let found, found.range.location != closedAt else { hide(); return }
         if !found.query.isEmpty, templates == nil { templates = NoteTemplates.list(in: vault) }
         let commands = (SlashCommand.allCases + (templates ?? []).map { .template($0.path, $0.title) } + types)
-            .filter { $0.matches(found.query) }
+            .filter { $0.matches(found.query) && (keepsPictures || $0 != .image) }
         guard !commands.isEmpty else { hide(); return }
-        if current?.query != found.query { model.selected = 0 }
+        if current?.query != found.query { model.lit.light(0) }
         current = found
         model.commands = commands
-        model.selected = min(model.selected, commands.count - 1)
+        if model.lit.index >= commands.count { model.lit.light(commands.count - 1) }
         show(in: view)
     }
 
@@ -58,11 +63,11 @@ final class MacSlashController {
         guard current != nil, panel != nil else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            model.selected = (model.selected + 1) % max(1, model.commands.count)
+            model.lit.light((model.lit.index + 1) % max(1, model.commands.count))
         case #selector(NSResponder.moveUp(_:)):
-            model.selected = (model.selected - 1 + model.commands.count) % max(1, model.commands.count)
+            model.lit.light((model.lit.index - 1 + model.commands.count) % max(1, model.commands.count))
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            if model.commands.indices.contains(model.selected) { run(model.commands[model.selected]) }
+            if model.commands.indices.contains(model.lit.index) { run(model.commands[model.lit.index]) }
         case #selector(NSResponder.cancelOperation(_:)):
             closedAt = current?.range.location
             hide()
@@ -247,7 +252,7 @@ final class MacSlashController {
 @Observable
 final class SlashModel {
     var commands: [SlashCommand] = []
-    var selected = 0
+    var lit = LitRow()
     var pick: (SlashCommand) -> Void = { _ in }
 }
 
@@ -265,16 +270,16 @@ struct SlashList: View {
             PageScroll {
                 VStack(spacing: 0) {
                     ForEach(Array(model.commands.enumerated()), id: \.offset) { i, command in
-                        row(command, lit: i == model.selected)
+                        row(command, lit: i == model.lit.index)
                             .id(i)
                             .onTapGesture { model.pick(command) }
-                            .onHover { if $0 { model.selected = i } }
+                            .onContinuousHover { if case .active = $0, let row = model.lit.pointed(at: i) { model.lit = row } }
                     }
                 }
                 .padding(Self.inset)
             }
             .scrollIndicators(.never)
-            .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
+            .onChange(of: model.lit.index) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))

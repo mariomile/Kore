@@ -134,15 +134,20 @@ import XCTest
         clip.setBoundsOrigin(NSPoint(x: 0, y: text.frame.height - clip.bounds.height))
         page.scroll.reflectScrolledClipView(clip)
         wait()
-        PageFold.perform { page.foot.rows = 12 }
+        PageFold.perform(.foot) { page.foot.rows = 12 }
         wait(0.1)
-        PageFold.perform { page.foot.rows = 1 }
+        PageFold.perform(.foot) { page.foot.rows = 1 }
         let place = footer.frame.minY - clip.bounds.minY
         wait(0.6)
         XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
     }
 
-    /// Incoming backlinks (Mario 2026-12-23: it dropped in two movements, and
+    /// The rows ask it only for the look of a note: no file is read.
+    private func emptyStore() -> VaultStore {
+        VaultStore(vault: Vault(root: FileManager.default.temporaryDirectory.appending(path: "fold-\(UUID().uuidString)")), id: UUID().uuidString)
+    }
+
+    /// Incoming backlinks (it dropped in two movements, and
     /// its titles stayed when it closed): one click is one new height, and
     /// folded only its header line is left.
     func testTheBacklinksOpenAndCloseInOneStep() throws {
@@ -151,14 +156,14 @@ import XCTest
         session.backlinksOpen = false
         let links = (1...3).map { number in
             Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
-                     context: "- Moored beside [[Harbour plan]] all week", date: Date(timeIntervalSince1970: Double(number)))
+                     quotes: [SourceQuote(offset: 0, pieces: [.words("Moored beside "), .here("Harbour plan"), .words(" all week")])], date: Date(timeIntervalSince1970: Double(number)))
         }
-        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(links: links).environment(session)))
+        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(page: "Harbour plan.md", links: links).environment(session).environment(emptyStore())))
         defer { page.window.close() }
         let footer = try XCTUnwrap(page.text.footer), closed = footer.frame.height
         XCTAssertLessThan(closed, MacTokens.space8 + 40, "folded, the header line is all there is")
         func press() -> CGFloat {
-            PageFold.perform { session.backlinksOpen.toggle() }
+            PageFold.perform(.foot) { session.backlinksOpen.toggle() }
             return footer.frame.height
         }
         let open = press()
@@ -175,6 +180,83 @@ import XCTest
         }
         wait(1)
         XCTAssertEqual(footer.frame.height, closed, accuracy: 0.5)
+    }
+
+    /// Sources read from the vault that reach the page long after it opened,
+    /// as on a busy Mac. Each brings its lines with it and no row reads any of
+    /// its own, so the section opens whole and nothing moves after it.
+    func testBacklinksThatComeLateOpenWhole() throws {
+        let session = MacSession.current ?? MacSession(), wasOpen = session.backlinksOpen
+        let root = FileManager.default.temporaryDirectory.appending(path: "fold-late-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            session.backlinksOpen = wasOpen
+            VaultIndex.forget(root)
+            try? FileManager.default.removeItem(at: root)
+        }
+        session.backlinksOpen = false
+        let home = NoteSummary(path: "Harbour plan.md", title: "Harbour plan", preview: "", modified: Date(), folder: "")
+        try "# Harbour plan\n".write(to: root.appending(path: home.path), atomically: true, encoding: .utf8)
+        for number in 1...3 {
+            let words = "# Berth \(number)\n\nMoored beside [[Harbour plan]] all week.\n\nNew ropes for [[Harbour plan]] on Friday.\n"
+            try words.write(to: root.appending(path: "Berth \(number).md"), atomically: true, encoding: .utf8)
+        }
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString), links = NoteLinks()
+        let page = page(lines: 5, footer: AnyView(NoteFoot(path: home.path, links: links).environment(session).environment(store)))
+        defer { page.window.close() }
+        let footer = try XCTUnwrap(page.text.footer), clip = page.scroll.contentView
+
+        wait(1.2)
+        var isRead = false
+        Task {
+            await links.load(home, from: store, session: session)
+            isRead = true
+        }
+        let deadline = Date().addingTimeInterval(10)
+        while !isRead, Date() < deadline { wait(0.02) }
+        XCTAssertEqual(links.incoming.map(\.quotes.count), [2, 2, 2])
+        wait(0.6)
+        let closed = footer.frame.height
+        PageFold.perform(.foot) { session.backlinksOpen = true }
+        let open = footer.frame.height, top = footer.frame.minY
+        XCTAssertGreaterThan(open, closed + 90, "each source has its title and its lines in the turn of the click")
+        for tenth in 1...12 {
+            wait(0.1)
+            XCTAssertEqual(footer.frame.height, open, accuracy: 0.5, "\(tenth) tenths later")
+            XCTAssertEqual(footer.frame.minY, top, accuracy: 0.5, "\(tenth) tenths later")
+        }
+        XCTAssertGreaterThanOrEqual(clip.bounds.maxY, footer.frame.maxY, "the page came up to show all of it")
+    }
+
+    /// One source folded, at the end of a page scrolled all the way down: its
+    /// lines go, and its row stays under the pointer.
+    func testFoldingOneSourceLeavesItsRowInPlace() throws {
+        let session = MacSession.current ?? MacSession(), wasOpen = session.backlinksOpen, home = "Fold flow.md"
+        session.backlinksOpen = true
+        let links = (1...12).map { number in
+            Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
+                     quotes: [SourceQuote(offset: 0, pieces: [.words("Moored beside "), .here("Harbour plan")])], date: Date(timeIntervalSince1970: Double(number)))
+        }
+        defer {
+            session.fold(links.map(\.id), on: home, false)
+            session.backlinksOpen = wasOpen
+        }
+        let page = page(lines: 40, footer: AnyView(IncomingBacklinks(page: home, links: links).environment(session).environment(emptyStore())))
+        defer { page.window.close() }
+        let footer = try XCTUnwrap(page.text.footer), clip = page.scroll.contentView, full = footer.frame.height
+        clip.setBoundsOrigin(NSPoint(x: 0, y: max(0, page.text.frame.height - clip.bounds.height)))
+        page.scroll.reflectScrolledClipView(clip)
+        wait()
+        let place = footer.frame.minY - clip.bounds.minY
+        session.fold([links[11].id], on: home, true)
+        XCTAssertLessThan(footer.frame.height, full - 20, "its lines go in the turn of the click")
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1, "the page stays still")
+        wait(0.6)
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1)
+        session.fold([links[11].id], on: home, false)
+        XCTAssertEqual(footer.frame.height, full, accuracy: 0.5)
+        wait(0.6)
+        XCTAssertEqual(footer.frame.minY - clip.bounds.minY, place, accuracy: 1, "nor does it move when they come back")
     }
 
     /// Content taller than its host hangs from the host's top.
@@ -210,13 +292,13 @@ import XCTest
         }
         toEnd()
         let closed = text.frame.height, resting = place()
-        PageFold.perform { page.foot.rows = 12 }
+        PageFold.perform(.foot) { page.foot.rows = 12 }
         XCTAssertEqual(footer.frame.height, 360, accuracy: 0.5)
         wait(0.6)
         XCTAssertLessThan(place(), resting - 100, "the opened rows come up into view")
         toEnd()
         let before = place()
-        PageFold.perform { page.foot.rows = 1 }
+        PageFold.perform(.foot) { page.foot.rows = 1 }
         XCTAssertEqual(place(), before, accuracy: 1, "the line that was clicked stays where it was")
         wait()
         XCTAssertEqual(place(), before, accuracy: 1)

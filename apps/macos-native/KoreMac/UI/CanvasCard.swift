@@ -5,6 +5,8 @@ import SwiftUI
 struct CanvasCardView: View, Equatable {
     let node: CanvasDocument.Node
     let editing: Bool
+    /// The board's file outside the vault: its cards name the files beside it.
+    let outside: OutsideFile?
     /// Ends editing: the new text, or nil when it is unchanged.
     let commit: (String?) -> Void
     /// Hands the keys back to the board, once Esc or Return ended it.
@@ -22,11 +24,13 @@ struct CanvasCardView: View, Equatable {
 
     @ViewBuilder private var shaped: some View {
         let tint = CanvasColors.color(node.color)
+        // A hairline: the colour is in the card's wash, its edge only says where it ends.
+        let line = tint?.opacity(0.55) ?? MacTokens.borderStrong
         switch node.kind {
         case .group(let label):
-            RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+            RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous)
                 .fill((tint ?? MacTokens.surface).opacity(tint == nil ? 0.4 : 0.06))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2).allowsHitTesting(false))
+                .overlay(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous).strokeBorder(line, lineWidth: 1).allowsHitTesting(false))
                 .overlay(alignment: .topLeading) { groupName(label).offset(y: -30) }
         case .text where node.shape != nil:
             // A flowchart shape: its outline drawn and tinted, the text centred inside it.
@@ -34,17 +38,17 @@ struct CanvasCardView: View, Equatable {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(outline.fill(MacTokens.surface).overlay(outline.fill((tint ?? .clear).opacity(0.08))))
-                .overlay(outline.stroke(tint ?? MacTokens.border, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).allowsHitTesting(false))
+                .overlay(outline.stroke(line, style: StrokeStyle(lineWidth: 1, lineJoin: .round)).allowsHitTesting(false))
                 .contentShape(outline)
                 .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
         default:
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                     .fill(MacTokens.surface)
-                    .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill((tint ?? .clear).opacity(0.08))))
-                .clipShape(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2).allowsHitTesting(false))
+                    .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill((tint ?? .clear).opacity(0.08))))
+                .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(line, lineWidth: 1).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
         }
     }
@@ -77,24 +81,27 @@ struct CanvasCardView: View, Equatable {
             if file.lowercased().hasSuffix(".md") {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     HStack(spacing: 6) {
-                        KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textMuted)
-                        Text(((file as NSString).lastPathComponent as NSString).deletingPathExtension)
-                            .font(MacTokens.row)
+                        KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textSecondary)
+                        Text(NoteNaming.stem(file))
+                            .font(MacTokens.font(MacTokens.textXs, .semibold))
                             .foregroundStyle(MacTokens.text)
                             .lineLimit(1)
                     }
                     if let noteText {
-                        Text(noteText)
-                            .font(MacTokens.font(MacTokens.textXs))
-                            .foregroundStyle(MacTokens.textSecondary)
-                            .lineSpacing(3)
+                        // The note as it reads, dates and links included; a press on it is the card's.
+                        MacMarkdownText(markdown: noteText, size: MacTokens.text2xs, ink: MacTokens.textSecondary, selectable: false)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .allowsHitTesting(false)
                     }
                 }
                 .padding(.horizontal, MacTokens.space4)
                 .padding(.vertical, MacTokens.space3)
                 .task(id: file) {
-                    let lines = (try? store.vault.read(file)).map { NotePreview.readable($0, title: (((file as NSString).lastPathComponent) as NSString).deletingPathExtension) } ?? []
-                    noteText = lines.prefix(8).joined(separator: "\n")
+                    let vault = store.vault
+                    noteText = await Task.detached { [outside] in
+                        let text = if let outside { try? outside.linked(file)?.text() } else { try? vault.read(file) }
+                        return text.map { Self.preview($0, of: file) }
+                    }.value
                 }
             } else {
                 HStack(spacing: MacTokens.space2) {
@@ -111,8 +118,8 @@ struct CanvasCardView: View, Equatable {
         case .link(let url):
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    KoreIcon(name: "Link", size: 14).foregroundStyle(MacTokens.textMuted)
-                    Text(URL(string: url)?.host() ?? url).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                    KoreIcon(name: "Globe", size: 14).foregroundStyle(MacTokens.textSecondary)
+                    Text(URL(string: url)?.host() ?? url).font(MacTokens.font(MacTokens.textXs, .semibold)).foregroundStyle(MacTokens.text).lineLimit(1)
                 }
                 Text(url).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
             }
@@ -121,6 +128,20 @@ struct CanvasCardView: View, Equatable {
         case .group:
             EmptyView()
         }
+    }
+
+    /// A note's first lines, without its title. Its headings read as bold
+    /// lines: a card is too small for a heading's size.
+    nonisolated static func preview(_ text: String, of path: String) -> String {
+        var inCode = false
+        return NotePreview.previewBody(text, title: NoteNaming.stem(path))
+            .split(separator: "\n", omittingEmptySubsequences: false).prefix(20)
+            .map { line in
+                if line.hasPrefix("```") { inCode.toggle() }
+                guard !inCode, let heading = line.firstMatch(of: /^#{1,6}\s+(.+)$/) else { return String(line) }
+                return "**\(heading.1.replacing("**", with: ""))**"
+            }
+            .joined(separator: "\n")
     }
 
     /// A group's name over its top-left corner; a text field while it is edited.
@@ -262,7 +283,7 @@ private struct CardTextArea: NSViewRepresentable {
 /// rectangle, pill and circle as round boxes, diamond and parallelogram as polygons.
 struct CanvasShapeOutline: Shape {
     let shape: CanvasDocument.Shape?
-    var corner: CGFloat = MacTokens.radius
+    var corner: CGFloat = MacTokens.radiusXl
 
     static func name(_ shape: CanvasDocument.Shape?) -> String {
         shape.map { $0.rawValue.prefix(1).uppercased() + $0.rawValue.dropFirst() } ?? "Rectangle"

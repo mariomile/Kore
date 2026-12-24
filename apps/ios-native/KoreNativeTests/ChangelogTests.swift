@@ -128,11 +128,13 @@ final class ChangelogTests: XCTestCase {
 
         ### Fixed
         - **Menus:** one name for each action.
+        - The caret.
         """).first)
         XCTAssertEqual(release.highlights, [
             .init(icon: "Search", title: "Find a note", detail: "Search says where each note lives."),
             .init(icon: "Check", title: "Menus", detail: "One name for each action."),
         ])
+        XCTAssertEqual(release.rest, [.init(kind: .new, items: ["The month opens from the day."]), .init(kind: .fixed, items: ["The caret."])])
     }
 
     func testTheAnnouncementLeadsWithTheFirstHighlight() throws {

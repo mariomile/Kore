@@ -31,6 +31,8 @@ enum MacRoute: Hashable, Codable {
     case base(String, String?)
     /// A PDF, web page or picture in the vault, read as a page.
     case file(String)
+    /// A file opened from Finder that is not in the vault: its path on disk.
+    case outside(String)
     /// A read-only file from a coding agent's folder: its root id, its path.
     case library(String, String)
     /// Kore's built-in browser, one session for the whole app.
@@ -59,7 +61,7 @@ enum MacRoute: Hashable, Codable {
         case .activity: "open.activity"
         case .trash: "open.trash"
         case .base: "open.base"
-        case .file: "open.file"
+        case .file, .outside: "open.file"
         case .library: "open.library"
         case .browser: "open.browser"
         case .launcher: "open.launcher"
@@ -72,6 +74,12 @@ enum MacRoute: Hashable, Codable {
         case .today, .day: true
         default: false
         }
+    }
+
+    /// A file that is not in the vault: its page has the pane's title line.
+    var isOutside: Bool {
+        if case .outside = self { return true }
+        return false
     }
 
     /// The daily page of `day`: today's own while it is today.
@@ -168,8 +176,8 @@ final class MacSession {
         guard text.hasPrefix("---"), let split = NoteFrontmatter.split(text) else { return "" }
         return String(text[..<split.body])
     }
-    /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
-    @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
+    /// Where a followed link or quote leads, until its note's editor has it.
+    @ObservationIgnored private var landing: (path: String, spot: NoteSpot)?
     /// The note whose Version history covers its page (••• > Version history, ⌥⌘H).
     var historyPath: String?
     /// The Git commit the history opens on (a sitting picked on Activity), taken once.
@@ -183,6 +191,16 @@ final class MacSession {
     /// once, they stay open across notes and days until Kore quits (Tauri #1007).
     var backlinksOpen = false
     var onThisDayOpen = false
+    /// Unlinked mentions start open, and stay folded until Kore quits.
+    var unlinkedOpen = true
+    /// The sources folded at the foot of a page, by that page's path: they
+    /// stay so until Kore quits.
+    private(set) var foldedSources: [String: Set<String>] = [:]
+    func fold(_ sources: [String], on page: String, _ isFolded: Bool) {
+        PageFold.perform(.row) {
+            if isFolded { foldedSources[page, default: []].formUnion(sources) } else { foldedSources[page]?.subtract(sources) }
+        }
+    }
 
     /// The sidebar's width now, as its edge is dragged (`SidebarDrag`).
     private(set) var sidebarWidth = MacSession.keptSidebarWidth
@@ -220,6 +238,8 @@ final class MacSession {
     var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
 
     static let vaultKey = "kore.mac.vaultPath"
+    /// The name of the vault open last time while its folder is missing (`LastVault`).
+    private(set) var lostVault: String?
 
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
@@ -233,12 +253,10 @@ final class MacSession {
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
         justUpdated = WhatsNew.announce() != nil
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
-            open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
-        } else if let path = UserDefaults.standard.string(forKey: Self.vaultKey),
-                  FileManager.default.fileExists(atPath: path) {
-            open(URL(fileURLWithPath: path, isDirectory: true), remember: false)
+        switch LastVault(arguments: ProcessInfo.processInfo.arguments, remembered: UserDefaults.standard.string(forKey: Self.vaultKey)) {
+        case .open(let root): open(root, remember: false)
+        case .lost(let name): lostVault = name
+        case .none: break
         }
     }
 
@@ -282,6 +300,9 @@ final class MacSession {
 
     // MARK: Vault
 
+    /// Files opened before a vault was, for the moment one is.
+    @ObservationIgnored var waitingFiles: [URL] = []
+
     /// Other apps' writes into the open vault (App/VaultWatcher.swift).
     @ObservationIgnored private var watcher: VaultWatcher?
 
@@ -289,6 +310,7 @@ final class MacSession {
         let vaultID = root.standardizedFileURL.path
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
+        lostVault = nil
         // The vault's tabs and splits as the last launch left them (Tauri
         // keeps them: "tabs stay forever"); a first open starts on Today.
         tabsKey = nil
@@ -299,6 +321,7 @@ final class MacSession {
         justClosed = nil
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
+        openWaitingFiles()
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
         // A test's vault never becomes the one `kore mcp` serves.
         if !Self.isPreviewRun, !Self.isHarnessRun { RecentVaults.opened(root) }
@@ -645,6 +668,11 @@ final class MacSession {
         active += 1
     }
 
+    /// Every tab on `old` is on `next`, going back and forward too.
+    func replace(_ old: MacRoute, with next: MacRoute) {
+        show(openTabs.turned { $0 == old ? next : $0 })
+    }
+
     /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
     func stepTab(_ by: Int) {
         guard !tabs.isEmpty else { return }
@@ -856,7 +884,7 @@ final class MacSession {
         case .activity: "Activity"
         case .trash: "Recently deleted"
         case .base(let path, _): path.isEmpty ? "Bases" : BaseFile.displayName(path)
-        case .file(let path): (path as NSString).lastPathComponent
+        case .file(let path), .outside(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
         case .launcher: "New pane"
@@ -877,32 +905,38 @@ final class MacSession {
         let (name, bare) = Self.linkName(target)
         // `[[#Heading]]`: a line of the note in front.
         if bare.isEmpty {
-            if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: path) }
+            if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: path) }
             return
         }
         if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
         if openFile(bare) { return }
         if let match = linkedNote(bare) {
             go(.note(match.path))
-            if let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: match.path) }
+            if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
             return
         }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 
-    /// A link's `#Heading` or `#^id`, for the note it opens: an editor
-    /// already showing that note goes there now, one still loading takes it
-    /// when it has (`takeLinkFragment`).
-    private func land(on fragment: String, in path: String) {
-        linkFragment = (path, fragment)
-        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["fragment": fragment])
+    /// Opens a note at a place of its text; ⌘-click opens it to the right.
+    func show(_ path: String, at offset: Int?) {
+        open(store?.daily.date(of: path).map(MacRoute.on) ?? .note(path))
+        if let offset { land(on: .offset(offset), in: path) }
     }
 
-    /// The fragment a link left for the note at `path`, taken once.
-    func takeLinkFragment(for path: String) -> String? {
-        guard let pending = linkFragment, pending.path == path else { return nil }
-        linkFragment = nil
-        return pending.fragment
+    /// A place in the note a link or a quote opens: an editor already showing
+    /// that note goes there now, one still loading takes it when it has
+    /// (`takeLanding`).
+    private func land(on spot: NoteSpot, in path: String) {
+        landing = (path, spot)
+        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["spot": spot])
+    }
+
+    /// The place left for the note at `path`, taken once.
+    func takeLanding(for path: String) -> NoteSpot? {
+        guard let pending = landing, pending.path == path else { return nil }
+        landing = nil
+        return pending.spot
     }
 
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
@@ -929,13 +963,20 @@ final class MacSession {
         guard !ext.isEmpty, ext != "md", let url = store.vault.attachmentURL(file) else { return false }
         let root = store.vault.root.standardizedFileURL.path
         let path = String(url.standardizedFileURL.path.dropFirst(root.count + 1))
-        switch VaultFile.Kind(extension: ext) {
-        case .canvas: go(.canvas(path))
-        case .base: go(.base(path, parts.count > 1 ? parts[1] : nil))
-        case .pdf, .web, .image: go(.file(path))
-        default: NSWorkspace.shared.open(url)
-        }
+        if let page = Self.page(of: path, view: parts.count > 1 ? parts[1] : nil) { go(page) } else { NSWorkspace.shared.open(url) }
         return true
+    }
+
+    /// The page that shows the vault's file at `path`; nil when Kore has none.
+    static func page(of path: String, view: String? = nil) -> MacRoute? {
+        let ext = (path as NSString).pathExtension.lowercased()
+        if ext == "md" { return .note(path) }
+        return switch VaultFile.Kind(extension: ext) {
+        case .canvas: .canvas(path)
+        case .base: .base(path, view)
+        case .pdf, .web, .image: .file(path)
+        default: nil
+        }
     }
 
     /// A row of a notes list: a note opens as a note, a file as its page.
@@ -964,6 +1005,17 @@ final class MacSession {
     func writtenPath(on route: MacRoute) -> String? {
         let writing = route.isDaily && DailyLayoutPref.current == .stream ? streamPath : nil
         return writing ?? notePath(of: route)
+    }
+
+    /// The file or folder a page is kept in.
+    func fileURL(of route: MacRoute) -> URL? {
+        guard let root = store?.vault.root else { return nil }
+        switch route {
+        case .note(let path), .canvas(let path), .file(let path), .base(let path, _): return root.appendingPathComponent(path)
+        case .outside(let path): return URL(fileURLWithPath: path)
+        case .folder(let folder): return root.appendingPathComponent(folder, isDirectory: true)
+        default: return nil
+        }
     }
 
     /// Help > Show Logs: the folder a person takes a file from for a bug report.
@@ -1009,6 +1061,7 @@ final class MacSession {
     // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=; Kore Cloud's sign-in page opens korenative://approve?url=&id=)
 
     func handle(_ url: URL) {
+        if url.isFileURL { return openFromDisk(url) }
         if KoreLink.owns(url) { return open(KoreLink.parse(url)) }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host {

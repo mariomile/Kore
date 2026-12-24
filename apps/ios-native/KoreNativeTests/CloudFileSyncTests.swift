@@ -448,6 +448,22 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(cleared, [:])
     }
 
+    /// Another device renames a file changing only its capitals: a Mac's disk
+    /// holds one file under both names, and it stays, here and in Kore Cloud.
+    func testAMoveOfCapitalsKeepsTheFile() async throws {
+        let cloud = FakeFileCloud()
+        try write("attachments/photo.png", "a photo")
+        try XCTSkipUnless(read("attachments/Photo.png") != nil, "only a Mac's disk takes both names for one file")
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        await cloud.move("attachments/photo.png", to: "attachments/Photo.png")
+        _ = try await sync.sync()
+        _ = try await sync.sync()
+        XCTAssertEqual(read("attachments/Photo.png"), "a photo")
+        let live = await cloud.rows.filter { $0.value.hash != nil }.map(\.key)
+        XCTAssertEqual(live, ["attachments/Photo.png"])
+    }
+
     func testOffWorkerDoesNothing() async throws {
         let cloud = FakeFileCloud()
         await cloud.setOff(true)

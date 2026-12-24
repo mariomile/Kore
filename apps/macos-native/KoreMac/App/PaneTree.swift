@@ -29,6 +29,20 @@ indirect enum PaneTree: Equatable, Codable {
         /// The length the split's children share, gaps left out.
         let length: CGFloat
         let sizes: [CGFloat]
+
+        /// The one-point line along its middle, where a look draws one, in the
+        /// whole tree's `bounds`. An end that stops at another gap runs on to
+        /// that gap's own line: the two touch, and neither covers the other.
+        func line(in bounds: CGRect) -> CGRect {
+            let row = axis == .row
+            let near = (((row ? rect.width : rect.height) - 1) / 2).rounded(.down)
+            let far = (row ? rect.width : rect.height) - near - 1
+            var start = row ? rect.minY : rect.minX, end = row ? rect.maxY : rect.maxX
+            if start > (row ? bounds.minY : bounds.minX) { start -= far }
+            if end < (row ? bounds.maxY : bounds.maxX) { end += near }
+            return row ? CGRect(x: rect.minX + near, y: start, width: 1, height: end - start)
+                       : CGRect(x: start, y: rect.minY + near, width: end - start, height: 1)
+        }
     }
 
     var id: UUID {

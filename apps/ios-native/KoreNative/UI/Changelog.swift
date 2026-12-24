@@ -39,6 +39,15 @@ enum Changelog {
         let groups: [Group]
         var highlights: [Highlight] = []
         var id: String { version }
+
+        /// The groups without what the highlights already tell.
+        var rest: [Group] {
+            let told = Set(highlights.map(\.detail))
+            return groups.compactMap { group in
+                let items = group.items.filter { !told.contains($0) }
+                return items.isEmpty ? nil : Group(kind: group.kind, items: items)
+            }
+        }
     }
 
     private static let releaseHeading = try! NSRegularExpression(pattern: #"^## (?:\[(\d+\.\d+\.\d+)\]\([^)]*\)|(\d+\.\d+\.\d+))(?: \((\d{4}-\d{2}-\d{2})\))?\s*$"#)

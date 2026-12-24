@@ -653,6 +653,44 @@ import XCTest
         }
     }
 
+    /// The sidebar shown and hidden, the window pulled, a split opened: a long
+    /// note read halfway down keeps its line where it is, and never goes by
+    /// its top on the way.
+    func testALongNoteKeepsItsPlaceWhateverThePageIsWide() throws {
+        let words = (1...160).map { "Line \($0) of the harbour log, long enough to wrap onto a second line of the page at this width, tide after tide." }.joined(separator: "\n\n")
+        let page = try page(Self.fields + "# Harbour log\n" + words, properties: 9, links: 3, height: 600), view = page.text
+        page.window.setContentSize(NSSize(width: 1000, height: 600))
+        wait(0.4)
+        let clip = try XCTUnwrap(view.enclosingScrollView).contentView
+        let line = (view.string as NSString).range(of: "Line 80 ")
+        view.scrollRangeToVisible(line)
+        wait(0.4)
+        clip.setBoundsOrigin(NSPoint(x: 0, y: try XCTUnwrap(view.firstRectForLine(line)).minY - 30))
+        wait(0.4)
+        func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(line)).minY - clip.bounds.minY }
+        let start = try place(), scrolled = clip.bounds.minY
+        XCTAssertGreaterThan(scrolled, 2_000, "halfway down")
+        var highest = scrolled
+        let watch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { _ in
+            MainActor.assumeIsolated { highest = min(highest, clip.bounds.minY) }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        // The column is as wide in the first three; in the others every line wraps again.
+        for width in [900.0, 1_101, 1_000, 560, 480, 640, 1_000] {
+            let began = CFAbsoluteTimeGetCurrent()
+            page.window.setContentSize(NSSize(width: width, height: 600))
+            view.layoutSubtreeIfNeeded()
+            let spent = (CFAbsoluteTimeGetCurrent() - began) * 1000, now = try place()
+            wait(0.4)
+            let after = try place()
+            print("[e2e] page \(width) wide in \(spent) ms: the line at \(now), then \(after), the page at \(clip.bounds.minY) of \(view.frame.height)")
+            XCTAssertEqual(now, start, accuracy: 2, "\(width): the line being read stays, at once")
+            XCTAssertEqual(after, start, accuracy: 2, "\(width): and once the page has settled")
+        }
+        XCTAssertGreaterThan(highest, scrolled / 2, "never by the top of the page")
+        XCTAssertEqual(clip.bounds.minY, scrolled, accuracy: 4, "back where it began")
+    }
+
     /// Hundreds of keys in no order a person would think of.
     func testTheOrderHoldsWhateverIsTyped() throws {
         for seed in UInt64(1)...4 {

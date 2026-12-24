@@ -159,10 +159,9 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
         run: |
-          set -o pipefail
-          xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
-            | tee test.log | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+          ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
+            xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -207,7 +206,6 @@ jobs:
       - name: End-to-end flows (real app)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          set -o pipefail
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &
           agent=$!
@@ -219,17 +217,14 @@ jobs:
           cursor=$!
           # The Kore Cloud of AgentApprovalFlowUITests (KORE_UITEST_CLOUD, ci/seed-flows.py).
           python3 ../ios-native/ci/flow-cloud.py 8791 &
-          cloud=$!
-          # A flow stuck past its own 180 s says where, and lets the rest go on.
-          ci/flow-watch.sh e2e.log &
-          watch=$!; trap 'kill $agent $capture $cursor $cloud $watch 2>/dev/null || true' EXIT
+          cloud=$!; trap 'kill $agent $capture $cursor $cloud 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
-          xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+          ci/watched-tests.py e2e.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" -- \
+            xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -resultBundlePath e2e.xcresult \
-            | tee e2e.log | grep --line-buffered -E "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" || true
+            -resultBundlePath e2e.xcresult
           grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
       - name: End-to-end screenshots
         if: always()

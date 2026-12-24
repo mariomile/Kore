@@ -487,7 +487,7 @@ final class MacNoteTextView: NSTextView {
             guard size != frame.size || hasMoved(textHeight) else { return }
         }
         fittedHeight = size.height
-        super.setFrameSize(size)
+        layingOut { super.setFrameSize(size) }
         layoutColumn()
     }
 
@@ -658,6 +658,7 @@ final class MacNoteTextView: NSTextView {
                 self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
                 self?.releaseHold()
+                self?.releasePlace()
             }
         }
         readingSoon()
@@ -946,7 +947,9 @@ final class MacNoteTextView: NSTextView {
     /// moved. Read off the lines themselves wherever the end is on the page
     /// or near it, laid out first: TextKit keeps the old places of the lines
     /// under an edit until then, and can go on giving a height the text no
-    /// longer has. Further up a long note, that height is the best there is.
+    /// longer has. Further up a long note, that height is the best there is,
+    /// but for the screen: the text goes on under it, whatever TextKit, which
+    /// counts from nothing once the lines wrap again, has laid out so far.
     private func laidOutTextHeight() -> CGFloat {
         guard let manager = textLayoutManager else { return 0 }
         let used = manager.usageBoundsForTextContainer.maxY, document = manager.documentRange
@@ -956,7 +959,8 @@ final class MacNoteTextView: NSTextView {
         }
         guard let lines = isShort ? document : near else {
             if let end = lastEnd, abs(end.used - used) < 0.5 { return end.height }
-            return used
+            guard !embedded, let shown = enclosingScrollView?.contentView.bounds else { return used }
+            return max(used, shown.maxY - textContainerOrigin.y)
         }
         manager.ensureLayout(for: lines)
         let lineHeight = styler?.lineHeight ?? 0
@@ -1031,8 +1035,9 @@ final class MacNoteTextView: NSTextView {
     /// every move of the last line is announced (the empty one takes the
     /// caret's height a pass later).
     override func layout() {
-        super.layout()
+        layingOut { super.layout() }
         followTextEnd()
+        keepPlace()
     }
 
     private var followQueued = false
@@ -1064,13 +1069,41 @@ final class MacNoteTextView: NSTextView {
         super.didChangeText()
     }
 
+    /// Gives the text the column's width, and nothing while that stays the
+    /// same: left to follow the view, the text wrapped again at each step of a
+    /// sidebar or a window's edge, for a column as wide as it was. When the
+    /// lines do wrap again, the one being read is held.
+    private func wrap(to width: CGFloat) {
+        guard width > 0, let container = textContainer else { return }
+        container.widthTracksTextView = false
+        guard abs(container.size.width - width) > 0.5 else { return }
+        if heldPlace == nil { heldPlace = readingPlace }
+        lastEnd = nil
+        container.size = NSSize(width: width, height: container.size.height)
+    }
+
+    /// The line being read, from the moment the lines wrap again until the
+    /// page is scrolled, folded or written on (ReadingPlace.swift).
+    var heldPlace: ReadingPlace?
+    /// What scrolls the page now is its own layout, not the reader.
+    private(set) var isLayingOut = false
+
+    func layingOut(_ body: () -> Void) {
+        let outer = isLayingOut
+        isLayingOut = true
+        body()
+        isLayingOut = outer
+    }
+
     func layoutColumn() {
         guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
         columnStale = false
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         // Whole points: the rows over and under the text are sharp at 1x too.
-        let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2).rounded()
-        let width = max(0, bounds.width - 2 * side)
+        let room = max(0, bounds.width - 2 * MacTokens.space8)
+        let width = MacAppearance.fullWidth ? room : min(room, MacTokens.readingWidth)
+        let side = ((bounds.width - width) / 2).rounded()
+        wrap(to: width)
         onColumnWidth?(width)
         let textHeight = laidOutTextHeight()
         columnTextHeight = textHeight
@@ -1116,6 +1149,7 @@ final class MacNoteTextView: NSTextView {
             fittedHeight = height
             DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
         }
+        keepPlace()
         placeEmbedsSoon()
     }
 

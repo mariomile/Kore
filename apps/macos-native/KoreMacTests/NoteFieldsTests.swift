@@ -3,7 +3,7 @@ import XCTest
 
 /// The rules behind the drawn title, the properties panel and the open
 /// page's observed state (NoteTitleField, PropertyLine, PropertyPanelPrefs,
-/// MacSession.setLive).
+/// PageText).
 @MainActor final class NoteFieldsTests: XCTestCase {
     // MARK: The drawn title
 

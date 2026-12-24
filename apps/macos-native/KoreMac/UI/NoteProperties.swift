@@ -10,8 +10,7 @@ import SwiftUI
 struct NoteProperties: View {
     let path: String
     let text: String
-    /// The editor holding the note when it is not the open page's (a type
-    /// table's peek): edits go through it.
+    /// The editor holding the note: edits go through it.
     var handle: EditorHandle?
     /// Whether the pointer is on the title (reveals "Add tag").
     var reveal: Bool

@@ -11,6 +11,7 @@ words for the person using the app: what they can now do, what works better.
 
 ### New
 - Chat: the notes an answer rests on show by title in a row under their point.
+- Search puts a note that says your words close together above notes that hold them far apart.
 
 ### Fixed
 - What you write stays on the line the cursor was on, also after two Returns in a row.

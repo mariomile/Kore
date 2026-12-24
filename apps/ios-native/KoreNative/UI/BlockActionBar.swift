@@ -320,7 +320,7 @@ private struct BlockDateSheet: View {
             if picking {
                 DatePicker("Date", selection: $picked, displayedComponents: .date)
                     .datePickerStyle(.graphical)
-                    .tint(Color(token: Tokens.accent))
+                    .tint(Color(token: Tokens.controlTint))
                     .labelsHidden()
                 Button {
                     model.owner?.remind(picked)

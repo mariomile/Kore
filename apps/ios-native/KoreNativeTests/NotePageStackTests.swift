@@ -73,7 +73,7 @@ final class NotePageStackTests: XCTestCase {
         above = max(above, under.map(\.maxY).max() ?? 0)
         XCTAssertGreaterThanOrEqual(footer.frame.minY, above - slack, "the footer is under the text: \(context)", file: file, line: line)
         // Right under it, or under the least height a page's text has.
-        let least = max(above, view.textContainerInset.top + max(view.bodyMinHeight, view.inkReach))
+        let least = max(above, view.textContainerInset.top + view.bodyMinHeight)
         XCTAssertLessThanOrEqual(footer.frame.minY, least + Tokens.space4 + 8, "nothing opens over the footer: \(context)", file: file, line: line)
         if let yaml = BlockModel.frontmatter(harness.text as NSString) {
             view.textStorage.enumerateAttribute(.foregroundColor, in: yaml) { ink, range, _ in
@@ -157,9 +157,9 @@ final class NotePageStackTests: XCTestCase {
         try key("caret at the end") { harness.caret((harness.text as NSString).length) }
         try key("undo again") { harness.undo() }
         try fold("fields shown after the keys", chrome.toggleProperties)
-        try fold("On this day opened") { chrome.folds { SessionFolds.shared.onThisDay = true } }
+        try fold("On this day opened") { chrome.folds(.foot) { SessionFolds.shared.onThisDay = true } }
         try fold("fields hidden over it", chrome.toggleProperties)
-        try fold("On this day closed") { chrome.folds { SessionFolds.shared.onThisDay = false } }
+        try fold("On this day closed") { chrome.folds(.foot) { SessionFolds.shared.onThisDay = false } }
     }
 
     /// A delete by word from the text's start takes in the closing fence, a

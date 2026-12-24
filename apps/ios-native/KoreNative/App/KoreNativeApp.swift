@@ -52,6 +52,9 @@ struct KoreNativeApp: App {
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
 
+    /// Files opened with Kore before the vault was read.
+    @State private var waitingFiles: [OutsideGrant] = []
+
     @Environment(\.scenePhase) private var scenePhase
 
     private var store: VaultStore { session.store }
@@ -67,7 +70,7 @@ struct KoreNativeApp: App {
                        startPoint: .top, endPoint: .bottom)
             .frame(height: KoreTabBar.clearance + Tokens.space6)
             .ignoresSafeArea(edges: .bottom)
-            .opacity(bar.hidden ? 0 : 1)
+            .opacity(bar.hidden || bar.button?.fadesPage == false ? 0 : 1)
             .allowsHitTesting(false)
     }
 
@@ -299,8 +302,19 @@ struct KoreNativeApp: App {
                 if inbox.newNote { openNewNote() }
                 if inbox.captureTask || inbox.record { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
+                let files = waitingFiles
+                waitingFiles = []
+                files.forEach(openFile)
             }
         }
+    }
+
+    /// The front page's own button, in the tab bar's place.
+    private func pageButton(_ button: PageButton) -> some View {
+        PageButtonBar(button: button)
+            .frame(maxWidth: .infinity)
+            .background(alignment: .bottom) { barFade }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     /// Kore's layout: three stacks kept alive under one floating bar,
@@ -321,6 +335,8 @@ struct KoreNativeApp: App {
                                 BlockActionBar()
                                     .panelWidth(upTo: 480)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                            } else if !keyboard.visible, let button = bar.button {
+                                pageButton(button)
                             }
                         }
                 }
@@ -336,6 +352,8 @@ struct KoreNativeApp: App {
                         if blocks.active {
                             BlockActionBar()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else if !keyboard.visible, let button = bar.button {
+                            pageButton(button)
                         } else if !keyboard.visible, !FocusMode.shared.active {
                             tabBar(vertical: false, chatZoom: chatZoom)
                                 .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
@@ -614,6 +632,20 @@ struct KoreNativeApp: App {
         tabs.open(.all, NavigationPath([note]))
     }
 
+    /// A file from Files or another app, on the Notes tab: one of the vault
+    /// on its own page, any other where it is.
+    private func openFile(_ grant: OutsideGrant) {
+        guard store.loaded else { waitingFiles.append(grant); return }
+        let path = store.vault.path(holding: grant.file.url)
+        presentAlone {
+            showChat = false
+            showSearch = false
+            if let path, path.hasSuffix(".md") { return openNote(at: path) }
+            let route = path.flatMap { FileRoute.opens($0) ? FileRoute.of($0) : nil }
+            tabs.open(.all, NavigationPath([route ?? .outside(grant)]))
+        }
+    }
+
     private func openNewNote() {
         inbox.newNote = false
         guard let note = store.newNote() else { return }
@@ -645,6 +677,10 @@ struct KoreNativeApp: App {
     /// prints the timing summary; `korenative://search?q=` opens global search on
     /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
+        if url.isFileURL {
+            guard let grant = OutsideGrant(url) else { inbox.notice = "Kore can’t show “\(url.lastPathComponent)”"; return }
+            return openFile(grant)
+        }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         // Tauri's `kore://` grammar (lib/deep-links/parse.ts): a link from
         // outside is untrusted, so anything it doesn't name does nothing.

@@ -68,7 +68,7 @@ struct TasksScreen: View, Equatable {
                             editing = task
                         }
                         .contextMenu {
-                            Button { editing = task } label: { Label("Edit", image: "Pencil") }
+                            Button { editing = task } label: { MenuLabel("Edit", icon: "Pencil") }
                             // Inline, the current level checked (Tauri's hold menu).
                             Picker("Priority", selection: Binding(get: { task.priority }, set: { level in
                                 if level != task.priority { setPriority(level, of: task) }
@@ -79,12 +79,12 @@ struct TasksScreen: View, Equatable {
                             }
                             .pickerStyle(.inline)
                             if let day = TaskDates.daily(task.notePath, layout: store.daily) {
-                                Button { IntentInbox.shared.day = day } label: { Label("Open the day", image: "CalendarDays") }
+                                Button { IntentInbox.shared.day = day } label: { MenuLabel("Open the day", icon: "CalendarDays") }
                             } else {
                                 Button {
                                     Perf.shared.begin("note_open")
                                     openNote(store.note(for: task))
-                                } label: { Label("Open \(task.noteTitle.isEmpty ? "note" : task.noteTitle)", image: "Note") }
+                                } label: { MenuLabel("Open \(task.noteTitle.isEmpty ? "note" : task.noteTitle)", icon: "Note") }
                             }
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
@@ -154,7 +154,7 @@ struct TasksScreen: View, Equatable {
                         KoreIconButton(icon: "Archive", label: "Archive \(ticked.count) completed", action: archive)
                             .transition(.scale.combined(with: .opacity))
                     }
-                    KoreIconButton(icon: "Sliders", label: "Task filters", tint: filters != TaskFilters() ? Tokens.accent : Tokens.text) { showFilters = true }
+                    KoreIconButton(icon: "Sliders", label: "Task filters", lit: filters != TaskFilters()) { showFilters = true }
                 }
                 .padding(.horizontal, KoreLayout.margin)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -177,14 +177,14 @@ struct TasksScreen: View, Equatable {
         }
         .overlay {
             if store.tasksFailed, store.tasks == nil {
-                EmptyState(title: "Couldn’t load tasks.", icon: "AlertTriangle", message: nil,
+                EmptyState(title: "Couldn’t load your tasks", icon: "AlertTriangle", message: "Kore couldn’t read them just now. Nothing was changed.",
                            action: ("Try again", { Task { await store.loadTasks() } }))
             } else if (view == .done ? board.done : board.open) != nil, shown.isEmpty {
                 if typed.isEmpty {
                     EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view),
                                action: view == .done ? nil : ("Add a task", { add(to: todayTarget) }))
                 } else {
-                    EmptyState(title: "No tasks match", icon: "SearchOff", message: "No open task mentions “\(typed)”.")
+                    EmptyState(title: "No matches", icon: "SearchOff", message: "No open task mentions “\(typed)”.")
                 }
             }
         }
@@ -484,7 +484,7 @@ struct TaskRow: View {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
                                 KoreIcon(name: "Flag", size: 14)
-                                    .foregroundStyle(Color(token: task.priority == 2 ? Tokens.accent : Tokens.textSecondary))
+                                    .foregroundStyle(Color(token: task.priority == 2 ? Tokens.highPriority : Tokens.textSecondary))
                                     .accessibilityLabel(Self.priorityName(task.priority))
                             }
                             if let due = task.due {
@@ -705,7 +705,7 @@ struct TaskEditSheet: View {
                 DatePicker("Day", selection: Binding(get: { due ?? .now }, set: { due = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .labelsHidden()
-                    .tint(Color(token: Tokens.accent))
+                    .tint(Color(token: Tokens.controlTint))
                     .transition(.opacity)
             }
             if task != nil, !picking, !pickingTime {

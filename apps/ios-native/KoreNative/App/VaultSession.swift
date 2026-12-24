@@ -324,3 +324,10 @@ final class VaultSession {
         #endif
     }
 }
+
+extension VaultSession {
+    /// How many notes the open vault has and where: "312 notes on this iPhone".
+    func holding(_ count: Int) -> String {
+        [noteCountLabel(count), entry?.place].compactMap { $0 }.joined(separator: " ")
+    }
+}

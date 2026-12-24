@@ -67,7 +67,7 @@ final class AnimationTests: XCTestCase {
         assertSmooth("Note row slides open", back: { left.tap() }) {
             right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        XCTAssertTrue(app.buttons["Delete"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Move to Trash"].firstMatch.exists)
     }
 
     func testChatDrawer() {

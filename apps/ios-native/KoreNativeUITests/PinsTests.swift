@@ -81,10 +81,10 @@ final class PinsTests: XCTestCase {
     func testFolderActionsPin() {
         tap("Projects, 3 notes")
         tap("More", 0.8)
-        tap("Folder actions")
-        XCTAssertTrue(app.buttons["Unpin from Notes"].firstMatch.waitForExistence(timeout: 3))
+        tap("Folder actions…")
+        XCTAssertTrue(app.buttons["Unpin"].firstMatch.waitForExistence(timeout: 3))
         shot("v27-folder-pin")
-        tap("Unpin from Notes")
+        tap("Unpin")
         tap("Back")
         XCTAssertFalse(app.buttons["Projects, 3 notes"].firstMatch.exists, "unpinned from the home")
     }

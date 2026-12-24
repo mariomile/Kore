@@ -181,6 +181,7 @@ extension NoteEditor.Coordinator {
     }
 
     func pickImage(from view: UITextView) {
+        guard takesFiles() else { return }
         var config = PHPickerConfiguration()
         config.filter = .images
         config.selectionLimit = 1
@@ -193,6 +194,7 @@ extension NoteEditor.Coordinator {
 
     /// Attach file: any files from Files, as Tauri's picker takes them.
     func pickFiles(from view: UITextView) {
+        guard takesFiles() else { return }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         picker.allowsMultipleSelection = true
         picker.delegate = self
@@ -404,7 +406,8 @@ extension NoteEditor.Coordinator {
     /// the network; left before that, it waits with the share sheet's
     /// (`PendingSourceNotes`). In a private note it stays.
     func readPostCard(_ url: String, head: String, indent: String = "", near: Int, in view: UITextView) {
-        guard styler.previewsAllowed, XPostCard.head(url) == head, let note = XPostCard.note(url) else { return }
+        // The card keeps the post's pictures in the vault: outside it the line stays a link.
+        guard outside == nil, styler.previewsAllowed, XPostCard.head(url) == head, let note = XPostCard.note(url) else { return }
         let vault = vault, pending = pendingPosts, read = readPost, wait = waitForNetwork
         let item = PendingSourceNotes.Item(note: note, path: path, card: indent + head)
         PendingSourceNotes.held.insert(note.id)
@@ -444,6 +447,7 @@ extension NoteEditor.Coordinator {
     /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
     /// and puts `![](path)` on a line of its own at the caret.
     func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
+        guard takesFiles() else { return }
         guard let path = try? vault.saveAsset(data, extension: ext) else {
             Haptics.notify(.error)
             return

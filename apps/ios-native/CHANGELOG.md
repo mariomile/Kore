@@ -2,8 +2,11 @@
 
 One section per TestFlight version, newest first: `## <version> (<YYYY-MM-DD>)`,
 then the changes under `### New`, `### Faster` and `### Fixed` (only the
-groups it has), one `- ` line each. Settings, About Kore, What's new lists
-every version this way, and after an update a toast names the headline change.
+groups it has), one `- ` line each. Two to four lines
+lead the page with an icon and a title: `- **[Icon] Title:** one line`, with a Kore
+icon's name and a title that starts with a capital. Settings, About Kore, What's
+new opens on the newest version, with the others behind a row, and after an update
+a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 

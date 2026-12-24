@@ -50,7 +50,7 @@ extension NoteEditor.Coordinator: BlockEditing {
 
     func notes(matching query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return vault.titled(q, limit: 60).filter { $0.path != path }
+        return tools.titled(q, limit: 60).filter { $0.path != path }
     }
 
     func hideCaretLine() {
@@ -88,29 +88,29 @@ extension NoteEditor.Coordinator: BlockEditing {
             return piece.hasSuffix("\n") ? piece : piece + "\n"
         }.joined()
         let ids = pieces.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
-        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
+        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: tools, waiting: false)
         let moved = links.landing(pieces)
         do {
-            let target = try vault.read(note.path)
+            let target = try tools.read(note.path)
             let kept = links.receiving(target)
             let joined = kept.isEmpty || kept.hasSuffix("\n") ? kept + moved : kept + "\n" + moved
-            _ = try vault.save(joined, to: note.path, base: target)
+            _ = try tools.save(joined, to: note.path, base: target)
         } catch {
             Haptics.notify(.error)
             return
         }
-        for range in ranges.reversed() { view.edit(range, "") }
+        for range in BlockOps.removals(of: ranges, in: text).reversed() { view.edit(range, "") }
         for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
         blocksEdited()
         flush()
         Haptics.notify(.success)
         guard !ids.isEmpty else { return }
-        let vault = self.vault, path = self.path
+        let tools = self.tools, path = self.path
         Task.detached(priority: .userInitiated) {
-            for other in vault.linkSources(of: path) where other != path {
-                guard let text = try? vault.read(other) else { continue }
+            for other in tools.linkSources(of: path) where other != path {
+                guard let text = try? tools.read(other) else { continue }
                 let next = links.rewrite(text)
-                if next != text { _ = try? vault.save(next, to: other, base: text) }
+                if next != text { _ = try? tools.save(next, to: other, base: text) }
             }
         }
     }

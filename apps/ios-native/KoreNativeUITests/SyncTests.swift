@@ -54,7 +54,7 @@ final class SyncTests: XCTestCase {
     func testSyncPageOpens() {
         launch()
         openSync()
-        XCTAssertTrue(app.staticTexts["Sync with"].firstMatch.exists || app.buttons["GitHub"].firstMatch.exists, "the method tiles show")
+        XCTAssertTrue(app.staticTexts["Sync with"].firstMatch.exists || app.buttons["GitHub"].firstMatch.exists, "the services show")
         shot("page")
     }
 
@@ -120,7 +120,7 @@ final class SyncTests: XCTestCase {
         shot("1-off")
         connect(shots: true)
         shot("5-synced")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "mario-test/notes")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "mario-test/notes")).firstMatch.exists)
 
         app.swipeUp()
         wait(1)
@@ -136,27 +136,21 @@ final class SyncTests: XCTestCase {
     }
 
     /// Another device deletes nearly everything: Kore stops, nothing is lost,
-    /// and "Delete files anyway" carries it out.
+    /// and "Delete them anyway" carries it out.
     func testPausedDeletions() throws {
         launch()
         openSync()
         disconnectIfNeeded()
         connect(shots: false)
         call("/__wipe")
-        app.swipeUp()
         app.buttons["Sync now"].firstMatch.tap()
         headline(is: "Sync is paused")
-        app.swipeDown()
-        wait(1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'files would be deleted'")).firstMatch.exists, "how many files wait for a yes")
         shot("9-paused")
-        app.swipeUp()
-        wait(1)
-        shot("10-paused-actions")
-        app.buttons["Delete files anyway"].firstMatch.tap()
+        app.buttons["Delete them anyway"].firstMatch.tap()
         wait(0.5)
         shot("11-delete-confirm")
         app.buttons["Delete"].firstMatch.tap()
-        app.swipeDown()
         headline(is: "Everything is in sync")
         shot("12-after-delete")
     }

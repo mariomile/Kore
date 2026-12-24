@@ -114,14 +114,16 @@ final class ShowPillTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
-    /// No Show pill (as Tauri): the type is the Filter sheet's Show choice.
-    func testFilterShowPicksAType() {
+    /// The type is a filter of the View sheet, then a chip over the notes.
+    func testTheTypeFilterPicksAType() {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All notes")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.2)
-        XCTAssertFalse(app.buttons["Show"].exists, "no Show pill")
-        let filter = app.buttons["Filter"].firstMatch
-        XCTAssertTrue(filter.waitForExistence(timeout: 4))
-        filter.tap()
+        let view = app.buttons["View and filters"].firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 4))
+        view.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        shot("v29-view-sheet")
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@", "Type\\W.*")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 0.8)
         shot("v29-show-menu")
         XCTAssertTrue(item("No type").waitForExistence(timeout: 3))
@@ -130,6 +132,7 @@ final class ShowPillTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.2)
         shot("v29-show-type")
+        XCTAssertTrue(app.buttons["Remove Person"].firstMatch.exists, "the filter is said over the notes")
         XCTAssertTrue(shows("Ada Lovelace"))
         XCTAssertFalse(shows("Atlas kickoff"), "only the type's notes")
     }

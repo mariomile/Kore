@@ -22,13 +22,15 @@ final class EditorHarness {
         self.init(raw: text, selection: selection, path: path, page: page)
     }
 
-    /// A text taken as it is (its `|` and brackets are text), the caret at `selection`.
-    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, chrome: NoteChromeModel = NoteChromeModel(), resolve: @escaping (String) -> NoteSummary? = { _ in nil }) {
+    /// A text taken as it is (its `|` and brackets are text), the caret at
+    /// `selection`. Opened `at` a place in it, the note is only read: no caret.
+    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, at spot: NoteAnchor.Spot? = nil, chrome: NoteChromeModel = NoteChromeModel(), resolve: @escaping (String) -> NoteSummary? = { _ in nil }) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-harness-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root.appendingPathComponent((path as NSString).deletingLastPathComponent), withIntermediateDirectories: true)
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         vault = Vault(root: root)
         self.path = path
+        if let spot { IntentInbox.shared.anchor = NoteAnchor(path: path, spot: spot) }
         let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, resolve: resolve, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -238,11 +240,16 @@ final class EditorHarness {
     /// The note opened again from its file.
     func reopen() { coordinator.load(); Self.spin(0.01) }
 
-    /// The lines agent ink has a mark under, in the note's order.
+    /// The agents' marks on the page, top to bottom.
+    var inkMarks: [AgentInkMark] {
+        view.subviews.compactMap { $0 as? AgentInkMark }.sorted { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// The first line of each block that wears an agent's mark, in the note's order.
     var inkedLines: [String] {
         let whole = text as NSString
-        return coordinator.styler.inkPlaces.map {
-            whole.substring(with: whole.lineRange(for: NSRange(location: $0.start, length: 0))).trimmingCharacters(in: .newlines)
+        return inkMarks.compactMap(\.block).map {
+            whole.substring(with: whole.lineRange(for: NSRange(location: $0.range.location, length: 0))).trimmingCharacters(in: .newlines)
         }
     }
 

@@ -1532,7 +1532,7 @@ final class EditorContentTests: XCTestCase {
 
     // MARK: AGT
 
-    func testAGT04_deletingAnAgentLineRemovesItsMarkAndRoom() {
+    func testAGT04_deletingAnAgentLineRemovesItsMark() {
         let h = EditorHarness("intro\nagent line\nmine|")
         defer { h.tearDown() }
         h.save()
@@ -1546,13 +1546,13 @@ final class EditorContentTests: XCTestCase {
         h.coordinator.inkMarks?.refresh()
         // The marks land after the layout pass (one main-queue hop), later on a loaded machine.
         for _ in 0..<20 where h.inkedLines.isEmpty { EditorHarness.spin(0.05) }
-        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-04: setup, the agent line has room for its mark")
+        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-04: setup, the agent line has its mark")
         let line = (h.text as NSString).range(of: "agent line\n")
         h.select(line)
         h.backspace()
         EditorHarness.spin(0.7)
         XCTAssertEqual(h.text, "intro\nmine", "AGT-04: the line is gone")
-        XCTAssertTrue(h.inkedLines.isEmpty, "AGT-04: the mark and its room are removed, got \(h.inkedLines)")
+        XCTAssertTrue(h.inkedLines.isEmpty, "AGT-04: the mark is removed, got \(h.inkedLines)")
     }
 }
 

@@ -138,7 +138,8 @@ final class AgentInk {
         return Self.group(writes).filter { $0.endMs >= since && $0.paths.contains(path) }.reversed()
     }
 
-    /// One sentence per agent: "Claude edited 3 notes and added 1."
+    /// One sentence per agent, the noun said once: "Claude added 1 note,
+    /// edited 2. Codex added 1."
     static func summary(_ runs: [AgentRun]) -> [String] {
         var order: [String] = []
         var added: [String: Set<String>] = [:], edited: [String: Set<String>] = [:]
@@ -152,14 +153,17 @@ final class AgentInk {
                 }
             }
         }
-        func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+        var named = false
+        func count(_ paths: Set<String>, _ verb: String) -> String? {
+            guard !paths.isEmpty else { return nil }
+            defer { named = true }
+            return named ? "\(verb) \(paths.count)" : "\(verb) \(paths.count) note\(paths.count == 1 ? "" : "s")"
+        }
         return order.compactMap { agent in
             let made = added[agent] ?? []
             let changed = (edited[agent] ?? []).subtracting(made)
-            var parts: [String] = []
-            if !changed.isEmpty { parts.append("edited \(count(changed.count, "note"))") }
-            if !made.isEmpty { parts.append("added \(changed.isEmpty ? count(made.count, "note") : String(made.count))") }
-            return parts.isEmpty ? nil : "\(agent) \(parts.joined(separator: " and "))."
+            let parts = [count(made, "added"), count(changed, "edited")].compactMap(\.self)
+            return parts.isEmpty ? nil : "\(agent) \(parts.joined(separator: ", "))."
         }
     }
 
@@ -272,7 +276,7 @@ final class AgentInk {
     #if DEBUG
     /// UI tests: `-KoreAgentInkSeed <json>` writes runs as if pulled, each
     /// `{ "path", "agent", "why"?, "minutesAgo", "added" }`: the note on disk
-    /// as the text after, and the same text without the `added` line before.
+    /// as the text after, and the same text without the `added` lines before.
     /// Each launch starts from its seed alone: runs an earlier one kept or
     /// undid are forgotten.
     func seed(from file: String, vault: Vault) {
@@ -285,7 +289,8 @@ final class AgentInk {
         let nowMs = Int64(now().timeIntervalSince1970 * 1000)
         record(seeds.enumerated().compactMap { index, seed in
             guard let after = try? vault.read(seed.path) else { return nil }
-            let before = seed.added.map { line in after.components(separatedBy: "\n").filter { $0 != line }.joined(separator: "\n") }
+            let added = seed.added?.components(separatedBy: "\n")
+            let before = added.map { added in after.components(separatedBy: "\n").filter { !added.contains($0) }.joined(separator: "\n") }
             return AgentWrite(path: seed.path, agent: seed.agent, why: seed.why, atMs: nowMs - Int64(seed.minutesAgo * 60_000),
                               seq: 1_000_000 + index, before: seed.added == nil ? nil : before, after: after)
         })

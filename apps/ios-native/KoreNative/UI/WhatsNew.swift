@@ -1,124 +1,174 @@
 import SwiftUI
 
-/// "What's new": one rounded card per release, newest first, its changes
-/// grouped as New, Faster and Fixed. Opened from an update, the releases
-/// since the previous version lead under their own heading and the rest wait
-/// behind a button. Tauri's WhatsNewReleases, in a sheet.
+/// "What's new": the version you have, its highlights with a title and one
+/// line each, then a tap away what else it holds and the versions before it.
 struct WhatsNewView: View {
     /// The version before this update, when opened from its toast.
     var since: String? = nil
     var current: String = WhatsNew.version
     var releases: [Changelog.Release] = WhatsNew.releases
     @Environment(\.dismiss) private var dismiss
-    /// How many releases before this update are listed; nil until the person asks for more.
-    @State private var restLimit: Int?
+    /// A page inside takes the sheet to its full height, and keeps it closable.
+    @State private var inside = false
 
-    /// Releases shown before "Show earlier versions", and how many each press adds.
-    static let page = 8
+    /// From the running version on; a build the changelog doesn't know lists everything.
+    private var published: ArraySlice<Changelog.Release> {
+        releases[(releases.firstIndex { $0.version == current } ?? releases.startIndex)...]
+    }
 
     var body: some View {
-        NavigationStack {
-            PageScroll {
-                content
-                    .padding(.horizontal, Tokens.screenMargin)
-                    .padding(.top, Tokens.space2)
-                    .padding(.bottom, Tokens.space6)
-            }
-            .navigationTitle("What's new")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }
-                        .accessibilityLabel("Close")
+        KoreSheet(title: "What’s new", tall: inside) {
+            if let latest = published.first {
+                VStack(alignment: .leading, spacing: Tokens.space5) {
+                    ReleaseNotes(release: latest, leads: true)
+                        .padding(.horizontal, KoreLayout.cardContent)
+                    more(than: latest)
                 }
+                .padding(.top, Tokens.space2)
+            } else {
+                EmptyState(title: "No release notes yet", icon: "Sparkles", message: "Changes show up here with the next version of Kore.")
+                    .padding(.top, Tokens.space6)
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Color(token: Tokens.surface))
         .accessibilityIdentifier("whats-new")
         .onAppear { withAnimation(.koreSnappy) { UnreadUpdate.shared.read() } }
     }
 
-    @ViewBuilder private var content: some View {
-        // Start at the running version; a build the changelog doesn't know lists everything.
-        let installedAt = releases.firstIndex { $0.version == current }
-        let published = installedAt.map { Array(releases[$0...]) } ?? releases
-        if published.isEmpty {
-            EmptyState(title: "No release notes yet", icon: "Sparkles", message: "Changes show up here with the next version of Kore.")
-                .padding(.top, Tokens.space6)
-        } else {
-            let fresh = since.map { Changelog.releases(published, since: $0, current: current) } ?? []
-            let rest = Array(published.dropFirst(fresh.count))
-            let limit = restLimit ?? (fresh.isEmpty ? Self.page : 0)
-            let visible = Array(rest.prefix(limit))
-            let hidden = rest.count - visible.count
-            LazyVStack(alignment: .leading, spacing: Tokens.space3) {
-                if !fresh.isEmpty {
-                    label("New in this update")
-                    ForEach(fresh) { card($0) }
-                    if !visible.isEmpty { label("Earlier").padding(.top, Tokens.space4) }
-                }
-                ForEach(visible) { card($0) }
-                if hidden > 0 {
-                    Button {
-                        restLimit = limit + Self.page * 2
-                    } label: {
-                        Text(visible.isEmpty ? "Show earlier versions" : "Show more")
-                            .font(.inter(15, .medium))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: 44)
-                            .background(Capsule().fill(Color(token: Tokens.surfaceApp)))
+    @ViewBuilder private func more(than latest: Changelog.Release) -> some View {
+        let folded = latest.folded, earlier = Array(published.dropFirst())
+        if !folded.isEmpty || !earlier.isEmpty {
+            KoreCard {
+                if !folded.isEmpty {
+                    let name = folded.allSatisfy { $0.kind == .fixed } ? "Fixed in this version" : "Also in this version"
+                    KoreLinkRow(row: KoreRow(title: name, accessory: .valueChevron("\(folded.reduce(0) { $0 + $1.items.count })"))) {
+                        KorePage { ReleaseGroups(groups: folded, headed: folded.count > 1).padding(.horizontal, KoreLayout.cardContent) }
+                            .koreCollectionTitle(name)
+                            .modifier(InnerPage(inside: $inside, close: { dismiss() }))
                     }
-                    .buttonStyle(PressScaleStyle())
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Tokens.space2)
+                    .accessibilityIdentifier("whats-new-rest")
+                }
+                if !earlier.isEmpty {
+                    KoreLinkRow(row: KoreRow(title: "Earlier versions", accessory: .chevron)) {
+                        EarlierReleases(releases: earlier, fresh: since.map { Changelog.releases(earlier, since: $0, current: current).count } ?? 0)
+                            .modifier(InnerPage(inside: $inside, close: { dismiss() }))
+                    }
+                    .accessibilityIdentifier("whats-new-earlier")
                 }
             }
         }
     }
+}
 
-    private func label(_ text: String) -> some View {
-        Text(text).font(.inter(14, .semibold)).foregroundStyle(Color(token: Tokens.text))
-            .padding(.horizontal, Tokens.space1)
+/// A page of the sheet: the same Close as the first one.
+private struct InnerPage: ViewModifier {
+    @Binding var inside: Bool
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button(action: close) { Label("Close", image: "Close") } }
+            }
+            .onAppear { inside = true }
+            .onDisappear { inside = false }
+    }
+}
+
+private extension Changelog.Release {
+    /// What waits behind a row: with no highlights to lead, everything shows at once.
+    var folded: [Changelog.Group] { highlights.isEmpty ? [] : rest }
+}
+
+/// The versions before the one you have; those the same update brought lead.
+private struct EarlierReleases: View {
+    let releases: [Changelog.Release]
+    let fresh: Int
+
+    var body: some View {
+        KorePage {
+            LazyVStack(alignment: .leading, spacing: Tokens.space6) {
+                if fresh > 0 { SectionLabel(text: "New in this update") }
+                ForEach(releases.prefix(fresh)) { ReleaseNotes(release: $0) }
+                if fresh > 0, fresh < releases.count { SectionLabel(text: "Earlier") }
+                ForEach(releases.dropFirst(fresh)) { ReleaseNotes(release: $0) }
+            }
+            .padding(.horizontal, KoreLayout.cardContent)
+        }
+        .koreCollectionTitle("Earlier versions")
+    }
+}
+
+/// One version: its number and day, its highlights, then its other changes.
+private struct ReleaseNotes: View {
+    let release: Changelog.Release
+    /// The version the page is about: larger, with what `folded` holds left to its row.
+    var leads = false
+
+    private var groups: [Changelog.Group] {
+        leads && !release.folded.isEmpty ? [] : release.rest
     }
 
-    private func card(_ release: Changelog.Release) -> some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space4) {
-            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                Text(release.version).font(.inter(15, .semibold)).monospacedDigit().foregroundStyle(Color(token: Tokens.text))
-                if release.version == current {
-                    Text("Installed").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: Tokens.space1) {
+                Text("Kore \(release.version)")
+                    .font(.kore(leads ? .title : .headline))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .accessibilityAddTraits(.isHeader)
                 if let date = release.date.flatMap(Changelog.day) {
-                    Text(date).font(.inter(13)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(date).font(.kore(leads ? .row : .secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
             }
-            ForEach(release.groups, id: \.kind) { group in
-                VStack(alignment: .leading, spacing: Tokens.space2) {
-                    HStack(spacing: 6) {
-                        KoreIcon(name: group.kind.icon, size: 14)
-                        Text(group.kind.title).font(.inter(13, .medium))
+            ForEach(release.highlights, id: \.self) { highlight in
+                HStack(alignment: .top, spacing: Tokens.space3) {
+                    KoreIcon(name: highlight.icon, size: 20)
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .frame(width: Self.icon, height: Self.icon)
+                        .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(highlight.title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
+                        Text(highlight.detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !groups.isEmpty { ReleaseGroups(groups: groups) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static let icon = KoreLayout.target - Tokens.space1
+}
+
+/// Changes as plain lines under New, Faster and Fixed.
+private struct ReleaseGroups: View {
+    let groups: [Changelog.Group]
+    /// Off where the page is already named after its one group.
+    var headed = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space5) {
+            ForEach(groups, id: \.kind) { group in
+                VStack(alignment: .leading, spacing: Tokens.space3) {
+                    if headed {
+                        HStack(spacing: Tokens.space2) {
+                            KoreIcon(name: group.kind.icon, size: 16)
+                            Text(group.kind.title).font(.kore(.secondary, .medium))
+                        }
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                    }
                     ForEach(group.items, id: \.self) { item in
-                        Text(item).font(.inter(15)).foregroundStyle(Color(token: Tokens.textSecondary))
-                            .lineSpacing(2)
+                        Text(item).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.vertical, Tokens.space4 - 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl + 4, style: .continuous).fill(Color(token: Tokens.surfaceApp)))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Kore \(release.version)")
     }
 }
 
@@ -211,7 +261,7 @@ struct UnreadDot: View {
         Circle()
             .fill(Color(token: Tokens.accent))
             .frame(width: 8, height: 8)
-            .overlay(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
+            .decoration(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
             .transition(.scale.combined(with: .opacity))
             .accessibilityHidden(true)
     }

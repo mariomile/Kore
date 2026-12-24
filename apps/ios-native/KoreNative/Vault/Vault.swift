@@ -25,10 +25,16 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     /// The title to show: a daily note named by its date (`2026-12-03`)
     /// reads as the day, "Thursday 3 December", like Today shows it.
     var displayTitle: String {
-        guard title.utf8.count == 10, let day = Self.isoDay.date(from: title) else { return title }
         // Tauri's daily title (`EEEE, MMMM d`, its mdy default): "Tuesday, December 8".
-        return DatePrefs.mobileDayTitle(day)
+        Self.day(titled: title).map { DatePrefs.mobileDayTitle($0) } ?? title
     }
+
+    /// The name as a source at the foot of a page: a day with its weekday and
+    /// year ("Tue, December 22nd, 2026"), since a list's days can be years apart.
+    var sourceTitle: String { Self.day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
+
+    /// The day a note titled by its date is about.
+    static func day(titled title: String) -> Date? { title.utf8.count == 10 ? isoDay.date(from: title) : nil }
 
     private static let isoDay: DateFormatter = {
         let formatter = DateFormatter()
@@ -50,6 +56,9 @@ extension [NoteSummary] {
 /// across them comes from the app's own index of the vault (`VaultIndex`).
 struct Vault: Sendable {
     let root: URL
+    /// Set when this is no vault but the way to one file outside any
+    /// (`OutsideFile.home`): the folder that file is in.
+    var outside: URL?
 
     /// The App Group the app and its widgets share: the vault lives in its
     /// container so the Today widget reads the same files.
@@ -285,29 +294,96 @@ struct Vault: Sendable {
 
     /// Writes `next(what the note holds)` to `path`: over the text it read,
     /// or, when there was no file, only as a new one. A file that appeared
-    /// in between is read and decided again, never replaced unread.
+    /// in between (another app's) is read and decided again, never replaced unread.
     func change(_ path: String, _ next: (String?) throws -> String) throws {
         let target = url(for: path)
-        for _ in 0..<3 {
-            let onDisk = try Self.existingText(target)
-            let text = try next(onDisk)
-            if onDisk != nil {
-                try text.write(to: target, atomically: true, encoding: .utf8)
-                Vault.wrote(target)
-                return
+        try Self.writing(target) {
+            if outside != nil {
+                try Self.inPlace(target) { place in
+                    // Gone from its folder: never made again.
+                    guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
+                    try Self.swapIn(Data(next(onDisk).utf8), at: place)
+                }
+                return Vault.wrote(target)
             }
-            // A daily note's folder may not exist yet: the first keystroke creates both.
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            do {
-                if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
-                try Data(text.utf8).write(to: target, options: .withoutOverwriting)
-                Vault.wrote(target)
-                return
-            } catch CocoaError.fileWriteFileExists {
-                continue
+            for _ in 0..<3 {
+                let onDisk = try Self.existingText(target)
+                let text = try next(onDisk)
+                if onDisk != nil {
+                    try text.write(to: target, atomically: true, encoding: .utf8)
+                    Vault.wrote(target)
+                    return
+                }
+                // A daily note's folder may not exist yet: the first keystroke creates both.
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                do {
+                    if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
+                    try Data(text.utf8).write(to: target, options: .withoutOverwriting)
+                    Vault.wrote(target)
+                    return
+                } catch CocoaError.fileWriteFileExists {
+                    continue
+                }
             }
+            throw CocoaError(.fileWriteFileExists)
         }
-        throw CocoaError(.fileWriteFileExists)
+    }
+
+    /// Changes a file's bytes from what it holds now (a canvas after an
+    /// edit). Nil from `next` leaves the file as it is.
+    func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
+        let target = url(for: path)
+        try Self.writing(target) {
+            if outside != nil {
+                try Self.inPlace(target) { place in
+                    if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
+                }
+            } else {
+                guard let data = try next(Data(contentsOf: target)) else { return }
+                try data.write(to: target, options: .atomic)
+            }
+            Vault.wrote(target)
+        }
+    }
+
+    /// Reads and writes a file another app may hold too. iCloud Drive and any
+    /// app that has it open wait meanwhile, so none writes between the two.
+    /// One that doesn't let go in time fails this write, never the next.
+    private static func inPlace(_ target: URL, _ body: (URL) throws -> Void) throws {
+        #if canImport(Darwin)
+        let coordinator = NSFileCoordinator()
+        let limit = DispatchWorkItem { coordinator.cancel() }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3, execute: limit)
+        defer { limit.cancel() }
+        var refused: NSError?
+        var failure: Error?
+        coordinator.coordinate(writingItemAt: target, options: .forMerging, error: &refused) { place in
+            do { try body(place) } catch { failure = error }
+        }
+        if let error = refused ?? failure { throw error }
+        #else
+        try body(target)
+        #endif
+    }
+
+    /// Puts `data` in place of a file: all of it or none, with the file's own
+    /// dates, tags and permissions. In a folder Kore may not write in, it goes
+    /// straight into the file, which gets its old bytes back if that fails.
+    private static func swapIn(_ data: Data, at target: URL) throws {
+        let fm = FileManager.default
+        // A swap only asks the folder: a locked file stays as it is.
+        guard fm.isWritableFile(atPath: target.path) else { throw CocoaError(.fileWriteNoPermission) }
+        if let place = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true) {
+            defer { try? fm.removeItem(at: place) }
+            let next = place.appendingPathComponent(target.lastPathComponent)
+            try data.write(to: next)
+            if (try? fm.replaceItemAt(target, withItemAt: next)) != nil { return }
+        }
+        let old = try Data(contentsOf: target)
+        do { try data.write(to: target) } catch {
+            try? old.write(to: target)
+            throw error
+        }
     }
 
     /// Takes moved lines back out of `path` (an undone move), only where
@@ -316,22 +392,21 @@ struct Vault: Sendable {
     /// it. False, and nothing written, when they are gone or there are two
     /// copies: the newer one may be pasted text that must stay.
     func removeBlock(_ landing: BlockLanding, from path: String) throws -> Bool {
-        let text = try read(path) as NSString
-        let piece = landing.piece as NSString
-        let found: NSRange
-        // Lines written after them since (another copy pasted below) leave
-        // the note starting with the text the move left.
-        if text.hasPrefix(landing.text) {
-            found = NSRange(location: landing.at, length: piece.length)
-        } else {
-            guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
-            found = only
+        try writing(path) {
+            let text = try read(path) as NSString
+            let piece = landing.piece as NSString
+            let found: NSRange
+            // Lines written after them since (another copy pasted below) leave
+            // the note starting with the text the move left.
+            if text.hasPrefix(landing.text) {
+                found = NSRange(location: landing.at, length: piece.length)
+            } else {
+                guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
+                found = only
+            }
+            try change(path) { _ in text.replacingCharacters(in: found, with: "") }
+            return true
         }
-        try change(path) { onDisk in
-            guard onDisk == text as String else { throw CocoaError(.fileWriteUnknown) }
-            return text.replacingCharacters(in: found, with: "")
-        }
-        return true
     }
 
     /// The range of `piece` when it starts a line exactly once in `text`.
@@ -418,13 +493,18 @@ struct Vault: Sendable {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // These would end or split the `![[name]]` that embeds it.
         let name = given.components(separatedBy: CharacterSet(charactersIn: "#^|[]")).joined(separator: "-")
+        return Self.freeURL(named: name, in: dir)
+    }
+
+    /// `name` in `folder`, or the first free "name 2" after it.
+    static func freeURL(named name: String, in folder: URL) -> URL {
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
-        var file = name, n = 2
-        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
-            file = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
-            n += 1
+        var file = name, copy = 2
+        while present(folder.appendingPathComponent(file)) {
+            file = ext.isEmpty ? "\(stem) \(copy)" : "\(stem) \(copy).\(ext)"
+            copy += 1
         }
-        return dir.appendingPathComponent(file)
+        return folder.appendingPathComponent(file)
     }
 
     // MARK: First launch

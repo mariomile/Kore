@@ -76,6 +76,7 @@ extension NoteEditor.Coordinator {
             textView.typingAttributes = styler.baseAttributes
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
+        if let openedLine, caretLine(textView.textStorage.string as NSString, textView.selectedRange.location).location != openedLine.line { self.openedLine = nil }
         (textView as? NoteTextView)?.updateCaret()
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
@@ -164,8 +165,9 @@ extension NoteEditor.Coordinator {
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
-    /// `[[#Heading]]`: scrolls to that section of this note.
-    func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
+    /// `[[#Heading]]`: scrolls to that section of this note, which may just
+    /// be opening on it (`arriving`).
+    func jumpToHeading(_ target: String, in view: NoteTextView, arriving: Bool = false) -> Bool {
         guard target.hasPrefix("#") else { return false }
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
@@ -176,7 +178,7 @@ extension NoteEditor.Coordinator {
             return true
         }
         Haptics.selection()
-        view.reveal(found)
+        view.reveal(found, arriving: arriving)
         return true
     }
 
@@ -431,7 +433,7 @@ extension NoteEditor.Coordinator {
             zoomBlock(at: start)
             return
         }
-        guard let box = checkbox(at: point, in: view) else { return }
+        guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
         let checked = setDone(box, in: view)
         (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
@@ -480,16 +482,12 @@ extension NoteEditor.Coordinator {
         guard let view = textView, let line = taggedLine, NSMaxRange(line) <= view.textStorage.length else { return }
         let text = view.textStorage.string as NSString
         let converted = TagLineConversion.convert(line: text.substring(with: line), tag: tag)
-        guard let created = try? vault.createLinkedNote(titled: converted.title) else {
+        guard let created = try? tools.createLinkedNote(titled: converted.title) else {
             Haptics.notify(.error)
             return
         }
         // The tag lives in the new note's Type field, never as a body line.
-        if let source = try? vault.read(created) {
-            let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
-            try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
-            Vault.wrote(vault.url(for: created))
-        }
+        _ = try? tools.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
         // A name already taken got a numbered file: the link names the file.
         let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension

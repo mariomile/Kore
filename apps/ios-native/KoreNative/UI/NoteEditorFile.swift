@@ -38,7 +38,7 @@ extension NoteEditor.Coordinator {
         crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
         seedText = stored.isEmpty ? seedProvider?() : nil
-        let text = seedText ?? Self.seeded(stored)
+        let text = seedText ?? opened(stored)
         // Decided on load, never per keystroke: typing a new title would
         // otherwise flash the old name above it until the rename settles.
         let naming = vault.naming
@@ -49,6 +49,8 @@ extension NoteEditor.Coordinator {
         if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
             inlineName = DatePrefs.mobileDayTitle(day)
         }
+        // The bar names a file outside the vault.
+        if outside != nil { inlineName = nil }
         if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
         styler.demotesTitleLine = inlineName != nil
         let storage = view.textStorage
@@ -63,7 +65,7 @@ extension NoteEditor.Coordinator {
         // A new text from disk: nothing typed before it can be undone into it.
         view.undoManager?.removeAllActions()
         placeTitleLine()
-        placeholder?.isHidden = !text.isEmpty
+        placeholder?.isHidden = !NoteText.asksPrompt(text as NSString)
         view.setNeedsLayout()
         PerfBench.lap("placed")
         refreshProperties(text)
@@ -72,7 +74,6 @@ extension NoteEditor.Coordinator {
         (view as? NoteTextView)?.picked = nil
         refreshOutline()
         inkMarks?.refresh()
-        tintLines()
         guardWritingTools(text, in: view)
         PerfBench.lap("load_done")
         PerfBench.stamp("editor_loaded")
@@ -122,16 +123,26 @@ extension NoteEditor.Coordinator {
         return change
     }
 
-    /// A link into this note named a heading or a block: scroll to it, once.
-    private func revealAnchor(in view: UITextView) {
+    /// This note was opened at a place in it: scroll there, once.
+    func revealAnchor(in view: UITextView) {
         guard let anchor = IntentInbox.shared.anchor, anchor.path == path, let page = view as? NoteTextView else { return }
         IntentInbox.shared.anchor = nil
-        if anchor.find { showMatch(anchor.target, in: page) } else { _ = jumpToHeading("#" + anchor.target, in: page) }
+        switch anchor.spot {
+        case .fragment(let target): _ = jumpToHeading("#" + target, in: page, arriving: true)
+        case .words(let words): showMatch(words, in: page)
+        case .offset(let offset):
+            let text = page.textStorage.string as NSString
+            // A property has no line here: the note opens at its top.
+            guard offset >= text.length - NoteText.splitFrontmatter(text as String).1.utf16.count else { return }
+            // The note may have grown shorter since it was read.
+            var start = 0, end = 0
+            text.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: min(max(0, offset), text.length), length: 0))
+            show(NSRange(location: start, length: end - start), in: page)
+        }
     }
 
-    /// A search result opened: its words scroll into view under a soft
-    /// accent wash that fades, as the result row marks them (Tauri's
-    /// `searchText`). The whole query first, else its longest word.
+    /// A search result opened: shows its words, as the result row marks them
+    /// (Tauri's `searchText`). The whole query first, else its longest word.
     private func showMatch(_ query: String, in view: NoteTextView) {
         let text = view.textStorage.string as NSString
         let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
@@ -140,8 +151,12 @@ extension NoteEditor.Coordinator {
            let word = query.split(separator: " ").map(String.init).filter({ $0.count > 1 && !$0.contains(":") }).max(by: { $0.count < $1.count }) {
             range = text.range(of: word, options: options)
         }
-        guard range.location != NSNotFound else { return }
-        view.reveal(range.location)
+        if range.location != NSNotFound { show(range, in: view) }
+    }
+
+    /// Opens the note on `range`, under a soft accent wash that fades.
+    private func show(_ range: NSRange, in view: NoteTextView) {
+        view.reveal(range.location, arriving: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak view] in
             guard let view, let start = view.position(from: view.beginningOfDocument, offset: range.location),
                   let end = view.position(from: start, offset: range.length),
@@ -211,9 +226,9 @@ extension NoteEditor.Coordinator {
             guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
             // The fields are read off the main thread: a type that numbers
             // its notes looks through them all for the next one.
-            let vault = self.vault
+            let tools = self.tools
             Task { @MainActor [weak self] in
-                let fields = await Task.detached(priority: .userInitiated) { vault.startingFields(for: tag) }.value
+                let fields = await Task.detached(priority: .userInitiated) { tools.startingFields(for: tag) }.value
                 self?.transformText { NoteText.joining($0, tag: tag, fields: fields) }
                 Haptics.notify(.success)
             }
@@ -226,7 +241,16 @@ extension NoteEditor.Coordinator {
         }
         let io = self.io
         chrome.written = { await withCheckedContinuation { done in io.async { done.resume() } } }
-        chrome.tintLines = { [weak self] in self?.tintLines() }
+        chrome.checkDisk = { [weak self] in self?.diskChanged() }
+        chrome.shownText = { [weak self] in
+            guard let self, let text = self.textView?.textStorage.string else { return nil }
+            return self.toDisk(self.saved(text))
+        }
+        chrome.saveNow = { [weak self] in
+            self?.closePostWords()
+            self?.flush()
+        }
+        chrome.writersChanged = { [weak self] in self?.inkMarks?.refresh() }
         chrome.openOutline = { [weak self] in (self?.textView as? NoteTextView)?.openOutline() }
         observe(.koreNoteChangedOnDisk) { [weak self] note in
             guard let self, let changed = note.object as? String, changed == self.path else { return }
@@ -294,7 +318,11 @@ extension NoteEditor.Coordinator {
         // A file that is gone reads as empty, as load() reads it: a
         // note deleted elsewhere must leave this page, or the next
         // keystroke would write it back on every device.
-        let disk = (try? self.vault.read(self.path)) ?? ""
+        let read = try? self.vault.read(self.path)
+        // Another app may be halfway through its own file, or have taken it
+        // away: what this page shows stays.
+        if outside != nil, read == nil { return }
+        let disk = read ?? ""
         guard disk != self.base else {
             ScrollProbe.log("disk_change_ignored \(self.path)")
             return
@@ -400,23 +428,6 @@ extension NoteEditor.Coordinator {
         DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
     }
 
-    /// The agents' lines in their own washes (Tauri's line authors), in
-    /// the text as it is now: what changed since has no agent.
-    private func tintLines() {
-        guard let view = textView else { return }
-        tints += 1
-        guard let known = chrome.lineAgents else { return styler.setLineWash([:], in: view.textStorage) }
-        // Compared line by line off the main thread; only the latest counts.
-        let turn = tints, text = view.textStorage.string
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = known.carried(to: text).byWords
-            DispatchQueue.main.async {
-                guard let self, self.tints == turn, let view = self.textView else { return }
-                self.styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
-            }
-        }
-    }
-
     /// Replaces the text with what `change` makes of it (nil keeps it), the
     /// caret where it was, and saves like typing. Not `undoable`: Undo
     /// never takes it back, and it is saved at once.
@@ -440,6 +451,9 @@ extension NoteEditor.Coordinator {
             styler.restyleLines(view.textStorage, at: [old])
         }
     }
+
+    /// What the editor shows for `stored`: a file outside the vault as it is.
+    private func opened(_ stored: String) -> String { outside == nil ? Self.seeded(stored) : stored }
 
     /// An empty body opens on one empty bullet when Start with a bullet
     /// is on (`default-bullet.ts`). A new titled note (`# `) keeps its heading.
@@ -492,7 +506,7 @@ extension NoteEditor.Coordinator {
         if textView?.markedTextRange != nil { scheduleSave(); return }
         // What load showed for the file, untouched: nothing to write (a
         // whitespace-only file shown as an empty bullet stays as it is).
-        guard shown != Self.seeded(fromDisk(base)) || seedText != nil else { return }
+        guard shown != opened(fromDisk(base)) || seedText != nil else { return }
         let lf = saved(shown)
         let text = toDisk(lf)
         guard text != base else { return }
@@ -506,7 +520,8 @@ extension NoteEditor.Coordinator {
         let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves
         let file = vault.url(for: path)
         NoteWrites.shared.began(file)
-        io.async { [weak self] in
+        io.async { [weak self, leave] in
+            defer { withExtendedLifetime(leave) {} }
             let start = DispatchTime.now().uptimeNanoseconds
             var failure: Error?
             let outcome: Vault.EditOutcome?

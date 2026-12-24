@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// One thing the AI does while a reply is on its way.
 enum ChatNow: Equatable, Sendable {
@@ -104,5 +105,27 @@ extension ChatEvent {
     /// A tool call starts, with the notes its input names.
     static func began(_ tool: String, input: [String: Any]) -> ChatEvent {
         .began(tool, notes: input["paths"] as? [String] ?? (input["path"] as? String).map { [$0] } ?? [])
+    }
+}
+
+/// The words for what the AI does now, each on screen long enough to be read.
+@MainActor
+@Observable
+final class ChatPhrase {
+    private(set) var shown: ChatStatus?
+    @ObservationIgnored private var since = Date.distantPast
+    /// The tools said so far, or skipped for a newer one.
+    @ObservationIgnored private var said = 0
+
+    /// Says a tool not yet said, then what goes on now, each in its turn.
+    func follow(_ progress: ChatProgress, name: (String) -> String) async {
+        while true {
+            try? await Task.sleep(for: .seconds(ChatStatus.wait(since: since, now: Date())))
+            guard !Task.isCancelled else { return }
+            let next = progress.next(said: said).status(name: name)
+            if next != shown { (shown, since) = (next, Date()) }
+            guard said != progress.begun else { return }
+            said = progress.begun
+        }
     }
 }

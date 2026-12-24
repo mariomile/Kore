@@ -264,7 +264,7 @@ extension NoteEditor.Coordinator {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
             markdown = NotePickerRows.wikiLink(stem: stem, title: note.title, text: words)
         } else {
-            guard let created = try? vault.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
+            guard let created = try? tools.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
             let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
             let free = stem == Vault.slug(words) || stem == Vault.titleStem(words)

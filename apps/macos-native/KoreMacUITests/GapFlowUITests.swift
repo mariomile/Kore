@@ -51,16 +51,23 @@ final class GapFlowUITests: KoreBlockFlowTestCase {
         sleep(1)
         var text: String { (editor.value as? String) ?? "" }
         editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
+        let start = Date()
+        func tell(_ step: String) {
+            print("[e2e] gaps \(step), \(String(format: "%.2f", -start.timeIntervalSinceNow)) s after the first key, on disk: \((file(holding: "# Gaps steps") ?? "").suffix(20).debugDescription)")
+        }
         editor.typeText("- Harbour")
         for _ in 1...3 { editor.typeKey(.return, modifierFlags: []) }
         XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "out of the list and a line further: \(text.debugDescription)")
         shot(app, "gaps-steps-1-empty-line")
+        tell("1-empty-line")
         editor.typeText("Tide")
         XCTAssertTrue(text.hasSuffix("- Harbour\n\n\nTide"), "the word is on the caret's line: \(text.debugDescription)")
         shot(app, "gaps-steps-2-word")
+        tell("2-word")
         for _ in 1...4 { editor.typeKey(.delete, modifierFlags: []) }
         XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "deleted, the lines are as before: \(text.debugDescription)")
         shot(app, "gaps-steps-3-deleted")
+        tell("3-deleted")
         let saved = waitForFile("- Harbour") { $0.hasSuffix("- Harbour\n\n\n") }
         XCTAssertTrue(saved.hasSuffix("- Harbour\n\n\n"), "and on disk: \(saved.debugDescription)")
     }

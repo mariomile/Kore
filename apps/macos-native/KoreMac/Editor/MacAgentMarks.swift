@@ -237,14 +237,14 @@ final class MacAgentMarks {
         return marks
     }
 
-    /// The first line of `block` that shows, or the first of the table or code
+    /// The first line of `block` that shows, or the first of the table, callout or code
     /// that line is in, which reads as one piece; nil when all of it is folded
     /// away.
     private func markedLine(of block: AgentBlock, in text: NSString, _ view: MacNoteTextView) -> (line: NSRange, boxed: Bool)? {
         for line in block.lines where NSMaxRange(line.range) <= text.length {
             // As it stands now: Return at its end leaves the mark on the words.
             let whole = text.lineRange(for: NSRange(location: line.range.location, length: 0))
-            guard let box = BlockModel.atom(at: whole, in: text, fences: session.styler.fences) else {
+            guard let box = BlockModel.whole(at: whole, in: text, fences: session.styler.fences) else {
                 if view.shows(whole) { return (whole, false) }
                 continue
             }

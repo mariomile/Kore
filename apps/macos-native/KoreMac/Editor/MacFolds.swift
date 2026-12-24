@@ -5,30 +5,27 @@ import AppKit
 /// so nobody types where nothing is drawn. Headings and bullets are here;
 /// callouts, which say in the file how they start, in MacCalloutFolds.
 extension MacMarkdownStyler {
-    /// Every line after `start` whose first word starts with `sign`, code
-    /// skipped. It looks for the sign, not at every line: this runs on each
-    /// key in a note with folds.
-    private static func heads(_ sign: String, in text: NSString, fences: [NSRange], from start: Int) -> [(line: NSRange, raw: String)] {
-        var heads: [(line: NSRange, raw: String)] = []
+    /// Every line after `start` that has `sign` in it, code skipped. It looks
+    /// for the sign, not at every line: this runs on each key in a note with folds.
+    static func lines(with sign: String, in text: NSString, fences: [NSRange], from start: Int = 0) -> [NSRange] {
+        var lines: [NSRange] = []
         var from = start
         while from < text.length {
             let found = text.range(of: sign, options: .literal, range: NSRange(location: from, length: text.length - from))
             guard found.location != NSNotFound else { break }
             let line = text.paragraphRange(for: found)
+            if !fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) { lines.append(line) }
             from = NSMaxRange(line)
-            let lead = text.substring(with: NSRange(location: line.location, length: found.location - line.location))
-            guard lead.allSatisfy({ $0 == " " || $0 == "\t" }), !fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) else { continue }
-            heads.append((line, text.substring(with: trimmingNewline(line, text))))
         }
-        return heads
+        return lines
     }
 
     /// Each heading's section: the lines after it up to the next heading of
     /// its level or higher. One in `folded` (by its line as typed) starts folded.
     static func headingFolds(in text: NSString, fences: [NSRange], folded: Set<String>, from start: Int = 0) -> [FoldSection] {
-        let heads = Self.heads("#", in: text, fences: fences, from: start).compactMap { head -> (line: NSRange, raw: String, level: Int)? in
-            let raw = head.raw.trimmingCharacters(in: .whitespaces)
-            return headingLevel(raw).map { (head.line, raw, $0) }
+        let heads = lines(with: "#", in: text, fences: fences, from: start).compactMap { line -> (line: NSRange, raw: String, level: Int)? in
+            let raw = text.substring(with: trimmingNewline(line, text)).trimmingCharacters(in: .whitespaces)
+            return headingLevel(raw).map { (line, raw, $0) }
         }
         return heads.enumerated().map { index, head in
             let start = NSMaxRange(head.line)
@@ -40,7 +37,9 @@ extension MacMarkdownStyler {
     /// Each bullet folded shut (written `+ `, as Meowdown's flat lists save a
     /// collapsed one) with the lines nested under it, if any yet.
     static func bulletFolds(in text: NSString, fences: [NSRange], from start: Int = 0) -> [FoldSection] {
-        heads("+ ", in: text, fences: fences, from: start).filter { ListItem.parse($0.raw)?.kind == .bullet }.map { line, _ in
+        lines(with: "+ ", in: text, fences: fences, from: start).compactMap { line in
+            let raw = text.substring(with: trimmingNewline(line, text))
+            guard isFoldedBullet(raw), ListItem.parse(raw)?.kind == .bullet else { return nil }
             let block = BlockModel.block(at: line, in: text, fences: fences)
             return FoldSection(line: line, body: NSRange(location: NSMaxRange(line), length: max(0, NSMaxRange(block) - NSMaxRange(line))),
                                key: "list:", startsFolded: true)

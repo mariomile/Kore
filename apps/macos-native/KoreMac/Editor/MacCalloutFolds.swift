@@ -7,16 +7,7 @@ import AppKit
 extension MacMarkdownStyler {
     /// Every callout of the note with a fold sign, code skipped.
     static func calloutFolds(in text: NSString, fences: [NSRange]) -> [FoldSection] {
-        var heads: [NSRange] = []
-        var from = 0
-        while from < text.length {
-            let sign = text.range(of: "[!", options: .literal, range: NSRange(location: from, length: text.length - from))
-            guard sign.location != NSNotFound else { break }
-            let line = text.paragraphRange(for: sign)
-            if !fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) { heads.append(line) }
-            from = NSMaxRange(line)
-        }
-        return FoldSection.callouts(in: text, heads: heads)
+        FoldSection.callouts(in: text, heads: lines(with: "[!", in: text, fences: fences))
     }
 
     /// The callout that can fold at `location`, on its title or in its body.

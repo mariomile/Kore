@@ -215,6 +215,7 @@ card_files.page(outside / "lake-loop.pdf", 595, 842, f"BT /F2 34 Tf 60 740 Td (L
 card_files.picture(outside / "map.png", 480, 300, lambda x, y: (120, 180, 200) if (x - .5) ** 2 * 2.6 + (y - .5) ** 2 < .05 else (214, 226, 200))
 (outside / "trail.html").write_text("<!doctype html><meta charset=utf-8><style>body{margin:56px;font:20px/1.5 system-ui;background:#fff;color:#17181c}h1{font-size:44px;margin:0 0 12px}</style><h1>The lake loop</h1><p>Start from the north car park and keep the water on your left.</p>")
 (outside / "route-notes.md").write_text("# Route notes\n\nStart early, the north car park is full by nine.\n\n![Map](map.png)\n\n- [x] Print the map\n- [ ] Check the weather\n\nThe way back is on the east side.\n")
+(outside / "loop-notes.md").write_text("# Loop notes\n\n![[lake-loop.pdf]]\n\nThe end.\n")
 (outside / "board.canvas").write_text(json.dumps({"nodes": [
     {"id": "a", "type": "text", "text": "North car park", "x": 0, "y": 0, "width": 240, "height": 120, "color": "4"},
     {"id": "b", "type": "file", "file": "route-notes.md", "x": 340, "y": 0, "width": 260, "height": 200}], "edges": [{"id": "e", "fromNode": "a", "toNode": "b"}]}))

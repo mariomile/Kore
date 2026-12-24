@@ -108,6 +108,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.unfoldAll(in: storage)
             text.placeEmbedsSoon()
         }
+        // A file the note names: beside it when the note is outside the vault, else the vault's.
+        let openFile: (String) -> Void = { [outside] name in
+            if let outside { MacSession.current?.openLink(name, from: outside) } else { _ = MacSession.current?.openFile(name) }
+        }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
                 // The line grows to the room its card asks for.
@@ -142,7 +146,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return MacMediaCard(file: file, kind: kind, name: name, onHeight: keep)
                 case .pdf(let file, let embed):
                     return NSHostingView(rootView: MacPDFCard(file: CardFile(at: file), title: VaultMedia.pdfName(embed.name), actions: actions, onHeight: keep) {
-                        _ = MacSession.current?.openFile(embed.path)
+                        openFile(embed.path)
                     })
                 case .video(let preview):
                     return MacVideoCard(preview: preview, onHeight: keep) { [weak text, weak block] seconds in
@@ -204,10 +208,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onReadingOffset = { offset in
             NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
         }
-        text.onOpenPicture = { [outside] source in
-            let name = source.removingPercentEncoding ?? source
-            if let outside { MacSession.current?.openLink(name, from: outside) } else { _ = MacSession.current?.openFile(name) }
-        }
+        text.onOpenPicture = { source in openFile(source.removingPercentEncoding ?? source) }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
             AISelection.show(in: text, vault: session.tools)

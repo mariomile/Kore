@@ -25,6 +25,16 @@ final class OutsidePageFlowUITests: KoreFlowTestCase {
         return app
     }
 
+    func testAPDFInANoteOpensFromBesideIt() {
+        let app = start()
+        open("loop-notes.md", in: app)
+        let card = element(app, "embed.pdf")
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "the PDF beside the note shows as a card")
+        shot(app, "outside-note-pdf")
+        card.click()
+        XCTAssertTrue(element(app, "outside.header").staticTexts["lake-loop.pdf"].waitForExistence(timeout: 15), "a click opens it")
+    }
+
     func testANoteIsWrittenInPlaceThenItsCopyGoesInTheVault() throws {
         let app = start()
         open("route-notes.md", in: app)

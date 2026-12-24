@@ -5,6 +5,8 @@ import SwiftUI
 /// vault" and its •••. In a split it is the pane's title line too.
 struct OutsideHeader: View {
     let watch: OutsideWatch
+    /// A vault file with no page of its own (a `.txt`): there is nothing to add.
+    let vaultPath: String?
     /// Nothing to show or add: the file went before this page opened it.
     let lost: Bool
     @Binding var showsCode: Bool
@@ -16,8 +18,6 @@ struct OutsideHeader: View {
 
     private var file: OutsideFile { watch.file }
     private var route: MacRoute { .outside(file.url.path) }
-    /// A vault file with no page of its own (a `.txt`): there is nothing to add.
-    let vaultPath: String?
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {

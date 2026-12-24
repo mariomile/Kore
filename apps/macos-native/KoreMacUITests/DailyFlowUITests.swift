@@ -106,9 +106,10 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     /// The first element that goes by `name`: macOS 27 gives a menu button its
-    /// words as the title, macOS 26 as the label.
+    /// words as the title, macOS 26 as the label; plain words are a value, a
+    /// heading's a label (and `staticTexts` never finds a heading).
     func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", name, name, name)).firstMatch
     }
 
     /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
@@ -117,6 +118,11 @@ class KoreFlowTestCase: XCTestCase {
     /// The caller checks what the pick did. A right-click menu needs none of this.
     func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
         button.click()
+        pickOpen(app, title)
+    }
+
+    /// The same from a menu that is already open.
+    func pickOpen(_ app: XCUIApplication, _ title: String) {
         let item = app.menuItems[title].firstMatch
         if item.waitForExistence(timeout: 3) { return item.click() }
         let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -310,7 +316,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
 }
 
 /// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
-/// pill opens Add event, and Add to daily note writes it under Meetings.
+/// pill opens the add dialog, and Add to daily note writes it under Meetings.
 final class EventFlowUITests: KoreFlowTestCase {
     func testAnEventPillAddsTheMeetingToTheDaily() {
         let app = launch(["-KoreDemoEvents"])
@@ -318,12 +324,13 @@ final class EventFlowUITests: KoreFlowTestCase {
         let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
         XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
         pill.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
-        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
-        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
+        let add = app.buttons["Add to daily note"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "a meeting with no note opens the add dialog")
+        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Make a note for the meeting too'")).firstMatch
+        XCTAssertTrue(backlink.exists, "the dialog offers a note for the meeting")
         shot(app, "add-event")
-        app.buttons["Add to daily note"].firstMatch.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
+        add.click()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10), "the dialog closes once written")
         // On disk first (the vault the app writes), then in the open editor.
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])

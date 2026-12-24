@@ -57,7 +57,7 @@ private struct FolderFilePill: View {
         }
         .buttonStyle(KorePress(scale: 0.99))
         .onPointer { hovering = $0 }
-        .contextMenu { MenuItems(items: FileMenu.actions(file.path, store: store, session: session)) }
+        .contextMenu { MenuItems(items: MenuAction.attachment(file.path, store: store, session: session)) }
         .accessibilityLabel("\(file.kindName), \(file.title)")
         .accessibilityIdentifier("folder.file")
     }

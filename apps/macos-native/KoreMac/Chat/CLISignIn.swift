@@ -108,7 +108,7 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
         process.standardOutput = output
         process.standardError = output
         return try await withTaskCancellationHandler {
-            do { try process.run() } catch { throw AgentCLI.Failure(message: "Could not start \(name).") }
+            do { try process.run() } catch { throw AgentCLI.Failure(message: "Couldn’t start \(name).") }
             // A cancel that came before the start found nothing to stop.
             if Task.isCancelled { process.terminate() }
             var lines: [String] = []

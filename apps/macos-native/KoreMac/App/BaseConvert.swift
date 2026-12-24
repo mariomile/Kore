@@ -290,7 +290,7 @@ enum BaseConvert {
                 let text = try vault.read(path)
                 plan = Self.plan(path: path, base: try BaseFile.parse(text))
             } catch {
-                report.skipped.append((path, "it couldn't be read (\((error as? BaseError)?.message ?? error.localizedDescription))"))
+                report.skipped.append((path, "it couldn’t be read (\((error as? BaseError)?.message ?? error.localizedDescription))"))
                 continue
             }
             switch plan {

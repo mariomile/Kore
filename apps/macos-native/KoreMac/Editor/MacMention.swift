@@ -37,6 +37,8 @@ extension MacMarkdownStyler {
               !LinkLooks.namesItself(text.substring(with: label), href) else { return }
         s.addAttributes([.foregroundColor: MacTokens.ns(.text), .macChip: MacChip.mention.rawValue,
                          .macMention: MacMention(href: href, icons: previewsAllowed)], range: label)
+        // The pill says it is a link.
+        s.removeAttribute(.underlineStyle, range: label)
         // Medium, as a mention reads; a title's words, and bold or italic
         // ones, keep their own face.
         let plain = MacAppearance.noteFont(base.pointSize)

@@ -4,10 +4,10 @@ import SwiftUI
 /// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
 /// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
 /// its sandboxed frame), any ` ```embed ` of a private note (a lock row), or
-/// a line that is one embed: a note, a video or audio file, a YouTube
+/// a line that is one embed: a note, a video or audio file, a PDF, a YouTube
 /// Preview; the body it holds and the room it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), video(MacVideoPreview) }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), pdf(URL, EmbedSyntax.FileEmbed), video(MacVideoPreview) }
 
     let body: String
     let kind: Kind
@@ -38,6 +38,7 @@ final class MacEmbedBlock: NSObject {
         case .locked: "l:" + body
         case .note: "n:" + body
         case .media: "f:" + body
+        case .pdf: "p:" + body
         case .video: "v:" + body
         }
     }
@@ -50,7 +51,7 @@ final class MacEmbedBlock: NSObject {
     /// The card stands for one line, not a fence.
     var isLine: Bool {
         switch kind {
-        case .note, .media, .video: true
+        case .note, .media, .pdf, .video: true
         case .collection, .diagram, .math, .html, .locked: false
         }
     }

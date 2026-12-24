@@ -66,10 +66,9 @@ enum ContextSources {
     /// Paths in the "(Attached notes: [[Title]] (path: a/b.md), ...)" line the
     /// model reads, in order and without repeats.
     static func paths(in question: String) -> [String] {
-        guard let range = question.range(of: "\n\n(Attached notes: ") else { return [] }
+        guard var rest = ChatMessage.attachedNotes(in: question) else { return [] }
         var seen = Set<String>()
         var out: [String] = []
-        var rest = question[range.upperBound...]
         while let open = rest.range(of: "(path: ") {
             let after = rest[open.upperBound...]
             // Up to the next note or the line's end: a name may hold a ")".

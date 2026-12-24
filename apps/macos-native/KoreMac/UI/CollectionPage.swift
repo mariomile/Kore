@@ -155,13 +155,13 @@ struct CollectionPage: View {
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
         let rows = TypeLens.search(viewRows(view, notes: notes, based: based), query, properties: type.properties)
         if notes.isEmpty, base != nil {
-            EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
+            EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base’s filters show up here.")
         } else if notes.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
         } else if rows.isEmpty && loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
-            EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")
+            EmptyState(icon: "SearchOff", title: "No matches", detail: TypeLens.noMatch(in: type.name, query: query))
         } else {
             switch view.view {
             case .board:
@@ -235,7 +235,7 @@ struct CollectionPage: View {
         } else {
             note = store.newNote(of: type, values: values)
         }
-        guard let note else { session.notify("Could not create the note", failed: true); return }
+        guard let note else { session.notify("Couldn’t create the note", failed: true); return }
         if title == nil { session.go(.note(note.path)) }
     }
 }
@@ -244,12 +244,13 @@ struct CollectionPage: View {
 struct TypeGlyph: View {
     let type: NoteType
     var size: CGFloat = 16
+    var tint = MacTokens.textSecondary
 
     var body: some View {
         if let glyph = type.glyph {
             Text(glyph).font(.system(size: size * 0.95))
         } else {
-            KoreIcon(name: type.symbol ?? "Note", size: size).foregroundStyle(MacTokens.textSecondary)
+            KoreIcon(name: type.symbol ?? "Note", size: size).foregroundStyle(tint)
         }
     }
 }
@@ -361,13 +362,17 @@ private struct CollectionLane: View {
     let create: ([String: FrontmatterValue]) -> Void
     @State private var targeted = false
 
+    /// About to receive a card with a grey accent, whose soft fill alone is
+    /// close to the lane's own tone.
+    private var marked: Bool { targeted && MacTokens.isNeutral }
+
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             HStack(spacing: MacTokens.space2) {
                 if let option = column.option {
                     Circle().fill(MacTokens.optionDot(OptionColor.of(option, colors: field.shownColors))).frame(width: 7, height: 7)
                 }
-                Text(column.label).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                Text(column.label).font(MacTokens.row).foregroundStyle(marked ? MacTokens.text : MacTokens.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
                 Text("\(column.rows.count)").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                 Button {
@@ -397,6 +402,10 @@ private struct CollectionLane: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
             .fill(targeted ? MacTokens.accentSoft : MacTokens.surfaceApp))
+        .overlay {
+            RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+                .strokeBorder(marked ? MacTokens.accentMark : .clear, lineWidth: 1.5)
+        }
         .dropDestination(for: String.self) { paths, _ in
             for path in paths {
                 guard let from = lanes.first(where: { $0.rows.contains { $0.note.path == path } }),

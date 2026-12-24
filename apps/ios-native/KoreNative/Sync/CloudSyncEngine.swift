@@ -42,6 +42,8 @@ actor CloudSyncEngine {
     /// Largest note Kore Cloud stores (D1 caps a row at 2 MB), and the
     /// Worker's own words for one past it (apps/cloud/src/sync.ts).
     static let maxSourceBytes = 1_000_000
+    /// Whether a note's text goes to Kore Cloud: a private or outsized one stays on the device.
+    static func sends(_ text: String) -> Bool { !NoteText.isPrivate(text) && text.utf8.count <= maxSourceBytes }
     static let tooLarge = "larger than Kore Cloud stores (1 MB)"
     /// This app's own words: Kore Cloud only ever sees text.
     static let notText = "not UTF-8 text"
@@ -738,7 +740,13 @@ actor CloudSyncEngine {
         let staying = removals.isEmpty ? [:] : Dictionary(
             Set(state.paths).subtracting(removals.map(\.path)).map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for change in removals {
-            if change.source == nil, let kept = staying[change.path.lowercased()], try respell(change.path, as: kept) { continue }
+            if change.source == nil, let kept = staying[change.path.lowercased()], try Self.respell(change.path, as: kept, in: vault) {
+                state.forget(change.path)
+                removed.insert(change.path)
+                movedAway[change.path] = kept
+                changed.insert(kept)
+                continue
+            }
             try land(change)
         }
         for twin in state.deferredTwins {
@@ -749,20 +757,16 @@ actor CloudSyncEngine {
         state.save()
     }
 
-    /// The old path of a move that changed only capitals is the note itself:
-    /// its file takes the new name instead of going to the trash. False when
-    /// the two are files of their own.
-    private func respell(_ path: String, as kept: String) throws -> Bool {
+    /// The old path of a move that changed only capitals is the file itself:
+    /// it takes the new name instead of going to the trash. False when the
+    /// two are files of their own.
+    static func respell(_ path: String, as kept: String, in vault: Vault) throws -> Bool {
         let old = vault.url(for: path), new = vault.url(for: kept)
         let number = { (url: URL) in
             try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
         }
         guard let file = number(old), file == number(new) else { return false }
         guard rename(old.path, new.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
-        state.forget(path)
-        removed.insert(path)
-        movedAway[path] = kept
-        changed.insert(kept)
         return true
     }
 

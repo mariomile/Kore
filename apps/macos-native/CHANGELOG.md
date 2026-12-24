@@ -7,6 +7,17 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.52 (2026-12-24)
+
+> A note shows what its type is made of
+
+### New
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one quiet line, "3 not in Person". Open it to add a field to every note of the type, or take it out of this one, each with Undo.
+- Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+
+### Fixed
+- ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
+
 ## 0.2.51 (2026-12-24)
 
 > Kore Native is now just Kore
@@ -25,6 +36,8 @@ words for the person using the app.
 - **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
 - Shift-Tab with part of a list selected keeps exactly your words selected, and Undo after a corrected word leaves no letters behind.
 - The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
+- A note's properties are there when you come back to it, and in both halves of a split.
+- A long note stays at the line you are reading when the sidebar, a split or the window changes its width.
 - Words you type or paste right above a divider, a table or other text stay a paragraph of their own in Obsidian and other Markdown apps too.
 - Bold, italic and link keys on an empty line under a list keep the caret between their marks.
 - Quitting right after you type no longer leaves Kore stuck.

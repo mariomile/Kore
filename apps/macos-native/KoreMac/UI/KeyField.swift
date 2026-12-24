@@ -18,6 +18,8 @@ struct KeyField: NSViewRepresentable {
     var submit: () -> Void = {}
     /// ⇧Return, where it means something else than Return.
     var submitBack: (() -> Void)? = nil
+    /// ⌥Return: what else the lit row can do.
+    var submitOption: (() -> Void)? = nil
     var cancel: () -> Void = {}
     var leave: () -> Void = {}
     /// Names the field to the page's key watch and the flows.
@@ -26,7 +28,8 @@ struct KeyField: NSViewRepresentable {
     var wraps = false
     /// Opens with its text selected, else with the caret at its end.
     var selectsAll = true
-    /// A higher number asks for the keyboard again, the text selected.
+    /// A higher number asks for the keyboard again, the text selected or
+    /// the caret at its end, as when it opened.
     var focusRequest = 0
     /// ↑ and ↓, for a picker's lit row.
     var keys: ((Arrow) -> Void)? = nil
@@ -65,7 +68,7 @@ struct KeyField: NSViewRepresentable {
         style(field)
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
-            DispatchQueue.main.async { [weak field] in field?.selectText(nil) }
+            DispatchQueue.main.async { [weak field] in field?.takeKeyboard() }
         }
     }
 
@@ -101,9 +104,14 @@ struct KeyField: NSViewRepresentable {
             asked = true
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window === window else { return }
-                window.makeFirstResponder(self)
-                if !self.selectsAll { self.currentEditor()?.selectedRange = NSRange(location: (self.stringValue as NSString).length, length: 0) }
+                self.takeKeyboard()
             }
+        }
+
+        func takeKeyboard() {
+            if selectsAll { return selectText(nil) }
+            window?.makeFirstResponder(self)
+            currentEditor()?.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
         }
     }
 
@@ -156,6 +164,7 @@ struct KeyField: NSViewRepresentable {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)) where parent.submitBack != nil && NSApp.currentEvent?.modifierFlags.contains(.shift) == true:
                 parent.submitBack?(); return true
+            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) where parent.submitOption != nil: parent.submitOption?(); return true
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
             case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
             case #selector(NSResponder.moveDown(_:)) where parent.keys != nil: parent.keys?(.down); return true

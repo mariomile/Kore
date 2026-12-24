@@ -3,6 +3,24 @@ import XCTest
 
 /// The month view's day tiles (core's day-digests.ts), read from files.
 final class DayDigestTests: XCTestCase {
+    func testAMeetingIsOnFromItsStartUntilItsEnd() {
+        let start = Date(timeIntervalSince1970: 1_000), end = Date(timeIntervalSince1970: 4_000)
+        func moment(_ at: TimeInterval) -> DayMoment { DayMoment(start: start, end: end, at: Date(timeIntervalSince1970: at)) }
+        XCTAssertEqual(moment(999), .ahead)
+        XCTAssertEqual(moment(1_000), .now)
+        XCTAssertEqual(moment(3_999), .now)
+        XCTAssertEqual(moment(4_000), .past)
+    }
+
+    func testAnEmptyWeekAsksForWordsUntilItIsOver() {
+        let now = Date(timeIntervalSince1970: 1_798_027_200) // Wed 23 Dec 2026
+        let week = IsoWeek(date: now)
+        XCTAssertEqual(week.key, "2026-W52")
+        XCTAssertEqual(week.prompt(now: now), "What matters this week?")
+        XCTAssertEqual(week.adding(weeks: 1).prompt(now: now), "What matters this week?")
+        XCTAssertEqual(week.adding(weeks: -1).prompt(now: now), "Nothing written this week")
+    }
+
     func testDigestsCountTheDailyItsTasksDueTasksAndNotesMade() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -33,11 +51,34 @@ final class DayDigestTests: XCTestCase {
         XCTAssertEqual(d[tomorrow]?.hasNote, false)
     }
 
+    func testADaySaysWhatIsDoneThenDueOrOpenThenMade() {
+        let day = DayDigest(date: .now, tasksDone: 2, tasksTotal: 5, notesMade: 1, hasNote: true)
+        XCTAssertEqual(day.marks.map(\.words), ["2 done", "3 open", "1 note"])
+        XCTAssertEqual(DayDigest(date: .now, tasksTotal: 3, tasksDue: 4, notesMade: 2).marks.map(\.words), ["4 due", "2 notes"], "due tasks stand for the open ones")
+        XCTAssertEqual(DayDigest(date: .now, hasNote: true).marks, [])
+    }
+
+    func testAMonthAddsUpInOneSentence() {
+        let days = [DayDigest(date: .now, preview: "Coffee", tasksDone: 1), DayDigest(date: .now, tasksDone: 1, notesMade: 1)]
+        XCTAssertEqual(days.monthSentence, "1 day written, 2 tasks done, 1 note made")
+        XCTAssertEqual([DayDigest]().monthSentence, "0 days written, 0 tasks done, 0 notes made")
+    }
+
     func testMonthGridIsWholeWeeks() {
         let dec = DateComponents(calendar: .current, year: 2026, month: 12, day: 15).date!
         let weeks = MonthGrid.weeks(of: dec)
         XCTAssertTrue(weeks.allSatisfy { $0.count == 7 })
         XCTAssertTrue(weeks.flatMap { $0 }.contains { Calendar.current.component(.day, from: $0) == 31 && Calendar.current.component(.month, from: $0) == 12 })
-        XCTAssertEqual(Calendar.current.component(.weekday, from: weeks[0][0]), Calendar.current.firstWeekday)
+        XCTAssertEqual(Calendar.current.component(.weekday, from: weeks[0][0]), DatePrefs.calendar.firstWeekday)
+    }
+
+    /// A page asks its prompt until something is written under its title.
+    func testAnEmptyPageAsksItsPrompt() {
+        for text in ["", "- ", "# Week 51\n\n- [ ] ", "---\ntype: week\n---\n", "---\ntype: week\n---\n\n- "] {
+            XCTAssertTrue(NoteText.asksPrompt(text as NSString), text)
+        }
+        for text in ["words", "words ", "- one\n- ", "# Week 51", "# Week 51 ", "- [x] ", "---\ntype: week\n---\nwords\n"] {
+            XCTAssertFalse(NoteText.asksPrompt(text as NSString), text)
+        }
     }
 }

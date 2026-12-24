@@ -42,7 +42,7 @@ struct GlideShift: ViewModifier, Animatable {
 class PageCard: NSView {
     /// The width the front page centres its content in, nil when it fills the card.
     var column: CGFloat?
-    /// Its pages sit in cards of their own (a split tab): it draws no surface.
+    /// A split tab's pages, each with its own place on it: it draws no surface.
     var tiled = false {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }

@@ -20,12 +20,12 @@ struct ClashBanner: View {
     let answer: (ClashAnswer) -> Void
 
     var body: some View {
-        HStack(spacing: MacTokens.space3) {
-            KoreIcon(name: "Info", size: 16).foregroundStyle(MacTokens.accent)
-            Text("The same lines changed somewhere else. Yours is saved; pick what to keep.")
-                .font(MacTokens.font(MacTokens.textSm, .medium))
-                .foregroundStyle(MacTokens.text)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: MacTokens.space2) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("The same lines changed somewhere else").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text("Yours is saved. Pick what to keep.").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: MacTokens.space2)
             choice("Keep mine", .mine)
             choice("Load theirs", .theirs)
@@ -42,15 +42,6 @@ struct ClashBanner: View {
     }
 
     private func choice(_ title: String, _ value: ClashAnswer) -> some View {
-        Button { withAnimation(MacTokens.snappy) { answer(value) } } label: {
-            Text(title)
-                .font(MacTokens.font(MacTokens.textSm, .semibold))
-                .foregroundStyle(MacTokens.text)
-                .lineLimit(1)
-                .padding(.horizontal, MacTokens.space3)
-                .frame(height: 28)
-                .background(Capsule().fill(MacTokens.surface))
-        }
-        .buttonStyle(.korePlain)
+        SettingsButton(title: title) { withAnimation(MacTokens.snappy) { answer(value) } }
     }
 }

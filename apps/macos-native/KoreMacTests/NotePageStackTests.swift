@@ -68,37 +68,13 @@ import XCTest
         return page
     }
 
-    /// Each drawn line of the note on the page: its place, and whether it is the title's.
-    private func lines(_ view: MacNoteTextView) throws -> [(rect: NSRect, isTitle: Bool)] {
-        let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
-        let text = view.string as NSString, styler = try XCTUnwrap(view.styler)
-        let title = MacMarkdownStyler.titleLine(text)
-        let hidden = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
-        var found: [(NSRect, Bool)] = []
-        manager.enumerateTextLayoutFragments(from: content.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            for line in fragment.textLineFragments {
-                let isEmptyLast = line.characterRange.length == 0 && fragment.textLineFragments.count > 1
-                // The frontmatter is not drawn; the empty line hung on its end is.
-                if start < hidden, !isEmptyLast { continue }
-                var place = line.typographicBounds
-                if isEmptyLast, let own = fragment.emptyLastLine(height: styler.lineHeight) { (place.origin.y, place.size.height) = (own.minY, own.maxY - own.minY) }
-                let rect = place.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
-                                          dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
-                found.append((rect, start == title?.location && !isEmptyLast))
-            }
-            return true
-        }
-        return found
-    }
-
     /// Checks the whole column, top to bottom.
     private func expectStacked(_ page: Page, _ step: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let view = page.text, slack: CGFloat = 1
         let used = view.textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0
         let context = "\(step), on \(view.string.debugDescription), TextKit's own height \(used)"
         let header = try XCTUnwrap(view.header), panel = try XCTUnwrap(view.titleAccessory), footer = try XCTUnwrap(view.footer)
-        let lines = try lines(view), title = lines.filter(\.isTitle), body = lines.filter { !$0.isTitle }
+        let lines = try view.drawnLines(), title = lines.filter(\.isTitle), body = lines.filter { !$0.isTitle }
         let opens = MacMarkdownStyler.titleLine(view.string as NSString) != nil
         XCTAssertEqual(panel.isHidden, !opens || page.properties.count == 0, "the properties show under a title: \(context)", file: file, line: line)
 
@@ -147,7 +123,7 @@ import XCTest
     func testTheTitleStandsAtOneHeightInEveryNote() throws {
         func top(_ text: String) throws -> CGFloat {
             let page = try page(text)
-            let title = try XCTUnwrap(lines(page.text).first(where: \.isTitle)?.rect)
+            let title = try XCTUnwrap(page.text.drawnLines().first(where: \.isTitle)?.rect)
             return title.minY - (try XCTUnwrap(page.text.header)).frame.maxY
         }
         let plain = try top("# Made up\n\nWords.\n")
@@ -341,7 +317,7 @@ import XCTest
         view.insertText("# Second name", replacementRange: NSRange(location: NSNotFound, length: 0))
         wait()
         try expectStacked(page, "typed over")
-        let title = try XCTUnwrap(try lines(view).first(where: \.isTitle))
+        let title = try XCTUnwrap(try view.drawnLines().first(where: \.isTitle))
         XCTAssertLessThan(title.rect.minY, view.textContainerOrigin.y + 12, "nothing stands over the title")
     }
 
@@ -429,6 +405,32 @@ import XCTest
         }
     }
 
+    /// A card that ends the note is the card it is with words under it: the
+    /// same room under its last line, the empty last line out of it, and the
+    /// backlinks as far below it as from any text.
+    func testACardThatEndsTheNoteKeepsItsRoom() throws {
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools."
+        for block in [post, "> [!note] Title\n> Last words.", "```\nx\n```", "| a |\n|---|\n| b |"] {
+            func card(_ after: String) throws -> (rect: CGRect, footer: CGFloat, caret: NSRect?) {
+                let note = "# Harbour plan\n" + block
+                let page = try page(note + after, properties: 2, links: 3), view = page.text
+                view.setSelectedRange(NSRange(location: 0, length: 0))
+                wait(0.1)
+                let last = (note as NSString).lineRange(for: NSRange(location: (note as NSString).length - 1, length: 0))
+                let rect = try XCTUnwrap(view.firstRectForLine(last)), footer = try XCTUnwrap(view.footer).frame.minY
+                guard after == "\n" else { return (rect, footer, nil) }
+                view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+                wait(0.1)
+                return (rect, footer, view.caretRect())
+            }
+            let inside = try card("\n\nafter"), last = try card(""), over = try card("\n")
+            XCTAssertEqual(last.rect.height, inside.rect.height, accuracy: 1, "the note's last line: \(block)")
+            XCTAssertEqual(last.footer, last.rect.maxY + MacTokens.space6, accuracy: 1, "the backlinks under it: \(block)")
+            XCTAssertEqual(over.rect.height, inside.rect.height, accuracy: 1, "with an empty line under it: \(block)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(over.caret).minY, over.rect.maxY - 1, "the empty line is outside the card: \(block)")
+        }
+    }
+
     /// A note's empty last line, under every kind of block: the caret stands
     /// where the letter will, before it is typed and once it is deleted, and
     /// the letter is plain text.
@@ -467,7 +469,7 @@ import XCTest
                 let context = "\(marks), \((above + "|" + below).debugDescription)"
                 func place() throws -> (caret: NSRect, last: CGFloat) {
                     wait(0.1)
-                    return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(lines(view).last).rect.minY)
+                    return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(view.drawnLines().last).rect.minY)
                 }
                 view.setSelectedRange(NSRange(location: ("Harbour\n\n" + above as NSString).length, length: 0))
                 let empty = try place()
@@ -591,10 +593,10 @@ import XCTest
     func testAClickBetweenTwoBlocksMovesNothing() throws {
         for note in ["abcdef\n\nghijkl", "- abc\n\n- def", "## abc\n\n> def"] {
             let view = try page(note).text, at = (note as NSString).range(of: "\n\n").location + 1
-            func tops() throws -> [CGFloat] { try lines(view).map(\.rect).filter { $0.height > 1 }.map(\.minY) }
+            func tops() throws -> [CGFloat] { try view.drawnLines().map(\.rect).filter { $0.height > 1 }.map(\.minY) }
             view.setSelectedRange(NSRange(location: 0, length: 0))
             wait(0.1)
-            let before = try tops(), rows = try lines(view).map(\.rect)
+            let before = try tops(), rows = try view.drawnLines().map(\.rect)
             let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
             let gap = try XCTUnwrap(manager.textLayoutFragment(for: XCTUnwrap(content.location(content.documentRange.location, offsetBy: at)))).layoutFragmentFrame
             XCTAssertEqual(before.count, 2, "two lines of words show: \(note.debugDescription)")

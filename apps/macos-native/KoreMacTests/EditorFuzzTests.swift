@@ -47,7 +47,8 @@ import XCTest
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         vault = Vault(root: root)
         try text.write(to: vault.url(for: Self.path), atomically: true, encoding: .utf8)
-        let host = NSHostingView(rootView: MacEditor(path: Self.path, vault: vault, header: Color.clear.frame(height: 24)))
+        let host = NSHostingView(rootView: MacEditor(path: Self.path, vault: vault, header: Color.clear.frame(height: 24),
+                                                      footer: AnyView(Color.clear.frame(height: 40))))
         page.window.contentView = host
         host.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> MacNoteTextView? { (view as? MacNoteTextView) ?? view.subviews.lazy.compactMap(find).first }
@@ -124,12 +125,30 @@ import XCTest
 
     // MARK: Checks
 
-    /// AppKit places its caret a turn or more after the key: what looks wrong
-    /// at once is looked at again before it counts.
-    func caretFault() -> String? {
-        guard misplacedCaret() != nil else { return nil }
-        Self.wait(until: { misplacedCaret() == nil }, for: 0.5)
-        return misplacedCaret()
+    /// AppKit places its caret, and the page its footer, a turn or more after
+    /// the key: what looks wrong at once is looked at again before it counts.
+    func caretFault() -> String? { settled(misplacedCaret) }
+    func footerFault() -> String? { settled(misplacedFooter) }
+
+    private func settled(_ fault: () -> String?) -> String? {
+        guard fault() != nil else { return nil }
+        Self.wait(until: { fault() == nil }, for: 0.5)
+        return fault()
+    }
+
+    private func misplacedFooter() -> String? {
+        guard let footer = view.footer, let lines = try? view.drawnLines() else { return "no footer under the text" }
+        guard let last = lines.max(by: { $0.rect.maxY < $1.rect.maxY }) else { return nil }
+        let gap = footer.frame.minY - last.rect.maxY
+        // A callout or a code block has its own room under its last line, and
+        // a title with no text yet the room its text will have.
+        let own = last.isTitle ? titleRoom : 24
+        return gap < MacTokens.space6 - 1 || gap > MacTokens.space6 + own + 1 ? "footer \(gap)pt under the last line, \(last), lines at \(lines.map(\.rect.maxY)), in \(text.debugDescription)" : nil
+    }
+
+    private var titleRoom: CGFloat {
+        guard let title = MacMarkdownStyler.titleLine(text as NSString), title.length > 0 else { return 0 }
+        return (view.textStorage?.attribute(.paragraphStyle, at: title.location, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
     }
 
     private func misplacedCaret() -> String? {

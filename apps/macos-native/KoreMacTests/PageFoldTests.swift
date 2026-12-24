@@ -205,7 +205,6 @@ import XCTest
         let page = page(lines: 5, footer: AnyView(NoteFoot(path: home.path, links: links).environment(session).environment(store)))
         defer { page.window.close() }
         let footer = try XCTUnwrap(page.text.footer), clip = page.scroll.contentView
-        func place() -> CGFloat { footer.frame.minY - clip.bounds.minY }
 
         wait(1.2)
         var isRead = false
@@ -219,13 +218,14 @@ import XCTest
         wait(0.6)
         let closed = footer.frame.height
         PageFold.perform(.foot) { session.backlinksOpen = true }
-        let open = footer.frame.height, top = place()
+        let open = footer.frame.height, top = footer.frame.minY
         XCTAssertGreaterThan(open, closed + 90, "each source has its title and its lines in the turn of the click")
         for tenth in 1...12 {
             wait(0.1)
             XCTAssertEqual(footer.frame.height, open, accuracy: 0.5, "\(tenth) tenths later")
-            XCTAssertEqual(place(), top, accuracy: 1, "\(tenth) tenths later")
+            XCTAssertEqual(footer.frame.minY, top, accuracy: 0.5, "\(tenth) tenths later")
         }
+        XCTAssertGreaterThanOrEqual(clip.bounds.maxY, footer.frame.maxY, "the page came up to show all of it")
     }
 
     /// One source folded, at the end of a page scrolled all the way down: its

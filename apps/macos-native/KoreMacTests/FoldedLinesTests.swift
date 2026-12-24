@@ -158,4 +158,36 @@ import XCTest
         XCTAssertTrue(session.run(.heading(0)))
         for words in ["Kelp", "Reef", "Foam"] { try await assert(words, shown: true, in: view, "plain text") }
     }
+
+    /// A word marked as misspelt, then folded away or zoomed past: its red
+    /// line goes with it, and comes back with it.
+    func testAMisspeltWordLeavesNoRedDotWhenItsLineIsHidden() async throws {
+        let ways: [(String, String, (EditorSession, Bool) -> Void)] = [
+            ("fold", "- Tide|\n\t- Kelpp\n\nShore", { session, hides in session.fold(at: 0, open: !hides) }),
+            ("zoom", "- Tide|\n\n- Kelpp\n\nShore", { session, hides in session.zoom(in: hides) }),
+        ]
+        for (name, before, turn) in ways {
+            let view = try await editor(before), session = try XCTUnwrap(view.session)
+            view.setSpellingState(NSAttributedString.SpellingState.spelling.rawValue, range: (view.string as NSString).range(of: "Kelpp"))
+            try await LiveWindow.live(0.2)
+            XCTAssertGreaterThan(try redPixels(under: view), 4, "\(name): the word has its red line")
+            turn(session, true)
+            try await LiveWindow.live(0.4)
+            XCTAssertEqual(try redPixels(under: view), 0, "\(name): nothing red is left on the page")
+            turn(session, false)
+            try await LiveWindow.live(0.4)
+            XCTAssertGreaterThan(try redPixels(under: view), 4, "\(name): shown again, the word has its red line")
+        }
+    }
+
+    private func redPixels(under view: MacNoteTextView) throws -> Int {
+        let page = try XCTUnwrap(view.window?.contentView), picture = try XCTUnwrap(page.bitmapImageRepForCachingDisplay(in: page.bounds))
+        page.cacheDisplay(in: page.bounds, to: picture)
+        let image = try XCTUnwrap(picture.cgImage), space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                              space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let inks = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return stride(from: 0, to: image.width * image.height * 4, by: 4).count { inks[$0] > 150 && inks[$0 + 1] < 140 && inks[$0 + 2] < 140 }
+    }
 }

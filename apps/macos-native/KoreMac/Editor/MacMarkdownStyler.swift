@@ -919,6 +919,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let p = NSMutableParagraphStyle()
         p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
         hide[.paragraphStyle] = p
+        hide[.macUnseen] = true
         s.addAttributes(hide, range: line)
     }
 
@@ -1806,6 +1807,8 @@ extension NSAttributedString.Key {
     static let macTitle = NSAttributedString.Key("app.kore.mac.title")
     /// On a folded heading: the fragment draws the "…" pill after it.
     static let macFolded = NSAttributedString.Key("app.kore.mac.folded")
+    /// On a line kept out of sight: nothing of it is drawn (MacUnseenFragment).
+    static let macUnseen = NSAttributedString.Key("app.kore.mac.unseen")
     /// A `---` line drawn as Tauri's divider (MacRuleFragment).
     static let macRule = NSAttributedString.Key("app.kore.mac.rule")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.

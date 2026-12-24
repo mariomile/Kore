@@ -39,6 +39,33 @@ final class BlockGapStepsTests: XCTestCase {
         }
     }
 
+    /// A code block opened right above other lines starts with them, not with
+    /// the break its first mark got while it was still words. Taken back one
+    /// mark at a time, or typed again, the note is the same.
+    func testAFenceTypedAboveABlockTakesNoBreakIntoTheCode() {
+        for mark in ["`", "~"] {
+            for note in ["|\nafter", "|\n\nafter", "a\n\n|\nafter", "|\n- item", "|\n", "|", "|\n\n", "- a\n\n|\n---\n", "|\n```\ncode\n```"] {
+                var page = GapPage(note)
+                let row = page.row
+                var typed = [page.marked]
+                for _ in 0..<3 { page.type(mark); typed.append(page.marked) }
+                XCTAssertEqual(page.marked, note.replacingOccurrences(of: "|", with: String(repeating: mark, count: 3) + "|"), "the lines under it are the code")
+                XCTAssertEqual(page.row, row)
+                for before in typed.dropLast().reversed() {
+                    page.backspace()
+                    XCTAssertEqual(page.marked, before, "one \(mark) less, from \(note.debugDescription)")
+                }
+                page.type(String(repeating: mark, count: 3))
+                XCTAssertEqual(page.marked, typed[3], "typed as one")
+            }
+        }
+        var closed = GapPage("```\ncode\n``|\nafter")
+        closed.type("`")
+        XCTAssertEqual(closed.marked, "```\ncode\n```|\nafter")
+        closed.backspace()
+        XCTAssertEqual(closed.marked, "```\ncode\n``|\nafter", "a closing fence has no break to give back")
+    }
+
     /// Random keys on small notes: Return is one line down, Backspace on an
     /// empty line one up, a letter typed or deleted moves nothing, and an
     /// empty line does not vanish when the caret leaves it.

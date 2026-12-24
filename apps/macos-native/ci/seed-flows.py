@@ -100,6 +100,11 @@ for theme in ("light", "dark"):
         f"email:\nphone:\ncompany:\nmet:\n---\n# Harbur log {theme}\n- ")
     for title in ("Buoy list", "Winch list"):
         (root / f"{title} {theme}.md").write_text(f"# {title} {theme}\n\nKept with [[Harbur log {theme}]].\n")
+# Two notes to go back and forth between, and a long one to stop halfway down (NotePlaceFlowUITests).
+(root / "Placeflow title.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow title\n\nWords under a title line.\n")
+(root / "Placeflow plain.md").write_text("---\nstatus: active\nowner: Bruno\n---\nWords under a drawn name.\n")
+(root / "Placeflow long.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow long\n\n" + "\n\n".join(
+    f"Tide line {i} of the harbour log, long enough to wrap onto a second line of the page at any width, tide after tide." for i in range(1, 161)) + "\n")
 # Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
 (root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.

@@ -20,7 +20,8 @@ concurrency:
 permissions:
   contents: read
 env:
-  IPHONE_REF: claude/project-thread-8mb9ds
+  # iPhone 0.3.52, as uploaded: its branch already holds the next version.
+  IPHONE_REF: 957b3d800ef6ed3661079c7b51130b88cd9e0c76
   PARTS: ${{ inputs.parts || github.event.head_commit.message }}
 jobs:
   shots:

@@ -416,7 +416,12 @@ import XCTest
                 let page = try page(note + after, properties: 2, links: 3), view = page.text
                 view.setSelectedRange(NSRange(location: 0, length: 0))
                 wait(0.1)
-                let last = (note as NSString).lineRange(for: NSRange(location: (note as NSString).length - 1, length: 0))
+                // The last line the card draws on: a code block's closing fence is out of sight.
+                let storage = try XCTUnwrap(view.textStorage), cards: [NSAttributedString.Key] = [.macBlock, .macTable]
+                let drawn = try XCTUnwrap((0..<(note as NSString).length).last { index in
+                    cards.contains { storage.attribute($0, at: index, effectiveRange: nil) != nil }
+                })
+                let last = (note as NSString).lineRange(for: NSRange(location: drawn, length: 0))
                 let rect = try XCTUnwrap(view.firstRectForLine(last)), footer = try XCTUnwrap(view.footer).frame.minY
                 guard after == "\n" else { return (rect, footer, nil) }
                 view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))

@@ -232,6 +232,9 @@ enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
 /// What a model streams back while it answers.
 enum ChatEvent: Sendable {
     case text(String)
+    /// The model is writing a tool call: a long note takes seconds. `began`
+    /// follows once the call is whole.
+    case calling(String)
     /// A tool call starts, with the notes it names.
     case began(String, notes: [String])
     /// The tool that began is over.

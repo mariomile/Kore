@@ -9,6 +9,13 @@ import UIKit
 final class BlockMark: UIView {
     var onToggle: (() -> Void)?
     var on = false { didSet { if on != oldValue { paint(animated: window != nil) } } }
+    /// The block's words for VoiceOver, worked out when it asks: reading every
+    /// block of the page as a selection starts held its motion up.
+    var words: () -> String = { "" }
+    override var accessibilityLabel: String? {
+        get { words() }
+        set {}
+    }
     /// Where the ring sits, in this mark's coordinates.
     var ringCenter: CGPoint = .zero { didSet { if ringCenter != oldValue { setNeedsLayout() } } }
 

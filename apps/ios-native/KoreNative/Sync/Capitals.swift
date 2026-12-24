@@ -15,6 +15,21 @@ extension Vault {
         return true
     }
 
+    /// The path a file found at `path` is listed as: `path` itself, or the
+    /// same with other capitals. Nil when there is none.
+    func listing(of path: String) -> String? {
+        guard FileManager.default.fileExists(atPath: url(for: path).path) else { return nil }
+        if lists(path) { return path }
+        var folder = root, listed: [String] = []
+        for name in path.split(separator: "/").map(String.init) {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
+                  let found = names.first(where: { $0 == name }) ?? names.first(where: { $0.lowercased() == name.lowercased() }) else { return nil }
+            listed.append(found)
+            folder.appendPathComponent(found)
+        }
+        return listed.joined(separator: "/")
+    }
+
     /// The old path of a move that changed only capitals is the file itself:
     /// it takes the new name, `kept`, instead of going to the trash. False
     /// when the two are files of their own.

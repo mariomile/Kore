@@ -27,6 +27,7 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - A note's title, properties, text and backlinks keep their places: they never overlap, and no key slips in among the properties.
 - Every property row has the same height, also in a type's filter and sort.
+- The app no longer risks stopping when two changes to a note are saved at the same moment.
 - Incoming backlinks open and close in one movement, and closed they leave only their line.
 - The title in the bar changes in place, and selecting a block never doubles its words.
 - Swiping right on a wide table inside a note moves its columns and no longer closes the note.

@@ -29,7 +29,13 @@ import XCTest
 
     // MARK: What is drawn
 
-    /// The panel as its screen draws it, in points from its top: at any other
+    /// Two pixels a point on any screen: on a test Mac with one, a thin "+"
+    /// fades below what is counted as ink, and the words fall on whole points.
+    private final class SharpWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
+    /// The panel as its window draws it, in points from its top: at any other
     /// scale the words SwiftUI keeps as pictures would be drawn enlarged.
     private struct Drawing {
         let map: NSBitmapImageRep
@@ -90,10 +96,14 @@ import XCTest
             .frame(width: Self.width, alignment: .topLeading)
             .background(MacTokens.surface)
             .environment(store).environment(session)
-        let host = NSHostingView(rootView: panel)
+        return try await show(panel, width: Self.width, dark: dark)
+    }
+
+    private func show(_ view: some View, width: CGFloat, dark: Bool) async throws -> NSView {
+        let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        host.frame = NSRect(origin: .zero, size: NSSize(width: Self.width, height: host.fittingSize.height))
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: host.fittingSize.height))
+        let window = SharpWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
@@ -207,6 +217,21 @@ import XCTest
         XCTAssertGreaterThan(written.strength(value(row)), empty.strength(value(row)) + 100, "in the text's ink, not in the grey of nothing")
     }
 
+    /// A card that opens above its value has its arrow under the list.
+    func testAPickersListStaysOutOfItsArrow() async throws {
+        let arrow: CGFloat = 13, width: CGFloat = 256
+        let options = (1...16).map { "Berth \($0)" }
+        let picker = ChoicePicker(prompt: "Pick options…", empty: "",
+                                  rows: { PickerChoice.options($0, all: options, picked: options, colors: [:], multi: true) { _ in } }, close: {}, width: width)
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: arrow) }
+            .background(MacTokens.surface)
+        let host = try await show(picker, width: width, dark: false), drawing = try self.drawing(of: host)
+        let bottom = host.bounds.height - arrow
+        print("Executed rows picker: height \(host.bounds.height), over the arrow \(drawing.strength(CGRect(x: 0, y: bottom - 20, width: width, height: 20))), in it \(drawing.strength(CGRect(x: 0, y: bottom, width: width, height: arrow)))")
+        XCTAssertNotNil(drawing.span(CGRect(x: 0, y: bottom - 20, width: width, height: 20)), "the list goes on to the card's edge")
+        XCTAssertNil(drawing.span(CGRect(x: 0, y: bottom, width: width, height: arrow)), "none of it is in the arrow")
+    }
+
     // MARK: The keyboard
 
     func testTheKeyboardMovesNoWord() async throws {
@@ -280,6 +305,39 @@ import XCTest
         try check("back to a word")
         XCTAssertEqual(footer.frame.minY, resting.footer, accuracy: 1, "the page is where it was")
         window.makeFirstResponder(nil)
+    }
+
+    /// As a card closes, the row that comes under the pointer hears it, though
+    /// nobody moved it: the ring stays the only mark.
+    func testAPointerAtRestLightsNoRowBesideTheRing() async throws {
+        let ringed = 6, under = 9 // select and date
+        for keys in [false, true] {
+            let host = try await panel("", dark: false), window = try XCTUnwrap(host.window)
+            func views<Kind: NSView>(_ kind: Kind.Type, _ row: Int) -> [Kind] {
+                MacSession.descendants(of: host).compactMap { $0 as? Kind }.filter { view in
+                    let frame = view.convert(view.bounds, to: host), middle = (CGFloat(row) + 0.5) * Self.pitch
+                    return frame.minX > 100 && (host.isFlipped ? frame : NSRect(x: frame.minX, y: host.bounds.height - frame.maxY, width: frame.width, height: frame.height)).insetBy(dx: 0, dy: 1).contains(NSPoint(x: Self.column + 20, y: middle))
+                }
+            }
+            if keys {
+                let value = try XCTUnwrap(views(PropertyValueKeys.Catcher.self, ringed).first)
+                XCTAssertTrue(window.makeFirstResponder(value))
+                value.keyDown(with: try XCTUnwrap(LiveWindow.events(LiveWindow.right, in: window).first))
+                try await Task.sleep(for: .milliseconds(300))
+                XCTAssertEqual(value.hold, .keys)
+            }
+            let resting = try drawing(of: host).pixels(value(under))
+            let place = host.convert(NSPoint(x: Self.column + 20, y: (CGFloat(under) + 0.5) * Self.pitch), to: nil)
+            let move = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            let sensors = views(PointerSense.Sensor.self, under)
+            XCTAssertFalse(sensors.isEmpty, "the row hears the pointer")
+            for sensor in sensors { sensor.mouseMoved(with: move) }
+            try await Task.sleep(for: .milliseconds(300))
+            let lit = try drawing(of: host).pixels(value(under)) != resting
+            print("Executed rows at rest: keys \(keys) lit \(lit)")
+            XCTAssertEqual(lit, !keys, keys ? "beside a ring it lights nothing" : "without one the row lights")
+        }
     }
 
     func testTheKeyboardWalksTheValuesAndGoesBackToTheNote() {

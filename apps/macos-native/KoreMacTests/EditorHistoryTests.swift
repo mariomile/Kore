@@ -147,4 +147,23 @@ import XCTest
         one.history.manager.undo()
         XCTAssertEqual(text(one), "- [ ] task\n\n")
     }
+
+    /// Code that edits twice in one event, around an Undo and a reload, as the
+    /// app has it: the manager's own groups, none opened here.
+    func testEditsInOneEventNeedNoGroupOfTheirOwn() throws {
+        let view = try XCTUnwrap(one.textView), undo = one.history.manager
+        undo.groupsByEvent = true
+        XCTAssertTrue(window.makeFirstResponder(view))
+        let start = text(one)
+        func write(_ words: String) { view.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
+        write("a")
+        write("b")
+        undo.undo()
+        XCTAssertEqual(text(one), start, "one event is one step")
+        write("c")
+        one.history.clear()
+        write("d")
+        undo.undo()
+        XCTAssertEqual(text(one), "c" + start, "a reload leaves nothing before it")
+    }
 }

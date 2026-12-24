@@ -43,3 +43,30 @@ enum Keychain {
         secrets.withLock { $0[account] = value.flatMap { $0.isEmpty ? nil : $0 } }
     }
 }
+
+/// Linux reads no PDF and no picture.
+enum AttachmentReading {
+    struct Contents {
+        var size: String?
+        var text = ""
+    }
+
+    static func contents(of url: URL) -> Contents { Contents() }
+    static func pdfText(_ data: Data) -> String? { nil }
+}
+
+/// No screen to sign in on.
+enum ChatGPTSignInPage {
+    static func answer(path: String, preferredPort: UInt16, page: (_ redirect: String) -> URL) async throws -> (redirect: String, query: [String: String]) {
+        throw URLError(.unsupportedURL)
+    }
+}
+
+/// No model on this machine.
+struct AppleEngine: ChatEngine {
+    let system: String
+
+    func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { $0.finish(throwing: ChatError.noKey) }
+    }
+}

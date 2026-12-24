@@ -1,7 +1,4 @@
 import Foundation
-import ImageIO
-import PDFKit
-import Vision
 
 /// The rest of Kore's chat tools (packages/core/src/ai/chat/tools.ts and
 /// memory-tools.ts), same names and fields: a type's collection, one property
@@ -266,22 +263,9 @@ extension VaultTools {
             let body = String(NoteText.splitFrontmatter(description).1).trimmingCharacters(in: .whitespacesAndNewlines)
             if !body.isEmpty { return (lines + ["Description:", String(body.prefix(8_000))]).joined(separator: "\n") }
         }
-        var text = ""
-        if url.pathExtension.lowercased() == "pdf" {
-            if let pdf = PDFDocument(url: url) {
-                lines.append("\(pdf.pageCount) pages")
-                text = pdf.string ?? ""
-            }
-        } else if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-            lines.append("\(image.width)x\(image.height) pixels")
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            if (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil {
-                text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-            }
-        }
-        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = AttachmentReading.contents(of: url)
+        if let size = found.size { lines.append(size) }
+        let text = found.text.trimmingCharacters(in: .whitespacesAndNewlines)
         lines.append(text.isEmpty ? "No stored description and no text found in it; this engine does not receive the file itself." : "No stored description. Text found in it:\n" + String(text.prefix(8_000)))
         return lines.joined(separator: "\n")
     }

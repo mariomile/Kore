@@ -7,6 +7,14 @@ import PackageDescription
 /// Files that only an Apple system can run. They leave this list as their
 /// Apple half moves out of the shared folders.
 let appleOnly = [
+    "Chat/AppleEngine.swift",
+    "Chat/AttachmentReading.swift",
+    "Chat/AudioMemos.swift",
+    "Chat/ChatGPTSignInPage.swift",
+    "Chat/ChatPicking.swift",
+    "Chat/Dictation.swift",
+    "Chat/Keychain.swift",
+    "Chat/TauriKeychain.swift",
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",
     "Vault/CardFile.swift",

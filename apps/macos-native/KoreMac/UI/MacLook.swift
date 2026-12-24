@@ -39,17 +39,40 @@ enum MacLook: String, CaseIterable, Identifiable {
 }
 
 /// Flat's page surface, from the sidebar's edge to the window's other three:
-/// the tabs sit on it too, and a hairline is all that parts it from the
-/// sidebar (index.css `[data-visual-theme='flat'] .workspace-main`).
+/// the tabs sit on it too (index.css `[data-visual-theme='flat'] .workspace-main`).
 struct FlatPage: View {
+    /// The room the sidebar column takes, as it opens and closes.
+    let side: CGFloat
+
+    var body: some View {
+        MacTokens.surface.padding(.leading, side).allowsHitTesting(false)
+    }
+}
+
+/// The hairlines around Flat's page, over it so that no pane or swiped page
+/// covers them: one parts it from the sidebar, one the tabs above from a
+/// split's panes, where the lines between those (`PaneLine`) end.
+struct FlatLines: View {
     /// The room the sidebar column takes, as it opens and closes.
     let side: CGFloat
     /// How open the sidebar is, 1 to 0: the rail it folds to has no line.
     let open: CGFloat
+    /// The tabs run above the page, not in the sidebar.
+    let tabsAbove: Bool
+    let split: Bool
 
     var body: some View {
-        MacTokens.surface
+        Color.clear
             .overlay(alignment: .leading) { MacTokens.border.frame(width: 1).opacity(open) }
+            .overlay(alignment: .top) {
+                if split {
+                    MacTokens.border.frame(height: 1)
+                        .opacity(tabsAbove ? 1 : 0)
+                        // The page's top edge, wherever the tabs put it.
+                        .padding(.top, tabsAbove ? MacTokens.titleBar - 1 : 0)
+                        .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: tabsAbove)
+                }
+            }
             .padding(.leading, side)
             .allowsHitTesting(false)
     }

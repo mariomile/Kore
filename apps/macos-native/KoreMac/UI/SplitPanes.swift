@@ -5,8 +5,9 @@ import UniformTypeIdentifiers
 // Split tabs on the Mac (Tauri #1035/#1037, apps/desktop/src/components/
 // split-tab-view.tsx, pane-card.tsx, pane-corner-controls.tsx,
 // pane-launcher.tsx): a tab's panes tiled free, an 8 pt gap between any two
-// with no divider (drag it to resize, double-click it to even the panes out),
-// each pane a card of its own with its split menu in the corner.
+// (drag it to resize, double-click it to even the panes out), each pane a card
+// of its own with its split menu in the corner. Flat has no cards: its panes
+// lie on the one page, and a hairline runs down each gap.
 
 extension EnvironmentValues {
     /// The pane a page is in, for what it opens into itself (the launcher).
@@ -58,6 +59,8 @@ final class PaneArea: PageCard {
     }()
     private var tree: PaneTree?
     private var boxes: [MacPane.ID: PaneBox] = [:]
+    /// Flat's line in each of the tree's gaps, in the same order.
+    private var lines: [PaneLine] = []
     private var focus: MacPane.ID?
     /// The pane a key just moved to, until `place` has it on screen.
     private var keysDue: MacPane.ID?
@@ -100,6 +103,7 @@ final class PaneArea: PageCard {
 
     override func layout() {
         super.layout()
+        drawLines()
         guard let tree else {
             for box in boxes.values { box.frame = bounds }
             return
@@ -107,6 +111,20 @@ final class PaneArea: PageCard {
         let rects = tree.rects(in: bounds, gap: Self.gap)
         for (id, box) in boxes { box.frame = rects[id] ?? bounds }
         window?.invalidateCursorRects(for: self)
+    }
+
+    private func drawLines() {
+        let gaps = look == .flat ? tree?.gaps(in: bounds, gap: Self.gap) ?? [] : []
+        while lines.count > gaps.count { lines.removeLast().removeFromSuperview() }
+        while lines.count < gaps.count {
+            let line = PaneLine()
+            lines.append(line)
+            addSubview(line, positioned: .below, relativeTo: nil)
+        }
+        for (line, gap) in zip(lines, gaps) {
+            line.lay(gap.line(in: bounds), reach: Self.reach(gap))
+            line.held = drag.map { $0.gap.split == gap.split && $0.gap.index == gap.index } ?? false
+        }
     }
 
     // MARK: Focus
@@ -276,8 +294,11 @@ final class PaneArea: PageCard {
 
     // MARK: Resizing
 
+    /// Where the pointer has hold of a gap: 2 pt more on each side.
+    private static func reach(_ gap: PaneTree.Gap) -> CGRect { gap.rect.insetBy(dx: -2, dy: -2) }
+
     private func gap(at point: NSPoint) -> PaneTree.Gap? {
-        tree?.gaps(in: bounds, gap: Self.gap).first { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }
+        tree?.gaps(in: bounds, gap: Self.gap).first { Self.reach($0).contains(point) }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -297,6 +318,7 @@ final class PaneArea: PageCard {
         guard let gap = gap(at: point) else { return super.mouseDown(with: event) }
         if event.clickCount == 2 { onEqualize?(); return }
         drag = (gap, gap.axis == .row ? point.x : point.y)
+        needsLayout = true
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -319,6 +341,7 @@ final class PaneArea: PageCard {
     override func mouseUp(with event: NSEvent) {
         guard let gap = drag?.gap else { return super.mouseUp(with: event) }
         drag = nil
+        needsLayout = true
         if let sizes = tree?.sizes(of: gap.split), sizes != gap.sizes { onResize?(gap.split, sizes) }
     }
 }
@@ -473,13 +496,24 @@ private struct PaneGrip: NSViewRepresentable {
     }
 }
 
-/// One pane's page in its card: the page fills it; in a split it draws the
-/// card's surface and corners itself, and rests a step back while another
-/// pane has the focus (Tauri's opacity-95).
+/// One pane's page: the page fills it; in a split it rests a step back while
+/// another pane has the focus (Tauri's opacity-95).
 final class PaneBox: NSView {
+    /// How a page stands in the window.
+    enum Shape {
+        /// Alone, filling the page's card.
+        case page
+        /// In a split, on a card with a surface and corners of its own.
+        case card
+        /// In Flat's split: square, on the one surface under them all.
+        case tile
+
+        var radius: CGFloat { self == .card ? MacTokens.radiusXl : 0 }
+    }
+
     let pane: MacPane.ID
-    var carded = false {
-        didSet { if carded != oldValue { needsDisplay = true } }
+    var shape = Shape.page {
+        didSet { if shape != oldValue { needsDisplay = true } }
     }
     var dimmed = false {
         didSet { if dimmed != oldValue { alphaValue = dimmed ? 0.95 : 1 } }
@@ -533,12 +567,12 @@ final class PaneBox: NSView {
 
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = carded || sliding ? MacTokens.ns(.surface).cgColor : NSColor.clear.cgColor
-        layer.cornerRadius = carded ? MacTokens.radiusXl : 0
+        layer.backgroundColor = shape == .card || sliding ? MacTokens.ns(.surface).cgColor : NSColor.clear.cgColor
+        layer.cornerRadius = shape.radius
         layer.cornerCurve = .continuous
-        layer.masksToBounds = carded
-        // A card clips to its corners, so only a page filling the window casts it.
-        let shadow = sliding && !carded
+        // A split's panes clip to their place, so only a page filling the window casts a shadow.
+        layer.masksToBounds = shape != .page
+        let shadow = sliding && shape == .page
         layer.shadowColor = NSColor(MacTokens.scrim).cgColor
         layer.shadowOpacity = shadow ? 0.18 : 0
         layer.shadowRadius = shadow ? 12 : 0
@@ -557,11 +591,7 @@ struct PaneRoot: View {
         VStack(spacing: 0) {
             if visibility.split {
                 HStack(spacing: MacTokens.space2) {
-                    Text(session.title(of: page.route))
-                        .font(MacTokens.row)
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    PaneTitle(route: page.route)
                     ViewThatFits(in: .horizontal) {
                         PaneCorner(pane: page.pane, route: page.route, split: true)
                         PaneCorner(pane: page.pane, route: page.route, split: true, compact: true)
@@ -570,7 +600,7 @@ struct PaneRoot: View {
                 }
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.titleBar)
-                // No line under it (Craft: space and tone, never dividers).
+                // No line under it: space and tone part it from the page.
             }
             PageView(route: page.route)
                 .environment(\.paneID, page.pane)
@@ -578,6 +608,23 @@ struct PaneRoot: View {
                 .clipped()
                 .overlay(alignment: .topTrailing) { PageCorner(page: page) }
         }
+    }
+}
+
+/// A split pane's title. On Flat, with no card to stand out, the pane with
+/// the focus wears its title in full ink.
+private struct PaneTitle: View {
+    let route: MacRoute
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+    @AppStorage(MacLook.key) private var look = MacLook.standard
+
+    var body: some View {
+        Text(session.title(of: route))
+            .font(MacTokens.row)
+            .foregroundStyle(look == .flat && visibility.focused ? MacTokens.text : MacTokens.textSecondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

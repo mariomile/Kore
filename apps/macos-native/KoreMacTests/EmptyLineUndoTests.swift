@@ -191,6 +191,21 @@ import XCTest
         }
     }
 
+    /// ⌘B on an empty line, then a word: under a list a break goes in first,
+    /// and the caret still stands between the marks.
+    func testAMarkOnAnEmptyLineTakesTheWordTypedNext() {
+        for note in Self.notes {
+            for caret in emptyLines(note) {
+                open(note, caret: caret)
+                session.history.manager.beginUndoGrouping()
+                view.wrap("**")
+                view.insertText("word", replacementRange: NSRange(location: NSNotFound, length: 0))
+                session.history.manager.endUndoGrouping()
+                XCTAssertTrue(view.string.contains("**word**"), "\(view.string.debugDescription) at \(caret) of \(note.debugDescription)")
+            }
+        }
+    }
+
     /// Six at a time, by chance; the same ones on every machine.
     func testAnyMixIsUndone() {
         var rng = SeededGenerator(state: 2_193_580)

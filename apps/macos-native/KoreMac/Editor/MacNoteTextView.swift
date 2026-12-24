@@ -1952,7 +1952,7 @@ final class MacNoteTextView: NSTextView {
             return
         }
         insertText(mark + inner + mark, replacementRange: sel)
-        setSelectedRange(NSRange(location: sel.location + m, length: sel.length))
+        selectBeforeCaret(sel.length, skipping: m)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -2009,7 +2009,13 @@ final class MacNoteTextView: NSTextView {
         let sel = selectedRange()
         let inner = (string as NSString).substring(with: sel)
         insertText("[[" + inner + "]]", replacementRange: sel)
-        setSelectedRange(NSRange(location: sel.location + 2, length: (inner as NSString).length))
+        selectBeforeCaret(sel.length, skipping: 2)
+    }
+
+    /// Selects the words just written with `closing` characters after them,
+    /// counted back from the caret: a break may have gone in above (BlockGaps).
+    private func selectBeforeCaret(_ length: Int, skipping closing: Int) {
+        setSelectedRange(NSRange(location: selectedRange().location - closing - length, length: length))
     }
 
     /// Folds (false) or opens (true) the caret's heading section.

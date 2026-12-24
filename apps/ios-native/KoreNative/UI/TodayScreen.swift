@@ -32,7 +32,6 @@ struct TodayScreen: View {
     @State private var showMonth = false
     /// Zoomed out to the month (a pinch in on the day).
     @State private var zoomed = false
-    @State private var calendar = DayCalendar()
     /// Weeks the strip has been swiped away from the selected day's week:
     /// browsing never changes the day (Tauri's calendar strip).
     @State private var browsed = 0
@@ -52,16 +51,6 @@ struct TodayScreen: View {
                 .padding(.horizontal, Tokens.space2)
                 // Room under the dots: the page scrolls under the strip.
                 .padding(.vertical, Tokens.space2)
-            // The day's meetings sit here, above the pages, as on Tauri:
-            // they stay put while the note scrolls.
-            DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in
-                store.noteChangedOnDisk(meeting)
-                if let note = store.vault.summary(of: meeting) {
-                    Perf.shared.begin("note_open")
-                    openNote(note)
-                }
-            }
-
             DayPager(day: day, slides: !reduceMotion, onHeading: {
                 guard $0 != (heading ?? day) else { return }
                 // A swipe under the finger has no time to wait for, only frames.
@@ -175,10 +164,9 @@ struct TodayScreen: View {
     private var selecting: Bool { blocks.active && !DayDrop.shared.active }
 
     private var header: some View {
-        // Tauri's three columns: the month centred in the room the settings
-        // button and the pills leave, shrinking or truncating before it
-        // ever runs under them.
-        HeaderColumns {
+        // The month stands beside Settings on every day, so the Today pill
+        // never cuts its name; what blocks are doing is said in the middle.
+        HeaderColumns(centred: selecting || dropTitle != nil) {
             // Pushed onto the Daily stack's path, so a rebuild of the page
             // under it never drops it.
             NavigationLink(value: SettingsRoute()) {
@@ -241,16 +229,17 @@ struct TodayScreen: View {
         .accessibilityLabel("Pick a day, \(visible.formatted(.dateTime.month(.wide).year()))")
     }
 
+    /// On today, its week in the strip: nothing to come back to.
+    private var onToday: Bool { browsed == 0 && Calendar.current.isDate(day, inSameDayAs: today) }
+
     private var pills: some View {
         let week = IsoWeek(date: visible).week
-        let onToday = Calendar.current.isDate(day, inSameDayAs: today)
         return HStack(spacing: 6) {
-            // Away from today, a pill brings you back. The month stays
-            // centred either way (`HeaderColumns`), so it never moves.
-            if !onToday || browsed != 0 {
+            // Away from today, a pill brings you back.
+            if !onToday {
             Button { go(to: .now) } label: {
                 Text("Today")
-                    .font(.kore(.control, .medium))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.text))
             }
             .buttonStyle(HeaderPillStyle())
@@ -262,7 +251,7 @@ struct TodayScreen: View {
                 openNote(IsoWeek(date: visible).summary)
             } label: {
                 Text("W\(week)")
-                    .font(.kore(.control, .medium))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.text))
                     .contentTransition(.numericText())
             }
@@ -301,10 +290,11 @@ private struct HeaderPillStyle: ButtonStyle {
     }
 }
 
-/// Three columns, Tauri's `grid-cols-[1fr_auto_1fr]`: the leading and
-/// trailing views at their own size, the middle one always centred on the
-/// row, shrinking before it runs under either side.
+/// Three columns: the leading and trailing views at their own size, the
+/// middle one centred on the row or beside the leading one, shrinking before
+/// it runs under either side.
 private struct HeaderColumns: Layout {
+    var centred: Bool
     var spacing: CGFloat = Tokens.space2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -314,17 +304,13 @@ private struct HeaderColumns: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let leading = subviews[0].sizeThatFits(.unspecified)
-        let trailing = subviews[2].sizeThatFits(.unspecified)
-        // The two `1fr` columns are equal, so the middle always sits on the
-        // row's centre, as wide as the wider side leaves on both.
-        let side = max(leading.width, trailing.width) + spacing
-        let room = max(0, bounds.width - 2 * side)
+        let leading = subviews[0].sizeThatFits(.unspecified).width + spacing
+        let trailing = subviews[2].sizeThatFits(.unspecified).width + spacing
+        let room = max(0, bounds.width - (centred ? 2 * max(leading, trailing) : leading + trailing))
         let width = min(subviews[1].sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
-        let x = bounds.midX - width / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        subviews[1].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+        subviews[1].place(at: CGPoint(x: centred ? bounds.midX - width / 2 : bounds.minX + leading, y: bounds.midY), anchor: .leading,
                           proposal: ProposedViewSize(width: width, height: bounds.height))
     }
 }
@@ -350,17 +336,25 @@ private struct DayPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, KoreLayout.margin)
                 .padding(.top, Tokens.space2)
-                // Tauri's room under the day before the note's first block (the
-                // card below ends with the same): `pageHeaderFoot`.
+                // The room under the day before the note's first block (the
+                // pieces below end with the same): `pageHeaderFoot`.
                 .padding(.bottom, Tokens.space5)
+            DayEventsStrip(day: day) { meeting in
+                store.noteChangedOnDisk(meeting)
+                if let note = store.vault.summary(of: meeting) {
+                    Perf.shared.begin("note_open")
+                    openNote(note)
+                }
+            }
             // What agents did since you last worked, opening today.
             if Calendar.current.isDateInToday(day) { AwayCard() }
         }
         .environment(store)
         VStack(spacing: 0) {
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "What’s on your mind?", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
+            .modifier(AsksWhichVersion(path: path, title: DatePrefs.mobileDayTitle(day), chrome: chrome))
             // A new daily notes folder moves the day's file.
             .id(path)
         }
@@ -452,6 +446,7 @@ struct MonthPicker: View {
                             .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isThisMonth ? Tokens.accent : Tokens.text))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Capsule().fill(isSelected ? Color(token: Tokens.accentFill) : .clear))
+                            .overlay { TodayRing(isShown: isThisMonth && !isSelected, outline: Capsule()) }
                             .contentShape(Capsule())
                     }
                     .buttonStyle(PressScaleStyle())
@@ -492,7 +487,7 @@ private struct DayDot: View {
     var body: some View {
         let written = hasNote(day)
         Circle()
-            .fill(Color(token: written ? Tokens.textMuted : isTodayAway ? Tokens.accent : .clear))
+            .fill(Color(token: written ? Tokens.textMuted : isTodayAway && !Appearance.isNeutral ? Tokens.accent : .clear))
             .opacity(written ? 0.5 : 1)
             .frame(width: 4, height: 4)
     }
@@ -527,13 +522,14 @@ struct WeekStrip: View {
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.kore(.meta, .medium))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
+                            .font(.kore(.meta))
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
                         Text(day.formatted(.dateTime.day()))
                             .font(.kore(.row, isSelected || isToday ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected || isHovered ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                             .contentTransition(.identity)
                             .frame(width: 36, height: 36)
+                            .overlay { TodayRing(isShown: isToday && !isSelected && !isHovered) }
                             .background {
                                 // Awake under a held block: every day a soft disc
                                 // to aim at; the day under the finger swells,

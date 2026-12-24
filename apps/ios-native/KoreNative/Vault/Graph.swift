@@ -119,7 +119,7 @@ extension Date {
 /// The vault as a graph: who links here, which tags exist. All of it is the
 /// index's; a widget or the share sheet, which have none, get no answer.
 extension Vault {
-    var index: VaultIndex? { VaultIndex.shared(for: root) }
+    var index: VaultIndex? { outside == nil ? VaultIndex.shared(for: root) : nil }
 
     // MARK: Backlinks
 

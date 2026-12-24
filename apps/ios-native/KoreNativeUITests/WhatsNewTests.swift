@@ -1,8 +1,8 @@
 import XCTest
 
 /// What's new (Tauri #918): after an update a toast names the headline
-/// change and opens the release list with "New in this update" first;
-/// Settings, About Kore has the same list.
+/// change and opens What's new on the running version, the skipped ones a tap away;
+/// Settings, About Kore has the same sheet.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/WhatsNewTests
@@ -28,10 +28,14 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Kore updated to'")).firstMatch.exists)
         shot("whats-new-toast")
         open.tap()
-        XCTAssertTrue(app.staticTexts["New in this update"].firstMatch.waitForExistence(timeout: 3), "the releases since lead")
-        XCTAssertTrue(app.staticTexts["Installed"].firstMatch.exists, "the running version is marked")
-        XCTAssertTrue(app.staticTexts["Fixed"].firstMatch.exists, "changes are grouped")
+        let version = app.staticTexts.matching(NSPredicate(format: "label MATCHES 'Kore [0-9.]+'")).firstMatch
+        XCTAssertTrue(version.waitForExistence(timeout: 3), "the running version leads")
         Thread.sleep(forTimeInterval: 0.6)
         shot("whats-new-sheet")
+        let earlier = app.buttons["whats-new-earlier"].firstMatch
+        for _ in 0..<4 where !earlier.isHittable { app.swipeUp() }
+        earlier.tap()
+        XCTAssertTrue(app.staticTexts["New in this update"].firstMatch.waitForExistence(timeout: 3), "the versions the update skipped lead")
+        shot("whats-new-earlier")
     }
 }

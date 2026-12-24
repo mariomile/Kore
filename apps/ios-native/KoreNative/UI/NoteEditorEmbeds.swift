@@ -62,7 +62,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             return .init(title: embed.target, message: "[[\(embed.target)]] doesn’t match a note in this vault.")
         }
         if note.path == path { return .init(title: note.title, message: "This note can’t embed itself.", path: note.path) }
-        guard let source = try? vault.read(note.path) else { return .init(title: note.title, message: "This note can’t be read.", path: note.path) }
+        guard let source = try? tools.read(note.path) else { return .init(title: note.title, message: "This note can’t be read.", path: note.path) }
         guard let markdown = EmbedSyntax.transclusion(source, heading: embed.heading) else {
             return .init(title: note.title, message: "No \(embed.heading?.hasPrefix("^") == true ? "block" : "heading") “\(embed.heading?.trimmingCharacters(in: CharacterSet(charactersIn: "^")) ?? "")” in \(note.title).", path: note.path)
         }
@@ -274,7 +274,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             return
         }
         guard g.state == .began, let view = textView, let (target, note) = heldLink(at: g.location(in: view), in: view),
-              let source = try? vault.read(note.path) else { return }
+              let source = try? tools.read(note.path) else { return }
         let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""
         guard let window = view.window, let hit = view.closestPosition(to: g.location(in: view)) else { return }
         Haptics.impact(.medium)
@@ -319,6 +319,14 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         }
     }
 
+    /// Pictures and files are kept in the vault, beside its notes: a file
+    /// outside it takes none, and says why.
+    func takesFiles() -> Bool {
+        guard outside != nil else { return true }
+        IntentInbox.shared.notice = "Add this file to the vault to keep pictures in it"
+        return false
+    }
+
     /// Saved, then said: a file over Tauri's limit gets the same warning, never a wall.
     func warnIfLarge(_ name: String, bytes: Int) {
         if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.notice = warning }
@@ -327,7 +335,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// A dropped or pasted picture goes to the attachment folder; any other
     /// file to `attachments/`, embedded as `![[name]]`, as Tauri's vault-media plugin.
     func dropFile(_ data: Data, named name: String) {
-        guard let view = textView else { return }
+        guard takesFiles(), let view = textView else { return }
         let ext = (name as NSString).pathExtension.lowercased()
         if ImageEmbed.extensions.contains(ext) {
             embedImage(data, extension: ext, in: view)

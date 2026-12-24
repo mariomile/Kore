@@ -16,37 +16,44 @@ struct AwayCard: View {
         let away = ink.away
         if !away.isEmpty {
             let agents = away.map(\.agent).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                HStack(spacing: Tokens.space2) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: Tokens.space3) {
                     HStack(spacing: -4) {
-                        ForEach(agents, id: \.self) { AgentTile(agent: $0.lowercased(), size: 20) }
+                        ForEach(agents, id: \.self) { agent in
+                            AgentTile(agent: agent.lowercased(), size: 24)
+                                .clipShape(Circle())
+                                // Side by side, each keeps its own edge.
+                                .overlay(Circle().stroke(Color(token: Tokens.surface), lineWidth: 1.5))
+                        }
                     }
-                    Text("While you were away · since \(Self.since(away))")
-                        .font(.inter(13))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .lineLimit(1)
-                }
-                Text(AgentInk.summary(away).joined(separator: " "))
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.text))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AgentInk.summary(away).joined(separator: " "))
+                            .font(.kore(.control))
+                            .foregroundStyle(Color(token: Tokens.text))
+                        Text("Since \(Self.since(away)), while you were away")
+                            .font(.kore(.secondary))
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                    }
                     .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: Tokens.space2) {
-                    InkButton(title: "See changes", icon: "History") { seeing = true }
-                    InkButton(title: "Keep", icon: "CheckCircle") {
+                    InkButton(title: "See changes", look: .filled) { seeing = true }
+                    InkButton(title: "Keep", look: .quiet) {
                         Haptics.selection()
                         withAnimation(.koreSnappy) { ink.keep(away.map(\.id)) }
                     }
                     if away.count == 1 {
-                        InkButton(title: "Undo", icon: "Undo") {
+                        InkButton(title: "Undo", look: .quiet) {
                             withAnimation(.koreSnappy) { ink.undo(away, in: store.vault).announce() }
                         }
                     }
                 }
-                .padding(.top, Tokens.space1)
+                // The buttons' 44 targets reach into the card's inset.
+                .padding(.vertical, -4)
             }
             .padding(Tokens.space4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(token: Tokens.surfaceHover), in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+            .background(Color(token: Tokens.surface), in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
             .padding(.horizontal, Tokens.space4)
             .padding(.bottom, Tokens.space5)
             .accessibilityElement(children: .contain)
@@ -73,28 +80,44 @@ extension InkUndo {
     }
 }
 
-/// A small pill on agent ink: the label and its icon, a 44 pt target.
+/// A small pill on agent ink, a 44 pt target: `line` under a line of the
+/// note; on the away card `filled` is the one to look at first and `quiet`
+/// only its words.
 struct InkButton: View {
+    enum Look {
+        /// Under a line of the note; the one to look at first on a card; the others there.
+        case line, filled, quiet
+
+        var font: Font { self == .line ? .inter(14, .medium) : .kore(.control) }
+        var inset: CGFloat { self == .line ? Tokens.space3 : Tokens.space4 }
+        var height: CGFloat { self == .line ? 32 : 36 }
+    }
     let title: String
-    var icon: String?
+    var look = Look.line
     var selected = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { KoreIcon(name: icon, size: 16) }
-                Text(title).font(.inter(14, .medium))
-            }
-            .foregroundStyle(Color(token: Tokens.text))
-            .padding(.horizontal, Tokens.space3)
-            .frame(height: 32)
-            .background(Color(token: selected ? Tokens.surfaceActive : Tokens.surface), in: Capsule())
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Text(title)
+                .font(look.font)
+                .foregroundStyle(Color(token: look == .quiet ? Tokens.textSecondary : Tokens.text))
+                .padding(.horizontal, look.inset)
+                .frame(height: look.height)
+                .background(Color(token: fill), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityIdentifier("ink-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
+    }
+
+    private var fill: UIColor {
+        switch look {
+        case .line: selected ? Tokens.surfaceActive : Tokens.surface
+        case .filled: Tokens.surfaceHover
+        case .quiet: .clear
+        }
     }
 }
 
@@ -199,7 +222,7 @@ struct InkChanges: View {
             .navigationTitle("Changes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Color(token: Tokens.controlTint)) }
             }
         }
         .presentationDetents([.medium, .large])

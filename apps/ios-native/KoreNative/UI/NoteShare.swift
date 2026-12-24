@@ -17,10 +17,15 @@ enum NoteShare {
 
     /// The share sheet, for a menu that has no `ShareLink`.
     @MainActor static func show(_ note: NoteSummary, in vault: Vault) {
+        show([SharedWords(text: text(note, in: vault), subject: name(note))])
+    }
+
+    /// The share sheet over whatever is on screen.
+    @MainActor static func show(_ items: [Any]) {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
         while let next = top?.presentedViewController { top = next }
         guard let top else { return }
-        let sheet = UIActivityViewController(activityItems: [SharedWords(text: text(note, in: vault), subject: name(note))], applicationActivities: nil)
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         // An iPad hangs the sheet from a place on the page.
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)

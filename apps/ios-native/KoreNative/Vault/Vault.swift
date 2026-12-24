@@ -48,6 +48,9 @@ extension [NoteSummary] {
 /// across them comes from the app's own index of the vault (`VaultIndex`).
 struct Vault: Sendable {
     let root: URL
+    /// Set when this is no vault but the way to one file outside any
+    /// (`OutsideFile.home`): the folder that file is in.
+    var outside: URL?
 
     /// The App Group the app and its widgets share: the vault lives in its
     /// container so the Today widget reads the same files.
@@ -273,6 +276,14 @@ struct Vault: Sendable {
     /// in between is read and decided again, never replaced unread.
     func change(_ path: String, _ next: (String?) throws -> String) throws {
         let target = url(for: path)
+        if outside != nil {
+            try Self.inPlace(target) { place in
+                // Gone from its folder: never made again.
+                guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
+                try Self.swapIn(Data(next(onDisk).utf8), at: place)
+            }
+            return Vault.wrote(target)
+        }
         for _ in 0..<3 {
             let onDisk = try Self.existingText(target)
             let text = try next(onDisk)
@@ -293,6 +304,61 @@ struct Vault: Sendable {
             }
         }
         throw CocoaError(.fileWriteFileExists)
+    }
+
+    /// Changes a file's bytes from what it holds now (a canvas after an
+    /// edit). Nil from `next` leaves the file as it is.
+    func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
+        let target = url(for: path)
+        if outside != nil {
+            try Self.inPlace(target) { place in
+                if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
+            }
+        } else {
+            guard let data = try next(Data(contentsOf: target)) else { return }
+            try data.write(to: target, options: .atomic)
+        }
+        Vault.wrote(target)
+    }
+
+    /// Reads and writes a file another app may hold too. iCloud Drive and any
+    /// app that has it open wait meanwhile, so none writes between the two.
+    /// One that doesn't let go in time fails this write, never the next.
+    private static func inPlace(_ target: URL, _ body: (URL) throws -> Void) throws {
+        #if canImport(Darwin)
+        let coordinator = NSFileCoordinator()
+        let limit = DispatchWorkItem { coordinator.cancel() }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3, execute: limit)
+        defer { limit.cancel() }
+        var refused: NSError?
+        var failure: Error?
+        coordinator.coordinate(writingItemAt: target, options: .forMerging, error: &refused) { place in
+            do { try body(place) } catch { failure = error }
+        }
+        if let error = refused ?? failure { throw error }
+        #else
+        try body(target)
+        #endif
+    }
+
+    /// Puts `data` in place of a file: all of it or none, with the file's own
+    /// dates, tags and permissions. In a folder Kore may not write in, it goes
+    /// straight into the file, which gets its old bytes back if that fails.
+    private static func swapIn(_ data: Data, at target: URL) throws {
+        let fm = FileManager.default
+        // A swap only asks the folder: a locked file stays as it is.
+        guard fm.isWritableFile(atPath: target.path) else { throw CocoaError(.fileWriteNoPermission) }
+        if let place = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true) {
+            defer { try? fm.removeItem(at: place) }
+            let next = place.appendingPathComponent(target.lastPathComponent)
+            try data.write(to: next)
+            if (try? fm.replaceItemAt(target, withItemAt: next)) != nil { return }
+        }
+        let old = try Data(contentsOf: target)
+        do { try data.write(to: target) } catch {
+            try? old.write(to: target)
+            throw error
+        }
     }
 
     /// Takes moved lines back out of `path` (an undone move), only where
@@ -403,13 +469,18 @@ struct Vault: Sendable {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // These would end or split the `![[name]]` that embeds it.
         let name = given.components(separatedBy: CharacterSet(charactersIn: "#^|[]")).joined(separator: "-")
+        return Self.freeURL(named: name, in: dir)
+    }
+
+    /// `name` in `folder`, or the first free "name 2" after it.
+    static func freeURL(named name: String, in folder: URL) -> URL {
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
-        var file = name, n = 2
-        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
-            file = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
-            n += 1
+        var file = name, copy = 2
+        while present(folder.appendingPathComponent(file)) {
+            file = ext.isEmpty ? "\(stem) \(copy)" : "\(stem) \(copy).\(ext)"
+            copy += 1
         }
-        return dir.appendingPathComponent(file)
+        return folder.appendingPathComponent(file)
     }
 
     // MARK: First launch

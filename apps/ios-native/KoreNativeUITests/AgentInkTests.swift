@@ -59,7 +59,7 @@ final class AgentInkTests: XCTestCase {
         continueAfterFailure = false
         launch()
         let card = app.otherElements["agent-away-card"].firstMatch
-        XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.waitForExistence(timeout: 10), "the card sums the runs up per agent")
+        XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note. Claude edited 1."].firstMatch.waitForExistence(timeout: 10), "the card sums the runs up per agent")
         _ = card
         let mark = app.otherElements["agent-ink-mark"].firstMatch
         XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 5), "the dentist line wears a mark with Why")
@@ -80,7 +80,7 @@ final class AgentInkTests: XCTestCase {
         app.buttons["ink-keep"].firstMatch.tap()
         p(1)
         XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "kept runs lose their marks")
-        XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.exists, "and the card")
+        XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1."].firstMatch.exists, "and the card")
         XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist"), "Keep changes no text")
     }
 

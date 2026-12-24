@@ -960,7 +960,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         styleInline(s, lineText, content, active: active, inCard: true, linkFont: heading)
         // Links in a post read as links: underlined, as Tauri's card.
         s.enumerateAttribute(.koreURL, in: content) { value, range, _ in
-            if value != nil { s.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+            if value != nil { s.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: Tokens.accentMark], range: range) }
         }
         guard card.first else { return }
         // The byline: the name in ink, the handle, day and pill quiet.
@@ -1547,6 +1547,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return true
     }
 
+    /// The line under a link's words (`Tokens.linkUnderline`).
+    private func underline(_ s: NSTextStorage, _ range: NSRange) {
+        s.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: Tokens.linkUnderline], range: range)
+    }
+
     /// Syntax on the caret's line is muted; elsewhere it takes no space.
     private func marker(_ s: NSTextStorage, _ range: NSRange, active: Bool) {
         guard range.length > 0 else { return }
@@ -1681,6 +1686,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // In a table's cell the pipe before the alias is escaped: `[[target\|alias]]`.
             if m.range(at: 2).location != NSNotFound, target.hasSuffix("\\") { target.removeLast() }
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: at(m.range))
+            underline(s, at(m.range(at: m.range(at: 2).location == NSNotFound ? 1 : 2)))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             // [[target|alias]] reads as "alias".
             // `[[#Heading]]` reads `#Heading`, as in Tauri.
@@ -1692,6 +1698,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 // the chip's room on its last character.
                 let chip = DateChip(label: label, index: m.range.location)
                 s.addAttributes(hidden, range: at(m.range))
+                s.removeAttribute(.underlineStyle, range: at(m.range))
                 s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
                 chips.append(chip)
             } else {
@@ -1729,11 +1736,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in urls {
             let url = (lineText as NSString).substring(with: m.range)
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
+            underline(s, at(m.range))
         }
         for m in links {
             let href = (lineText as NSString).substring(with: m.range(at: 2)).split(separator: " ").first.map(String.init) ?? ""
             s.removeAttribute(.koreURL, range: at(m.range))
+            s.removeAttribute(.underlineStyle, range: at(m.range))
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: href], range: at(m.range(at: 1)))
+            underline(s, at(m.range(at: 1)))
             // The link's face, keeping what the label's own Markdown did:
             // bold or italic words stay so, their hidden stars stay hidden.
             s.enumerateAttribute(.font, in: at(m.range(at: 1))) { value, run, _ in
@@ -1755,6 +1765,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
                !LinkLooks.namesItself((lineText as NSString).substring(with: label), href) {
                 s.addAttribute(.foregroundColor, value: Tokens.text, range: at(label))
+                s.removeAttribute(.underlineStyle, range: at(label))
                 s.addAttribute(.kern, value: Self.mentionRoom - DateChip.tagPad, range: at(NSRange(location: m.range.location, length: 1)))
                 let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
                 s.addAttribute(.kern, value: lastKern + DateChip.tagPad, range: at(NSRange(location: NSMaxRange(label) - 1, length: 1)))
@@ -1767,6 +1778,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in plains {
             // `<https://…>` reads as its address: a plain link, the brackets hidden.
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: (lineText as NSString).substring(with: m.range(at: 1))], range: at(m.range(at: 1)))
+            underline(s, at(m.range(at: 1)))
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range) - 1, length: 1)), active: active)
         }
@@ -2279,7 +2291,7 @@ struct DateChip {
     var fill: UIColor {
         switch tone {
         case .accent: Tokens.chip
-        case .tag: Tokens.accentSoft
+        case .tag: Tokens.tagFill
         case .neutral, .high, .mention: Tokens.surfaceActive
         }
     }

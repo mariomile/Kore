@@ -157,8 +157,8 @@ struct TypedNoteHeader: View {
                     .accessibilityAction(named: "Remove tag") { model.removeTag(tag) }
                 }
                 Menu {
-                    Button { model.present(.types) } label: { Label(types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
-                    Button { model.addTag() } label: { Label("Add tag", image: "Hash") }
+                    Button { model.present(.types) } label: { MenuLabel(types.isEmpty ? "Add a type" : "Add another type", icon: "Sym-tag") }
+                    Button { model.addTag() } label: { MenuLabel("Add tag", icon: "Hash") }
                 } label: {
                     KoreIcon(name: "Plus", size: 18)
                         .foregroundStyle(Color(token: Tokens.textMuted))
@@ -190,14 +190,14 @@ struct TypedNoteHeader: View {
     private func typeMenu(_ type: NoteType) -> some View {
         let count = store.noteCount(ofType: type.key)
         return Menu {
-            Button { model.present(.types) } label: { Label("Search types", image: "Search") }
-            Button { model.present(.types) } label: { Label("Add a type", image: "Plus") }
-            Button {
-                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { model.openNote(definition) }
-            } label: { Label("Edit \(type.name) fields", image: "Sliders") }
             Button {
                 NotificationCenter.default.post(name: .koreOpenType, object: type.key)
-            } label: { Label("Open all \(count) \(Self.plural(type.name.lowercased(), count))", image: type.symbol ?? "Sym-widget") }
+            } label: { MenuLabel("Open all \(count) \(Self.plural(type.name.lowercased(), count))", icon: type.symbol ?? "Sym-widget") }
+            Button {
+                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { model.openNote(definition) }
+            } label: { MenuLabel("Edit \(type.name) fields", icon: "Sliders") }
+            Button { model.present(.types) } label: { MenuLabel("Search types", icon: "Search") }
+            Button { model.present(.types) } label: { MenuLabel("Add a type", icon: "Sym-tag") }
             Divider()
             Button(role: .destructive) {
                 model.removeTag(type.tag)

@@ -184,7 +184,7 @@ struct TypeEditorSheet: View {
                 Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
                     + ". Move the stored values to the new name, or keep them under the old one?")
             }
-            .alert("Couldn't save the \(type.name) type", isPresented: $failed) {
+            .alert("Couldn’t save the \(type.name) type", isPresented: $failed) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Its note at \(draft.path) has frontmatter Kore can't read. Fix it there, then try again.")
@@ -878,6 +878,7 @@ struct TypeFieldPage: View {
             choiceRow(value: value, choices: property.options.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map { ($0, $0) })
         } else if property.type == "date" {
             DatePicker("Fixed value", selection: Binding(get: { Self.day.date(from: value) ?? Date() }, set: { property.defaultValue = Self.day.string(from: $0) }), displayedComponents: .date)
+                .tint(Color(token: Tokens.controlTint))
                 .font(.kore(.row))
                 .frame(minHeight: KoreLayout.rowSingle)
                 .listRowBackground(Color(token: Tokens.surface))

@@ -22,7 +22,7 @@ struct NoteHeader: View {
             switch part {
             case .top: top
             case .fields:
-                if model.fieldsBelowTitle, model.week == nil {
+                if model.fieldsBelowTitle, model.week == nil, hasFields {
                     fields
                         .padding(.horizontal, Tokens.space4)
                         .padding(.top, Tokens.space2)
@@ -88,14 +88,17 @@ struct NoteHeader: View {
         }
     }
 
+    private var hasFields: Bool { !model.isOutside || !model.head.isEmpty }
+
     @ViewBuilder private var fields: some View {
         if let store = model.store {
             TypedNoteHeader(model: model, folder: folder).environment(store)
-        } else {
+        } else if hasFields {
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 chips
                 pills
             }
+            .disabled(model.readOnly)
         }
     }
 
@@ -573,16 +576,16 @@ final class NoteTextView: UITextView {
         setNeedsLayout()
     }
 
-    /// "Write about your day": where the first line's caret is, wherever
-    /// the header above the text has pushed it.
+    /// "What’s on your mind?": where the first words will stand, after the
+    /// starting bullet when there is one.
     var placeholderLabel: UILabel? { didSet { oldValue?.removeFromSuperview(); placeholderLabel.map(addSubview) } }
 
     private func placePlaceholder() {
         guard let label = placeholderLabel, !label.isHidden else { return }
-        let caret = caretRect(for: beginningOfDocument)
+        let caret = caretRect(for: endOfDocument)
         let size = label.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude))
-        label.frame = CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: caret.midY - size.height / 2,
-                             width: max(0, bounds.width - textContainerInset.left - textContainerInset.right), height: size.height)
+        label.frame = CGRect(x: caret.minX, y: caret.midY - size.height / 2,
+                             width: max(0, bounds.width - caret.minX - textContainerInset.right), height: size.height)
     }
 
     override func layoutSubviews() {

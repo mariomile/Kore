@@ -14,9 +14,9 @@ extension NoteEditor.Coordinator {
         let found = view.isFirstResponder ? slashQuery(in: view) : nil
         if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
         guard let found, found.range.location != slashClosed else { hideSlash(); return }
-        if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: vault) }
+        if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: tools) }
         let types = (chrome.store?.types ?? []).map { SlashMenu.Command.collection($0.tag, $0.name) }
-        let commands = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) } + types).filter { $0.matches(found.query) }
+        let commands = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) } + types).filter { $0.matches(found.query) && (outside == nil || ![.image, .file].contains($0)) }
         guard !commands.isEmpty else { hideSlash(); return }
         slash = found
         let menu: SlashMenu
@@ -106,7 +106,7 @@ extension NoteEditor.Coordinator {
         case .math: insertCodeBlock(language: "math", in: view)
         case .link: insert("[[]]", caretAfter: 2, in: view)
         case .date:
-            let name = ((vault.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
+            let name = ((tools.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
             insert("[[\(name)]] ", caretAfter: nil, in: view)
         case .image:
             imageInsertAt = at
@@ -145,8 +145,8 @@ extension NoteEditor.Coordinator {
     /// `/template`: the template's body at the caret with its placeholders
     /// expanded, its properties merged into the note's.
     private func insertTemplate(_ path: String, in view: UITextView) {
-        guard let source = try? vault.read(path) else { Haptics.notify(.error); return }
-        let values = NoteTemplates.values(title: chrome.title, root: vault.root)
+        guard let source = try? tools.read(path) else { Haptics.notify(.error); return }
+        let values = NoteTemplates.values(title: chrome.title, root: tools.root)
         let result = NoteTemplates.inserting(source, into: view.textStorage.string, at: view.selectedRange.location, values: values)
         styler.needsFullRestyle = true
         view.editWhole(result.text)
@@ -226,7 +226,7 @@ extension NoteEditor.Coordinator {
             .map { (String(before[$0]) as NSString).length } ?? 0
         let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
         let title = words.isEmpty ? "Untitled" : words
-        guard let path = try? vault.createLinkedNote(titled: title) else {
+        guard let path = try? tools.createLinkedNote(titled: title) else {
             Haptics.notify(.error)
             return
         }

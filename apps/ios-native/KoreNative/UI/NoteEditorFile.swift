@@ -38,7 +38,7 @@ extension NoteEditor.Coordinator {
         crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
         seedText = stored.isEmpty ? seedProvider?() : nil
-        let text = seedText ?? Self.seeded(stored)
+        let text = seedText ?? opened(stored)
         // Decided on load, never per keystroke: typing a new title would
         // otherwise flash the old name above it until the rename settles.
         let naming = vault.naming
@@ -49,6 +49,8 @@ extension NoteEditor.Coordinator {
         if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
             inlineName = DatePrefs.mobileDayTitle(day)
         }
+        // The bar names a file outside the vault.
+        if outside != nil { inlineName = nil }
         if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
         styler.demotesTitleLine = inlineName != nil
         let storage = view.textStorage
@@ -63,7 +65,7 @@ extension NoteEditor.Coordinator {
         // A new text from disk: nothing typed before it can be undone into it.
         view.undoManager?.removeAllActions()
         placeTitleLine()
-        placeholder?.isHidden = !text.isEmpty
+        placeholder?.isHidden = !NoteText.asksPrompt(text as NSString)
         view.setNeedsLayout()
         PerfBench.lap("placed")
         refreshProperties(text)
@@ -211,9 +213,9 @@ extension NoteEditor.Coordinator {
             guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
             // The fields are read off the main thread: a type that numbers
             // its notes looks through them all for the next one.
-            let vault = self.vault
+            let tools = self.tools
             Task { @MainActor [weak self] in
-                let fields = await Task.detached(priority: .userInitiated) { vault.startingFields(for: tag) }.value
+                let fields = await Task.detached(priority: .userInitiated) { tools.startingFields(for: tag) }.value
                 self?.transformText { NoteText.joining($0, tag: tag, fields: fields) }
                 Haptics.notify(.success)
             }
@@ -226,6 +228,15 @@ extension NoteEditor.Coordinator {
         }
         let io = self.io
         chrome.written = { await withCheckedContinuation { done in io.async { done.resume() } } }
+        chrome.checkDisk = { [weak self] in self?.diskChanged() }
+        chrome.shownText = { [weak self] in
+            guard let self, let text = self.textView?.textStorage.string else { return nil }
+            return self.toDisk(self.saved(text))
+        }
+        chrome.saveNow = { [weak self] in
+            self?.closePostWords()
+            self?.flush()
+        }
         chrome.tintLines = { [weak self] in self?.tintLines() }
         chrome.openOutline = { [weak self] in (self?.textView as? NoteTextView)?.openOutline() }
         observe(.koreNoteChangedOnDisk) { [weak self] note in
@@ -294,7 +305,11 @@ extension NoteEditor.Coordinator {
         // A file that is gone reads as empty, as load() reads it: a
         // note deleted elsewhere must leave this page, or the next
         // keystroke would write it back on every device.
-        let disk = (try? self.vault.read(self.path)) ?? ""
+        let read = try? self.vault.read(self.path)
+        // Another app may be halfway through its own file, or have taken it
+        // away: what this page shows stays.
+        if outside != nil, read == nil { return }
+        let disk = read ?? ""
         guard disk != self.base else {
             ScrollProbe.log("disk_change_ignored \(self.path)")
             return
@@ -441,6 +456,9 @@ extension NoteEditor.Coordinator {
         }
     }
 
+    /// What the editor shows for `stored`: a file outside the vault as it is.
+    private func opened(_ stored: String) -> String { outside == nil ? Self.seeded(stored) : stored }
+
     /// An empty body opens on one empty bullet when Start with a bullet
     /// is on (`default-bullet.ts`). A new titled note (`# `) keeps its heading.
     static func seeded(_ stored: String) -> String {
@@ -492,7 +510,7 @@ extension NoteEditor.Coordinator {
         if textView?.markedTextRange != nil { scheduleSave(); return }
         // What load showed for the file, untouched: nothing to write (a
         // whitespace-only file shown as an empty bullet stays as it is).
-        guard shown != Self.seeded(fromDisk(base)) || seedText != nil else { return }
+        guard shown != opened(fromDisk(base)) || seedText != nil else { return }
         let lf = saved(shown)
         let text = toDisk(lf)
         guard text != base else { return }
@@ -506,7 +524,8 @@ extension NoteEditor.Coordinator {
         let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves
         let file = vault.url(for: path)
         NoteWrites.shared.began(file)
-        io.async { [weak self] in
+        io.async { [weak self, leave] in
+            defer { withExtendedLifetime(leave) {} }
             let start = DispatchTime.now().uptimeNanoseconds
             var failure: Error?
             let outcome: Vault.EditOutcome?

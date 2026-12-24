@@ -235,7 +235,7 @@ extension NoteEditor.Coordinator {
         web?.textChanged()
         if let player { DispatchQueue.main.async { player.follow() } }
         refreshMoments(in: textView)
-        placeholder?.isHidden = !textView.textStorage.string.isEmpty
+        placeholder?.isHidden = !NoteText.asksPrompt(textView.textStorage.mutableString)
         if FocusMode.shared.active { focusCount(textView) }
         if let start = keyTyped, styler.editStarted >= start {
             keyTyped = nil

@@ -201,7 +201,7 @@ final class PrivateLinkTests: XCTestCase {
 
     func testANoteDeletedMeanwhileTakesItsGistWithIt() async throws {
         for (status, reason) in [(204, "The note was deleted, so its link was deleted."),
-                                 (500, "The note was deleted but its gist is still online. Its link is copied: delete it on GitHub.")] {
+                                 (500, "The note was deleted but its private link is still online. Its link is copied: delete it on GitHub.")] {
             FakeGitHub.calls = []
             let h = EditorHarness("Words|")
             defer { h.tearDown() }
@@ -268,7 +268,7 @@ final class PrivateLinkTests: XCTestCase {
             again.path = "notes/Moved.md"
             again.vault = h.vault
             again.store = store
-            XCTAssertEqual(again.linkBusy, "Publishing…")
+            XCTAssertEqual(again.linkBusy, "Sharing…")
             await again.publishLink(token: { "test-token" })
         }
         XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST"])
@@ -292,7 +292,7 @@ final class PrivateLinkTests: XCTestCase {
             let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
             await h.coordinator.chrome.publishLink(token: { "test-token" })
             XCTAssertTrue(FakeGitHub.calls.isEmpty, text)
-            XCTAssertEqual(Operations.shared.items.last?.label, "Publishing gist")
+            XCTAssertEqual(Operations.shared.items.last?.label, "Sharing the private link")
             XCTAssertEqual(Operations.shared.items.last?.message, reason.localizedDescription)
             XCTAssertNil(NoteGist.record(in: h.text))
             h.tearDown()

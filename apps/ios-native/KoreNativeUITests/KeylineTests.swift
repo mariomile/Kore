@@ -99,19 +99,9 @@ final class KeylineTests: XCTestCase {
             all.tap()
             p(1.5)
             shoot("all-notes")
-            app.buttons["Cards"].firstMatch.tap()
-            p(1.2)
+            layout("Cards")
             shoot("all-notes-cards")
-            app.buttons["List"].firstMatch.tap()
-            p(0.6)
-            let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
-            if filter.exists {
-                filter.tap()
-                p(1.2)
-                shoot("filter-sheet")
-                app.swipeDown(velocity: .fast)
-                p(0.8)
-            }
+            layout("List", sheet: "view-sheet")
             back()
         }
         app.buttons["Tasks"].firstMatch.tap()
@@ -159,6 +149,17 @@ final class KeylineTests: XCTestCase {
         app.swipeUp()
         p(1)
         shoot("xcard")
+    }
+
+    /// List or cards, from All notes' View sheet.
+    private func layout(_ name: String, sheet: String? = nil) {
+        app.buttons["View and filters"].firstMatch.tap()
+        p(1.2)
+        app.buttons[name].firstMatch.tap()
+        p(0.6)
+        if let sheet { shoot(sheet) }
+        app.buttons["Done"].firstMatch.tap()
+        p(1.2)
     }
 
     // MARK: Keylines

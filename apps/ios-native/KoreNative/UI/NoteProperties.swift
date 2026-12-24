@@ -25,7 +25,7 @@ struct PropertiesSheet: View {
                         Toggle(isOn: Binding(get: { field.value == .bool(true) }, set: { model.set(field.key, .bool($0)) })) {
                             Text(field.name).font(.kore(.row, .medium))
                         }
-                        .tint(Color(token: Tokens.accent))
+                        .toggleStyle(.kore)
                         .frame(minHeight: 44)
                         .listRowBackground(Color(token: Tokens.surface))
                         .listRowSeparator(.hidden)
@@ -350,7 +350,7 @@ private struct DateEditorPage: View {
                 DatePicker("Date", selection: Binding(get: { picked ?? .now }, set: { model.set(field.key, .string(Self.format.string(from: $0))) }), displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .labelsHidden()
-                    .tint(Color(token: Tokens.accent))
+                    .tint(Color(token: Tokens.controlTint))
                 if !field.isEmpty {
                     Button(role: .destructive) { model.set(field.key, nil) } label: {
                         Text("Clear").font(.kore(.row, .medium)).frame(maxWidth: .infinity, minHeight: 44)

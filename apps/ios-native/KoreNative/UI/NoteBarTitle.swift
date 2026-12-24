@@ -80,13 +80,13 @@ private struct NoteOutlineButton: View {
         Button(action: open) {
             VStack(spacing: 0) {
                 Text(title)
-                    .font(Self.font(.headline, .semibold))
+                    .font(.koreBar(.headline, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                 if let section {
                     HStack(spacing: Tokens.space1) {
                         Text(section)
-                            .font(Self.font(.secondary, .medium))
+                            .font(.koreBar(.secondary, .medium))
                             .lineLimit(1)
                             .contentTransition(.opacity)
                         KoreIcon(name: "ChevronDown", size: 12)
@@ -107,10 +107,12 @@ private struct NoteOutlineButton: View {
         .accessibilityRemoveTraits(section == nil ? .isButton : [])
         .accessibilityIdentifier("note-bar-title")
     }
+}
 
-    /// A role's face, which follows the text size until the two lines fill the
-    /// bar: a bar is as tall at every text size.
-    private static func font(_ role: KoreTokensGen.Role, _ weight: Tokens.Weight) -> Font {
+extension Font {
+    /// A role's face in a bar of two lines: it follows the text size until
+    /// they fill the bar, which is as tall at every text size.
+    static func koreBar(_ role: KoreTokensGen.Role, _ weight: Tokens.Weight) -> Font {
         .inter(min(Tokens.role(role).pointSize, role.iPhone.size * 1.15), weight)
     }
 }

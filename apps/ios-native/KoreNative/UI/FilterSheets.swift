@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The sheets behind All notes' sort button, its Updated chip and a folder
-/// page's ••• button, after Kore's all-notes-sort-drawer, updated-filter-drawer
-/// and folder-actions-drawer.
+/// The sheets behind All notes' Updated filter and a folder page's •••
+/// button, after Kore's updated-filter-drawer and folder-actions-drawer.
 
 /// A tappable row of a sheet's list: the label, a check when chosen. The row
 /// stays neutral; the chosen one carries the accent check (section 4).
@@ -61,56 +60,7 @@ private struct SheetSection<Content: View>: View {
     }
 }
 
-/// Sort by Last updated, Last opened or Title, then the direction (Last
-/// opened has none: recent first). Choices apply at once
-/// and the sheet stays, so a field and its direction are one visit.
-struct SortSheet: View {
-    @Binding var sort: NoteListScreen.Sort
-
-    var body: some View {
-        KoreSheet(title: "Sort") {
-            VStack(alignment: .leading, spacing: Tokens.space4) {
-                // A field that reads one way has no Order row; the footer moves up with it.
-                SheetSection(title: "Sort by", footer: sort.field == .opened ? pinnedNote : nil) {
-                    field("Last updated", .updated)
-                    field("Last opened", .opened)
-                    field("Title", .title)
-                }
-                if sort.field != .opened {
-                    VStack(alignment: .leading, spacing: Tokens.space2) {
-                        SectionLabel(text: "Order").padding(.horizontal, Tokens.cardPadding)
-                        KoreSegmented(
-                            options: [
-                                .init(value: sort.field == .title, title: sort.field == .updated ? "Newest first" : "A to Z",
-                                      label: sort.field == .updated ? "Newest first" : "A to Z"),
-                                .init(value: sort.field == .updated, title: sort.field == .updated ? "Oldest first" : "Z to A",
-                                      label: sort.field == .updated ? "Oldest first" : "Z to A"),
-                            ],
-                            selection: Binding(get: { sort.ascending }, set: { sort = NoteListScreen.Sort(sort.field, ascending: $0) }),
-                            fullWidth: true)
-                        Text(pinnedNote)
-                            .font(.kore(.secondary))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .padding(.horizontal, Tokens.cardPadding)
-                    }
-                }
-            }
-            .padding(.top, Tokens.space2)
-        }
-        .koreFeedback(.selection, trigger: sort)
-    }
-
-    private var pinnedNote: String { "Pinned notes always stay on top." }
-
-    private func field(_ title: String, _ field: NoteListScreen.Sort.Field) -> some View {
-        ChoiceRow(label: title, chosen: sort.field == field) {
-            // Picking a field starts at its natural direction: newest first, A to Z.
-            if sort.field != field { sort = NoteListScreen.Sort(field, ascending: field == .title) }
-        }
-    }
-}
-
-/// The Updated chip's picker: the presets, or a range of days from and to.
+/// The Updated filter's picker: the presets, or a range of days from and to.
 struct UpdatedPicker: View {
     let current: NoteListScreen.UpdatedRange?
     let count: (NoteListScreen.UpdatedRange) -> Int
@@ -166,6 +116,7 @@ struct UpdatedPicker: View {
             Spacer(minLength: Tokens.space2)
             if date.wrappedValue != nil {
                 DatePicker(title, selection: Binding(get: { date.wrappedValue ?? .now }, set: { date.wrappedValue = $0 }), displayedComponents: .date)
+                    .tint(Color(token: Tokens.controlTint))
                     .labelsHidden()
                 Button { date.wrappedValue = nil } label: {
                     KoreIcon(name: "Close", size: 16).foregroundStyle(Color(token: Tokens.textMuted)).frame(width: 44, height: 44)
@@ -205,33 +156,25 @@ struct FolderActionsSheet: View {
     var body: some View {
         let atTop = folder.isEmpty
         KoreSheet(title: atTop ? "Notes" : String(folder.split(separator: "/").last ?? "Folder")) {
-            KoreCard {
-                action(atTop ? "New note" : "New note here", icon: "NotePlus", .newNote)
-                action(atTop ? "New folder" : "New subfolder", icon: "FolderPlus", .newFolder)
-                if !atTop {
-                    action(pinned ? "Unpin from Notes" : "Pin to Notes", icon: pinned ? "PinOff" : "Pin", .pin)
-                }
-                if !fixed {
-                    action("Rename", icon: "Pencil", .rename)
-                    action("Move to…", icon: "FolderMove", .move)
+            VStack(spacing: Tokens.space3) {
+                KoreCard {
+                    action("New note", icon: "NotePlus", .newNote)
+                    action(atTop ? "New folder…" : "New subfolder…", icon: "FolderPlus", .newFolder)
                 }
                 if !atTop {
-                    Toggle(isOn: $includeSubfolders) {
-                        HStack(spacing: KoreLayout.glyphGap) {
-                            KoreGlyph(name: "FolderOpen")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Include subfolders").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Text("Also list the notes inside them").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-                            }
+                    KoreCard {
+                        action(pinned ? "Unpin" : "Pin", icon: pinned ? "PinOff" : "Pin", .pin)
+                        if !fixed {
+                            action("Rename…", icon: "Pencil", .rename)
+                            action("Move to…", icon: "FolderMove", .move)
                         }
                     }
-                    .tint(Color(token: Tokens.accent))
-                    .padding(.horizontal, Tokens.rowPadding)
-                    .frame(minHeight: KoreLayout.rowDouble)
-                    .koreFeedback(.selection, trigger: includeSubfolders)
+                    KoreCard {
+                        KoreToggleRow(glyph: "Layers", title: "Show notes in subfolders", isOn: $includeSubfolders)
+                    }
                 }
                 if !fixed {
-                    action("Move to Trash", icon: "Trash", .trash, destructive: true)
+                    KoreCard { action("Move to Trash", icon: "Trash", .trash, destructive: true) }
                 }
             }
             .padding(.top, Tokens.space2)

@@ -189,7 +189,7 @@ final class BasePage {
             try save(BaseFileEdit.edit(text, view: index, .columns(next)))
             pendingShow = index
         } catch {
-            onFailure?("Couldn't save the view.")
+            onFailure?("Couldn’t save the view.")
         }
     }
 

@@ -10,6 +10,8 @@ enum FileRoute: Hashable {
     case canvases
     /// Notes Kore Cloud keeps after they were deleted anywhere.
     case recentlyDeleted
+    /// A file opened from Files or another app, where it is.
+    case outside(OutsideGrant)
 
     /// The kind of screen a link target opens as: nil for a note.
     static func opens(_ target: String) -> Bool {
@@ -31,6 +33,7 @@ enum FileRoute: Hashable {
         case .base(let path, let view): BaseScreen(path: path, view: view)
         case .canvases: CanvasesScreen()
         case .recentlyDeleted: RecentlyDeletedScreen()
+        case .outside(let grant): OutsideScreen(grant: grant)
         }
     }
 }

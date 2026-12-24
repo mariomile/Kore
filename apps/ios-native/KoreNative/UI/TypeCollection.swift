@@ -117,16 +117,8 @@ struct TypeViewBar: View {
 
     private func filterChip(_ filter: ViewFilter) -> some View {
         let label = TypeLens.label(filter, properties: properties)
-        return Button { commands.change { $0.filters.removeAll { $0 == filter } } } label: {
-            HStack(spacing: Tokens.space2) {
-                // A plain "is" says enough with its value.
-                Text(filter.op == .is ? filter.text : label).lineLimit(1)
-                KoreIcon(name: "Close", size: 14)
-            }
-            .chipFace()
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel("Remove \(label)")
+        // A plain "is" says enough with its value.
+        return KoreRemovableChip(title: filter.op == .is ? filter.text : label, name: label) { commands.change { $0.filters.removeAll { $0 == filter } } }
     }
 
     private func sortChip(_ sort: ViewSort) -> some View {
@@ -149,18 +141,6 @@ struct TypeViewBar: View {
             Haptics.selection()
             sheet = .options()
         }
-    }
-}
-
-private extension View {
-    /// A chip beside the view pill: its shape, its accent wash.
-    func chipFace() -> some View {
-        font(.kore(.control, .medium))
-            .foregroundStyle(Color(token: Tokens.accentSoftText))
-            .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: KoreLayout.target)
-            .background(Capsule().fill(Color(token: Tokens.accentSoft)))
-            .contentShape(Capsule())
     }
 }
 

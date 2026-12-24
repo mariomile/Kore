@@ -1046,7 +1046,7 @@ struct MarkdownText: View {
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = Color(token: Tokens.accent)
-            out[run.range].underlineStyle = nil
+            out[run.range].underlineStyle = Text.LineStyle.koreLink
         }
         return out
     }
@@ -1188,6 +1188,8 @@ private struct ChatDrawer: View {
 /// Pick a note to attach: search over the vault's list.
 struct NotePicker: View {
     var title = "Attach a note"
+    /// Takes the note picked before away, when there is one to take.
+    var clear: (() -> Void)? = nil
     let pick: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -1195,23 +1197,11 @@ struct NotePicker: View {
 
     var body: some View {
         NavigationStack {
-            List(Array((query.isEmpty ? store.notes : store.filtered(query)).prefix(80))) { note in
-                Button {
-                    pick(note)
-                    dismiss()
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(note.displayTitle).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                            if !note.folder.isEmpty {
-                                Text(note.folder).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(minHeight: KoreLayout.target)
+            List {
+                if let clear, query.isEmpty { row("Any note", icon: "Notes", action: clear) }
+                ForEach((query.isEmpty ? store.notes : store.filtered(query)).prefix(80)) { note in
+                    row(note.displayTitle, detail: note.folder) { pick(note) }
                 }
-                .listRowSeparator(.hidden)
             }
             .koreList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a note")
@@ -1224,6 +1214,25 @@ struct NotePicker: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ title: String, detail: String = "", icon: String = "Note", action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            dismiss()
+        } label: {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                    }
+                }
+            }
+            .frame(minHeight: KoreLayout.target)
+        }
+        .listRowSeparator(.hidden)
     }
 }
 
@@ -1301,14 +1310,5 @@ private struct LowersKeyboard: ViewModifier {
             .scrollDismissesKeyboard(.immediately)
             .contentShape(Rectangle())
             .onTapGesture { composing.wrappedValue = false }
-    }
-}
-
-extension Appearance {
-    /// The chat composer's light, in the accent the app wears. Here rather than
-    /// in Appearance.swift, which the widgets and the share sheet compile too,
-    /// or beside ComposerGlow, which the Mac app compiles.
-    static var glow: GlowTones {
-        .of(KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo, on: KoreTokensGen.Theme(rawValue: theme.rawValue))
     }
 }

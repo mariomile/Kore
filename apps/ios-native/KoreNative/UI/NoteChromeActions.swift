@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 /// header and the note menu ask for them through the page's model.
 struct NoteChromeSheets: ViewModifier {
     let model: NoteChromeModel
-    let note: NoteSummary
     @State private var sheet: ChromeSheet?
 
     func body(content: Content) -> some View {
@@ -42,10 +41,10 @@ enum NoteChromeMenuItems {
                     Button {
                         Haptics.impact(.light)
                         model.set("icon", nil)
-                    } label: { Label("Remove icon", image: "Close") }
+                    } label: { MenuLabel("Remove icon", icon: "Close") }
                 }
                 Button { model.present(.cover) } label: {
-                    Label(appearance.cover == nil ? "Add cover" : "Change cover", image: "Image")
+                    MenuLabel(appearance.cover == nil ? "Add cover" : "Change cover", icon: "Image")
                 }
             }
         }
@@ -59,15 +58,15 @@ enum NoteChromeMenuItems {
                 Haptics.impact(.light)
                 model.togglePrivate()
             } label: {
-                Label(model.isPrivate ? "Unlock note" : "Lock note", image: "Lock")
+                MenuLabel(model.isPrivate ? "Unlock" : "Lock from AI", icon: "Lock")
             }
         }
     }
 
     /// "Share with private link" (Tauri's note-gist-action.tsx), and once the
-    /// note has its link, the "Published URL" section's actions with it. Only
-    /// offered with GitHub connected, and never on a locked note; a link
-    /// published before either stays there to open and copy, as on Tauri.
+    /// note has its link, what can be done with it. Only offered with GitHub
+    /// connected, and never on a locked note; a link shared before either
+    /// stays there to open and copy, as on Tauri.
     struct PrivateLink: View {
         let model: NoteChromeModel
         let signedIn: Bool
@@ -75,32 +74,24 @@ enum NoteChromeMenuItems {
 
         var body: some View {
             let allowed = signedIn && !model.link.isPrivate
-            if let gist = model.link.gist {
-                Menu {
-                    if let url = URL(string: gist.url), url.scheme == "https" || url.scheme == "http" {
-                        Button { openURL(url) } label: { Label(gist.url, image: "ExternalLink") }
-                    }
-                    Button {
-                        UIPasteboard.general.string = gist.url
-                        Haptics.selection()
-                        IntentInbox.shared.notice = "Published URL copied"
-                    } label: { Label("Copy published URL", image: "Copy") }
-                    if allowed {
-                        Button { Task { await model.publishLink() } } label: {
-                            Label(model.link.stale ? "Update gist with latest note" : "Update published gist", image: "Refresh")
-                        }
-                        .disabled(model.linkBusy != nil)
-                        Button { Task { await model.unpublishLink() } } label: {
-                            Label("Unpublish link", image: "CloudOff")
-                        }
-                        .disabled(model.linkBusy != nil)
-                    }
-                } label: { Label(model.linkBusy ?? "Published URL", image: "Globe") }
-            } else if allowed {
-                Button { Task { await model.publishLink() } } label: {
-                    Label(model.linkBusy ?? "Share with private link", image: "Cloud")
+            let gist = model.link.gist
+            if let gist {
+                if let url = URL(string: gist.url), url.scheme == "https" || url.scheme == "http" {
+                    Button { openURL(url) } label: { MenuLabel("Open private link", icon: "ExternalLink") }
                 }
-                .disabled(model.linkBusy != nil)
+                Button {
+                    UIPasteboard.general.string = gist.url
+                    Haptics.selection()
+                    IntentInbox.shared.notice = "Private link copied"
+                } label: { MenuLabel("Copy private link", icon: "Globe") }
+            }
+            if let busy = model.linkBusy {
+                Button {} label: { MenuLabel(busy, icon: "Refresh") }.disabled(true)
+            } else if allowed, gist != nil {
+                Button { Task { await model.publishLink() } } label: { MenuLabel("Update private link", icon: "Refresh") }
+                Button { Task { await model.unpublishLink() } } label: { MenuLabel("Remove private link", icon: "CloudOff") }
+            } else if allowed {
+                Button { Task { await model.publishLink() } } label: { MenuLabel("Share with private link", icon: "Globe") }
             }
         }
     }
@@ -114,7 +105,7 @@ enum NoteChromeMenuItems {
         var body: some View {
             let name = model.exportName
             ShareLink(item: NoteHTML(model: model, dark: scheme == .dark), subject: Text(name), preview: SharePreview(name)) {
-                Label("Export as HTML", image: "Note")
+                MenuLabel("Export as HTML…", icon: "Note")
             }
         }
     }
@@ -129,7 +120,7 @@ enum NoteChromeMenuItems {
                 Haptics.selection()
                 on.toggle()
             } label: {
-                Label(on ? "Hide who wrote each line" : "Show who wrote each line", image: "Bot")
+                MenuLabel(on ? "Hide who wrote each line" : "Show who wrote each line", icon: "Bot")
             }
         }
     }
@@ -295,7 +286,7 @@ extension NoteChromeModel {
     func publishLink(token: () async throws -> String? = { try await GitHubAuth.shared.token() }) async {
         guard linkBusy == nil else { return }
         let path = self.path, since = store?.fileMoves.count ?? 0
-        store?.beginLinkWork("Publishing…", on: path)
+        store?.beginLinkWork(link.gist == nil ? "Sharing…" : "Updating…", on: path)
         defer { store?.endLinkWork(on: path, since: since) }
         do {
             // Before the text is read: a sign-in to renew takes a while, and
@@ -321,9 +312,9 @@ extension NoteChromeModel {
                 try await takeBack(published.record, key: key, because: "deleted")
             }
             Haptics.notify(.success)
-            IntentInbox.shared.notice = "Gist link copied"
+            IntentInbox.shared.notice = "Private link copied"
         } catch {
-            Operations.shared.fail("Publishing gist", error.localizedDescription)
+            Operations.shared.fail("Sharing the private link", error.localizedDescription)
         }
     }
 
@@ -335,7 +326,7 @@ extension NoteChromeModel {
             try await NoteGist.unpublish(record, token: key)
         } catch {
             UIPasteboard.general.string = record.url
-            throw NoteGist.Failure.failed("The note was \(reason) but its gist is still online. Its link is copied: delete it on GitHub.")
+            throw NoteGist.Failure.failed("The note was \(reason) but its private link is still online. Its link is copied: delete it on GitHub.")
         }
         throw NoteGist.Failure.failed("The note was \(reason), so its link was deleted.")
     }
@@ -345,7 +336,7 @@ extension NoteChromeModel {
     func unpublishLink(token: () async throws -> String? = { try await GitHubAuth.shared.token() }) async {
         guard linkBusy == nil, let text = liveText, let record = NoteGist.record(in: text) else { return }
         let path = self.path, since = store?.fileMoves.count ?? 0
-        store?.beginLinkWork("Unpublishing…", on: path)
+        store?.beginLinkWork("Removing…", on: path)
         defer { store?.endLinkWork(on: path, since: since) }
         do {
             try await NoteGist.unpublish(record, token: try await token())
@@ -354,7 +345,7 @@ extension NoteChromeModel {
             }
             Haptics.notify(.success)
         } catch {
-            Operations.shared.fail("Unpublishing gist", error.localizedDescription)
+            Operations.shared.fail("Removing the private link", error.localizedDescription)
         }
     }
 }

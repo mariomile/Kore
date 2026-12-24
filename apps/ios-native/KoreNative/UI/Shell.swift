@@ -218,6 +218,7 @@ struct CaptureSheet: View {
     /// A task sent with text: Tasks opens it to edit, focused.
     var created: (TaskItem) -> Void = { _ in }
     @Environment(VaultStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var destination = Destination.daily
@@ -239,7 +240,8 @@ struct CaptureSheet: View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             if recording {
                 AudioMemoPanel(vault: store.vault) { dismiss() }
-                    .padding(.horizontal, Tokens.space4)
+                    .padding(.horizontal, Tokens.space1)
+                    .padding(.top, Tokens.space2)
             } else {
                 TextField(placeholder, text: $text, axis: .vertical)
                     .lineLimit(2...4)
@@ -255,11 +257,6 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Capture")
                 if let error {
                     Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
-                }
-                if destination == .note {
-                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder") { choosingFolder = true }
-                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
-                        .accessibilityIdentifier("capture-folder")
                 }
                 HStack(spacing: 6) {
                     chip("Daily", icon: "NoteEdit", .daily)
@@ -288,6 +285,11 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Add")
                     .accessibilityIdentifier("capture-send")
                 }
+                if destination == .note {
+                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder", menu: true) { choosingFolder = true }
+                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
+                        .accessibilityIdentifier("capture-folder")
+                }
             }
         }
         .padding(.horizontal, Tokens.space4)
@@ -312,7 +314,7 @@ struct CaptureSheet: View {
             .task { await folder.load(store.vault) }
         }
         .onChange(of: choosingFolder) { if !choosingFolder { folder.pages = []; focused = true } }
-        .koreFittedDetent(recording ? 250 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
+        .koreFittedDetent(recording ? 224 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }
@@ -340,12 +342,19 @@ struct CaptureSheet: View {
         } label: {
             HStack(spacing: 6) {
                 KoreIcon(name: icon, size: 16)
-                Text(title).font(.inter(14, .medium))
+                Text(title).font(.kore(.control, active ? .medium : .regular))
             }
-            .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
+            .foregroundStyle(Color(token: Tokens.text))
             .padding(.horizontal, Tokens.space3)
             .frame(height: 36)
-            .background(Capsule().fill(active ? Color(token: Tokens.accent).opacity(0.15) : Color(token: Tokens.surfaceHover)))
+            // The one picked is lifted off the others' tone.
+            .background {
+                if active, scheme == .light {
+                    Capsule().fill(Color(token: Tokens.surface)).shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+                } else {
+                    Capsule().fill(Color(token: active ? Tokens.surfaceActive : Tokens.surfaceHover))
+                }
+            }
             .frame(minHeight: 44)
             .contentShape(Capsule())
         }

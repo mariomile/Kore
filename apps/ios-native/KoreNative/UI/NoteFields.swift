@@ -120,7 +120,7 @@ final class NoteChromeModel {
     /// typed note starts folded to its line of pills, a loose one open.
     var propertiesFolded: Bool?
     var propertiesOpen: Bool { !(propertiesFolded ?? !types.isEmpty) }
-    var hasProperties: Bool { !types.isEmpty || !fields.isEmpty }
+    var hasProperties: Bool { !isOutside && (!types.isEmpty || !fields.isEmpty) }
     /// The chevron in the text's own title line: whether the properties are
     /// folded, nil when there are none or the title is drawn above the text.
     var titleFold: Bool? { fieldsBelowTitle && week == nil && hasProperties ? !propertiesOpen : nil }
@@ -167,10 +167,21 @@ final class NoteChromeModel {
         var stale = false
     }
     var link = Link()
-    /// What the note's private link is busy with ("Publishing…"), one at a time.
+    /// What the note's private link is busy with ("Sharing…"), one at a time.
     @MainActor var linkBusy: String? { store?.linkWork(on: path) }
     /// Which agent wrote each line, while the editor shows it (nil: off).
     @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
+    /// The file is outside the vault: only the properties it has show, and
+    /// the bar has its name.
+    @ObservationIgnored var isOutside = false
+    /// The file is locked: its properties are read, not changed.
+    var readOnly = false
+    /// Takes in what another app wrote in the file.
+    @ObservationIgnored var checkDisk: () -> Void = {}
+    /// The text on the page now, saved or not.
+    @ObservationIgnored var shownText: () -> String? = { nil }
+    /// Saves what is typed without waiting for the pause.
+    @ObservationIgnored var saveNow: () -> Void = {}
     /// Tints the agents' lines in the editor.
     @ObservationIgnored var tintLines: () -> Void = {}
     /// Grows when the open note takes in text another writer put in its file,
@@ -190,7 +201,7 @@ final class NoteChromeModel {
     var appearance: NoteAppearance { NoteAppearance(values: values) }
     var isPrivate: Bool { NoteText.isPrivate(head) }
     /// The ISO week this note is the weekly note of.
-    var week: IsoWeek? { IsoWeek(path: path) }
+    var week: IsoWeek? { isOutside ? nil : IsoWeek(path: path) }
 
     /// The icon of a tag's type, when its definition has one.
     func icon(of tag: String) -> String? {

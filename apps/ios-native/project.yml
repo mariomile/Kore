@@ -90,6 +90,57 @@ targets:
             UIApplicationShortcutItemTitle: Record audio memo
             UIApplicationShortcutItemIconFile: Microphone
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
+        # Open with Kore (App/KoreNativeApp.swift, openFile). Kore is offered,
+        # never made the app a file opens in by itself.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.daringfireball.markdown]
+          - CFBundleTypeName: Plain text
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text]
+          - CFBundleTypeName: Canvas
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.kore.jsoncanvas]
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Web page
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html]
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              [
+                public.png,
+                public.jpeg,
+                public.heic,
+                com.compuserve.gif,
+                org.webmproject.webp,
+                public.svg-image,
+                public.tiff,
+                com.microsoft.bmp,
+                public.avif,
+              ]
+        # Types other apps own: imported, so an iPhone without them knows the files too.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown]
+              public.mime-type: [text/markdown]
+          - UTTypeIdentifier: app.kore.jsoncanvas
+            UTTypeDescription: Canvas
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [canvas]
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
             CFBundleURLSchemes: [korenative, kore]
@@ -114,6 +165,9 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            OutsideAdd.swift,
+            OutsideFile.swift,
+            OutsideWatch.swift,
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
@@ -212,6 +266,9 @@ targets:
       - path: KoreNative/Vault
         excludes: [
             VaultStore.swift,
+            OutsideAdd.swift,
+            OutsideFile.swift,
+            OutsideWatch.swift,
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,

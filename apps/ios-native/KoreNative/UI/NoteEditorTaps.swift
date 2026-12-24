@@ -431,7 +431,7 @@ extension NoteEditor.Coordinator {
             zoomBlock(at: start)
             return
         }
-        guard let box = checkbox(at: point, in: view) else { return }
+        guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
         let checked = setDone(box, in: view)
         (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
@@ -480,15 +480,15 @@ extension NoteEditor.Coordinator {
         guard let view = textView, let line = taggedLine, NSMaxRange(line) <= view.textStorage.length else { return }
         let text = view.textStorage.string as NSString
         let converted = TagLineConversion.convert(line: text.substring(with: line), tag: tag)
-        guard let created = try? vault.createLinkedNote(titled: converted.title) else {
+        guard let created = try? tools.createLinkedNote(titled: converted.title) else {
             Haptics.notify(.error)
             return
         }
         // The tag lives in the new note's Type field, never as a body line.
-        if let source = try? vault.read(created) {
+        if let source = try? tools.read(created) {
             let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
-            try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
-            Vault.wrote(vault.url(for: created))
+            try? tagged.write(to: tools.url(for: created), atomically: true, encoding: .utf8)
+            Vault.wrote(tools.url(for: created))
         }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
         // A name already taken got a numbered file: the link names the file.

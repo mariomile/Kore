@@ -692,8 +692,8 @@ final class EndToEndTests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Swipe source'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8), "back in the list")
         row.swipeLeft()
-        let move = app.buttons["Move"].firstMatch
-        XCTAssertTrue(move.waitForExistence(timeout: 5), "the swipe's Move")
+        let move = app.buttons["Move to…"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "the swipe's Move to")
         shot("swipe-move")
         move.tap()
         let folder = app.buttons["Projects"].firstMatch
@@ -839,14 +839,14 @@ final class EndToEndTests: XCTestCase {
         p(1)
         app.buttons["Daily"].firstMatch.tap()
         p(2)
-        // Where the file is shared from: Settings, About Kore, Timings.
+        // Where the file is shared from: Settings, About Kore, Speed.
         try XCTUnwrap(shown(app.buttons.matching(identifier: "Settings")), "Settings").tap()
-        let about = app.buttons["About Kore"].firstMatch, timings = app.buttons["Timings"].firstMatch
+        let about = app.buttons["About Kore"].firstMatch, speed = app.buttons["Speed"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 8), "Settings opens")
         for _ in 0..<4 where !about.isHittable { app.swipeUp() }
         about.tap()
-        XCTAssertTrue(timings.waitForExistence(timeout: 5), "About Kore opens")
-        timings.tap()
+        XCTAssertTrue(speed.waitForExistence(timeout: 5), "About Kore opens")
+        speed.tap()
         let share = app.buttons["Share speed data"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 5) && share.isEnabled, "the speed log can be shared")
         shot("speed-timings")

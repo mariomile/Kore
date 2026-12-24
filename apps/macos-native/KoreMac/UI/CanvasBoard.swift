@@ -60,7 +60,7 @@ struct CanvasPage: View {
                         .offset(viewport.offset)
                     selection(drawn, in: document, pane: geo.size)
                 } else if failed {
-                    EmptyState(icon: "AlertTriangle", title: "Can't read this canvas", detail: "The file isn't JSON Canvas.")
+                    EmptyState(icon: "AlertTriangle", title: "Couldn’t read this canvas", detail: "The file is damaged or was made by another app. Kore didn’t change it.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -82,8 +82,18 @@ struct CanvasPage: View {
             .background(ScrollWheel { delta, at, zooms in
                 resting = zooms ? resting.zoomed(by: exp(delta.height * 0.01), about: at) : resting.moved(by: delta)
             })
-            .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space3) }
-            .overlay(alignment: .bottomLeading) { if document != nil, editable { addBox(geo.size).padding(MacTokens.space3) } }
+            .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space4) }
+            .overlay(alignment: .bottomLeading) { if document != nil, editable { addBox(geo.size).padding(MacTokens.space4) } }
+            .overlay(alignment: .topLeading) {
+                // A file outside the vault has its name in the line over the board.
+                if outside == nil {
+                    PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path), shortens: true)
+                        .floatingWords(on: MacTokens.surfaceApp)
+                        .frame(height: MacTokens.pageBar)
+                        .padding(.leading, NotesTable.inset)
+                        .padding(.trailing, PaneCorner.room(for: .canvas(path)))
+                }
+            }
             .background(CanvasKeys(focus: keys, remove: { if editing == nil { removeSelected() } }, escape: { select(nil) },
                                    pan: { resting = resting.moved(by: $0) }, zoom: { zoom(by: $0, in: geo.size) },
                                    fit: { fit(geo.size) }, undo: history.isEmpty ? nil : undo))
@@ -109,19 +119,18 @@ struct CanvasPage: View {
                 .monospacedDigit()
                 .frame(width: 44)
             StripButton(icon: "Plus", help: "Zoom in") { zoom(by: 1.2, in: size) }
-            StripButton(icon: "Locate", help: "Fit canvas") { fit(size) }
+            StripButton(icon: "Locate", help: "Show everything") { fit(size) }
         }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
+        .floatingPill()
     }
 
     /// Add a note, a text card or a group (canvas-toolbar.tsx CanvasAddTools),
     /// centred on what the board shows.
     private func addBox(_ size: CGSize) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             // A note's path in the vault means nothing in a file outside it.
             if outside == nil {
-                StripButton(icon: "NotePlus", help: "Add note") { pickingNote = true }
+                CanvasTool(icon: "Note", title: "Note") { pickingNote = true }
                     .popover(isPresented: $pickingNote, arrowEdge: .top) {
                         NotePicker(prompt: "Add note…", hint: "Choose the note to put on the canvas") { note in
                             pickingNote = false
@@ -129,11 +138,10 @@ struct CanvasPage: View {
                         }
                     }
             }
-            StripButton(icon: "NoteEdit", help: "Add text card") { add(.text, size) }
-            StripButton(icon: "LayoutGrid", help: "Add group") { add(.group, size) }
+            CanvasTool(icon: "Pencil", title: "Text") { add(.text, size) }
+            CanvasTool(icon: "LayoutGrid", title: "Group") { add(.group, size) }
         }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
+        .floatingPill()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("canvas.add")
     }
@@ -332,14 +340,16 @@ struct CanvasPage: View {
         guard let bounds = document?.bounds, size.width > 0 else { return }
         fitted = true
         let margin: CGFloat = 48
+        // The board starts under its name.
+        let height = size.height - MacTokens.pageBar
         let padded = bounds.insetBy(dx: -margin, dy: -margin)
-        let whole = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
+        let whole = min(1, max(0.1, min(size.width / padded.width, height / padded.height)))
         let zoom = readable ? max(whole, Self.readableZoom) : whole
         func place(_ room: CGFloat, _ length: CGFloat, _ start: CGFloat) -> CGFloat {
             room >= length * zoom ? (room - length * zoom) / 2 - start * zoom : margin - start * zoom
         }
         resting = CanvasViewport(zoom: zoom, offset: CGSize(width: place(size.width, bounds.width, bounds.minX),
-                                                           height: place(size.height, bounds.height, bounds.minY)))
+                                                           height: MacTokens.pageBar + place(height, bounds.height, bounds.minY)))
     }
     static let readableZoom: CGFloat = 0.9
 
@@ -400,6 +410,31 @@ struct CanvasPage: View {
     }
 
     private func saveFailed() { session.notify("Couldn’t save the canvas", failed: true) }
+}
+
+/// What the board can take, by name: a note, a text card, a group.
+private struct CanvasTool: View {
+    let icon: String
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textSecondary)
+                Text(title).font(MacTokens.control).foregroundStyle(MacTokens.text)
+            }
+            .fixedSize()
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: MacTokens.space8)
+            .background(Capsule().fill(hovering ? MacTokens.surfaceHover : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .onPointer { hovering = $0 }
+        .accessibilityLabel("Add \(title.lowercased())")
+    }
 }
 
 /// An arrow's click target: its curve, widened to `width` either side.

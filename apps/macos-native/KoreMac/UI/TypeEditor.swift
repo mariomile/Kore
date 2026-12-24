@@ -510,7 +510,7 @@ struct MacTypeEditor: View {
                 session.go(.type(suggestion.key))
                 DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
             } catch {
-                failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
+                failure = "Couldn’t move the type to #\(suggestion.key): \(error.localizedDescription)"
             }
         }
     }
@@ -934,7 +934,7 @@ private struct PropertyRow: View {
             switch property.type {
             case "checkbox":
                 Toggle("", isOn: Binding(get: { property.defaultValue == "true" }, set: { property.defaultValue = $0 ? "true" : nil }))
-                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    .toggleStyle(.koreBare).controlSize(.mini)
             case "select", "status":
                 pill(property.defaultValue ?? "Nothing") {
                     Button("Nothing") { property.defaultValue = nil }

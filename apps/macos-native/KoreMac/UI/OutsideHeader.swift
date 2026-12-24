@@ -9,7 +9,7 @@ struct OutsideHeader: View {
     let vaultPath: String?
     /// Nothing to show or add: the file went before this page opened it.
     let lost: Bool
-    @Binding var showsCode: Bool
+    @Binding var reading: WebReading
     /// Copies the file into this folder of the vault.
     let add: (String) -> Void
     @Environment(VaultStore.self) private var store
@@ -27,7 +27,9 @@ struct OutsideHeader: View {
             OutsidePlace(file: file, vaultPath: vaultPath, state: watch.state, short: visibility.split)
             Spacer(minLength: 0)
             if file.kind == .web, watch.state != .gone {
-                PillToggle(options: ["Page", "Code"], selected: showsCode ? 1 : 0) { showsCode = $0 == 1 }
+                SegmentedPicker(WebReading.allCases, selected: Binding(get: { reading.rawValue }, set: { reading = WebReading(rawValue: $0) ?? .page })) {
+                    $0.rawValue.capitalized
+                }
             }
             if !lost {
                 if vaultPath == nil { AddToVaultButton(add: add) }
@@ -35,10 +37,10 @@ struct OutsideHeader: View {
             }
             if visibility.split, let pane { SplitPaneCorner(pane: pane, route: route) }
         }
-        .padding(.leading, visibility.split ? MacTokens.space5 : MacTokens.space8)
+        .padding(.leading, visibility.split ? MacTokens.space5 : NotesTable.inset)
         // A lone pane's split button sits in the page's own corner.
         .padding(.trailing, visibility.split ? MacTokens.space3 : PaneCorner.room(for: route))
-        .frame(height: MacTokens.titleBar)
+        .frame(height: visibility.split ? MacTokens.titleBar : PaneCorner.bar(of: route))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("outside.header")
     }
@@ -146,7 +148,7 @@ private struct OutsideMenu: View {
     var body: some View {
         VStack(spacing: 0) {
             Group {
-                MenuRow(icon: "Folder", title: "Show in Finder") {
+                MenuRow(icon: "FolderOpen", title: "Show in Finder") {
                     run { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
                 }
                 MenuRow(icon: "ExternalLink", title: "Open in \(app.name)") { run(openInApp) }

@@ -208,8 +208,8 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")
         menu(app, "Similar Notes")
-        let title = app.staticTexts.matching(NSPredicate(format: "value == 'Similar notes' OR label == 'Similar notes'")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 15), "the split shows Similar notes")
+        let title = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Similar to' OR label BEGINSWITH 'Similar to'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "the split says what it shows")
         let panes = app.descendants(matching: .any).matching(identifier: "page.scroll")
         print("[e2e] similar split: panes \(panes.count)")
         shot(app, "similar-notes-split")

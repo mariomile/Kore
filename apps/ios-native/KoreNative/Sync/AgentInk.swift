@@ -138,7 +138,8 @@ final class AgentInk {
         return Self.group(writes).filter { $0.endMs >= since && $0.paths.contains(path) }.reversed()
     }
 
-    /// One sentence per agent: "Claude edited 3 notes and added 1."
+    /// One sentence per agent, the noun said once: "Claude added 1 note,
+    /// edited 2. Codex added 1."
     static func summary(_ runs: [AgentRun]) -> [String] {
         var order: [String] = []
         var added: [String: Set<String>] = [:], edited: [String: Set<String>] = [:]
@@ -152,14 +153,17 @@ final class AgentInk {
                 }
             }
         }
-        func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+        var named = false
+        func count(_ paths: Set<String>, _ verb: String) -> String? {
+            guard !paths.isEmpty else { return nil }
+            defer { named = true }
+            return named ? "\(verb) \(paths.count)" : "\(verb) \(paths.count) note\(paths.count == 1 ? "" : "s")"
+        }
         return order.compactMap { agent in
             let made = added[agent] ?? []
             let changed = (edited[agent] ?? []).subtracting(made)
-            var parts: [String] = []
-            if !changed.isEmpty { parts.append("edited \(count(changed.count, "note"))") }
-            if !made.isEmpty { parts.append("added \(changed.isEmpty ? count(made.count, "note") : String(made.count))") }
-            return parts.isEmpty ? nil : "\(agent) \(parts.joined(separator: " and "))."
+            let parts = [count(made, "added"), count(changed, "edited")].compactMap(\.self)
+            return parts.isEmpty ? nil : "\(agent) \(parts.joined(separator: ", "))."
         }
     }
 

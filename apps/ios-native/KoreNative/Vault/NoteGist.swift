@@ -18,9 +18,9 @@ enum NoteGist {
         var errorDescription: String? {
             switch self {
             case .privateNote: "This note is private, so it never leaves this device."
-            case .empty: "The note is empty: nothing to publish."
-            case .noGitHub: "Connect GitHub in Settings to publish gists."
-            case .noGistAccess: "GitHub refused gist access (404). Reconnect GitHub to grant it."
+            case .empty: "The note is empty: nothing to share."
+            case .noGitHub: "Connect GitHub in Settings to share private links."
+            case .noGistAccess: "GitHub refused access to private links (404). Reconnect GitHub to grant it."
             case .rejected(let status): "GitHub rejected the token (\(status))."
             case .failed(let message): message
             }
@@ -94,7 +94,7 @@ enum NoteGist {
         if published == nil {
             published = try await send("POST", "gists", token: token, body: ["public": false, "files": [name: ["content": body]]], missingIsNil: false)
         }
-        guard let published else { throw Failure.failed("GitHub sent no gist back.") }
+        guard let published else { throw Failure.failed("GitHub sent no link back.") }
         return (published.url, Record(id: published.id, url: published.url, file: name, hash: bodyHash(body)))
     }
 
@@ -105,12 +105,12 @@ enum NoteGist {
         let (_, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) || status == 404 else {
-            throw status == 401 || status == 403 ? Failure.rejected(status) : Failure.failed("Deleting the gist failed (\(status)).")
+            throw status == 401 || status == 403 ? Failure.rejected(status) : Failure.failed("Deleting the private link failed (\(status)).")
         }
     }
 
     private static func request(_ method: String, _ path: String, token: String) throws -> URLRequest {
-        guard let url = URL(string: "https://api.github.com/" + path) else { throw Failure.failed("The note\u{2019}s gist link can\u{2019}t be read.") }
+        guard let url = URL(string: "https://api.github.com/" + path) else { throw Failure.failed("The note\u{2019}s private link can\u{2019}t be read.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -133,7 +133,7 @@ enum NoteGist {
         guard (200..<300).contains(status),
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = json["id"] as? String, let url = json["html_url"] as? String else {
-            throw Failure.failed("\(method == "POST" ? "Creating" : "Updating") the gist failed (\(status)).")
+            throw Failure.failed("\(method == "POST" ? "Creating" : "Updating") the private link failed (\(status)).")
         }
         return (id, url)
     }

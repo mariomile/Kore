@@ -16,7 +16,7 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         group.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertTrue(app.textFields["Group name"].waitForExistence(timeout: 10), "the group lands on the board, its name ready to type")
 
-        app.buttons["Add text card"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        app.buttons["Add text"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let card = element(app, "canvas.textEditor")
         let typing = card.waitForExistence(timeout: 10)
         shot(app, "canvas-text-card")

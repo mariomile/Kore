@@ -11,11 +11,7 @@ import AppKit
 /// Older sections without them still read: the items' own text becomes the
 /// title, the first item the headline, the group's icon the icon.
 struct ReleaseStory: Identifiable, Equatable {
-    struct Item: Equatable, Hashable {
-        let icon: String
-        let title: String
-        let detail: String
-    }
+    typealias Item = Changelog.Highlight
 
     let version: String
     let date: String?
@@ -29,7 +25,6 @@ struct ReleaseStory: Identifiable, Equatable {
 
     static let maxItems = 4
 
-    private static let titled = try! NSRegularExpression(pattern: #"^[*-] \*\*(?:\[([A-Za-z0-9]+)\]\s*)?([^*]+?):\*\*\s*(.+)$"#)
     private static let image = try! NSRegularExpression(pattern: #"^!\[[^\]]*\]\((https://[^)\s]+)\)\s*$"#)
 
     /// Every release in `markdown`, newest first, as the file lists them.
@@ -57,10 +52,8 @@ struct ReleaseStory: Identifiable, Equatable {
                 kind = Changelog.Kind.allCases.first { line.dropFirst(4).trimmingCharacters(in: .whitespaces) == $0.title }
             } else if let m = image.firstMatch(in: line, range: full) {
                 hero = URL(string: ns.substring(with: m.range(at: 1)))
-            } else if let m = titled.firstMatch(in: line, range: full) {
-                let icon = m.range(at: 1).location != NSNotFound ? ns.substring(with: m.range(at: 1)) : (kind ?? .new).icon
-                titledItems.append(Item(icon: icon, title: ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces),
-                                        detail: Changelog.itemText(ns.substring(with: m.range(at: 3)))))
+            } else if let item = Changelog.highlight(line, in: kind ?? .new) {
+                titledItems.append(item)
             } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
                 plainItems.append(Item(icon: (kind ?? .new).icon, title: Changelog.itemText(String(line.dropFirst(2))), detail: ""))
             }

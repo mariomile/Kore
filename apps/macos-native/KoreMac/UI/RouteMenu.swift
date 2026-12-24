@@ -1,9 +1,8 @@
-import AppKit
 import SwiftUI
 
 /// The right-click menu every row that opens a page carries (Tauri's row
-/// menus): open it in a new tab, and for a note or folder, show it in the
-/// Finder or copy its path.
+/// menus): open it beside the one in front, and for a page kept in a file or
+/// a folder, send it, show it in the Finder or copy its path.
 struct RouteMenu: ViewModifier {
     let route: MacRoute
     /// On a row of the Pinned shelf: takes it off.
@@ -11,65 +10,17 @@ struct RouteMenu: ViewModifier {
     @Environment(MacSession.self) private var session
 
     func body(content: Content) -> some View {
-        content.contextMenu {
-            RouteOpenItems(route: route)
-            if case .type(let key) = route {
-                Button("Edit Type…") { session.editingType = EditingType(tag: key) }
-            }
-            if let unpin { Button("Unpin", action: unpin) }
-            RouteFileItems(route: route)
-        }
+        content.contextMenu { MenuItems(items: actions) }
+    }
+
+    private var actions: [MenuAction] {
+        var own: [MenuAction] = []
+        if case .type(let key) = route { own.append(.button("Edit type…", icon: "Pencil") { session.editingType = EditingType(tag: key) }) }
+        if let unpin { own.append(.button("Unpin", icon: "PinOff", unpin)) }
+        return MenuAction.groups(MenuAction.open(route, in: session), own, MenuAction.file(of: route, in: session))
     }
 }
 
 extension View {
     func routeMenu(_ route: MacRoute, unpin: (() -> Void)? = nil) -> some View { modifier(RouteMenu(route: route, unpin: unpin)) }
-}
-
-/// The two ways to open a page beside the one in front.
-struct RouteOpenItems: View {
-    let route: MacRoute
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        Button("Open in New Tab") { session.newTab(route) }
-        Button("Open to the Right") { session.openToTheRight(route) }
-    }
-}
-
-/// Reveal in Finder and Copy Path, for the routes backed by a file or folder.
-struct RouteFileItems: View {
-    let route: MacRoute
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        if let url {
-            Divider()
-            ShareLink(item: url) { Text("Share…") }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button(copyTitle) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(url.path, forType: .string)
-            }
-        }
-    }
-
-    /// Tauri's words: "Copy note path", "Copy folder path".
-    private var copyTitle: String {
-        switch route {
-        case .folder: "Copy folder path"
-        case .note: "Copy note path"
-        default: "Copy path"
-        }
-    }
-
-    private var url: URL? {
-        guard let root = session.store?.vault.root else { return nil }
-        switch route {
-        case .note(let path), .canvas(let path), .file(let path), .base(let path, _): return root.appendingPathComponent(path)
-        case .outside(let path): return URL(fileURLWithPath: path)
-        case .folder(let folder): return root.appendingPathComponent(folder, isDirectory: true)
-        default: return nil
-        }
-    }
 }

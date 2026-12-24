@@ -39,7 +39,7 @@ private struct OutsideFilePage: View {
     let watch: OutsideWatch
     let vaultPath: String?
     @Environment(MacSession.self) private var session
-    @State private var showsCode = false
+    @State private var reading = WebReading.page
     @State private var adding = false
     @State private var handle = EditorHandle()
     /// The file was here while this page was open: once it goes, the page
@@ -53,7 +53,7 @@ private struct OutsideFilePage: View {
     var body: some View {
         let lost = watch.state == .gone && !shown
         VStack(spacing: 0) {
-            OutsideHeader(watch: watch, vaultPath: vaultPath, lost: lost, showsCode: $showsCode) { folder in
+            OutsideHeader(watch: watch, vaultPath: vaultPath, lost: lost, reading: $reading) { folder in
                 // The words typed last go in the file and in its copy.
                 handle.flush()
                 let holding = handle.session?.textView.map { Data($0.string.utf8) } ?? (watch.state == .gone ? watch.contents() : nil)
@@ -88,7 +88,7 @@ private struct OutsideFilePage: View {
         case .image:
             OutsidePicture(watch: watch)
         case .web:
-            OutsideWebPage(watch: watch, showsCode: showsCode && watch.state != .gone)
+            OutsideWebPage(watch: watch, showsCode: reading == .code && watch.state != .gone)
                 .padding([.horizontal, .bottom], MacTokens.space4)
         }
     }

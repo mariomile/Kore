@@ -5,6 +5,8 @@ import SwiftUI
 struct CanvasCardView: View, Equatable {
     let node: CanvasDocument.Node
     let editing: Bool
+    /// The board's file outside the vault: its cards name the files beside it.
+    let outside: OutsideFile?
     /// Ends editing: the new text, or nil when it is unchanged.
     let commit: (String?) -> Void
     /// Hands the keys back to the board, once Esc or Return ended it.
@@ -96,7 +98,10 @@ struct CanvasCardView: View, Equatable {
                 .padding(.vertical, MacTokens.space3)
                 .task(id: file) {
                     let vault = store.vault
-                    noteText = await Task.detached { (try? vault.read(file)).map { Self.preview($0, of: file) } }.value
+                    noteText = await Task.detached { [outside] in
+                        let text = if let outside { try? outside.linked(file)?.text() } else { try? vault.read(file) }
+                        return text.map { Self.preview($0, of: file) }
+                    }.value
                 }
             } else {
                 HStack(spacing: MacTokens.space2) {

@@ -42,6 +42,27 @@ struct PointerRest: Equatable {
     func moved(to now: NSPoint = NSEvent.mouseLocation) -> Bool { now != place }
 }
 
+/// The lit row of a list the keys walk and Return picks from: the pointer takes
+/// it over only by moving, never by resting where a row comes to lie.
+struct LitRow: Equatable {
+    private(set) var index = 0
+    private var rest = PointerRest()
+
+    /// A key lit `index`.
+    mutating func light(_ index: Int, pointer: NSPoint = NSEvent.mouseLocation) {
+        self.index = index
+        rest = PointerRest(at: pointer)
+    }
+
+    /// The pointer is on `index`: the row to light now, nil when none changes.
+    func pointed(at index: Int, pointer: NSPoint = NSEvent.mouseLocation) -> LitRow? {
+        guard index != self.index, rest.moved(to: pointer) else { return nil }
+        var row = self
+        row.index = index
+        return row
+    }
+}
+
 struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?

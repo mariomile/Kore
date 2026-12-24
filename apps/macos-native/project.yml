@@ -74,6 +74,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/CalloutBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/FoldSection.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockCards.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
@@ -84,6 +86,13 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
+        group: Shared
+      # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
@@ -228,6 +237,61 @@ targets:
           - UTTypeIdentifier: app.kore.native.note
             UTTypeDescription: Kore note
             UTTypeConformsTo: [public.data]
+        # Open With > Kore in Finder (App/OutsideFiles.swift). Alternate: Kore
+        # is offered for these files and never made their app by itself.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.daringfireball.markdown]
+          - CFBundleTypeName: Plain text
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            # By extension: every source file is plain text too.
+            CFBundleTypeExtensions: [txt]
+          - CFBundleTypeName: Canvas
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.kore.jsoncanvas]
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Web page
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html]
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              [
+                public.png,
+                public.jpeg,
+                public.heic,
+                com.compuserve.gif,
+                org.webmproject.webp,
+                public.svg-image,
+                public.tiff,
+                com.microsoft.bmp,
+                public.avif,
+              ]
+        # Types other apps own: imported, so a Mac without them knows the files too.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown]
+              public.mime-type: [text/markdown]
+          - UTTypeIdentifier: app.kore.jsoncanvas
+            UTTypeDescription: Canvas
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [canvas]
+        NSDownloadsFolderUsageDescription: Kore opens and saves the files you open with it from Downloads.
+        NSDesktopFolderUsageDescription: Kore opens and saves the files you open with it from the Desktop.
+        NSDocumentsFolderUsageDescription: Kore opens and saves the files you open with it from Documents.
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
         # workflow, so only signed DMGs update themselves.
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
@@ -283,13 +347,27 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/LinkFollowTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/CalloutFoldTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      # What must stay still while writing is one list for both editors.
+      - path: ../ios-native/KoreNativeTests/EditorStillness.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
+      # The random edits both editors are put through.
+      - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
         group: Shared
       # The rules both apps' type tables share.
       - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
@@ -302,6 +380,9 @@ targets:
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      # Files opened from outside the vault.
+      - path: ../ios-native/KoreNativeTests/OutsideFileTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyEmbedTests.swift
         group: Shared
@@ -339,6 +420,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/ConflictMarkersTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/DeletedNotesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SourceQuoteTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

@@ -143,6 +143,35 @@ import XCTest
         }
     }
 
+    /// The hidden YAML over a title takes no room: every note's title starts at one height.
+    func testTheTitleStandsAtOneHeightInEveryNote() throws {
+        func top(_ text: String) throws -> CGFloat {
+            let page = try page(text)
+            let title = try XCTUnwrap(lines(page.text).first(where: \.isTitle)?.rect)
+            return title.minY - (try XCTUnwrap(page.text.header)).frame.maxY
+        }
+        let plain = try top("# Made up\n\nWords.\n")
+        XCTAssertEqual(try top("---\ntype: note\ntags: [one, two]\n---\n# Made up\n\nWords.\n"), plain, accuracy: 0.6, "properties over it")
+        XCTAssertEqual(try top("---\ntype: note\n---\n\n# Made up\n\nWords.\n"), plain, accuracy: 0.6, "and a blank line")
+        XCTAssertEqual(plain, MacTokens.space1, accuracy: 0.6, "as the title drawn from a file's name")
+    }
+
+    /// A link's card has the block gap over it as under it, inside its paragraph.
+    func testALinkCardKeepsTheBlockGapOverIt() throws {
+        for card in ["https://example.com/page", "```embed\nhttps://example.com/page\n```"] {
+            let page = try page("# Made up\n\nWords.\n\n\(card)\n\nMore words.\n")
+            let manager = try XCTUnwrap(page.text.textLayoutManager)
+            var found: MacLinkCardFragment?
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) { fragment in
+                found = fragment as? MacLinkCardFragment
+                return found == nil
+            }
+            let link = try XCTUnwrap(found, card)
+            XCTAssertEqual(link.cardRect.minY - link.layoutFragmentFrame.minY, 6, accuracy: 0.6, card)
+            XCTAssertLessThanOrEqual(link.cardRect.maxY, link.layoutFragmentFrame.maxY + 0.6, "\(card): all of it in its own fragment")
+        }
+    }
+
     func testReturnUnderTheTitleMakesRoomAndBackspaceTakesItBack() throws {
         UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
         let page = try page(Self.fields + "# Harbour plan"), view = page.text
@@ -505,6 +534,27 @@ import XCTest
         }
     }
 
+    /// A table's `|---|` row is out of sight: the arrows go over it in their
+    /// column, and a caret put there, as by typing it, opens it to a full line.
+    func testTheArrowsPassTheHiddenRowOfATable() throws {
+        let note = "| ab | cd |\n|---|---|\n| ef | gh |", view = try page(note).text
+        func caret(_ from: Int, _ key: Selector) -> Int {
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            view.doCommand(by: key)
+            return view.selectedRange().location
+        }
+        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 22, "right, to the row under it")
+        XCTAssertEqual(caret(22, #selector(NSResponder.moveLeft(_:))), 11, "left, back to the header's end")
+        XCTAssertTrue((23...27).contains(caret(4, #selector(NSResponder.moveDown(_:)))), "down, in the first column")
+        for (from, cell) in [(24, 1...5), (26, 1...5), (30, 6...10)] {
+            let up = caret(from, #selector(NSResponder.moveUp(_:)))
+            XCTAssertTrue(cell.contains(up), "up from \(from), in the same column: \(up)")
+        }
+        view.setSelectedRange(NSRange(location: 16, length: 0))
+        wait(0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(view.caretRect()).height, 14, "the row opens for the caret")
+    }
+
     /// From a code block the note opens with down to the empty line under it:
     /// the caret stands where the letter will.
     func testTheCaretLeavesACodeBlockToTheLineUnderIt() throws {
@@ -609,11 +659,34 @@ import XCTest
         item.setSelectedRange(NSRange(location: 7, length: 0))
         item.doCommand(by: enter)
         item.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual(item.string, "- a\n  b\n\n  M\n- c")
+        XCTAssertEqual(item.string, "- a\n  b\n  M\n- c", "the page ends there, as a note would")
         item.doCommand(by: back)
         item.doCommand(by: back)
-        XCTAssertEqual(item.string, "- a\n  b\n  \n- c", "the letter, then up to the words above in one key")
+        XCTAssertEqual(item.string, "- a\n  b\n- c", "the letter, then up to the words above in one key")
         XCTAssertEqual(item.selectedRange().location, 7)
+    }
+
+    /// Undo of a longer embed, or its bin button, makes the note shorter
+    /// than what TextKit last drew: the card of the old source goes in the
+    /// same turn, or it stays over the text with buttons that do nothing.
+    func testACardGoesWithItsFence() throws {
+        func fence(_ words: String) -> String { "```embed\n<div>\(words)</div>\n```\n" }
+        let long = fence("a widget with a good many words"), short = fence("one")
+        let page = try page("# Widgets\n\n" + long + "\nAfter it.\n"), view = page.text
+        func cards() -> [NSView] { view.subviews.filter { $0 is MacHTMLEmbedCard && !$0.isHidden } }
+        func change(_ old: String, to new: String) {
+            let range = (view.string as NSString).range(of: old)
+            guard view.shouldChangeText(in: range, replacementString: new) else { return XCTFail("the edit is let through") }
+            view.textStorage?.replaceCharacters(in: range, with: new)
+            view.didChangeText()
+            view.placeEmbedsNow()
+        }
+        let first = try XCTUnwrap(cards().first, "the embed shows its card")
+        change(long, to: short)
+        XCTAssertEqual(cards().count, 1, "one card for one fence")
+        XCTAssertFalse(cards().first === first, "the card is the new source's")
+        change(short, to: "")
+        XCTAssertEqual(cards().count, 0, "no fence, no card")
     }
 
     /// A click under a short note's last line lands in the note, whatever the

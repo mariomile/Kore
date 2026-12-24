@@ -44,10 +44,11 @@ struct AboutNotePage<Content: View>: View {
 /// A long note name gives way, never the count.
 struct AboutNoteTitle: View {
     let about: AboutNote
+    var ink = MacTokens.text
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-            Text(about.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            Text(about.title).font(MacTokens.headline).foregroundStyle(ink)
                 .truncationMode(.middle)
                 .accessibilityAddTraits(.isHeader)
             if let count = about.count {

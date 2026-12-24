@@ -130,7 +130,7 @@ enum MacTokens {
     /// A chip's fill (`--text` at 7%).
     static let chipNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.07) }
     static let chip = Color(nsColor: chipNS)
-    /// `--border`: only a table's gridlines draw it; lists separate with space.
+    /// `--border`: a table's gridlines and the lines between Flat's panes; lists separate with space.
     static let borderNS = NSColor(name: nil) { a in
         let isDark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)

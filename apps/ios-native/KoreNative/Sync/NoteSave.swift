@@ -16,20 +16,32 @@ extension Vault {
     /// on separate lines merge; the same lines changed two ways keep this
     /// text on disk and hand theirs back. Never a copy file (Kore #568).
     func saveEdit(_ text: String, to path: String, base: String) throws -> EditOutcome {
+        // Another app may hold a file outside the vault: that wait is this
+        // file's own, never every note's.
+        if outside != nil {
+            var outcome = EditOutcome.saved
+            try change(path) { onDisk in
+                let joined = Self.joining(text, base: base, onDisk: onDisk)
+                outcome = joined.outcome
+                return joined.text
+            }
+            return outcome
+        }
         Self.writing.lock()
         defer { Self.writing.unlock() }
-        guard let onDisk = try? read(path), onDisk != base, onDisk != text else {
-            _ = try save(text, to: path, base: base)
-            return .saved
-        }
-        if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) {
-            _ = try save(text, to: path, base: onDisk)
-            return .clash(theirs: onDisk)
-        }
+        let onDisk = try? read(path)
+        let joined = Self.joining(text, base: base, onDisk: onDisk)
+        _ = try save(joined.text, to: path, base: joined.outcome == .saved ? base : onDisk ?? base)
+        return joined.outcome
+    }
+
+    /// What the file says once the editor's text meets what is on disk.
+    private static func joining(_ text: String, base: String, onDisk: String?) -> (text: String, outcome: EditOutcome) {
+        guard let onDisk, onDisk != base, onDisk != text else { return (text, .saved) }
+        if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) { return (text, .clash(theirs: onDisk)) }
         let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
             ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
-        _ = try save(merged, to: path, base: onDisk)
-        return .merged(merged)
+        return (merged, .merged(merged))
     }
 
     /// Changes a note no editor can take the change for, in its line endings.

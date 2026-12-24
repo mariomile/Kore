@@ -2,6 +2,12 @@ import PDFKit
 import SwiftUI
 import WebKit
 
+/// How a web page is read: drawn, or its code.
+enum WebReading: String, CaseIterable, Identifiable {
+    case page, code
+    var id: String { rawValue }
+}
+
 /// A vault file read as a page of its own (components/file-screen): a PDF in
 /// PDFKit (zoom, search, selection), an HTML page sandboxed (its scripts run,
 /// but it can load nothing and reach nothing; Page or Code), a picture.
@@ -10,11 +16,7 @@ struct FilePage: View {
     let path: String
     @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
-    @State private var reading = Reading.page
-    private enum Reading: String, CaseIterable, Identifiable {
-        case page, code
-        var id: String { rawValue }
-    }
+    @State private var reading = WebReading.page
     /// The sandboxed page has drawn: until then its placeholder stands in.
     @State private var drawn = false
 
@@ -40,7 +42,7 @@ struct FilePage: View {
                 }
                 Spacer(minLength: MacTokens.space3)
                 if kind == .web {
-                    SegmentedPicker(Reading.allCases, selected: Binding(get: { reading.rawValue }, set: { reading = Reading(rawValue: $0) ?? .page; drawn = false })) {
+                    SegmentedPicker(WebReading.allCases, selected: Binding(get: { reading.rawValue }, set: { reading = WebReading(rawValue: $0) ?? .page; drawn = false })) {
                         $0.rawValue.capitalized
                     }
                 }
@@ -96,8 +98,16 @@ struct FilePage: View {
     }
 }
 
-private struct PDFViewer: NSViewRepresentable {
+struct PDFViewer: NSViewRepresentable {
     let url: URL
+    /// Goes up when the file changed on disk: it is read again, on the page
+    /// that was showing.
+    var revision = 0
+
+    /// The file and the version of it in the view.
+    final class Shown { var url: URL?, revision = 0 }
+
+    func makeCoordinator() -> Shown { Shown() }
 
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
@@ -105,17 +115,25 @@ private struct PDFViewer: NSViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.backgroundColor = .clear
         view.document = PDFDocument(url: url)
+        (context.coordinator.url, context.coordinator.revision) = (url, revision)
         return view
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        if view.document?.documentURL != url { view.document = PDFDocument(url: url) }
+        let shown = context.coordinator
+        guard shown.url != url || shown.revision != revision else { return }
+        // Half written or gone: the one on screen stays.
+        guard let next = PDFDocument(url: url) else { return }
+        let page = shown.url == url ? view.currentPage.flatMap { view.document?.index(for: $0) } : nil
+        (shown.url, shown.revision) = (url, revision)
+        view.document = next
+        if let page, let same = next.page(at: min(page, next.pageCount - 1)) { view.go(to: same) }
     }
 }
 
 /// The page with its scripts on and every load off: it is read as a string
 /// with no base URL, and a content rule blocks any request it makes.
-private struct SandboxedPage: NSViewRepresentable {
+struct SandboxedPage: NSViewRepresentable {
     let url: URL
     @Binding var drawn: Bool
 
@@ -129,7 +147,9 @@ private struct SandboxedPage: NSViewRepresentable {
         view.underPageBackgroundColor = .white
         let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         Task {
-            if let list = await WebSandbox.blockEveryLoad() { view.configuration.userContentController.add(list) }
+            // With no rules nothing is drawn: a page never loads unguarded.
+            guard let rules = await WebSandbox.blockEveryLoad() else { return }
+            view.configuration.userContentController.add(rules)
             view.loadHTMLString(html, baseURL: nil)
         }
         return view
@@ -154,7 +174,7 @@ private struct SandboxedPage: NSViewRepresentable {
 
 /// What stands in while a page draws: its name on the theme's surface,
 /// never a white rectangle.
-private struct FilePlaceholder: View {
+struct FilePlaceholder: View {
     let name: String
 
     var body: some View {
@@ -167,7 +187,7 @@ private struct FilePlaceholder: View {
     }
 }
 
-private struct HTMLSource: View {
+struct HTMLSource: View {
     let url: URL
 
     var body: some View {

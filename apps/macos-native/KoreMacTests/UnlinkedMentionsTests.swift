@@ -16,11 +16,9 @@ final class UnlinkedMentionsTests: XCTestCase {
         XCTAssertNil(UnlinkedMentions.linking("A|B", in: "A|B here"), "link syntax in a title would not parse back")
     }
 
-    func testTheSnippetMarksTheMatchedWords() {
+    func testTheQuoteMarksTheMatchedWords() {
         let note = "first\n  Met Project Atlas folks\nlast"
         let hit = try! XCTUnwrap(UnlinkedMentions.occurrence(of: "project atlas", in: note))
-        let line = UnlinkedMentions.snippet(around: hit, in: note)
-        XCTAssertEqual(line.text, "Met Project Atlas folks")
-        XCTAssertEqual((line.text as NSString).substring(with: NSRange(location: line.match.lowerBound, length: line.match.count)), "Project Atlas")
+        XCTAssertEqual(QuotedSource(note).quote(ofWordsAt: hit).pieces, [.words("Met "), .here("Project Atlas"), .words(" folks")])
     }
 }

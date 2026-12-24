@@ -54,8 +54,9 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlinks' OR title BEGINSWITH 'Incoming backlinks'")).firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 30), "the note lists its backlink")
         header.click()
-        XCTAssertTrue(text(app, "Ada Lovelace · An embedflow bar").waitForExistence(timeout: 10), "the backlink quotes the post on one line")
-        for raw in ["snapshot", "- [ ]"] { XCTAssertFalse(text(app, raw).exists, "no \(raw) in the quote") }
+        let quote = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Ada Lovelace · An embedflow bar'")).firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 10), "the backlink quotes the post on one line")
+        for raw in ["snapshot", "- [ ]"] { XCTAssertFalse(quote.label.contains(raw), "no \(raw) in the quote") }
         shot(app, "task-embeds-backlink")
     }
 

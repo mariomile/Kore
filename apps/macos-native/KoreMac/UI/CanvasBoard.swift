@@ -11,6 +11,12 @@ import SwiftUI
 /// release, into the file. Zoom and fit at the bottom right.
 struct CanvasPage: View {
     let path: String
+    /// The board's file, when it is not one of the vault's.
+    var outside: OutsideFile? = nil
+    /// A locked file is looked at, never changed.
+    var editable = true
+    /// Goes up when a file outside the vault changed on disk.
+    var revision = 0
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var document: CanvasDocument?
@@ -33,6 +39,9 @@ struct CanvasPage: View {
     @State private var history: [(before: Data, after: Data)] = []
     @State private var keys = CanvasKeyFocus()
     @GestureState private var pan: CGSize = .zero
+
+    /// Where the board's file is read and saved.
+    private var vault: Vault { outside?.home ?? store.vault }
 
     private var viewport: CanvasViewport {
         resting.moved(by: pan)
@@ -74,13 +83,16 @@ struct CanvasPage: View {
                 resting = zooms ? resting.zoomed(by: exp(delta.height * 0.01), about: at) : resting.moved(by: delta)
             })
             .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space4) }
-            .overlay(alignment: .bottomLeading) { if document != nil { addBox(geo.size).padding(MacTokens.space4) } }
+            .overlay(alignment: .bottomLeading) { if document != nil, editable { addBox(geo.size).padding(MacTokens.space4) } }
             .overlay(alignment: .topLeading) {
-                PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path), shortens: true)
-                    .floatingWords(on: MacTokens.surfaceApp)
-                    .frame(height: MacTokens.pageBar)
-                    .padding(.leading, NotesTable.inset)
-                    .padding(.trailing, PaneCorner.room(for: .canvas(path)))
+                // A file outside the vault has its name in the line over the board.
+                if outside == nil {
+                    PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path), shortens: true)
+                        .floatingWords(on: MacTokens.surfaceApp)
+                        .frame(height: MacTokens.pageBar)
+                        .padding(.leading, NotesTable.inset)
+                        .padding(.trailing, PaneCorner.room(for: .canvas(path)))
+                }
             }
             .background(CanvasKeys(focus: keys, remove: { if editing == nil { removeSelected() } }, escape: { select(nil) },
                                    pan: { resting = resting.moved(by: $0) }, zoom: { zoom(by: $0, in: geo.size) },
@@ -90,6 +102,7 @@ struct CanvasPage: View {
         }
         .task(id: path) { load() }
         .onChange(of: store.revision) { load() }
+        .onChange(of: revision) { load() }
     }
 
     private func zoomBox(_ size: CGSize) -> some View {
@@ -115,13 +128,16 @@ struct CanvasPage: View {
     /// centred on what the board shows.
     private func addBox(_ size: CGSize) -> some View {
         HStack(spacing: 2) {
-            CanvasTool(icon: "Note", title: "Note") { pickingNote = true }
-                .popover(isPresented: $pickingNote, arrowEdge: .top) {
-                    NotePicker(prompt: "Add note…", hint: "Choose the note to put on the canvas") { note in
-                        pickingNote = false
-                        add(.file(note.path), size)
+            // A note's path in the vault means nothing in a file outside it.
+            if outside == nil {
+                CanvasTool(icon: "Note", title: "Note") { pickingNote = true }
+                    .popover(isPresented: $pickingNote, arrowEdge: .top) {
+                        NotePicker(prompt: "Add note…", hint: "Choose the note to put on the canvas") { note in
+                            pickingNote = false
+                            add(.file(note.path), size)
+                        }
                     }
-                }
+            }
             CanvasTool(icon: "Pencil", title: "Text") { add(.text, size) }
             CanvasTool(icon: "LayoutGrid", title: "Group") { add(.group, size) }
         }
@@ -207,7 +223,7 @@ struct CanvasPage: View {
     }
 
     private func card(_ node: CanvasDocument.Node, _ origin: CGPoint) -> some View {
-        CanvasCardView(node: node, editing: editing == node.id, commit: { text in
+        CanvasCardView(node: node, editing: editing == node.id, outside: outside, commit: { text in
             // Another card may be open by now: only this one closes.
             if editing == node.id { editing = nil }
             if let text { write { CanvasEdit.setText(&$0, id: node.id, text: text) } }
@@ -248,6 +264,7 @@ struct CanvasPage: View {
     }
 
     private func open(_ file: String) {
+        if let outside { return session.openLink(file, from: outside) }
         if CanvasDocument.isCanvas(file) { session.go(.canvas(file)) } else if file.lowercased().hasSuffix(".md") { session.go(.note(file)) } else {
             NSWorkspace.shared.open(store.vault.url(for: file))
         }
@@ -343,7 +360,7 @@ struct CanvasPage: View {
     // MARK: The file
 
     private func load() {
-        let url = store.vault.url(for: path)
+        let url = vault.url(for: path)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { failed = true; return }
         if let parsed = try? CanvasDocument.parse(text) { if parsed != document { document = parsed } } else { failed = true }
     }
@@ -351,36 +368,45 @@ struct CanvasPage: View {
     /// Changes the file's JSON as it is on disk now: every key Kore doesn't
     /// touch, and a change made elsewhere meanwhile, is kept.
     private func write(_ change: (inout [String: Any]) -> Void) {
-        CanvasFollow.writing.lock()
-        defer { CanvasFollow.writing.unlock() }
-        guard let before = try? Data(contentsOf: store.vault.url(for: path)) else { saveFailed(); return }
+        guard editable else { session.notify("This canvas is read only"); return }
         do {
-            guard let after = try CanvasEdit.apply(change, to: before) else { return }
-            if save(after) { history = Array((history + [(before, after)]).suffix(Self.undoDepth)) }
+            var step: (before: Data, after: Data)?
+            try changeFile { before in
+                guard let after = try CanvasEdit.apply(change, to: before) else { return nil }
+                step = (before, after)
+                return after
+            }
+            guard let step else { return }
+            history = Array((history + [step]).suffix(Self.undoDepth))
+            load()
         } catch { saveFailed() }
     }
     static let undoDepth = 50
+
+    /// A board of the vault may be rewritten meanwhile, as a note it names moves.
+    private func changeFile(_ next: (Data) throws -> Data?) throws {
+        guard outside == nil else { return try vault.changeFile(path, next) }
+        try CanvasFollow.writing.withLock { try vault.changeFile(path, next) }
+    }
 
     /// Puts the file back as it was before this board's last edit, unless
     /// someone else changed it since: that would throw their change away.
     private func undo() {
         guard let last = history.popLast() else { return }
-        CanvasFollow.writing.lock()
-        defer { CanvasFollow.writing.unlock() }
-        guard (try? Data(contentsOf: store.vault.url(for: path))) == last.after else {
-            history = []
-            session.notify("This canvas changed elsewhere, so there’s nothing to undo")
-            return
-        }
-        if save(last.before) { select(nil) }
-    }
-
-    private func save(_ data: Data) -> Bool {
-        let url = store.vault.url(for: path)
-        guard (try? data.write(to: url, options: .atomic)) != nil else { saveFailed(); return false }
-        Vault.wrote(url)
-        load()
-        return true
+        do {
+            var undone = false
+            try changeFile { now in
+                undone = now == last.after
+                return undone ? last.before : nil
+            }
+            guard undone else {
+                history = []
+                session.notify("This canvas changed elsewhere, so there’s nothing to undo")
+                return
+            }
+            load()
+            select(nil)
+        } catch { saveFailed() }
     }
 
     private func saveFailed() { session.notify("Couldn’t save the canvas", failed: true) }

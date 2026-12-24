@@ -1414,10 +1414,11 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A copy carries the Markdown (for Kore and Obsidian), HTML for Mail
-    /// and Notes, and clean text for Messages, as the iPhone's does.
+    /// and Notes, and clean text for Messages, as the iPhone's does. With
+    /// nothing selected AppKit's own copy and cut would empty the clipboard.
     override func copy(_ sender: Any?) {
         let selection = selectedRange()
-        guard selection.length > 0, let storage = textStorage else { return super.copy(sender) }
+        guard selection.length > 0, let storage = textStorage else { return }
         let text = storage.string as NSString
         let markdown = text.substring(with: selection)
         // Whole blocks copy without their line ids, a page with one of its own (Tauri).
@@ -1426,7 +1427,7 @@ final class MacNoteTextView: NSTextView {
 
     override func cut(_ sender: Any?) {
         let selection = selectedRange()
-        guard selection.length > 0, isEditable else { return super.cut(sender) }
+        guard selection.length > 0, isEditable else { return }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection), to: clipboard)
         if !deleteSelected(selection), !press(.delete(selection)) {

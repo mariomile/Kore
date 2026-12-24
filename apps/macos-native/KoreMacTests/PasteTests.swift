@@ -85,6 +85,19 @@ import XCTest
         XCTAssertEqual(text.string, "**two** three")
     }
 
+    /// With nothing selected both leave every clipboard as it was.
+    func testCopyAndCutWithNothingSelectedKeepWhatWasCopied() {
+        board.setString("kept", forType: .string)
+        let text = view("one two", selected: NSRange(location: 3, length: 0))
+        text.clipboard = board
+        let general = NSPasteboard.general.changeCount
+        text.copy(nil)
+        text.cut(nil)
+        XCTAssertEqual(board.string(forType: .string), "kept")
+        XCTAssertEqual(NSPasteboard.general.changeCount, general, "nor the Mac's own")
+        XCTAssertEqual(text.string, "one two")
+    }
+
     func testAWebCopyArrivesAsMarkdown() {
         board.setString("<p><b>Bold</b> and <a href=\"https://kore.app/docs\">a link</a></p>", forType: .html)
         board.setString("Bold and a link", forType: .string)

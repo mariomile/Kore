@@ -28,10 +28,10 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
 
     func testVersionsStartFromTheNoteAsItIsNow() {
         for theme in ["light", "dark"] {
-            let app = launch(["-KoreDemoVersions", "-kore.mac.theme", theme])
+            let app = launch(["-KoreDemoVersions", "YES", "-kore.mac.theme", theme])
             quickOpen(app, "Page key flow")
             menu(app, "Version History")
-            XCTAssertTrue(app.staticTexts["Versions"].firstMatch.waitForExistence(timeout: 15), "the versions are beside the note")
+            XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are beside the note")
             XCTAssertTrue(named(app, "Restore this version").waitForExistence(timeout: 10), "an earlier one can be restored")
             shot(app, "versions-\(theme)")
             let now = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now, '")).firstMatch
@@ -40,14 +40,14 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(named(app, "Restore this version").waitForNonExistence(timeout: 5), "there is nothing to restore on Now")
             shot(app, "versions-now-\(theme)")
             named(app, "Close").click()
-            XCTAssertTrue(app.staticTexts["Versions"].firstMatch.waitForNonExistence(timeout: 5), "Close goes back to the note")
+            XCTAssertTrue(named(app, "Versions").waitForNonExistence(timeout: 5), "Close goes back to the note")
             app.terminate()
         }
     }
 
-    private func waitForFile(_ name: String = "Conflict flow.md", _ want: (String) -> Bool) -> Bool {
+    private func waitForFile(_ name: String = "Conflict flow.md", in place: URL? = nil, _ want: (String) -> Bool) -> Bool {
         for _ in 0..<40 {
-            if let text = try? String(contentsOf: vault.appending(path: name), encoding: .utf8), want(text) { return true }
+            if let text = try? String(contentsOf: (place ?? vault).appending(path: name), encoding: .utf8), want(text) { return true }
             usleep(250_000)
         }
         return false
@@ -105,28 +105,25 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         app.terminate()
     }
 
-    func testADayAsksToo() throws {
+    func testADayAsksToo() {
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd"
-        let name = "daily/\(stamp.string(from: Date())).md", file = vault.appending(path: name)
-        let before = try? String(contentsOf: file, encoding: .utf8)
-        addTeardownBlock {
-            if let before { try? before.write(to: file, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: file) }
-        }
-        try "Morning walk.\n\n<<<<<<< this device\nCall Ada.\n=======\nWrite to Ada.\n>>>>>>> other device\n".write(to: file, atomically: true, encoding: .utf8)
-        let app = launch()
+        let name = "daily/\(stamp.string(from: Date())).md"
+        // Written by ci/seed-flows.py: a flow reads a vault, it can't write one.
+        let days = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_DAY_VAULT"] ?? "")
+        let app = launch(vault: "KORE_UITEST_DAY_VAULT")
         let second = element(app, "conflict-keep-theirs")
         XCTAssertTrue(second.waitForExistence(timeout: 15), "the day asks which version to keep")
         shot(app, "conflict-day")
         second.click()
-        XCTAssertTrue(waitForFile(name) { $0 == "Morning walk.\n\nWrite to Ada.\n" }, "the second version is in the day's file")
+        XCTAssertTrue(waitForFile(name, in: days) { $0 == "Morning walk.\n\nWrite to Ada.\n" }, "the second version is in the day's file")
         app.terminate()
     }
 
     func testRecentlyDeletedByDay() {
         for theme in ["light", "dark"] {
-            let app = launch(["-KoreDemoVersions", "-kore.mac.theme", theme])
+            let app = launch(["-KoreDemoVersions", "YES", "-kore.mac.theme", theme])
             let trash = element(app, "sidebar.trash")
             XCTAssertTrue(trash.waitForExistence(timeout: 30), "the vault footer has the trash button")
             trash.click()

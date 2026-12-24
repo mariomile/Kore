@@ -154,20 +154,33 @@ extension PaneTree.Side {
 /// in every app with tabs: ⇧⌘W, and a name that says so.
 @MainActor
 enum WindowCloseItem {
-    private static var watcher: NSObjectProtocol?
+    private static var watchers: [NSObjectProtocol] = []
 
+    /// macOS makes the item when it likes, and SwiftUI writes over it as the
+    /// menus change: it is put right each time.
     static func install() {
-        watcher = NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil, queue: nil) { note in
-            guard let menu = note.object as? NSMenu else { return }
-            MainActor.assumeIsolated { rename(in: menu) }
+        watchers = [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+                guard Thread.isMainThread, let menu = note.object as? NSMenu else { return }
+                MainActor.assumeIsolated { rename(in: menu) }
+            }
         }
+        // The menus made before this, and those handed over whole.
+        watchers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { renameAll() }
+        })
+        renameAll()
+    }
+
+    private static func renameAll() {
         NSApp.mainMenu?.items.compactMap(\.submenu).forEach(rename)
     }
 
+    /// Kore's own item has ⌘W, so macOS may leave its Close with no key.
     static func rename(in menu: NSMenu) {
-        guard let item = menu.items.first(where: { $0.action == #selector(NSWindow.performClose(_:)) && $0.keyEquivalent == "w" }),
-              item.keyEquivalentModifierMask == .command else { return }
-        item.title = "Close Window"
-        item.keyEquivalentModifierMask = [.command, .shift]
+        guard let item = menu.items.first(where: { $0.action == #selector(NSWindow.performClose(_:)) }) else { return }
+        if item.title != "Close Window" { item.title = "Close Window" }
+        if item.keyEquivalent != "w" { item.keyEquivalent = "w" }
+        if item.keyEquivalentModifierMask != [.command, .shift] { item.keyEquivalentModifierMask = [.command, .shift] }
     }
 }

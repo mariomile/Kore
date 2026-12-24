@@ -80,7 +80,7 @@ final class FieldsOutsideTypeFlowUITests: KoreFlowTestCase {
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.' AND identifier CONTAINS[c] 'crew'")).firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 30), "the sidebar lists the Crew type")
             row.click()
-            app.buttons["Edit the type"].firstMatch.click()
+            pick(app, "Edit the type", from: app.menuButtons["More"].firstMatch)
             let editor = element(app, "type-editor"), add = app.buttons["Add status to Crew"].firstMatch
             XCTAssertTrue(add.waitForExistence(timeout: 10), "status is found in the type's notes")
             XCTAssertTrue(named(app, "In 5 notes \u{00B7} backlog, active").exists, "with how many hold it, and what")

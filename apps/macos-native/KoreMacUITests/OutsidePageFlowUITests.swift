@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// Open With > Kore on the real app: files that are not in the vault open in
@@ -8,9 +9,33 @@ final class OutsidePageFlowUITests: KoreFlowTestCase {
 
     private func open(_ name: String, in app: XCUIApplication) {
         let windows = app.windows.count
-        app.open(folder.appendingPathComponent(name))
+        openInRunningApp(folder.appendingPathComponent(name), app)
         XCTAssertTrue(element(app, "outside.header").staticTexts[name].waitForExistence(timeout: 15), "\(name) opens in Kore")
         XCTAssertEqual(app.windows.count, windows, "in the window that is there")
+    }
+
+    /// As Finder does it: the copy that runs takes the file. `app.open` starts
+    /// one more Kore for each file, and those stay in front of every later flow.
+    private func openInRunningApp(_ file: URL, _ app: XCUIApplication) {
+        addTeardownBlock { app.terminate() }
+        let opened = expectation(description: "Kore takes \(file.lastPathComponent)")
+        var failure: Error?
+        if let kore = NSRunningApplication.runningApplications(withBundleIdentifier: "app.kore.native.mac").first?.bundleURL {
+            let how = NSWorkspace.OpenConfiguration()
+            how.createsNewApplicationInstance = false
+            NSWorkspace.shared.open([file], withApplicationAt: kore, configuration: how) { _, error in
+                failure = error
+                opened.fulfill()
+            }
+        } else {
+            failure = CocoaError(.fileNoSuchFile)
+            opened.fulfill()
+        }
+        wait(for: [opened], timeout: 15)
+        guard let failure else { return }
+        print("[e2e] \(file.lastPathComponent) not opened as Finder does: \(failure)")
+        app.terminate()
+        app.open(file)
     }
 
     private func place(_ app: XCUIApplication, says words: String) {

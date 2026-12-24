@@ -48,15 +48,15 @@ extension MacBlock {
     }
 }
 
-/// An X post's byline as X and Tauri draw it (the iPhone's XByline): the
-/// round face, the name in ink over the @handle, the day over an "X posts"
-/// pill on the right. Read from the line Kore writes
+/// An X post's byline (the iPhone's XByline): the round face, the name in ink
+/// over the @handle and the day, and X's logo on the right, the button that
+/// opens the post there. Read from the line Kore writes
 /// (`EditorSyntax.xBylineParts`).
 final class MacXByline: NSObject {
     let name: String
     let handle: String
+    /// Nil too for a post saved without one.
     let date: String?
-    let pill: String?
     /// The face on disk (`assets/x-avatar-<handle>.jpg`).
     let avatar: URL?
     /// The post on X.
@@ -64,28 +64,40 @@ final class MacXByline: NSObject {
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
-    private static let mark: CGFloat = 14
+    private static let button: CGFloat = 28
+    private static let mark: CGFloat = 12
 
     init(_ parts: EditorSyntax.XBylineParts, avatar: URL?) {
         name = parts.name
         handle = parts.handle
-        date = parts.date
-        pill = parts.pill
+        date = parts.date.flatMap { $0 == XPostNote.noDay ? nil : $0 }
         self.avatar = avatar
         post = parts.post.flatMap(URL.init(string:))
     }
 
+    /// The byline's place in the `card` it opens.
+    static func frame(in card: CGRect) -> CGRect {
+        CGRect(x: card.minX + MacBlock.padding, y: card.minY + MacBlock.postPad, width: card.width - 2 * MacBlock.padding, height: height)
+    }
+
+    /// The logo's button in a byline drawn in `rect`.
+    static func logoButton(in rect: CGRect) -> CGRect {
+        CGRect(x: rect.maxX - button, y: rect.midY - button / 2, width: button, height: button)
+    }
+
+    /// What the right end of the byline holds: X's logo, Done over it while
+    /// the post's words are open, or nothing where a click opens nothing.
+    enum End { case logo(hovered: Bool), done, bare }
+
     /// Draws into a flipped context; `waiting` is drawn again once the face is read.
-    /// `hovered`: the pointer is on the post, and says a click opens it.
-    /// `isEditing`: Done takes the right column.
-    func draw(in rect: CGRect, context: CGContext, appearance: NSAppearance, waiting: MacImageWaiter, hovered: Bool = false, isEditing: Bool = false) {
+    func draw(in rect: CGRect, end: End, context: CGContext, appearance: NSAppearance, waiting: MacImageWaiter) {
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
-        appearance.performAsCurrentDrawingAppearance { drawn(in: rect, waiting: waiting, hovered: hovered, isEditing: isEditing) }
+        appearance.performAsCurrentDrawingAppearance { drawn(in: rect, end: end, waiting: waiting) }
     }
 
-    private func drawn(in rect: CGRect, waiting: MacImageWaiter, hovered: Bool, isEditing: Bool) {
+    private func drawn(in rect: CGRect, end: End, waiting: MacImageWaiter) {
         let face = CGRect(x: rect.minX, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
         let disc = NSBezierPath(ovalIn: face)
         if let avatar, let image = MacImages.shared.image(avatar, for: waiting) {
@@ -107,37 +119,21 @@ final class MacXByline: NSObject {
         }
         let x = face.maxX + MacTokens.space3
 
-        // Tauri's right column: the day over the pill, each right-aligned.
-        var right = rect.maxX - (isEditing ? MacPostWords.doneWidth + MacTokens.space2 : 0)
-        let dateLabel = isEditing ? nil : date.map { NSAttributedString(string: $0, attributes: [.font: MacTokens.inter(13), .foregroundColor: MacTokens.ns(.textMuted)]) }
-        let pillLabel = isEditing ? nil : pill.map { NSAttributedString(string: $0, attributes: [.font: MacTokens.inter(12, .medium), .foregroundColor: MacTokens.ns(.accent)]) }
-        let dateSize = dateLabel?.size() ?? .zero
-        let pillSize = pillLabel.map { CGSize(width: ceil($0.size().width) + 2 * MacTokens.space2, height: 20) } ?? .zero
-        // The day keeps room for the mark beside it, so nothing moves on hover.
-        let mark = dateLabel == nil ? 0 : Self.mark + MacTokens.space1
-        let column = max(dateSize.width + mark, pillSize.width)
-        if column > 0, right - column > x + 60 {
-            let gap: CGFloat = dateLabel != nil && pillLabel != nil ? 2 : 0
-            var y = rect.midY - (dateSize.height + gap + pillSize.height) / 2
-            if let dateLabel {
-                dateLabel.draw(at: CGPoint(x: right - dateSize.width, y: y))
-                if hovered, let open = NSImage.kore("ExternalLink", size: Self.mark, color: MacTokens.ns(.textMuted)) {
-                    open.draw(in: CGRect(x: right - dateSize.width - mark, y: y + (dateSize.height - Self.mark) / 2, width: Self.mark, height: Self.mark),
-                              from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                }
-                y += dateSize.height + gap
-            }
-            if let pillLabel {
-                let frame = CGRect(x: right - pillSize.width, y: y, width: pillSize.width, height: pillSize.height)
-                MacTokens.ns(.surfaceActive).setFill()
-                NSBezierPath(roundedRect: frame, xRadius: frame.height / 2, yRadius: frame.height / 2).fill()
-                let size = pillLabel.size()
-                pillLabel.draw(at: CGPoint(x: frame.minX + MacTokens.space2, y: frame.midY - size.height / 2))
-            }
-            right -= column + MacTokens.space2
+        var right = rect.maxX
+        switch end {
+        case .logo(let hovered):
+            let button = Self.logoButton(in: rect)
+            (hovered ? MacTokens.ns(.text).withAlphaComponent(0.14) : MacTokens.ns(.surfaceActive)).setFill()
+            NSBezierPath(ovalIn: button).fill()
+            let room = (Self.button - Self.mark) / 2
+            NSImage.tinted("BrandX", size: Self.mark, color: MacTokens.ns(.text))?
+                .draw(in: button.insetBy(dx: room, dy: room), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            right = button.minX - MacTokens.space2
+        case .done: right -= MacPostWords.doneWidth + MacTokens.space2
+        case .bare: break
         }
 
-        // The name over the handle, cut short before the day.
+        // The name over the handle and the day. A long handle is cut, the day never.
         let truncating = NSMutableParagraphStyle()
         truncating.lineBreakMode = .byTruncatingTail
         let nameFont = MacTokens.inter(MacMarkdownStyler.bodySize - 1, .semibold)
@@ -148,7 +144,12 @@ final class MacXByline: NSObject {
         let top = rect.midY - (nameHeight + handleHeight) / 2
         NSAttributedString(string: name, attributes: [.font: nameFont, .foregroundColor: MacTokens.ns(.text), .paragraphStyle: truncating])
             .draw(with: CGRect(x: x, y: top, width: width, height: nameHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        NSAttributedString(string: handle, attributes: [.font: handleFont, .foregroundColor: MacTokens.ns(.textMuted), .paragraphStyle: truncating])
-            .draw(with: CGRect(x: x, y: top + nameHeight, width: width, height: handleHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        let small: [NSAttributedString.Key: Any] = [.font: handleFont, .foregroundColor: MacTokens.ns(.textSecondary)]
+        let day = date.map { NSAttributedString(string: " · \($0)", attributes: small) }
+        let dayWidth = ceil(day?.size().width ?? 0)
+        let label = NSAttributedString(string: handle, attributes: small.merging([.paragraphStyle: truncating]) { $1 })
+        let labelWidth = min(ceil(label.size().width), max(0, width - dayWidth))
+        label.draw(with: CGRect(x: x, y: top + nameHeight, width: labelWidth, height: handleHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        day?.draw(with: CGRect(x: x + labelWidth, y: top + nameHeight, width: dayWidth, height: handleHeight), options: [.usesLineFragmentOrigin])
     }
 }

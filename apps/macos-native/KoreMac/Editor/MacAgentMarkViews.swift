@@ -57,7 +57,7 @@ struct AgentMark: View, Equatable {
         .padding(Self.inset)
         .background {
             if open && canUndo {
-                Capsule().fill(MacTokens.surface).overlay { Capsule().strokeBorder(MacTokens.border) }.transition(.opacity)
+                Capsule().fill(MacTokens.surface).decoration { Capsule().strokeBorder(MacTokens.border) }.transition(.opacity)
             }
         }
         .contentShape(Capsule())

@@ -290,7 +290,7 @@ extension MacSession {
             }
             // A folder in cards: its subfolders as folder cards (Tauri's folder-card).
             if let window, let store {
-                let tree = MacFolderTree.index(store.notes)
+                let tree = MacFolderTree.index(store.filed)
                 if let parent = tree.keys.sorted().first(where: { !$0.isEmpty && !(tree[$0] ?? []).isEmpty }) ?? tree[""]?.first {
                     UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
                     go(.folder(parent))

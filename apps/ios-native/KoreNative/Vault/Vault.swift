@@ -49,6 +49,15 @@ extension [NoteSummary] {
     func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
         (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
     }
+
+    /// By the title each row shows, A to Z. A day's title is worked out from
+    /// its date, so each is read once and not on every comparison.
+    func sortedByTitle(ascending: Bool = true) -> [NoteSummary] {
+        let wanted: ComparisonResult = ascending ? .orderedAscending : .orderedDescending
+        return map { (note: $0, title: $0.displayTitle) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == wanted }
+            .map(\.note)
+    }
 }
 
 /// The vault on disk: a folder of plain Markdown, exactly what the Tauri app
@@ -115,17 +124,17 @@ struct Vault: Sendable {
         }
     }
 
-    private static let pinnedDaysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
+    private static let daysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' ORDER BY n.mtime DESC, n.path"
 
-    /// The pinned daily notes, which no list of notes holds.
-    func pinnedDays() -> [NoteSummary] {
-        guard let index, let days = try? index.current(Self.pinnedDaysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
+    /// The daily notes, newest first: `listNotes` leaves them out.
+    func days() -> [NoteSummary] {
+        guard let index, let days = try? index.current(Self.daysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily) }
         return days
     }
 
-    /// The pinned days an earlier listing stored, beside `storedNotes`.
-    func storedPinnedDays() -> [NoteSummary] {
-        index?.rowsNow(Self.pinnedDaysQuery, [], { NoteSummary($0) }) ?? []
+    /// The days an earlier listing stored, beside `storedNotes`.
+    func storedDays() -> [NoteSummary] {
+        index?.rowsNow(Self.daysQuery, [], { NoteSummary($0) }) ?? []
     }
 
     /// A widget or the share sheet has no index, and the app's may fail (a

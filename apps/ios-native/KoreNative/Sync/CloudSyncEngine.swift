@@ -612,6 +612,18 @@ actor CloudSyncEngine {
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
+            if localSource != nil, base == nil, !vault.lists(change.path) {
+                // Never here: the disk found another note, whose name has other capitals.
+                state.forget(change.path)
+                return
+            }
+            if localSource != nil, state.hasDeleted(change.path, at: change.version) {
+                // This iPhone's own deletion, its answer lost, and the note
+                // was put back since: it goes up again as a new one.
+                state.forget(change.path)
+                pending.insert(change.path)
+                return
+            }
             // Also of a note never here: a move may have passed through it.
             movedAway[change.path] = change.movedTo
             if localSource != nil, base == nil, !vault.lists(change.path) {

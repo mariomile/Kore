@@ -1072,7 +1072,7 @@ final class MacNoteTextView: NSTextView {
     /// Gives the text the column's width, and nothing while that stays the
     /// same: left to follow the view, the text wrapped again at each step of a
     /// sidebar or a window's edge, for a column as wide as it was. When the
-    /// lines do wrap again, the one being read is held.
+    /// lines do wrap again, the one being read is held (not in a very long note).
     private func wrap(to width: CGFloat) {
         guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
@@ -1080,6 +1080,8 @@ final class MacNoteTextView: NSTextView {
         if heldPlace == nil { heldPlace = readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
+        // Now, before anything lays out the screen where the page stood.
+        keepPlace()
     }
 
     /// The line being read, from the moment the lines wrap again until the

@@ -541,11 +541,9 @@ struct NoteTitleField: View {
         let text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
         switch NoteTitleField.source(text: text, path: path, naming: store.vault.naming) {
         case .frontmatter:
-            let wrote = FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
-            sent = wrote ? name : nil
+            write(name) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
         case .titleLine:
-            let wrote = FileActions.edit(path, store: store, session: session) { NoteTitleField.addingTitleLine(name, to: $0) }
-            sent = wrote ? name : nil
+            write(name) { NoteTitleField.addingTitleLine(name, to: $0) }
         case .fileName:
             guard let note = store.note(at: path) else { draft = title; return }
             sent = name
@@ -556,6 +554,16 @@ struct NoteTitleField: View {
                 if !focused { draft = title }
             }
         }
+    }
+
+    /// Writes the name in the note's text, and the links by the old one follow.
+    private func write(_ name: String, _ change: @escaping (String) -> String) {
+        let old = current
+        let wrote = FileActions.edit(path, store: store, session: session, change)
+        sent = wrote ? name : nil
+        guard wrote else { return }
+        session.liveEditor(of: path)?.flush()
+        Task { await store.followTitle(of: path, from: old) }
     }
 
     enum Source: Equatable { case frontmatter, fileName, titleLine }

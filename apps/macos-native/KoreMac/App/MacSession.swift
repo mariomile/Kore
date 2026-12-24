@@ -38,15 +38,6 @@ enum MacRoute: Hashable, Codable {
     /// What a new split pane shows until something is picked (Tauri's PaneLauncher).
     case launcher
 
-    /// The page shows the note, file or folder at `path`, or something in it.
-    func isAbout(_ path: String) -> Bool {
-        let shown: String? = switch self {
-        case .note(let at), .similar(let at), .localGraph(let at), .canvas(let at), .file(let at), .base(let at, _), .folder(let at): at
-        default: nil
-        }
-        return shown.map { $0 == path || $0.hasPrefix(path + "/") } ?? false
-    }
-
     /// The signpost a visit to this page is measured under (ActionSignpost).
     var signpost: String {
         switch self {
@@ -342,6 +333,7 @@ final class MacSession {
             AgentIndex.shared.changed()
             Routines.shared.events.localChange()
         }
+        store.onTakenAway = { [weak self] in self?.takenAway($0) }
         // A note Kore Cloud writes came from another device: automations
         // watching its type may run, as for any other app's write.
         Routines.shared.events.fromCloud = { [weak cloud] in cloud?.applying ?? false }
@@ -698,27 +690,31 @@ final class MacSession {
         return index == tabs.count - 1 ? 9 : nil
     }
 
-    // MARK: Pages of what went to the trash
+    // MARK: Pages of what moved or was deleted (PageDepartures)
 
-    /// What went to the trash from this Mac, in order: its built pages are
-    /// thrown away (`KeptPages`), and a note's own window closes.
-    private(set) var trashed: [String] = []
+    /// What left its path while the app is open, in order: its built pages
+    /// are thrown away (`KeptPages`), and a note's own window follows it or
+    /// closes.
+    private(set) var departures: [Departure] = []
 
     var openTabs: OpenTabs { OpenTabs(tabs: tabs, active: active) }
 
-    /// The notes, files or folders at `paths` are in the trash: every pane
-    /// leaves them, and Back, Forward and Reopen no longer lead there.
-    func leave(_ paths: [String]) {
-        let gone = { (route: MacRoute) in paths.contains { route.isAbout($0) } }
-        show(openTabs.without(gone))
-        closedTabs = closedTabs.compactMap { closed in closed.tab.without(gone).map { ClosedTab(tab: $0, index: closed.index) } }
-        justClosed = nil
-        if let path = historyPath, gone(.note(path)) { historyPath = nil }
-        if gone(.note(livePath)) {
+    /// Every pane, Back, Forward and Reopen follow what moved and leave what
+    /// was deleted: a page never stays on a path with nothing there.
+    func apply(_ left: [Departure]) {
+        guard !left.isEmpty else { return }
+        EditorSession.apply(left) { store?.daily.date(of: $0) != nil }
+        let next = { (route: MacRoute) in route.after(left) }
+        show(openTabs.turned(next))
+        let closed = { (closed: ClosedTab) in closed.tab.turned(next).map { ClosedTab(tab: $0, index: closed.index) } }
+        closedTabs = closedTabs.compactMap(closed)
+        justClosed = justClosed.flatMap(closed)
+        historyPath = historyPath.flatMap { next(.note($0))?.path }
+        if next(.note(livePath)) == nil {
             livePath = ""
             liveText = ""
         }
-        trashed += paths
+        departures += left
     }
 
     /// Undo: the tabs as they stood `before`, unless they changed since they

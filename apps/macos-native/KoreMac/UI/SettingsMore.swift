@@ -158,7 +158,7 @@ private struct ConnectorDetail: View {
     }
 
     @ViewBuilder private var connected: some View {
-        SettingsSwitch("Sync", "Checks for new items every few minutes while Kore Native is open.", isOn: Binding(
+        SettingsSwitch("Sync", "Checks for new items every few minutes while Kore is open.", isOn: Binding(
             get: { sync.current(id).enabled },
             set: { on in sync.update(id) { $0.enabled = on } }))
         LabeledRow("Folder", "Where its notes land, one Markdown file per item.") {
@@ -172,7 +172,7 @@ private struct ConnectorDetail: View {
             }
         }
         if session.koreAppRunning {
-            SettingsNote("Kore is open and brings \(def.label) in itself, so this app waits.")
+            SettingsNote("Kore T, the older app, is open and brings \(def.label) in itself, so Kore waits.")
         }
     }
 
@@ -292,7 +292,7 @@ private struct CalendarDetail: View {
         switch calendar.status {
         case .fullAccess: "They show under the date on the daily page."
         case .notDetermined: "Kore asks macOS once for your calendars."
-        default: "macOS has calendar access off for Kore Native."
+        default: "macOS has calendar access off for Kore."
         }
     }
 }
@@ -391,7 +391,7 @@ private struct ContactsSection: View {
             SettingsSwitch("Contacts in links", "Typing [[ offers people from your Mac’s contacts; picking one makes a person note with their email and phone.",
                            isOn: $enabled)
             if enabled, status == .denied || status == .restricted {
-                LabeledRow("Access", "macOS has contacts access off for Kore Native.") {
+                LabeledRow("Access", "macOS has contacts access off for Kore.") {
                     SettingsButton(title: "Open System Settings", icon: "ExternalLink") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") { NSWorkspace.shared.open(url) }
                     }
@@ -565,7 +565,7 @@ struct VaultSettings: View {
         }
         if let root = session.store?.vault.root {
             SettingsSection("Danger zone") {
-                LabeledRow("Forget vault", "Kore Native stops opening this folder. Your notes stay where they are.") {
+                LabeledRow("Forget vault", "Kore stops opening this folder. Your notes stay where they are.") {
                     SettingsButton(title: "Forget", kind: .danger) { close() }
                 }
                 LabeledRow("Delete vault", "Moves the whole folder to the Trash. You can put it back from there.") {
@@ -603,7 +603,7 @@ struct AboutSettings: View {
 
     var body: some View {
         SettingsSection("About") {
-            LabeledRow("Kore Native for Mac") {
+            LabeledRow("Kore for Mac") {
                 HStack(spacing: MacTokens.space3) {
                     Text("v\(version)").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
                     SettingsButton(title: "What’s new", icon: "Sparkles") {

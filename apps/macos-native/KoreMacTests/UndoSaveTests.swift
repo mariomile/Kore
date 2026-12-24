@@ -35,12 +35,12 @@ final class UndoSaveTests: XCTestCase {
     private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
 }
 
-/// Notes open side by side in one window, as splits are: they share its undo.
+/// Notes open side by side in one window, as splits are.
 @MainActor
 final class NoteEditors {
     let views: [MacNoteTextView]
     private let sessions: [EditorSession]
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
 
     init(_ sessions: [EditorSession]) {
         self.sessions = sessions

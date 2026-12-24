@@ -77,6 +77,86 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(column.frame.width, before, accuracy: 1, "a double-click puts the default width back")
     }
 
+    private func openTable(_ app: XCUIApplication) {
+        openProjects(app)
+        let table = element(app, "type.view.all")
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
+        table.click()
+        XCTAssertTrue(element(app, "type.column.title").waitForExistence(timeout: 20), "the table shows its Title column")
+    }
+
+    /// A click on a header sorts by it, a second one turns the sort around,
+    /// and the Sort tool puts the notes back in their own order.
+    func testAClickOnAHeaderSortsAndASecondTurnsItAround() {
+        let app = launch()
+        openTable(app)
+        func top(_ title: String) -> CGFloat { app.staticTexts[title].firstMatch.frame.minY }
+        let words = element(app, "type.column.due").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        words.click()
+        sleep(1)
+        XCTAssertLessThan(top("Lighthouse"), top("Compass"), "the earliest day comes first")
+        shot(app, "type-sorted")
+        words.click()
+        sleep(1)
+        XCTAssertGreaterThan(top("Lighthouse"), top("Compass"), "the same header again turns the sort around")
+        pick(app, "Clear sorting", from: named(app, "Sort"))
+    }
+
+    /// Grouped by Status, a group folds under its head and opens again; the
+    /// column that groups is gone from the rows.
+    func testAGroupFoldsUnderItsHead() {
+        let app = launch()
+        openTable(app)
+        pick(app, "Status", from: named(app, "Group"))
+        let head = element(app, "type.group.Active")
+        XCTAssertTrue(head.waitForExistence(timeout: 10), "the rows stand under their status")
+        XCTAssertFalse(element(app, "type.column.status").exists, "the grouping field has no column of its own")
+        shot(app, "type-grouped")
+        let orbit = app.staticTexts["Orbit"].firstMatch
+        XCTAssertTrue(orbit.exists)
+        head.click()
+        XCTAssertTrue(orbit.waitForNonExistence(timeout: 5), "a folded group keeps its head alone")
+        XCTAssertTrue(app.staticTexts["Garden"].firstMatch.exists, "the other groups stay open")
+        shot(app, "type-folded")
+        head.click()
+        XCTAssertTrue(orbit.waitForExistence(timeout: 5), "the head opens it again")
+        pick(app, "None", from: named(app, "Group"))
+        XCTAssertTrue(element(app, "type.column.status").waitForExistence(timeout: 5), "the field has its column back")
+    }
+
+    /// The keyboard alone: arrows move the cell, Return opens its choices,
+    /// Escape closes them, Space reads the note beside the table while the
+    /// arrows walk the rows.
+    func testTheKeyboardWalksTheCellsAndSpaceReadsBesideTheTable() {
+        for theme in ["light", "midnight"] {
+            let app = launch(["-kore.mac.theme", theme])
+            openTable(app)
+            shot(app, "type-table-\(theme)")
+            element(app, "type.cell.priority").click()
+            app.typeKey(.leftArrow, modifierFlags: [])
+            shot(app, "type-cell-\(theme)")
+            app.typeKey(.return, modifierFlags: [])
+            let choices = app.textFields["Pick an option…"].firstMatch
+            XCTAssertTrue(choices.waitForExistence(timeout: 5), "Return opens the Status cell's choices")
+            shot(app, "type-cell-choices-\(theme)")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(choices.waitForNonExistence(timeout: 5), "Escape closes them")
+
+            app.typeKey(.space, modifierFlags: [])
+            let peek = element(app, "type.peek")
+            XCTAssertTrue(peek.waitForExistence(timeout: 5), "Space opens the note beside the table")
+            XCTAssertTrue(element(app, "type.column.title").exists, "the table stays")
+            let first = peek.textViews.firstMatch.value as? String
+            app.typeKey(.downArrow, modifierFlags: [])
+            sleep(1)
+            XCTAssertNotEqual(peek.textViews.firstMatch.value as? String, first, "the peek follows the arrows")
+            shot(app, "type-peek-\(theme)")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(peek.waitForNonExistence(timeout: 5), "Escape closes the peek")
+            app.terminate()
+        }
+    }
+
     /// ⌘-click two rows, ⇧-click a third: the bulk bar counts them and sets
     /// a field on all of them at once (all-notes-bulk-bar.tsx).
     func testRowsSelectWithCommandAndShiftAndTheBarSetsAField() {
@@ -160,21 +240,40 @@ final class TypeFlowUITests: KoreFlowTestCase {
             XCTAssertLessThanOrEqual(frame.maxX, grid.frame.maxX + 1, "a card ends inside the grid")
         }
     }
+
+    /// The board, the calendar and the timeline each take the table's place
+    /// and show the type's notes, light and dark.
+    func testTheBoardCalendarAndTimelineShowTheNotes() {
+        for theme in ["light", "midnight"] {
+            let app = launch(["-kore.mac.theme", theme])
+            openTable(app)
+            for view in ["board", "calendar", "timeline"] {
+                element(app, "type.view.\(view)").click()
+                XCTAssertTrue(element(app, "type.table").waitForNonExistence(timeout: 10), "the \(view) takes the table's place")
+                let note = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Compass' OR value CONTAINS 'Compass'")).firstMatch
+                if view != "calendar" { XCTAssertTrue(note.waitForExistence(timeout: 10), "the \(view) shows the notes") }
+                shot(app, "type-\(view)-\(theme)")
+            }
+            element(app, "type.view.all").click()
+            app.terminate()
+        }
+    }
+
     /// Edit type, as Tauri's settings: the icon picker sets an icon, New
-    /// notes has Template and Folder, Views says what is ready, and leaving
+    /// notes has Template and Folder, Views lists the type's own, and leaving
     /// with an edit asks first (the backdrop and Escape too).
     func testTypeEditorPicksAnIconAndAsksBeforeDiscarding() {
         let app = launch()
         openProjects(app)
-        let edit = app.buttons["Edit the type"].firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 20), "the type page offers Edit the type")
-        edit.click()
-        let editor = element(app, "type-editor")
+        let more = named(app, "More")
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
+        pick(app, "Edit the type", from: more)
+        let editor = element(app, "kore.dialog")
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
         XCTAssertTrue(element(app, "type-editor-count").waitForExistence(timeout: 10), "the header counts the type's notes")
         XCTAssertTrue(element(app, "type-template").exists, "New notes has Template")
         XCTAssertTrue(element(app, "type-folder").exists, "New notes has Folder")
-        XCTAssertTrue(element(app, "type-view-board").exists, "Views lists Board")
+        XCTAssertTrue(element(app, "type-view-row-0").exists, "Views lists the type's views")
         shot(app, "type-editor")
 
         element(app, "type-icon").click()
@@ -199,5 +298,78 @@ final class TypeFlowUITests: KoreFlowTestCase {
         shot(app, "type-discard")
         discard.click()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Discard closes the editor")
+    }
+
+    /// Edit type, Views: the type's own views, one out and back, one more of
+    /// a layout it has, a name typed over; Save writes them and the tabs follow.
+    /// The type keeps its new views: the runner can't write the vault, and no
+    /// later flow reads them.
+    func testTheTypesViewsAreAddedNamedAndRemoved() throws {
+        let note = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "").appending(path: "tags/project.md")
+        let app = launch()
+        openProjects(app)
+        let more = named(app, "More")
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
+        pick(app, "Edit the type", from: more)
+        let editor = element(app, "kore.dialog")
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
+        let name = { (place: Int) in app.textFields["type-view-name-\(place)"].firstMatch }
+        XCTAssertTrue(name(4).waitForExistence(timeout: 5), "five views, one row each")
+        showViews(app)
+        XCTAssertEqual((0..<5).map { name($0).value as? String }, ["All projects", "By status", "Calendar", "Timeline", "Grid"])
+        XCTAssertFalse(app.staticTexts["Ready"].exists)
+        shot(app, "type-views")
+
+        let calendar = element(app, "type-view-row-2")
+        calendar.hover()
+        sleep(1)
+        shot(app, "type-views-hover")
+        calendar.buttons["Remove view"].firstMatch.click()
+        XCTAssertTrue(name(4).waitForNonExistence(timeout: 5), "the view is out")
+        let add = element(app, "type-view-add-calendar")
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "its layout can be added again")
+        shot(app, "type-views-removed")
+        app.buttons["Undo"].firstMatch.click()
+        XCTAssertTrue(name(4).waitForExistence(timeout: 5), "Undo brings it back")
+        XCTAssertEqual(name(2).value as? String, "Calendar", "in its place")
+        XCTAssertFalse(add.exists)
+
+        element(app, "type-view-row-3").hover()
+        element(app, "type-view-row-3").buttons["Remove view"].firstMatch.click()
+        XCTAssertTrue(name(4).waitForNonExistence(timeout: 5))
+        pick(app, "Grid", from: element(app, "type-view-another"))
+        XCTAssertTrue(name(4).waitForExistence(timeout: 5), "another Grid is added")
+        XCTAssertEqual(name(4).value as? String, "Grid 2")
+        name(0).click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Everything")
+        shot(app, "type-views-changed")
+        element(app, "type-save").click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 10), "Save closes the editor")
+
+        let written = try String(contentsOf: note, encoding: .utf8)
+        let names = written.components(separatedBy: "\nviews:").last?.components(separatedBy: "\n").filter { $0.hasPrefix("    name: ") }.map { $0.dropFirst(10) } ?? []
+        XCTAssertEqual(names, ["Everything", "By status", "Calendar", "Grid", "Grid 2"], written)
+        XCTAssertTrue(app.staticTexts["Grid 2"].firstMatch.waitForExistence(timeout: 10), "the tabs follow")
+        shot(app, "type-views-tabs")
+
+        app.terminate()
+        let dark = launch(["-kore.mac.theme", "midnight"])
+        openProjects(dark)
+        XCTAssertTrue(named(dark, "More").waitForExistence(timeout: 20), "the type page has its More menu")
+        pick(dark, "Edit the type", from: named(dark, "More"))
+        showViews(dark)
+        element(dark, "type-view-row-2").hover()
+        sleep(1)
+        shot(dark, "type-views-midnight")
+    }
+
+    /// Scrolls the open type editor until the whole Views section stands above
+    /// the Save bar.
+    private func showViews(_ app: XCUIApplication) {
+        let editor = element(app, "kore.dialog"), another = element(app, "type-view-another"), save = element(app, "type-save")
+        XCTAssertTrue(another.waitForExistence(timeout: 10), "the editor has its Views section")
+        for _ in 0..<20 where another.frame.maxY > save.frame.minY - 24 { editor.scroll(byDeltaX: 0, deltaY: -80) }
+        XCTAssertLessThan(another.frame.maxY, save.frame.minY, "Views is on screen")
     }
 }

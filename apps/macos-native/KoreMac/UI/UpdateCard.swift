@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The update card at the foot of the sidebar (Captoo's, Mario 2026-12-18):
-/// the release's picture, "Kore Native X" with the accent dot and its
+/// the release's picture, "Kore X" with the accent dot and its
 /// headline. It shows once a downloaded version waits for a restart, and
 /// after the restart until What's new has been opened. A click opens What's
 /// new; the × on hover puts it away for that version.
@@ -34,7 +34,7 @@ struct UpdateCard: View {
                         .frame(height: 104)
                     HStack(spacing: 6) {
                         Circle().fill(MacTokens.accent).frame(width: 6, height: 6)
-                        Text("Kore Native \(story.version)")
+                        Text("Kore \(story.version)")
                             .font(MacTokens.font(MacTokens.textSm, .semibold))
                             .monospacedDigit()
                             .foregroundStyle(MacTokens.text)
@@ -73,8 +73,8 @@ struct UpdateCard: View {
                 }
             }
             .onHover { over in withAnimation(MacTokens.snappy) { hovering = over } }
-            .help(updates.isReady(story.version) ? "Kore Native \(story.version) is ready: see what's new" : "What's new in Kore Native \(story.version)")
-            .accessibilityLabel(updates.isReady(story.version) ? "Kore Native \(story.version) is ready to install. \(story.headline)" : "What's new in Kore Native \(story.version). \(story.headline)")
+            .help(updates.isReady(story.version) ? "Kore \(story.version) is ready: see what's new" : "What's new in Kore \(story.version)")
+            .accessibilityLabel(updates.isReady(story.version) ? "Kore \(story.version) is ready to install. \(story.headline)" : "What's new in Kore \(story.version). \(story.headline)")
             .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))
         }
     }

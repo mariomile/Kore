@@ -263,7 +263,7 @@ private final class CardWords {
             let name = String(markdown[target])
             let label = Range(match.range(at: 2), in: markdown).map { String(markdown[$0]) }
                 ?? MacMarkdownStyler.isoDay(name).map(MacMarkdownStyler.chipLabel) ?? (name as NSString).lastPathComponent
-            markdown.replaceSubrange(whole, with: "[\(label)](kore-note://card)")
+            markdown.replaceSubrange(whole, with: "[\(label)](\(ReplyLinks.address("card")))")
         }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(text)

@@ -498,7 +498,8 @@ struct TopEdgeFade: View {
 /// it: solid at the edge, so nothing is cut there.
 struct ScrollEdgeFade: View {
     let edge: VerticalEdge
-    let shown: Bool
+    var shown = true
+    var height = Tokens.space8
 
     var body: some View {
         let page = Color(token: Tokens.surfaceApp)
@@ -510,7 +511,7 @@ struct ScrollEdgeFade: View {
                                .init(color: page.opacity(0.25), location: 0.8),
                                .init(color: page.opacity(0), location: 1)],
                        startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
-            .frame(height: Tokens.space8)
+            .frame(height: height)
             .opacity(shown ? 1 : 0)
             .animation(.easeOut(duration: 0.15), value: shown)
             .allowsHitTesting(false)

@@ -164,10 +164,10 @@ final class MacImageFragment: NSTextLayoutFragment {
     }
 
     override var renderingSurfaceBounds: CGRect {
-        let frame = layoutFragmentFrame
+        let frame = layoutFragmentFrame, drawnBottom = drawnFrame.maxY - frame.minY
         let column = textLayoutManager?.textContainer?.size.width ?? frame.width
         let top = min(-openingRoom, boxes.first?.minY ?? 0) - 4
-        return CGRect(x: block == nil ? -4 : -frame.minX, y: top, width: max(frame.width, column) + 8, height: frame.height - top + 4)
+        return CGRect(x: block == nil ? -4 : -frame.minX, y: top, width: max(frame.width, column) + 8, height: max(frame.height, drawnBottom) - top + 4)
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {

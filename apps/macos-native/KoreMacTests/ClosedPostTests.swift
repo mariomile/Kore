@@ -51,6 +51,46 @@ import XCTest
         return view
     }
 
+    /// The card of the post that says `words`, and the bottom of its last line of letters.
+    private func card(_ words: String, in view: MacNoteTextView) throws -> (frame: NSRect, letters: CGFloat) {
+        let text = view.string as NSString, at = text.range(of: words).location
+        let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
+        let place = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: text.lineRange(for: NSRange(location: at, length: 0)).location))
+        let fragment = try XCTUnwrap(manager.textLayoutFragment(for: place)), line = try XCTUnwrap(fragment.ownLines.last)
+        let frame = try XCTUnwrap(PostBlock.at(at, in: text).flatMap { view.postCard($0) })
+        return (frame, fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y + line.typographicBounds.maxY)
+    }
+
+    /// TextKit drops the room under a note's last paragraph, and hangs the
+    /// empty line after a final newline on it: the card drew through its last
+    /// words, or a line too tall.
+    func testACardKeepsItsRoomAtTheNotesEnd() throws {
+        for end in ["", "\n"] {
+            let view = try editor("Below\n\n" + Self.ada + end), card = try card("First words", in: view)
+            XCTAssertEqual(card.frame.maxY - card.letters, MacBlock.postPad, accuracy: 1.5, "ends with \(end.debugDescription)")
+            let foot = NSPoint(x: card.frame.midX, y: card.frame.maxY - 2)
+            XCTAssertNotNil(view.post(at: foot), "a click on its foot is on the post")
+            let manager = try XCTUnwrap(view.textLayoutManager)
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { fragment in
+                let drawn = fragment.renderingSurfaceBounds.maxY + fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y
+                XCTAssertGreaterThanOrEqual(drawn, card.frame.maxY, "nothing cuts the card")
+                return false
+            }
+        }
+    }
+
+    /// A list's items stand close; a card under one keeps the room it has under words.
+    func testACardStandsAsFarUnderAListItemAsUnderWords() throws {
+        func room(_ above: String) throws -> CGFloat {
+            let view = try editor(above + "\n" + Self.ada + "\n\nBelow\n"), card = try card("First words", in: view)
+            let manager = try XCTUnwrap(view.textLayoutManager)
+            let first = try XCTUnwrap(manager.textLayoutFragment(for: manager.documentRange.location)?.ownLines.last)
+            return card.frame.minY - view.textContainerOrigin.y - first.typographicBounds.maxY
+        }
+        XCTAssertEqual(try room("- An item"), try room("Words"), accuracy: 1)
+        XCTAssertEqual(try room("- An item\n"), try room("Words\n"), accuracy: 1, "with an empty line between")
+    }
+
     private func range(_ needle: String, in view: MacNoteTextView) -> NSRange { (view.string as NSString).range(of: needle) }
 
     private func press(_ view: MacNoteTextView, at point: NSPoint, movedBy distance: CGFloat = 0) throws {

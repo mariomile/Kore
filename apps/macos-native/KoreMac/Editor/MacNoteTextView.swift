@@ -83,10 +83,14 @@ extension NSTextLayoutFragment {
         return string.openingRoom
     }
 
-    /// The fragment's frame with the room it draws in above it.
+    /// The fragment's frame with the room it draws in above it and, on the
+    /// note's last paragraph, under it: TextKit drops that room when the note
+    /// ends there, and hangs the empty line after a final newline in the frame.
     var drawnFrame: CGRect {
         let frame = layoutFragmentFrame, room = openingRoom
-        return CGRect(x: frame.minX, y: frame.minY - room, width: frame.width, height: frame.height + room)
+        let isDrawn = (textElement as? NSTextParagraph)?.attributedString.drawsInItsRoom ?? false
+        let bottom = (isDrawn ? lastParagraphBottom : nil) ?? frame.height
+        return CGRect(x: frame.minX, y: frame.minY - room, width: frame.width, height: bottom + room)
     }
 }
 
@@ -96,8 +100,13 @@ extension NSAttributedString {
     /// a text's first.
     var openingRoom: CGFloat {
         guard length > 0, let style = attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
+        return drawsInItsRoom ? style.paragraphSpacingBefore + style.lineSpacing : 0
+    }
+
+    /// Whether the paragraph draws in the room around its letters: a card, a table, a picture.
+    var drawsInItsRoom: Bool {
         let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage]
-        return drawn.contains { attribute($0, at: 0, effectiveRange: nil) != nil } ? style.paragraphSpacingBefore + style.lineSpacing : 0
+        return length > 0 && drawn.contains { attribute($0, at: 0, effectiveRange: nil) != nil }
     }
 }
 
@@ -113,7 +122,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         let drawn = drawnFrame
         return super.renderingSurfaceBounds
             .union(CGRect(x: -40, y: -4, width: 80, height: layoutFragmentFrame.height + 8))
-            .union(CGRect(x: -drawn.minX, y: layoutFragmentFrame.height - drawn.height, width: columnWidth, height: drawn.height))
+            .union(CGRect(x: -drawn.minX, y: drawn.minY - layoutFragmentFrame.minY, width: columnWidth, height: drawn.height))
     }
 
     /// A byline's face arrived: draw again.
@@ -402,10 +411,18 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The fragment `local` (a point in the text) is on, the first line's
-    /// for a point in the room above it.
+    /// for a point in the room above it, the last one's in the room it draws in below.
     func fragment(at local: CGPoint) -> NSTextLayoutFragment? {
+        guard let manager = textLayoutManager else { return nil }
         let inRoom = local.y < 0 && local.y >= -openingRoom
-        return textLayoutManager?.textLayoutFragment(for: inRoom ? CGPoint(x: local.x, y: 0) : local)
+        if let found = manager.textLayoutFragment(for: inRoom ? CGPoint(x: local.x, y: 0) : local) { return found }
+        var last: NSTextLayoutFragment?
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse]) { fragment in
+            let frame = fragment.drawnFrame
+            if local.y >= frame.minY, local.y <= frame.maxY { last = fragment }
+            return false
+        }
+        return last
     }
 
     /// Where the page's first line begins, its room included.
@@ -935,7 +952,7 @@ final class MacNoteTextView: NSTextView {
         manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame
             let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(frame.height, words)
+            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(frame.height, words, fragment.drawnFrame.maxY - frame.minY)
             end = max(end ?? 0, frame.minY + bottom)
             return true
         }

@@ -219,6 +219,7 @@ final class PostBlockTests: XCTestCase {
             let edit = PostBlock.lineUnder(found, in: text)
             let out = text.replacingCharacters(in: edit.range, with: edit.text) as NSString
             XCTAssertEqual(out.replacingCharacters(in: caret(edit.caret), with: "|"), full(after), note)
+            XCTAssertGreaterThanOrEqual(edit.range.location, NSMaxRange(found.item), "the post itself is left alone")
         }
     }
 

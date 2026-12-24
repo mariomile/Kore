@@ -599,12 +599,14 @@ struct PaneRoot: View {
     let page: KeptPage
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
+    /// The page's own words for its title, when it is about one note.
+    @State private var about: AboutNote?
 
     var body: some View {
         VStack(spacing: 0) {
             if visibility.split {
                 HStack(spacing: MacTokens.space2) {
-                    PaneTitle(route: page.route)
+                    PaneTitle(route: page.route, about: about)
                     ViewThatFits(in: .horizontal) {
                         PaneCorner(pane: page.pane, route: page.route, split: true)
                         PaneCorner(pane: page.pane, route: page.route, split: true, compact: true)
@@ -620,24 +622,32 @@ struct PaneRoot: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 .overlay(alignment: .topTrailing) { PageCorner(page: page) }
+                .onPreferenceChange(AboutNote.Key.self) { about = $0 }
         }
     }
 }
 
-/// A split pane's title. On Flat, with no card to stand out, the pane with
-/// the focus wears its title in full ink.
+/// A split pane's title, in the page's own words when it is about one note.
+/// On Flat, with no card to stand out, only the pane with the focus wears its
+/// title in full ink.
 private struct PaneTitle: View {
     let route: MacRoute
+    let about: AboutNote?
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     var body: some View {
-        Text(session.title(of: route))
-            .font(MacTokens.row)
-            .foregroundStyle(look == .flat && visibility.focused ? MacTokens.text : MacTokens.textSecondary)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let flat = look == .flat
+        if let about {
+            AboutNoteTitle(about: about, ink: flat && !visibility.focused ? MacTokens.textSecondary : MacTokens.text)
+        } else {
+            Text(session.title(of: route))
+                .font(MacTokens.row)
+                .foregroundStyle(flat && visibility.focused ? MacTokens.text : MacTokens.textSecondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -655,7 +665,7 @@ private struct PageCorner: View {
             NoteFindCorner()
         } else if !visibility.split {
             PaneCorner(pane: page.pane, route: page.route, split: false)
-                .frame(height: MacTokens.titleBar)
+                .frame(height: PaneCorner.bar(of: page.route))
                 .padding(.trailing, PaneCorner.inset)
         }
     }
@@ -700,6 +710,14 @@ struct PaneCorner: View {
     static func room(for route: MacRoute) -> CGFloat {
         let buttons: CGFloat = PageMenuButton.shows(route) ? 2 : 1
         return buttons * 28 + (buttons - 1) * 2 + inset + MacTokens.space2
+    }
+    /// The height of the top line these buttons share with the page's own:
+    /// a page with a title and tools there is taller than a note's.
+    static func bar(of route: MacRoute) -> CGFloat {
+        switch route {
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .graph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
+        default: MacTokens.titleBar
+        }
     }
     let pane: MacPane.ID
     let route: MacRoute
@@ -760,7 +778,7 @@ struct PaneLauncher: View {
     @Environment(\.paneID) private var pane
     @State private var query = ""
     @State private var results: [NoteSummary] = []
-    @State private var highlight = 0
+    @State private var highlight = LitRow()
     @FocusState private var focused: Bool
 
     /// Also the kinds the tab strip's + offers (NewTabPicker).
@@ -800,7 +818,7 @@ struct PaneLauncher: View {
                 .textFieldStyle(.plain)
                 .font(MacTokens.row)
                 .focused($focused)
-                .onSubmit { if let note = results.indices.contains(highlight) ? results[highlight] : results.first { open(note) } }
+                .onSubmit { if let note = results.indices.contains(highlight.index) ? results[highlight.index] : results.first { open(note) } }
                 .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.upArrow) { step(-1) }
                 .accessibilityLabel("Open in this pane")
@@ -826,21 +844,21 @@ struct PaneLauncher: View {
                 .padding(.horizontal, MacTokens.space3)
                 .padding(.bottom, MacTokens.space1)
             ForEach(Array(results.enumerated()), id: \.element.path) { index, note in
-                LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight) { open(note) }
-                    .onPointer { if $0 { highlight = index } }
+                LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight.index) { open(note) }
+                    .onPointerMove { if $0 != nil, let row = highlight.pointed(at: index) { highlight = row } }
             }
         }
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
         guard !results.isEmpty else { return .ignored }
-        highlight = max(0, min(results.count - 1, highlight + by))
+        highlight.light(max(0, min(results.count - 1, highlight.index + by)))
         return .handled
     }
 
     private func refresh() async {
         let q = trimmed
-        highlight = 0
+        highlight.light(0)
         results = []
         if q.isEmpty {
             let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in

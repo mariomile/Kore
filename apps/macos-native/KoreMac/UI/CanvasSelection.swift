@@ -162,9 +162,8 @@ private struct CanvasSelectionMenu: View {
             }
             StripButton(icon: "Trash", size: 14, help: "Delete", action: actions.remove)
         }
-        .padding(2)
-        .frame(height: Self.height)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
+        .frame(height: 28)
+        .floatingPill(2)
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("canvas.selectionMenu")

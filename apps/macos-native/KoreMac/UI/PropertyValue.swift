@@ -334,7 +334,7 @@ private struct TagChip: View {
         TagChips(tags: [tag], max: 1, removing: hovering)
             .modifier(ChipRemove(label: "Remove #\(tag)", shown: hovering, remove: remove))
             .onPointer { hovering = $0 }
-            .contextMenu { Button("Remove #\(tag)", action: remove) }
+            .contextMenu { MenuItems(items: [.button("Remove #\(tag)", icon: "Close", remove)]) }
     }
 }
 

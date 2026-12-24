@@ -242,7 +242,7 @@ enum AgentCLI {
                 process.standardOutput = output
                 process.standardError = errors
                 do { try process.run() } catch {
-                    continuation.finish(throwing: Failure(message: "Could not start \(name)."))
+                    continuation.finish(throwing: Failure(message: "Couldn’t start \(name)."))
                     return
                 }
                 let writer = stdin.fileHandleForWriting

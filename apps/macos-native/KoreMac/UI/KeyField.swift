@@ -26,7 +26,8 @@ struct KeyField: NSViewRepresentable {
     var wraps = false
     /// Opens with its text selected, else with the caret at its end.
     var selectsAll = true
-    /// A higher number asks for the keyboard again, the text selected.
+    /// A higher number asks for the keyboard again, the text selected or
+    /// the caret at its end, as when it opened.
     var focusRequest = 0
     /// ↑ and ↓, for a picker's lit row.
     var keys: ((Arrow) -> Void)? = nil
@@ -65,7 +66,7 @@ struct KeyField: NSViewRepresentable {
         style(field)
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
-            DispatchQueue.main.async { [weak field] in field?.selectText(nil) }
+            DispatchQueue.main.async { [weak field] in field?.takeKeyboard() }
         }
     }
 
@@ -101,9 +102,14 @@ struct KeyField: NSViewRepresentable {
             asked = true
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window === window else { return }
-                window.makeFirstResponder(self)
-                if !self.selectsAll { self.currentEditor()?.selectedRange = NSRange(location: (self.stringValue as NSString).length, length: 0) }
+                self.takeKeyboard()
             }
+        }
+
+        func takeKeyboard() {
+            if selectsAll { return selectText(nil) }
+            window?.makeFirstResponder(self)
+            currentEditor()?.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
         }
     }
 

@@ -1351,7 +1351,7 @@
         "code": ["apps/macos-native/KoreMac/UI/DailyStream.swift#enum DailyLayout"],
         "tests": [
           "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensItsDayInANewTab",
-          "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekOffersToday"
+          "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekAsksForWordsAndOpensToday"
         ]
       },
       "ios": {

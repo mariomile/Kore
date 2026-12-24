@@ -464,7 +464,7 @@ struct Cloudflare: Sendable {
             data = got
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
         } catch {
-            throw KoreCloudSetup.Failure(message: "Could not reach Cloudflare (\(error.localizedDescription)).", transient: true)
+            throw KoreCloudSetup.Failure(message: "Couldn’t reach Cloudflare (\(error.localizedDescription)).", transient: true)
         }
         let head = try? JSONDecoder().decode(Envelope<Ignored>.self, from: data)
         guard (200..<300).contains(status), head?.success != false else {

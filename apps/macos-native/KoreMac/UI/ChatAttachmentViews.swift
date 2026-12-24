@@ -18,7 +18,7 @@ enum MacChatAttachments {
                 if let photo = await ChatImage.make(file: url) {
                     chat.attachedImages.append(photo)
                 } else {
-                    session.notify("Kore couldn't read \(url.lastPathComponent).", failed: true)
+                    session.notify("Kore couldn’t read \(url.lastPathComponent).", failed: true)
                 }
             } else {
                 do {

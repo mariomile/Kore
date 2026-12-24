@@ -116,7 +116,7 @@ final class GitBackup {
         if let upstream, !upstream.isEmpty,
            let counts = git(["rev-list", "--left-right", "--count", "HEAD...@{u}"], in: root)?.out.split(whereSeparator: \.isWhitespace),
            counts.count == 2, let behind = Int(counts[1]), behind > 0 {
-            let unmerged = Outcome.failed("Changes from GitHub could not be merged. Nothing was changed here.")
+            let unmerged = Outcome.failed("Changes from GitHub couldn’t be merged. Nothing was changed here.")
             // Asked before any file moves: undoing a merge would also undo
             // what was saved here while the fetch ran.
             guard let gone = deletedByMerge(root: root) else { return unmerged }

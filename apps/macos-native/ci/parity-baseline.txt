@@ -1,5 +1,6 @@
 # Tauri strings the Native Mac has no counterpart for yet (parity-scan.py).
 # Delete a line when its piece lands on the Mac. Never add one to get green.
+Add event | context-sidebar/add-meeting-dialog.tsx = the meeting's own name titles the dialog, "Add to daily note" its button
 Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
 These changes are already undone. | activity/undo-sitting-dialog.tsx
@@ -25,7 +26,6 @@ Every note has a type. | all-notes/all-notes-screen.tsx
 No matching files. | all-notes/all-notes-screen.tsx
 Grid view | all-notes/all-notes-view-controls.tsx
 List view | all-notes/all-notes-view-controls.tsx
-Add filter | all-notes/collection-filter-menu.tsx
 Filter by property | all-notes/collection-filter-menu.tsx
 Filter operator | all-notes/collection-filter-menu.tsx
 Filter property | all-notes/collection-filter-menu.tsx
@@ -60,7 +60,6 @@ Archived canvases | canvas/canvas-index.tsx
 Couldn’t list the canvases. | canvas/canvas-index.tsx
 Loading canvases | canvas/canvas-index.tsx
 Make one on your Mac, or ask an agent to draw one. | canvas/canvas-index.tsx
-No canvases yet | canvas/canvas-index.tsx
 Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
@@ -88,7 +87,6 @@ Toggle context panel | context-sidebar/context-sidebar.tsx
 Couldn’t load the local graph. | context-sidebar/local-graph-section.tsx
 Open in Graph | context-sidebar/local-graph-section.tsx
 No versions yet. They appear once Kore syncs your edits. | context-sidebar/note-history-section.tsx
-Nothing written yet. | context-sidebar/note-peek.tsx
 It moves to your system Trash, where you can restore it. | context-sidebar/note-trash-action.tsx
 Trash note | context-sidebar/note-trash-action.tsx
 Back to details | context-sidebar/page-ask.tsx
@@ -193,7 +191,6 @@ New versions install in the background and open on next launch. | settings/auto-
 Checking sync status… | settings/backup-section.tsx
 Delete files anyway | settings/backup-section.tsx
 Sign out on this machine; connected vaults stop syncing. | settings/backup-section.tsx
-Stop syncing | settings/backup-section.tsx
 Sync is paused until GitHub is connected on this Mac. | settings/backup-section.tsx
 This vault stops syncing; its history and your GitHub sign-in stay | settings/backup-section.tsx
 Web links in notes open here. Alt-click always does the opposite. | settings/browser-section.tsx
@@ -205,8 +202,6 @@ Frequency | settings/connector-section.tsx
 How often new items are fetched while Kore is open. | settings/connector-section.tsx
 Kore only adds. Notes you edit are never overwritten. | settings/connector-section.tsx
 Where new notes go. Empty means the vault root. | settings/connector-section.tsx
-Daily note file name | settings/daily-notes-section.tsx
-Daily notes folder | settings/daily-notes-section.tsx
 How times are shown throughout Kore — 8:22pm or 20:22. | settings/date-time-section.tsx
 Add an AI provider to enable this. | settings/describe-assets-field.tsx
 Make text in images and PDFs searchable. Private notes are skipped. | settings/describe-assets-field.tsx
@@ -298,3 +293,88 @@ Some of this vault looks different in Kore | vault-compat/vault-compat-notice.ts
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx
 Workspace rail | workspace-content.tsx
+A book-style serif | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+A pasted or dropped PDF also gets a card under PDFs. | settings/pasted-resources-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+A pasted or dropped image also gets a card under Images. | settings/pasted-resources-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Add provider | settings/ai-providers-section.tsx = “Add a provider”
+Always on | chat/chat-instructions-menu.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Published URL | context-sidebar/daily-context-sidebar.tsx = the rows say "private link": Copy, Update, Remove
+Copy published URL | context-sidebar/published-url-section.tsx = "Copy private link"
+Update published gist | context-sidebar/published-url-section.tsx = "Update private link"
+Copy deep link | notes/note-context-menu.tsx = "App link" under Copy as, "Copy app link" elsewhere
+Copy note path | notes/note-context-menu.tsx = "File path" under Copy as, "Copy file path" elsewhere
+Reveal in Finder | pane-error-card.tsx = "Show in Finder", as macOS says it
+Reveal vault in Finder | sidebar/graph-footer.tsx = "Show in Finder", as macOS says it
+Animate the text cursor as it moves while editing. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Any other pasted or dropped file also gets a card under Files. | settings/pasted-resources-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Backfill assets | settings/describe-assets-field.tsx = “Read them now”, by Images and PDFs already here
+Changes notes for you | settings/ai-chat-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Click the shortcut, then press the key combination you want to use anywhere. | settings/quick-entry-shortcut-field.tsx = the field says Press shortcut when clicked
+Custom accent color | settings/appearance-section.tsx = “Your own color”
+Every day in one scroll | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Exclude a folder | settings/semantic-excluded-folders-field.tsx = “Folders to leave out”
+Exclude a folder… | settings/semantic-excluded-folders-field.tsx = “Folders to leave out”
+Export backup… | settings/graph-backup-section.tsx = “Export…”
+Fixed-width type | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Forget vault | settings/destructive-section.tsx = “Forget this vault”
+How a link you paste on its own line reads. Right-click any link to change it. | settings/links-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+How literal markdown characters (**, `, etc.) are displayed while editing. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+How the daily notes are laid out on the Mac. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Inter, the app default | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Markdown files in your vault | settings/templates-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+More air | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Move between days with ‹ › | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+New and empty notes open with a single bullet point, ready to type. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Open GitHub repo | settings/backup-section.tsx = “Open GitHub”
+Open a focused window from anywhere and add a line to today | settings/editor-section.tsx = “Add a line to today from any app.”
+Pressing Return at the end of a heading starts a new bullet. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Private search, the default | settings/browser-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Removes the GitHub token from this machine | settings/github-sign-out-row.tsx = the sign-out question says what stops
+Restore backup… | settings/graph-backup-section.tsx = “Restore…”
+Saved link cards also keep the article | settings/pasted-resources-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Set up Kore Cloud | settings/agent-connect-steps.tsx = “Set up”, by Sync with your iPhone and your agents
+Signed in to GitHub. Sign out to connect a different account. | settings/backup-section.tsx = “Sign out to connect a different one.”
+Start week on | settings/date-time-section.tsx = “Week starts on”
+Stretch note text across the window with a small edge margin. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+The first day shown in calendars. | settings/date-time-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+The highlight color for buttons, selection, and today | settings/appearance-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+The reading size of the note editor. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+The style for dates shown throughout Kore, including daily note titles. | settings/date-time-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+The typeface notes are written in. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+The vertical rhythm of note text. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Tighter lines | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Time format | settings/date-time-section.tsx = “Time”
+Underline misspelled words while you type. | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Update service | settings/agents-kore-cloud-field.tsx = “Update”, by Cloudflare service
+Used when you type a query instead of a URL in the browser address bar. | settings/browser-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Where daily notes live. Empty means the vault root. | settings/daily-notes-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Your OS interface font | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)
+Undo last replace | vault-replace/vault-replace-dialog.tsx = "Undo", beside what the replace did
+Also list the notes inside them | all-notes/folder-settings-menu.tsx = “Show notes in subfolders” says it all
+Include subfolders | all-notes/folder-settings-menu.tsx = “Show notes in subfolders”
+Done tasks | insights/insights-screen.tsx = the Mac says "done tasks" under the number
+Episode undone | memory/memory-episodes.tsx = the Mac says "Undone." and what happened to the lines
+Fit canvas | canvas/canvas-board.tsx = the Mac says "Show everything"
+Import prompt | memory/memory-prompts-dialog.tsx = the Mac opens "Import memories" and "Instructions" as two dialogs
+NOW.md is empty. | memory/memory-overview.tsx = the Mac says "Nothing here yet."
+No decisions recorded. | memory/memory-overview.tsx = the Mac says "No decisions yet."
+No episodes yet | memory/memory-episodes.tsx = the Mac says "No sessions yet"
+No open loops. | memory/memory-overview.tsx = the Mac says "Nothing is open."
+Obsidian bases in this vault, shown live over your notes. | bases/bases-index.tsx = the Mac says "These tables come from Obsidian and still work there."
+Open SOUL.md | memory/memory-screen.tsx = the Mac says "How agents behave"
+Open USER.md | memory/memory-screen.tsx = the Mac says "Who you are"
+Recent memory writes | memory/memory-overview.tsx = the Mac says "Latest writes"
+Top types | insights/insights-screen.tsx = the Mac says "Most used tags"
+Writing activity | insights/insights-screen.tsx = the Mac says "Your year"
+Convert bases to type views | bases/bases-index.tsx = the Mac says "Add as tabs of their type"
+Add group | canvas/canvas-toolbar.tsx = a button named "Group" that VoiceOver reads "Add group"
+Add text card | canvas/canvas-toolbar.tsx = a button named "Text" that VoiceOver reads "Add text"
+Claude / Cursor / Grok | memory/memory-prompts-dialog.tsx = the Mac names each app in its picker
+Conversion summary | bases/convert-to-types.tsx = VoiceOver reads "What changed"
+Copy instructions | settings/agent-connect-steps.tsx = "Copy", in a dialog named for them
+Couldn’t undo the episode | memory/memory-episodes.tsx = the Mac says "Couldn’t undo the session"
+Back to current | versions/note-version-view.tsx = the Mac says Close
+Could not copy the chat | chat/chat-conversation-menu.tsx = the Mac says Couldn’t copy the chat
+Could not save the chat as a note | chat/chat-conversation-menu.tsx = the Mac says Couldn’t save the chat as a note
+No matching tasks | tasks/tasks-screen.tsx = the Mac says No matches, the one title for an empty search
+No notes match this view. | bases/base-view-content.tsx = the Mac says Nothing in <type> fits this view’s filters.

@@ -62,6 +62,20 @@ struct FolderTree: Sendable {
     /// The folders right under `parent`, set-aside ones last, by name otherwise.
     func subfolders(of parent: String) -> [String] { children[parent] ?? [] }
 
+    /// Every folder with its subfolders under it and how deep it sits, top
+    /// level 0. A folder being moved leaves itself and what is inside it out.
+    func nested(excluding: String? = nil) -> [(path: String, depth: Int)] {
+        var rows: [(path: String, depth: Int)] = []
+        func add(_ parent: String, _ depth: Int) {
+            for folder in subfolders(of: parent) where folder != excluding {
+                rows.append((folder, depth))
+                add(folder, depth + 1)
+            }
+        }
+        add("", 0)
+        return rows
+    }
+
     // MARK: Names
 
     /// The last part of a path (`Videos` for `Input/Videos`); the top is "Vault".

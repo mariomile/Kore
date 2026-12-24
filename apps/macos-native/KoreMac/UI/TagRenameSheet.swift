@@ -19,39 +19,30 @@ struct TagRenameSheet: View {
     @State private var busy = false
     @State private var log: TagRenameLog?
     @State private var outcome: TagRenameOutcome?
-    @FocusState private var focused: Bool
 
     private var request: TagRenameRequest { TagRenameRequest(from: tag, to: TagRename.normalize(name)) }
     private var problem: String? { TagRename.problem(request) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
-            Text("Rename #\(tag)").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
+        DialogCard(title: "Rename #\(tag)") {
             if let outcome {
                 result(outcome)
             } else {
-                SettingsTextField(placeholder: "New name", text: $name, width: nil)
-                    .focused($focused)
-                    .onSubmit { Task { await apply() } }
-                Text(summary).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(problem == nil ? MacTokens.textSecondary : MacTokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+                DialogField(text: $name, name: "New name", placeholder: "New name", opens: true) { Task { await apply() } }
+                DialogHint(summary)
             }
-            HStack(spacing: MacTokens.space2) {
-                Spacer()
-                if outcome != nil {
-                    if let log, !log.isEmpty { SettingsButton(title: "Undo", disabled: busy) { Task { await undo(log) } } }
-                    SettingsButton(title: "Done", kind: .primary) { dismiss() }.keyboardShortcut(.defaultAction)
-                } else {
-                    SettingsButton(title: "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    SettingsButton(title: busy ? "Renaming…" : "Rename", kind: .primary,
-                                   disabled: busy || problem != nil || plan?.hasWork != true) { Task { await apply() } }
-                        .keyboardShortcut(.defaultAction)
-                }
+        } foot: {
+            if outcome != nil {
+                if let log, !log.isEmpty { SettingsButton(title: "Undo", kind: .soft, disabled: busy) { Task { await undo(log) } } }
+                SettingsButton(title: "Done", kind: .primary) { dismiss() }.keyboardShortcut(.defaultAction)
+            } else {
+                SettingsButton(title: "Cancel", kind: .soft) { dismiss() }.keyboardShortcut(.cancelAction)
+                SettingsButton(title: busy ? "Renaming…" : "Rename", kind: .primary,
+                               disabled: busy || problem != nil || plan?.hasWork != true) { Task { await apply() } }
+                    .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, MacTokens.space2)
         }
-        .dialogCard(width: 440)
-        .onAppear { name = tag; focused = true }
+        .onAppear { name = tag }
         .task(id: request.to) {
             plan = nil
             guard problem == nil else { return }
@@ -75,11 +66,10 @@ struct TagRenameSheet: View {
 
     private func result(_ outcome: TagRenameOutcome) -> some View {
         VStack(alignment: .leading, spacing: MacTokens.space1) {
-            Text(log == nil ? "Rename undone in \(outcome.changed) \(outcome.changed == 1 ? "note" : "notes")."
-                            : "Renamed in \(outcome.changed) \(outcome.changed == 1 ? "note" : "notes").")
-                .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
+            DialogText(log == nil ? "Rename undone in \(outcome.changed) \(outcome.changed == 1 ? "note" : "notes")."
+                                  : "Renamed in \(outcome.changed) \(outcome.changed == 1 ? "note" : "notes").")
             ForEach(outcome.failures, id: \.self) { failure in
-                Text(failure).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted).lineLimit(2)
+                Text(failure).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary).lineLimit(2)
             }
         }
     }

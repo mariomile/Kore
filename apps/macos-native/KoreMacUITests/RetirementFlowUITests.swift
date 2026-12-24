@@ -172,8 +172,13 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         let sync = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sync' OR value == 'Sync'")).firstMatch
         XCTAssertTrue(sync.waitForExistence(timeout: 10), "Settings opens")
         sync.click()
+        let already = app.buttons["Use a pairing link"].firstMatch
+        guard already.waitForExistence(timeout: 10) else {
+            return XCTAssertTrue(app.buttons["Disconnect"].firstMatch.exists, "Settings offers a pairing link, or is already connected")
+        }
+        already.click()
         let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'kore://pair'")).firstMatch
-        guard field.waitForExistence(timeout: 10) else { return print("[e2e] no pairing field: already connected") }
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the field for the link opens")
         field.click()
         // Not field.typeText: a focused field no longer matches by its placeholder.
         app.typeText(try cloud.pairingLink())

@@ -49,7 +49,7 @@ describe('frequent queries', () => {
     await files.addBlob('a'.repeat(64), 1200)
     const devices = (): Promise<Response> =>
       handleDevices(new Request('https://kore.test/devices'), fake.binding, null, true, true)
-    // The first calls fill the hourly caches (storage split, folder map): full reads by design.
+    // The first calls fill the caches (storage split, folder map): full reads by design.
     await devices()
     await store.folders()
 

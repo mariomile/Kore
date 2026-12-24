@@ -72,13 +72,13 @@ describe('readStorage', () => {
     expect(parts.notes).toBeGreaterThan(parts.history)
   })
 
-  it('measures at most hourly, reusing the stored split in between', async () => {
+  it('measures at most daily, reusing the stored split in between', async () => {
     const { binding, sqlite } = await database()
     const now = Date.UTC(2026, 11, 7)
     await readStorage(binding, now)
     addNote(sqlite, 'gone.md', 'y'.repeat(50_000), 1)
-    expect((await readStorage(binding, now + 60_000))?.parts.trash).toBe(0)
-    expect((await readStorage(binding, now + 61 * 60_000))?.parts.trash).toBeGreaterThan(0)
+    expect((await readStorage(binding, now + 23 * 60 * 60_000))?.parts.trash).toBe(0)
+    expect((await readStorage(binding, now + 25 * 60 * 60_000))?.parts.trash).toBeGreaterThan(0)
   })
 
   it('raises the cap to 10 GB once the Mac reports Workers Paid', async () => {

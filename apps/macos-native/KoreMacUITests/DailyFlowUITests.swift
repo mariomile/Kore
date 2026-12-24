@@ -106,9 +106,10 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     /// The first element that goes by `name`: macOS 27 gives a menu button its
-    /// words as the title, macOS 26 as the label.
+    /// words as the title, macOS 26 as the label; plain words are a value, a
+    /// heading's a label (and `staticTexts` never finds a heading).
     func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", name, name, name)).firstMatch
     }
 
     /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
@@ -117,6 +118,11 @@ class KoreFlowTestCase: XCTestCase {
     /// The caller checks what the pick did. A right-click menu needs none of this.
     func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
         button.click()
+        pickOpen(app, title)
+    }
+
+    /// The same from a menu that is already open.
+    func pickOpen(_ app: XCUIApplication, _ title: String) {
         let item = app.menuItems[title].firstMatch
         if item.waitForExistence(timeout: 3) { return item.click() }
         let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

@@ -259,10 +259,6 @@ subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-cursor.py", "seed", root], check=True)
 # Claude Code in the chat (ClaudeCodeFlowUITests): two notes, and a stand-in `claude` that tries what it may not.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-claude.py", "seed", root], check=True)
-# Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
-rank = root.parent / "rank-vault"
-subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
-flow_env("KORE_UITEST_RANK_VAULT", rank)
 # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a new note takes the old name.
 def git(*args):
     subprocess.run(["git", "-C", str(root), "-c", "user.name=Kore", "-c", "user.email=kore@example.invalid", *args], check=True)
@@ -290,15 +286,22 @@ Three chapters, one per season.
 
 <<<<<<< this device
 The test print is on January 12, at the studio.
+=======
 The test print is on January 14. The printer called.
 >>>>>>> other device
 
 Ask about the winter routes.
 
 <<<<<<< this device
+=======
 Bring twelve copies and the tape.
 >>>>>>> other device
 """)
+# The same on today's note, in a vault of its own: the day of the shared one has other flows' words.
+days = root.parent / "day-vault"
+(days / "daily").mkdir(parents=True, exist_ok=True)
+(days / "daily" / daily.name).write_text("Morning walk.\n\n<<<<<<< this device\nCall Ada.\n=======\nWrite to Ada.\n>>>>>>> other device\n")
+flow_env("KORE_UITEST_DAY_VAULT", days)
 # A note linked from a typed note, a day and the end of a long log, and named by a letter (BacklinksFlowUITests). One per theme.
 for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
     home = f"Moorflow plan {theme}"

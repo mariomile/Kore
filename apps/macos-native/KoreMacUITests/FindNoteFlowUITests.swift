@@ -38,7 +38,7 @@ final class FindNoteFlowUITests: KoreFlowTestCase {
             XCTAssertEqual(field.value as? String, "path:Journal ", "Return completes the filter")
             app.typeText("mission")
             XCTAssertTrue(words(app, "Day 1").waitForExistence(timeout: 10), "the search is kept to that folder")
-            XCTAssertFalse(words(app, "The Almanack").exists, "a note elsewhere is left out")
+            XCTAssertTrue(words(app, "The Almanack").waitForNonExistence(timeout: 3), "a note elsewhere is left out")
             shot(app, "search-in-folder-\(theme)")
             app.typeKey(.escape, modifierFlags: [])
             XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Escape closes it")

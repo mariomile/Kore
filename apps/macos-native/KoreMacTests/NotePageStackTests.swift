@@ -485,6 +485,26 @@ import XCTest
         XCTAssertEqual(view.selectedRange().location, 5, "and back")
     }
 
+    /// Shift-Tab keeps the words that were selected, no more, wherever in the
+    /// line's indentation the selection began.
+    func testShiftTabKeepsTheSelectedWords() throws {
+        for (before, after) in [
+            ("[\t\t- ]", "[\t- ]"), ("- a\n[\t- b]", "- a\n[- b]"), ("- a\n[  - b]", "- a\n[- b]"),
+            ("- a\n\t[- b]", "- a\n[- b]"), ("- a\n\t- [b]", "- a\n- [b]"), ("- a\n[\t]- b", "- a\n[]- b"),
+            ("- a\n[\t- b]\n- c", "- a\n[- b]\n- c"), ("- a\n[\t- b\n\t- c]", "- a\n[- b\n- c]"),
+        ] {
+            let start = (before as NSString).range(of: "[").location, end = (before as NSString).range(of: "]").location - 1
+            let view = try page(before.filter { $0 != "[" && $0 != "]" }).text
+            view.setSelectedRange(NSRange(location: start, length: end - start))
+            view.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+            let marked = NSMutableString(string: view.string), selection = view.selectedRange()
+            XCTAssertLessThanOrEqual(NSMaxRange(selection), marked.length, before.debugDescription)
+            marked.insert("]", at: min(NSMaxRange(selection), marked.length))
+            marked.insert("[", at: selection.location)
+            XCTAssertEqual(marked as String, after, before.debugDescription)
+        }
+    }
+
     /// From a code block the note opens with down to the empty line under it:
     /// the caret stands where the letter will.
     func testTheCaretLeavesACodeBlockToTheLineUnderIt() throws {

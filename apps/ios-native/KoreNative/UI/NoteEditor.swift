@@ -20,6 +20,7 @@ struct NoteEditorScreen: View {
     @State private var confirmDelete = false
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
+    @State private var blocks = BlockSelectionModel.shared
     /// The page's middle, across the window.
     @State private var middle: CGFloat?
     @State private var showAbout = false
@@ -105,15 +106,22 @@ struct NoteEditorScreen: View {
         } else {
             NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
                 store.didSave(path: note.path, text: text)
-            }, onTitleSettled: { title in
+            }, onTitleSettled: { title, old in
                 // The page was left with a new title line: the file takes it.
                 let vault = store.vault, note = note
-                guard !NoteTemplates.isTemplate(note.path, in: vault),
-                      let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
+                guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
+                let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
                           let folder = (note.path as NSString).deletingLastPathComponent
                           return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
-                      }) else { return }
-                Task { _ = try? await store.rename(note, to: stem) }
+                      })
+                Task {
+                    if let stem {
+                        _ = try? await store.rename(note, to: stem, oldTitle: old)
+                    } else {
+                        // A note with no title went by its file's name.
+                        await store.followTitle(of: note.path, from: old ?? NoteNaming.stem(note.path))
+                    }
+                }
             })
         }
     }
@@ -149,70 +157,73 @@ struct NoteEditorScreen: View {
         ToolbarItem(placement: .principal) {
             NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
         }
-        // And Done in the place of ⋯: one item whose content changes, so that
-        // the bar isn't built again under the finger.
-        ToolbarItem(placement: .topBarTrailing) {
-            WhileSelecting { BlockSelectionDone() } otherwise: { noteMenu }
+        // And Done in the place of ⋯.
+        if blocks.active {
+            ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
+        } else {
+            noteItems
         }
     }
 
     /// The note's own actions.
-    private var noteMenu: some View {
-        // One button, as on Tauri: the outline and the notes linking
-        // here are in its menu with the note's actions.
-        Menu {
-            if !NoteTemplates.isTemplate(note.path, in: store.vault) {
-                Button { showAbout = true } label: { Label("About this note", image: "Info") }
-                Divider()
+    @ToolbarContentBuilder private var noteItems: some ToolbarContent {
+            ToolbarItem(placement: .topBarTrailing) {
+                // One button, as on Tauri: the outline and the notes linking
+                // here are in its menu with the note's actions.
+                Menu {
+                    if !NoteTemplates.isTemplate(note.path, in: store.vault) {
+                        Button { showAbout = true } label: { Label("About this note", image: "Info") }
+                        Divider()
+                    }
+                    if chrome.hasOutline {
+                        Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
+                    }
+                    Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
+                    // As Tauri's iPhone: the page goes quiet, the keyboard
+                    // stays down, and the pill reads "Focus" until you type.
+                    Button {
+                        withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
+                    } label: { Label("Focus mode", image: "Locate") }
+                    if cloud.connected || VersionsDemo.on {
+                        Button { showVersions = true } label: { Label("Versions", image: "History") }
+                    }
+                    Button { showBacklinks = true } label: {
+                        Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
+                    }
+                    Divider()
+                    // Pin, Rename and Move share one row, and the note's
+                    // shape (type, tag, properties, icon, cover) sits one
+                    // level down, so every action fits on screen at once.
+                    ControlGroup {
+                        Button {
+                            Task { await store.setPinned(!pinned, note: note) }
+                        } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
+                        Button {
+                            newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                            renaming = true
+                        } label: { Label("Rename", image: "Pencil") }
+                        Button { moving = true } label: { Label("Move", image: "FolderMove") }
+                    }
+                    .controlGroupStyle(.compactMenu)
+                    Menu {
+                        Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
+                        Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
+                        Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
+                        NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
+                    } label: { Label("Type, tags and look", image: "Sliders") }
+                    NoteChromeMenuItems.Lock(model: chrome)
+                    NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
+                    NoteChromeMenuItems.ExportHTML(model: chrome)
+                    if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
+                    NoteActions(note: note)
+                    Divider()
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
+                } label: {
+                    KoreIcon(name: "MoreHorizontal")
+                        .foregroundStyle(Color(token: Tokens.text))
+                }
+                .accessibilityLabel("Note actions")
             }
-            if chrome.hasOutline {
-                Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
-            }
-            Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
-            // As Tauri's iPhone: the page goes quiet, the keyboard
-            // stays down, and the pill reads "Focus" until you type.
-            Button {
-                withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
-            } label: { Label("Focus mode", image: "Locate") }
-            if cloud.connected || VersionsDemo.on {
-                Button { showVersions = true } label: { Label("Versions", image: "History") }
-            }
-            Button { showBacklinks = true } label: {
-                Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
-            }
-            Divider()
-            // Pin, Rename and Move share one row, and the note's
-            // shape (type, tag, properties, icon, cover) sits one
-            // level down, so every action fits on screen at once.
-            ControlGroup {
-                Button {
-                    Task { await store.setPinned(!pinned, note: note) }
-                } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
-                Button {
-                    newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                    renaming = true
-                } label: { Label("Rename", image: "Pencil") }
-                Button { moving = true } label: { Label("Move", image: "FolderMove") }
-            }
-            .controlGroupStyle(.compactMenu)
-            Menu {
-                Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
-                Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
-                Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
-                NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
-            } label: { Label("Type, tags and look", image: "Sliders") }
-            NoteChromeMenuItems.Lock(model: chrome)
-            NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
-            NoteChromeMenuItems.ExportHTML(model: chrome)
-            if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
-            NoteActions(note: note)
-            Divider()
-            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
-        } label: {
-            KoreIcon(name: "MoreHorizontal")
-                .foregroundStyle(Color(token: Tokens.text))
-        }
-        .accessibilityLabel("Note actions")
     }
 
     /// What the page's header, footer and sheets need to reach the vault and the stack.
@@ -313,7 +324,7 @@ struct NoteEditor: UIViewRepresentable {
     var seed: (() -> String?)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
     /// The note page was left with a changed title line (the words).
-    var onTitleSettled: ((String) -> Void)? = nil
+    var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         let c = Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
@@ -566,7 +577,7 @@ struct NoteEditor: UIViewRepresentable {
             case .editText: c.editWords(at: post.range.location)
             }
         }
-        view.willMark = { [weak c, weak view] in
+        view.willInsert = { [weak c, weak view] in
             guard let c, let view, let post = c.selectedPost(in: view) else { return }
             c.writeUnder(post, in: view)
         }
@@ -764,7 +775,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The title line's words when the note opened, and what to do with
         /// a different one when the page is left.
         var titleAtOpen: String?
-        var onTitleSettled: ((String) -> Void)?
+        var onTitleSettled: ((_ title: String, _ old: String?) -> Void)?
 
         /// A file change that arrived while a word was being composed,
         /// applied once it is committed.

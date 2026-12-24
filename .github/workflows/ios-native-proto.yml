@@ -10,7 +10,7 @@
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/ios-native-proto.yml/dispatches \
 #     -f ref=<branch> [-f 'inputs[flows]=GesturesTests'] [-f 'inputs[suites]=NoteMarksEditorTests'] \
-#     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true']
+#     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true'] [-f 'inputs[again]=true']
 #
 # TestFlight's own gates (apps/ios-native/scripts/*-gate.sh) are not here and
 # do not read these runs.
@@ -53,6 +53,10 @@ on:
       runner:
         description: Runner label, to try another Mac than GitHub's
         default: xcode-27
+      again:
+        description: Only the smoke tests and the ones asked for, to run a branch's red ones again
+        type: boolean
+        default: false
       dark_runner:
         description: Runner label for the dark flows, when they go to another kind of Mac than the rest
         default: ''
@@ -118,6 +122,7 @@ jobs:
           FULL: ${{ inputs.full }}
           FLOWS: ${{ inputs.flows }}
           SUITES: ${{ inputs.suites }}
+          AGAIN: ${{ inputs.again }}
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,6 +138,7 @@ jobs:
             # That run's commit can be gone from the history: then this push alone.
             git merge-base --is-ancestor "$since" HEAD 2>/dev/null || since=$BEFORE
           fi
+          [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           pick() {
             node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
               --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets" \

@@ -64,16 +64,18 @@ extension NoteEditor.Coordinator {
             if leaveCode(in: textView, at: at.location) || leaveCard(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }
             // Each Return is its own undo step: UIKit's typing undo ran
             // a burst of them together, so one Undo took them all back.
-            // Between two blocks it writes the empty line it shows (BlockGaps).
-            let newline = BlockGaps.returnWritesTwo(at: at.location, in: textView.textStorage.string as NSString) ? "\n\n" : "\n"
-            textView.edit(at, newline)
-            textView.selectedRange = NSRange(location: at.location + (newline as NSString).length, length: 0)
+            // Next to a block it writes the empty line it shows (BlockGaps).
+            apply(BlockGaps.returning(at: at.location, in: textView.textStorage.string as NSString), in: textView)
             textViewDidChange(textView)
             return false
         }
-        if text == " " || text == "\t", range.length == 0, applyTypingRule(TypingRules.afterSpace, typing: text, at: range.location, in: textView) {
-            textViewDidChange(textView)
-            return false
+        if text == " " || text == "\t", range.length == 0 {
+            let joined = BlockGaps.change(range, typing: text, selection: range, in: storage)
+            if let joined { apply(joined, in: textView) }
+            if applyTypingRule(TypingRules.afterSpace, typing: joined == nil ? text : "", at: joined?.caret ?? range.location, in: textView) || joined != nil {
+                textViewDidChange(textView)
+                return false
+            }
         }
         // Backspace right after a substitution puts back what was typed.
         if text.isEmpty, let justTyped, range.length == 1, NSMaxRange(range) == NSMaxRange(justTyped.range), textView.selectedRange == NSRange(location: NSMaxRange(range), length: 0) {
@@ -85,6 +87,15 @@ extension NoteEditor.Coordinator {
         if text.isEmpty, range.length == 1, textView.selectedRange.length == 0, handleDelete(range, forward: textView.selectedRange.location == range.location, in: textView) {
             return false
         }
+        // The first letter of an empty line, the last one deleted, Backspace
+        // over a block break: the lines around stay put (BlockGaps).
+        if text.isEmpty || textView.selectedRange.length == 0 && !composesWords(textView),
+           let edit = BlockGaps.change(range, typing: text, selection: textView.selectedRange, in: storage) {
+            apply(edit, in: textView)
+            if replaced.contains("\n") { renumber(around: edit.caret, in: textView) }
+            textViewDidChange(textView)
+            return false
+        }
         // A deletion across lines of a numbered list: the rest counts on.
         if text.isEmpty, replaced.contains("\n"), storage.substring(with: touchedLines).range(of: #"(^|\n)\s*\d+\. "#, options: .regularExpression) != nil {
             textView.edit(range, "")
@@ -94,6 +105,19 @@ extension NoteEditor.Coordinator {
             return false
         }
         return true
+    }
+
+    /// Whether the keyboard builds words in marked text: its first letter can
+    /// come before the mark, and an edit in its place would cut the word off.
+    private func composesWords(_ view: UITextView) -> Bool {
+        ["ja", "zh", "ko"].contains { view.textInputMode?.primaryLanguage?.hasPrefix($0) == true }
+    }
+
+    /// A `PostBlock` or `BlockGaps` edit as one Undo step; one that only moves the caret is none.
+    func apply(_ edit: PostBlock.Edit, in view: UITextView) {
+        let caret = NSRange(location: edit.caret, length: 0)
+        guard edit.range.length > 0 || !edit.text.isEmpty else { return view.selectedRange = caret }
+        view.edit(edit.range, edit.text, selecting: caret)
     }
 
     /// Applies one of Meowdown's typing rules to the caret's line with
@@ -122,9 +146,11 @@ extension NoteEditor.Coordinator {
               let fence = BlockModel.protectedRanges(text).fences.first(where: { NSLocationInRange(caret, $0) }) else { return false }
         let closing = text.lineRange(for: NSRange(location: caret + 1, length: 0))
         guard NSMaxRange(closing) == NSMaxRange(fence), text.substring(with: closing).hasPrefix("```") else { return false }
-        let close = text.substring(with: closing).trimmingCharacters(in: .newlines)
-        view.edit(NSRange(location: caret - 1, length: NSMaxRange(closing) - caret + 1), close + "\n\n")
-        view.selectedRange = NSRange(location: caret + (close as NSString).length, length: 0)
+        let close = text.substring(with: closing).trimmingCharacters(in: .newlines), end = closing.location + (close as NSString).length
+        // Then as Return does at the closing fence's end.
+        let under = BlockGaps.returning(at: end, in: text), start = caret - 1
+        apply(BlockGaps.Edit(range: NSRange(location: start, length: end - start), text: close + under.text,
+                             caret: under.caret - (closing.location - start)), in: view)
         textViewDidChange(view)
         revealCaret(in: view)
         return true
@@ -154,8 +180,7 @@ extension NoteEditor.Coordinator {
                 // A nested item lifts one level, as Tauri's lists do.
                 shiftIndent(by: -1, in: view)
             } else {
-                view.edit(marker, "")
-                view.selectedRange = NSRange(location: marker.location, length: 0)
+                apply(BlockGaps.emptying(marker, marker: true, in: text), in: view)
             }
             renumber(around: view.selectedRange.location, in: view)
             textViewDidChange(view)
@@ -312,8 +337,7 @@ extension NoteEditor.Coordinator {
         }
         // An empty heading: Return makes it a paragraph.
         if range.length == 0, atEnd, current.range(of: #"^#{1,6} $"#, options: .regularExpression) != nil {
-            view.edit(NSRange(location: line.location, length: (current as NSString).length), "")
-            view.selectedRange = NSRange(location: line.location, length: 0)
+            apply(BlockGaps.emptying(NSRange(location: line.location, length: (current as NSString).length), marker: true, in: text), in: view)
             textViewDidChange(view)
             return true
         }
@@ -336,11 +360,8 @@ extension NoteEditor.Coordinator {
                 // Empty nested item: up a level, as Tauri's lists do.
                 shiftIndent(by: -1, in: view)
             } else if empty {
-                // Empty top-level item or quote line: drop the marker. Between
-                // two blocks the empty line takes a second newline, so it stays.
-                let keep = BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : ""
-                view.edit(NSRange(location: line.location, length: (marker as NSString).length), keep)
-                view.selectedRange = NSRange(location: line.location + (keep as NSString).length, length: 0)
+                // Empty top-level item or quote line: drop the marker, keep the line.
+                apply(BlockGaps.emptying(NSRange(location: line.location, length: (marker as NSString).length), marker: true, in: text), in: view)
             } else {
                 let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
                 if range.length == 0, let new = BlockModel.returnAfterFoldedBullet(range.location, in: text) {

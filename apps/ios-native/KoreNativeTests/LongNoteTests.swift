@@ -401,6 +401,26 @@ final class LongNoteTests: XCTestCase {
         }
     }
 
+    /// What waits under the screen is found from the note's end, only when the
+    /// end is near.
+    func testTheEndsUnmeasuredParagraphs() {
+        let text = "one\ntwo\n\nthree\n\n" as NSString
+        var heights = PageHeights()
+        heights.reset(text)
+        heights.measured(0..<5, [1, 1, 1, 1, 1])
+        XCTAssertNil(heights.unmeasured(after: 0, within: 100), "all measured")
+        heights.restyled(NSRange(location: 4, length: 1))
+        heights.restyled(NSRange(location: 9, length: 1))
+        XCTAssertEqual(heights.unmeasured(after: 0, within: 100)?.rows, 1..<4)
+        XCTAssertEqual(heights.unmeasured(after: 0, within: 100)?.characters, NSRange(location: 4, length: 11))
+        XCTAssertEqual(heights.unmeasured(after: 5, within: 100)?.characters, NSRange(location: 9, length: 6), "a paragraph the screen shows part of is not under it")
+        XCTAssertNil(heights.unmeasured(after: 15, within: 100), "none under the last paragraph measured")
+        XCTAssertNil(heights.unmeasured(after: 0, within: 10), "the end is too far on")
+        heights.measured(1..<4, [2, 2, 2])
+        XCTAssertFalse(heights.hasUnmeasured)
+        XCTAssertEqual(heights.total, 8)
+    }
+
     func testAChangeTouchesOnlyItsLines() {
         for (old, new) in [("a\nb\nc\n", "a\nB\nc\n"), ("a\nb\n", "a\nb\nc\n"), ("a\na\na\n", "a\na\n"), ("", "x"), ("x", ""), ("é\n🙂\n", "é\n🙃\n"), ("a", "a\n"), ("same", "same")] {
             let change = TextChange(from: old, to: new)

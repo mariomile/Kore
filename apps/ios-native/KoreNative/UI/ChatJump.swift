@@ -24,6 +24,11 @@ struct ChatJumps: ViewModifier {
     /// The page moves under the finger or its flick, not for a jump, the
     /// keyboard or a growing reply.
     @State private var scrolling = false
+    /// The page keeps to the reply's last line, until the finger goes back up.
+    /// The scroll view's own anchor lets go when the reply grows while the
+    /// page is still on its way to a message just sent.
+    @State private var following = true
+    @State private var scrolled = false
     /// Below the first message's top: there is something to go back to.
     @State private var belowStart = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,7 +37,9 @@ struct ChatJumps: ViewModifier {
     private static let downAfter: CGFloat = 240
 
     private struct Place: Equatable {
+        var atEnd: Bool
         var farFromEnd: Bool
+        var scrolled: Bool
         var belowStart: Bool
     }
 
@@ -57,12 +64,25 @@ struct ChatJumps: ViewModifier {
                 // What is left below the visible part. The keyboard and the
                 // composer are insets, not text still to read.
                 let below = geo.contentSize.height - geo.visibleRect.maxY
-                return Place(farFromEnd: below > Self.downAfter, belowStart: geo.contentOffset.y > Tokens.space6)
+                return Place(atEnd: below <= Tokens.space6, farFromEnd: below > Self.downAfter,
+                             scrolled: geo.contentOffset.y > 1, belowStart: geo.contentOffset.y > Tokens.space6)
             } action: { _, place in
+                // Down there again by hand: the page follows once more.
+                if place.atEnd, scrolling, !goingUp { following = true }
                 farFromEnd = place.farFromEnd
+                scrolled = place.scrolled
                 belowStart = place.belowStart
                 offerPrevious()
             }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                if following, !scrolling { proxy.scrollTo(end, anchor: .bottom) }
+            }
+            .onChange(of: ids.count) { _, _ in
+                following = true
+                withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(end, anchor: .bottom) }
+            }
+            // Lines leave softly under the header, never cut across.
+            .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: scrolled) }
             .overlay(alignment: .top) {
                 ZStack { if showPrevious {
                     Button(action: previous) {
@@ -107,7 +127,7 @@ struct ChatJumps: ViewModifier {
     /// The finger set off up the page, or turned back down it.
     private func turned(up: Bool) {
         goingUp = up
-        if up { offerPrevious() } else { showPrevious = false }
+        if up { following = false; offerPrevious() } else { showPrevious = false }
     }
 
     /// Going up, away from the end and the start: the pill offers the way
@@ -119,6 +139,7 @@ struct ChatJumps: ViewModifier {
     /// The top of the message on screen; once there, the one before it.
     private func previous() {
         guard let top = ids.first(where: visible.contains) else { return }
+        following = false
         var target = top
         if top == lastJump, let index = ids.firstIndex(of: top), index > 0 { target = ids[index - 1] }
         lastJump = target
@@ -131,6 +152,7 @@ struct ChatJumps: ViewModifier {
         Haptics.selection()
         showPrevious = false
         lastJump = nil
+        following = true
         withAnimation(.koreSnappy) { proxy.scrollTo(end, anchor: .bottom) }
     }
 

@@ -133,8 +133,6 @@ final class MonthTile: UIControl {
         super.init(frame: .zero)
         isOpaque = false
         contentMode = .redraw
-        layer.cornerRadius = Self.radius
-        layer.cornerCurve = .continuous
         isAccessibilityElement = true
         dress()
     }
@@ -143,7 +141,6 @@ final class MonthTile: UIControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func dress() {
-        backgroundColor = face.digest.map { !$0.isEmpty } ?? false ? Tokens.surfaceHover : .clear
         alpha = face.inMonth ? 1 : 0.4
         accessibilityTraits = face.isToday ? [.button, .selected] : .button
         setNeedsDisplay()
@@ -165,6 +162,11 @@ final class MonthTile: UIControl {
     // MARK: Drawn
 
     override func draw(_ rect: CGRect) {
+        // Drawn, not the view's background: that fills the picture's corners too.
+        if let digest = face.digest, !digest.isEmpty {
+            Tokens.surfaceHover.setFill()
+            UIBezierPath(roundedRect: bounds, cornerRadius: Self.radius).fill()
+        }
         let inner = bounds.insetBy(dx: Self.padding, dy: Self.padding)
         let number = "\(Calendar.current.component(.day, from: face.day))"
         number.draw(at: inner.origin, withAttributes: [.font: Self.numberFont, .foregroundColor: face.isToday ? Tokens.accent : Tokens.text])

@@ -42,10 +42,18 @@ final class ChatTests: XCTestCase {
         shot("v21-chat-steering")
         XCTAssertTrue(app.buttons["Steer"].exists || !app.buttons["Stop"].exists, "the button steers while a reply streams")
         // The demo reply may already be done; then the same button sends.
-        if app.buttons["Steer"].exists { app.buttons["Steer"].tap() } else { app.buttons["Send"].firstMatch.tap() }
+        app.buttons.matching(NSPredicate(format: "label IN {'Steer', 'Send'}")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 3)
         shot("v21-chat-steered")
         XCTAssertTrue(app.staticTexts["Only the tasks"].exists, "the steering message joined the conversation")
+        XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 30), "the reply ends")
+        Thread.sleep(forTimeInterval: 1)
+        let ends = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).allElementsBoundByIndex
+        let reply = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Reply…'")).firstMatch
+        shot("chat-steered-end")
+        XCTAssertLessThanOrEqual(ends.last?.frame.maxY ?? .infinity, reply.frame.minY, "the page followed the reply to its last line")
+        let save = app.buttons.matching(NSPredicate(format: "label == 'Save reply as note'")).allElementsBoundByIndex
+        XCTAssertLessThanOrEqual(save.last?.frame.maxY ?? .infinity, reply.frame.minY - 12, "the reply's buttons stand clear of the composer")
     }
 
     /// The answer goes on while the user is in another app: back in Kore it is
@@ -81,7 +89,9 @@ final class ChatTests: XCTestCase {
         let close = app.buttons["Close"].firstMatch.frame, add = app.buttons["Add"].firstMatch.frame
         XCTAssertGreaterThan(close.minY, 50, "the header is below the status bar")
         XCTAssertLessThanOrEqual(add.maxY, keyboard.frame.minY, "the composer's buttons are above the keys")
-        let first = app.buttons["Summarize my week"].firstMatch.frame
+        // Without a provider the page starts with the row that adds one.
+        let provider = app.buttons["Add an AI provider"].firstMatch
+        let first = (provider.exists ? provider : app.buttons["Summarize my week"].firstMatch).frame
         XCTAssertGreaterThanOrEqual(first.minY, close.maxY, "the suggestions start below the header")
         XCTAssertLessThan(first.maxY, field.frame.minY, "the suggestions end above the composer")
     }

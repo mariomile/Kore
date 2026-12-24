@@ -119,7 +119,8 @@ final class SystemTests: XCTestCase {
         photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A note'")).firstMatch.tap()
         XCTAssertTrue(photos.navigationBars["A note"].waitForExistence(timeout: 5), "the note page")
         shot("share-pick-note")
-        photos.navigationBars.buttons.firstMatch.tap()
+        // Named: Photos keeps a bar of its own behind the sheet.
+        photos.navigationBars["A note"].buttons.firstMatch.tap()
         photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A folder'")).firstMatch.tap()
         XCTAssertTrue(photos.buttons["Done"].waitForExistence(timeout: 5), "the folder page")
         shot("share-folder")

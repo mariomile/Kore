@@ -8,8 +8,8 @@ import XCTest
 /// - a line someone wrote and nobody took out is still in a note;
 /// - what was written in a private note never reaches Kore Cloud;
 /// - once everything has synced, every device holds the same notes. On a
-///   Mac's disk one file stands for the notes whose names differ only by
-///   capitals: it holds what each of them says.
+///   Mac's disk one file stands for notes that say the same and whose names
+///   differ only by capitals.
 ///
 /// Each line carries a word of its own, so a lost line is a missing word.
 /// `KORE_SYNC_FUZZ_SEQUENCES` runs more, from `KORE_SYNC_FUZZ_FROM` on;

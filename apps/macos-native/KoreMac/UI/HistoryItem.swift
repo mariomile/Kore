@@ -124,7 +124,7 @@ extension HistoryItem {
 
     var agent: Bool { agentName != nil }
 
-    /// "Claude", "Mario".
+    /// "Claude", "Ada".
     var who: String {
         if case .git(let author, nil) = source, !author.isEmpty { return author }
         return agentName ?? Self.owner

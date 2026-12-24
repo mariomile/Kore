@@ -34,7 +34,7 @@ shot() {
   echo "mac-$1-$mode"
 }
 # film <name> <seconds>: the window as a clip, in the background, with the pointer.
-film() { screencapture -x -v -C -V "$2" -R80,50,1280,791 "shots/mac-$1-$mode.mov" & camera=$!; sleep 1.5; }
+film() { screencapture -x -v -C -V "$2" -R"$(drive bounds)" "shots/mac-$1-$mode.mov" & camera=$!; sleep 1.5; }
 # The palette's field: a click, because after a click on the page ⌘K leaves
 # the keys where they were.
 palette() { drive key k cmd; sleep 1; drive at 400 198; sleep 0.5; drive type "$1"; sleep 2; }
@@ -51,7 +51,7 @@ for each in light dark; do
   open_note "Project Atlas"; shot project
   [ $mode = light ] && drive tree | head -90
   drive click "sidebar.type.project"; sleep 2.5; shot table
-  for view in board calendar timeline; do drive click "type.view.$view"; sleep 2.5; shot $view; done
+  for view in board calendar; do drive click "type.view.$view"; sleep 2.5; shot $view; done
   drive key d cmd; sleep 1.5; palette "offline"; shot search
   drive key escape; sleep 1
   # Beside the day, whose tasks are the ones the demo reply names.

@@ -37,14 +37,18 @@ final class SitePicturesTests: XCTestCase {
         row.tap()
         let views = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'View: '")).firstMatch
         XCTAssertTrue(views.waitForExistence(timeout: 8), app.debugDescription)
-        Thread.sleep(forTimeInterval: 2)
-        try shot("table")
-        views.tap()
-        let board = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'By status'")).firstMatch
-        XCTAssertTrue(board.waitForExistence(timeout: 5), app.debugDescription)
-        board.tap()
-        Thread.sleep(forTimeInterval: 3)
-        try shot("board")
+        // The type remembers its last view: the board, after the light pass.
+        for (view, name) in [("All projects", "table"), ("By status", "board")] {
+            if views.label != "View: \(view)" {
+                views.tap()
+                let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", view)).firstMatch
+                XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+                choice.tap()
+            }
+            Thread.sleep(forTimeInterval: 3)
+            XCTAssertEqual(views.label, "View: \(view)")
+            try shot(name)
+        }
     }
 
     /// Recorded by iphone.sh: a slow pull on a note, then a few words.

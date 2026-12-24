@@ -104,9 +104,6 @@ properties:
   - key: shipped
     name: Shipped
     type: checkbox
-  - key: started
-    name: Started
-    type: date
 views:
   - id: all
     name: All projects
@@ -122,8 +119,7 @@ views:
   - id: timeline
     name: Timeline
     view: timeline
-    start: started
-    end: due
+    start: due
     zoom: month
 ---
 # Project
@@ -182,7 +178,6 @@ priority: High
 owner: "[[Ada Lindqvist]]"
 due: {day(friday)}
 shipped: false
-started: {day(-34)}
 ---
 # Project Atlas
 
@@ -217,7 +212,6 @@ priority: High
 owner: "[[June Okafor]]"
 due: {day(-4)}
 shipped: true
-started: {day(-13)}
 ---
 # Ridge loop field test
 
@@ -275,7 +269,6 @@ priority: Medium
 owner: "[[June Okafor]]"
 due: {day(12)}
 shipped: false
-started: {day(-9)}
 ---
 # Winter guide
 
@@ -288,7 +281,6 @@ priority: High
 owner: "[[Noor Haddad]]"
 due: {day(9)}
 shipped: false
-started: {day(-26)}
 ---
 # Sync engine
 
@@ -312,7 +304,6 @@ priority: Medium
 owner: "[[Ada Lindqvist]]"
 due: {day(27)}
 shipped: false
-started: {day(4)}
 ---
 # Studio website
 
@@ -349,7 +340,6 @@ priority: Low
 owner: "[[June Okafor]]"
 due: {day(48)}
 shipped: false
-started: {day(18)}
 ---
 # Trail audio
 
@@ -384,7 +374,6 @@ priority: Medium
 owner: "[[Tomás Reyes]]"
 due: {day(-19)}
 shipped: true
-started: {day(-52)}
 ---
 # Paper map
 
@@ -397,7 +386,6 @@ priority: Low
 owner: "[[Noor Haddad]]"
 due: {day(62)}
 shipped: false
-started: {day(25)}
 ---
 # Hut directory
 
@@ -410,7 +398,6 @@ priority: High
 owner: "[[Noor Haddad]]"
 due: {day(5)}
 shipped: false
-started: {day(-15)}
 ---
 # Offline map tiles
 
@@ -423,7 +410,6 @@ priority: Low
 owner: "[[June Okafor]]"
 due: {day(-11)}
 shipped: true
-started: {day(-30)}
 ---
 # Trail signs, photographed
 
@@ -436,7 +422,6 @@ priority: Medium
 owner: "[[Ada Lindqvist]]"
 due: {day(19)}
 shipped: false
-started: {day(2)}
 ---
 # Spring tester weekend
 

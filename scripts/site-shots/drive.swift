@@ -87,6 +87,10 @@ case "place":
     AXUIElementSetAttributeValue(window, "AXPosition" as CFString, AXValueCreate(.cgPoint, &point)!)
     AXUIElementSetAttributeValue(window, "AXSize" as CFString, AXValueCreate(.cgSize, &size)!)
     print("window at \(frame(window)), \(NSScreen.main?.backingScaleFactor ?? 0)x")
+case "bounds":
+    guard let window else { exit(1) }
+    let box = frame(window)
+    print([box.minX, box.minY, box.width, box.height].map { String(Int($0)) }.joined(separator: ","))
 case "key":
     let codes: [String: CGKeyCode] = ["return": 36, "escape": 53, "d": 2, "k": 40, "j": 38, "down": 125, "\\": 42]
     let held: [String: CGEventFlags] = ["cmd": .maskCommand, "opt+cmd": [.maskCommand, .maskAlternate]]

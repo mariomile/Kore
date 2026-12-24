@@ -44,13 +44,13 @@ extension OnThisDay {
     /// notes made then, newest year first, and the ones made on `day` itself.
     @MainActor func items(on day: Date, in store: VaultStore) -> [FootItem] {
         let year = Calendar.current.component(.year, from: day)
-        func made(_ notes: [NoteSummary], _ when: String) -> [FootItem] {
-            notes.map { FootItem(note: $0, look: store.look(of: $0), detail: "Created \(when)") }
+        func made(_ notes: [NoteSummary], _ detail: String) -> [FootItem] {
+            notes.map { FootItem(note: $0, look: store.look(of: $0), detail: detail) }
         }
         return years.flatMap { entry in
             let ago = year - entry.year == 1 ? "1 year ago" : "\(year - entry.year) years ago"
-            return [entry.day(ago, in: store)].compactMap(\.self) + made(entry.made, ago)
-        } + made(self.made, "this day")
+            return [entry.day(ago, in: store)].compactMap(\.self) + made(entry.made, "Created \(ago)")
+        } + made(self.made, "Created this day")
     }
 }
 

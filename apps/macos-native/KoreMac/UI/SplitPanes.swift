@@ -117,13 +117,24 @@ final class PaneArea: PageCard {
         let gaps = look == .flat ? tree?.gaps(in: bounds, gap: Self.gap) ?? [] : []
         while lines.count > gaps.count { lines.removeLast().removeFromSuperview() }
         while lines.count < gaps.count {
-            let line = PaneLine()
+            let line = PaneLine { [weak self] in self?.lightLine(under: $0) }
             lines.append(line)
             addSubview(line, positioned: .below, relativeTo: nil)
         }
         for (line, gap) in zip(lines, gaps) {
             line.lay(gap.line(in: bounds), reach: Self.reach(gap))
-            line.held = drag.map { $0.gap.split == gap.split && $0.gap.index == gap.index } ?? false
+        }
+        // The lit one may have moved away from a pointer at rest.
+        if let window, lines.contains(where: \.lit) || drag != nil { lightLine(under: window.mouseLocationOutsideOfEventStream) }
+    }
+
+    /// The line a press at `point` (in the window) would take is a step
+    /// stronger, one at most where two meet; so is the one being dragged,
+    /// wherever the pointer has gone.
+    private func lightLine(under point: NSPoint?) {
+        let held = drag?.gap ?? point.flatMap { gap(at: convert($0, from: nil)) }
+        for (line, gap) in zip(lines, tree?.gaps(in: bounds, gap: Self.gap) ?? []) {
+            line.lit = gap.split == held?.split && gap.index == held?.index
         }
     }
 

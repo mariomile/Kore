@@ -18,6 +18,8 @@ struct KeyField: NSViewRepresentable {
     var submit: () -> Void = {}
     /// ⇧Return, where it means something else than Return.
     var submitBack: (() -> Void)? = nil
+    /// ⌥Return: what else the lit row can do.
+    var submitOption: (() -> Void)? = nil
     var cancel: () -> Void = {}
     var leave: () -> Void = {}
     /// Names the field to the page's key watch and the flows.
@@ -162,6 +164,7 @@ struct KeyField: NSViewRepresentable {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)) where parent.submitBack != nil && NSApp.currentEvent?.modifierFlags.contains(.shift) == true:
                 parent.submitBack?(); return true
+            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) where parent.submitOption != nil: parent.submitOption?(); return true
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
             case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
             case #selector(NSResponder.moveDown(_:)) where parent.keys != nil: parent.keys?(.down); return true

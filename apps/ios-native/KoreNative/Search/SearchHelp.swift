@@ -121,8 +121,12 @@ enum SearchHelp {
     /// The sentence cut to open a word or two before its first match, which a
     /// short row would otherwise push off its end.
     static func opening(of text: String, words: [String], within room: Int = 24) -> String {
-        guard let first = marks(in: text, words: words).first,
-              text.distance(from: text.startIndex, to: first.lowerBound) > room else { return text }
+        marks(in: text, words: words).first.map { opening(of: text, at: $0, within: room) } ?? text
+    }
+
+    /// The same for a match already found.
+    static func opening(of text: String, at first: Range<String.Index>, within room: Int = 24) -> String {
+        guard text.distance(from: text.startIndex, to: first.lowerBound) > room else { return text }
         let near = text.index(first.lowerBound, offsetBy: -room / 2)
         let start = text[near..<first.lowerBound].firstIndex(where: \.isWhitespace).map { text.index(after: $0) } ?? first.lowerBound
         return "…" + text[start...]

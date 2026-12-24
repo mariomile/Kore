@@ -68,7 +68,8 @@ struct ChatPage: View {
             .buttonStyle(.korePlain)
             .iconHelp("Chats")
             .popover(isPresented: $showsChats, arrowEdge: .bottom) {
-                ChatList(chat: chat) { showsChats = false }
+                ChatMenu(chat: chat) { showsChats = false }
+                    .environment(session).environment(store)
             }
             Text(chat.current.title)
                 .font(MacTokens.row)
@@ -342,7 +343,7 @@ private struct ChatMessageView: View {
     }
 
     private var userBubble: some View {
-        Text(Self.userText(message.text))
+        Text(message.shown)
             .font(MacTokens.font(MacAppearance.chatSize))
             .foregroundStyle(MacTokens.text)
             .lineSpacing(3)
@@ -440,16 +441,6 @@ private struct ChatMessageView: View {
         }
         .buttonStyle(.korePlain)
         .disabled(line.paths.count != 1)
-    }
-
-    /// The user's words without the attached-notes line the model reads.
-    static func userText(_ text: String) -> String {
-        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
-        let names = text[range.upperBound...].dropLast()
-            .components(separatedBy: ", ")
-            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
-        let words = String(text[..<range.lowerBound])
-        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
     }
 }
 
@@ -698,100 +689,7 @@ struct MacMarkdownText: View {
     }
 }
 
-// MARK: Chats, notes
-
-/// The chats behind ☰: search, Pinned and Recents, a new chat on top.
-private struct ChatList: View {
-    let chat: ChatController
-    let done: () -> Void
-    @State private var query = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search chats", width: nil)
-                Button {
-                    chat.newChat()
-                    done()
-                } label: {
-                    HStack(spacing: MacTokens.space1) {
-                        KoreIcon(name: "Plus", size: 14)
-                        Text("New chat").font(MacTokens.secondary)
-                    }
-                    .foregroundStyle(MacTokens.accent)
-                    .padding(.horizontal, MacTokens.space2)
-                    .frame(height: 28)
-                    .background(Capsule().fill(MacTokens.accentSoft))
-                }
-                .buttonStyle(.korePlain)
-            }
-            PageScroll {
-                VStack(alignment: .leading, spacing: 2) {
-                    section("Pinned", filter(chat.history.pinned))
-                    section("Recent chats", filter(chat.history.recents))
-                    if chat.history.conversations.isEmpty {
-                        Text("No past chats")
-                            .font(MacTokens.font(MacTokens.textXs))
-                            .foregroundStyle(MacTokens.textMuted)
-                            .padding(MacTokens.space3)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 360)
-        }
-        .popoverCard(width: 300)
-    }
-
-    private func filter(_ list: [Conversation]) -> [Conversation] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty ? list : list.filter { $0.title.lowercased().contains(q) }
-    }
-
-    @ViewBuilder private func section(_ title: String, _ list: [Conversation]) -> some View {
-        if !list.isEmpty {
-            Text(title)
-                .font(MacTokens.font(MacTokens.text2xs))
-                .foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.top, MacTokens.space2)
-            ForEach(list) { conversation in
-                ChatListRow(conversation: conversation, active: conversation.id == chat.current.id) {
-                    chat.open(conversation.id)
-                    done()
-                }
-                .contextMenu {
-                    Button(conversation.pinned ? "Unpin" : "Pin") { chat.history.setPinned(!conversation.pinned, conversation.id) }
-                    Button("Delete", role: .destructive) { chat.delete(conversation.id) }
-                }
-            }
-        }
-    }
-}
-
-private struct ChatListRow: View {
-    let conversation: Conversation
-    let active: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: MacTokens.space2) {
-                Text(conversation.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: MacTokens.space2)
-                Text(RelativeDay.recency(conversation.updated)).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
-            }
-            .padding(.horizontal, MacTokens.space2)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-                .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
-    }
-}
+// MARK: Notes
 
 /// A collection fence in a preview: the editor card's head (the type, its
 /// count) and its first notes, read only.

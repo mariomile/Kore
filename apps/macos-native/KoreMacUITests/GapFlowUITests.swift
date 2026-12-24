@@ -5,7 +5,7 @@ import XCTest
 /// iPhone and the Mac): Return at the card's end starts the next item under
 /// it, and an empty line made above the card stays once the caret leaves it
 /// (EditorCore/BlockGaps, Tauri's K blank lines = 1 break + K-1 empty lines).
-final class GapFlowUITests: KoreFlowTestCase {
+final class GapFlowUITests: KoreBlockFlowTestCase {
     func testEmptyLinesAroundAnXCard() {
         let app = launch()
         quickOpen(app, "Gaps sample")
@@ -22,6 +22,8 @@ final class GapFlowUITests: KoreFlowTestCase {
         sleep(1)
         XCTAssertTrue(text.hasSuffix("cares.\n\nNext link"), "a line under the post, not one of its quote: \(text.debugDescription)")
         shot(app, "gaps-after-card")
+        let saved = waitForFile("Next link") { $0.contains("cares.\n\nNext link") }
+        XCTAssertTrue(saved.contains("cares.\n\nNext link"), "and on disk: \(saved.debugDescription)")
 
         // The bullet above the card: Return, then Return on the empty item.
         editor.typeKey(.upArrow, modifierFlags: .command)
@@ -43,7 +45,7 @@ final class GapFlowUITests: KoreFlowTestCase {
     /// pictures; NotePageStackTests measures them.
     func testAWordAfterAnEmptyLineStaysThere() {
         let app = launch()
-        quickOpen(app, "Gaps sample")
+        quickOpen(app, "Gaps steps")
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note opens")
         sleep(1)
@@ -59,6 +61,8 @@ final class GapFlowUITests: KoreFlowTestCase {
         for _ in 1...4 { editor.typeKey(.delete, modifierFlags: []) }
         XCTAssertTrue(text.hasSuffix("- Harbour\n\n\n"), "deleted, the lines are as before: \(text.debugDescription)")
         shot(app, "gaps-steps-3-deleted")
+        let saved = waitForFile("- Harbour") { $0.hasSuffix("- Harbour\n\n\n") }
+        XCTAssertTrue(saved.hasSuffix("- Harbour\n\n\n"), "and on disk: \(saved.debugDescription)")
     }
 
     /// Words typed right under a task get an empty line over them. Undo with

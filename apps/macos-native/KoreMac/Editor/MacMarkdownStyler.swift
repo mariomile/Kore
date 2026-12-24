@@ -805,7 +805,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
-        for pipe in pipes { s.addAttributes(Self.hidden, range: at(NSRange(location: pipe, length: 1))) }
+        // The pipe that opens the row keeps its height: with no words in any
+        // cell the rest is hidden marks, and the caret would have none.
+        for pipe in pipes {
+            let mark = at(NSRange(location: pipe, length: 1))
+            if pipe == pipes.first { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
+        }
         let ns = lineText as NSString
         for (column, cell) in cells.enumerated() {
             let raw = ns.substring(with: cell)

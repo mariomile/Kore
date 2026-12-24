@@ -16,7 +16,10 @@ const APPS = ['apps/ios-native/KoreNative', 'apps/macos-native/KoreMac']
 /** Files that write by path with nobody else to wait for, and why. */
 const ALONE = new Map([
   ['apps/ios-native/KoreNative/Vault/WriteTurn.swift', 'holds the turn'],
-  ['apps/ios-native/KoreNative/Vault/Vault.swift', 'holds the turn, or makes a file under a free name'],
+  [
+    'apps/ios-native/KoreNative/Vault/Vault.swift',
+    'holds the turn, or makes a file under a free name',
+  ],
   ['apps/ios-native/KoreNative/Vault/VaultLayout.swift', 'makes a file under a free name'],
   ['apps/ios-native/KoreNative/Vault/TemplateFiles.swift', 'makes a file under a free name'],
   ['apps/ios-native/KoreNative/Perf/StoreBench.swift', 'a bench'],

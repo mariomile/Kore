@@ -40,7 +40,8 @@ const OUTSIDE_PAGES = new Set(
   ].map((name) => `${MAC}UI/${name}.swift`),
 )
 
-const DRAWS = /\.stroke(?:Border)?\(|^[({]\s*(?:Rectangle|Capsule|Circle|RoundedRectangle)\(|\.fill\(/
+const DRAWS =
+  /\.stroke(?:Border)?\(|^[({]\s*(?:Rectangle|Capsule|Circle|RoundedRectangle)\(|\.fill\(/
 const ACTS = /\bButton\b|\.onTapGesture|\.gesture\(|\bText\(|\bIcon\w*\(|\ballowsHitTesting\(/
 const PAIRS = { '(': ')', '{': '}' }
 

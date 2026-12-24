@@ -25,7 +25,13 @@ test("SwiftUI's own hover is found in a page and passes in the window's own part
   const source = 'row\n    .onHover { hovering = $0 }'
   assert.deepEqual(deafHovers('apps/macos-native/KoreMac/UI/CanvasSelection.swift', source), [2])
   assert.deepEqual(deafHovers('apps/macos-native/KoreMac/UI/Sidebar.swift', source), [])
-  assert.deepEqual(deafHovers('apps/macos-native/KoreMac/UI/CanvasSelection.swift', 'row.onPointer { hovering = $0 }'), [])
+  assert.deepEqual(
+    deafHovers(
+      'apps/macos-native/KoreMac/UI/CanvasSelection.swift',
+      'row.onPointer { hovering = $0 }',
+    ),
+    [],
+  )
 })
 
 test('a repair leaves nothing to find and touches nothing else', () => {

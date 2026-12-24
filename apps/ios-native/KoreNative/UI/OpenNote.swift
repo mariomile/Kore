@@ -90,9 +90,6 @@ extension VaultStore {
         }
     }
 
-    /// The day a daily note's path is for, or nil for any other note.
-    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
-
     /// The `.canvas` or `.base` file a link names: by vault path, else by file name.
     func filePath(_ target: String) -> String? {
         if exists(target) { return target }

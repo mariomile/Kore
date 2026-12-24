@@ -266,22 +266,53 @@ final class CapitalsTests: XCTestCase {
         XCTAssertEqual(listed, [new])
     }
 
-    /// Two notes in Kore Cloud whose names differ only by capitals: this disk
-    /// shows them as one, and neither is ever deleted for it.
-    func testTwoNotesOfOneNameBothStayInKoreCloud() async throws {
+    /// Two notes in Kore Cloud whose names differ only by capitals: the second
+    /// takes another name everywhere, and each keeps its own text.
+    func testTheSecondNoteOfOneNameTakesAnother() async throws {
         try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
         let cloud = MoveCloud()
         await cloud.put(old, "one\n")
         await cloud.put(new, "two\n")
         let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
-        for round in 0..<3 {
-            _ = try await sync.sync()
-            try vault.append("line \(round)", to: listed[0])
-        }
+        for _ in 0..<3 { _ = try await sync.sync() }
+        let other = "Books/Growth Trick 2.md"
+        let notes = await cloud.rows.compactMapValues(\.source)
+        XCTAssertEqual(notes, [old: "one\n", other: "two\n"])
+        XCTAssertEqual(Set(listed), [old, other])
+        XCTAssertEqual(try vault.read(old), "one\n")
+        XCTAssertEqual(try vault.read(other), "two\n")
+    }
+
+    /// A note of this Mac's, not yet in Kore Cloud, and a new one elsewhere: both stay whole.
+    func testANoteBornHereKeepsItsNameAndItsText() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        await cloud.put("Other.md", "other\n")
         _ = try await sync.sync()
-        let rows = await cloud.rows
-        XCTAssertEqual(Set(rows.filter { $0.value.source != nil }.keys), [old, new])
-        for row in rows.values { XCTAssertTrue(row.source?.contains("line 2") == true, "\(row)") }
+        try "---\nprivate: true\n---\nmine\n".write(to: vault.url(for: old), atomically: true, encoding: .utf8)
+        await cloud.put(new, "two\n")
+        for _ in 0..<2 { _ = try await sync.sync() }
+        let notes = await cloud.rows.compactMapValues(\.source)
+        XCTAssertEqual(notes, ["Other.md": "other\n", "Books/Growth Trick 2.md": "two\n"])
+        XCTAssertEqual(try vault.read(old), "---\nprivate: true\n---\nmine\n")
+    }
+
+    /// Two notes an earlier version already keeps as one: left alone while they
+    /// say the same, and told apart once one of them is written elsewhere.
+    func testAPairThatSaysTheSameStaysUntilOneChanges() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        await cloud.put(new, "one\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        for _ in 0..<2 { _ = try await sync.sync() }
+        let before = await cloud.live
+        XCTAssertEqual(Set(before), [old, new])
+        await cloud.put(new, "one\nmore\n")
+        for _ in 0..<2 { _ = try await sync.sync() }
+        let notes = await cloud.rows.compactMapValues(\.source)
+        XCTAssertEqual(notes, [old: "one\n", "Books/Growth Trick 2.md": "one\nmore\n"])
     }
 
     /// A folder renamed elsewhere, only its capitals: the notes stay one each.

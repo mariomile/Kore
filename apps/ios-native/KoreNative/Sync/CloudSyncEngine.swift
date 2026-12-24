@@ -48,6 +48,8 @@ actor CloudSyncEngine {
     /// This app's own words: Kore Cloud only ever sees text.
     static let notText = "not UTF-8 text"
     private static let maxPushRounds = 3
+    /// The most names tried for a note that shares its own with another.
+    private static let maxNames = 100
     private static let page = 200
 
     /// `evicted`: iOS moved the note to iCloud, a placeholder stands in for
@@ -726,7 +728,9 @@ actor CloudSyncEngine {
             }
             if !holding, !background, Self.needsYes(losing, confirmed: confirmedIncoming) { holding = true }
             if holding { return }
-            for change in updates { try land(change) }
+            for change in updates {
+                if isNamesake(change, seenAll: false) { removals.append(change) } else { try land(change) }
+            }
         }
         try take(state.deferred)
         var cursor = state.cursor
@@ -761,9 +765,15 @@ actor CloudSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return
         }
+        // A name deleted in the same pull was renamed to the other capitals.
+        let deleted = PathsByName(removals.filter { $0.source == nil }.map(\.path))
+        for change in removals where change.source != nil {
+            if deleted[change.path] == nil, isNamesake(change, seenAll: true) { try await giveOtherName(change) } else { try land(change) }
+        }
+        removals.removeAll { $0.source != nil }
         let staying = PathsByName(removals.isEmpty ? [] : Set(state.paths).subtracting(removals.map(\.path)))
         for change in removals {
-            if change.source == nil, let kept = staying[change.path], try vault.respell(change.path, as: kept) {
+            if let kept = staying[change.path], try vault.respell(change.path, as: kept) {
                 state.forget(change.path)
                 removed.insert(change.path)
                 changed.insert(kept)
@@ -778,6 +788,58 @@ actor CloudSyncEngine {
         state.joining = false
         state.forgetDeletionsSent()
         state.save()
+    }
+
+    /// Whether `change` is a second note whose name differs only by capitals
+    /// from one here: this disk has one file for the two. Until the whole pull
+    /// is `seenAll`, a device that joins can't tell it from the same note.
+    private func isNamesake(_ change: CloudChange, seenAll: Bool) -> Bool {
+        guard let theirs = change.source, change.version > state.entry(change.path)?.version ?? 0,
+              case .text(let mine, _) = read(change.path), !NoteMerge.same(mine, theirs),
+              let listed = vault.listing(of: change.path), listed != change.path else { return false }
+        if state.entry(listed) != nil { return true }
+        return state.entry(change.path) == nil && !(state.joining && seenAll)
+    }
+
+    /// Two notes whose names differ only by capitals can't both be on this
+    /// disk: the second takes another name, "idee 2", on every device. It is
+    /// in Kore Cloud and here under that name before the old one goes.
+    private func giveOtherName(_ change: CloudChange) async throws {
+        guard let source = change.source else { return }
+        // Kept until the old name is gone: held or stopped halfway, a later pull goes on from the copy it finds.
+        state.deferChange(change)
+        guard try await isCopied(source, from: change) else { return }
+        let deletion = CloudWrite(path: change.path, source: nil, baseVersion: change.version)
+        switch try await cloud.push([deletion], confirmDeletions: false).results.first {
+        case .ok(let version), .conflict(let version, nil):
+            _ = state.takeDeferred(change)
+            state.forget(change.path)
+            pending.remove(change.path)
+            deletedHere[change.path] = version
+        case .conflict: _ = state.takeDeferred(change) // written there meanwhile: that text is in the next pull
+        case .rejected, nil: break
+        }
+    }
+
+    /// Whether `source` is now a note of its own, under the first free name after `change`'s.
+    private func isCopied(_ source: String, from change: CloudChange) async throws -> Bool {
+        let tracked = PathsByName(state.paths)
+        for number in 2...Self.maxNames {
+            let name = "\(change.path.dropLast(3)) \(number).md"
+            if let known = tracked[name] {
+                if state.synced(known).map({ NoteMerge.same($0.source, source) }) ?? false { return true }
+                continue
+            }
+            if FileManager.default.fileExists(atPath: vault.url(for: name).path) { continue }
+            switch try await cloud.push([CloudWrite(path: name, source: source, baseVersion: 0)], confirmDeletions: false).results.first {
+            case .ok(let version):
+                try land(CloudChange(path: name, source: source, version: version, seq: change.seq, author: change.author, why: change.why, updatedAt: change.updatedAt))
+                return true
+            case .conflict: continue // another device took that name
+            case .rejected, nil: return false
+            }
+        }
+        return false
     }
 
     private func isOwnDeletion(_ change: CloudChange) -> Bool {

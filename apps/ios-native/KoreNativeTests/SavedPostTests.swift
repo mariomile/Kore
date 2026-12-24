@@ -292,6 +292,44 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
+    /// X's logo, top right on the card, opens the post it is on: also with
+    /// another post right above it, and 44 points wide to the finger.
+    func testTheLogoOpensItsPost() throws {
+        let (h, first, second) = try twoPosts()
+        defer { h.tearDown() }
+        let edges = postEdges(h), text = h.text as NSString
+        let right = h.view.textContainerInset.left + h.view.textContainer.size.width - h.view.textContainer.lineFragmentPadding
+        for (start, edge) in zip([first, second], edges) {
+            let post = try XCTUnwrap(PostBlock.at(start, in: text))
+            // 32 across, 16 from the card's edge, in the middle of a byline 48 tall.
+            let center = CGPoint(x: right - 32, y: edge.top + 40)
+            let logo = try XCTUnwrap(h.coordinator.postLogo(at: center, in: h.view), "a logo at \(center)")
+            XCTAssertEqual(logo.midX, center.x, accuracy: 1)
+            XCTAssertEqual(logo.midY, center.y, accuracy: 1)
+            // Its corners too are the post's, not the room between the two.
+            for corner in [CGPoint(x: center.x - 21, y: center.y - 21), CGPoint(x: center.x + 21, y: center.y + 21)] {
+                XCTAssertNotNil(h.coordinator.postLogo(at: corner, in: h.view))
+                XCTAssertEqual(h.coordinator.post(at: corner, in: h.view), post)
+                XCTAssertNil(h.coordinator.postToWriteUnder(at: corner, in: h.view))
+            }
+            XCTAssertNil(h.coordinator.postLogo(at: CGPoint(x: center.x - 26, y: center.y), in: h.view))
+            XCTAssertNil(h.coordinator.postLogo(at: CGPoint(x: center.x, y: edge.bottom - 8), in: h.view), "the words are the card's")
+        }
+        XCTAssertEqual(h.view.accessibilityCustomActions?.map(\.name), ["Open Ada's post on X", "Open Grace's post on X"])
+    }
+
+    /// While its words are open Done stands there, and the logo is away.
+    func testDoneTakesTheLogosPlace() throws {
+        let (h, first, _) = try twoPosts()
+        defer { h.tearDown() }
+        h.coordinator.editWords(at: first)
+        EditorHarness.spin(0.1)
+        let done = try XCTUnwrap(h.view.subviews.first { $0.accessibilityIdentifier == "post-words-done" })
+        XCTAssertNil(h.coordinator.postLogo(at: CGPoint(x: done.frame.midX, y: done.frame.midY), in: h.view))
+        h.view.postWords?.finish()
+        XCTAssertNotNil(h.coordinator.postLogo(at: CGPoint(x: done.frame.maxX - 16, y: done.frame.midY), in: h.view))
+    }
+
     /// The menu of a post holds only what a closed block can do.
     func testAPostsMenu() throws {
         let (h, first, _) = try twoPosts()

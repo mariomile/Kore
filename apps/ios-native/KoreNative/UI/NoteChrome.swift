@@ -640,6 +640,12 @@ final class NoteTextView: UITextView {
     /// What VoiceOver can do with the selected post.
     enum PostAction { case open, editText }
     var onPostAction: ((PostAction) -> Void)?
+    /// What VoiceOver can do with the posts on the screen.
+    var postActions: (() -> [UIAccessibilityCustomAction])?
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { (super.accessibilityCustomActions ?? []) + (postActions?() ?? []) }
+        set { super.accessibilityCustomActions = newValue }
+    }
     /// Where a finger came down on the text; nil when it left or moved away.
     var onTouch: ((CGPoint?) -> Void)?
     /// Before words go in over the selection with no question to the delegate:

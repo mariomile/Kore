@@ -51,9 +51,12 @@ final class PinsTests: XCTestCase {
         shot("v27-pinned-edit")
         tap("Add folder or type")
         XCTAssertTrue(app.staticTexts["Add to Pinned"].firstMatch.waitForExistence(timeout: 3))
-        tap("Meeting", 0.8)
+        // By their whole labels: the home behind the sheet has a "Meeting, 2 notes" and a Done of its own.
+        app.buttons["Meeting"].firstMatch.tap()
+        p(0.8)
         shot("v27-pin-picker")
-        tap("Done")
+        app.navigationBars["Add to Pinned"].buttons["Done"].tap()
+        p(1.2)
         XCTAssertTrue(app.buttons["Unpin Meeting"].firstMatch.waitForExistence(timeout: 3), "the picked type is pinned")
         tap("Unpin Meeting")
         XCTAssertFalse(app.buttons["Unpin Meeting"].firstMatch.exists)
@@ -84,5 +87,28 @@ final class PinsTests: XCTestCase {
         tap("Unpin from Notes")
         tap("Back")
         XCTAssertFalse(app.buttons["Projects, 3 notes"].firstMatch.exists, "unpinned from the home")
+    }
+
+    /// A day pinned on the Mac stands in the Pinned card under its date and
+    /// opens the day; Edit unpins it.
+    func testAPinnedDayOpensItsDay() throws {
+        let day = URL(fileURLWithPath: try XCTUnwrap(env["KORE_VAULT"])).appendingPathComponent("daily/2026-02-03.md")
+        try FileManager.default.createDirectory(at: day.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "---\npinned: true\n---\nThe day we chose Lisbon.\n".write(to: day, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: day) }
+        app.terminate()
+        app.launch()
+        tap("Notes")
+        XCTAssertTrue(row("Tue, February 3rd, 2026").waitForExistence(timeout: 10), "the pinned day shows under its date")
+        shot("pinned-day")
+        tap("Tue, February 3rd, 2026")
+        XCTAssertTrue(app.staticTexts["Tuesday, February 3"].firstMatch.waitForExistence(timeout: 5), "the row opens the day")
+        shot("pinned-day-open")
+        tap("Notes")
+        tap("Edit")
+        tap("Unpin Tue, February 3rd, 2026")
+        XCTAssertFalse(try String(contentsOf: day, encoding: .utf8).contains("pinned"), "the day's file says so")
+        tap("Done")
+        XCTAssertFalse(row("Tue, February 3rd, 2026").exists, "unpinned, it leaves the card")
     }
 }

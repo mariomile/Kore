@@ -86,6 +86,7 @@ struct IndexedNote {
         hasher.combine(title)
         hasher.combine(preview)
         hasher.combine(frontmatter.pin.isPinned)
+        hasher.combine(frontmatter.pin.order)
         hasher.combine(hasConflict)
         hasher.combine(frontmatter.id)
         hasher.combine(aliases)

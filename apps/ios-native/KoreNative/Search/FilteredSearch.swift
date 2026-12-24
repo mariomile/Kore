@@ -98,7 +98,7 @@ private struct VaultSearch {
                 UNION ALL SELECT id, tier, 0, 0 FROM named WHERE tier IS NOT NULL AND kept AND id NOT IN (SELECT id FROM best))
             SELECT \(NoteSummary.columns), shown.hit FROM shown CROSS JOIN notes n ON n.id = shown.id
             ORDER BY shown.tier, shown.score, n.is_pinned DESC, n.mtime DESC, n.path LIMIT \(limit)
-            """, values) { (note: NoteSummary($0), id: $0.int(5)) }
+            """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
         // The words around the match, for the rows shown alone: asked of
         // every match, it would read each of their notes whole. A note shows

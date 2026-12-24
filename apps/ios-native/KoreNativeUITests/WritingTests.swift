@@ -84,7 +84,7 @@ final class WritingTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 330)).tap()
         p(1.5)
         for i in 0..<6 { p(0.2); shot("v20-writing-pagecaret\(i)") }
-        let today = Date.now.formatted(.iso8601.year().month().day())
+        let today = Date.now.localDay
         open("daily/\(today).md")
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 400)).tap()
         p(1.5)

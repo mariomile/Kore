@@ -144,7 +144,7 @@ final class KeylineTests: XCTestCase {
         p(2.5)
         shoot("note")
         // An X post saved with its avatar, and one whose avatar never arrived.
-        app.open(URL(string: "korenative://open?path=daily/\(Calendar.current.date(byAdding: .day, value: -1, to: .now)!.formatted(.iso8601.year().month().day())).md")!)
+        app.open(URL(string: "korenative://open?path=daily/\(Calendar.current.date(byAdding: .day, value: -1, to: .now)!.localDay).md")!)
         p(2.5)
         app.swipeUp()
         p(1)

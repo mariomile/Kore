@@ -124,7 +124,7 @@ final class PageTests: XCTestCase {
     func testXPostCard() {
         let calendar = Calendar.current
         let yesterday = calendar.date(byAdding: .day, value: -1, to: .now)!
-        let day = yesterday.formatted(.iso8601.year().month().day())
+        let day = yesterday.localDay
         open("daily/\(day).md")
         for _ in 0..<2 { drag(200, 700, 200, 250, velocity: .fast); p(0.5) }
         p(1.5)
@@ -134,7 +134,7 @@ final class PageTests: XCTestCase {
     /// Return at the end of a long bullet: the new bullet shows above the
     /// keyboard, caret on it, never hidden under the page.
     func testReturnOnBullet() {
-        let today = Date.now.formatted(.iso8601.year().month().day())
+        let today = Date.now.localDay
         open("daily/\(today).md")
         // The end of today's last bullet: scroll to the end, then tap past
         // the end of its last line.

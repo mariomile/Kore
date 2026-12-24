@@ -6,7 +6,8 @@ extension MacNoteTextView {
     /// An arrow never stops on a line out of sight, which would open under it:
     /// a key has just carried the caret from `before`, and it goes on until it
     /// is off one. Up and down keep their `column`, which such a line, with no
-    /// words, would lose.
+    /// words, would lose, and so would a table's row: the room between its
+    /// cells hangs on a hidden pipe, and AppKit steps over it to the next cell.
     func passUnseenLines(from before: NSRange, column: CGFloat?) {
         let back = selectedRange().location <= before.location
         var last = before
@@ -15,6 +16,10 @@ extension MacNoteTextView {
             let edge = back ? line.location - 1 : NSMaxRange(line)
             setSelectedRange(NSRange(location: column.map { place(at: $0, edge) } ?? edge, length: 0))
         }
+        let text = string as NSString, caret = selectedRange(), line = text.lineRange(for: caret)
+        guard let column, caret.length == 0, line != text.lineRange(for: before), styler?.marks == .hide,
+              inFence?(caret.location) != true, EditorSyntax.table(text, line) != nil else { return }
+        setSelectedRange(NSRange(location: place(at: column, back ? MacMarkdownStyler.trimmingNewline(line, text).upperBound : line.location), length: 0))
     }
 
     /// The column up and down keep from the caret at `caret`: its own, or the
@@ -24,13 +29,26 @@ extension MacNoteTextView {
         return glyphRect(for: NSRange(location: caret, length: 0))?.minX
     }
 
-    /// The place at `column` on the last row of the line ending at `edge`, or
-    /// on the first row of the one starting there.
+    /// The place nearest to `column` on the last row of the line ending at
+    /// `edge`, or on the first row of the one starting there.
     private func place(at column: CGFloat, _ edge: Int) -> Int {
-        guard let row = glyphRect(for: NSRange(location: edge, length: 0)) else { return edge }
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: edge) else { return edge }
+        manager.ensureLayout(for: NSTextRange(location: start))
         let text = string as NSString, line = text.lineRange(for: NSRange(location: edge, length: 0))
-        let end = NSMaxRange(line) - (line.length > 0 && text.character(at: NSMaxRange(line) - 1) == 10 ? 1 : 0)
-        return min(max(characterIndexForInsertion(at: NSPoint(x: column, y: row.midY)), line.location), end)
+        guard let fragment = manager.textLayoutFragment(for: start), let last = fragment.textLineFragments.last,
+              let row = edge == line.location ? fragment.textLineFragments.first : last else { return edge }
+        // The end of a row that wraps is the start of the next one.
+        let end = row === last ? MacMarkdownStyler.trimmingNewline(line, text).length : row.characterRange.upperBound - 1
+        let left = textContainerOrigin.x + fragment.layoutFragmentFrame.minX + row.typographicBounds.minX
+        var nearest = (place: edge, distance: CGFloat.infinity)
+        for offset in stride(from: row.characterRange.location, through: end, by: 1) {
+            let place = line.location + offset
+            guard place == text.length || text.rangeOfComposedCharacterSequence(at: place).location == place else { continue }
+            let distance = abs(left + row.locationForCharacter(at: offset).x - column)
+            if distance < nearest.distance { nearest = (place, distance) }
+        }
+        return nearest.place
     }
 
     /// Where a press puts the caret: never on a line out of sight, which would

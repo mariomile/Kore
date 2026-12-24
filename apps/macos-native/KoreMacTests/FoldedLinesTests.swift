@@ -113,6 +113,21 @@ import XCTest
         }
     }
 
+    /// The bullet under a folded section deleted key by key: the caret goes up
+    /// onto the section's last line, which shows.
+    func testDeletingUpIntoAFoldedSectionShowsIt() async throws {
+        for before in ["+ Tide\n\t- Kelp\n- |", "+ Tide\n\t- Kelp\n\n|", "+ Tide\n\t- Kelp\n\t- |"] {
+            let view = try await editor(before)
+            for press in 1...5 where !marked(view).hasSuffix("Kelp|") {
+                view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+                try await LiveWindow.live(0.1)
+                XCTAssertGreaterThan(try XCTUnwrap(view.caretRect()).height, 14, "\(before.debugDescription), Backspace \(press): \(marked(view).debugDescription)")
+            }
+            XCTAssertTrue(marked(view).hasSuffix("Kelp|"), "the caret reaches the hidden line: \(marked(view).debugDescription)")
+            try await assert("Kelp", shown: true, in: view, before.debugDescription)
+        }
+    }
+
     /// ⌥⌘[ from inside a section folds it and takes the caret to its title;
     /// ⌥⌘] opens it.
     func testFoldingFromInsideASection() async throws {

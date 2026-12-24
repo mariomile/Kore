@@ -517,7 +517,10 @@ import XCTest
         XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 22, "right, to the row under it")
         XCTAssertEqual(caret(22, #selector(NSResponder.moveLeft(_:))), 11, "left, back to the header's end")
         XCTAssertTrue((23...27).contains(caret(4, #selector(NSResponder.moveDown(_:)))), "down, in the first column")
-        XCTAssertTrue((1...5).contains(caret(24, #selector(NSResponder.moveUp(_:)))), "up, in the first column")
+        for (from, cell) in [(24, 1...5), (26, 1...5), (30, 6...10)] {
+            let up = caret(from, #selector(NSResponder.moveUp(_:)))
+            XCTAssertTrue(cell.contains(up), "up from \(from), in the same column: \(up)")
+        }
         view.setSelectedRange(NSRange(location: 16, length: 0))
         wait(0.1)
         XCTAssertGreaterThan(try XCTUnwrap(view.caretRect()).height, 14, "the row opens for the caret")

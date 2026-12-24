@@ -405,6 +405,32 @@ import XCTest
         }
     }
 
+    /// A card that ends the note is the card it is with words under it: the
+    /// same room under its last line, the empty last line out of it, and the
+    /// backlinks as far below it as from any text.
+    func testACardThatEndsTheNoteKeepsItsRoom() throws {
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools."
+        for block in [post, "> [!note] Title\n> Last words.", "```\nx\n```", "| a |\n|---|\n| b |"] {
+            func card(_ after: String) throws -> (rect: CGRect, footer: CGFloat, caret: NSRect?) {
+                let note = "# Harbour plan\n" + block
+                let page = try page(note + after, properties: 2, links: 3), view = page.text
+                view.setSelectedRange(NSRange(location: 0, length: 0))
+                wait(0.1)
+                let last = (note as NSString).lineRange(for: NSRange(location: (note as NSString).length - 1, length: 0))
+                let rect = try XCTUnwrap(view.firstRectForLine(last)), footer = try XCTUnwrap(view.footer).frame.minY
+                guard after == "\n" else { return (rect, footer, nil) }
+                view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+                wait(0.1)
+                return (rect, footer, view.caretRect())
+            }
+            let inside = try card("\n\nafter"), last = try card(""), over = try card("\n")
+            XCTAssertEqual(last.rect.height, inside.rect.height, accuracy: 1, "the note's last line: \(block)")
+            XCTAssertEqual(last.footer, last.rect.maxY + MacTokens.space6, accuracy: 1, "the backlinks under it: \(block)")
+            XCTAssertEqual(over.rect.height, inside.rect.height, accuracy: 1, "with an empty line under it: \(block)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(over.caret).minY, over.rect.maxY - 1, "the empty line is outside the card: \(block)")
+        }
+    }
+
     /// A note's empty last line, under every kind of block: the caret stands
     /// where the letter will, before it is typed and once it is deleted, and
     /// the letter is plain text.

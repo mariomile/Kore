@@ -86,10 +86,22 @@ extension NSTextLayoutFragment {
         return string.openingRoom
     }
 
-    /// The fragment's frame with the room it draws in above it.
+    /// How far down a block reaches when its last line is the note's last
+    /// paragraph: the room it keeps under its words. TextKit's frame leaves
+    /// that room out there, or holds the page's empty last line as well.
+    private var closingBottom: CGFloat? {
+        guard let end = textLayoutManager?.documentRange.endLocation, rangeInElement.endLocation.compare(end) == .orderedSame,
+              let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
+              string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil,
+              let style = string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle,
+              let last = ownLines.last else { return nil }
+        return last.typographicBounds.maxY + style.paragraphSpacing
+    }
+
+    /// The fragment's frame with the room it draws in above and under it.
     var drawnFrame: CGRect {
         let frame = layoutFragmentFrame, room = openingRoom
-        return CGRect(x: frame.minX, y: frame.minY - room, width: frame.width, height: frame.height + room)
+        return CGRect(x: frame.minX, y: frame.minY - room, width: frame.width, height: (closingBottom ?? frame.height) + room)
     }
 }
 
@@ -116,7 +128,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         let drawn = drawnFrame
         return super.renderingSurfaceBounds
             .union(CGRect(x: -40, y: -4, width: 80, height: layoutFragmentFrame.height + 8))
-            .union(CGRect(x: -drawn.minX, y: layoutFragmentFrame.height - drawn.height, width: columnWidth, height: drawn.height))
+            .union(CGRect(x: -drawn.minX, y: -openingRoom, width: columnWidth, height: drawn.height))
     }
 
     /// A byline's face arrived: draw again.
@@ -224,7 +236,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
         let frame = layoutFragmentFrame
         let top = point.y - openingRoom + MacTokens.space2
-        let bottom = point.y + frame.height - (row.last ? MacTokens.space2 : 0)
+        let bottom = point.y - openingRoom + drawnFrame.height - (row.last ? MacTokens.space2 : 0)
         guard bottom - top > 1 else { return }
         let band = CGRect(x: point.x - frame.minX + padding, y: top, width: columnWidth - 2 * padding, height: bottom - top)
         context.saveGState()
@@ -951,7 +963,7 @@ final class MacNoteTextView: NSTextView {
         manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame
             let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(frame.height, words)
+            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(fragment.drawnFrame.maxY - frame.minY, words)
             end = max(end ?? 0, frame.minY + bottom)
             return true
         }

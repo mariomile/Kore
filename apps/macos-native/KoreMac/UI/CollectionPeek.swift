@@ -61,12 +61,17 @@ private struct PeekedNote: View {
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
                   onText: read,
+                  onTitle: { opensWithTitle = $0 },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
-            .onAppear { if let text = try? store.vault.read(path) { read(text) } }
+            .onAppear {
+                guard let text = try? store.vault.read(path) else { return }
+                read(text)
+                opensWithTitle = MacMarkdownStyler.titleLine(text as NSString) != nil
+            }
     }
 
     private var properties: some View {
@@ -74,8 +79,7 @@ private struct PeekedNote: View {
     }
 
     private func read(_ text: String) {
-        let next = MacSession.head(of: text), opens = NotePage.opensWithHeading(text)
+        let next = MacSession.head(of: text)
         if next != head { head = next }
-        if opens != opensWithTitle { opensWithTitle = opens }
     }
 }

@@ -375,6 +375,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared
+      # Random edits, moves and faults on several devices, and writers at the same moment.
+      - path: ../ios-native/KoreNativeTests/SyncFuzz.swift
+        group: Shared
       # The random edits both editors are put through.
       - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
         group: Shared

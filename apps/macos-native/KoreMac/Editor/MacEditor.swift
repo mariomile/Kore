@@ -354,6 +354,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The title before it, while the links that went by it are being written.
     private var titleBeingLeft: String?
     private var pending: DispatchWorkItem?
+    /// When the oldest edit not on its way to disk was made.
+    private var unsavedSince: DispatchTime?
     private var dirty = false
     private var watch: NSObjectProtocol?
     private var modified: Date?
@@ -822,11 +824,15 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     // MARK: Save
 
+    /// Saves 0.35 s after the last edit, and 2 s after the first at the
+    /// latest: a crash never takes more, however long nobody pauses.
     private func scheduleSave() {
         pending?.cancel()
+        let first = unsavedSince ?? .now()
+        unsavedSince = first
         let work = DispatchWorkItem { [weak self] in self?.flush() }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: min(.now() + 0.35, first + 2), execute: work)
     }
 
     /// Saves run one after another off the main thread: typing never waits
@@ -842,7 +848,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// a conflict with each other.
     func flush() {
         pending?.cancel()
-        pending = nil
+        (pending, unsavedSince) = (nil, nil)
         guard retiredBy == nil, dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
@@ -1098,7 +1104,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         guard day else { return }
         pending?.cancel()
-        pending = nil
+        (pending, unsavedSince) = (nil, nil)
         (movedTo, retiredBy, dirty) = (nil, nil, false)
         load()
     }

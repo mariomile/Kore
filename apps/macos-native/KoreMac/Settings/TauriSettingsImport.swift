@@ -37,7 +37,7 @@ enum TauriSettingsImport {
         add(report.tools, "MCP tool", "MCP tools")
         add(report.prompts, "prompt", "prompts")
         add(report.settings, "setting", "settings")
-        return "Brought over from Kore: " + parts.joined(separator: ", ")
+        return "Brought over from Kore T: " + parts.joined(separator: ", ")
     }
 
     static var settingsFile: URL {

@@ -1,4 +1,4 @@
-# Kore Native for Mac: what's new
+# Kore for Mac: what's new
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
@@ -6,6 +6,13 @@ a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
 show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
+
+## 0.2.51 (2026-12-24)
+
+> Kore Native is now just Kore
+
+### New
+- **[Sparkles] One name, Kore:** this app is now called Kore. Your notes, settings, permissions and connected agents stay as they are, and the older app is Kore T.
 
 ## 0.2.50 (2026-12-23)
 

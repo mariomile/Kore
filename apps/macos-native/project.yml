@@ -190,8 +190,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac
+        # The file on disk stays "Kore Native.app": installed copies, their
+        # updates, the agents' configs and Chrome all name that path, and the
+        # older app may own Kore.app beside it. What people read is Kore, from
+        # KoreMac/Resources/en.lproj/InfoPlist.strings: macOS shows that name
+        # only while CFBundleDisplayName here equals the file's name. Never
+        # name the executable Kore: on a Mac disk it is the same file as the
+        # `kore` CLI beside it.
         PRODUCT_NAME: Kore Native
-        # Its own icon (the mark in Kore's accent), so it never reads as Kore in the Dock.
+        # Its own icon (the mark in Kore's accent), so it never reads as Kore T in the Dock.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
@@ -206,6 +213,8 @@ targets:
     info:
       path: KoreMac/Info.plist
       properties:
+        CFBundleName: Kore
+        LSHasLocalizedDisplayName: true
         ITSAppUsesNonExemptEncryption: false
         # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
         # its own, so no text view or list takes it as plain text.

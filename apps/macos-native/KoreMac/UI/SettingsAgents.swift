@@ -172,7 +172,7 @@ struct AutomationsSettings: View {
     var body: some View {
         SettingsSection("Automations") {
             HStack(alignment: .top, spacing: MacTokens.space3) {
-                Text("Automations run only in this vault, while Kore Native has it open. Runs and their changes appear here. Suggested templates are never added until you choose them.")
+                Text("Automations run only in this vault, while Kore has it open. Runs and their changes appear here. Suggested templates are never added until you choose them.")
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: MacTokens.space2)
@@ -359,7 +359,7 @@ private struct RoutineEditor: View {
                 }
             }
             field($script, placeholder: "Gate script (optional), like git log --since=yesterday --oneline", height: 44, mono: true)
-            Text("Runs through Claude Code, Codex or your provider with the chosen agent’s soul and memory. Clock schedules need Kore Native open at (or after) the time; type events fire while it is open, when a note of that type arrives from another app or device, new or changed. With a gate script, each run starts with the script in the vault folder: no output means nothing to do, so the run is skipped and no AI runs, while output wakes the agent with it as context.")
+            Text("Runs through Claude Code, Codex or your provider with the chosen agent’s soul and memory. Clock schedules need Kore open at (or after) the time; type events fire while it is open, when a note of that type arrives from another app or device, new or changed. With a gate script, each run starts with the script in the vault folder: no output means nothing to do, so the run is skipped and no AI runs, while output wakes the agent with it as context.")
                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MacTokens.space2) {

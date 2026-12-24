@@ -58,6 +58,8 @@ struct NoteKeyCase {
         NoteKeyCase("RET-12", "- [ ] a‸", .enter, gives: "- [ ] a\n- [ ] ‸"),
         NoteKeyCase("RET-13", "- [x] a‸", .enter, gives: "- [x] a\n- [ ] ‸"),
         NoteKeyCase("RET-13 in progress", "- [/] a‸", .enter, gives: "- [/] a\n- [ ] ‸"),
+        NoteKeyCase("RET-13 cancelled", "- [-] a‸", .enter, gives: "- [-] a\n- [ ] ‸"),
+        NoteKeyCase("RET-13 deferred", "- [>] a‸", .enter, gives: "- [>] a\n- [ ] ‸"),
         NoteKeyCase("RET-16", "+ [ ] a‸", .enter, gives: "+ [ ] a\n+ [ ] ‸"),
         NoteKeyCase("RET-17", "1. a‸", .enter, gives: "1. a\n2. ‸"),
         NoteKeyCase("RET-18", "1. a‸\n2. b", .enter, gives: "1. a\n2. ‸\n3. b"),
@@ -158,6 +160,9 @@ struct NoteKeyCase {
     ]
 
     static let typing = [
+        NoteKeyCase("TYP-08", "‸\nafter", .type("`"), .type("`"), .type("`"), .enter, gives: "```\n‸\nafter"),
+        NoteKeyCase("TYP-08 words still", "‸\nafter", .type("`"), .type("`"), gives: "``‸\n\nafter"),
+        NoteKeyCase("TYP-08 a mark less", "‸\nafter", .type("`"), .type("`"), .type("`"), .backspace, gives: "``‸\n\nafter"),
         NoteKeyCase("TYP-14", "a ->‸", .type(" "), gives: "a → ‸"),
         NoteKeyCase("TYP-14 Return", "a ->‸", .enter, gives: "a →\n‸"),
         NoteKeyCase("TYP-14 Backspace undoes it", "a ->‸", .type(" "), .backspace, gives: "a -> ‸"),

@@ -112,12 +112,10 @@ enum BlockGaps {
         return Edit(range: rest, text: over + typed + text.substring(with: rest) + under, caret: range.location + ((over + typed) as NSString).length)
     }
 
-    private static let fenceMarks = ["```", "~~~"]
-
     /// Whether `typed`, on an empty line, opens a code block: the lines under
     /// it are its code, where a break would show as one more line.
     private static func opensFence(_ typed: String) -> Bool {
-        fenceMarks.contains { typed.hasPrefix($0) } && !typed.contains("\n")
+        BlockModel.fenceMark(typed) != nil && !typed.contains("\n")
     }
 
     /// The third mark of a code block's opening line, typed or taken back at

@@ -1907,7 +1907,10 @@ final class MacNoteTextView: NSTextView {
             guard shouldChangeText(in: r, replacementString: "") else { return true }
             storage.replaceCharacters(in: r, with: "")
             didChangeText()
-            setSelectedRange(NSRange(location: max(content.location, sel.location - remove), length: sel.length))
+            // Both ends follow their words: a selection that began in the
+            // indentation gone is shorter by it.
+            let start = max(content.location, sel.location - remove), end = max(start, NSMaxRange(sel) - remove)
+            setSelectedRange(NSRange(location: start, length: end - start))
         }
         return true
     }

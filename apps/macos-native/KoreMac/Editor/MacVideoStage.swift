@@ -120,6 +120,9 @@ private struct MacVideoBar: View {
         .padding(.leading, MacTokens.space3).padding(.trailing, MacTokens.space1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MacTokens.surfaceHover)
+        // Solid, or the docked player's window casts a shadow around each letter
+        // and lets the note's text through.
+        .background(MacTokens.surface)
     }
 }
 

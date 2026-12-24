@@ -26,4 +26,18 @@ import XCTest
         XCTAssertFalse(rest.moved(to: NSPoint(x: 40, y: 60)))
         XCTAssertTrue(rest.moved(to: NSPoint(x: 40, y: 61)))
     }
+
+    /// `/` typed with the pointer in the text: the menu opens over it, and
+    /// Return still inserts the first row.
+    func testAListKeepsTheRowTheKeysLitUntilThePointerMoves() {
+        let here = NSPoint(x: 40, y: 60), there = NSPoint(x: 41, y: 60)
+        var lit = LitRow()
+        lit.light(0, pointer: here)
+        XCTAssertNil(lit.pointed(at: 3, pointer: here), "the menu opened under it")
+        lit = lit.pointed(at: 3, pointer: there) ?? lit
+        XCTAssertEqual(lit.index, 3, "the pointer moved onto a row")
+        lit.light(4, pointer: there)
+        XCTAssertNil(lit.pointed(at: 5, pointer: there), "an arrow scrolled the list under it")
+        XCTAssertEqual(lit.index, 4)
+    }
 }

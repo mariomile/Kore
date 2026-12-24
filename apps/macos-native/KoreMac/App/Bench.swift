@@ -630,7 +630,7 @@ struct Bench {
             await settle()
             let t0 = CACurrentMediaTime()
             let bodies = IncomingBacklinks.bodies
-            PageFold.perform { session.backlinksOpen = true }
+            PageFold.perform(.foot) { session.backlinksOpen = true }
             await Task.yield()
             let t1 = CACurrentMediaTime()
             window.contentView?.layoutSubtreeIfNeeded()

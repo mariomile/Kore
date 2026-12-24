@@ -112,14 +112,17 @@ struct NavRow: View {
         .reorderHandle(page, in: reorder, among: shown) { target in
             SidebarArrangement.shared.change { $0.move(page, onto: target) }
         }
-        .contextMenu {
-            RouteOpenItems(route: page.route)
-            Divider()
-            if page != pages.first { Button("Move Left") { SidebarArrangement.shared.change { $0.step(page, by: -1, among: pages) } } }
-            if page != pages.last { Button("Move Right") { SidebarArrangement.shared.change { $0.step(page, by: 1, among: pages) } } }
-            Button("Hide \(page.title)") { SidebarArrangement.shared.change { $0.hide(.page(page)) } }
-        }
+        .contextMenu { MenuItems(items: actions(page, among: pages)) }
         .accessibilityIdentifier("sidebar.nav.\(page.icon)")
+    }
+
+    private func actions(_ page: SidebarPage, among pages: [SidebarPage]) -> [MenuAction] {
+        let arrangement = SidebarArrangement.shared
+        var arrange: [MenuAction] = []
+        if page != pages.first { arrange.append(.button("Move left", icon: "ArrowLeft") { arrangement.change { $0.step(page, by: -1, among: pages) } }) }
+        if page != pages.last { arrange.append(.button("Move right", icon: "ArrowRight") { arrangement.change { $0.step(page, by: 1, among: pages) } }) }
+        arrange.append(.button("Hide \(page.title)", icon: "EyeClosed") { arrangement.change { $0.hide(.page(page)) } })
+        return MenuAction.groups(MenuAction.open(page.route, in: session), arrange)
     }
 
     /// The pages past the row's end. It wears the selection while one of them is in front.

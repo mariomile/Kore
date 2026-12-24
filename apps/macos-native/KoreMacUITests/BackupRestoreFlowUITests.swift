@@ -21,7 +21,7 @@ final class BackupRestoreFlowUITests: RetirementFlowTestCase {
         let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sync' OR value == 'Sync'")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings opens")
         page.click()
-        let restore = app.buttons["Restore backup…"].firstMatch
+        let restore = app.buttons["Restore…"].firstMatch
         XCTAssertTrue(restore.waitForExistence(timeout: 10), "Backup offers a restore")
         restore.click()
         choose(app, archive, button: "Open")

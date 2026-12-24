@@ -82,6 +82,7 @@ enum BlockGaps {
     /// stands, so that the lines around it stay put; nil when the key as it is
     /// already does. Return has its own rule (`returning`).
     static func change(_ range: NSRange, typing typed: String, selection: NSRange, in text: NSString) -> Edit? {
+        if let fence = fencing(range, typed, in: text) { return fence }
         if typed.isEmpty {
             guard range.length > 0 else { return nil }
             if text.rangeOfCharacter(from: .newlines, options: [], range: range).location != NSNotFound {
@@ -101,6 +102,7 @@ enum BlockGaps {
         guard isBlank(text, line) else { return nil }
         let over = line.length <= 1 && isTakenIn(typed, under: line, in: text) ? "\n" : ""
         let under = switch below(line, in: text) {
+        case _ where opensFence(typed): ""
         case .blank: "\n"
         case .block: takesIn(NSMaxRange(line), in: text) ? "\n" : ""
         case .end: ""
@@ -108,6 +110,35 @@ enum BlockGaps {
         guard !over.isEmpty || !under.isEmpty, !isLiteral(line, in: text) else { return nil }
         let rest = NSRange(location: range.location, length: contentEnd(of: line, in: text) - range.location)
         return Edit(range: rest, text: over + typed + text.substring(with: rest) + under, caret: range.location + ((over + typed) as NSString).length)
+    }
+
+    /// Whether `typed`, on an empty line, opens a code block: the lines under
+    /// it are its code, where a break would show as one more line.
+    private static func opensFence(_ typed: String) -> Bool {
+        BlockModel.fenceMark(typed) != nil && !typed.contains("\n")
+    }
+
+    /// The third mark of a code block's opening line, typed or taken back at
+    /// its end. The first mark was words still, with a break under them: the
+    /// block takes it out, as in code it would show, and gives it back.
+    private static func fencing(_ range: NSRange, _ typed: String, in text: NSString) -> Edit? {
+        let mark = typed.isEmpty && range.length == 1 ? text.substring(with: range) : range.length == 0 ? typed : ""
+        guard mark == "`" || mark == "~" else { return nil }
+        let line = text.lineRange(for: range), end = contentEnd(of: line, in: text)
+        guard NSMaxRange(range) == end else { return nil }
+        let left = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
+        let under = below(line, in: text)
+        guard under != .end, left.trimmingCharacters(in: .whitespaces) + mark == String(repeating: mark, count: 3) else { return nil }
+        guard typed.isEmpty else {
+            guard under == .blank, !isLiteral(line, in: text) else { return nil }
+            return Edit(range: NSRange(location: end, length: 1), text: typed, caret: end + 1)
+        }
+        guard under == .blank || takesIn(NSMaxRange(line), in: text) else { return nil }
+        // A closing line's break was never taken.
+        let protected = BlockModel.protectedRanges(text)
+        guard !protected.fences.contains(where: { $0.location != line.location && NSLocationInRange(line.location, $0) }),
+              protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) != true else { return nil }
+        return Edit(range: range, text: "\n", caret: range.location)
     }
 
     /// Whether `typed`, on the empty `line`, would be more of the item or the
@@ -222,6 +253,35 @@ enum BlockGaps {
         }
     }
 
+    // MARK: Blocks taken out
+
+    /// The blank line that goes with `block` when it is taken out. Of the
+    /// blank lines above and below it one was a break on each side; the
+    /// blocks left need one break between them, and a note's first or last
+    /// block none, so the other would show as an empty line.
+    static func spare(around block: NSRange, in text: NSString) -> NSRange? {
+        let above = blankLine(at: block.location - 1, in: text), below = blankLine(at: NSMaxRange(block), in: text)
+        if let above { return below != nil || NSMaxRange(block) == text.length ? above : nil }
+        // Only a note's first block may have lines right over it that aren't
+        // text (its properties): nothing above to read for any other.
+        guard let below else { return nil }
+        return block.location <= BlockModel.frontmatter(text).map(NSMaxRange) ?? 0 ? below : nil
+    }
+
+    /// The line holding `location`, if it is a blank one.
+    static func blankLine(at location: Int, in text: NSString) -> NSRange? {
+        guard location >= 0, location < text.length else { return nil }
+        let line = text.lineRange(for: NSRange(location: location, length: 0))
+        return isBlank(text, line) ? line : nil
+    }
+
+    /// Where the caret goes after a block was taken out at `location`: a
+    /// break there would show as an empty line, so to the block under it.
+    static func caret(afterRemovalAt location: Int, in text: NSString) -> Int {
+        let line = text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
+        return isBlank(text, line) && isBreak(line, in: text) ? NSMaxRange(line) : min(location, text.length)
+    }
+
     // MARK: The lines around
 
     private enum Below { case blank, block, end }
@@ -257,11 +317,7 @@ enum BlockGaps {
         let protected = BlockModel.protectedRanges(text)
         if let properties = protected.frontmatter, NSLocationInRange(line.location, properties) { return true }
         return protected.fences.contains { fence in
-            if NSLocationInRange(line.location, fence) { return !(atEnd && NSMaxRange(fence) == NSMaxRange(line)) }
-            // The empty last line of a note whose last fence is still open.
-            guard line.location == text.length, NSMaxRange(fence) == text.length else { return false }
-            let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
-            return last.location == fence.location || !text.substring(with: last).trimmingCharacters(in: .whitespaces).hasPrefix("```")
+            BlockModel.holds(fence, line, in: text) && !(atEnd && NSMaxRange(fence) == NSMaxRange(line))
         }
     }
 

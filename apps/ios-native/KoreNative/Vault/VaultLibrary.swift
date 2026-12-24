@@ -26,11 +26,12 @@ struct VaultEntry: Codable, Hashable, Identifiable, Sendable {
     var id: String { "\(storage.rawValue):\(folder)" }
     var name: String { (folder as NSString).lastPathComponent }
 
-    var storageLabel: String {
+    /// Where its notes are, after their number: "312 notes on this iPhone".
+    var place: String {
         switch storage {
-        case .icloud: "iCloud Drive"
-        case .device, .folder: "This device"
-        case .picked: "Files"
+        case .icloud: "in iCloud Drive"
+        case .device, .folder: "on this iPhone"
+        case .picked: "in Files"
         }
     }
 }

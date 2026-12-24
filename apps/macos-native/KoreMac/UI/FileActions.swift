@@ -13,7 +13,8 @@ enum FileActions {
         ["notes", "assets", "audio-memos", "tags", "templates", ".trash"].contains(folder.lowercased()) || folder == store.daily.folder
     }
 
-    /// Asks for a name in a small sheet; nil when cancelled or left empty.
+    /// Asks for a name over a dialog that is open already (Edit type); every
+    /// other name goes through `NameDialog`. Nil when cancelled or left empty.
     static func ask(_ title: String, message: String = "", initial: String = "", ok: String) -> String? {
         let alert = NSAlert()
         alert.messageText = title
@@ -40,8 +41,10 @@ enum FileActions {
     // MARK: Notes
 
     static func rename(_ note: NoteSummary, store: VaultStore, session: MacSession) {
-        guard let title = ask("Rename note", initial: note.title, ok: "Rename"), title != note.title else { return }
-        rename(note, to: title, store: store, session: session)
+        session.show(NameDialog("Rename note", initial: note.title, ok: "Rename", hint: {
+            let count = await store.linkSources(of: note).count
+            return count == 0 ? nil : "The \(count == 1 ? "note that links" : "\(count) notes that link") here \(count == 1 ? "is" : "are") updated too."
+        }) { rename(note, to: $0, store: store, session: session) })
     }
 
     /// Renames the file (links follow) and keeps the page on it. `unmoved`
@@ -71,21 +74,36 @@ enum FileActions {
         }
     }
 
+    /// A file that is no note, to another folder.
+    static func moveFile(_ path: String, to folder: String, store: VaultStore, session: MacSession) {
+        let vault = store.vault
+        Task {
+            do {
+                let moved = try await Task.detached(priority: .userInitiated) { try vault.move(path, toFolder: folder) }.value
+                Vault.filesChanged([path])
+                session.follow(from: path, to: moved.path)
+                await store.relinked(moved.relinked)
+            } catch { fail(error, doing: "move the file") }
+        }
+    }
+
     // MARK: Folders
 
     static func newSubfolder(in parent: String, store: VaultStore, session: MacSession) {
-        guard let name = ask("New folder", message: parent.isEmpty ? "" : "Inside \(parent)", ok: "Create") else { return }
-        do {
-            let path = try store.vault.createFolder(name, in: parent)
-            session.go(.folder(path))
-        } catch { fail(error, doing: "create the folder") }
+        session.show(NameDialog("New subfolder in \((parent as NSString).lastPathComponent)", ok: "Create") { name in
+            do {
+                let path = try store.vault.createFolder(name, in: parent)
+                session.go(.folder(path))
+            } catch { fail(error, doing: "create the folder") }
+        })
     }
 
     static func renameFolder(_ folder: String, store: VaultStore, session: MacSession) {
         let name = (folder as NSString).lastPathComponent
-        guard let next = ask("Rename folder", initial: name, ok: "Rename"), next != name else { return }
         let parent = (folder as NSString).deletingLastPathComponent
-        moveFolder(folder, to: parent.isEmpty ? next : parent + "/" + next, store: store, session: session)
+        session.show(NameDialog("Rename folder", initial: name, ok: "Rename") { next in
+            moveFolder(folder, to: parent.isEmpty ? next : parent + "/" + next, store: store, session: session)
+        })
     }
 
     static func moveFolder(_ folder: String, to destination: String, store: VaultStore, session: MacSession) {
@@ -96,128 +114,6 @@ enum FileActions {
             } catch { fail(error, doing: "move the folder") }
         }
     }
-}
-
-/// "Move to": the vault's root, then every folder, as a submenu.
-struct MoveToMenu: View {
-    let current: String
-    /// A folder can't go inside itself.
-    var excluding: String? = nil
-    let pick: (String) -> Void
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        MenuItems(items: [MenuAction.moveTo(current: current, excluding: excluding, store: store, pick: pick)])
-    }
-}
-
-/// A file's right-click menu: a PDF, a picture, a page. What only a note can
-/// do (pin, make private, export) is not in it.
-enum FileMenu {
-    @MainActor static func actions(_ path: String, store: VaultStore, session: MacSession) -> [MenuAction] {
-        let vault = store.vault, url = vault.url(for: path)
-        func move(to folder: String) {
-            Task {
-                do {
-                    let moved = try await Task.detached(priority: .userInitiated) { try vault.move(path, toFolder: folder) }.value
-                    Vault.filesChanged([path])
-                    session.follow(from: path, to: moved.path)
-                    await store.relinked(moved.relinked)
-                } catch { FileActions.fail(error, doing: "move the file") }
-            }
-        }
-        return [
-            .button("Open") { session.openPath(path) },
-            .button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) },
-            .button("Copy file path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(url.path, forType: .string)
-            },
-            .divider,
-            .moveTo(current: (path as NSString).deletingLastPathComponent, store: store, pick: move),
-            .divider,
-            .button("Move to Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) },
-        ]
-    }
-}
-
-/// One entry of a menu, written once for SwiftUI's `.contextMenu` and for
-/// AppKit's `NSMenu` (the notes table draws its rows in AppKit).
-@MainActor
-struct MenuAction {
-    enum Kind { case button(() -> Void), submenu([MenuAction]), divider }
-    var title = ""
-    var destructive = false
-    var enabled = true
-    let kind: Kind
-
-    static let divider = MenuAction(kind: .divider)
-    static func button(_ title: String, enabled: Bool = true, destructive: Bool = false, _ action: @escaping () -> Void) -> MenuAction {
-        MenuAction(title: title, destructive: destructive, enabled: enabled, kind: .button(action))
-    }
-
-    /// Move To: the vault root, then every folder (none inside `excluding`).
-    static func moveTo(current: String, excluding: String? = nil, store: VaultStore, pick: @escaping (String) -> Void) -> MenuAction {
-        var all = Set<String>()
-        for note in store.notes where !note.folder.isEmpty {
-            var path = note.folder
-            while !path.isEmpty { all.insert(path); path = (path as NSString).deletingLastPathComponent }
-        }
-        let folders = all.filter { folder in
-            guard let excluding else { return !folder.hasPrefix(".") }
-            return folder != excluding && !folder.hasPrefix(excluding + "/") && !folder.hasPrefix(".")
-        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        return MenuAction(title: "Move To", kind: .submenu([.button("Vault root", enabled: !current.isEmpty) { pick("") }, .divider]
-            + folders.map { folder in .button(folder, enabled: folder != current) { pick(folder) } }))
-    }
-}
-
-/// `MenuAction`s as SwiftUI menu content.
-struct MenuItems: View {
-    let items: [MenuAction]
-
-    var body: some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            switch item.kind {
-            case let .button(action): Button(item.title, role: item.destructive ? .destructive : nil, action: action).disabled(!item.enabled)
-            case let .submenu(children): Menu(item.title) { MenuItems(items: children) }
-            case .divider: Divider()
-            }
-        }
-    }
-}
-
-extension NSMenu {
-    /// `MenuAction`s as an AppKit menu.
-    convenience init(_ items: [MenuAction]) {
-        self.init()
-        autoenablesItems = false
-        for item in items {
-            switch item.kind {
-            case .divider: addItem(.separator())
-            case let .button(action):
-                let entry = MenuActionItem(title: item.title, action: action)
-                entry.isEnabled = item.enabled
-                addItem(entry)
-            case let .submenu(children):
-                let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-                entry.submenu = NSMenu(children)
-                addItem(entry)
-            }
-        }
-    }
-}
-
-/// An AppKit menu item that runs a closure.
-private final class MenuActionItem: NSMenuItem {
-    private let run: () -> Void
-    init(title: String, action: @escaping () -> Void) {
-        run = action
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-    }
-    required init(coder: NSCoder) { fatalError("not used") }
-    @objc private func fire() { run() }
 }
 
 // MARK: Note actions (note-context-menu)
@@ -303,14 +199,21 @@ extension FileActions {
         }
     }
 
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// `[[Title]]`, as another note writes it.
+    static func copyLink(_ note: NoteSummary) { copy("[[\(note.title)]]") }
+
     /// `korenativemac://open?path=…`: opens the note from anywhere on this Mac.
-    static func copyDeepLink(_ note: NoteSummary) {
+    static func copyAppLink(_ note: NoteSummary) {
         var parts = URLComponents()
         parts.scheme = "korenativemac"
         parts.host = "open"
         parts.queryItems = [URLQueryItem(name: "path", value: note.path)]
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(parts.url?.absoluteString ?? "", forType: .string)
+        copy(parts.url?.absoluteString ?? "")
     }
 
     /// The note as a standalone HTML page, saved where the person picks.

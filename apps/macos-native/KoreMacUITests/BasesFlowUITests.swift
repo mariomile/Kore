@@ -9,7 +9,7 @@ final class BasesFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Bases")
 
-        XCTAssertTrue(app.staticTexts["Obsidian bases in this vault, shown live over your notes."].waitForExistence(timeout: 15), "the Bases page opens")
+        XCTAssertTrue(element(app, "bases.convert").waitForExistence(timeout: 15), "the Bases page opens")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project base'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the seeded base is listed")
         shot(app, "bases-index")

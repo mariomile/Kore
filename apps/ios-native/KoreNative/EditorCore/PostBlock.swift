@@ -137,8 +137,9 @@ enum PostBlock {
 
     /// What writing `typed` over `range` does when it meets a post; nil when
     /// it meets none. `caret` is the selection as it stands: a deletion of
-    /// one character beside it is Backspace or forward Delete.
-    static func change(_ range: NSRange, typing typed: String, caret: NSRange, in text: NSString) -> Change? {
+    /// one character beside it is Backspace or forward Delete. `opened` is the
+    /// line it stands on, when it was made under a post.
+    static func change(_ range: NSRange, typing typed: String, caret: NSRange, opened: Opened? = nil, in text: NSString) -> Change? {
         let walks = LazyWalks()
         if let post = selected(range, in: text, walks: walks) {
             return .edit(typed.isEmpty ? deletion(of: post, in: text) : writing(typed, under: post, in: text))
@@ -154,10 +155,13 @@ enum PostBlock {
         }
         if typed.isEmpty, range.length == 1, caret.length == 0 {
             if caret.location == range.location { return forwardDelete(at: range.location, in: text, walks: walks) }
-            if caret.location == NSMaxRange(range) { return backspace(at: caret.location, in: text, walks: walks) }
+            if caret.location == NSMaxRange(range) { return backspace(at: caret.location, opened: opened, in: text, walks: walks) }
         }
-        // A word or a line deleted into a post selects it instead.
-        if let post = cut(by: range, in: text, walks) { return .select(post.range, removing: nil) }
+        // A word or a line deleted into a post selects it instead; words
+        // written over a part of it go under it.
+        if let post = cut(by: range, in: text, walks) {
+            return typed.isEmpty ? .select(post.range, removing: nil) : .edit(writing(typed, under: post, in: text))
+        }
         let spared = sparing(range, writing: typed, in: text, walks)
         guard spared != range else { return nil }
         return .edit(Edit(range: spared, text: typed, caret: spared.location + (typed as NSString).length))
@@ -165,8 +169,9 @@ enum PostBlock {
 
     /// `typed` on a line of its own under `post`; Return alone only makes the line.
     static func writing(_ typed: String, under post: Post, in text: NSString) -> Edit {
-        let line = lineUnder(post, in: text), words = typed == "\n" ? "" : typed
-        return Edit(range: line.range, text: line.text + words, caret: line.caret + (words as NSString).length)
+        let line = lineUnder(post, in: text), words = (typed == "\n" ? "" : typed) as NSString
+        let place = NSRange(location: line.caret - line.range.location, length: 0)
+        return Edit(range: line.range, text: (line.text as NSString).replacingCharacters(in: place, with: words as String), caret: line.caret + words.length)
     }
 
     /// Whether `offset` starts an empty line with a post right above it.
@@ -175,11 +180,41 @@ enum PostBlock {
         return BlockGaps.isBlank(text, text.lineRange(for: NSRange(location: offset, length: 0)))
     }
 
-    /// Backspace at the start of the line under a post selects it. On an
-    /// empty line it takes the line first, with the block break over it; the
-    /// break stays before words Markdown would otherwise read as the post's
-    /// last line going on. Nil elsewhere.
-    static func backspace(at caret: Int, in text: NSString, walks: LazyWalks? = nil) -> Change? {
+    /// A line made under a post for words, and the room the post had under it
+    /// before: Backspace on the line, empty again, puts that room back.
+    struct Opened: Equatable {
+        /// Where the line starts.
+        let line: Int
+        /// The length of the newlines from the post to the next block.
+        let room: Int
+
+        /// The line `edit` makes under `post` in `text`, which has yet to take it.
+        init(_ edit: Edit, under post: Post, in text: NSString) {
+            let made = edit.text as NSString
+            let upToCaret = NSRange(location: 0, length: edit.caret - edit.range.location)
+            let newline = made.rangeOfCharacter(from: .newlines, options: .backwards, range: upToCaret)
+            line = newline.location == NSNotFound ? edit.range.location : edit.range.location + NSMaxRange(newline)
+            room = PostBlock.room(under: post, in: text).length
+        }
+    }
+
+    /// The post's last newline and the empty lines under it.
+    private static func room(under post: Post, in text: NSString) -> NSRange {
+        let start = NSMaxRange(post.range)
+        var end = min(start + 1, text.length)
+        while end < text.length {
+            let line = text.lineRange(for: NSRange(location: end, length: 0))
+            guard BlockGaps.isBlank(text, line) else { break }
+            end = NSMaxRange(line)
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// Backspace at the start of the line under a post selects it. An empty
+    /// line goes first, and nothing else: the block break over it stays, and so
+    /// does the note's last newline. A line `opened` under the post goes with
+    /// all that came with it. Nil elsewhere.
+    static func backspace(at caret: Int, opened: Opened? = nil, in text: NSString, walks: LazyWalks? = nil) -> Change? {
         guard caret > 0 else { return nil }
         // Over the block break, when there is one.
         let start = isRightUnder(caret - 1, in: text, walks) ? caret - 1 : caret
@@ -189,11 +224,19 @@ enum PostBlock {
             // Words of their own right under the break; a block of its own joins up as anywhere.
             return start == caret || runsOn(line, in: text) ? .select(post.range, removing: nil) : nil
         }
-        let next = NSMaxRange(line)
-        guard next > caret, next < text.length, runsOn(text.lineRange(for: NSRange(location: next, length: 0)), in: text) else {
-            return .select(post.range, removing: NSRange(location: start - 1, length: caret - start + 1))
+        if let opened, opened.line == line.location {
+            let room = room(under: post, in: text), added = room.length - opened.room
+            // Past the post's own newline: an edit that touches the post draws its card again.
+            return .select(post.range, removing: added > 0 ? NSRange(location: room.location + min(opened.room, 1), length: added) : nil)
         }
-        return .select(post.range, removing: start == caret ? nil : NSRange(location: caret - 1, length: 1))
+        let next = NSMaxRange(line)
+        if start < caret { return .select(post.range, removing: next < text.length ? line : NSRange(location: caret - 1, length: 1)) }
+        // The break itself: it stays before words Markdown would read as the
+        // post's last line going on.
+        guard next > caret, next == text.length || !runsOn(text.lineRange(for: NSRange(location: next, length: 0)), in: text) else {
+            return .select(post.range, removing: nil)
+        }
+        return .select(post.range, removing: line)
     }
 
     /// Whether the words of `line`, right under a quote, read as more of it.
@@ -209,7 +252,7 @@ enum PostBlock {
         return .select(post.range, removing: nil)
     }
 
-    /// The post a deletion of `range` would cut into.
+    /// The post an edit over `range` would cut into.
     private static func cut(by range: NSRange, in text: NSString, _ walks: LazyWalks) -> Post? {
         [range.location, NSMaxRange(range)].lazy.compactMap { at($0, in: text, walks: walks) }.first { post in
             let shared = NSIntersectionRange(post.range, range).length
@@ -252,25 +295,38 @@ enum PostBlock {
         starts.compactMap { at($0, in: text) }.map { deletion(of: $0, in: text) }.filter { !$0.text.isEmpty }
     }
 
+    /// The edits that take `blocks` out together, in order, with no empty line
+    /// left (`BlockOps.removals`). The person's words under a post among them
+    /// stay, as Backspace on it leaves them.
+    static func removals(of blocks: [NSRange], in text: NSString) -> [BlockOps.Edit] {
+        let posts = deletions(at: blocks.map(\.location), in: text)
+        let others = blocks.filter { block in !posts.contains { $0.range.location == block.location } }
+        return BlockOps.joined(posts.map(\.range) + BlockOps.removals(of: others, in: text)).map { span in
+            (span, posts.filter { NSLocationInRange($0.range.location, span) }.map(\.text).joined())
+        }
+    }
+
     /// An empty line under the post (and the words under it in its item), the
     /// caret on it: the block break and one line, as `BlockGaps` reads blank
     /// lines, reusing those already there. Under a parent item, the next item.
+    /// It goes in after the post's last newline, never before it: an edit that
+    /// touches the post has its whole card styled and drawn again.
     static func lineUnder(_ post: Post, in text: NSString) -> Edit {
         let itemEnd = NSMaxRange(post.item)
         let ends = text.character(at: itemEnd - 1) == 10
-        let end = ends ? itemEnd - 1 : itemEnd
         let insert = { (string: String) in
-            Edit(range: NSRange(location: end, length: 0), text: string, caret: end + (string as NSString).length)
+            let start = ends ? string : "\n" + string
+            return Edit(range: NSRange(location: itemEnd, length: 0), text: ends ? string + "\n" : start, caret: itemEnd + (start as NSString).length)
         }
         let depth = indent(of: post, in: text)
-        guard depth.isEmpty else { return insert("\n" + depth + "- ") }
-        guard ends else { return insert("\n\n") }
+        guard depth.isEmpty else { return insert(depth + "- ") }
+        guard ends else { return insert("\n") }
         // Only an empty last line under it: that one is the break.
         guard itemEnd < text.length else { return Edit(range: NSRange(location: itemEnd, length: 0), text: "\n", caret: itemEnd + 1) }
         let first = text.lineRange(for: NSRange(location: itemEnd, length: 0))
-        guard BlockGaps.isBlank(text, first), NSMaxRange(first) > first.location, text.character(at: NSMaxRange(first) - 1) == 10 else { return insert("\n\n") }
+        guard BlockGaps.isBlank(text, first), NSMaxRange(first) > first.location, text.character(at: NSMaxRange(first) - 1) == 10 else { return insert("\n") }
         let second = text.lineRange(for: NSRange(location: NSMaxRange(first), length: 0))
-        guard second.length == 0 || BlockGaps.isBlank(text, second) else { return insert("\n\n") }
+        guard second.length == 0 || BlockGaps.isBlank(text, second) else { return insert("\n") }
         return Edit(range: NSRange(location: second.location, length: 0), text: "", caret: second.location)
     }
 

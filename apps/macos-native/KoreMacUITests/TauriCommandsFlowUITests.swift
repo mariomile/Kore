@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// The commands and settings Tauri had and the Mac took over last
@@ -32,11 +33,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
     /// next goes where the focus went.
     func testArrowsMoveBetweenPanesAndTypingFollows() {
         let app = launch(["-kore.mac.sidebarTabs", "NO"])
-        quickOpen(app, "Pane flow left")
-        XCTAssertTrue(editor(app, holding: "Left body.").waitForExistence(timeout: 15), "the left note opens")
-        menu(app, "Split Right")
-        quickOpen(app, "Pane flow right")
-        XCTAssertTrue(editor(app, holding: "Right body.").waitForExistence(timeout: 15), "the right note opens beside it")
+        splitPaneFlow(app)
 
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
         sleep(1)
@@ -104,7 +101,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
     func testTheAudioMemoStartsAndStopsFromTheMenuAndThePalette() {
         let app = launch(["-KoreDemoMic", "YES"])
         menu(app, "Record Audio Memo")
-        let stop = app.buttons["Stop and save"].firstMatch
+        let stop = app.buttons["memo.save"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 10), "the recording panel opens")
         shot(app, "memo-recording")
         menu(app, "Stop and Save Audio Memo")
@@ -196,13 +193,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         var field = search(app)
         field.typeText("is:daily")
         let save = words(app, "Save search “is:daily”")
-        // Under the notes it finds, which come a moment later and push it down.
-        sleep(2)
-        // XCUITest calls a row hittable also where the panel's foot cuts it off.
-        let list = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
-        let foot = words(app, "Navigate").frame.minY
-        for _ in 0..<20 where !(save.exists && save.frame.maxY < foot) { list.scroll(byDeltaX: 0, deltaY: -200); usleep(200_000) }
-        XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved")
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "a filtered search offers to be saved, always under the list")
         sleep(1)
         save.click()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "saved once, it is not offered again")
@@ -255,6 +246,84 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
                 app.terminate()
             }
         }
+    }
+
+    /// Flat split in two: one hairline parts the panes from the window's top
+    /// to its foot, the sidebar keeps its own, and the panes' line drags.
+    func testFlatPartsItsPanesWithALine() throws {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.look", "flat", "-kore.mac.theme", theme, "-kore.mac.sidebar", "YES", "-kore.mac.sidebarTabs", "YES"])
+            splitPaneFlow(app)
+            let window = app.windows.firstMatch
+            let edge = element(app, "sidebar.resize").frame.midX - window.frame.minX
+            let top = try lines(app, at: 3, from: edge), foot = try lines(app, at: window.frame.height - 6, from: edge)
+            print("[e2e] flat \(theme) edge \(edge) lines \(top) foot \(foot)")
+            shot(app, "flat-split-\(theme)")
+            XCTAssertEqual(top.count, 2, "the sidebar's line and the panes'")
+            XCTAssertEqual(foot, top, "both run the window's whole height")
+            XCTAssertEqual(try XCTUnwrap(top.first), edge, accuracy: 1.5)
+
+            let line = try XCTUnwrap(top.last)
+            let origin = window.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: line + 0.5, dy: 300))
+                .press(forDuration: 0.2, thenDragTo: origin.withOffset(CGVector(dx: line + 60.5, dy: 300)))
+            sleep(1)
+            XCTAssertEqual(try XCTUnwrap(try lines(app, at: 3, from: edge).last), line + 60, accuracy: 8, "the line goes with the pointer")
+            shot(app, "flat-split-line-pointed-\(theme)")
+
+            menu(app, "Split Down")
+            sleep(1)
+            shot(app, "flat-three-\(theme)")
+            app.terminate()
+        }
+    }
+
+    /// Tabs above the page: the panes' line starts at the one under the tabs.
+    func testFlatPartsItsPanesFromTheTabsAbove() throws {
+        let app = launch(["-kore.mac.look", "flat", "-kore.mac.theme", "dark", "-kore.mac.sidebar", "YES", "-kore.mac.sidebarTabs", "NO"])
+        splitPaneFlow(app)
+        let edge = element(app, "sidebar.resize").frame.midX - app.windows.firstMatch.frame.minX
+        shot(app, "flat-split-tabs-above")
+        XCTAssertEqual(try lines(app, at: 47, from: edge).count, 2, "the sidebar's line and the panes'")
+        XCTAssertEqual(try lines(app, at: 3, from: edge).count, 1, "no line runs up between the tabs")
+        XCTAssertNotEqual(try ink(app, at: CGPoint(x: edge + 30, y: 43.5)), try ink(app, at: CGPoint(x: edge + 30, y: 46)), accuracy: 0.03,
+                          "a line parts the tabs from the panes")
+    }
+
+    private func splitPaneFlow(_ app: XCUIApplication) {
+        quickOpen(app, "Pane flow left")
+        XCTAssertTrue(editor(app, holding: "Left body.").waitForExistence(timeout: 15), "the left note opens")
+        menu(app, "Split Right")
+        quickOpen(app, "Pane flow right")
+        XCTAssertTrue(editor(app, holding: "Right body.").waitForExistence(timeout: 15), "the right note opens beside it")
+        sleep(1)
+    }
+
+    /// The green of the window's pixel at `point`, 0 to 1.
+    private func ink(_ app: XCUIApplication, at point: CGPoint) throws -> CGFloat {
+        let window = app.windows.firstMatch
+        let map = try XCTUnwrap(window.screenshot().image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) })
+        let scale = CGFloat(map.pixelsWide) / window.frame.width
+        return try XCTUnwrap(map.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB)).greenComponent
+    }
+
+    /// Where the page's surface is broken along a row of the window `y` down,
+    /// from the sidebar's `edge` to short of the window's round corner.
+    private func lines(_ app: XCUIApplication, at y: CGFloat, from edge: CGFloat) throws -> [CGFloat] {
+        let window = app.windows.firstMatch
+        let map = try XCTUnwrap(window.screenshot().image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) })
+        let scale = CGFloat(map.pixelsWide) / window.frame.width
+        func ink(_ x: Int) throws -> CGFloat {
+            try XCTUnwrap(map.colorAt(x: x, y: Int(y * scale))?.usingColorSpace(.sRGB)).greenComponent
+        }
+        let surface = try ink(Int((edge + 20) * scale))
+        var found: [CGFloat] = [], inLine = false
+        for x in Int(edge.rounded() * scale)..<Int((window.frame.width - 40) * scale) {
+            let broken = try abs(ink(x) - surface) > 0.03
+            if broken, !inLine { found.append(CGFloat(x) / scale) }
+            inLine = broken
+        }
+        return found
     }
 
     func testFlatIsPickedInAppearance() {

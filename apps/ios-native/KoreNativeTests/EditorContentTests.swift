@@ -452,6 +452,26 @@ final class EditorContentTests: XCTestCase {
         }
     }
 
+    /// The format bar and a picture write on the empty line too.
+    func testPST05c_whatTheBarWritesAboveADividerStaysApartFromIt() {
+        let writes: [(name: String, text: String, act: (EditorHarness) -> Void)] = [
+            ("link", "[[x]]", { $0.bar(.link); $0.key("x") }),
+            ("bold", "**x**", { $0.bar(.bold); $0.key("x") }),
+        ]
+        for (note, before, after) in [("a\n\n|\n---\n", "a\n\n", "\n\n---\n"), ("- a\n|", "- a\n\n", "")] {
+            for write in writes {
+                let h = EditorHarness(note)
+                defer { h.tearDown() }
+                write.act(h)
+                XCTAssertEqual(h.text, before + write.text + after, "PST-05c: \(write.name)")
+            }
+        }
+        let h = EditorHarness("a\n\n|\n---\n")
+        defer { h.tearDown() }
+        h.coordinator.embedImage(Data([1]), extension: "png", in: h.view)
+        XCTAssertTrue(h.text.hasPrefix("a\n\n![](") && h.text.hasSuffix(")\n\n---\n"), "PST-05c: a picture, \(h.text)")
+    }
+
     func testPST06_aUrlPastedMidParagraphStaysPlainText() {
         let h = EditorHarness("see | now")
         defer { h.tearDown() }

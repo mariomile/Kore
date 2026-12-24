@@ -164,6 +164,23 @@ class KoreFlowTestCase: XCTestCase {
         }
     }
 
+    /// The same for a row of the sidebar: folders other flows open or make
+    /// push the later ones under its foot, where the click lands on the vault.
+    func revealInSidebar(_ app: XCUIApplication, _ row: XCUIElement) {
+        let window = app.windows.firstMatch
+        for _ in 0..<15 where row.frame.maxY > window.frame.maxY - 60 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -80)
+            usleep(300_000)
+        }
+    }
+
+    /// The middle of `frame` (screen points), as a coordinate in the app.
+    func point(_ app: XCUIApplication, _ frame: CGRect) -> XCUICoordinate {
+        let origin = app.windows.firstMatch.frame.origin
+        return app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
+    }
+
     /// Presses at `start`, carries slowly to `end` and rests there before it
     /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
     func drag(from start: XCUICoordinate, to end: XCUICoordinate) {

@@ -106,10 +106,10 @@ enum KoreCloudSetup {
     /// never an older one.
     private static func installable(over owner: KoreAppCloud.Owner?) async throws -> (version: String, code: Data) {
         guard let worker = await latest() else {
-            throw Failure(message: "This build of Kore Native does not include Kore Cloud.")
+            throw Failure(message: "This build of Kore does not include Kore Cloud.")
         }
         if let owner, let current = await running(owner.url)?.version, older(worker.version, than: current) {
-            throw Failure(message: "Kore Cloud already runs a newer version than this Mac can install now. Try again in a moment, or update Kore Native.", transient: true)
+            throw Failure(message: "Kore Cloud already runs a newer version than this Mac can install now. Try again in a moment, or update Kore.", transient: true)
         }
         guard let code = await worker.code() else {
             throw Failure(message: "The newest Kore Cloud could not be downloaded. Try again in a few minutes.", transient: true)

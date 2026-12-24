@@ -323,6 +323,7 @@ final class MacSession {
             AgentIndex.shared.changed()
             Routines.shared.events.localChange()
         }
+        store.onTakenAway = { [weak self] in self?.takenAway($0) }
         // A note Kore Cloud writes came from another device: automations
         // watching its type may run, as for any other app's write.
         Routines.shared.events.fromCloud = { [weak cloud] in cloud?.applying ?? false }
@@ -468,16 +469,16 @@ final class MacSession {
     var canGoBack: Bool { !tabs[active].back.isEmpty }
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() {
-        guard let previous = tabs[active].back.last else { return }
+    func goBack(_ steps: Int = 1) {
+        guard steps > 0, let previous = tabs[active].back.dropLast(steps - 1).last else { return }
         ActionSignpost.begin(previous.signpost)
-        tabs[active].goBack()
+        tabs[active].goBack(steps)
     }
 
-    func goForward() {
-        guard let next = tabs[active].forward.last else { return }
+    func goForward(_ steps: Int = 1) {
+        guard steps > 0, let next = tabs[active].forward.dropLast(steps - 1).last else { return }
         ActionSignpost.begin(next.signpost)
-        tabs[active].goForward()
+        tabs[active].goForward(steps)
     }
 
     /// Opens the focused note's (or day's) similar notes in the split beside it.
@@ -679,6 +680,47 @@ final class MacSession {
         return index == tabs.count - 1 ? 9 : nil
     }
 
+    // MARK: Pages of what moved or was deleted (PageDepartures)
+
+    /// What left its path while the app is open, in order: its built pages
+    /// are thrown away (`KeptPages`), and a note's own window follows it or
+    /// closes.
+    private(set) var departures: [Departure] = []
+
+    var openTabs: OpenTabs { OpenTabs(tabs: tabs, active: active) }
+
+    /// Every pane, Back, Forward and Reopen follow what moved and leave what
+    /// was deleted: a page never stays on a path with nothing there.
+    func apply(_ left: [Departure]) {
+        guard !left.isEmpty else { return }
+        EditorSession.apply(left) { store?.daily.date(of: $0) != nil }
+        let next = { (route: MacRoute) in route.after(left) }
+        show(openTabs.turned(next))
+        let closed = { (closed: ClosedTab) in closed.tab.turned(next).map { ClosedTab(tab: $0, index: closed.index) } }
+        closedTabs = closedTabs.compactMap(closed)
+        justClosed = justClosed.flatMap(closed)
+        historyPath = historyPath.flatMap { next(.note($0))?.path }
+        if next(.note(livePath)) == nil {
+            livePath = ""
+            liveText = ""
+        }
+        departures += left
+    }
+
+    /// Undo: the tabs as they stood `before`, unless they changed since they
+    /// were left as `after`. False when they had.
+    func comeBack(to before: OpenTabs, from after: OpenTabs) -> Bool {
+        guard openTabs == after else { return false }
+        show(before)
+        return true
+    }
+
+    private func show(_ open: OpenTabs) {
+        guard open != openTabs else { return }
+        tabs = open.tabs
+        active = open.active
+    }
+
     // MARK: Reopening closed tabs
 
     /// A tab that was closed, where it stood: ⇧⌘T puts it back.
@@ -718,14 +760,21 @@ final class MacSession {
     var approving: ApprovalLink?
 
     /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
-    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
+    @discardableResult
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) -> Notice.ID {
         if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
-            if self?.notice?.id == notice.id { self?.notice = nil }
+            self?.forgetNotice(notice.id)
         }
+        return notice.id
+    }
+
+    /// What the notice told of is past; a newer notice stays.
+    func forgetNotice(_ id: Notice.ID) {
+        if notice?.id == id { notice = nil }
     }
 
     /// The notice's Undo: it goes, and what it told of is taken back.
@@ -938,8 +987,8 @@ final class MacSession {
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
         guard let path = writtenPath(on: route) else { return }
-        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
-        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        guard let text = currentText(of: path) else { notify("There is nothing to summarize yet", failed: true); return }
+        guard !NoteText.isPrivate(text) else { notify("This note is private: AI never reads it", failed: true); return }
         chatDraft = "Summarize [[\(linkName(of: path))]]"
         go(.chat)
     }

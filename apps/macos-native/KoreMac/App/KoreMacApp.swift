@@ -37,7 +37,7 @@ struct KoreMacApp: App {
 
         // A note in a window of its own (note-action-commands' open in new window).
         WindowGroup("Note", id: "note", for: String.self) { $path in
-            NoteWindow(path: path ?? "").environment(session)
+            NoteWindow(path: $path).environment(session)
         }
         .defaultSize(width: 760, height: 820)
 
@@ -47,7 +47,7 @@ struct KoreMacApp: App {
             Button("New Note") { session.newNote(); NSApp.activate() }
             Button("Today") { session.go(.today); NSApp.activate() }
             Divider()
-            Button("Open Kore Native") { NSApp.activate() }
+            Button("Open Kore") { NSApp.activate() }
         } label: {
             Image("NotePlus-s").renderingMode(.template)
         }
@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Fonts.register()
         MacAppearance.applyTheme()
         MacReminders.install()
+        SpellingGuesses.hold()
         _ = McpServers.shared
     }
 
@@ -83,7 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        EditorSession.saveAll(in: NSApp.windows)
+        // Into its note first, whose save this then waits for.
+        PropertyDraft.open?.write()
+        EditorSession.saveAll()
         SpeedRecorder.shared.flush()
     }
 
@@ -183,13 +186,21 @@ enum MacReminders {
 /// A note on its own: the editor, nothing around it. Links still open in
 /// the main window, where the vault's pages are.
 struct NoteWindow: View {
-    let path: String
+    /// The window's own value, which goes on with the note when it moves.
+    @Binding var path: String?
     @Environment(MacSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
     @State private var visibility = PageVisibility(front: true)
 
     var body: some View {
-        if let store = session.store, !path.isEmpty {
+        if let store = session.store, let path, !path.isEmpty {
             NotePage(path: path)
+                // An editor is of one path for good.
+                .id(path)
+                .onChange(of: session.departures) { before, now in
+                    guard let page = MacRoute.note(path).after(now.dropFirst(before.count)) else { return dismiss() }
+                    if page.path != path { self.path = page.path }
+                }
                 .overlay(alignment: .topTrailing) { NoteFindCorner() }
                 .environment(\.pageVisibility, visibility)
                 .environment(store)

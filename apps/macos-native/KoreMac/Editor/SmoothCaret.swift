@@ -3,12 +3,16 @@ import AppKit
 /// Settings > Writing > Smooth caret animation (Tauri's `caretGlide`, the
 /// iPhone's SmoothCaretView): the caret glides to where it goes next instead
 /// of jumping. AppKit's own caret (an NSTextInsertionIndicator) still moves
-/// and blinks as usual, drawn clear: this bar follows its frame, so it stands
-/// exactly where macOS would have drawn the caret.
+/// and blinks as usual, drawn clear, and this bar follows its frame. On an
+/// empty line it stands where the first letter will: TextKit puts a note's
+/// empty last line up to a line away from there after an edit. With the
+/// setting off AppKit's caret shows, and this bar only takes its place there.
 @MainActor
 final class MacSmoothCaret: NSView {
     nonisolated static let key = "kore.mac.smoothCaret"
 
+    /// Settings > Writing > Smooth caret animation.
+    var glides = true
     private var placed = false
     /// Called when it may stand in the wrong place: its window came to the
     /// front or went behind, or AppKit moved its own caret (a line wrapped
@@ -60,8 +64,8 @@ final class MacSmoothCaret: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = MacTokens.ns(.accent).cgColor }
 
-    /// Moves the bar to `rect`, gliding unless it is the first placement or
-    /// Reduce Motion is on, then blinks as the system caret does.
+    /// Moves the bar to `rect`, gliding unless that is off, it is the first
+    /// placement or Reduce Motion is on, then blinks as the system caret does.
     func move(to rect: NSRect) {
         guard rect != frame || isHidden else { return }
         let first = !placed || isHidden
@@ -71,7 +75,7 @@ final class MacSmoothCaret: NSView {
         layer?.cornerRadius = rect.width / 2
         layer?.removeAnimation(forKey: "blink")
         layer?.opacity = 1
-        if first || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if first || !glides || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             frame = rect
             blink()
             return
@@ -105,21 +109,18 @@ final class MacSmoothCaret: NSView {
 }
 
 extension MacNoteTextView {
-    /// Turns the gliding caret on or off for this editor (read from Settings).
-    func useSmoothCaret(_ on: Bool) {
-        guard on != (smoothCaret != nil) else { return }
-        if on {
+    /// The caret for this editor, gliding or not (read from Settings).
+    func useSmoothCaret(_ glides: Bool) {
+        if smoothCaret == nil {
             let caret = MacSmoothCaret()
             caret.onStale = { [weak self] in self?.followCaretSoon() }
             addSubview(caret)
             smoothCaret = caret
-            insertionPointColor = .clear
-        } else {
-            systemCaret()?.color = MacTokens.ns(.accent)
-            smoothCaret?.removeFromSuperview()
-            smoothCaret = nil
-            insertionPointColor = MacTokens.ns(.accent)
+        } else if smoothCaret?.glides == glides {
+            return
         }
+        smoothCaret?.glides = glides
+        showSystemCaret(!glides)
         followCaretSoon()
     }
 
@@ -129,8 +130,15 @@ extension MacNoteTextView {
         DispatchQueue.main.async { [weak self] in self?.followCaret() }
     }
 
+    private func showSystemCaret(_ shows: Bool) {
+        let ink = shows ? MacTokens.ns(.accent) : .clear
+        if insertionPointColor != ink { insertionPointColor = ink }
+        systemCaret()?.color = ink
+    }
+
     /// Puts the bar on AppKit's caret, or hides it for a range, no focus or
-    /// a window in the background.
+    /// a window in the background. Not gliding, it hides wherever AppKit's
+    /// stands on the right line.
     private func followCaret() {
         guard let caret = smoothCaret else { return }
         guard let window, window.isKeyWindow, window.firstResponder === self, selectedRange().length == 0,
@@ -138,7 +146,10 @@ extension MacNoteTextView {
             caret.hide()
             return
         }
-        guard let rect = caretRect(), rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else {
+        let system = systemCaretRect(), isRight = system.map { abs(onEmptyLine($0).maxY - $0.maxY) < 0.5 } ?? true
+        showSystemCaret(!caret.glides && isRight)
+        guard caret.glides || !isRight else { return caret.hide() }
+        guard let rect = system.map(onEmptyLine), rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else {
             caret.hide()
             return
         }
@@ -161,16 +172,38 @@ extension MacNoteTextView {
         return found
     }
 
+    /// Where the caret stands: where AppKit puts its own, or on an empty line
+    /// where the first letter will be.
+    func caretRect() -> NSRect? { systemCaretRect().map(onEmptyLine) }
+
     /// Where AppKit puts its caret: its indicator's frame, else the text
     /// input rect of the empty selection.
-    private func caretRect() -> NSRect? {
-        if let indicator = systemCaret(), indicator.frame.height > 0 {
-            indicator.color = .clear
-            return convert(indicator.frame, from: indicator.superview)
-        }
+    private func systemCaretRect() -> NSRect? {
+        if let indicator = systemCaret(), indicator.frame.height > 0 { return convert(indicator.frame, from: indicator.superview) }
         guard let window else { return nil }
         let screen = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
         guard screen.height > 0 else { return nil }
         return convert(window.convertFromScreen(screen), from: nil)
+    }
+
+    /// `rect` as the caret's on an empty line: as tall as words, on the bottom
+    /// of the line, where TextKit stands them. Unchanged on any other line.
+    private func onEmptyLine(_ rect: NSRect) -> NSRect {
+        let text = string as NSString, caret = selectedRange().location
+        let isNewline = { (at: Int) in text.character(at: at) == 10 }
+        guard let styler, text.length > 0, caret == 0 || isNewline(caret - 1), caret == text.length || isNewline(caret) else { return rect }
+        let bottom = (caret == text.length ? emptyLastLineBottom(styler.lineHeight) : nil) ?? rect.maxY
+        return NSRect(x: rect.minX, y: bottom - styler.wordHeight, width: rect.width, height: styler.wordHeight)
+    }
+
+    /// The bottom of the note's empty last line, in this view.
+    private func emptyLastLineBottom(_ lineHeight: CGFloat) -> CGFloat? {
+        guard let manager = textLayoutManager else { return nil }
+        var bottom: CGFloat?
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { [origin = textContainerOrigin.y] fragment in
+            bottom = fragment.emptyLastLine(height: lineHeight).map { origin + fragment.layoutFragmentFrame.minY + $0.maxY }
+            return false
+        }
+        return bottom
     }
 }

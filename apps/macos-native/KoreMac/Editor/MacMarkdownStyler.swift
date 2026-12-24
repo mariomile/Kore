@@ -76,6 +76,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
     let body = MacAppearance.noteFont(MacMarkdownStyler.bodySize)
     private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - ceil(body.ascender - body.descender + body.leading))
+    /// How tall words of plain text stand, as TextKit sets them: it rounds a
+    /// font's measures its own way, a point off their sum in some.
+    private(set) lazy var wordHeight: CGFloat = {
+        let content = NSTextContentStorage(), layout = NSTextLayoutManager(), container = NSTextContainer(size: .zero)
+        content.addTextLayoutManager(layout)
+        layout.textContainer = container
+        content.attributedString = NSAttributedString(string: "x", attributes: [.font: body])
+        layout.ensureLayout(for: content.documentRange)
+        let line = layout.textLayoutFragment(for: content.documentRange.location)?.textLineFragments.first
+        return line?.typographicBounds.height ?? ceil(body.ascender - body.descender + body.leading)
+    }()
+    /// A whole line of plain text, its spacing included.
+    var lineHeight: CGFloat { wordHeight + lineSpacing }
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
@@ -179,10 +192,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let twinned = touched.contains("![") && touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
-        let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
-            shiftBlocks(at: editedRange.location, by: delta)
+            shiftBlocks(at: editedRange.location, by: delta, in: text)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
+            // A mark that went is not among the lines the edit left.
+            whole = !fencesStand(in: text)
         }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
@@ -288,7 +303,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
@@ -299,7 +314,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// A Preview's post or video arrived from the web: its lines draw it.
+    /// What a Preview shows arrived from the web: its lines draw it.
     func restylePreviews(of url: String, in storage: NSTextStorage) {
         let text = storage.string as NSString
         var at = 0
@@ -310,6 +325,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let line = text.paragraphRange(for: found)
             style(storage, in: line)
             at = NSMaxRange(line)
+        }
+        // A page's is a fence: its card makes room for the picture.
+        for fence in fences where NSMaxRange(fence) <= text.length && text.range(of: url, range: fence).location != NSNotFound {
+            style(storage, in: text.paragraphRange(for: NSRange(location: fence.location, length: 0)))
         }
         storage.endEditing()
     }
@@ -403,9 +422,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let was = line(old), now = line(offset)
         guard was != now else { return }
         storage.beginEditing()
-        if let fm = frontmatter, (was.map { NSIntersectionRange($0, fm).length > 0 } ?? false) || (now.map { NSIntersectionRange($0, fm).length > 0 } ?? false) {
-            style(storage, in: fm)
-        }
         // A fence's card turns to its code (and back) as a whole.
         for l in [was, now].compactMap({ $0 }) {
             if let fence = fences.first(where: { NSIntersectionRange($0, l).length > 0 }), NSMaxRange(fence) <= text.length {
@@ -417,14 +433,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    private func shiftBlocks(at location: Int, by delta: Int) {
+    private func shiftBlocks(at location: Int, by delta: Int, in text: NSString) {
         guard delta != 0 else { return }
         func shift(_ r: NSRange) -> NSRange {
             if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
             if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
             return r
         }
-        fences = fences.map(shift)
+        // The line right under a closed fence is not its own: words typed there are no code.
+        fences = fences.map { NSMaxRange($0) == location && isClosed($0, in: text) ? $0 : shift($0) }
         foldRanges = foldRanges.map(shift)
         pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
         movedPages = movedPages.map(shift)
@@ -436,6 +453,30 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
+    }
+
+    /// Whether `fence` ends with its closing line, newline included.
+    private func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
+        guard fence.length > 0 else { return false }
+        let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
+        return last.location > fence.location && NSMaxRange(last) == NSMaxRange(fence) && text.character(at: NSMaxRange(last) - 1) == 10 && Self.isFenceMark(last, in: text)
+    }
+
+    /// Whether every fence, moved by an edit, still opens on its mark, and
+    /// closes on one or runs to the note's end, one after the other.
+    private func fencesStand(in text: NSString) -> Bool {
+        var end = 0
+        return fences.allSatisfy { fence in
+            guard fence.location >= end, fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
+            end = NSMaxRange(fence)
+            let first = text.lineRange(for: NSRange(location: fence.location, length: 0))
+            return first.location == fence.location && Self.isFenceMark(first, in: text) && (end == text.length || isClosed(fence, in: text))
+        }
+    }
+
+    private static func isFenceMark(_ line: NSRange, in text: NSString) -> Bool {
+        let words = text.substring(with: line).trimmingCharacters(in: .whitespaces)
+        return words.hasPrefix("```") || words.hasPrefix("~~~")
     }
 
     // MARK: Blocks
@@ -604,8 +645,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard opener == "```embed", let embed = EmbedSyntax.embedFence(body) else { return nil }
         guard previewsAllowed else { return .card(card(.locked, body, twin: twin) { MacEmbedBlock.noticeHeight }) }
         switch embed {
-        case .url(let url, _):
-            return .link(url)
+        case .url(let url, let layout):
+            return .link(url, large: layout == .large)
         case .html(let html):
             return .card(card(.html, html, twin: twin) { MacEmbedBlock.noticeHeight })
         }
@@ -615,7 +656,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// line, or a link's drawn card (the bare-address card's fragment).
     private enum FenceFace {
         case card(MacEmbedBlock)
-        case link(String)
+        case link(String, large: Bool)
     }
 
     /// A line that is one embed and nothing else, by what it shows: two
@@ -789,8 +830,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var i = start
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            let s = text.substring(with: line).trimmingCharacters(in: .whitespaces)
-            if s.hasPrefix("```") || s.hasPrefix("~~~") {
+            if isFenceMark(line, in: text) {
                 if let o = open { ranges.append(NSRange(location: o, length: NSMaxRange(line) - o)); open = nil } else { open = line.location }
             }
             i = NSMaxRange(line)
@@ -1055,6 +1095,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     static let cardHeight: CGFloat = 64
+    /// With the page's picture across its top.
+    static func cardHeight(under picture: MacCardPicture?) -> CGFloat { cardHeight + (picture?.height ?? 0) }
 
     /// The address of a line that is nothing but one http(s) link.
     static func cardURL(_ raw: String) -> String? {
@@ -1122,15 +1164,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let raw = text.substring(with: content)
 
-        // Frontmatter: the properties live in the inspector; here it folds
-        // away unless the caret is in it.
+        // Frontmatter: the properties under the title show it, here it is out
+        // of sight. The caret never gets into it, but can stand right after
+        // it, in a file that ends at its closing fence: that line keeps a
+        // line's height for it.
         if let fm = frontmatter, NSIntersectionRange(fm, line).length > 0 || (fm.location == line.location) {
-            let inside = caret.map { $0 >= fm.location && $0 <= NSMaxRange(fm) } ?? false
-            if inside {
-                s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 0, spacing: 4)], range: line)
-            } else {
-                hideLine(s, line)
-            }
+            if NSMaxRange(line) == text.length, !lineEndsWithNewline(line) { collapse(s, line) } else { hideLine(s, line) }
             return
         }
 
@@ -1171,9 +1210,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
                     p.paragraphSpacingBefore = blockGap
                     attrs[.macEmbed] = block
-                case .link(let url):
-                    p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
+                case .link(let url, let large):
+                    let picture = large ? MacCardPicture(of: url, column: columnWidth) : nil
+                    let height = Self.cardHeight(under: picture)
+                    p.minimumLineHeight = height; p.maximumLineHeight = height
                     attrs[.macCard] = url; attrs[.macURL] = url
+                    attrs[.macCardPicture] = picture
                 }
                 p.paragraphSpacing = blockGap
                 attrs[.paragraphStyle] = p
@@ -1261,10 +1303,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Blank line: a run's block break is drawn as the block gap only;
-        // its other blank lines are empty lines that show (BlockGaps, as Tauri).
+        // Blank line: the first one under a block is its break, drawn as the
+        // block gap only; the others are empty lines that show (BlockGaps).
+        // The one holding the caret shows too, whatever the syntax setting.
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
-            if !active, BlockGaps.isBreak(line, in: text) {
+            if !editingLine, BlockGaps.isBreak(line, in: text) {
                 let p = NSMutableParagraphStyle()
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 s.addAttribute(.paragraphStyle, value: p, range: line)
@@ -1838,6 +1881,7 @@ extension NSAttributedString.Key {
     static let macBlock = NSAttributedString.Key("app.kore.mac.block")
     /// A link card's address, on a line that is only that link.
     static let macCard = NSAttributedString.Key("app.kore.mac.card")
+    static let macCardPicture = NSAttributedString.Key("app.kore.mac.cardPicture")
     /// A Preview line's post or video (`MacPostEmbed`).
     static let macPost = NSAttributedString.Key("app.kore.mac.post")
     /// A page inside the note, drawn as its card (`MacPageCard`).

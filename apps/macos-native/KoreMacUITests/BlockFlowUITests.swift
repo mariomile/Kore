@@ -3,45 +3,7 @@ import XCTest
 /// Blocks on the real app (Mario 2026-12-19: Mac and iPhone handle blocks
 /// the same way): keys move and duplicate a block with what is nested
 /// under it, and the note on disk shows it.
-final class BlockFlowUITests: KoreFlowTestCase {
-    /// The vault's Markdown file holding `marker`, read fresh.
-    private func file(holding marker: String) -> String? {
-        let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
-        let files = FileManager.default.enumerator(atPath: vault)?.compactMap { $0 as? String }.filter { $0.hasSuffix(".md") && !$0.hasPrefix(".") } ?? []
-        for path in files {
-            if let text = try? String(contentsOfFile: vault + "/" + path, encoding: .utf8), text.contains(marker) { return text }
-        }
-        return nil
-    }
-
-    private func waitForFile(_ marker: String, _ check: (String) -> Bool) -> String {
-        var text = ""
-        for _ in 0..<30 {
-            text = file(holding: marker) ?? ""
-            if check(text) { return text }
-            sleep(1)
-        }
-        return text
-    }
-
-    /// The block handle on the line holding `words`: the pointer goes down
-    /// `editor`'s lines until it shows there.
-    private func grip(_ app: XCUIApplication, on words: String, in editor: XCUIElement) -> XCUIElement {
-        let grip = element(app, "block.grip")
-        var onBlock = false
-        for step in 0..<40 where !onBlock {
-            editor.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: CGFloat(step) * 10)).hover()
-            usleep(250_000)
-            guard grip.exists else { continue }
-            let value = String(describing: grip.value ?? "")
-            print("[e2e] grip at \(step): \(value) \(grip.frame)")
-            onBlock = value.contains(words)
-        }
-        if !grip.exists { print("[e2e] grip tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
-        XCTAssertTrue(onBlock, "the block handle shows on \(words)")
-        return grip
-    }
-
+final class BlockFlowUITests: KoreBlockFlowTestCase {
     /// ⌥⇧↑ carries a block with its child above its sibling; ⌘⇧D duplicates it.
     func testKeysMoveAndDuplicateABlockWithItsChildren() {
         let app = launch()
@@ -182,5 +144,11 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(left.contains("Dragflow block"), "the block left the source")
         XCTAssertTrue(left.contains("See [[Dragflow Target#^dragf1]] and [[#^stays1]]."), "the source's link follows the block, the other stays: \(left)")
         shot(app, "blocks-drag-moved")
+        // Undo in the note it was dropped in gives the source its block first, then takes this one away.
+        app.typeKey("z", modifierFlags: .command)
+        let back = waitForFile("Stays here") { $0.contains("- Dragflow block ^dragf1") }
+        XCTAssertTrue(back.contains("- Dragflow block ^dragf1"), "the block is back in the source: \(back)")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertFalse(waitForFile("Landing spot") { !$0.contains("Dragflow block") }.contains("Dragflow block"), "and gone from the target")
     }
 }

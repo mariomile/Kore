@@ -100,8 +100,11 @@ struct NoteLookReader<Content: View>: View {
     private struct Reading: Equatable { let note: NoteSummary, tries: Int }
 
     var body: some View {
+        // Read even when a look is known: SwiftUI redraws only for the state a
+        // body reads, and an unsettled look waits for this one.
+        let last = fresh
         let known = CardPreviews.shared.known(note, in: store.vault)
-        content(known ?? fresh)
+        content(known ?? last)
             .task(id: Reading(note: note, tries: tries)) {
                 let vault = store.vault
                 if let known, known.isSettled { return fresh = known }
@@ -127,8 +130,10 @@ struct FileLookReader<Content: View>: View {
 
     var body: some View {
         let card = CardFile(file, in: store.vault)
+        // Read even when a look is known, as in NoteLookReader.
+        let last = fresh
         let known = CardLooks.shared.known(card)
-        content(card, known ?? fresh ?? CardLook(named: card.url))
+        content(card, known ?? last ?? CardLook(named: card.url))
             .task(id: card) {
                 if let known, known.isSettled { return }
                 fresh = await Task.detached(priority: .userInitiated) { CardLooks.shared.read(card) }.value

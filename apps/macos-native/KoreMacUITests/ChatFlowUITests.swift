@@ -62,6 +62,9 @@ final class ChatFlowUITests: KoreFlowTestCase {
         func said(_ words: String) -> XCUIElement {
             app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
         }
+        let status = element(app, "chat.status")
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "one line says what the AI does now")
+        shot(app, "chat-status")
         XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
         shot(app, "chat-table-arriving")
         // Watched while it arrives: the pipes never show as words.
@@ -71,9 +74,67 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(said("|---").exists, "no raw table")
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot(app, "chat-table")
+        XCTAssertTrue(named(app, "Worked \u{00B7} 1 step").waitForExistence(timeout: 5), "the line ends on what it did")
+        status.click()
+        XCTAssertTrue(element(app, "chat.steps").waitForExistence(timeout: 5), "a click opens the steps")
+        shot(app, "chat-steps")
+        status.click()
         menu(app, "Split Right")
         sleep(1)
         shot(app, "chat-table-narrow")
+    }
+
+    /// A note and a picture an answer points at are a card and a picture,
+    /// and a picture on the web stays a link.
+    func testAnAnswerShowsItsNoteAndItsPicture() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("Show the plan as a card\r")
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
+        }
+        XCTAssertTrue(said("That's the whole plan.").waitForExistence(timeout: 40), "the answer ends")
+        let card = element(app, "chat.note-card"), picture = element(app, "chat.picture")
+        XCTAssertTrue(card.exists, "the note's card")
+        XCTAssertTrue(picture.waitForExistence(timeout: 5), "the picture")
+        XCTAssertGreaterThan(picture.frame.height, 100, "it is drawn, not named")
+        XCTAssertTrue(said("World map").exists, "the picture on the web is a link")
+        for raw in ["::note", "![", "---"] { XCTAssertFalse(said(raw).exists, "no raw \(raw)") }
+        shot(app, "chat-embeds")
+        card.click()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "the card opens its note")
+        shot(app, "chat-embeds-opened")
+    }
+
+    /// The notes an answer rests on read by title in a row under their point,
+    /// a day in a title stays in it, and a click opens the note.
+    func testAnAnswersSourcesReadAsNotes() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("My week with its sources\r")
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
+        }
+        XCTAssertTrue(said("That's the week.").waitForExistence(timeout: 40), "the answer ends")
+        func source(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'chat.source' AND label == %@", "Open \(title)")).firstMatch
+        }
+        for title in ["A shared oven", "Project Atlas", "Oven notes 2026-12-21"] { XCTAssertTrue(source(title).exists, title) }
+        for raw in ["0930", "kore-note", "]("] { XCTAssertFalse(said(raw).exists, "no raw \(raw)") }
+        XCTAssertFalse(source("Ada Lovelace").exists, "a long row folds")
+        shot(app, "chat-sources")
+        element(app, "chat.sources.more").click()
+        XCTAssertTrue(source("Ada Lovelace").waitForExistence(timeout: 5), "and opens")
+        shot(app, "chat-sources-all")
+        source("Project Atlas").click()
+        XCTAssertTrue(source("Project Atlas").waitForNonExistence(timeout: 10), "a click opens the note")
+        shot(app, "chat-sources-opened")
     }
 
     /// Settings > AI in Kore picks the model new chats start on, and takes a

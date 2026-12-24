@@ -114,6 +114,7 @@ private struct NotePeekCard: View {
     let dock: () -> Void
     let follow: (String) -> Void
     @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
 
     private var folder: String { (path as NSString).deletingLastPathComponent }
 
@@ -140,6 +141,11 @@ private struct NotePeekCard: View {
                       onSaved: { store.didSave(path: path, text: $0) },
                       types: store.types,
                       onCreated: { store.noteChangedOnDisk($0) })
+        }
+        // The note moved or was deleted under it: this editor was of its old path.
+        .onChange(of: session.departures) { before, now in
+            let page = MacRoute.note(path)
+            if page.after(now.dropFirst(before.count)) != page { NotePeek.shared.close() }
         }
         .panelWidth(NotePeek.size.width).frame(height: NotePeek.size.height)
         .accessibilityElement(children: .contain)

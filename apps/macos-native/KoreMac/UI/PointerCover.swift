@@ -31,6 +31,17 @@ extension View {
     }
 }
 
+/// Where the pointer stood when the keys took over. What comes under a pointer
+/// at rest, as a card opens or closes or a list changes, was not pointed at:
+/// only a pointer that moved since then lights a row or chooses one.
+struct PointerRest: Equatable {
+    private let place: NSPoint
+
+    init(at place: NSPoint = NSEvent.mouseLocation) { self.place = place }
+
+    func moved(to now: NSPoint = NSEvent.mouseLocation) -> Bool { now != place }
+}
+
 struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?

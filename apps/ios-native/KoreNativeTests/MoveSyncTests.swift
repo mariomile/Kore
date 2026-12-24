@@ -168,6 +168,40 @@ final class MoveSyncTests: XCTestCase {
         XCTAssertTrue(files(prefix: "Old/").isEmpty)
     }
 
+    /// The caller hears where a note moved to, so a page open on it follows;
+    /// a deletion says nothing more than that the note went.
+    func testAPullTellsAMoveFromADeletion() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud, count: 2)
+        await cloud.put("New/Note 0.md", "# Note 0\n")
+        await cloud.put("Old/Note 0.md", nil, movedTo: "New/Note 0.md")
+        await cloud.put("Old/Note 1.md", nil)
+
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed.sorted { $0.path < $1.path }, [
+            Departure(path: "Old/Note 0.md", movedTo: "New/Note 0.md"), Departure(path: "Old/Note 1.md"),
+        ])
+        let next = await engine.takeDiskChanges()
+        XCTAssertTrue(next.removed.isEmpty, "told once")
+    }
+
+    /// Moved twice before this device heard of it: the folder in between was
+    /// never here, and the page still finds its note.
+    func testAPullFollowsANoteThatMovedTwice() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud, count: 1)
+        await cloud.put("New/Note 0.md", nil, movedTo: "Last/Note 0.md")
+        await cloud.put("Last/Note 0.md", "# Note 0\n")
+        await cloud.put("Old/Note 0.md", nil, movedTo: "New/Note 0.md")
+
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: "Old/Note 0.md", movedTo: "Last/Note 0.md")])
+    }
+
     /// The same removals without `movedTo` are a wipe: the pull pauses.
     func testAnIncomingWipeOf300StillPauses() async throws {
         let cloud = MoveCloud()
@@ -191,5 +225,61 @@ final class MoveSyncTests: XCTestCase {
         XCTAssertEqual(live.filter { $0.hasPrefix("New/") }.count, 5)
         XCTAssertTrue(live.filter { $0.hasPrefix("Old/") }.isEmpty)
         XCTAssertTrue(live.contains("Keep.md"), "a deletion waits for the app")
+    }
+}
+
+/// A Mac takes "Growth trick.md" and "Growth Trick.md" for one
+/// file; Kore Cloud holds two notes. The old path of a move that changes only
+/// capitals is then the note itself (2026-12-23).
+final class CapitalsTests: XCTestCase {
+    private let old = "Books/Growth trick.md", new = "Books/Growth Trick.md"
+    private var temp: URL!
+    private var vault: Vault { Vault(root: temp.appendingPathComponent("vault", isDirectory: true)) }
+
+    override func setUpWithError() throws {
+        temp = FileManager.default.temporaryDirectory.appendingPathComponent("capitals-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temp.appendingPathComponent("vault/Books"), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: temp) }
+
+    private var listed: [String] { vault.markdownPaths().map(\.path) }
+
+    /// Another device's move, landing here on the text agreed before it.
+    private func pull(_ text: String) async throws -> (CloudSyncEngine, MoveCloud) {
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        _ = try await sync.sync()
+        #if os(Linux)
+        // A disk that tells capitals apart: a link makes both names one file.
+        try FileManager.default.createSymbolicLink(atPath: vault.url(for: new).path, withDestinationPath: "Growth trick.md")
+        #endif
+        await cloud.put(new, text)
+        await cloud.put(old, nil, movedTo: new)
+        _ = try await sync.sync()
+        return (sync, cloud)
+    }
+
+    func testAMoveOfCapitalsKeepsTheFileUnderItsNewName() async throws {
+        let (sync, cloud) = try await pull("one\n")
+        let disk = await sync.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: old, movedTo: new)], "a page open on it follows")
+        _ = try await sync.sync()
+        XCTAssertEqual(listed, [new])
+        XCTAssertEqual(try String(contentsOf: vault.url(for: new), encoding: .utf8), "one\n")
+        let rows = await cloud.live
+        XCTAssertEqual(rows, [new])
+    }
+
+    func testANoteOfItsOwnIsStillDeleted() async throws {
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        await cloud.put("Books/Other.md", "two\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        _ = try await sync.sync()
+        await cloud.put(old, nil)
+        _ = try await sync.sync()
+        XCTAssertEqual(listed, ["Books/Other.md"])
     }
 }

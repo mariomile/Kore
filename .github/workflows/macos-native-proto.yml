@@ -111,7 +111,7 @@ jobs:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 50 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native
@@ -144,22 +144,6 @@ jobs:
         run: ci/bundle-cli.sh
       - name: A runner's day that does not end mid-run
         run: ../../scripts/native-ci-morning.sh
-      - name: Install pnpm
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: '. -> target'
-          key: native-mac-cli
-      - name: The kore CLI and capture host from master (what the agents run)
-        run: ci/bundle-cli.sh
       - name: Generate the project
         run: ci/generate.sh
       # One build for everything below. Ad hoc signed: XCUITest needs a
@@ -178,7 +162,7 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
-            | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+            | tee test.log | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -230,16 +214,19 @@ jobs:
           # The Chrome host of CaptureFlowUITests saves a page once the test types its word.
           python3 ci/flow-capture.py run "$PWD/ci-vault" &
           capture=$!
+          # Cursor, once CursorFlowUITests adds Kore to its config.
+          python3 ci/flow-cursor.py run "$PWD/ci-vault" &
+          cursor=$!
           # The Kore Cloud of AgentApprovalFlowUITests (KORE_UITEST_CLOUD, ci/seed-flows.py).
           python3 ../ios-native/ci/flow-cloud.py 8791 &
-          cloud=$!; trap 'kill $agent $capture $cloud 2>/dev/null || true' EXIT
+          cloud=$!; trap 'kill $agent $capture $cursor $cloud 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath e2e.xcresult \
-            | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" || true
+            | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" || true
           grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
       - name: End-to-end screenshots
         if: always()

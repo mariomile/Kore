@@ -76,6 +76,8 @@ actor CloudSyncEngine {
     private var deletedHere: [String: Int] = [:]
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
+    /// Where the notes moved in Kore Cloud since then went, one move each.
+    private var movedAway: [String: String] = [:]
     /// Whether this engine compared the whole disk with what was agreed: the
     /// first cycle does, whatever was asked (path-sync.ts `scanned`).
     private var scanned = false
@@ -163,9 +165,16 @@ actor CloudSyncEngine {
     }
 
     /// The notes written and removed on disk since the last call.
-    func takeDiskChanges() -> (changed: [String], removed: [String]) {
-        defer { changed = []; removed = [] }
-        return (Array(changed.subtracting(removed)), Array(removed))
+    func takeDiskChanges() -> (changed: [String], removed: [Departure]) {
+        defer { changed = []; removed = []; movedAway = [:] }
+        return (Array(changed.subtracting(removed)), removed.map { Departure(path: $0, movedTo: end(of: $0)) })
+    }
+
+    /// Where a note that moved, maybe more than once, is now; nil for a deletion.
+    private func end(of path: String) -> String? {
+        var passed: Set<String> = [path], at = path
+        while let next = movedAway[at], passed.insert(next).inserted { at = next }
+        return at == path ? nil : at
     }
 
     var trackedCount: Int { state.count }
@@ -579,6 +588,8 @@ actor CloudSyncEngine {
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
+            // Also of a note never here: a move may have passed through it.
+            movedAway[change.path] = change.movedTo
             // Deleted in Kore Cloud. A note born here since this device
             // joined was never the one deleted there: it stays.
             if localSource == nil || untouched || (base == nil && state.joining) {
@@ -723,13 +734,36 @@ actor CloudSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return
         }
-        for change in removals { try land(change) }
+        // Capitals tell notes apart in Kore Cloud, not on a Mac's disk.
+        let staying = removals.isEmpty ? [:] : Dictionary(
+            Set(state.paths).subtracting(removals.map(\.path)).map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for change in removals {
+            if change.source == nil, let kept = staying[change.path.lowercased()], try respell(change.path, as: kept) { continue }
+            try land(change)
+        }
         for twin in state.deferredTwins {
             if try landTwin(twin) { _ = state.takeDeferred(twin) }
         }
         state.setCursor(cursor)
         state.joining = false
         state.save()
+    }
+
+    /// The old path of a move that changed only capitals is the note itself:
+    /// its file takes the new name instead of going to the trash. False when
+    /// the two are files of their own.
+    private func respell(_ path: String, as kept: String) throws -> Bool {
+        let old = vault.url(for: path), new = vault.url(for: kept)
+        let number = { (url: URL) in
+            try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
+        }
+        guard let file = number(old), file == number(new) else { return false }
+        guard rename(old.path, new.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        state.forget(path)
+        removed.insert(path)
+        movedAway[path] = kept
+        changed.insert(kept)
+        return true
     }
 
     private func isOwnDeletion(_ change: CloudChange) -> Bool {

@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.48'
-    CURRENT_PROJECT_VERSION: '202612231350'
+    MARKETING_VERSION: '0.2.50'
+    CURRENT_PROJECT_VERSION: '202612232000'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -90,6 +90,9 @@ targets:
       # Pictures as solid blocks: the caret rules both editors share.
       - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
         group: Shared
+      # A paragraph's lines without the empty one TextKit hangs on the last.
+      - path: ../ios-native/KoreNative/UI/OwnLines.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
       # Which vault files play or draw in a note.
@@ -112,6 +115,10 @@ targets:
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/Once.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TitleRename.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift
         group: Shared
@@ -186,8 +193,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac
+        # The file on disk stays "Kore Native.app": installed copies, their
+        # updates, the agents' configs and Chrome all name that path, and the
+        # older app may own Kore.app beside it. What people read is Kore, from
+        # KoreMac/Resources/en.lproj/InfoPlist.strings: macOS shows that name
+        # only while CFBundleDisplayName here equals the file's name. Never
+        # name the executable Kore: on a Mac disk it is the same file as the
+        # `kore` CLI beside it.
         PRODUCT_NAME: Kore Native
-        # Its own icon (the mark in Kore's accent), so it never reads as Kore in the Dock.
+        # Its own icon (the mark in Kore's accent), so it never reads as Kore T in the Dock.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
@@ -202,6 +216,8 @@ targets:
     info:
       path: KoreMac/Info.plist
       properties:
+        CFBundleName: Kore
+        LSHasLocalizedDisplayName: true
         ITSAppUsesNonExemptEncryption: false
         # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
         # its own, so no text view or list takes it as plain text.
@@ -264,14 +280,43 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/LinkFollowTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
+      # The rules both apps' type tables share.
+      - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeTableModelTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeViewsEditTests.swift
         group: Shared
       # So are the cards' pictures.
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyEmbedTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyMarksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyLinksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReconnectTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatModelMenuTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

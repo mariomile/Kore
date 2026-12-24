@@ -137,6 +137,14 @@ enum KoreAccent: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The chat composer's light; a colour picked by hand has no brighter
+    /// tone of its own, so one is mixed.
+    var glow: GlowTones {
+        if let accent = KoreTokensGen.Accent(rawValue: rawValue) { return .of(accent, on: KoreTokensGen.Theme(rawValue: UserDefaults.standard.string(forKey: MacAppearance.themeKey) ?? "")) }
+        let base = MacAppearance.customInks(dark: true)[.accent] ?? Self.c(0x4F46E5)
+        return GlowTones(accent: Color(nsColor: base), bright: Color(nsColor: AccentMix.mix(base, toward: .white, 0.25)))
+    }
+
     /// The swatch: the light accent.
     var swatch: Color { Color(nsColor: inks(dark: false)?[.accent] ?? Self.c(0x4F46E5)) }
 }

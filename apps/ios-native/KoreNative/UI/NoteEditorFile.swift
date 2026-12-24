@@ -12,8 +12,18 @@ extension NoteEditor.Coordinator {
         guard let onTitleSettled, !retired, chrome.inlineName == nil, vault.naming.daily.date(of: path) == nil,
               let text = textView?.textStorage.string, let title = TitleRename.title(of: text),
               NoteNaming.fold(title) != NoteNaming.fold(titleAtOpen ?? "") else { return }
+        let old = titleAtOpen
         // After the save in flight: the queue is serial.
-        io.async { DispatchQueue.main.async { onTitleSettled(title) } }
+        io.async { DispatchQueue.main.async { onTitleSettled(title, old) } }
+    }
+
+    /// The page goes on from what the file holds. A title written elsewhere
+    /// took its links along there; one typed here has not yet, whatever else
+    /// changed in the note.
+    private func tookIn(_ disk: String) {
+        let title = TitleRename.title(of: fromDisk(disk))
+        if title != TitleRename.title(of: fromDisk(base)) { titleAtOpen = title }
+        base = disk
     }
 
     @discardableResult
@@ -22,7 +32,7 @@ extension NoteEditor.Coordinator {
         ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
         let disk = (try? vault.read(path)) ?? ""
         PerfBench.lap("read")
-        base = disk
+        tookIn(disk)
         // A private note never asks the web about its links (Kore's note pane).
         readPrivacy(disk)
         crlf = disk.contains("\r\n")
@@ -252,7 +262,7 @@ extension NoteEditor.Coordinator {
                         IntentInbox.shared.notice = "Couldn\u{2019}t load the other version. Yours is still saved."
                         return
                     }
-                    self.base = theirs
+                    self.tookIn(theirs)
                     if let view = self.textView { self.reloadKeepingPlace(caret: view.selectedRange) }
                     self.onSaved(theirs, .saved)
                 }
@@ -332,7 +342,7 @@ extension NoteEditor.Coordinator {
             return
         }
         let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
-        base = disk
+        tookIn(disk)
         // A private note never asks the web about its links (Kore's note pane).
         readPrivacy(merged)
         guard merged != mine else { return }

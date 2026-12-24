@@ -64,7 +64,7 @@ struct Vault: Sendable {
     /// Every note, newest first, checked against the files as they are now.
     /// `progress` hears how far the first read is, paced (`ProgressPacer`).
     func listNotes(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) -> [NoteSummary] {
-        guard let index else { return listByWalking() }
+        guard let index else { return listByWalking(.note) }
         index.refresh(progress: progress)
         return indexedNotes()
     }
@@ -88,7 +88,7 @@ struct Vault: Sendable {
 
     /// Every note as the index has it, without another look at the folder.
     func indexedNotes() -> [NoteSummary] {
-        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking() }
+        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking(.note) }
         var aliases: [String: [String]] = [:]
         for (path, alias) in index.rows("SELECT note_path, alias FROM aliases ORDER BY rowid", [], { ($0.text(0), $0.text(1)) }) { aliases[path, default: []].append(alias) }
         return notes.map { note in
@@ -99,9 +99,22 @@ struct Vault: Sendable {
         }
     }
 
+    private static let pinnedDaysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
+
+    /// The pinned daily notes, which no list of notes holds.
+    func pinnedDays() -> [NoteSummary] {
+        guard let index, let days = try? index.current(Self.pinnedDaysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
+        return days
+    }
+
+    /// The pinned days an earlier listing stored, beside `storedNotes`.
+    func storedPinnedDays() -> [NoteSummary] {
+        index?.rowsNow(Self.pinnedDaysQuery, [], { NoteSummary($0) }) ?? []
+    }
+
     /// A widget or the share sheet has no index, and the app's may fail (a
     /// full disk): the folder, and the first 4 KB of each note, in parallel.
-    private func listByWalking() -> [NoteSummary] {
+    private func listByWalking(_ kind: IndexedNote.Kind) -> [NoteSummary] {
         let layout = NoteLayout.load(root: root)
         let files = markdownPaths()
         var notes = [NoteSummary?](repeating: nil, count: files.count)
@@ -111,7 +124,7 @@ struct Vault: Sendable {
                 let (path, modified) = files[i]
                 let target = url(for: path)
                 let head = Self.readHead(target)
-                guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == .note else { return }
+                guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == kind else { return }
                 let parsed = NoteText.summarize(head: head, path: path, naming: layout.naming) { (try? read(path)) ?? head }
                 buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
             }
@@ -144,11 +157,16 @@ struct Vault: Sendable {
     /// the note with the strongest claim on the name (a day, a title, an
     /// alias, a file name). `waiting` is for every thread but the main one.
     func resolve(link: String, waiting: Bool = true) -> String? {
-        guard let index, let reference = NoteReference.wiki(link) else { return nil }
-        func path(_ sql: String, _ value: String) -> String? {
-            let found = waiting ? index.rows(sql, [.text(value)]) { $0.text(0) } : index.rowsNow(sql, [.text(value)]) { $0.text(0) }
-            return found.first
+        guard let index else { return nil }
+        return Self.resolve(link: link) { sql, value in
+            waiting ? index.rows(sql, [value]) { $0.text(0) } : index.rowsNow(sql, [value]) { $0.text(0) }
         }
+    }
+
+    /// `resolve(link:)`, for a caller with its own way to ask the index.
+    static func resolve(link: String, asking rows: (String, SQLite.Value) -> [String]) -> String? {
+        guard let reference = NoteReference.wiki(link) else { return nil }
+        func path(_ sql: String, _ value: String) -> String? { rows(sql, .text(value)).first }
         if let exact = reference.path, let found = path("SELECT path FROM notes WHERE path_key = ? AND kind != 'template' ORDER BY path LIMIT 1", TextRules.foldPath(exact)) { return found }
         guard let key = reference.key, !key.isEmpty else { return nil }
         return path("SELECT note_path FROM note_keys WHERE key = ?", key)
@@ -350,8 +368,11 @@ struct Vault: Sendable {
     /// in `folder`, never over a file there. Nothing is written when it fails.
     func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            // No link could name a file with one.
+            .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = stem.isEmpty ? "Untitled" : stem
+        // A line turned into a note can be long.
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2
@@ -407,9 +428,9 @@ struct Vault: Sendable {
     /// The two notes a new vault starts with.
     private static let starterNotes = [
         ("Welcome.md", """
-        # Welcome to Kore Native
+        # Welcome to Kore
 
-        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+        Your notes are plain Markdown files in a folder you own.
 
         - [ ] Open a note, type, and go back
         - [x] Every change is saved to the vault on disk
@@ -420,12 +441,28 @@ struct Vault: Sendable {
         ("Ideas.md", "# Ideas\n\nA place for loose thoughts.\n"),
     ]
 
+    /// The welcome note of the builds called Kore Native: vaults they started
+    /// still hold it, and it is just as untouched there.
+    private static let earlierStarterNotes = [
+        ("Welcome.md", """
+        # Welcome to Kore Native
+
+        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+
+        - [ ] Open a note, type, and go back
+        - [x] Every change is saved to the vault on disk
+        - Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac
+
+        > Speed first: the list, the editor and the save are all native.
+        """),
+    ]
+
     /// Deletes the starter notes when nobody changed them, so connecting
     /// Kore Cloud doesn't add them to the user's real vault.
     /// Returns the paths it removed, so the list can drop them.
     @discardableResult
     func removeUntouchedStarterNotes() -> [String] {
-        Self.starterNotes.compactMap { name, text in
+        (Self.starterNotes + Self.earlierStarterNotes).compactMap { name, text in
             guard (try? read(name))?.utf8.elementsEqual(text.utf8) == true,
                   (try? FileManager.default.removeItem(at: url(for: name))) != nil else { return nil }
             Vault.wrote(url(for: name))

@@ -46,14 +46,14 @@ enum FileActions {
 
     /// Renames the file (links follow) and keeps the page on it. `unmoved`
     /// runs when the file stays where it was: refused, or the same name once
-    /// the characters a file can't hold are cleaned.
-    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession, unmoved: @escaping () -> Void = {}) {
+    /// the characters a file can't hold are cleaned; `moved` gets the new path.
+    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession, unmoved: @escaping () -> Void = {}, moved: @escaping (String) -> Void = { _ in }) {
         Task {
             do {
                 let renamed = try await store.rename(note, to: title)
                 guard renamed.path != note.path else { return unmoved() }
-                PropertyPanelPrefs.shared.moved(from: note.path, to: renamed.path)
-                if session.route == .note(note.path) { session.go(.note(renamed.path)) }
+                moved(renamed.path)
+                session.follow(from: note.path, to: renamed.path)
             } catch {
                 unmoved()
                 fail(error, doing: "rename the note")
@@ -66,8 +66,7 @@ enum FileActions {
         Task {
             do {
                 let moved = try await store.move(note, toFolder: folder)
-                PropertyPanelPrefs.shared.moved(from: note.path, to: moved.path)
-                if session.route == .note(note.path) { session.go(.note(moved.path)) }
+                session.follow(from: note.path, to: moved.path)
             } catch { fail(error, doing: "move the note") }
         }
     }
@@ -93,26 +92,8 @@ enum FileActions {
         Task {
             do {
                 try await store.moveFolder(folder, to: destination)
-                PropertyPanelPrefs.shared.moved(from: folder, to: destination)
-                if session.route == .folder(folder) { session.go(.folder(destination)) }
+                session.follow(from: folder, to: destination)
             } catch { fail(error, doing: "move the folder") }
-        }
-    }
-
-    static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
-        let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
-        let alert = NSAlert()
-        alert.messageText = "Move “\((folder as NSString).lastPathComponent)” to Trash?"
-        alert.informativeText = count == 0 ? "The folder is empty." : "\(count) note\(count == 1 ? "" : "s") inside go with it. You can bring them back from Recently deleted."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task {
-            do {
-                try await store.trashFolder(folder)
-                if case .folder(let open) = session.route, open == folder || open.hasPrefix(folder + "/") { session.go(.allNotes) }
-            } catch { fail(error, doing: "move the folder to Trash") }
         }
     }
 }
@@ -135,12 +116,14 @@ struct MoveToMenu: View {
 enum FileMenu {
     @MainActor static func actions(_ path: String, store: VaultStore, session: MacSession) -> [MenuAction] {
         let vault = store.vault, url = vault.url(for: path)
-        func change(_ what: String, _ work: @escaping @Sendable () throws -> Void) {
+        func move(to folder: String) {
             Task {
                 do {
-                    try await Task.detached(priority: .userInitiated, operation: work).value
+                    let moved = try await Task.detached(priority: .userInitiated) { try vault.move(path, toFolder: folder) }.value
                     Vault.filesChanged([path])
-                } catch { FileActions.fail(error, doing: what) }
+                    session.follow(from: path, to: moved.path)
+                    await store.relinked(moved.relinked)
+                } catch { FileActions.fail(error, doing: "move the file") }
             }
         }
         return [
@@ -151,11 +134,9 @@ enum FileMenu {
                 NSPasteboard.general.setString(url.path, forType: .string)
             },
             .divider,
-            .moveTo(current: (path as NSString).deletingLastPathComponent, store: store) { folder in
-                change("move the file") { _ = try vault.move(path, toFolder: folder) }
-            },
+            .moveTo(current: (path as NSString).deletingLastPathComponent, store: store, pick: move),
             .divider,
-            .button("Move to Trash", destructive: true) { change("move the file to Trash") { _ = try vault.trash(path) } },
+            .button("Move to Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) },
         ]
     }
 }
@@ -255,6 +236,8 @@ extension FileActions {
         do {
             // A day not written yet starts empty (its first action makes it).
             let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+            // Any other missing note was trashed meanwhile, and stays there.
+            guard !missing || store.daily.date(of: path) != nil else { return false }
             let text = missing ? "" : try vault.read(path)
             let next = change(text)
             guard next != text else { return false }
@@ -272,13 +255,18 @@ extension FileActions {
     /// A pinned note dropped on another's place: every pinned note takes its
     /// place as its `pinned:` number (reorderPinnedNotes).
     static func movePinned(_ path: String, onto target: String, store: VaultStore, session: MacSession) {
-        var order = store.notes.pinnedInOrder.map(\.path)
+        var order = store.pinned.map(\.path)
         guard path != target, let from = order.firstIndex(of: path), let to = order.firstIndex(of: target) else { return }
         order.insert(order.remove(at: from), at: to)
         store.showPinOrder(order)
         for (place, path) in order.enumerated() {
             edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: String(place)) }
         }
+    }
+
+    /// Pins the note or the day at `path`, or unpins it, as its text says now (toggleNotePinned).
+    static func togglePin(_ path: String, store: VaultStore, session: MacSession) {
+        edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: NoteFrontmatter($0).pin.isPinned ? nil : "true") }
     }
 
     /// Takes a note off the Pinned shelf, whatever its row said (unpinNote).

@@ -1719,7 +1719,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in matches {
             s.removeAttribute(.koreLink, range: at(m.range))
             // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
-            if let embed = ImageEmbed.read(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+            if let embed = ImageEmbed.read(ns.substring(with: m.range)), ImageEmbed.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
                 s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
                 continue
             }
@@ -2689,18 +2689,6 @@ final class MarkerFragment: NSTextLayoutFragment {
                 card.fill()
             }
         }
-    }
-}
-
-extension NSTextLayoutFragment {
-    /// The paragraph's own lines. After a note's final newline TextKit hangs
-    /// the empty last line on the last paragraph's fragment, set down by that
-    /// paragraph's room above (a whole picture's, under a picture): a card,
-    /// a rule or a chevron that counts it draws far below its paragraph.
-    var ownLines: ArraySlice<NSTextLineFragment> {
-        let lines = textLineFragments
-        guard lines.count > 1, lines.last?.characterRange.length == 0 else { return lines[...] }
-        return lines.dropLast()
     }
 }
 

@@ -22,4 +22,29 @@ enum OptionColor: String, CaseIterable, Sendable {
     static func of(_ option: String, colors: [String: String] = [:]) -> OptionColor {
         colors[option].flatMap(OptionColor.init(rawValue:)) ?? hashed(option)
     }
+
+    /// A colour for each of a field's options: the definition's pick, else
+    /// the option's own hue, or the next free one when an option before it
+    /// has it already. Two options look alike only past eight of them.
+    static func palette(_ options: [String], colors: [String: String]) -> [String: OptionColor] {
+        var palette: [String: OptionColor] = [:]
+        for option in options { palette[option] = colors[option].flatMap(OptionColor.init(rawValue:)) }
+        var taken = Set(palette.values)
+        for option in options where palette[option] == nil {
+            let own = hashed(option), start = hashed.firstIndex(of: own) ?? 0
+            let free = (0..<hashed.count).map { hashed[(start + $0) % hashed.count] }.first { !taken.contains($0) }
+            palette[option] = free ?? own
+            taken.insert(free ?? own)
+        }
+        return palette
+    }
+}
+
+extension SchemaProperty {
+    /// The colours the field's options show with, the picked ones and the
+    /// rest: what every badge, dot and lane of the field is drawn from
+    /// (`colors` alone is what the definition stores).
+    var shownColors: [String: String] {
+        OptionColor.palette(options, colors: colors).mapValues(\.rawValue)
+    }
 }

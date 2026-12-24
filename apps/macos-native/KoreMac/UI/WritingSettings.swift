@@ -245,6 +245,7 @@ private struct DailyNotesSettings: View {
         do {
             try DailyLayout.save(folder: chosen, format: format, root: store.vault.root)
             store.reloadDaily()
+            Task { await store.load() }
             // The phones follow the new daily setup through Kore Cloud.
             LayoutPublisher.shared.publish(store.vault, to: session.cloud?.client)
             folder = store.daily.folder
@@ -324,9 +325,10 @@ private struct TemplatesSettings: View {
         guard !title.isEmpty else { return }
         if template.path.isEmpty {
             if let path = try? NoteTemplates.create(named: title, in: store.vault) { store.noteChangedOnDisk(path) }
-        } else if let path = try? NoteTemplates.rename(template.path, to: title, in: store.vault) {
+        } else if await store.settle(template.path), let path = try? NoteTemplates.rename(template.path, to: title, in: store.vault) {
             store.noteChangedOnDisk(template.path)
             store.noteChangedOnDisk(path)
+            session.follow(from: template.path, to: path)
         }
         store.onLocalChange?(nil)
         templates = NoteTemplates.list(in: store.vault)
@@ -334,7 +336,10 @@ private struct TemplatesSettings: View {
 
     private func remove(_ template: NoteTemplates.Entry) async {
         guard let store = session.store else { return }
-        if (try? NoteTemplates.trash(template.path, in: store.vault)) != nil { store.noteChangedOnDisk(template.path) }
+        if await store.settle(template.path), (try? NoteTemplates.trash(template.path, in: store.vault)) != nil {
+            store.noteChangedOnDisk(template.path)
+            session.leave([template.path])
+        }
         store.onLocalChange?(nil)
         templates = NoteTemplates.list(in: store.vault)
     }

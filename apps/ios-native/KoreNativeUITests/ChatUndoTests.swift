@@ -31,11 +31,20 @@ final class ChatUndoTests: XCTestCase {
         let ask = app.buttons["Summarize my week"]
         XCTAssertTrue(ask.waitForExistence(timeout: 10))
         ask.tap()
+        let status = app.buttons["chat.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "one line says what the AI does now")
+        shot("status")
         let undo = app.buttons["chat-undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 25), "the change line offers Undo")
         Thread.sleep(forTimeInterval: 2)
         XCTAssertTrue(dune().contains("status: done"), "the edit landed by itself")
+        XCTAssertTrue(status.label.hasPrefix("Worked"), "the line ends on what it did")
+        XCTAssertEqual(status.value as? String, "Collapsed")
         shot("undo")
+        status.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["chat.steps"].waitForExistence(timeout: 5), "a tap opens the steps")
+        shot("steps")
+        status.tap()
         undo.tap()
         XCTAssertTrue(app.staticTexts["Undone"].waitForExistence(timeout: 10))
         XCTAssertEqual(dune(), before, "Undo put the note back")

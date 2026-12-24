@@ -20,6 +20,8 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary]
     @State private var filter = ""
+    /// The index's last answer, which joins the titles a moment later.
+    @State private var bodies = BodyMatches()
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
@@ -51,7 +53,7 @@ struct NotesPage: View {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
             let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
-            let files: [VaultFile], tagged: Int, below: Bool
+            let files: [VaultFile], tagged: Int, below: Bool, said: [String: String]
         }
         var key: Key?
         var tagged: [NoteSummary] = []
@@ -66,7 +68,7 @@ struct NotesPage: View {
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
-                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }())
+                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }(), said: said)
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
             if filter.isEmpty { Self.kept[scope] = listing }
@@ -132,10 +134,38 @@ struct NotesPage: View {
             }
             await loadFiles()
         }
+        .task(id: BodyFilter(scope: scope, text: filterText, notes: store.notesVersion)) { await readBodies() }
         // Files moved or removed here, or brought by a sync.
         .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk).receive(on: RunLoop.main)) { _ in
             Task { await loadFiles() }
         }
+    }
+
+    /// What the text search answers for: asked again when a note changes.
+    private struct BodyFilter: Equatable {
+        let scope: Scope, text: String, notes: Int
+    }
+
+    /// The notes whose text says `text`, with the words they say it in.
+    private struct BodyMatches: Equatable {
+        var text = "", words: [String: String] = [:]
+    }
+
+    private var filterText: String { filter.trimmingCharacters(in: .whitespaces) }
+
+    /// The answer stands while its words are typed on; any other filter starts without it.
+    private var said: [String: String] { filterText.hasPrefix(bodies.text) ? bodies.words : [:] }
+
+    private func readBodies() async {
+        // One letter starts a word in nearly every note.
+        guard case .folder(let folder) = scope, filterText.count > 1 else {
+            if bodies != BodyMatches() { bodies = BodyMatches() }
+            return
+        }
+        let text = filterText
+        let found = await store.words(saying: text, under: folder)
+        guard !Task.isCancelled else { return }
+        bodies = BodyMatches(text: text, words: found)
     }
 
     private func loadFiles() async {
@@ -240,9 +270,9 @@ struct NotesPage: View {
         return "\(total.formatted()) \(noun)"
     }
 
-    /// The list layout's rows. All notes lists its files as rows of their own.
+    /// The list layout's rows, the files among the notes as rows of their own.
     private var rows: [NoteSummary] {
-        guard scope == .all else { return notes }
+        guard !shownFiles.isEmpty else { return notes }
         return cards.map { card in
             switch card {
             case .note(let note): note
@@ -252,8 +282,13 @@ struct NotesPage: View {
     }
 
     private var listedNotes: [NoteSummary] {
-        let q = filter.trimmingCharacters(in: .whitespaces)
-        let list = q.isEmpty ? scoped : scoped.filter { $0.matches(q) }
+        let text = filterText, said = self.said
+        let list = text.isEmpty ? scoped : scoped.compactMap { note in
+            guard let words = said[note.path] else { return note.matches(text) ? note : nil }
+            var note = note
+            note.preview = words
+            return note
+        }
         if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
         return list.sorted { $0.modified > $1.modified }
     }
@@ -264,8 +299,8 @@ struct NotesPage: View {
         let found: [VaultFile]
         switch scope {
         case .folder(let folder):
-            let q = filter.trimmingCharacters(in: .whitespaces)
-            found = files.filter { $0.folder == folder && (q.isEmpty || $0.name.localizedStandardContains(q)) }
+            let text = filterText
+            found = files.filter { $0.folder == folder && (text.isEmpty || $0.name.localizedStandardContains(text)) }
         case .all where show == ShowMenu.everything: found = files
         case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []
         case .type, .tag: found = []
@@ -326,7 +361,10 @@ struct NotesTable: View {
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
-                              NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
+                              // A file listed among the notes has a file's menu.
+                              NSMenu((note.path as NSString).pathExtension.lowercased() == "md"
+                                  ? NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) })
+                                  : FileMenu.actions(note.path, store: store, session: session))
                           })
         }
         .environment(\.notesGrid, grid)
@@ -406,6 +444,8 @@ struct TagChips: View {
     var max = 2
     /// A type column's chips: neutral tone, never a colour (§11 type chips).
     var neutral = false
+    /// A × stands over the chip's end.
+    var removing = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -415,6 +455,7 @@ struct TagChips: View {
                     .font(MacTokens.meta)
                     .foregroundStyle(neutral ? MacTokens.textSecondary : MacTokens.optionInk(color))
                     .lineLimit(1)
+                    .chipEnd(fading: removing)
                     .padding(.horizontal, MacTokens.space2)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(neutral ? MacTokens.surfaceHover : MacTokens.optionWash(color)))
@@ -570,7 +611,7 @@ struct NoteMenu: View {
             .button("Open in New Tab") { session.newTab(.note(note.path)) },
             .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
             .button("Open in New Window") { openWindow(note.path) },
-            .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
+            .button(note.pinned ? "Unpin" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
             .divider,
             .button("Rename…") { FileActions.rename(note, store: store, session: session) },
             .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
@@ -590,7 +631,7 @@ struct NoteMenu: View {
             },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
-            .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },
+            .button("Move to Trash", destructive: true) { FileActions.trash([note], store: store, session: session) },
         ]
     }
 }

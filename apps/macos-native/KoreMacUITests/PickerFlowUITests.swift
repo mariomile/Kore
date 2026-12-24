@@ -146,7 +146,7 @@ final class AwayCardFlowUITests: KoreFlowTestCase {
         // Runs of the other flow still there: Undo asks whose work.
         let row = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'picker.row' AND label == 'Gemini'")).firstMatch
         if row.waitForExistence(timeout: 3) { row.click() }
-        XCTAssertTrue(app.staticTexts["Undo Gemini's changes?"].firstMatch.waitForExistence(timeout: 10), "Undo asks first")
+        XCTAssertTrue(app.staticTexts["Undo Gemini’s changes?"].firstMatch.waitForExistence(timeout: 10), "Undo asks first")
         shot(app, "away-undo-ask")
         app.typeKey(.return, modifierFlags: [])
 

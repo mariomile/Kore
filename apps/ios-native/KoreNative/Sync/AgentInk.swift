@@ -173,52 +173,8 @@ final class AgentInk {
         }.reversed()
     }
 
-    /// Where `runs` (newest first) wrote in the note at `path`, as it reads
-    /// now: a stretch ends at the last of a run's lines in a row.
-    nonisolated static func stretches(of runs: [AgentRun], in path: String, text: String) -> [InkedStretch] {
-        guard !runs.isEmpty else { return [] }
-        let whole = text as NSString
-        var lines: [(line: String, range: NSRange)] = []
-        // Its properties are not lines of the page.
-        var location = NoteFrontmatter(text).bodyOffset
-        while location < whole.length {
-            let (range, next) = AgentActivity.line(at: location, in: whole)
-            let line = whole.substring(with: range).trimmingCharacters(in: .whitespaces)
-            if AgentActivity.hasWords(line) { lines.append((line, range)) }
-            location = next
-        }
-        var found: [InkedStretch] = []
-        var taken = Set<String>()
-        for run in runs {
-            let added = Set(run.addedLines(path))
-            guard !added.isEmpty else { continue }
-            var reasons: [String: String] = [:]
-            for write in run.writes where write.path == path {
-                for line in addedLines(from: write.before, to: write.after) { reasons[line] = write.why }
-            }
-            var whys: [String] = []
-            var last: InkedStretch?
-            func close() {
-                guard let stretch = last else { return }
-                found.append(stretch)
-                taken.insert(stretch.line)
-                (last, whys) = (nil, [])
-            }
-            for (line, range) in lines {
-                if added.contains(line), !taken.contains(line) {
-                    if let why = reasons[line], !why.isEmpty, !whys.contains(why) { whys.append(why) }
-                    last = InkedStretch(run: run, line: line, range: range, whys: whys)
-                } else {
-                    close()
-                }
-            }
-            close()
-        }
-        return found
-    }
-
-    /// One sentence per agent: "Claude edited 3 notes and added 1.", the
-    /// notes inside `folder` not counted.
+    /// One sentence per agent, the noun said once: "Claude added 1 note,
+    /// edited 2. Codex added 1." The notes inside `folder` are not counted.
     static func summary(_ runs: [AgentRun], leavingOut folder: String? = nil) -> [String] {
         var order: [String] = []
         var added: [String: Set<String>] = [:], edited: [String: Set<String>] = [:]
@@ -232,14 +188,17 @@ final class AgentInk {
                 }
             }
         }
-        func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+        var named = false
+        func count(_ paths: Set<String>, _ verb: String) -> String? {
+            guard !paths.isEmpty else { return nil }
+            defer { named = true }
+            return named ? "\(verb) \(paths.count)" : "\(verb) \(paths.count) note\(paths.count == 1 ? "" : "s")"
+        }
         return order.compactMap { agent in
             let made = added[agent] ?? []
             let changed = (edited[agent] ?? []).subtracting(made)
-            var parts: [String] = []
-            if !changed.isEmpty { parts.append("edited \(count(changed.count, "note"))") }
-            if !made.isEmpty { parts.append("added \(changed.isEmpty ? count(made.count, "note") : String(made.count))") }
-            return parts.isEmpty ? nil : "\(agent) \(parts.joined(separator: " and "))."
+            let parts = [count(made, "added"), count(changed, "edited")].compactMap(\.self)
+            return parts.isEmpty ? nil : "\(agent) \(parts.joined(separator: ", "))."
         }
     }
 

@@ -236,3 +236,78 @@ final class ChatModelMenuTests: XCTestCase {
         XCTAssertEqual(chat.context.map(\.path), ["a.md", "b.md", "c.md"])
     }
 }
+
+/// A reply that is stopped, or left behind, leaves the next one alone.
+@MainActor
+final class ChatStopTests: XCTestCase {
+    private let vault = Vault(root: FileManager.default.temporaryDirectory)
+
+    override func setUp() async throws { UserDefaults.standard.set(true, forKey: "KoreDemoChat") }
+    override func tearDown() async throws { UserDefaults.standard.removeObject(forKey: "KoreDemoChat") }
+
+    /// A chat whose reply is on its way.
+    private func asking(_ question: String) async throws -> ChatController {
+        let chat = ChatController()
+        chat.send(question, vault: vault) { _ in }
+        for _ in 0..<200 where chat.current.messages.last?.thinking?.text.isEmpty != false { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(chat.streaming)
+        return chat
+    }
+
+    func testAStoppedReplyLeavesTheNextOneAlone() async throws {
+        let chat = try await asking("First")
+        defer { chat.delete(chat.current.id) }
+        chat.stop()
+        XCTAssertFalse(chat.streaming)
+        chat.send("Second", vault: vault) { _ in }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(chat.streaming, "the second reply is still on")
+        XCTAssertEqual(chat.current.messages.count, 4)
+        XCTAssertNil(chat.current.messages[1].error)
+    }
+
+    func testANoteWrittenAsTheReplyStopsIsRecorded() async throws {
+        let path = "Stopped \(UUID().uuidString).md"
+        let (stream, reply) = AsyncThrowingStream<ChatEvent, Error>.makeStream()
+        reply.finish()
+        reply.report(VaultTools.Output(text: "", activity: ToolActivity(tool: "create_note", summary: "Created it"), wrote: [path]))
+        for _ in 0..<100 where !AIWrites.entries.contains(where: { $0.path == path }) { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(AIWrites.entries.contains { $0.path == path })
+        _ = stream
+    }
+
+    func testAChatLeftWhileItAnswersStaysInTheHistory() async throws {
+        let chat = try await asking("Left halfway")
+        let id = chat.current.id
+        chat.newChat()
+        XCTAssertFalse(chat.streaming)
+        let kept = chat.history.conversation(id)
+        XCTAssertEqual(kept?.messages.first?.text, "Left halfway")
+        XCTAssertNotNil(kept?.messages.last?.thinking?.durationMs, "its thinking came to an end")
+        chat.delete(id)
+    }
+
+    func testPickingTheChatThatIsAnsweringLeavesItAnswering() async throws {
+        let chat = try await asking("First")
+        defer { chat.delete(chat.current.id) }
+        chat.stop()
+        chat.send("Second", vault: vault) { _ in }
+        chat.open(chat.current.id)
+        XCTAssertTrue(chat.streaming)
+        XCTAssertEqual(chat.current.messages.count, 4, "the second question is still there")
+    }
+
+    func testAChatDeletedWhileItAnswersIsGoneUntilUndo() async throws {
+        let chat = try await asking("Delete me")
+        let id = chat.current.id
+        chat.delete(id)
+        XCTAssertNil(chat.history.conversation(id))
+        XCTAssertFalse(ChatHistory.storedIDs().contains(id))
+        chat.undoDelete()
+        XCTAssertEqual(chat.current.id, id)
+        XCTAssertFalse(chat.streaming)
+        XCTAssertNotNil(chat.current.messages.last?.thinking?.durationMs, "what it had thought so far is back")
+        XCTAssertEqual(ChatPreview.line(of: chat.current), "Stopped before the end")
+        chat.delete(id)
+    }
+}

@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import Kore_Native
 
-/// What ⌘Z and ⇧⌘Z leave on disk.
+/// What typing, ⌘Z and ⇧⌘Z leave on disk.
 @MainActor
 final class UndoSaveTests: XCTestCase {
     /// AppKit says nothing of an undo: the note is saved all the same, with no
@@ -31,16 +31,36 @@ final class UndoSaveTests: XCTestCase {
         editors.close()
     }
 
+    /// Keys that never pause are on disk too, two seconds after the first.
+    func testTypingWithoutAPauseIsSavedMeanwhile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("typing-save-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "One\n".write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
+        let editors = NoteEditors([EditorSession(path: "Note.md", vault: vault)]), view = editors.views[0]
+        settle()
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        for _ in 0..<30 {
+            view.insertText("a", replacementRange: view.selectedRange())
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertTrue(try vault.read("Note.md").hasPrefix("Oneaaaaa"), "saved between the keys")
+        settle()
+        XCTAssertEqual(try vault.read("Note.md"), view.string, "and whole once they stop")
+        editors.close()
+    }
+
     /// A save's delay, the save, and its answer.
     private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
 }
 
-/// Notes open side by side in one window, as splits are: they share its undo.
+/// Notes open side by side in one window, as splits are.
 @MainActor
 final class NoteEditors {
     let views: [MacNoteTextView]
     private let sessions: [EditorSession]
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
 
     init(_ sessions: [EditorSession]) {
         self.sessions = sessions

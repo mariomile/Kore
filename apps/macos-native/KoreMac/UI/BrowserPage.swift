@@ -26,14 +26,6 @@ import WebKit
             }
         }
 
-        var detail: String {
-            switch self {
-            case .duckduckgo: "Private search, the default"
-            case .google: "google.com"
-            case .bing: "bing.com"
-            }
-        }
-
         var home: String {
             switch self {
             case .duckduckgo: "https://duckduckgo.com/"
@@ -176,6 +168,25 @@ extension MacSession {
         MacBrowser.shared.load(url.absoluteString)
         go(.browser)
     }
+
+    /// A link in Markdown the app shows to read (an answer, a preview, an
+    /// embed): a note or a day opens here, also by its path as agents write
+    /// it (PR 937); one outside the vault does nothing. The rest is the web's.
+    func openReadLink(_ url: URL) {
+        if let target = ReplyLinks.target(of: url) {
+            // The note whose title the link shows; a day, a heading or a note
+            // not made yet as the editor opens them.
+            if MacMarkdownStyler.isoDay(target) == nil, !target.contains("#"), let note = store?.resolve(target) {
+                go(.note(note.path))
+            } else {
+                openLink(target)
+            }
+        } else if let scheme = url.scheme, scheme.lowercased() != "file" {
+            openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
+        } else if let store, let path = AnswerLinks.note(for: url.absoluteString, roots: [store.vault.root.path], resolve: { self.linkedNote($0)?.path }) {
+            go(.note(path))
+        }
+    }
 }
 
 struct BrowserPage: View {
@@ -210,7 +221,7 @@ struct BrowserPage: View {
                 StripButton(icon: clipped ? "Check" : "Sym-bookmark", size: 14, help: "Clip to note: saves this page to today’s daily note") {
                     Task {
                         let saved = await browser.clip()
-                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Could not clip the page", failed: !saved)
+                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Couldn’t clip the page", failed: !saved)
                         clipped = saved
                         try? await Task.sleep(for: .seconds(1.5))
                         clipped = false
@@ -223,7 +234,7 @@ struct BrowserPage: View {
             }
             .padding(.horizontal, NotesTable.inset - MacTokens.space2)
             .padding(.trailing, 20)
-            .frame(height: 56)
+            .frame(height: MacTokens.pageBar)
             ZStack {
                 BrowserView(view: browser.webView)
                 if let problem = browser.problem {

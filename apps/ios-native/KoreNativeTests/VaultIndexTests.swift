@@ -208,7 +208,7 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.listNotes().map(\.title), ["Alpha"])
         let path = try vault.createNote(named: "Beta", body: "About [[Alpha]] and zebras #animals")
         XCTAssertEqual(vault.search("zebra").map(\.path), [path])
-        XCTAssertEqual(vault.backlinks(to: "a.md").map(\.context), ["About [[Alpha]] and zebras #animals"])
+        XCTAssertEqual(vault.backlinks(to: "a.md").map(\.quotes), [[SourceQuote(offset: 0, pieces: [.words("About "), .here("Alpha"), .words(" and zebras #animals")])]])
         _ = try vault.save("# Beta\n\nNothing left.\n", to: path, base: try vault.read(path))
         XCTAssertEqual(vault.search("zebra"), [])
         XCTAssertEqual(vault.backlinks(to: "a.md"), [])
@@ -237,6 +237,44 @@ final class VaultIndexTests: XCTestCase {
             XCTAssertEqual(first?.preview.hasPrefix(words), true, first?.preview ?? "none")
         }
         XCTAssertEqual(Set(vault.search("almanack").map(\.path)), ["Input/Readwise/Books/The Almanack.md", "Input/Books/The Almanack.md"])
+    }
+
+    /// Words remembered from a sentence, without the small ones between
+    /// them, find the note that says them close together before short notes
+    /// that hold them apart; as typed still comes before that.
+    func testWordsCloseTogetherComeBeforeWordsApart() throws {
+        let filler = (1...400).map { "- Highlight \($0) about wealth and the long game." }.joined(separator: "\n")
+        let far = Array(repeating: "then", count: 12).joined(separator: " ")
+        try put("Book.md", "# Book\n\n\(filler)\n- Health, love, and your mission, in that order.\n")
+        try put("Apart.md", "# Apart\n\nHealth \(far) love \(far) mission.\n")
+        try put("Title love.md", "# Mission of love and health\n\nNothing here.\n")
+        for query in ["health love mission", "mission love health", "health love miss"] {
+            let found = vault.search(query)
+            XCTAssertEqual(found.map(\.path), ["Title love.md", "Book.md", "Apart.md"], query)
+            XCTAssertEqual(found.dropFirst().first?.preview.hasPrefix("…Health, love, and your mission"), true, found.dropFirst().first?.preview ?? "none")
+        }
+        try put("Typed.md", "# Typed\n\n\(filler)\n- Say health love mission.\n")
+        vault.index?.wrote(["Typed.md"])
+        XCTAssertEqual(vault.search("health love mission").map(\.path), ["Title love.md", "Typed.md", "Book.md", "Apart.md"])
+    }
+
+    /// A folder's filter hears of every note under it whose text says the
+    /// words, however many, the best hundred with the sentence. What it asks
+    /// is plain words, never a search operator.
+    @MainActor func testAFolderFilterFindsEveryNoteThatSaysTheWords() async throws {
+        let filler = Array(repeating: "Wealth and the long game.", count: 80).joined(separator: " ")
+        for number in 1...120 { try put("Books/Note \(number).md", "# Note \(number)\n\n\(filler)\n\nNothing else matters.\n") }
+        try put("Books/Deep/Inner.md", "# Inner\n\nNothing else matters.\n")
+        try put("Other.md", "# Other\n\nNothing else matters.\n")
+        let store = VaultStore(vault: vault, id: "test-folder-filter")
+        let found = await store.words(saying: "nothing else", under: "Books")
+        XCTAssertEqual(found.count, 121)
+        XCTAssertNil(found["Other.md"])
+        XCTAssertEqual(found.values.filter { $0.hasSuffix("Nothing else matters.") }.count, 100)
+        let literal = await store.words(saying: "-nothing", under: "Books")
+        XCTAssertEqual(literal.count, 121)
+        let everywhere = await store.words(saying: "nothing else", under: "")
+        XCTAssertEqual(everywhere.count, 122)
     }
 
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {

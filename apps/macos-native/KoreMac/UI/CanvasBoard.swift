@@ -11,6 +11,12 @@ import SwiftUI
 /// release, into the file. Zoom and fit at the bottom right.
 struct CanvasPage: View {
     let path: String
+    /// The board's file, when it is not one of the vault's.
+    var outside: OutsideFile? = nil
+    /// A locked file is looked at, never changed.
+    var editable = true
+    /// Goes up when a file outside the vault changed on disk.
+    var revision = 0
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var document: CanvasDocument?
@@ -34,6 +40,9 @@ struct CanvasPage: View {
     @State private var keys = CanvasKeyFocus()
     @GestureState private var pan: CGSize = .zero
 
+    /// Where the board's file is read and saved.
+    private var vault: Vault { outside?.home ?? store.vault }
+
     private var viewport: CanvasViewport {
         resting.moved(by: pan)
     }
@@ -51,7 +60,7 @@ struct CanvasPage: View {
                         .offset(viewport.offset)
                     selection(drawn, in: document, pane: geo.size)
                 } else if failed {
-                    EmptyState(icon: "AlertTriangle", title: "Can't read this canvas", detail: "The file isn't JSON Canvas.")
+                    EmptyState(icon: "AlertTriangle", title: "Couldn’t read this canvas", detail: "The file is damaged or was made by another app. Kore didn’t change it.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -73,8 +82,18 @@ struct CanvasPage: View {
             .background(ScrollWheel { delta, at, zooms in
                 resting = zooms ? resting.zoomed(by: exp(delta.height * 0.01), about: at) : resting.moved(by: delta)
             })
-            .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space3) }
-            .overlay(alignment: .bottomLeading) { if document != nil { addBox(geo.size).padding(MacTokens.space3) } }
+            .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space4) }
+            .overlay(alignment: .bottomLeading) { if document != nil, editable { addBox(geo.size).padding(MacTokens.space4) } }
+            .overlay(alignment: .topLeading) {
+                // A file outside the vault has its name in the line over the board.
+                if outside == nil {
+                    PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path), shortens: true)
+                        .floatingWords(on: MacTokens.surfaceApp)
+                        .frame(height: MacTokens.pageBar)
+                        .padding(.leading, NotesTable.inset)
+                        .padding(.trailing, PaneCorner.room(for: .canvas(path)))
+                }
+            }
             .background(CanvasKeys(focus: keys, remove: { if editing == nil { removeSelected() } }, escape: { select(nil) },
                                    pan: { resting = resting.moved(by: $0) }, zoom: { zoom(by: $0, in: geo.size) },
                                    fit: { fit(geo.size) }, undo: history.isEmpty ? nil : undo))
@@ -83,6 +102,7 @@ struct CanvasPage: View {
         }
         .task(id: path) { load() }
         .onChange(of: store.revision) { load() }
+        .onChange(of: revision) { load() }
     }
 
     private func zoomBox(_ size: CGSize) -> some View {
@@ -99,28 +119,29 @@ struct CanvasPage: View {
                 .monospacedDigit()
                 .frame(width: 44)
             StripButton(icon: "Plus", help: "Zoom in") { zoom(by: 1.2, in: size) }
-            StripButton(icon: "Locate", help: "Fit canvas") { fit(size) }
+            StripButton(icon: "Locate", help: "Show everything") { fit(size) }
         }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
+        .floatingPill()
     }
 
     /// Add a note, a text card or a group (canvas-toolbar.tsx CanvasAddTools),
     /// centred on what the board shows.
     private func addBox(_ size: CGSize) -> some View {
-        HStack(spacing: 0) {
-            StripButton(icon: "NotePlus", help: "Add note") { pickingNote = true }
-                .popover(isPresented: $pickingNote, arrowEdge: .top) {
-                    NotePicker(prompt: "Add note…", hint: "Choose the note to put on the canvas") { note in
-                        pickingNote = false
-                        add(.file(note.path), size)
+        HStack(spacing: 2) {
+            // A note's path in the vault means nothing in a file outside it.
+            if outside == nil {
+                CanvasTool(icon: "Note", title: "Note") { pickingNote = true }
+                    .popover(isPresented: $pickingNote, arrowEdge: .top) {
+                        NotePicker(prompt: "Add note…", hint: "Choose the note to put on the canvas") { note in
+                            pickingNote = false
+                            add(.file(note.path), size)
+                        }
                     }
-                }
-            StripButton(icon: "NoteEdit", help: "Add text card") { add(.text, size) }
-            StripButton(icon: "LayoutGrid", help: "Add group") { add(.group, size) }
+            }
+            CanvasTool(icon: "Pencil", title: "Text") { add(.text, size) }
+            CanvasTool(icon: "LayoutGrid", title: "Group") { add(.group, size) }
         }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
+        .floatingPill()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("canvas.add")
     }
@@ -202,7 +223,7 @@ struct CanvasPage: View {
     }
 
     private func card(_ node: CanvasDocument.Node, _ origin: CGPoint) -> some View {
-        CanvasCardView(node: node, editing: editing == node.id, commit: { text in
+        CanvasCardView(node: node, editing: editing == node.id, outside: outside, commit: { text in
             // Another card may be open by now: only this one closes.
             if editing == node.id { editing = nil }
             if let text { write { CanvasEdit.setText(&$0, id: node.id, text: text) } }
@@ -243,6 +264,7 @@ struct CanvasPage: View {
     }
 
     private func open(_ file: String) {
+        if let outside { return session.openLink(file, from: outside) }
         if CanvasDocument.isCanvas(file) { session.go(.canvas(file)) } else if file.lowercased().hasSuffix(".md") { session.go(.note(file)) } else {
             NSWorkspace.shared.open(store.vault.url(for: file))
         }
@@ -318,14 +340,16 @@ struct CanvasPage: View {
         guard let bounds = document?.bounds, size.width > 0 else { return }
         fitted = true
         let margin: CGFloat = 48
+        // The board starts under its name.
+        let height = size.height - MacTokens.pageBar
         let padded = bounds.insetBy(dx: -margin, dy: -margin)
-        let whole = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
+        let whole = min(1, max(0.1, min(size.width / padded.width, height / padded.height)))
         let zoom = readable ? max(whole, Self.readableZoom) : whole
         func place(_ room: CGFloat, _ length: CGFloat, _ start: CGFloat) -> CGFloat {
             room >= length * zoom ? (room - length * zoom) / 2 - start * zoom : margin - start * zoom
         }
         resting = CanvasViewport(zoom: zoom, offset: CGSize(width: place(size.width, bounds.width, bounds.minX),
-                                                           height: place(size.height, bounds.height, bounds.minY)))
+                                                           height: MacTokens.pageBar + place(height, bounds.height, bounds.minY)))
     }
     static let readableZoom: CGFloat = 0.9
 
@@ -336,7 +360,7 @@ struct CanvasPage: View {
     // MARK: The file
 
     private func load() {
-        let url = store.vault.url(for: path)
+        let url = vault.url(for: path)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { failed = true; return }
         if let parsed = try? CanvasDocument.parse(text) { if parsed != document { document = parsed } } else { failed = true }
     }
@@ -344,35 +368,73 @@ struct CanvasPage: View {
     /// Changes the file's JSON as it is on disk now: every key Kore doesn't
     /// touch, and a change made elsewhere meanwhile, is kept.
     private func write(_ change: (inout [String: Any]) -> Void) {
-        guard let before = try? Data(contentsOf: store.vault.url(for: path)) else { saveFailed(); return }
+        guard editable else { session.notify("This canvas is read only"); return }
         do {
-            guard let after = try CanvasEdit.apply(change, to: before) else { return }
-            if save(after) { history = Array((history + [(before, after)]).suffix(Self.undoDepth)) }
+            var step: (before: Data, after: Data)?
+            try changeFile { before in
+                guard let after = try CanvasEdit.apply(change, to: before) else { return nil }
+                step = (before, after)
+                return after
+            }
+            guard let step else { return }
+            history = Array((history + [step]).suffix(Self.undoDepth))
+            load()
         } catch { saveFailed() }
     }
     static let undoDepth = 50
+
+    /// A board of the vault may be rewritten meanwhile, as a note it names moves.
+    private func changeFile(_ next: (Data) throws -> Data?) throws {
+        guard outside == nil else { return try vault.changeFile(path, next) }
+        try CanvasFollow.writing.withLock { try vault.changeFile(path, next) }
+    }
 
     /// Puts the file back as it was before this board's last edit, unless
     /// someone else changed it since: that would throw their change away.
     private func undo() {
         guard let last = history.popLast() else { return }
-        guard (try? Data(contentsOf: store.vault.url(for: path))) == last.after else {
-            history = []
-            session.notify("This canvas changed elsewhere, so there’s nothing to undo")
-            return
-        }
-        if save(last.before) { select(nil) }
-    }
-
-    private func save(_ data: Data) -> Bool {
-        let url = store.vault.url(for: path)
-        guard (try? data.write(to: url, options: .atomic)) != nil else { saveFailed(); return false }
-        Vault.wrote(url)
-        load()
-        return true
+        do {
+            var undone = false
+            try changeFile { now in
+                undone = now == last.after
+                return undone ? last.before : nil
+            }
+            guard undone else {
+                history = []
+                session.notify("This canvas changed elsewhere, so there’s nothing to undo")
+                return
+            }
+            load()
+            select(nil)
+        } catch { saveFailed() }
     }
 
     private func saveFailed() { session.notify("Couldn’t save the canvas", failed: true) }
+}
+
+/// What the board can take, by name: a note, a text card, a group.
+private struct CanvasTool: View {
+    let icon: String
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textSecondary)
+                Text(title).font(MacTokens.control).foregroundStyle(MacTokens.text)
+            }
+            .fixedSize()
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: MacTokens.space8)
+            .background(Capsule().fill(hovering ? MacTokens.surfaceHover : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .onPointer { hovering = $0 }
+        .accessibilityLabel("Add \(title.lowercased())")
+    }
 }
 
 /// An arrow's click target: its curve, widened to `width` either side.

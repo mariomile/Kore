@@ -30,9 +30,12 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
     var picture: MacCardPicture?
     private var height: CGFloat { MacMarkdownStyler.cardHeight(under: picture) }
 
+    /// The block gap over the card, part of the fragment.
+    private var gap: CGFloat { textLineFragments.first?.typographicBounds.minY ?? 0 }
+
     /// Where the card draws, in the text container.
     var cardRect: CGRect {
-        CGRect(x: 0, y: layoutFragmentFrame.minY, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width,
+        CGRect(x: 0, y: layoutFragmentFrame.minY + gap, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width,
                height: height)
     }
 
@@ -43,7 +46,7 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
 
     override func draw(at point: CGPoint, in context: CGContext) {
         let width = max(0, (textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width))
-        let card = CGRect(x: point.x, y: point.y, width: width, height: height)
+        let card = CGRect(x: point.x, y: point.y + gap, width: width, height: height)
         let box = CGRect(x: card.minX, y: card.maxY - MacMarkdownStyler.cardHeight, width: width, height: MacMarkdownStyler.cardHeight)
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)

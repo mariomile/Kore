@@ -1,0 +1,131 @@
+import Foundation
+import Observation
+
+/// One thing the AI does while a reply is on its way.
+enum ChatNow: Equatable, Sendable {
+    case thinking, writing
+    /// The connection dropped; asking the model again.
+    case reconnecting
+    /// A tool at work, with the notes the call names (paths or titles).
+    case using(String, notes: [String])
+
+    /// The line's icon and words.
+    func status(name: (String) -> String) -> ChatStatus {
+        switch self {
+        case .thinking: ChatStatus(icon: "Sparkles", words: "Thinking")
+        case .writing: ChatStatus(icon: "Pencil", words: "Writing the answer")
+        case .reconnecting: ChatStatus(icon: "Refresh", words: "Reconnecting")
+        case .using(let tool, let notes):
+            ChatStatus(icon: ToolActivity(tool: tool, summary: "").icon, words: Self.words(tool, notes, name))
+        }
+    }
+
+    /// The words for outside Kore, a locked screen included: no note is named.
+    var outside: String {
+        guard case .using(let tool, _) = self else { return status { $0 }.words }
+        return Self.words(tool, [], { $0 })
+    }
+
+    private static func words(_ tool: String, _ notes: [String], _ name: (String) -> String) -> String {
+        switch tool {
+        case "read_notes" where notes.count > 1: "Reading \(notes.count) notes"
+        case "read_notes": "Reading \(notes.first.map(name) ?? "your notes")"
+        case "edit_note", "append_to_note", "set_note_property", "set_note_type": "Updating \(notes.first.map(name) ?? "a note")"
+        case _ where tool.hasPrefix("mcp__"): "Using " + (tool.components(separatedBy: "__")[1].replacing(#/[_-]+/#, with: " "))
+        default: phrases[tool] ?? "Working"
+        }
+    }
+
+    private static let phrases: [String: String] = [
+        "search_notes": "Searching your notes",
+        "read_assets": "Looking at your attachments",
+        "list_recent_notes": "Looking at your recent notes",
+        "list_daily_notes": "Looking at your daily notes",
+        "list_collection": "Looking through a collection",
+        "list_tags": "Looking at your types",
+        "list_tag_icons": "Choosing an icon",
+        "set_tag_icon": "Setting an icon",
+        "set_tag_schema": "Updating a type",
+        "open_web_page": "Opening a web page",
+        "read_web_page": "Reading the web page",
+        "remember": "Saving a memory",
+        "forget": "Clearing a memory",
+        "open_loop": "Opening a loop",
+        "update_loop": "Updating a loop",
+        "close_loop": "Closing a loop",
+        "record_decision": "Recording a decision",
+        "log_episode": "Logging this session",
+        "list_tasks": "Looking at your tasks",
+        "add_to_today": "Adding to today\u{2019}s note",
+        "create_note": "Writing a new note",
+        "complete_task": "Ticking a task",
+        "task": "Asking a helper",
+    ]
+}
+
+/// What the AI is doing, as the stream tells it. Most tools are over in a few
+/// milliseconds, so the last one is kept for the line to say in its turn.
+struct ChatProgress: Equatable, Sendable {
+    private(set) var now = ChatNow.thinking
+    private var lastTool = ChatNow.thinking
+    /// How many tools have begun: tells the line one it hasn't said yet.
+    private(set) var begun = 0
+
+    mutating func take(_ event: ChatEvent) {
+        switch event {
+        case .reasoning, .ended: now = .thinking
+        // An empty piece opens a block; its words are still to come.
+        case .text(let words): if !words.isEmpty { now = .writing }
+        case .began(let tool, let notes):
+            now = .using(tool, notes: notes)
+            lastTool = now
+            begun += 1
+        case .again: now = .reconnecting
+        case .activity, .wrote, .checkpoint: break
+        }
+    }
+
+    /// What the line says next, having said the tools up to `said`.
+    func next(said: Int) -> ChatNow { begun == said ? now : lastTool }
+}
+
+/// The one line over an answer: an icon while the AI works, and its words.
+struct ChatStatus: Equatable, Sendable {
+    let icon: String?
+    let words: String
+
+    /// How long a phrase stays before the next one takes its place.
+    static let stay: TimeInterval = 1
+
+    /// What is left of a phrase's stay.
+    static func wait(since: Date, now: Date) -> TimeInterval { max(0, stay - now.timeIntervalSince(since)) }
+}
+
+extension ChatEvent {
+    /// A tool call starts, with the notes its input names.
+    static func began(_ tool: String, input: [String: Any]) -> ChatEvent {
+        .began(tool, notes: input["paths"] as? [String] ?? (input["path"] as? String).map { [$0] } ?? [])
+    }
+}
+
+/// The words for what the AI does now, each on screen long enough to be read.
+@MainActor
+@Observable
+final class ChatPhrase {
+    private(set) var shown: ChatStatus?
+    @ObservationIgnored private var since = Date.distantPast
+    /// The tools said so far, or skipped for a newer one.
+    @ObservationIgnored private var said = 0
+
+    /// Says a tool not yet said, then what goes on now, each in its turn.
+    func follow(_ progress: ChatProgress, name: (String) -> String) async {
+        while true {
+            try? await Task.sleep(for: .seconds(ChatStatus.wait(since: since, now: Date())))
+            guard !Task.isCancelled else { return }
+            let next = progress.next(said: said).status(name: name)
+            if next != shown { (shown, since) = (next, Date()) }
+            guard said != progress.begun else { return }
+            said = progress.begun
+        }
+    }
+}

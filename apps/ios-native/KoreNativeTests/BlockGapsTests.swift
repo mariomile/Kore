@@ -24,33 +24,292 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(breaks("- a\n  \n- b"), [1], "a line of spaces is blank too")
     }
 
-    func testBlankLinesBeforeTheFirstBlockOrAfterTheLastAllShow() {
+    /// What stays after the blocks holding `lines` are deleted together.
+    private func without(_ lines: String..., in text: String) -> String {
+        let ns = text as NSString
+        let gone = BlockOps.removals(of: lines.map { BlockModel.block(at: ns.lineRange(for: ns.range(of: $0)), in: ns) }, in: ns)
+        return gone.reversed().reduce(ns) { $0.replacingCharacters(in: $1, with: "") as NSString } as String
+    }
+
+    func testABlockTakenOutLeavesNoEmptyLine() {
+        XCTAssertEqual(without("B", in: "A\n\nB\n\nC\n"), "A\n\nC\n", "one break stays between its neighbours")
+        XCTAssertEqual(without("B", in: "# T\n\nB\n\nC\n"), "# T\n\nC\n", "right under the title")
+        XCTAssertEqual(without("B", in: "---\ntags: [a]\n---\n\nB\n\nC\n"), "---\ntags: [a]\n---\n\nC\n")
+        XCTAssertEqual(without("A", in: "A\n\nB\n"), "B\n", "the first")
+        XCTAssertEqual(without("B", in: "A\n\nB\n"), "A\n", "the last")
+        XCTAssertEqual(without("B", in: "A\n\nB"), "A", "the last with no newline")
+        XCTAssertEqual(without("A", in: "A\n"), "")
+        // The empty lines the person put there stay.
+        XCTAssertEqual(without("B", in: "A\n\n\nB\n\nC\n"), "A\n\n\nC\n")
+        // Blocks that touch keep the one break they had.
+        XCTAssertEqual(without("- b", in: "- a\n- b\n\nC\n"), "- a\n\nC\n")
+        XCTAssertEqual(without("- b", in: "A\n\n- b\n- c\n"), "A\n\n- c\n")
+        XCTAssertEqual(without("- b", in: "- a\n- b\n- c\n"), "- a\n- c\n")
+    }
+
+    func testBlocksTakenOutTogetherLeaveNoEmptyLine() {
+        XCTAssertEqual(without("B", "C", in: "A\n\nB\n\nC\n\nD\n"), "A\n\nD\n")
+        XCTAssertEqual(without("C", "D", in: "A\n\nB\n\nC\n\nD"), "A\n\nB")
+        XCTAssertEqual(without("A", "C", in: "A\n\nB\n\nC\n"), "B\n")
+        XCTAssertEqual(without("A", "B", in: "A\n\nB"), "")
+        XCTAssertEqual(without("A", "B", in: "A\n\nB\n\nC\n"), "C\n")
+        XCTAssertEqual(without("- b", "- c", in: "A\n\n- b\n- c\n\nD\n"), "A\n\nD\n", "items that touch")
+        XCTAssertEqual(without("A", "B", in: "A\n\n\nB\n\nC\n"), "C\n")
+    }
+
+    /// `text` once the blocks holding `lines` are dropped at the start of the
+    /// line holding `target`, or at the end of the text; nil when they stay.
+    private func dropping(_ lines: String..., before target: String?, in text: String) -> String? {
+        let ns = text as NSString
+        let blocks = lines.map { BlockModel.block(at: ns.lineRange(for: ns.range(of: $0)), in: ns) }
+        let place = target.map { ns.lineRange(for: ns.range(of: $0)).location } ?? ns.length
+        guard let move = BlockOps.relocate(blocks, to: place, in: ns) else { return nil }
+        let result = ns.replacingCharacters(in: move.edit.range, with: move.edit.replacement) as NSString
+        for (start, line) in zip(move.starts, lines) {
+            XCTAssertTrue(result.substring(from: start).hasPrefix(line), "\(line) starts at \(start) of \(result.debugDescription)")
+        }
+        return result as String
+    }
+
+    func testABlockDraggedKeepsOneBreakOnEachSide() {
+        let text = "A\n\nB\n\nC\n\nD\n"
+        XCTAssertEqual(dropping("B", before: "D", in: text), "A\n\nC\n\nB\n\nD\n")
+        XCTAssertEqual(dropping("C", before: "B", in: text), "A\n\nC\n\nB\n\nD\n")
+        XCTAssertEqual(dropping("A", before: nil, in: text), "B\n\nC\n\nD\n\nA\n")
+        XCTAssertEqual(dropping("D", before: "A", in: text), "D\n\nA\n\nB\n\nC\n")
+        XCTAssertEqual(dropping("C", before: "A", in: "A\n\nB\n\nC"), "C\n\nA\n\nB", "with no final newline")
+        XCTAssertEqual(dropping("A", before: nil, in: "A\n\nB"), "B\n\nA")
+        XCTAssertNil(dropping("B", before: "C", in: text), "right where it is")
+        XCTAssertEqual(dropping("C", before: "B", in: "---\ntags: [a]\n---\nB\n\nC\n"), "---\ntags: [a]\n---\nC\n\nB\n")
+        // A drop on the blank line itself, right under the block above it.
+        let ns = text as NSString
+        XCTAssertEqual(BlockOps.relocate([NSRange(location: 3, length: 2)], to: 8, in: ns).map { ns.replacingCharacters(in: $0.edit.range, with: $0.edit.replacement) },
+                       "A\n\nC\n\nB\n\nD\n")
+    }
+
+    /// The first block stands right under the properties, or a heading: it
+    /// is apart all the same, and never lands glued to the words over it.
+    func testABlockUnderThePropertiesOrAHeadingStandsApart() {
+        let properties = "---\ntags: [a]\n---\n"
+        XCTAssertEqual(dropping("A", before: nil, in: properties + "A\n\nB\n\nC\n"), properties + "B\n\nC\n\nA\n")
+        XCTAssertEqual(dropping("A", before: "C", in: properties + "A\n\nB\n\nC\n"), properties + "B\n\nA\n\nC\n")
+        XCTAssertEqual(dropping("A", before: nil, in: "# H\nA\n\nB\n\nC\n"), "# H\n\nB\n\nC\n\nA\n")
+        XCTAssertEqual(dropping("C", before: "A", in: "# H\nA\n\nB\n\nC\n"), "# H\nC\n\nA\n\nB\n")
+    }
+
+    func testBlocksGoWithNoEmptyLineAndThePersonsWordsUnderAPostStay() {
+        func left(_ words: [String], in text: String) -> String {
+            let ns = text as NSString
+            return PostBlock.removals(of: words.map { BlockModel.block(at: ns.lineRange(for: ns.range(of: $0)), in: ns) }, in: ns)
+                .reversed().reduce(ns) { $0.replacingCharacters(in: $1.range, with: $1.replacement) as NSString } as String
+        }
+        XCTAssertEqual(left(["B"], in: "A\n\nB\n\nC\n"), "A\n\nC\n")
+        XCTAssertEqual(left(["B", "C"], in: "A\n\nB\n\nC\n\nD\n"), "A\n\nD\n")
+    }
+
+    func testItemsAndLinesThatTouchStayTogetherWhenDragged() {
+        XCTAssertEqual(dropping("- c", before: "- b", in: "- a\n- b\n- c\n"), "- a\n- c\n- b\n")
+        XCTAssertEqual(dropping("- a", before: nil, in: "- a\n- b\n- c"), "- b\n- c\n- a")
+        XCTAssertEqual(dropping("a", before: nil, in: "a\nb\nc"), "b\nc\na")
+        XCTAssertEqual(dropping("- x", before: "- b", in: "- a\n- b\n\nP\n\n- x\n"), "- a\n- x\n- b\n\nP\n", "an item on its own joins the list")
+        XCTAssertEqual(dropping("P", before: "- b", in: "- a\n- b\n\nP\n"), "- a\n\nP\n\n- b\n", "a paragraph never reads as the item above it")
+        XCTAssertEqual(dropping("- a", before: nil, in: "- a\n\t- one\n- b\n"), "- b\n- a\n\t- one\n", "with its children")
+    }
+
+    func testBlocksDraggedTogetherLandInOrder() {
+        let text = "A\n\nB\n\nC\n\nD\n"
+        XCTAssertEqual(dropping("A", "C", before: nil, in: text), "B\n\nD\n\nA\n\nC\n")
+        XCTAssertEqual(dropping("B", "D", before: "A", in: text), "B\n\nD\n\nA\n\nC\n")
+        XCTAssertEqual(dropping("- a", "- c", before: nil, in: "- a\n- b\n- c\n- d"), "- b\n- d\n- a\n- c")
+        XCTAssertNil(dropping("B", "C", before: "D", in: text))
+        XCTAssertEqual(dropping("- a", "\t- one", before: nil, in: "- a\n\t- one\n- b\n"), "- b\n- a\n\t- one\n", "a child in its picked parent")
+    }
+
+    /// Whatever the note, a drag or a delete keeps every other line, in order.
+    func testDragsAndDeletesLoseNoLine() {
+        var random = SystemRandomNumberGenerator()
+        let pieces = ["A", "B", "- a", "\t- b", "> q", "# H", "", "", ""]
+        let words = { (text: String) in text.components(separatedBy: "\n").filter { !BlockModel.isBlank($0) } }
+        for _ in 0..<2000 {
+            let lines = (0..<Int.random(in: 1...8, using: &random)).enumerated().map { index, _ in
+                let piece = pieces.randomElement(using: &random)!
+                return piece.isEmpty ? "" : piece + "\(index)"
+            }
+            let text = lines.joined(separator: "\n") + (Bool.random(using: &random) ? "\n" : "")
+            let ns = text as NSString
+            let blocks = BlockModel.blocks(in: NSRange(location: 0, length: ns.length), of: ns) { line in
+                BlockModel.isBlank(ns.substring(with: line)) ? nil : BlockModel.block(at: line, in: ns)
+            }
+            let picked = blocks.filter { _ in Int.random(in: 0..<3, using: &random) == 0 }
+            guard !picked.isEmpty else { continue }
+            let taken = picked.flatMap { words(ns.substring(with: $0)) }
+            let stay = words(text).filter { !taken.contains($0) }
+            let left = BlockOps.removals(of: picked, in: ns).reversed().reduce(ns) { $0.replacingCharacters(in: $1, with: "") as NSString }
+            XCTAssertEqual(words(left as String), stay, "deleting \(taken) from \(text.debugDescription)")
+            let target = (blocks.map(\.location) + [ns.length]).randomElement(using: &random)!
+            guard let move = BlockOps.relocate(picked, to: target, in: ns) else { continue }
+            let moved = ns.replacingCharacters(in: move.edit.range, with: move.edit.replacement)
+            XCTAssertEqual(words(moved).filter { !taken.contains($0) }, stay, "dragging \(taken) in \(text.debugDescription)")
+            XCTAssertEqual(words(moved).filter { taken.contains($0) }, taken, "dragging \(taken) in \(text.debugDescription)")
+        }
+    }
+
+    func testTheCaretLeavesTheBreakABlockLeft() {
+        let left = "A\n\nC\n" as NSString
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 2, in: left), 3)
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 3, in: left), 3)
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 2, in: "A\n" as NSString), 2)
+        XCTAssertEqual(BlockGaps.caret(afterRemovalAt: 9, in: "" as NSString), 0)
+    }
+
+    func testBlankLinesBeforeTheFirstBlockAllShow() {
         XCTAssertEqual(breaks("\n\na\n"), [])
-        XCTAssertEqual(breaks("a\n\n\n"), [])
-        XCTAssertEqual(breaks("a\n\n"), [])
     }
 
-    /// A plain Return between two blocks (a list item's Return makes the
-    /// next item first, before this rule).
-    func testReturnBetweenTwoBlocksWritesTheEmptyLineItShows() {
-        let prose = "para\nnext" as NSString
-        XCTAssertTrue(BlockGaps.returnWritesTwo(at: 4, in: prose), "at a block's end with one right under")
-        XCTAssertTrue(BlockGaps.returnWritesTwo(at: 5, in: prose), "at a block's start with one right above")
-        XCTAssertFalse(BlockGaps.returnWritesTwo(at: 2, in: prose), "in the middle a line splits")
-        XCTAssertFalse(BlockGaps.returnWritesTwo(at: 4, in: "para\n\nnext" as NSString), "a break is already there")
-        XCTAssertFalse(BlockGaps.returnWritesTwo(at: 4, in: "para" as NSString), "nothing under it")
-        XCTAssertFalse(BlockGaps.returnWritesTwo(at: 7, in: "```\ncode\nmore\n```" as NSString), "code keeps one newline")
-        XCTAssertTrue(BlockGaps.returnWritesTwo(at: 12, in: "```\ncode\n```\nnext" as NSString), "after the closing fence the block ends")
-        // After the two newlines the caret's line is an empty line that shows.
-        let after = "para\n\n\nnext" as NSString
-        XCTAssertEqual(breaks(after as String), [1])
+    /// What is under the caret's line never decides what is drawn above it.
+    func testTheBreakAfterTheLastBlockIsTheOneItWillBe() {
+        XCTAssertEqual(breaks("a\n\n\n"), [1])
+        XCTAssertEqual(breaks("a\n\n\nb"), [1], "the same with a letter on the last line")
+        XCTAssertEqual(breaks("a\n  "), [], "a last line of spaces is the caret's own")
     }
 
-    /// Return on an empty item between two blocks leaves an empty line, not a break.
-    func testEmptyingAnItemBetweenBlocksKeepsItsLine() {
-        let text = "- a\n- \n- b" as NSString
-        XCTAssertTrue(BlockGaps.emptyingLeavesBreak(NSRange(location: 4, length: 3), in: text))
-        XCTAssertFalse(BlockGaps.emptyingLeavesBreak(NSRange(location: 4, length: 2), in: "- a\n- " as NSString), "the note's end: it shows anyway")
+    /// A plain Return (a list item's Return makes the next item first).
+    func testReturnGoesOneLineDown() {
+        for (before, after, why) in [
+            ("para|\nnext", "para\n\n|\nnext", "at a block's end with one right under"),
+            ("para\n|next", "para\n\n\n|next", "at a block's start with one right above"),
+            ("pa|ra\nnext", "pa\n|ra\nnext", "in the middle a line splits"),
+            ("para|\n\nnext", "para\n\n|\nnext", "a break is already there: the caret goes past it"),
+            ("para|", "para\n|", "nothing under it"),
+            ("para\n|", "para\n\n\n|", "the empty line under a block stays empty"),
+            ("para\n\n|", "para\n\n\n|", "past the break one is enough"),
+            ("|", "\n|", "an empty note"),
+            ("```\ncode|\nmore\n```", "```\ncode\n|\nmore\n```", "code keeps one newline"),
+            ("```\ncode\n|", "```\ncode\n\n|", "a fence still open too"),
+            ("```\ncode\n```|\nnext", "```\ncode\n```\n\n|\nnext", "after the closing fence the block ends"),
+            ("---\na: 1|\n---\nnext", "---\na: 1\n|\n---\nnext", "so do the properties"),
+        ] {
+            var page = GapPage(before)
+            page.write(BlockGaps.returning(at: page.caret, in: page.text))
+            XCTAssertEqual(page.marked, after, why)
+        }
+    }
+
+    /// Return on an empty item, or Backspace at its marker.
+    func testAnEmptiedItemKeepsItsLine() {
+        for (before, after, why) in [
+            ("- a\n[- ]\n- b", "- a\n\n|\n- b", "between two items"),
+            ("- a\n[- ]", "- a\n\n|", "at the note's end what is typed next is no longer more of the item"),
+            ("- a\n[- ]\n\nb", "- a\n\n|\nb", "a break under it is there already"),
+            ("[- ]\n\nb", "|\nb", "the break under the first line would show"),
+            ("[- ]", "|", "alone"),
+            ("- a\n[- ]b", "- a\n|b", "words are left"),
+        ] {
+            let marker = NSRange(location: (before as NSString).range(of: "[").location, length: 2)
+            var page = GapPage(before.replacingOccurrences(of: "[- ]", with: "- |"))
+            page.write(BlockGaps.emptying(marker, marker: true, in: page.text))
+            XCTAssertEqual(page.marked, after, why)
+        }
+    }
+
+    func testBackspaceOverABreakGoesToTheBlockAbove() {
+        for (before, after, why) in [
+            ("- a\n\n|", "- a|", "an empty line under the last block"),
+            ("- a\n\n|\n- b", "- a|\n- b", "between two items"),
+            ("a\n\n|\nb", "a|\n\nb", "two paragraphs stay two"),
+            ("a\n\n|\n\nb", "a|\n\n\nb", "the other empty line stays"),
+            ("a\n\n|\n## b", "a|\n\n## b", "the blank line over a heading stays"),
+            ("a\n\n|\n", "a|\n\n", "and the one at the note's end"),
+            ("a\n|\n\nb", "a|\n\n\nb", "on the break itself only the caret moves"),
+            ("a\n\n|b", "a|b", "words join the paragraph above in one key"),
+        ] {
+            var page = GapPage(before)
+            page.backspace()
+            XCTAssertEqual(page.marked, after, why)
+        }
+        for (note, why) in [("```\nx\n```\n\n|", "code"), ("| a |\n|---|\n\n|b", "a table"), ("---\na: 1\n---\n\n|", "the properties")] {
+            let at = (note as NSString).range(of: "|", options: .backwards).location
+            let text = (note as NSString).replacingCharacters(in: NSRange(location: at, length: 1), with: "") as NSString
+            XCTAssertNil(BlockGaps.change(NSRange(location: at - 1, length: 1), typing: "", selection: NSRange(location: at, length: 0), in: text), "\(why) takes no words at its end")
+        }
+    }
+
+    /// One key never breaks the block it stands before.
+    func testBackspaceUnderABreakKeepsABlockWhole() {
+        for line in ["---", "| b |\n|---|", "![[b.png]]", "2. b", "> b", "```\nb\n```"] {
+            let text = "a\n\n\(line)" as NSString
+            XCTAssertNil(BlockGaps.change(NSRange(location: 2, length: 1), typing: "", selection: NSRange(location: 3, length: 0), in: text), line)
+        }
+    }
+
+    /// A newline selected and deleted is only that newline.
+    func testASelectedNewlineIsNoBackspace() {
+        for (text, at) in [("a\n\nb", 1), ("a\n\nb", 2)] {
+            let range = NSRange(location: at, length: 1)
+            XCTAssertNil(BlockGaps.change(range, typing: "", selection: range, in: text as NSString))
+        }
+    }
+
+    /// Spaces left at a line's end are no words for Return.
+    func testReturnBeforeTrailingSpaces() {
+        for (before, after) in [("a| \nb", "a\n\n| \nb"), ("a|  \n\nb", "a\n  \n|\nb")] {
+            var page = GapPage(before)
+            page.ret()
+            XCTAssertEqual(page.marked, after)
+        }
+    }
+
+    /// Words typed right under a list or a quote are a paragraph of their own:
+    /// Markdown would read them as the last item going on.
+    func testWordsUnderAListAreTheirOwn() {
+        for (before, after) in [
+            ("- a\n|", "- a\n\nx|"), ("1. a\n|", "1. a\n\nx|"), ("- a\nmore\n|", "- a\nmore\n\nx|"), ("> a\n|", "> a\n\nx|"),
+            ("- a\n|\n- b", "- a\n\nx|\n- b"), ("- a\n|\n\n- b", "- a\n\nx|\n\n\n- b"),
+            ("a\n|", "a\nx|"), ("## a\n|", "## a\nx|"), ("- a\n\n|", "- a\n\nx|"), ("- a\n  |", "- a\n  x|"), ("```\n- a\n|\n```", "```\n- a\nx|\n```"),
+        ] {
+            var page = GapPage(before)
+            page.type("x")
+            XCTAssertEqual(page.marked, after)
+            page.backspace()
+            page.type("x")
+            XCTAssertEqual(page.marked, after, "deleted and typed again")
+        }
+    }
+
+    /// The next item typed by hand goes on with the list, no blank line in it.
+    func testAnItemTypedUnderAListJoinsIt() {
+        for (before, marker, after) in [
+            ("- a\n|", "-", "- a\n- |"), ("1. a\n|", "2.", "1. a\n2. |"), ("- a\n\n|", "-", "- a\n- |"), ("- a\n|", "[]", "- a\n[] |"),
+            ("a\n\n|", "-", "a\n\n- |"), ("- a\n\n\n|", "-", "- a\n\n\n- |"), ("- a\n|", "so", "- a\n\nso |"),
+        ] {
+            var page = GapPage(before)
+            for letter in marker { page.type(String(letter)) }
+            page.type(" ")
+            XCTAssertEqual(page.marked, after)
+        }
+    }
+
+    /// The slash menu and the format bar make an item of a line under a break.
+    func testALineMadeAnItemUnderAListJoinsIt() {
+        for (before, old, marker, after, number) in [
+            ("1. a\n\n", 0, "2. ", "1. a\n2. ", 2), ("- a\n\nword", 0, "- ", "- a\n- word", 1), ("- a\n\n## word", 3, "- [ ] ", "- a\n- [ ] word", 1),
+            ("1. a\n\nword", 0, "## ", "1. a\n\n## word", 2), ("1. a\n\n\nword", 0, "1. ", "1. a\n\n\n1. word", 1), ("words\n\n", 0, "- ", "words\n\n- ", 1), ("", 0, "- ", "- ", 1),
+        ] {
+            let text = before as NSString, line = text.lineRange(for: NSRange(location: text.length, length: 0))
+            let edit = BlockGaps.marking(NSRange(location: line.location, length: old), with: marker, in: text)
+            XCTAssertEqual(text.replacingCharacters(in: edit.range, with: edit.text), after)
+            XCTAssertEqual(edit.caret, (after as NSString).range(of: marker, options: .backwards).upperBound)
+            XCTAssertEqual(BlockGaps.nextNumber(on: line, in: text), number, before.debugDescription)
+        }
+    }
+
+    /// Mid-line keys and forward Delete are the text view's own.
+    func testOrdinaryTypingIsLeftAlone() {
+        let text = "words\n\nmore words\n\nend" as NSString
+        XCTAssertNil(BlockGaps.change(NSRange(location: 3, length: 0), typing: "x", selection: NSRange(location: 3, length: 0), in: text))
+        XCTAssertNil(BlockGaps.change(NSRange(location: 3, length: 1), typing: "", selection: NSRange(location: 4, length: 0), in: text))
+        XCTAssertNil(BlockGaps.change(NSRange(location: 5, length: 1), typing: "", selection: NSRange(location: 5, length: 0), in: text))
+        XCTAssertNil(BlockGaps.change(NSRange(location: 6, length: 0), typing: " ", selection: NSRange(location: 6, length: 0), in: text), "a space leaves the line empty")
     }
 
     /// Return at the very end of an X card starts the next item under it.
@@ -59,7 +318,7 @@ final class BlockGapsTests: XCTestCase {
         let end = text.range(of: "success").location + 7
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: text), "\n- ")
         XCTAssertNil(BlockGaps.returnLeavingCard(at: end - 3, in: text), "inside the post's words")
-        let folded = NSMutableString(string: text)
+        let folded = NSMutableString(string: text as String)
         folded.replaceCharacters(in: NSRange(location: 0, length: 1), with: "+")
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: folded), "\n- ", "a folded card's next item starts open")
         let nested = "- Links\n  - [@ada](https://x.com/ada/status/3) [[X posts]]\n    > words" as NSString

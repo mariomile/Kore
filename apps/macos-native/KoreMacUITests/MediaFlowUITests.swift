@@ -1,9 +1,9 @@
 import CoreAudio
 import XCTest
 
-/// Video and audio files and YouTube videos that play inside the note
+/// Video, audio and PDF files and YouTube videos inside the note
 /// (Tauri's vault-media-plugin.ts, youtube-preview.ts). CI seeds "Media
-/// flow" and "Video flow" (macos-native-proto.yml).
+/// flow", "PDF flow" and "Video flow" (macos-native-proto.yml).
 final class MediaFlowUITests: KoreFlowTestCase {
     private let videoID = "aircAruvnKk"
 
@@ -129,11 +129,33 @@ final class MediaFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(button(app, "Play Flow video").exists, "back to its poster")
     }
 
+    func testAPDFShowsItsFirstPageAndOpens() {
+        let app = open("PDF flow")
+        let report = button(app, "Open Spring works")
+        XCTAssertTrue(report.waitForExistence(timeout: 20), "a PDF is a card, under the name its line gives it")
+        let slides = button(app, "Open Launch slides"), locked = button(app, "Open Locked contract")
+        XCTAssertTrue(slides.waitForExistence(timeout: 10), "a task's PDF is a card too")
+        XCTAssertGreaterThan(slides.frame.minX, report.frame.minX, "beside the task's box")
+        let folded = expectation(for: NSPredicate { _, _ in locked.exists && locked.frame.height < 80 }, evaluatedWith: app)
+        wait(for: [folded], timeout: 15)
+        XCTAssertGreaterThan(report.frame.height, 200, "a page that draws keeps its room")
+        XCTAssertLessThan(locked.frame.maxY, report.frame.minY, "the folded card gave its room back")
+        sleep(1)
+        noteShot(app, "media-pdf")
+
+        report.click()
+        XCTAssertTrue(app.staticTexts["Card flow/Harbor report.pdf"].waitForExistence(timeout: 10), "the card opens the file")
+    }
+
     func testMediaInTheDarkTheme() {
         let app = open("Media flow", ["-kore.mac.theme", "dark"])
         XCTAssertTrue(element(app, "embed.audio").waitForExistence(timeout: 20))
         sleep(2)
         noteShot(app, "media-files-dark")
+        quickOpen(app, "PDF flow")
+        XCTAssertTrue(button(app, "Open Spring works").waitForExistence(timeout: 20))
+        sleep(2)
+        noteShot(app, "media-pdf-dark")
         quickOpen(app, "Video flow")
         let chip = button(app, "Play from 1:30")
         XCTAssertTrue(chip.waitForExistence(timeout: 20))

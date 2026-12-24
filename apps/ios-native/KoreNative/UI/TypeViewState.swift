@@ -35,23 +35,30 @@ final class TypeViewState {
         self.defaults = defaults
         self.write = write
         self.saved = saved
-        let k = { (name: String) in "kore.type.\(name).\(type.key)" }
-        let layout = defaults.string(forKey: k("view")).flatMap(SavedView.Layout.init(rawValue:)) ?? (type.key == "image" ? .grid : .table)
+        let k = { Self.key($0, of: type.key) }
+        live = Self.live(of: type.key, defaults: defaults)
+        activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
+        hidden = defaults.stringArray(forKey: k("hidden")) ?? []
+        frozen = defaults.string(forKey: k("freeze")) ?? Self.frozenTitle
+        widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
+    }
+
+    /// The one view a type without saved views shows on this device.
+    static func live(of typeKey: String, defaults: UserDefaults = .standard) -> SavedView {
+        let k = { key($0, of: typeKey) }
+        let layout = defaults.string(forKey: k("view")).flatMap(SavedView.Layout.init(rawValue:)) ?? (typeKey == "image" ? .grid : .table)
         let sorts = (defaults.stringArray(forKey: k("sorts")) ?? []).compactMap { item -> ViewSort? in
             let parts = item.split(separator: ":", maxSplits: 1).map(String.init)
             guard parts.count == 2, parts[0] == "asc" || parts[0] == "desc" else { return nil }
             return ViewSort(key: parts[1], ascending: parts[0] == "asc")
         }
-        live = SavedView(id: SavedView.liveID, name: layout.label, view: layout, sorts: sorts,
+        return SavedView(id: SavedView.liveID, name: layout.label, view: layout, sorts: sorts,
                          group: defaults.string(forKey: k("group")).flatMap { $0.isEmpty ? nil : $0 },
                          tableGroup: defaults.string(forKey: k("tableGroup")))
-        activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
-        hidden = defaults.stringArray(forKey: k("hidden")) ?? []
-        frozen = defaults.string(forKey: k("freeze")) ?? ""
-        widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
     }
 
-    private func key(_ name: String) -> String { "kore.type.\(name).\(typeKey)" }
+    private func key(_ name: String) -> String { Self.key(name, of: typeKey) }
+    private static func key(_ name: String, of typeKey: String) -> String { "kore.type.\(name).\(typeKey)" }
 
     /// The views the sheet lists: the saved ones, or the live one alone.
     var views: [SavedView] { saved.isEmpty ? [live] : saved }
@@ -59,9 +66,19 @@ final class TypeViewState {
     /// The view on screen.
     var current: SavedView { saved.first { $0.id == activeID } ?? saved.first ?? live }
 
-    /// The type's note changed on disk (a sync, the Mac): its views follow.
+    /// The type's note changed on disk (a sync, the Mac, its settings): its
+    /// views follow, and so does the one on screen when the settings saved
+    /// the live view (`liveSaved`).
     func reload(_ views: [SavedView]) {
-        if views != saved { saved = views }
+        guard views != saved else { return }
+        if saved.isEmpty, let id = defaults.string(forKey: key("activeView")) { activeID = id }
+        saved = views
+    }
+
+    /// The settings saved the live view under `id`: the page stays on it,
+    /// wherever it now stands among the tabs.
+    static func liveSaved(as id: String, of typeKey: String, defaults: UserDefaults = .standard) {
+        defaults.set(id, forKey: key("activeView", of: typeKey))
     }
 
     // MARK: The view on screen
@@ -178,7 +195,7 @@ final class TypeViewState {
 extension SavedView {
     /// Lights the options button: a filter, a sort, or a table's grouping.
     var narrowed: Bool {
-        !filters.isEmpty || !sorts.isEmpty || (tableGroup != nil && (view == .table || view == .timeline))
+        !filters.isEmpty || !sorts.isEmpty || (tableGroup != nil && [.table, .list, .timeline].contains(view))
     }
 }
 

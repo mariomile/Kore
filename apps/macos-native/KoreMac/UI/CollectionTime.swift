@@ -136,7 +136,7 @@ struct CollectionTimeline: View {
 
     private static let labelWidth: CGFloat = 160
     private static let rowHeight: CGFloat = 32
-    private static let headerHeight: CGFloat = 24
+    private static let headerHeight = CollectionTimelineHeader.height
     private let calendar = Calendar.current
 
     var body: some View {
@@ -175,21 +175,19 @@ struct CollectionTimeline: View {
                         Color.clear.frame(height: Self.headerHeight)
                         ForEach(bars, id: \.0.id) { row, _ in
                             Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                                .frame(width: Self.labelWidth, height: Self.rowHeight, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(height: Self.rowHeight)
                                 .contentShape(Rectangle())
                                 .onTapGesture { session.go(.note(row.note.path)) }
                         }
                     }
+                    .frame(width: Self.labelWidth)
                     ScrollView(.horizontal) {
                         ZStack(alignment: .topLeading) {
-                            ForEach(monthStarts(window.start, days: window.days), id: \.self) { start in
-                                Text(start.formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
-                                    .font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
-                                    .fixedSize()
-                                    .offset(x: CGFloat(days(window.start, start)) * dayWidth)
-                            }
-                            Rectangle().fill(MacTokens.accent).frame(width: 1.5, height: height)
-                                .offset(x: todayX)
+                            weekLines(window.days / 7, week: 7 * dayWidth, height: height)
+                            CollectionTimelineHeader(start: window.start, days: window.days, zoom: zoom, todayX: todayX)
+                            Rectangle().fill(MacTokens.accent).frame(width: 1.5, height: height - Self.headerHeight)
+                                .offset(x: todayX - 0.75, y: Self.headerHeight)
                                 .allowsHitTesting(false)
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(bars, id: \.0.id) { row, span in
@@ -216,6 +214,17 @@ struct CollectionTimeline: View {
         .padding(.top, MacTokens.space2)
     }
 
+    /// A hairline at every week's start, drawn as one shape.
+    private func weekLines(_ weeks: Int, week: CGFloat, height: CGFloat) -> some View {
+        Path { path in
+            for index in 0..<weeks {
+                path.addRect(CGRect(x: CGFloat(index) * week, y: Self.headerHeight, width: 1, height: height - Self.headerHeight))
+            }
+        }
+        .fill(MacTokens.border)
+        .allowsHitTesting(false)
+    }
+
     private func bar(_ row: TypeRow, _ span: TypeTimelineLayout.Span, x: CGFloat, dayWidth: CGFloat) -> some View {
         let length = max(CGFloat(span.days) * dayWidth, 8)
         return HStack(spacing: 0) {
@@ -224,7 +233,7 @@ struct CollectionTimeline: View {
                 Text(length > 60 ? row.note.displayTitle : "").font(MacTokens.secondary).foregroundStyle(MacTokens.textOnAccent)
                     .lineLimit(1).padding(.horizontal, MacTokens.space2)
                     .frame(width: length, height: 22, alignment: .leading)
-                    .background(Capsule().fill(MacTokens.accentFill))
+                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.accentFill))
             }
             .buttonStyle(.korePlain)
             .help(span.startText == span.endText ? "\(row.note.displayTitle), \(span.startText)" : "\(row.note.displayTitle), \(span.startText) to \(span.endText)")
@@ -234,17 +243,5 @@ struct CollectionTimeline: View {
 
     private func days(_ from: Date, _ to: Date) -> Int {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
-    }
-
-    private func monthStarts(_ origin: Date, days: Int) -> [Date] {
-        let calendar = Calendar.current
-        guard let end = calendar.date(byAdding: .day, value: days, to: origin) else { return [] }
-        var starts: [Date] = []
-        var next = calendar.dateInterval(of: .month, for: origin)?.end ?? end
-        while next < end {
-            starts.append(next)
-            next = calendar.date(byAdding: .month, value: 1, to: next) ?? end
-        }
-        return starts
     }
 }

@@ -1,8 +1,8 @@
 import AppKit
 import XCTest
 
-/// Memory (Tauri's memory-screen.tsx) on the real app: Import memories and
-/// Agent instructions open the copyable prompts, Open USER.md opens the file.
+/// Memory (Tauri's memory-screen.tsx) on the real app: the ••• menu
+/// opens the two prompts to copy, and Who you are opens USER.md.
 final class MemoryFlowUITests: KoreFlowTestCase {
     func testMemoryOffersThePromptsAndTheIdentityFiles() {
         // The CI vault has a cyber-brain AGENTS.md (seed-types.py) and System/identity/USER.md (macos-native-proto.yml).
@@ -10,17 +10,17 @@ final class MemoryFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Memory")
 
-        // A narrow window folds the header into its ••• (AdaptiveToolbar).
-        let importButton = app.buttons["Import memories"].firstMatch
-        if !importButton.waitForExistence(timeout: 8) {
-            let more = app.buttons["Memory options"].firstMatch
-            if more.waitForExistence(timeout: 5) { more.click() }
-        }
-        let shown = importButton.waitForExistence(timeout: 10)
+        let more = element(app, "memory.more")
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "the vault's memory shows its menu")
         shot(app, "memory-page")
-        XCTAssertTrue(shown, "the vault's memory shows its header actions")
-        importButton.click()
-        XCTAssertTrue(app.staticTexts["Import memories from another AI"].waitForExistence(timeout: 10), "the import prompt opens")
+        func pick(_ title: String) {
+            more.click()
+            let item = app.menuItems[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu offers \(title)")
+            item.click()
+        }
+        pick("Import memories…")
+        XCTAssertTrue(app.staticTexts["Import memories"].waitForExistence(timeout: 10), "the import prompt opens")
         let copy = element(app, "memory.copyPrompt")
         copy.click()
         XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5), "the prompt is copied")
@@ -28,27 +28,24 @@ final class MemoryFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(pasted.contains("vault_guide"), "the clipboard holds the import prompt")
         shot(app, "memory-import")
 
-        app.buttons["Custom instructions"].click()
-        XCTAssertTrue(app.staticTexts["Agent custom instructions"].waitForExistence(timeout: 5), "the instructions tab shows")
-        XCTAssertTrue(app.staticTexts["ChatGPT: Settings → Personalization → Custom instructions."].exists, "ChatGPT says where they go")
-        app.buttons["Claude / Cursor / Grok"].click()
-        XCTAssertTrue(app.staticTexts["Claude: Profile → Settings → Account → Instructions for Claude."].waitForExistence(timeout: 5), "Claude says where they go")
-        app.buttons["Done"].click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 5), "Esc closes it")
 
-        // The identity links head the Overview.
-        var overview = app.buttons["Overview"].firstMatch
-        if !overview.waitForExistence(timeout: 3) {
-            app.buttons["Memory options"].firstMatch.click()
-            overview = app.buttons["Overview"].firstMatch
-        }
+        pick("Agent instructions…")
+        XCTAssertTrue(app.staticTexts["ChatGPT: Settings, Personalization, Custom instructions."].waitForExistence(timeout: 5), "ChatGPT says where they go")
+        app.buttons["Claude, Cursor, Grok"].click()
+        XCTAssertTrue(app.staticTexts["Claude: Settings, Account, Instructions for Claude."].waitForExistence(timeout: 5), "Claude says where they go")
+        shot(app, "memory-instructions")
+        app.typeKey(.escape, modifierFlags: [])
+
+        let overview = app.buttons["Overview"].firstMatch
         XCTAssertTrue(overview.waitForExistence(timeout: 5), "Overview is offered")
         overview.click()
-        // The folded header's popover stays open over the page: close it.
-        if app.buttons["Memory options"].firstMatch.exists { app.typeKey(.escape, modifierFlags: []) }
 
-        let user = app.buttons["Open USER.md"]
+        let user = app.buttons["Who you are"]
         XCTAssertTrue(user.waitForExistence(timeout: 10), "the overview links USER.md")
-        XCTAssertFalse(app.buttons["Open SOUL.md"].exists, "no SOUL.md in this vault, so no link")
+        shot(app, "memory-overview")
+        XCTAssertFalse(app.buttons["How agents behave"].exists, "no SOUL.md in this vault, so no link")
         user.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let editor = app.textViews.firstMatch
         let opened = NSPredicate(format: "value CONTAINS 'Who the user is.'")

@@ -1,4 +1,4 @@
-# Kore Native for Mac (prototype)
+# Kore for Mac
 
 A fully native Mac Kore: SwiftUI for the window, AppKit and TextKit 2 for
 the editor, for macOS 27. It is the Mac sibling of `apps/ios-native` (Kore

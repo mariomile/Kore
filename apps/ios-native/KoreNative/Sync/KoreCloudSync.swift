@@ -218,13 +218,12 @@ final class KoreCloudSync {
         }
         if attachmentWatch == nil {
             // What Tauri's watcher does: every write of this app, whoever made it.
-            let root = store.vault.root.path + "/"
-            attachmentWatch = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: .main) { [weak self] note in
-                guard let path = (note.object as? URL)?.path, path.hasPrefix(root) else { return }
+            let root = store.vault.root
+            attachmentWatch = Vault.onWrote(under: root) { [weak self] path in
                 // A folder: everything in it moved.
                 var isFolder: ObjCBool = false
-                let all = FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
-                MainActor.assumeIsolated { self?.localChanged(all ? nil : [String(path.dropFirst(root.count))]) }
+                let all = FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isFolder) && isFolder.boolValue
+                self?.localChanged(all ? nil : [path])
             }
         }
         // The look at every file a foreground owes runs quietly, as Tauri's
@@ -688,6 +687,7 @@ final class KoreCloudSync {
         let touched = await files.takeTouched()
         store.vault.index?.wrote(touched)
         Vault.filesChanged(touched)
+        store.onTakenAway?(touched.map { Departure(path: $0) })
     }
 
     /// Shows the files' news when the notes are in sync or the status is
@@ -698,21 +698,23 @@ final class KoreCloudSync {
 
     /// Tells the lists and an open editor what sync wrote, and only that: a
     /// big batch is read off the main thread and lands in the list at once.
-    private func show(_ disk: (changed: [String], removed: [String])) async {
+    private func show(_ disk: (changed: [String], removed: [Departure])) async {
         guard !disk.changed.isEmpty || !disk.removed.isEmpty else { return }
+        let removed = disk.removed.map(\.path)
         let batch = disk.changed.count + disk.removed.count > 50
         // Before `applying`: what the person saves while this reads is theirs to send.
-        if batch { await store.notesChangedOnDisk(disk.changed, removed: disk.removed) }
+        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) }
         applying = true
         defer { applying = false }
         if !batch {
-            for path in disk.removed { store.noteRemovedOnDisk(path) }
+            for path in removed { store.noteRemovedOnDisk(path) }
         }
         // The app updates the list from this, and an open editor showing the
         // note reloads it (when nothing typed there waits to be saved).
         for path in disk.changed {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: batch ? ["listed": true] : nil)
         }
+        store.onTakenAway?(disk.removed)
     }
 
     private func schedulePoll() {

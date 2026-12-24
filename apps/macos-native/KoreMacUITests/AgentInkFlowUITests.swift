@@ -134,7 +134,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
         let app = launch(Self.unkept + ["-kore.mac.theme", "light"])
         _ = openMark(app, in: "Agentback flow")
         element(app, "agent.mark.undo").click()
-        XCTAssertTrue(app.staticTexts["Undo Gemini's changes?"].firstMatch.waitForExistence(timeout: 10), "Undo asks first")
+        XCTAssertTrue(app.staticTexts["Undo Gemini’s changes?"].firstMatch.waitForExistence(timeout: 10), "Undo asks first")
         app.typeKey(.return, modifierFlags: [])
         for _ in 0..<40 where file("Agentback flow").contains("Book the demo room") { usleep(250_000) }
         XCTAssertFalse(file("Agentback flow").contains("Book the demo room"), "the agent's line is out")

@@ -106,14 +106,29 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(PostBlock.backspace(at: at.location + 1, in: text))
     }
 
-    func testBackspaceOnAnEmptyLineTakesTheLine() {
-        for note in ["P\n^", "P\n^\n- Next", "P\n^\n\nWords"] {
-            let (text, at) = parse(note), one = post(in: text)
-            XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(one, removing: NSRange(location: NSMaxRange(one), length: 1)), note)
+    /// What Backspace leaves of `note`, the post selected: the empty line goes,
+    /// the block break over it and the note's last newline stay.
+    func testBackspaceOnAnEmptyLineTakesThatLineAlone() throws {
+        for (note, left) in [("P\n^\n- Next", "P\n- Next"), ("P\n^\n\nWords", "P\n\nWords"), ("P\n^\nWords", "P\n\nWords"), ("P\n^", "P\n"),
+                             ("P\n^\n", "P\n"), ("P\n\n^", "P\n"), ("P\nP\n\n^", "P\nP\n"), ("P\n\n^\nP", "P\n\nP"), ("P\n\n^\n- Next", "P\n\n- Next"),
+                             ("P\n\n^\nWords", "P\n\nWords"), ("P\n\n^\n\nWords", "P\n\n\nWords")] {
+            let (text, at) = parse(note)
+            XCTAssertEqual(try backspaced(text, at.location), left.replacingOccurrences(of: "P", with: Self.post), note)
         }
-        // The only empty line before plain words: without it Markdown reads them as the post's.
-        let (text, at) = parse("P\n^\nWords")
-        XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(post(in: text), removing: nil))
+    }
+
+    /// The Backspace key as the editor asks it, the character before the caret
+    /// to go: the note after it, with the post over the caret selected.
+    private func backspaced(_ text: NSString, _ caret: Int, opened: PostBlock.Opened? = nil) throws -> String {
+        let key = NSRange(location: caret - 1, length: 1), here = NSRange(location: caret, length: 0)
+        guard case .select(let selected, let gone)? = PostBlock.change(key, typing: "", caret: here, opened: opened, in: text) else {
+            XCTFail("no post selected")
+            return text as String
+        }
+        let left = gone.map { text.replacingCharacters(in: $0, with: "") } ?? text as String
+        XCTAssertNotNil(PostBlock.selected(selected, in: left as NSString), "the post is still there, whole")
+        if let gone { XCTAssertGreaterThan(gone.location, NSMaxRange(selected) - 1, "the post itself is left alone") }
+        return left
     }
 
     func testDeleteAtTheEndOfTheLineAboveSelectsThePost() {
@@ -122,11 +137,7 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(PostBlock.forwardDelete(at: at.location - 1, in: text))
     }
 
-    func testBackspaceOnTheLineItMadeGoesBackToThePost() {
-        for (note, gone) in [("P\n\n^", 2), ("P\n\n^\nP", 2), ("P\n\n^\nWords", 1)] {
-            let (text, at) = parse(note), one = post(in: text)
-            XCTAssertEqual(PostBlock.backspace(at: at.location, in: text), .select(one, removing: NSRange(location: at.location - gone, length: gone)), note)
-        }
+    func testBackspaceBeforeWordsUnderTheBreak() throws {
         // The break before words stays: they would read as the post's.
         let (words, at) = parse("P\n\n^Words")
         XCTAssertEqual(PostBlock.backspace(at: at.location, in: words), .select(post(in: words), removing: nil))
@@ -134,13 +145,15 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(PostBlock.backspace(at: start.location, in: item))
     }
 
-    /// The Backspace key as the editor asks it: the character before the caret goes.
-    func testTheBackspaceKeyOnTheLineItMadeSelectsThePost() {
-        for (note, gone) in [("P\n\n^", 2), ("P\nP\n\n^", 2), ("P\n\n^\nP", 2), ("P\n^", 1)] {
-            let (text, at) = parse(note), caret = NSRange(location: at.location, length: 0)
-            let one = PostBlock.at(at.location - gone, in: text)!.range
-            let key = NSRange(location: at.location - 1, length: 1)
-            XCTAssertEqual(PostBlock.change(key, typing: "", caret: caret, in: text), .select(one, removing: NSRange(location: at.location - gone, length: gone)), note)
+    /// A line asked for under a post, words typed on it or not, then deleted:
+    /// Backspace leaves the note as it was, to the last newline.
+    func testTheLineMadeUnderAPostLeavesNothing() throws {
+        for note in ["^P", "^P\n", "^P\nP", "^P\n\nP", "^P\n- Next", "^P\n\n- Next", "^P\n\n\n- Next", "^P\n\nWords", "^P\n\n\n\nWords\n"] {
+            let (text, at) = parse(note), found = try XCTUnwrap(PostBlock.at(at.location, in: text))
+            let edit = PostBlock.writing("", under: found, in: text), opened = PostBlock.Opened(edit, under: found, in: text)
+            let line = text.replacingCharacters(in: edit.range, with: edit.text) as NSString
+            XCTAssertEqual(opened.line, edit.caret, note)
+            XCTAssertEqual(try backspaced(line, edit.caret, opened: opened), text as String, note)
         }
     }
 
@@ -157,6 +170,8 @@ final class PostBlockTests: XCTestCase {
         let (text, bar) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
         let change = { (range: NSRange) in PostBlock.change(range, typing: "", caret: bar, in: text) }
         XCTAssertEqual(change(NSRange(location: end - 4, length: 7)), .select(one, removing: nil), "a word deleted from the line under it")
+        let over = NSRange(location: end - 4, length: 7)
+        XCTAssertEqual(PostBlock.change(over, typing: "Hi", caret: over, in: text), .edit(PostBlock.writing("Hi", under: PostBlock.at(end, in: text)!, in: text)), "words written over a part of it are kept")
         XCTAssertNil(change(NSRange(location: 2, length: end - 1)), "taken whole it goes")
         XCTAssertNil(change(NSRange(location: 0, length: 4)))
     }
@@ -219,6 +234,7 @@ final class PostBlockTests: XCTestCase {
             let edit = PostBlock.lineUnder(found, in: text)
             let out = text.replacingCharacters(in: edit.range, with: edit.text) as NSString
             XCTAssertEqual(out.replacingCharacters(in: caret(edit.caret), with: "|"), full(after), note)
+            XCTAssertGreaterThanOrEqual(edit.range.location, NSMaxRange(found.item), "the post itself is left alone")
         }
     }
 

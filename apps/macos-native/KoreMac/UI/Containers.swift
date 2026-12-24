@@ -19,4 +19,10 @@ extension View {
     func menuCard(width: CGFloat) -> some View {
         padding(MacTokens.space2).panelWidth(width)
     }
+
+    /// A row's keyboard ring, in the row's own round shape and inside its
+    /// edges: drawn around it, the list it scrolls in cut the ring's sides.
+    func rowFocusShape(radius: CGFloat = MacTokens.radius) -> some View {
+        contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .continuous).inset(by: 3))
+    }
 }

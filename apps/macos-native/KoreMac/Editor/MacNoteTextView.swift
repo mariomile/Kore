@@ -1051,6 +1051,8 @@ final class MacNoteTextView: NSTextView {
         if heldPlace == nil { heldPlace = readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
+        // Now, before anything lays out the screen where the page stood.
+        keepPlace()
     }
 
     /// The line being read, from the moment the lines wrap again until the

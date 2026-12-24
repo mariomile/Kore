@@ -193,4 +193,45 @@ import XCTest
             }
         }
     }
+
+    /// Read from its middle to its end, screen after screen, each one goes on
+    /// from the last: no line is jumped over.
+    func testNoLineIsJumpedOverOnTheWayDown() throws {
+        for paragraphs in [160, 1_600] {
+            for pulled in [false, true] {
+                let page = try page(paragraphs: paragraphs), text = page.text.string as NSString
+                _ = try readHalfway(page, paragraphs: paragraphs)
+                if pulled { for width in [560.0, 480, 640, 1_000] { _ = pull(page, to: width); wait(0.3) } }
+                /// The paragraphs in sight, by number.
+                func shown() -> ClosedRange<Int>? {
+                    guard let drawn = page.layout.textViewportLayoutController.viewportRange else { return nil }
+                    let top = page.clip.bounds.minY - page.text.textContainerOrigin.y, start = page.layout.documentRange.location
+                    var numbers: [Int] = []
+                    page.layout.enumerateTextLayoutFragments(from: drawn.location, options: []) { fragment in
+                        let frame = fragment.layoutFragmentFrame
+                        guard frame.minY < top + page.clip.bounds.height else { return false }
+                        let at = page.layout.offset(from: start, to: fragment.rangeInElement.location)
+                        if frame.maxY > top, at < text.length, let number = Int(text.substring(from: at).prefix(12).dropFirst(5).prefix { $0.isNumber }) { numbers.append(number) }
+                        return true
+                    }
+                    guard let first = numbers.first, let last = numbers.last, first <= last else { return nil }
+                    return first...last
+                }
+                var last = shown(), steps = 0, jumps: [String] = []
+                let began = page.clip.bounds.minY
+                while page.clip.bounds.maxY < page.text.frame.height - 1, steps < 400 {
+                    scroll(page, to: page.clip.bounds.minY + 300)
+                    wait(0.02)
+                    steps += 1
+                    guard let now = shown() else { continue }
+                    if let last, now.lowerBound > last.upperBound + 1 { jumps.append("step \(steps): from \(last) to \(now), the page at \(page.clip.bounds.minY) of \(page.text.frame.height)") }
+                    last = now
+                }
+                print("[e2e] down \(paragraphs) paragraphs, pulled \(pulled): from \(began), \(steps) steps, last in sight \(String(describing: last)), \(jumps.count) jumps: \(jumps.prefix(6))")
+                XCTAssertEqual(jumps, [], "\(paragraphs) paragraphs, pulled \(pulled): no line is jumped over")
+                XCTAssertEqual(last?.upperBound, paragraphs, "\(paragraphs) paragraphs, pulled \(pulled): to the last")
+                page.window.close()
+            }
+        }
+    }
 }

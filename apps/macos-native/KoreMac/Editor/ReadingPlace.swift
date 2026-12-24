@@ -44,16 +44,17 @@ extension MacNoteTextView {
         guard string.utf16.count == place.length else { heldPlace = nil; return }
         let clip = scroll.contentView
         layingOut {
-            // The page is as tall as the text TextKit knows, which can end
-            // over the line's place: each turn scrolls as far as it goes, and
-            // the lines that come into view there make it taller.
+            // The page is made tall enough for the line's place before TextKit
+            // lays the screen out: cut short, it would lay out other lines, and
+            // it goes on taking lines laid out in a wrong place for the ones
+            // that belong there, jumping over all those between.
             for _ in 0..<4 {
                 layout.ensureLayout(for: above)
                 layout.ensureLayout(for: NSTextRange(location: place.line))
                 guard let away = distance(from: place), abs(away) > 0.5 else { break }
                 clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: max(0, clip.bounds.minY + away)))
-                layout.textViewportLayoutController.layoutViewport()
                 sizeToFit()
+                layout.textViewportLayoutController.layoutViewport()
             }
         }
         place.scroll = clip.bounds.minY

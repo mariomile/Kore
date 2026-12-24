@@ -6,11 +6,14 @@ import XCTest
 final class PropertyRowsFlowUITests: KoreFlowTestCase {
     private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
 
-    private func holds(_ note: String, _ words: String, _ why: String) {
+    private func holds(_ note: String, _ words: String, _ why: String) { expect(words, in: note, held: true, why) }
+    private func lacks(_ note: String, _ words: String, _ why: String) { expect(words, in: note, held: false, why) }
+
+    private func expect(_ words: String, in note: String, held: Bool, _ why: String) {
         let file = "\(vault)/\(note).md"
-        func text() -> String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
-        for _ in 0..<40 where !text().contains(words) { usleep(250_000) }
-        XCTAssertTrue(text().contains(words), "\(why): \(text().prefix(400))")
+        func text() -> String? { try? String(contentsOfFile: file, encoding: .utf8) }
+        for _ in 0..<40 where text()?.contains(words) != held { usleep(250_000) }
+        XCTAssertEqual(text()?.contains(words), held, "\(why): \((text() ?? "").prefix(400))")
     }
 
     /// The value the keyboard is on, when it is not one typed in place.
@@ -99,7 +102,8 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
             still("relations-linked")
             isOn(app, "Papers")
             app.typeKey(.delete, modifierFlags: [])
-            XCTAssertTrue(app.buttons["Crane rota"].firstMatch.waitForNonExistence(timeout: 5), "Delete drops the last note")
+            lacks(note, "[[Crane rota]]", "Delete drops the last note")
+            holds(note, "[[Tide table]]", "and leaves the first")
 
             // A yes or no, then the note's text.
             app.typeKey(.tab, modifierFlags: [])
@@ -203,6 +207,22 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
         shot(app, "rows-mouse-emptied")
         holds(note, "# Berth flow mouse\n\nThe berth is ready.\n", "the note's text is as it was")
         app.buttons["5 empty"].firstMatch.click()
+
+        // A card that opens under a pointer at rest: the keys still pick its first row.
+        app.buttons["Stage"].firstMatch.click()
+        let second = app.popovers.buttons.matching(identifier: "picker.row").element(boundBy: 1)
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "a click opens the options")
+        second.hover()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), "Esc closes them")
+        isOn(app, "Stage")
+        shot(app, "rows-mouse-at-rest")
+        app.typeKey(.return, modifierFlags: [])
+        _ = card(app, "Return opens the options")
+        sleep(1)
+        shot(app, "rows-mouse-at-rest-card")
+        app.typeKey(.return, modifierFlags: [])
+        holds(note, "stage: Booked", "Return picks the lit row, not the one under the pointer")
 
         // One click goes from an open card to the words of another value, and
         // quitting halfway through them keeps them.

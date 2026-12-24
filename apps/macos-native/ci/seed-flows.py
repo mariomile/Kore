@@ -27,6 +27,9 @@ png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 
 daily = root / "daily" / (datetime.date.today().isoformat() + ".md"); daily.parent.mkdir(exist_ok=True)
 text = daily.read_text() if daily.exists() else "# Today\n"
 daily.write_text(text.rstrip("\n") + "\n\n## Links\n- ![|40](assets/x-avatar-flow_author.png) **Flow Author** [@flow_author](https://x.com/flow_author) [17 Dec 2026](https://x.com/flow_author/status/2001234567890123456) [[X posts]]\n  > We are in the hottest B2B ad sales market I've ever seen.\n  >\n  > If you're a B2B creator, now is the time to get rich.\n")
+# A note whose file name is a moment and a slug, as agents write them (ChatFlowUITests).
+(root / "Inbox").mkdir(exist_ok=True)
+(root / "Inbox" / "2026-12-21-0930-one-oven-for-two-shops.md").write_text("# A shared oven\nThe trial runs in two shops.\n")
 # Two saved posts in a row as closed blocks (PostBlockFlowUITests), the second with a picture.
 (root / "assets" / "post-picture.png").write_bytes(png)
 (root / "Posts sample.md").write_text("# Posts sample\nWords above.\n\n- ![|40](assets/x-avatar-flow_author.png) **Flow One** [@flow_one](https://x.com/flow_one) [17 Dec 2026](https://x.com/flow_one/status/2001234567890123401) [[X posts]]\n\n  > The first post says its piece.\n- **Flow Two** [@flow_two](https://x.com/flow_two) [18 Dec 2026](https://x.com/flow_two/status/2001234567890123402) [[X posts]]\n\n  > The second post answers it.\n  >\n  > ![](assets/post-picture.png)\n\nWords below.\n")
@@ -212,6 +215,8 @@ flow_env("KORE_UITEST_RANK_VAULT", rank)
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-cursor.py", "seed", root], check=True)
+# Claude Code in the chat (ClaudeCodeFlowUITests): two notes, and a stand-in `claude` that tries what it may not.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-claude.py", "seed", root], check=True)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)

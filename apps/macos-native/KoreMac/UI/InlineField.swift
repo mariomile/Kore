@@ -52,9 +52,9 @@ struct InlineField: View {
                 if draft.isEmpty { PropertyEmpty().propertyTextFace().allowsHitTesting(false).accessibilityHidden(true) }
             }
             .background(PropertyValueTone(hovering: hovering && !isTyping && !keyboard.leads))
-            .onPointer { over in
-                hovering = over
-                if over { keyboard.point() }
+            .onPointerMove { place in
+                hovering = place != nil
+                if place != nil { keyboard.point() }
             }
     }
 

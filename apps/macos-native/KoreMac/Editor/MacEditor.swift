@@ -588,14 +588,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var textUpdate: DispatchWorkItem?
     private func scheduleText() {
         textUpdate?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, let view = self.textView else { return }
-            if let storage = view.textStorage { self.styler.refreshMoments(in: storage) }
-            self.onText(view.string)
-            MainActor.assumeIsolated { self.agentMarks.update() }
-        }
+        let work = DispatchWorkItem { [weak self] in self?.sendText() }
         textUpdate = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+    }
+
+    private func sendText() {
+        textUpdate?.cancel()
+        textUpdate = nil
+        guard let view = textView else { return }
+        if let storage = view.textStorage { styler.refreshMoments(in: storage) }
+        onText(view.string)
+        MainActor.assumeIsolated { agentMarks.update() }
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
@@ -947,6 +951,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let at = was.location <= same ? was.location : min(length, max(0, was.location + length - all.length))
         view.setSelectedRange(NSRange(location: at, length: 0))
         flush()
+        // One pick, not typing: the page shows it now. A beat behind, the
+        // field's old value was drawn again as its card closed.
+        sendText()
     }
 
     // MARK: Who wrote each line

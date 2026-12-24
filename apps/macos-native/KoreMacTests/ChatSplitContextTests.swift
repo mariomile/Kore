@@ -56,6 +56,47 @@ final class ChatSplitContextTests: XCTestCase {
         XCTAssertEqual(text, "Looking.\n\nDone.")
     }
 
+    /// Codex says when it reconnects by itself: the answer goes on, and only
+    /// the message that was cut is said again.
+    func testCodexReconnectingIsNotTheEndOfTheAnswer() {
+        let reader = AppServerReader(root: "/v", input: [], effort: nil)
+        let read = [#"{"method":"item/agentMessage/delta","params":{"delta":"Looking."}}"#,
+                    #"{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"Looking."}}}"#,
+                    #"{"method":"item/agentMessage/delta","params":{"delta":"Do"}}"#,
+                    #"{"method":"error","params":{"willRetry":true,"error":{"message":"Reconnecting... 1/5"}}}"#,
+                    #"{"method":"item/agentMessage/delta","params":{"delta":"Done."}}"#,
+                    #"{"method":"error","params":{"willRetry":false,"error":{"message":"Gone."}}}"#]
+            .flatMap { reader.read($0) { _ in } }
+        var said = "", kept = "", failure: String?
+        for line in read {
+            switch line {
+            case .chat(.text(let delta)): said += delta
+            case .chat(.checkpoint): kept = said
+            case .chat(.again): said = kept
+            case .failed(let message): failure = failure ?? message
+            default: break
+            }
+        }
+        XCTAssertEqual(said, "Looking.\n\nDone.")
+        XCTAssertEqual(failure, "Gone.")
+    }
+
+    /// An edit Codex could not make is never told to a second try as saved.
+    func testACodexEditCountsOnceItWorked() {
+        func edits(_ status: String) -> (lines: [ToolActivity], wrote: [String]) {
+            let reader = AppServerReader(root: "/v", input: [], effort: nil)
+            let item = #""item":{"type":"fileChange","changes":[{"path":"/v/Plan.md"}],"status":"#
+            let read = [#"{"method":"item/started","params":{"# + item + #""inProgress"}}}"#, #"{"method":"item/completed","params":{"# + item + "\"\(status)\"}}}"]
+                .flatMap { reader.read($0) { _ in } }
+            return (read.compactMap { if case .chat(.activity(let line)) = $0 { line } else { nil } },
+                    read.compactMap { if case .chat(.wrote(let path)) = $0 { path } else { nil } })
+        }
+        XCTAssertEqual(edits("completed").lines.map(\.failed), [false])
+        XCTAssertEqual(edits("completed").wrote, ["Plan.md"])
+        XCTAssertEqual(edits("declined").lines.map(\.failed), [true])
+        XCTAssertEqual(edits("declined").wrote, [])
+    }
+
     func testTheGreetingFollowsTheHour() {
         var c = DateComponents(year: 2026, month: 12, day: 20, hour: 20)
         let evening = Calendar.current.date(from: c)!

@@ -289,6 +289,20 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyEmbedTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyMarksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyLinksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReconnectTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatModelMenuTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
     dependencies:

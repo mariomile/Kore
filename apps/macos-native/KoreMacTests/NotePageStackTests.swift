@@ -71,7 +71,7 @@ import XCTest
     /// Each drawn line of the note on the page: its place, and whether it is the title's.
     private func lines(_ view: MacNoteTextView) throws -> [(rect: NSRect, isTitle: Bool)] {
         let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
-        let text = view.string as NSString
+        let text = view.string as NSString, styler = try XCTUnwrap(view.styler)
         let title = MacMarkdownStyler.titleLine(text)
         let hidden = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
         var found: [(NSRect, Bool)] = []
@@ -81,8 +81,10 @@ import XCTest
                 let isEmptyLast = line.characterRange.length == 0 && fragment.textLineFragments.count > 1
                 // The frontmatter is not drawn; the empty line hung on its end is.
                 if start < hidden, !isEmptyLast { continue }
-                let rect = line.typographicBounds.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
-                                                           dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
+                var place = line.typographicBounds
+                if isEmptyLast, let own = fragment.emptyLastLine(height: styler.lineHeight) { (place.origin.y, place.size.height) = (own.minY, own.maxY - own.minY) }
+                let rect = place.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
+                                          dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
                 found.append((rect, start == title?.location && !isEmptyLast))
             }
             return true
@@ -124,7 +126,7 @@ import XCTest
         above = max(above, under.map(\.rect.maxY).max() ?? 0)
         XCTAssertGreaterThanOrEqual(footer.frame.minY, above + MacTokens.space6 - slack, "the backlinks are under the text: \(context)", file: file, line: line)
         XCTAssertLessThanOrEqual(footer.frame.minY, above + MacTokens.space6 + 16, "the backlinks follow the text: \(context)", file: file, line: line)
-        XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - slack, "the page scrolls to its end: \(context)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY + MacTokens.space6 - slack, "the page scrolls to its end: \(context)", file: file, line: line)
     }
 
     private static let fields = "---\nstatus: active\nowner: Lina\n---\n"
@@ -353,12 +355,13 @@ import XCTest
             let manager = try XCTUnwrap(view.textLayoutManager), footer = try XCTUnwrap(view.footer)
             var end: CGFloat = 0
             manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { last in
-                end = last.layoutFragmentFrame.minY + (last.textLineFragments.last?.typographicBounds.maxY ?? 0)
+                let own = view.styler.flatMap { last.emptyLastLine(height: $0.lineHeight)?.maxY }
+                end = last.layoutFragmentFrame.minY + (own ?? last.textLineFragments.last?.typographicBounds.maxY ?? 0)
                 return false
             }
             end += view.textContainerOrigin.y + MacTokens.space6
             XCTAssertEqual(footer.frame.minY, end, accuracy: 8, "\(step): the backlinks are right under the last line", line: line)
-            XCTAssertGreaterThanOrEqual(view.frame.height, footer.frame.maxY - 1, "\(step): the page scrolls to its end", line: line)
+            XCTAssertEqual(view.frame.height, footer.frame.maxY + MacTokens.space6, accuracy: 2, "\(step): the page ends right under the backlinks", line: line)
             print("[e2e] long note, \(step): \(Int(view.frame.height - footer.frame.maxY)) pt under the backlinks")
         }
         func toEnd() { view.scrollToEndOfDocument(nil); wait(0.4); view.scrollToEndOfDocument(nil); wait(0.4) }
@@ -378,6 +381,136 @@ import XCTest
         view.undoManager?.undo()
         wait(0.2)
         try expectEnd("undone")
+    }
+
+    /// Out of a list, Return, a letter jumped one line up and its deletion one
+    /// line down. The caret's line and the backlinks stay where they are, Undo
+    /// goes back through the same places, and the note opens as it was left.
+    func testALetterAfterTwoReturnsMovesNothing() throws {
+        UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
+        let enter = #selector(NSResponder.insertNewline(_:)), back = #selector(NSResponder.deleteBackward(_:))
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools.\n"
+        for (block, leave) in [("- last\n- ", enter), ("- last\n- ", back), ("- [ ] last\n- [ ] ", enter), ("1. last\n2. ", enter), ("Words", enter),
+                               ("> quote\n> ", enter), ("## Low water", enter), (post, enter)] {
+            for items in [3, 40] {
+                let text = "# Harbour plan\n" + (1...items).map { "- item \($0)\n" }.joined() + block
+                let page = try page(text, properties: 2, links: 3), view = page.text
+                func place(_ step: String, in page: Page) throws -> (caret: NSRect, footer: CGFloat) {
+                    wait(0.1)
+                    XCTAssertEqual(page.text.selectedRange().location, (page.text.string as NSString).length, "\(step): the caret is at the end")
+                    let caret = try XCTUnwrap(page.text.caretRect())
+                    XCTAssertGreaterThan(caret.height, 14, "\(step): the caret's line has its height, on \(page.text.string.suffix(20).debugDescription)")
+                    let footer = try XCTUnwrap(page.text.footer).frame.minY
+                    XCTAssertGreaterThanOrEqual(footer, caret.maxY + MacTokens.space6 - 1, "\(step): the backlinks are under the caret")
+                    return (caret, footer)
+                }
+                view.scrollToEndOfDocument(nil)
+                view.doCommand(by: leave)
+                let first = try place("out of \(block.debugDescription)", in: page)
+                view.doCommand(by: enter)
+                let empty = try place("the empty line", in: page), left = view.string.suffix(20).debugDescription
+                XCTAssertGreaterThan(empty.caret.minY - first.caret.minY, 10, "Return is one line down: \(left)")
+                view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+                let typed = try place("a letter", in: page), note = view.string
+                XCTAssertEqual(typed.caret.minY, empty.caret.minY, accuracy: 2, "the letter is where the caret was: \(left)")
+                XCTAssertEqual(typed.footer, empty.footer, accuracy: 2, "what is under the note stays: \(left)")
+                view.doCommand(by: back)
+                let deleted = try place("the letter deleted", in: page)
+                XCTAssertEqual(deleted.caret.minY, empty.caret.minY, accuracy: 2, "and so does the caret: \(left)")
+                XCTAssertEqual(deleted.footer, empty.footer, accuracy: 2, left)
+                // How much of the typing one Undo takes back is AppKit's choice.
+                view.undoManager?.undo()
+                wait(0.1)
+                try expectStacked(page, "undone: \(left)")
+                guard items == 3 else { continue }
+                let again = try place("opened again", in: try self.page(note, properties: 2, links: 3))
+                XCTAssertEqual(again.caret.minY, typed.caret.minY, accuracy: 2, "opened again: \(left)")
+            }
+        }
+    }
+
+    /// A note's empty last line, under every kind of block: the caret stands
+    /// where the letter will, before it is typed and once it is deleted, and
+    /// the letter is plain text.
+    func testALetterOnTheLastLineStandsWhereTheCaretWas() throws {
+        UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools.\n"
+        for block in ["", "First\nWords\n", "Words\n\n", "Words\n\n\n", "- last\n", "- last\n\n", "- last\n\n\n", "## High water\n", "> quote\n", "> quote\n\n", post,
+                      "```\nx\n```\n", "| a |\n|---|\n| b |\n", "***\n"] {
+            let page = try page("# Harbour plan\n" + block, properties: 2, links: 3), view = page.text
+            func place() throws -> (caret: NSRect, footer: CGFloat) {
+                wait(0.1)
+                return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(view.footer).frame.minY)
+            }
+            let empty = try place()
+            view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+            let typed = try place(), font = view.textStorage?.attribute(.font, at: view.selectedRange().location - 1, effectiveRange: nil) as? NSFont
+            XCTAssertEqual(font, view.styler?.body, "plain text: \(block.debugDescription)")
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            let deleted = try place()
+            for (step, now) in [("typed", typed), ("deleted", deleted)] {
+                XCTAssertEqual(now.caret.minY, empty.caret.minY, accuracy: 1, "the caret, \(step): \(block.debugDescription)")
+                XCTAssertEqual(now.caret.height, empty.caret.height, accuracy: 0.5, "its height, \(step): \(block.debugDescription)")
+                XCTAssertEqual(now.footer, empty.footer, accuracy: 1, "the backlinks, \(step): \(block.debugDescription)")
+            }
+        }
+    }
+
+    /// The keys around an empty line, and the text each leaves in the file.
+    func testTheKeysAroundAnEmptyLine() throws {
+        UserDefaults.standard.set(false, forKey: MacAppearance.bulletAfterHeadingKey)
+        let enter = #selector(NSResponder.insertNewline(_:)), back = #selector(NSResponder.deleteBackward(_:))
+        let wordBack = #selector(NSResponder.deleteWordBackward(_:))
+        for (before, key, after) in [
+            ("a|\nb", enter, "a\n\n|\nb"), ("a|\n\nb", enter, "a\n\n|\nb"), ("a\n\n|", enter, "a\n\n\n|"), ("a\n|", enter, "a\n\n\n|"),
+            ("- a\n- |\n- b", enter, "- a\n\n|\n- b"), ("- a\n- |", back, "- a\n\n|"), ("```\na|\nb\n```", enter, "```\na\n|\nb\n```"), ("~~~\na|\nb\n~~~", enter, "~~~\na\n|\nb\n~~~"),
+            ("a\n\nM|\n\nb", back, "a\n\n|\nb"), ("a\n\nMast|\n\nb", wordBack, "a\n\n|\nb"), ("a\n\n|\nb", back, "a|\n\nb"),
+        ] {
+            let caret = (before as NSString).range(of: "|").location
+            let page = try page(before.replacingOccurrences(of: "|", with: "")), view = page.text
+            view.setSelectedRange(NSRange(location: caret, length: 0))
+            view.doCommand(by: key)
+            let marked = (view.string as NSString).replacingCharacters(in: NSRange(location: view.selectedRange().location, length: 0), with: "|")
+            XCTAssertEqual(marked, after, "\(key) on \(before.debugDescription)")
+        }
+        let page = try page("a\n\n\nb"), view = page.text
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(view.string, "a\n\nM\nb", "under an empty line a block stands: nothing to add")
+        view.type("a\n\n\n\nb", in: NSRange(location: 0, length: (view.string as NSString).length), caret: 3)
+        view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(view.string, "a\n\nM\n\n\nb", "the empty line under it stays")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 4, length: 0))
+        for (typed, after) in [("+ b", "- a\n+ [ ] b"), ("- b", "- a\n- b"), ("so", "- a\n\nso")] {
+            view.type("- a\n", in: NSRange(location: 0, length: (view.string as NSString).length), caret: 4)
+            for letter in typed { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            XCTAssertEqual(view.string, after, "right under a list")
+        }
+        // On an open item's page the empty line is one of the item's own.
+        let item = try self.page("- a\n  b\n- c").text
+        item.session?.zoom(into: NSRange(location: 0, length: 8))
+        item.setSelectedRange(NSRange(location: 7, length: 0))
+        item.doCommand(by: enter)
+        item.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(item.string, "- a\n  b\n\n  M\n- c")
+        item.doCommand(by: back)
+        item.doCommand(by: back)
+        XCTAssertEqual(item.string, "- a\n  b\n  \n- c", "the letter, then up to the words above in one key")
+        XCTAssertEqual(item.selectedRange().location, 7)
+    }
+
+    /// A click under a short note's last line lands in the note, whatever the
+    /// window is resized to.
+    func testAShortNoteFillsTheWindowItIsIn() throws {
+        let page = try page("# Harbour plan\nWords", properties: 2, links: 2), view = page.text
+        for (width, height) in [(900.0, 1000.0), (900.0, 620.0), (640.0, 620.0), (640.0, 900.0)] {
+            page.window.setContentSize(NSSize(width: width, height: height))
+            wait(0.2)
+            let shown = try XCTUnwrap(view.enclosingScrollView).contentSize
+            XCTAssertEqual(view.frame.height, shown.height, accuracy: 1, "\(width) x \(height)")
+            XCTAssertEqual(view.frame.width, shown.width, accuracy: 1, "\(width) x \(height)")
+            try expectStacked(page, "\(width) x \(height)")
+        }
     }
 
     /// What a key costs with the page laid out under it, on a page that fits

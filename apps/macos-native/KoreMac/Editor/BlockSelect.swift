@@ -134,7 +134,8 @@ extension EditorSession {
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         var isGone = false
-        withoutCaretRules { isGone = remove(blocks, in: view.string as NSString) }
+        // Each removal is the app's own, whatever delete key asked for it.
+        view.asOwnEdit { withoutCaretRules { isGone = remove(blocks, in: view.string as NSString) } }
         guard isGone else { return false }
         keepInPage()
         placeCaret(view.selectedRange().location)

@@ -104,9 +104,6 @@ struct MacTypeEditor: View {
             Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
                 + ". Move the stored values to the new name, or keep them under the old one?")
         }
-        // Contained, so its name does not replace those of the buttons inside.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("type-editor")
     }
 
     // MARK: Pieces

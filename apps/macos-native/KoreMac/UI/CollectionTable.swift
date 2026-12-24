@@ -69,6 +69,7 @@ private struct CollectionTableGrid: View {
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var view = Viewport()
     @State private var actions = CollectionTableActions()
+    @State private var seat = KeySeat()
 
     private static let endOfTable = "\u{0}"
     private static let peekWidth: CGFloat = 380
@@ -102,7 +103,7 @@ private struct CollectionTableGrid: View {
                         .frame(width: peek)
                 }
             }
-            .background(TaskKeyWatch { event, typing in !typing && press(event, layout, here) })
+            .background(TaskKeyWatch(seat: seat) { event, typing in !typing && press(event, layout, here) })
         }
         .task(id: peeking ? cursor?.path : nil) {
             guard peeking else { peeked = nil; return }
@@ -243,6 +244,7 @@ private struct CollectionTableGrid: View {
             cursor = CollectionCursor(path: note.path, column: ViewSort.title)
             editing = nil
             peeking = true
+            seat.take()
         }
         actions.type = { note, column, typed in
             guard editing == CollectionCursor(path: note.path, column: column.id) else { return }
@@ -257,7 +259,7 @@ private struct CollectionTableGrid: View {
 
     private func click(_ note: NoteSummary, _ column: CollectionColumn) {
         // The keys leave whatever field had them: it stores what was typed.
-        NSApp.keyWindow?.makeFirstResponder(nil)
+        seat.take()
         let at = CollectionCursor(path: note.path, column: column.id)
         let again = cursor == at
         cursor = at
@@ -291,6 +293,8 @@ private struct CollectionTableGrid: View {
         if property.type == "checkbox" {
             write(row.note, property.key, .bool(!TypeLens.cell(row, property).checked))
         } else {
+            // The keys come back here when the picker closes.
+            seat.take()
             editing = cell
         }
     }

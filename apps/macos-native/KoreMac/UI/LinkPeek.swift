@@ -119,7 +119,7 @@ final class LinkPeek {
         }
         s = s.replacingOccurrences(of: #"\[\[([^\]|]+)\|([^\]]+)\]\]"#, with: "$2", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        s = MacMarkdownStyler.inlineLink.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "$2")
         for mark in ["**", "__", "`", "=="] { s = s.replacingOccurrences(of: mark, with: "") }
         return s
     }

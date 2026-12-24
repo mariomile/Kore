@@ -915,6 +915,10 @@ final class MacSession {
             if let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: match.path) }
             return
         }
+        if (bare as NSString).pathExtension.lowercased() == "pdf" {
+            notify("PDF not found", failed: true)
+            return
+        }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 

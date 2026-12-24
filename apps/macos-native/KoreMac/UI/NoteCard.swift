@@ -255,11 +255,12 @@ private struct CardLink: View {
 
 /// Inline Markdown as a card shows it, styled once per line of text: bold,
 /// code and links read, `[[Note|label]]` by its label.
-private final class CardWords {
+final class CardWords {
     static let shared = CardWords()
     private let cache = NSCache<NSString, Box>()
     private final class Box { let words: AttributedString; init(_ words: AttributedString) { self.words = words } }
 
+    private static let code = try! NSRegularExpression(pattern: #"`[^`]+`"#)
     private static let wiki = try! NSRegularExpression(pattern: #"!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]"#)
     /// `==marks==` and a trailing `^anchor`: marks a card has no use for.
     private static let hidden = try! NSRegularExpression(pattern: #"==|(?<!\S)\^[A-Za-z0-9-]+\s*$"#)
@@ -276,6 +277,18 @@ private final class CardWords {
         guard text.contains(where: { "*_`[~=^%<\\".contains($0) }) else { return AttributedString(text) }
         var markdown = NoteMarks.reading(text)
         markdown = hidden.stringByReplacingMatches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown), withTemplate: "")
+        // Swift Markdown treats a destination with spaces as plain text.
+        // Cards open the whole note, as for wiki links below.
+        if markdown.contains("]("), markdown.lowercased().contains(".pdf") {
+            let code = Self.code.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown))
+            for match in MacMarkdownStyler.inlineLink.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)).reversed() {
+                guard match.range(at: 1).length == 0, match.range(at: 2).length > 0,
+                      let destination = Range(match.range(at: 3), in: markdown),
+                      !code.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }),
+                      MacMarkdownStyler.pdfDestination(String(markdown[destination])) != nil else { continue }
+                markdown.replaceSubrange(destination, with: "kore-note://card")
+            }
+        }
         for match in wiki.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)).reversed() {
             guard let whole = Range(match.range, in: markdown), let target = Range(match.range(at: 1), in: markdown) else { continue }
             let name = String(markdown[target])

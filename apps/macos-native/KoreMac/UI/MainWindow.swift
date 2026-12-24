@@ -359,11 +359,9 @@ private struct KeptPages: NSViewRepresentable {
             guard !waiting else { return }
             waiting = true
             ActionSignpost.pageComing = true
-            ActionSignpost.afterCommit { [weak self] in
-                DispatchQueue.main.async { [weak self] in
-                    ActionSignpost.pageComing = false
-                    self?.swapNow()
-                }
+            ActionSignpost.nextTurn { [weak self] in
+                ActionSignpost.pageComing = false
+                self?.swapNow()
             }
         }
 

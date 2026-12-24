@@ -34,4 +34,10 @@ enum ActionSignpost {
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
+
+    /// Runs `body` in the turn after the one that is about to be drawn: the
+    /// frame just asked for reaches the screen first.
+    static func nextTurn(_ body: @escaping @MainActor () -> Void) {
+        afterCommit { DispatchQueue.main.async { body() } }
+    }
 }

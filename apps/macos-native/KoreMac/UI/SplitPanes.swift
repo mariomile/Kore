@@ -719,9 +719,7 @@ struct PaneLauncher: View {
         if opened {
             launcher
         } else {
-            Color.clear.onAppear {
-                ActionSignpost.afterCommit { DispatchQueue.main.async { opened = true } }
-            }
+            Color.clear.onAppear { ActionSignpost.nextTurn { opened = true } }
         }
     }
 

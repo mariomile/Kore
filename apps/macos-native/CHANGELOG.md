@@ -15,6 +15,9 @@ words for the person using the app.
 - **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one quiet line, "3 not in Person". Open it to add a field to every note of the type, or take it out of this one, each with Undo.
 - Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
 
+### Fixed
+- ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
+
 ## 0.2.51 (2026-12-24)
 
 > Kore Native is now just Kore

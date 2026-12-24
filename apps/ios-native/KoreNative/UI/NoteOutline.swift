@@ -106,7 +106,7 @@ final class OutlinePanel: UIControl {
         glass.alpha = 0
         glass.transform = folded
         let spring = KoreTokensGen.Motion.arrive
-        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+        UIView.koreAnimate(springDuration: spring.duration, bounce: 1 - spring.damping) {
             self.glass.alpha = 1
             self.glass.transform = .identity
         }
@@ -114,13 +114,13 @@ final class OutlinePanel: UIControl {
     }
 
     private var folded: CGAffineTransform {
-        UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+        ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
     }
 
     func close() {
         isUserInteractionEnabled = false
         let spring = KoreTokensGen.Motion.leave
-        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+        UIView.koreAnimate(springDuration: spring.duration, bounce: 1 - spring.damping) {
             self.glass.alpha = 0
             self.glass.transform = self.folded
         } completion: { _ in

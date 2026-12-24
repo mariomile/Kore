@@ -90,7 +90,7 @@ final class HoldLink: NSObject {
         view.layoutIfNeeded()
         anchor = found
         range = found
-        let reduce = UIAccessibility.isReduceMotionEnabled
+        let reduce = ReduceMotion.isOn
 
         // The page dims, the words stay lit.
         let overlay = UIView(frame: window.bounds)
@@ -128,7 +128,7 @@ final class HoldLink: NSObject {
 
         overlay.alpha = 0
         lens.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.96, y: 0.96)
-        UIView.animate(springDuration: reduce ? 0.15 : 0.32, bounce: 0.15) {
+        UIView.koreAnimate(springDuration: 0.32, bounce: 0.15) {
             overlay.alpha = 1
             lens.transform = .identity
         }

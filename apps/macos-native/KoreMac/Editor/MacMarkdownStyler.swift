@@ -154,22 +154,36 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private var muted: [NSAttributedString.Key: Any] { [.foregroundColor: MacTokens.ns(.textMuted)] }
 
-    /// A list marker that takes no room but keeps a body-height line, so an
-    /// empty item's caret is text height.
-    /// A marker character's width in the body font, measured once.
-    private var markWidths: [unichar: CGFloat] = [:]
+    /// A marker character's width in each font it stands in, measured once.
+    private var markWidths: [NSFont: [unichar: CGFloat]] = [:]
 
-    private func collapse(_ s: NSTextStorage, _ range: NSRange) {
+    /// A marker that takes no room but keeps the height of a line in `font`
+    /// (the body's), so the caret of a line with no words yet is text height.
+    private func collapse(_ s: NSTextStorage, _ range: NSRange, in font: NSFont? = nil) {
+        let font = font ?? body
         let text = s.string as NSString
         for i in range.location..<NSMaxRange(range) {
             let one = NSRange(location: i, length: 1)
             let character = text.character(at: i)
-            let width = markWidths[character] ?? {
-                let measured = text.substring(with: one).size(withAttributes: [.font: body]).width
-                markWidths[character] = measured
+            let width = markWidths[font]?[character] ?? {
+                let measured = text.substring(with: one).size(withAttributes: [.font: font]).width
+                markWidths[font, default: [:]][character] = measured
                 return measured
             }()
-            s.addAttributes([.font: body, .foregroundColor: NSColor.clear, .kern: -width], range: one)
+            s.addAttributes([.font: font, .foregroundColor: NSColor.clear, .kern: -width], range: one)
+        }
+    }
+
+    /// The mark that opens a line of `content`: shown muted on the caret's
+    /// line, else out of sight. With no words after it, it holds the place of
+    /// their first letter, so that letter moves neither the caret nor the page.
+    private func styleLead(_ s: NSTextStorage, _ marker: NSRange, of content: NSRange, active: Bool, words font: NSFont) {
+        if active {
+            s.addAttributes(muted, range: marker)
+        } else if NSMaxRange(marker) == NSMaxRange(content) {
+            collapse(s, marker, in: font)
+        } else {
+            s.addAttributes(Self.hidden, range: marker)
         }
     }
 
@@ -1376,7 +1390,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
                              .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 + titleGap : 4, spacing: 4)], range: content)
             let marker = NSRange(location: content.location, length: min(markerLength, content.length))
-            if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
+            styleLead(s, marker, of: content, active: active, words: font)
             styleInline(s, text, NSRange(location: NSMaxRange(marker), length: content.length - marker.length), active: active, base: font)
             if foldedHeadings.contains(raw.trimmingCharacters(in: .whitespaces)) { s.addAttribute(.macFolded, value: true, range: content) }
             return
@@ -1406,7 +1420,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             let marker = NSRange(location: content.location, length: markerEnd)
             s.addAttributes([.foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(head: MacTokens.space4, first: active ? 0 : MacTokens.space4)], range: content)
-            if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
+            styleLead(s, marker, of: content, active: active, words: body)
             styleInline(s, text, NSRange(location: NSMaxRange(marker), length: content.length - markerEnd), active: active, base: body)
             return
         }
@@ -1744,7 +1758,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         s.addAttributes([.paragraphStyle: style,
                          .macBlock: MacBlock(kind: callout.kind, first: callout.first, last: callout.last)], range: content)
-        if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
+        styleLead(s, marker, of: content, active: active, words: self.body)
         var body = NSRange(location: NSMaxRange(marker), length: content.length - marker.length)
         if let listed {
             let listMarker = NSRange(location: NSMaxRange(marker), length: min(listed.markerLength, body.length))

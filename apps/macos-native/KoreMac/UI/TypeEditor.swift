@@ -85,6 +85,10 @@ struct MacTypeEditor: View {
         }
         .onDisappear { dialogGuard.shouldClose = nil }
         .task { await loadChoices() }
+        // A new type's name decides the view its page starts with (Image: a grid).
+        .onChange(of: folded) { _, tag in
+            if isNew, draft.views.isEmpty { startViews(of: TypeDefinition(tag: tag, properties: [], isNew: true)) }
+        }
         .confirmationDialog("Discard edits?", isPresented: Binding(get: { afterDiscard != nil }, set: { if !$0 { afterDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) { let then = afterDiscard; afterDiscard = nil; then?() }
             Button("Keep editing", role: .cancel) { afterDiscard = nil }
@@ -408,10 +412,15 @@ struct MacTypeEditor: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
+        viewsEdit.types = store.types
         guard !isNew else { return }
         let definition = store.vault.typeDefinition(editing.tag)
         draft = definition
         original = definition
+        startViews(of: definition)
+    }
+
+    private func startViews(of definition: TypeDefinition) {
         viewsEdit = Self.viewsEdit(of: definition)
         viewsEdit.types = store.types
     }

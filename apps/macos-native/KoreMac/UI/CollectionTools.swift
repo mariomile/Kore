@@ -149,7 +149,8 @@ struct CollectionTools: View {
             Menu("Layout") {
                 ForEach(CollectionPage.layouts.filter { CollectionPage.fits($0, type.properties) }, id: \.self) { layout in
                     // A List made on the iPhone shows as a table here.
-                    Toggle(layout.label, isOn: Binding(get: { view.view == layout || (layout == .table && view.view == .list) }, set: { _ in
+                    Toggle(layout.label, isOn: Binding(get: { view.view == layout || (layout == .table && view.view == .list) }, set: { chosen in
+                        guard chosen else { return }
                         do { try state.setLayout(view.id, layout) } catch { session.notify("Could not save the view", failed: true) }
                     }))
                 }

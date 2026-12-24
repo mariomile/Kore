@@ -237,8 +237,12 @@ private struct CardTextArea: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CardTextArea
+        private let typing = UndoManager()
 
         init(_ parent: CardTextArea) { self.parent = parent }
+
+        /// The card's typing is undone here, not in the window with the notes' (`EditorHistory`).
+        func undoManager(for view: NSTextView) -> UndoManager? { typing }
 
         func textDidChange(_ note: Notification) {
             if let view = note.object as? NSTextView { parent.text = view.string }

@@ -147,8 +147,10 @@ enum PostBlock {
             guard !typed.isEmpty else { return nil }
             if let post = at(range.location, in: text, walks: walks) { return .edit(writing(typed, under: post, in: text)) }
             guard !typed.hasPrefix("\n"), isRightUnder(range.location, in: text, walks) else { return nil }
-            // Markdown would read the words as the post's last line going on.
-            return .edit(Edit(range: range, text: "\n" + typed, caret: range.location + 1 + (typed as NSString).length))
+            // Markdown would read the words as the post's last line going on. An
+            // empty line under them stays one (BlockGaps).
+            let line = text.lineRange(for: range), under = BlockGaps.isOverEmptyLine(line, in: text) ? "\n" : ""
+            return .edit(Edit(range: range, text: "\n" + typed + under, caret: range.location + 1 + (typed as NSString).length))
         }
         if typed.isEmpty, range.length == 1, caret.length == 0 {
             if caret.location == range.location { return forwardDelete(at: range.location, in: text, walks: walks) }

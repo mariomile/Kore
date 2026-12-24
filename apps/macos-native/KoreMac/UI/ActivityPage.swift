@@ -325,7 +325,8 @@ enum ActivityLog {
     struct UndoOutcome: Sendable {
         var restored: [String] = []
         var removed: [String] = []
-        var renamedAway: [String] = []
+        /// What is no longer at its path: the removed files and the renamed ones.
+        var departures: [Departure] = []
         /// Lines written since in the notes that went back, which stay.
         var stayed = 0
         var left: [LeftNote] = []
@@ -361,7 +362,7 @@ enum ActivityLog {
             case .renameBack(let target, let text):
                 try renameBack(step.path, to: target, text, in: vault)
                 restored(target)
-                outcome.renamedAway.append(step.path)
+                outcome.departures.append(Departure(path: step.path, movedTo: target))
             case .moveBack(let target, let text):
                 let there = Disk.read(target, root: vault.root)
                 guard there.isFree(for: text) else { return LeftNote(path: target, reason: "a note is there again") }
@@ -377,10 +378,12 @@ enum ActivityLog {
         }
         switch step.action {
         case .remove, .moveBack:
+            let target: String? = if case .moveBack(let target, _) = step.action { target } else { nil }
             guard (try? vault.trash(step.path)) != nil else {
                 return LeftNote(path: step.path, reason: "couldn’t be moved to the trash")
             }
             outcome.removed.append(step.path)
+            outcome.departures.append(Departure(path: step.path, movedTo: target))
         case .rewrite, .renameBack:
             break
         }
@@ -642,9 +645,8 @@ private struct UndoSittingDialog: View {
         // notices go out where their observers expect them.
         let outcome = ActivityLog.apply(plan.steps, in: vault)
         for path in outcome.restored { store.noteChangedOnDisk(path) }
-        let gone = outcome.removed + outcome.renamedAway
-        for path in gone { store.noteRemovedOnDisk(path) }
-        session.leave(gone)
+        for left in outcome.departures { store.noteRemovedOnDisk(left.path) }
+        session.apply(await store.gone(among: outcome.departures))
         await done()
         busy = false
         let left = plan.left + outcome.left

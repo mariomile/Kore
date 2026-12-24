@@ -170,6 +170,7 @@ private struct MenuRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .rowFocusShape()
         .onPointer { hovering = $0 }
     }
 }
@@ -343,8 +344,7 @@ struct ChangedNoteRow<Line: View>: View {
     let note: ActivityRuns.ChangedNote
     let title: String
     let open: () -> Void
-    /// nil while the answer is still being written.
-    let undo: (() -> Void)?
+    let undo: () -> Void
     @ViewBuilder let line: (ToolActivity) -> Line
     @State private var hovering = false
     @State private var showsLines = false
@@ -374,7 +374,7 @@ struct ChangedNoteRow<Line: View>: View {
                 .accessibilityIdentifier("chat.changes")
                 if note.undone {
                     Text("Undone").foregroundStyle(MacTokens.textMuted)
-                } else if let undo, !note.undoable.isEmpty {
+                } else if !note.undoable.isEmpty {
                     Button(action: undo) { Text("Undo").foregroundStyle(MacTokens.text).contentShape(Rectangle()) }
                         .accessibilityLabel("Undo changes to \(title)")
                         .accessibilityIdentifier("chat.undo")

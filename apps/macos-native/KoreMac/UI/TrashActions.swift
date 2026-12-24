@@ -58,8 +58,8 @@ extension FileActions {
         }
         told = session.notify("Moved \(name) to Trash") { undo.run() }
         Task {
-            // Once the page it went back to is up: an editor that loads its
-            // note empties the window's Undo.
+            // Once the page it went back to is up: its note takes the keys, and
+            // loading empties its Undo.
             try? await Task.sleep(for: .milliseconds(300))
             undo.register()
         }

@@ -316,17 +316,18 @@ export class NoteStore {
   }
 
   /**
-   * Add one to the counter `name` unless it already reached `cap`; true when
+   * Add one to today's counter `name` unless it already reached `cap`; true when
    * it was counted. Guards writes that anyone with the URL can trigger.
    */
-  async countUnder(name: string, cap: number): Promise<boolean> {
+  async countToday(name: string, cap: number): Promise<boolean> {
+    const day = new Date().toISOString().slice(0, 10)
     const row = await this.#db
       .prepare(
         `INSERT INTO counters(name, value) VALUES (?1, 1)
          ON CONFLICT(name) DO UPDATE SET value = value + 1 WHERE value < ?2
          RETURNING value`,
       )
-      .bind(name, cap)
+      .bind(`${name}:${day}`, cap)
       .first<{ value: number }>()
     return row !== null
   }

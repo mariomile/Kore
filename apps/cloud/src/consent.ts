@@ -3,8 +3,10 @@ import { ApprovalRegistry, agentAccess } from './approvals'
 import { cleanAgentName } from './caller'
 import { agentConsentPage, endedPage } from './consent-page'
 import { DeviceRegistry } from './devices'
+import { MAX_CONSENT_PAGES_PER_DAY } from './limits'
 import { escapeHtml, htmlPage } from './page'
 import { digest } from './secrets'
+import type { NoteStore } from './store'
 import type { Env } from './worker'
 
 /**
@@ -63,9 +65,13 @@ const consentAnswer = z.discriminatedUnion('decision', [
 ])
 
 /** `/authorize`: `GET` shows the page (`consent-page.ts`), `POST` is its form. */
-export async function handleAuthorize(request: Request, env: Env): Promise<Response> {
+export async function handleAuthorize(
+  request: Request,
+  env: Env,
+  store: NoteStore,
+): Promise<Response> {
   if (request.method === 'GET') {
-    return await openConsent(request, env)
+    return await openConsent(request, env, store)
   }
   if (request.method === 'POST') {
     return await answerConsent(request, env)
@@ -84,7 +90,7 @@ export async function handleAuthorizeStatus(request: Request, env: Env): Promise
   return Response.json({ status }, { headers: { 'cache-control': 'no-store' } })
 }
 
-async function openConsent(request: Request, env: Env): Promise<Response> {
+async function openConsent(request: Request, env: Env, store: NoteStore): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER
   let authRequest
   try {
@@ -98,6 +104,9 @@ async function openConsent(request: Request, env: Env): Promise<Response> {
       `<h1>This link does not work</h1><p class="muted">${escapeHtml((cause as Error).message ?? cause)}</p>`,
       400,
     )
+  }
+  if (!(await store.countToday('consent-pages', MAX_CONSENT_PAGES_PER_DAY))) {
+    return htmlPage('<h1>Too many requests today</h1><p class="muted">Try again tomorrow.</p>', 429)
   }
   const details = await oauth.describeConsent(authRequest)
   const consent = await oauth.beginConsent(authRequest)

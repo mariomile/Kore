@@ -151,8 +151,7 @@ async function registrationGate(
     }
   }
   const store = await storeFor(env)
-  const day = new Date().toISOString().slice(0, 10)
-  if (!(await store.countUnder(`registrations:${day}`, MAX_REGISTRATIONS_PER_DAY))) {
+  if (!(await store.countToday('registrations', MAX_REGISTRATIONS_PER_DAY))) {
     return {
       code: 'access_denied',
       description: 'Too many client registrations today; try tomorrow',
@@ -185,8 +184,7 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
             return await handleAuthorizeStatus(request, env)
           }
           if (url.pathname === '/authorize') {
-            await storeFor(env)
-            return await handleAuthorize(request, env)
+            return await handleAuthorize(request, env, await storeFor(env))
           }
           if (url.pathname === '/agents' || url.pathname.startsWith('/agents/')) {
             return await handleAgents(request, env)

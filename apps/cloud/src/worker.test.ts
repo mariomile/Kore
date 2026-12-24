@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { DEFAULT_VAULT_LAYOUT, type VaultLayout } from '@kore/core/graph/vault-layout'
 import { fakeKV } from './kv-fake'
-import { MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
+import { MAX_CONSENT_PAGES_PER_DAY, MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
 import worker, { type Env } from './worker'
 
 const ORIGIN = 'https://kore-cloud.example.workers.dev'
@@ -55,6 +55,8 @@ interface Consent {
   handle: string
   /** The page's own form, sent from the browser that opened it. */
   submit: (fields: Record<string, string>, cookie?: string) => Promise<Response>
+  /** Opens the same link again, as anyone who has it can. */
+  reopen: () => Promise<Response>
   /** What the page asks while Kore decides. */
   status: () => Promise<string>
   /** The agent's token from the redirect the approval ended in. */
@@ -88,7 +90,8 @@ async function openConsent(): Promise<Consent> {
     scope: 'mcp offline_access',
     resource: `${ORIGIN}/mcp`,
   })
-  const page = await fetchWorker(`/authorize?${query}`)
+  const open = async () => await fetchWorker(`/authorize?${query}`)
+  const page = await open()
   const html = await page.text()
   const ownCookie = page.headers.get('set-cookie')?.split(';')[0] ?? ''
   const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1] ?? ''
@@ -103,6 +106,7 @@ async function openConsent(): Promise<Consent> {
     clientId: registration.client_id,
     html,
     handle,
+    reopen: open,
     submit: async (fields, cookie) => await post('/authorize', fields, cookie),
     status: async () =>
       ((await (await post('/authorize/status', {})).json()) as { status: string }).status,
@@ -517,6 +521,16 @@ describe('client registration', () => {
         token_endpoint_auth_method: 'none',
       }),
     })
+
+  it('caps the pages opened per day, and the open one still works', async () => {
+    const consent = await openConsent()
+    let answer = await consent.reopen()
+    for (let opened = 0; opened < MAX_CONSENT_PAGES_PER_DAY && answer.ok; opened += 1) {
+      answer = await consent.reopen()
+    }
+    expect(answer.status).toBe(429)
+    expect(await consent.status()).toBe('pending')
+  })
 
   it('refuses non-https redirects and caps registrations per day', async () => {
     expect((await register('http://evil.example/cb')).status).toBe(400)

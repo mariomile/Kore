@@ -48,7 +48,6 @@ actor CloudSyncEngine {
     private static let maxPushRounds = 3
     private static let page = 200
 
-    private enum Pending { case local, merged(String) }
     /// `evicted`: iOS moved the note to iCloud, a placeholder stands in for
     /// it. It is still there, only not downloaded: never a deletion.
     private enum Local { case missing, evicted, unreadable, text(String, modifiedMs: Int64?) }
@@ -56,7 +55,8 @@ actor CloudSyncEngine {
     private let cloud: CloudNotesAPI
     private let vault: Vault
     private let state: CloudSyncState
-    private var pending: [String: Pending] = [:]
+    /// Notes to compare with Kore Cloud and send, always as their files are then.
+    private var pending: Set<String> = []
     /// Why this app wrote a note (a restore), by path: sent with the note's
     /// next push, so Kore Cloud keeps the text it replaces, then forgotten.
     private var reasons: [String: String] = [:]
@@ -143,7 +143,7 @@ actor CloudSyncEngine {
 
     /// Notes changed on this device: the next `flush` (or sync) pushes them.
     func localChanged(_ paths: [String]) {
-        for path in paths.map(VaultPath.canonical) where Self.isNotePath(path) { pending[path] = .local }
+        for path in paths.map(VaultPath.canonical) where Self.isNotePath(path) { pending.insert(path) }
     }
 
     /// Pushes the notes `localChanged` named, and nothing else: no pull and no
@@ -224,6 +224,14 @@ actor CloudSyncEngine {
         return local + (local.hasSuffix("\n") ? "\n" : "\n\n") + body
     }
 
+    /// The text a private note and `version` of it in Kore Cloud both come
+    /// from. Only the very next version is known to: this device's own
+    /// deletion may be among the ones between, its answer lost, and a device
+    /// that never saw this note's last lines may have made it again since.
+    private func privateBase(_ path: String, before version: Int) -> String? {
+        state.entry(path).flatMap { $0.version + 1 == version ? state.mergeBase(path) : nil }
+    }
+
     private static func modifiedMs(_ url: URL) -> Int64? {
         guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
         return Int64((date.timeIntervalSince1970 * 1000).rounded())
@@ -232,14 +240,9 @@ actor CloudSyncEngine {
     // MARK: Push
 
     /// What this iPhone would send for `path` now.
-    private func outgoing(_ path: String, _ entry: Pending) -> CloudOutgoing<CloudWrite> {
+    private func outgoing(_ path: String) -> CloudOutgoing<CloudWrite> {
         let base = state.synced(path)
-        let local: Local
-        switch entry {
-        case .merged(let source): local = .text(source, modifiedMs: nil)
-        case .local: local = read(path)
-        }
-        switch local {
+        switch read(path) {
         case .evicted:
             return .undecided // not downloaded: leave it, on both sides
         case .unreadable:
@@ -268,6 +271,11 @@ actor CloudSyncEngine {
 
     /// Settles one result; returns the retry after a lost race.
     private func settle(_ write: CloudWrite, _ result: CloudWriteResult) throws -> CloudWrite? {
+        if write.source == nil { state.deletionAnswered(write.path) }
+        return try vault.writing(write.path) { try settleAlone(write, result) }
+    }
+
+    private func settleAlone(_ write: CloudWrite, _ result: CloudWriteResult) throws -> CloudWrite? {
         switch result {
         case .ok(let version):
             if let source = write.source {
@@ -283,7 +291,7 @@ actor CloudSyncEngine {
             return nil
         case .rejected(let reason):
             if reason == CloudClient.massDeletion {
-                pending[write.path] = .local
+                pending.insert(write.path)
             } else {
                 // Never dropped: the note stays as it is here, listed with
                 // Kore Cloud's reason, and the next full sync sends it again.
@@ -296,7 +304,7 @@ actor CloudSyncEngine {
             switch read(write.path) {
             case .unreadable, .evicted:
                 // Never written over blind: decided once the file can be read.
-                pending[write.path] = .local
+                pending.insert(write.path)
                 return nil
             case .missing, .text: break
             }
@@ -306,7 +314,7 @@ actor CloudSyncEngine {
                     // Made private here, changed there: their text joins the
                     // note here under its own properties, and the deletion goes again over it.
                     if case .text(let local, _) = read(write.path) {
-                        let kept = Self.keepingBoth(base: state.mergeBase(write.path), local: local, theirs: theirs)
+                        let kept = Self.keepingBoth(base: privateBase(write.path, before: version), local: local, theirs: theirs)
                         if !NoteMerge.same(kept, local) { try writeLocal(write.path, kept) }
                     }
                     return CloudWrite(path: write.path, source: nil, baseVersion: version, purge: true)
@@ -329,12 +337,12 @@ actor CloudSyncEngine {
             switch read(write.path) {
             case .text(let now, _) where !NoteMerge.same(now, mine):
                 if NoteText.isPrivate(now) {
-                    pending[write.path] = .local
+                    pending.insert(write.path)
                     return nil
                 }
                 mine = now
             case .missing:
-                pending[write.path] = .local
+                pending.insert(write.path)
                 return nil
             default: break
             }
@@ -343,30 +351,29 @@ actor CloudSyncEngine {
                 return CloudWrite(path: write.path, source: mine, baseVersion: version)
             }
             let merged = Self.keepingBoth(base: state.mergeBase(write.path), local: mine, theirs: theirs)
-            try state.remember(write.path, version: version, source: theirs, modifiedMs: 0)
-            if NoteMerge.same(merged, theirs) {
-                try writeLocal(write.path, merged)
-                return nil
-            }
+            // On disk first: agreed on before it is there, a write the disk
+            // refuses would leave their lines read as taken out here.
             if !NoteMerge.same(merged, mine) { try writeLocal(write.path, merged) }
+            try state.remember(write.path, version: version, source: theirs, modifiedMs: 0)
+            if NoteMerge.same(merged, theirs) { return nil }
             return CloudWrite(path: write.path, source: merged, baseVersion: version)
         }
     }
 
     private func pushPending() async throws {
         let taken = pending
-        pending = [:]
+        pending = []
         do {
             try await push(taken)
         } catch {
             // Unreachable: keep everything queued, to be read again from disk
             // (a merge is written there before it goes). Re-sending a write
             // that did land is harmless: it now matches the agreed text.
-            for path in taken.keys where pending[path] == nil { pending[path] = .local }
+            pending.formUnion(taken)
             throw error
         }
         // A deletion waits for the app, this one too.
-        if !background { for path in taken.keys { try await purgeTwins(of: path) } }
+        if !background { for path in taken { try await purgeTwins(of: path) } }
     }
 
     /// A private note leaves Kore Cloud with every second copy of it this
@@ -380,8 +387,10 @@ actor CloudSyncEngine {
                 let write = CloudWrite(path: twin, source: nil, baseVersion: version, purge: true)
                 switch try await cloud.push([write], confirmDeletions: false).results.first {
                 case .conflict(let current, .some(let theirs)):
-                    if !NoteMerge.same(theirs, known), case .text(let local, _) = read(path) {
-                        try writeLocal(path, Self.keepingBoth(base: known, local: local, theirs: theirs))
+                    try vault.writing(path) {
+                        if !NoteMerge.same(theirs, known), case .text(let local, _) = read(path) {
+                            try writeLocal(path, Self.keepingBoth(base: known, local: local, theirs: theirs))
+                        }
                     }
                     try state.rememberTwin(twin, theirs)
                     version = current
@@ -394,10 +403,10 @@ actor CloudSyncEngine {
         }
     }
 
-    private func push(_ entries: [String: Pending]) async throws {
+    private func push(_ paths: Set<String>) async throws {
         var writes: [CloudWrite] = []
-        for (path, entry) in entries {
-            switch outgoing(path, entry) {
+        for path in paths {
+            switch outgoing(path) {
             case .send(let write): writes.append(write)
             case .nothing: state.clearRefusal(path) // nothing left to send: no longer waiting
             case .kept(let reason): state.refuse(path, reason)
@@ -414,7 +423,7 @@ actor CloudSyncEngine {
         if background {
             // Deletions wait for the app: the hold and its question are the
             // user's. A move asks nothing, so it goes whole.
-            for write in writes where isLoss(write) { pending[write.path] = .local }
+            for write in writes where isLoss(write) { pending.insert(write.path) }
             try await send(writes.filter { !isLoss($0) }, confirm: false)
             return
         }
@@ -431,7 +440,7 @@ actor CloudSyncEngine {
         state.holdingDeletions = hold.holding
         if !held.isEmpty {
             paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.path).sorted())
-            for write in held { pending[write.path] = .local }
+            for write in held { pending.insert(write.path) }
         }
         if !approved.isEmpty { try await send(approved, confirm: true) }
         try await send(going, confirm: false)
@@ -451,6 +460,10 @@ actor CloudSyncEngine {
             }
             for group in Self.groups(batches) {
                 try Task.checkCancellation()
+                for write in group.joined() where write.baseVersion == 0 {
+                    if let source = write.source { try state.rememberSending(write.path, source) }
+                }
+                state.rememberDeleting(Dictionary(group.joined().filter { $0.source == nil }.map { ($0.path, $0.baseVersion) }, uniquingKeysWith: { $1 }))
                 // One push lost leaves the answers of the others true: they
                 // are settled first, or their notes would come back as changes.
                 var lost: Error?
@@ -479,7 +492,7 @@ actor CloudSyncEngine {
             writes = retries
             round += 1
         }
-        for write in writes { pending[write.path] = .local }
+        for write in writes { pending.insert(write.path) }
     }
 
     /// Pushes sent side by side: 4 of 5 notes, the 20 a Mac sends at once.
@@ -566,19 +579,30 @@ actor CloudSyncEngine {
         if let mine = localSource, NoteText.isPrivate(mine) {
             // A private note is never written over and never goes up.
             guard let theirs = change.source else { state.forget(change.path); return }
-            // A note of the same name this iPhone never shared: theirs, left alone.
-            guard let base else { return }
+            guard base != nil || state.hasSent(change.path, theirs) else {
+                // A note of the same name this iPhone never shared: theirs,
+                // left alone, and kept to land once this one has moved away.
+                state.deferChange(change)
+                return
+            }
             // Made private here, edited there: their edit lands inline, here
             // only, and the deletion that follows takes it off Kore Cloud.
-            let kept = Self.keepingBoth(base: base.source, local: mine, theirs: theirs)
+            let kept = Self.keepingBoth(base: privateBase(change.path, before: change.version), local: mine, theirs: theirs)
             if !NoteMerge.same(kept, mine) { try writeLocal(change.path, kept) }
             try state.remember(change.path, version: change.version, source: theirs, modifiedMs: 0)
-            pending[change.path] = .local
+            pending.insert(change.path)
             return
         }
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
+            if localSource != nil, state.hasDeleted(change.path, at: change.version) {
+                // This iPhone's own deletion, its answer lost, and the note
+                // was put back since: it goes up again as a new one.
+                state.forget(change.path)
+                pending.insert(change.path)
+                return
+            }
             // Deleted in Kore Cloud. A note born here since this device
             // joined was never the one deleted there: it stays.
             if localSource == nil || untouched || (base == nil && state.joining) {
@@ -587,7 +611,7 @@ actor CloudSyncEngine {
             } else {
                 // Edited here since, or new here: it stays, and the push recreates it there.
                 try state.remember(change.path, version: change.version, source: base?.source ?? "", modifiedMs: base?.modifiedMs ?? 0)
-                pending[change.path] = .local
+                pending.insert(change.path)
             }
             return
         }
@@ -603,7 +627,7 @@ actor CloudSyncEngine {
             return
         }
         // Changed on both sides.
-        if base == nil, state.cursor == 0 {
+        if base == nil, state.joining, state.cursor == 0 {
             // Joining: Kore Cloud's text wins; this iPhone's copy goes to the trash.
             try writeLocal(change.path, nil)
             try writeLocal(change.path, theirs)
@@ -614,16 +638,16 @@ actor CloudSyncEngine {
         // task added here and by the Mac): keep both, as a push conflict does.
         // Trashing this copy lost the iPhone's task.
         let merged = Self.keepingBoth(base: state.mergeBase(change.path), local: mine, theirs: theirs, newer: .theirs)
-        try state.remember(change.path, version: change.version, source: theirs, modifiedMs: 0)
         if !NoteMerge.same(merged, mine) { try writeLocal(change.path, merged) }
-        if !NoteMerge.same(merged, theirs) { pending[change.path] = .merged(merged) }
+        try state.remember(change.path, version: change.version, source: theirs, modifiedMs: 0)
+        if !NoteMerge.same(merged, theirs) { pending.insert(change.path) }
     }
 
     /// Applies `change`. One kept from an earlier pull is behind the cursor:
     /// it stays kept when it can't land (the disk is full).
     private func land(_ change: CloudChange) throws {
         let wasKept = state.takeDeferred(change)
-        do { try apply(change) } catch {
+        do { try vault.writing(change.path) { try apply(change) } } catch {
             if wasKept { state.deferChange(change) }
             throw error
         }
@@ -640,13 +664,17 @@ actor CloudSyncEngine {
         guard let theirs = twin.source else { try state.rememberTwin(twin.path, nil); return true }
         let path = VaultPath.canonical(twin.path)
         if state.isDeferred(path) { return false }
+        return try vault.writing(path) { try joinTwin(twin.path, theirs, into: path) }
+    }
+
+    private func joinTwin(_ twin: String, _ theirs: String, into path: String) throws -> Bool {
         switch read(path) {
         case .unreadable, .evicted: return false
         case .missing:
             try writeLocal(path, theirs)
-            pending[path] = .local
+            pending.insert(path)
         case .text(let mine, _):
-            let base = state.twinText(twin.path)
+            let base = state.twinText(twin)
             // A private note of the same name this device never shared: theirs, left alone.
             if NoteText.isPrivate(mine), base == nil, state.entry(path) == nil { return true }
             // An old copy or a new one, there is no telling on a device that
@@ -654,9 +682,9 @@ actor CloudSyncEngine {
             if NoteMerge.same(mine, theirs) || (base == nil && state.joining) { break }
             let merged = Self.keepingBoth(base: base, local: mine, theirs: theirs)
             if !NoteMerge.same(merged, mine) { try writeLocal(path, merged) }
-            pending[path] = .local
+            pending.insert(path)
         }
-        try state.rememberTwin(twin.path, theirs)
+        try state.rememberTwin(twin, theirs)
         return true
     }
 
@@ -667,7 +695,7 @@ actor CloudSyncEngine {
         // here that the pull would trash. None of it lands before the last
         // page shows the pull is no wipe, and the saved cursor stays before
         // the first one, so a pause repeats until the yes.
-        if state.cursor == 0 { state.joining = true }
+        if state.hasNeverJoined { state.joining = true }
         var removals: [CloudChange] = []
         var losing = Set<String>()
         var tracked = state.count
@@ -735,6 +763,7 @@ actor CloudSyncEngine {
         }
         state.setCursor(cursor)
         state.joining = false
+        state.forgetDeletionsSent()
         state.save()
     }
 
@@ -747,7 +776,7 @@ actor CloudSyncEngine {
             try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.systemFileNumber] as? Int
         }
         guard let file = number(old), file == number(new) else { return false }
-        guard rename(old.path, new.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard vault.writing(path, kept, body: { rename(old.path, new.path) }) == 0 else { throw CocoaError(.fileWriteUnknown) }
         state.forget(path)
         removed.insert(path)
         changed.insert(kept)
@@ -768,7 +797,7 @@ actor CloudSyncEngine {
         guard state.entry(change.path) == nil, FileManager.default.fileExists(atPath: vault.url(for: change.path).path),
               case .text(let mine, _) = read(change.path), !NoteText.isPrivate(mine) else { return false }
         guard let theirs = change.source else { return state.joining }
-        return state.cursor == 0 && !NoteMerge.same(mine, theirs)
+        return state.joining && state.cursor == 0 && !NoteMerge.same(mine, theirs)
     }
 
     /// Every note whose file changed since it was last agreed, or that is gone.
@@ -777,20 +806,20 @@ actor CloudSyncEngine {
         for file in vault.markdownPaths() where Self.isNotePath(file.path) {
             onDisk.insert(file.path)
             let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
-            if state.entry(file.path)?.modifiedMs != mtime, pending[file.path] == nil { pending[file.path] = .local }
+            if state.entry(file.path)?.modifiedMs != mtime { pending.insert(file.path) }
         }
         // A note iOS evicted to iCloud is a hidden placeholder the listing
         // skips: it is still there, so it is asked back, never deleted.
         let evicted = vault.evictedNotePaths()
-        for path in state.paths where !onDisk.contains(path) && pending[path] == nil {
+        for path in state.paths where !onDisk.contains(path) && !pending.contains(path) {
             if evicted.contains(path) {
                 try? FileManager.default.startDownloadingUbiquitousItem(at: vault.url(for: path))
                 continue
             }
-            pending[path] = .local
+            pending.insert(path)
         }
         // What Kore Cloud refused goes again, whether or not it changed since.
-        for path in state.refused.keys where pending[path] == nil { pending[path] = .local }
+        pending.formUnion(state.refused.keys)
     }
 
     // MARK: Rules shared with the Mac

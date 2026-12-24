@@ -270,29 +270,31 @@ struct Vault: Sendable {
 
     /// Writes `next(what the note holds)` to `path`: over the text it read,
     /// or, when there was no file, only as a new one. A file that appeared
-    /// in between is read and decided again, never replaced unread.
+    /// in between (another app's) is read and decided again, never replaced unread.
     func change(_ path: String, _ next: (String?) throws -> String) throws {
         let target = url(for: path)
-        for _ in 0..<3 {
-            let onDisk = try Self.existingText(target)
-            let text = try next(onDisk)
-            if onDisk != nil {
-                try text.write(to: target, atomically: true, encoding: .utf8)
-                Vault.wrote(target)
-                return
+        try Self.writing(target) {
+            for _ in 0..<3 {
+                let onDisk = try Self.existingText(target)
+                let text = try next(onDisk)
+                if onDisk != nil {
+                    try text.write(to: target, atomically: true, encoding: .utf8)
+                    Vault.wrote(target)
+                    return
+                }
+                // A daily note's folder may not exist yet: the first keystroke creates both.
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                do {
+                    if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
+                    try Data(text.utf8).write(to: target, options: .withoutOverwriting)
+                    Vault.wrote(target)
+                    return
+                } catch CocoaError.fileWriteFileExists {
+                    continue
+                }
             }
-            // A daily note's folder may not exist yet: the first keystroke creates both.
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            do {
-                if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
-                try Data(text.utf8).write(to: target, options: .withoutOverwriting)
-                Vault.wrote(target)
-                return
-            } catch CocoaError.fileWriteFileExists {
-                continue
-            }
+            throw CocoaError(.fileWriteFileExists)
         }
-        throw CocoaError(.fileWriteFileExists)
     }
 
     /// Takes moved lines back out of `path` (an undone move), only where
@@ -301,22 +303,21 @@ struct Vault: Sendable {
     /// it. False, and nothing written, when they are gone or there are two
     /// copies: the newer one may be pasted text that must stay.
     func removeBlock(_ landing: BlockLanding, from path: String) throws -> Bool {
-        let text = try read(path) as NSString
-        let piece = landing.piece as NSString
-        let found: NSRange
-        // Lines written after them since (another copy pasted below) leave
-        // the note starting with the text the move left.
-        if text.hasPrefix(landing.text) {
-            found = NSRange(location: landing.at, length: piece.length)
-        } else {
-            guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
-            found = only
+        try writing(path) {
+            let text = try read(path) as NSString
+            let piece = landing.piece as NSString
+            let found: NSRange
+            // Lines written after them since (another copy pasted below) leave
+            // the note starting with the text the move left.
+            if text.hasPrefix(landing.text) {
+                found = NSRange(location: landing.at, length: piece.length)
+            } else {
+                guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
+                found = only
+            }
+            try change(path) { _ in text.replacingCharacters(in: found, with: "") }
+            return true
         }
-        try change(path) { onDisk in
-            guard onDisk == text as String else { throw CocoaError(.fileWriteUnknown) }
-            return text.replacingCharacters(in: found, with: "")
-        }
-        return true
     }
 
     /// The range of `piece` when it starts a line exactly once in `text`.

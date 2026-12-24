@@ -109,6 +109,8 @@ for theme in ("light", "dark"):
 # (done, so it takes no place in the Tasks page's open ones).
 (root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
+# Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
+(root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note

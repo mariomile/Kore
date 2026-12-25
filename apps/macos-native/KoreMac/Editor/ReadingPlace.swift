@@ -73,7 +73,10 @@ extension MacNoteTextView {
     }
 
     /// The first scroll that isn't the page's own layout lets the line go.
+    /// While the window's edge is pulled nobody scrolls: AppKit moved the page,
+    /// and it goes back to its line.
     func releasePlace() {
+        guard !inLiveResize else { return keepPlace() }
         guard let place = heldPlace, !isLayingOut, let clip = enclosingScrollView?.contentView,
               abs(clip.bounds.minY - place.scroll) > 0.5 else { return }
         heldPlace = nil

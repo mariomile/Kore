@@ -21,8 +21,27 @@ extension View {
     }
 
     /// A row's keyboard ring, in the row's own round shape and inside its
-    /// edges: drawn around it, the list it scrolls in cut the ring's sides.
-    func rowFocusShape(radius: CGFloat = MacTokens.radius) -> some View {
-        contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .continuous).inset(by: 3))
+    /// edges. Kore draws it: the system's ring around a plain button stays
+    /// square whatever shape it is given, and a scrolling list cuts its sides.
+    func rowFocusRing(radius: CGFloat = MacTokens.radius) -> some View {
+        modifier(RowFocusRing(radius: radius))
+    }
+}
+
+private struct RowFocusRing: ViewModifier {
+    let radius: CGFloat
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .focusEffectDisabled()
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(MacTokens.accent, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }

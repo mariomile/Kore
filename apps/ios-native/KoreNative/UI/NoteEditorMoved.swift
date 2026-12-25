@@ -56,7 +56,8 @@ extension NoteEditor.Coordinator {
         view.selectedRange = NSRange(location: start, length: max(0, end - start))
         let typing = from.isFirstResponder
         var place = from.place()
-        place?.offset = TextChange.caret(place?.offset ?? 0, from: typed, to: shown)
+        let offset = TextChange.caret(place?.offset ?? 0, from: typed, to: shown)
+        place?.offset = offset
         DispatchQueue.main.async { [weak view] in
             guard let view else { return }
             view.layoutIfNeeded()

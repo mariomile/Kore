@@ -18,6 +18,7 @@ the app.
 
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+- Rename and the other small windows that ask for words always have the keyboard as they open.
 
 ## 0.2.54 (2026-12-25)
 

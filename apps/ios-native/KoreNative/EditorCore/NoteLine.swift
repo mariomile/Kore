@@ -84,17 +84,6 @@ struct NoteLine {
 
     var marker: NSRange? { heading ?? item?.marker }
 
-    /// Where its words start: past its marker, and past the `[!kind]` a
-    /// callout opens with. The page draws those in their own way, so a letter
-    /// written before here breaks the block, and shows where nobody put it.
-    var words: Int {
-        let start = marker.map(NSMaxRange) ?? range.location
-        guard item?.kind == .quote, EditorSyntax.callout(text, range)?.first == true,
-              let head = EditorSyntax.calloutHead.firstMatch(in: text.substring(with: NSRange(location: range.location, length: end - range.location)),
-                                                             range: NSRange(location: 0, length: end - range.location)) else { return start }
-        return range.location + head.range(at: 3).location
-    }
-
     /// The `^id` that names the line, the space before it included but for its marker's.
     var id: NSRange? {
         guard let tail = BlockIds.tail(of: text.substring(with: NSRange(location: range.location, length: end - range.location))) else { return nil }
@@ -116,23 +105,6 @@ struct NoteLine {
     /// The whitespace the line starts with, as far as `offset`.
     func indent(upTo offset: Int) -> String {
         String(text.substring(with: NSRange(location: range.location, length: offset - range.location)).prefix { $0 == " " || $0 == "\t" })
-    }
-
-    private static let rightToLeft = CharacterSet(charactersIn: "\u{590}"..."\u{8FF}")
-        .union(CharacterSet(charactersIn: "\u{FB1D}"..."\u{FDFF}")).union(CharacterSet(charactersIn: "\u{FE70}"..."\u{FEFF}"))
-        .union(CharacterSet(charactersIn: "\u{10800}"..."\u{10FFF}")).union(CharacterSet(charactersIn: "\u{1E800}"..."\u{1EFFF}"))
-        .intersection(.letters)
-
-    /// Arabic, Hebrew and the like somewhere on `line`: a look, before the line is read.
-    static func hasRightToLeftLetters(_ line: NSRange, in text: NSString) -> Bool {
-        text.rangeOfCharacter(from: rightToLeft, range: line).location != NSNotFound
-    }
-
-    /// Its words, the marker aside, start with a letter written from right to left.
-    var isRightToLeft: Bool {
-        let start = marker.map(NSMaxRange) ?? range.location, words = NSRange(location: start, length: max(0, end - start))
-        let first = text.rangeOfCharacter(from: .letters, range: words)
-        return first.location != NSNotFound && Self.hasRightToLeftLetters(first, in: text)
     }
 
     /// Code or the properties, where a mark is only a character: the lines

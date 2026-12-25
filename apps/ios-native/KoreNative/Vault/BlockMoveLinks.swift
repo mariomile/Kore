@@ -37,7 +37,7 @@ struct BlockMoveLinks: Sendable {
     private static let link = try! NSRegularExpression(pattern: #"\[\[([^\[\]|#\r\n]*)#\^([A-Za-z0-9-]+)[ \t]*(?=[|\]])"#)
 
     /// A code span on one line, opened and closed by as many backticks.
-    static let codeSpan = try! NSRegularExpression(pattern: #"(?<!`)(`+)(?!`)[^\r\n]*?(?<!`)\1(?!`)"#)
+    private static let code = try! NSRegularExpression(pattern: #"(?<!`)(`+)(?!`)[^\r\n]*?(?<!`)\1(?!`)"#)
 
     /// The note-name replacements `retarget` asks for, last first, so each
     /// can be applied without moving the ones before it. `retarget` gets a
@@ -47,7 +47,7 @@ struct BlockMoveLinks: Sendable {
         guard text.contains("#^") else { return [] }
         let ns = text as NSString
         let all = NSRange(location: 0, length: ns.length)
-        let code = BlockModel.protectedRanges(ns).fences + Self.codeSpan.matches(in: text, range: all).map(\.range)
+        let code = BlockModel.protectedRanges(ns).fences + Self.code.matches(in: text, range: all).map(\.range)
         return Self.link.matches(in: text, range: all).reversed().compactMap { match in
             guard !code.contains(where: { NSLocationInRange(match.range.location, $0) }) else { return nil }
             let note = ns.substring(with: match.range(at: 1))

@@ -1,16 +1,6 @@
-import { handleApplyPost } from './connector-apply'
-import { handleSettingsPut } from './connector-settings'
 import { consentPage, escapeHtml } from './consent'
 import type { NoteStore } from './store'
-import {
-  XError,
-  type XEnv,
-  X_SPEC,
-  disconnect,
-  finishConnect,
-  startConnect,
-  xStatus,
-} from './x-account'
+import { XError, type XEnv, disconnect, finishConnect, startConnect, xStatus } from './x-account'
 
 /**
  * `/x/*`, the X bookmark sync (`x-bookmarks.ts`): connect, status, sync now
@@ -64,12 +54,6 @@ export async function handleX(
   if (url.pathname === '/x/connect' && request.method === 'DELETE') {
     await disconnect(env.DB)
     return new Response(null, { status: 204 })
-  }
-  if (url.pathname === '/x/settings' && request.method === 'PUT') {
-    return await handleSettingsPut(request, env.DB, store, X_SPEC, () => xStatus(env.DB))
-  }
-  if (url.pathname === '/x/apply' && request.method === 'POST') {
-    return await handleApplyPost(env.DB, store, X_SPEC, () => xStatus(env.DB))
   }
   if (url.pathname === '/x/status' && request.method === 'GET') {
     return Response.json(await xStatus(env.DB))

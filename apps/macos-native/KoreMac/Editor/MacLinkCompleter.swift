@@ -27,7 +27,7 @@ final class MacLinkCompleter {
 
     private var current: Query?
     private var closedAt: Int?
-    private let card = TypedCard()
+    private var panel: NSPanel?
     private let model = LinkModel()
     private var running = false
 
@@ -109,39 +109,31 @@ final class MacLinkCompleter {
         if let closedAt, found?.start != closedAt { self.closedAt = nil }
         guard let found, found.start != closedAt, let store = MacSession.current?.store else { hide(); return }
         let rows = Self.rows(for: found, store: store)
-        if found.kind == .tag, let load = store.tagLoad {
-            Task { [weak self] in await load.value; self?.update() }
-        }
         guard !rows.isEmpty else { hide(); return }
-        if current?.text != found.text || current?.kind != found.kind { model.lit.light(0) }
+        if current?.text != found.text || current?.kind != found.kind { model.selected = 0 }
         current = found
         model.rows = rows
-        if model.lit.index >= rows.count { model.lit.light(rows.count - 1) }
-        show(from: found.start, in: view)
+        model.selected = min(model.selected, rows.count - 1)
+        show(in: view)
     }
 
     func hide() {
         current = nil
-        card.hide()
-    }
-
-    /// The card is showing, so it takes the keys in `takes`.
-    var isOpen: Bool { current != nil && card.isOpen }
-
-    /// The keys an open card takes before anything else on the page reads them.
-    static func takes(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
-        flags.isDisjoint(with: [.command, .option, .control, .shift]) && [125, 126, 36, 76, 48, 53].contains(keyCode)
+        guard let panel else { return }
+        self.panel = nil
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
     }
 
     func handle(_ selector: Selector) -> Bool {
-        guard isOpen else { return false }
+        guard current != nil, panel != nil else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            model.lit.light((model.lit.index + 1) % max(1, model.rows.count))
+            model.selected = (model.selected + 1) % max(1, model.rows.count)
         case #selector(NSResponder.moveUp(_:)):
-            model.lit.light((model.lit.index - 1 + model.rows.count) % max(1, model.rows.count))
+            model.selected = (model.selected - 1 + model.rows.count) % max(1, model.rows.count)
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            if model.rows.indices.contains(model.lit.index) { pick(model.rows[model.lit.index]) }
+            if model.rows.indices.contains(model.selected) { pick(model.rows[model.selected]) }
         case #selector(NSResponder.cancelOperation(_:)):
             closedAt = current?.start
             hide()
@@ -204,11 +196,33 @@ final class MacLinkCompleter {
         ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
-    private func show(from offset: Int, in view: NSTextView) {
-        card.show(rows: model.rows.count, width: LinkList.width, from: offset, in: view) {
-            model.pick = { [weak self] row in self?.pick(row) }
-            return LinkList(model: model)
+    private func show(in view: NSTextView) {
+        guard let current, let window = view.window else { return }
+        let caret = view.firstRect(forCharacterRange: NSRange(location: current.start, length: 0), actualRange: nil)
+        let rows = CGFloat(min(model.rows.count, 9))
+        let size = CGSize(width: 320, height: rows * SlashList.rowHeight + 2 * SlashList.inset)
+        let screen = window.screen?.visibleFrame ?? window.frame
+        var origin = CGPoint(x: caret.minX - MacTokens.space3, y: caret.minY - MacTokens.space1 - size.height)
+        if origin.y < max(screen.minY, window.frame.minY) + MacTokens.space2 { origin.y = caret.maxY + MacTokens.space1 }
+        origin.x = min(origin.x, screen.maxX - size.width - MacTokens.space2)
+        let frame = CGRect(origin: origin, size: size)
+        if let panel {
+            panel.setFrame(frame, display: true)
+            return
         }
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .popUpMenu
+        model.pick = { [weak self] row in self?.pick(row) }
+        let host = NSHostingView(rootView: LinkList(model: model))
+        host.frame = CGRect(origin: .zero, size: size)
+        host.autoresizingMask = [.width, .height]
+        panel.contentView = host
+        window.addChildWindow(panel, ordered: .above)
+        panel.orderFront(nil)
+        self.panel = panel
     }
 }
 
@@ -225,33 +239,32 @@ enum LinkRow: Equatable {
 @Observable
 final class LinkModel {
     var rows: [LinkRow] = []
-    var lit = LitRow()
+    var selected = 0
     var pick: (LinkRow) -> Void = { _ in }
 }
 
 /// The card: the slash menu's surface, one row per note with its folder muted.
 struct LinkList: View {
     let model: LinkModel
-    static let width: CGFloat = 320
 
     var body: some View {
         ScrollViewReader { proxy in
-            PageScroll {
+            ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(model.rows.enumerated()), id: \.offset) { i, row in
-                        line(row, lit: i == model.lit.index)
+                        line(row, lit: i == model.selected)
                             .id(i)
                             .onTapGesture { model.pick(row) }
-                            .onContinuousHover { if case .active = $0, let row = model.lit.pointed(at: i) { model.lit = row } }
+                            .onHover { if $0 { model.selected = i } }
                     }
                 }
-                .padding(TypedCard.inset)
+                .padding(SlashList.inset)
             }
             .scrollIndicators(.never)
-            .onChange(of: model.lit.index) { _, i in proxy.scrollTo(i) }
+            .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
         .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
     }
 
@@ -284,7 +297,7 @@ struct LinkList: View {
             }
         }
         .padding(.horizontal, MacTokens.space2)
-        .frame(height: TypedCard.rowHeight)
+        .frame(height: SlashList.rowHeight)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(lit ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
     }

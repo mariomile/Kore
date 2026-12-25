@@ -1,4 +1,5 @@
-import SwiftUI
+import Foundation
+import Observation
 
 /// A type page's views and the one it shows (Tauri's
 /// use-collection-view-settings on the phone). A type with saved views shows
@@ -66,19 +67,9 @@ final class TypeViewState {
     /// The view on screen.
     var current: SavedView { saved.first { $0.id == activeID } ?? saved.first ?? live }
 
-    /// The type's note changed on disk (a sync, the Mac, its settings): its
-    /// views follow, and so does the one on screen when the settings saved
-    /// the live view (`liveSaved`).
+    /// The type's note changed on disk (a sync, the Mac): its views follow.
     func reload(_ views: [SavedView]) {
-        guard views != saved else { return }
-        if saved.isEmpty, let id = defaults.string(forKey: key("activeView")) { activeID = id }
-        saved = views
-    }
-
-    /// The settings saved the live view under `id`: the page stays on it,
-    /// wherever it now stands among the tabs.
-    static func liveSaved(as id: String, of typeKey: String, defaults: UserDefaults = .standard) {
-        defaults.set(id, forKey: key("activeView", of: typeKey))
+        if views != saved { saved = views }
     }
 
     // MARK: The view on screen

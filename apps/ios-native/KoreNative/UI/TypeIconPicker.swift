@@ -22,6 +22,12 @@ struct TypeIconPicker: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     SearchPill(placeholder: "Search icons", text: $query)
+                    if current != nil {
+                        KoreCard {
+                            KoreButtonRow(row: KoreRow(title: "Remove icon", tint: Tokens.destructive), role: .destructive) { choose(nil) }
+                                .accessibilityIdentifier("type-icon-remove")
+                        }
+                    }
                     let shown = Self.symbols(matching: query)
                     LazyVGrid(columns: columns, spacing: Tokens.space1) {
                         ForEach(shown, id: \.name) { symbol in
@@ -40,13 +46,12 @@ struct TypeIconPicker: View {
                 .padding(.bottom, Tokens.space6)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(token: Tokens.surfaceApp))
+            .surfaceBackground()
             .navigationTitle("Icon")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } }
-                if current != nil {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Remove icon", role: .destructive) { choose(nil) } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Close", image: "Close") }
                 }
             }
         }

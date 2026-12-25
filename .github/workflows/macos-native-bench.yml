@@ -2,7 +2,7 @@
 # and the same vault (Tauri's `?seed=obsidian`, ~5,150 notes): Tauri's own
 # performance gate with no CPU throttle, and Kore Native's twin of it
 # (`-KoreBench`, apps/macos-native/KoreMac/App/Bench.swift). Experiment
-# branch only. Tauri's half runs on [bench] or with the `tauri` input.
+# branch only; runs on a push whose message says [bench], or by hand.
 name: macOS native bench
 
 on:
@@ -15,32 +15,20 @@ on:
         '.github/workflows/macos-native-bench.yml',
       ]
   workflow_dispatch:
-    inputs:
-      tauri:
-        description: Also run Tauri's half, for a comparison
-        type: boolean
-        default: false
-      pages_only:
-        description: Only the live pages' part (0 pages against 20, 10,000 notes)
-        type: boolean
-        default: false
-      runner:
-        description: Runner label. Only the pages' part, which compares one Mac with itself, can be read on another one
-        default: macos-26
 
-# Not on every push: a push whose message says [bench] or [dmg], by hand, and
-# every night (native-nightly.yml, which only master can schedule). Each commit has a group of its
-# own, so a push that benches nothing never cancels one that does.
+# Every push runs Kore Native's frame budgets (the native job); a push whose
+# message says [bench] also runs Tauri's gate beside it. A newer push cancels
+# an older frame-budget run, never a [bench] one.
 concurrency:
-  group: macos-native-bench-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'frames' }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[bench]') }}
 
 permissions:
   contents: read
 
 jobs:
   tauri:
-    if: inputs.tauri || contains(github.event.head_commit.message, '[bench]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -69,8 +57,7 @@ jobs:
           path: apps/desktop/e2e/shots/perf.json
 
   native:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]') || contains(github.event.head_commit.message, '[dmg]')
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,55 +66,28 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # project.yml copies the agents' tools into the app, and Xcode stops when
-      # they are missing. No bench runs them, so empty files stand in for a Rust
-      # build that would hold the Mac runner for minutes.
-      - name: Stand-ins for the kore CLI
-        working-directory: apps/macos-native
-        run: mkdir -p CLI && touch CLI/kore CLI/kore-capture-host CLI/kore-indexer.mjs
-      - name: Generate the project
+      - name: Pick the newest Xcode
         run: |
-          # The agents' indexer is not measured, but a build without the file fails.
-          mkdir -p apps/macos-native/CLI && touch apps/macos-native/CLI/kore-indexer.mjs
-          apps/macos-native/ci/generate.sh
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
       - name: Build (Release, as shipped)
         working-directory: apps/macos-native
         run: |
+          brew install xcodegen
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
           set -o pipefail
           xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
-      # A live page costs nothing until it is open: the same actions in a
-      # vault of 10,000 notes, first with no pages, then with twenty.
-      - name: Live pages, none against twenty
-        working-directory: apps/macos-native
-        run: |
-          set -o pipefail
-          python3 ../ios-native/bench/make-live-page-vault.py "$PWD/pages-0"
-          cp -R pages-0 pages-20 && mkdir pages-20/Pages
-          for i in $(seq 1 20); do cp ../../skills/kore-pages/people.html "pages-20/Pages/People $i.html"; done
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          mkdir -p runs/pages-0 runs/pages-20
-          # In turns (see page-gate.mjs).
-          round=0
-          for vault in pages-20 pages-0 pages-0 pages-20; do
-            round=$((round + 1))
-            "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/$vault" -KoreBench "$PWD/runs/$vault/$round.json" -KoreBenchPages YES -ApplePersistenceIgnoreState YES & pid=$!
-            for i in $(seq 1 400); do sleep 1; kill -0 $pid 2>/dev/null || break; done
-            kill $pid 2>/dev/null || true
-          done
-          node ci/page-gate.mjs runs/pages-0 runs/pages-20 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Kore Native bench on the same vault
-        if: ${{ !inputs.pages_only }}
         working-directory: apps/macos-native
         run: |
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
           # Expose the seed's existing type/project notes as a collection.
           mkdir -p bench-vault/tags/type
           printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
-          # Saved X posts with their pictures, and a note 150 of them link to.
-          python3 ci/seed-media.py "$PWD/bench-vault"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" -KoreFullMotion YES \
               -ApplePersistenceIgnoreState YES & echo $! > app.pid )
@@ -135,7 +95,6 @@ jobs:
           kill $(cat app.pid) 2>/dev/null || true
           echo "NATIVE-PERF-BEGIN"; cat native-perf.json; echo "NATIVE-PERF-END"
       - name: Frame budgets (key actions, longest main-thread turn)
-        if: ${{ !inputs.pages_only }}
         working-directory: apps/macos-native
         run: |
           set -o pipefail
@@ -144,6 +103,4 @@ jobs:
         if: always()
         with:
           name: native-perf
-          path: |
-            apps/macos-native/native-perf.json
-            apps/macos-native/pages-*.json
+          path: apps/macos-native/native-perf.json

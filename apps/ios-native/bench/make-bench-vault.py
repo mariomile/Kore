@@ -59,4 +59,7 @@ for n, kb in enumerate([20, 60, 120, 200, 300]):
         lines.append("")
     write(f"Long/Long note {kb} KB.md", "\n".join(lines))
 
-print(f"{V}: 4600 notes, 365 daily, {len(TYPES)} types, 5 long notes")
+rows = [f"| {sentence(2)} {n} | {sentence(rng.randint(8, 24))} | [[{rng.choice(titles)}]] |" for n in range(600)]
+write("Long/Long table.md", "\n".join(["# Long table", "", "| Name | Use it when | Seen in |", "|---|---|---|", *rows, "", "The end", ""]))
+
+print(f"{V}: 4600 notes, 365 daily, {len(TYPES)} types, 5 long notes, a table of 600 rows")

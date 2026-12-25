@@ -6,6 +6,7 @@ enum DailyLayoutPref: String, CaseIterable, Identifiable {
     case page, stream
     var id: String { rawValue }
     var label: String { self == .page ? "One day per page" : "Continuous" }
+    var detail: String { self == .page ? "Move between days with ‹ ›" : "Every day in one scroll" }
 
     static let key = "kore.mac.dailyLayout"
     static var current: DailyLayoutPref { DailyLayoutPref(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .page }
@@ -19,6 +20,7 @@ struct DailyStream: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @State private var focused: Date?
     @State private var days: [Date] = []
 
     /// Days back and ahead of today in the window.
@@ -32,6 +34,7 @@ struct DailyStream: View {
                     ForEach(days, id: \.self) { date in
                         DayRow(day: date)
                             .id(date)
+                            .onAppear { if Calendar.current.isDate(date, inSameDayAs: day) { focused = date } }
                     }
                 }
                 .padding(.top, MacTokens.space8)
@@ -45,12 +48,13 @@ struct DailyStream: View {
                 DispatchQueue.main.async { reader.scrollTo(target, anchor: .top) }
             }
             .onChange(of: day) { _, next in
-                session.streamPath = nil
                 withAnimation(MacTokens.smooth) { reader.scrollTo(Calendar.current.startOfDay(for: next), anchor: .top) }
             }
         }
         .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-            CornerLine { DatePill(day: day) { session.showsMonth = true } }
+            DatePill(day: day) { session.showsMonth = true }
+                .frame(height: MacTokens.titleBar)
+                .padding(.trailing, MacTokens.space5)
         }
         .overlay { MonthOverlay(day: day) }
     }
@@ -64,23 +68,19 @@ struct DailyStream: View {
         let day: Date
         @Environment(MacSession.self) private var session
         @Environment(VaultStore.self) private var store
-        @State private var handle = EditorHandle()
 
         var body: some View {
             let path = store.daily.path(for: day)
             MacEditor(path: path, vault: store.vault, focus: false,
-                      placeholder: Calendar.current.isDateInToday(day) ? "What’s on your mind?" : "",
-                      header: DayHeader(day: day).environment(session).environment(store),
+                      placeholder: Calendar.current.isDateInToday(day) ? "What's on your mind?" : "",
+                      header: DayHeader(day: day),
                       onLink: { session.openLink($0) },
                       onSaved: { store.didSave(path: path, text: $0) },
-                      onText: { text in session.setLive(path, text, handle) },
-                      handle: handle,
+                      onText: { text in session.livePath = path; session.liveText = text },
                       types: store.types,
                       onCreated: { store.noteChangedOnDisk($0) },
-                      onFocus: { session.streamPath = path },
                       embedded: true)
                 .id(path)
-                .modifier(AsksWhichVersion(path: path, title: DayHeader.label(day), handle: handle, host: .stream))
                 .frame(maxWidth: .infinity)
         }
     }

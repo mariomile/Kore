@@ -85,20 +85,3 @@ enum VaultPath {
         s.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }
     }
 }
-
-extension VaultPath {
-    /// `path` is `place`, or in the folder there.
-    static func holds(_ place: String, _ path: String) -> Bool { path == place || path.hasPrefix(place + "/") }
-
-    /// Where `path` is once what was at `old` (it, or a folder around it) is at `new`.
-    static func moved(_ path: String, from old: String, to new: String) -> String {
-        holds(old, path) ? new + path.dropFirst(old.count) : path
-    }
-}
-
-/// A note, file or folder that is no longer at its path.
-struct Departure: Equatable, Sendable {
-    let path: String
-    /// Where it is now, nil once deleted.
-    var movedTo: String?
-}

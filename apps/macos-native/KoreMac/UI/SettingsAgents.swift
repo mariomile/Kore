@@ -15,7 +15,27 @@ struct PersonalitiesSettings: View {
     private var activeSlug: String? { AgentProfiles.resolve(active, in: profiles)?.slug }
 
     var body: some View {
-        SettingsSection("Personalities", footer: "A soul (who it is, your file) and a memory (what it learns). The active one rides into every chat.") {
+        SettingsSection("Personalities") {
+            HStack(spacing: MacTokens.space3) {
+                Text("A soul (who it is, your file) and a memory (what it learns). The active one rides into every chat.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: MacTokens.space2)
+                if !naming {
+                    SettingsButton(title: "New personality", icon: "Plus", kind: .primary) { naming = true }
+                }
+            }
+            .padding(.horizontal, MacTokens.space4).padding(.vertical, 10)
+            if naming {
+                HStack(spacing: MacTokens.space2) {
+                    SettingsTextField(placeholder: "Name, like Atlas", text: $name, width: 220)
+                        .onSubmit(create)
+                    SettingsButton(title: "Create", kind: .primary, disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: create)
+                    SettingsButton(title: "Cancel", kind: .link) { naming = false; name = "" }
+                    Spacer()
+                }
+                .padding(.horizontal, MacTokens.space4).padding(.bottom, 10)
+            }
             PersonalityRow(name: "Plain assistant", detail: "No soul, the default memory.", isActive: activeSlug == nil,
                            use: { activate(nil) })
             ForEach(profiles) { profile in
@@ -24,18 +44,6 @@ struct PersonalitiesSettings: View {
                                soul: { open(profile.soulPath) },
                                memory: { open(profile.memoryPath) },
                                remove: { remove(profile) })
-            }
-            if naming {
-                SettingsForm {
-                    HStack(spacing: MacTokens.space2) {
-                        SettingsTextField(placeholder: "Name, like Atlas", text: $name, width: 220)
-                            .onSubmit(create)
-                        SettingsButton(title: "Create", kind: .primary, disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: create)
-                        SettingsButton(title: "Cancel", kind: .quiet) { naming = false; name = "" }
-                    }
-                }
-            } else {
-                SettingsAddRow("New personality", tile: true) { naming = true }
             }
         }
         .task(id: store.vaultID) { reload() }
@@ -68,7 +76,7 @@ struct PersonalitiesSettings: View {
         active = profile?.slug
         // A pinned agent CLI also steers the chat's model, as on the desktop.
         if let kind = profile?.provider, let host = HostEngines.all.first(where: { $0.id == kind }) {
-            ChatSettings.model = ChatModelChoice(providerID: host.id, model: host.modelID(profile?.model))
+            ChatSettings.model = ChatModelChoice(providerID: host.id, model: profile?.model ?? host.models.first?.id ?? "default")
         }
     }
 
@@ -96,8 +104,8 @@ struct PersonalitiesSettings: View {
     }
 }
 
-/// One personality: its mark, name and folder, its soul, memory and delete,
-/// and the check of the active one or Use.
+/// One personality: its mark, name and folder, Active or Use, and the soul,
+/// memory and delete actions (Tauri's two-line row).
 private struct PersonalityRow: View {
     let name: String
     let detail: String
@@ -106,24 +114,43 @@ private struct PersonalityRow: View {
     var soul: (() -> Void)? = nil
     var memory: (() -> Void)? = nil
     var remove: (() -> Void)? = nil
+    @State private var hovering = false
 
     var body: some View {
-        LabeledRow(name, detail, tile: { SettingsTile(icon: "Bot") }) {
-            HStack(spacing: MacTokens.space1) {
-                if let soul, let memory, let remove {
-                    SettingsButton(title: "Soul", kind: .quiet, action: soul)
-                    SettingsButton(title: "Memory", kind: .quiet, action: memory)
-                    StripButton(icon: "Trash", help: "Delete \(name)", action: remove)
+        VStack(alignment: .leading, spacing: MacTokens.space1) {
+            HStack(spacing: MacTokens.space3) {
+                SettingsTile(icon: "Bot")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                    Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                 }
+                Spacer(minLength: MacTokens.space2)
                 if isActive {
-                    KoreIcon(name: "Check", size: 16, spoken: "Active").foregroundStyle(MacTokens.accent)
-                        .frame(width: 28, height: 28)
+                    Text("Active").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.accent)
                 } else {
                     SettingsButton(title: "Use", action: use)
                 }
             }
+            if let soul, let memory, let remove {
+                HStack(spacing: MacTokens.space4) {
+                    SettingsButton(title: "Soul", kind: .link, action: soul)
+                    SettingsButton(title: "Memory", kind: .link, action: memory)
+                    Spacer()
+                    Button(action: remove) {
+                        KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
+                            .frame(width: 26, height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.korePlain)
+                    .iconHelp("Delete \(name)")
+                }
+                .padding(.leading, 32 + MacTokens.space3)
+            }
         }
-        // A click anywhere on the row picks it too.
+        .padding(.horizontal, MacTokens.space4 - 4).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(isActive ? MacTokens.surface : hovering ? MacTokens.surfaceHover : .clear))
+        .padding(.horizontal, 4)
+        .onHover { hovering = $0 }
         .contentShape(Rectangle())
         .onTapGesture { if !isActive { use() } }
     }
@@ -143,32 +170,43 @@ struct AutomationsSettings: View {
     private var mine: [Routine] { routines.mine(root) }
 
     var body: some View {
-        SettingsSection("Automations", footer: "They run only in this vault, while Kore has it open. Each run and what it changed is in its history.") {
-            ForEach(mine) { routine in
-                RoutineRow(routine: routine, agent: agentName(routine.agentSlug), running: routines.running == routine.id,
-                           showsHistory: history == routine.id,
-                           toggleHistory: { history = history == routine.id ? nil : routine.id },
-                           edit: { editing = routine })
+        SettingsSection("Automations") {
+            HStack(alignment: .top, spacing: MacTokens.space3) {
+                Text("Automations run only in this vault, while Kore Native has it open. Runs and their changes appear here. Suggested templates are never added until you choose them.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: MacTokens.space2)
             }
+            .padding(.horizontal, MacTokens.space4).padding(.top, 10)
+            HStack(spacing: MacTokens.space2) {
+                if !mine.contains(where: { $0.name == RoutinePresets.memoryCurator.name }) {
+                    SettingsButton(title: "Add Memory curator") { add(RoutinePresets.memoryCurator) }
+                }
+                if !mine.contains(where: { $0.name == RoutinePresets.weeklyReview.name }) {
+                    SettingsButton(title: "Add Weekly review") {
+                        editing = draft(RoutinePresets.weeklyReview.name, RoutinePresets.weeklyReview.prompt, RoutinePresets.weeklyReview.schedule)
+                    }
+                }
+                Spacer()
+                SettingsButton(title: "New automation", icon: "Plus", kind: .primary) {
+                    editing = draft("", "", .daily(time: "08:00"))
+                }
+            }
+            .padding(.horizontal, MacTokens.space4).padding(.vertical, 10)
             if let editing {
-                RoutineEditor(routine: editing, profiles: profiles, types: store.types.map(\.tag)) { saved in
+                RoutineEditor(routine: editing, profiles: profiles) { saved in
                     if let saved {
-                        if routines.all.contains(where: { $0.id == saved.id }) { routines.update(saved.id) { $0.edit(as: saved) } }
+                        if routines.all.contains(where: { $0.id == saved.id }) { routines.update(saved.id) { $0 = saved } }
                         else { routines.add(saved) }
                     }
                     self.editing = nil
                 }
             }
-            if editing == nil {
-                if !mine.contains(where: { $0.name == RoutinePresets.memoryCurator.name }) {
-                    SettingsAddRow("Add Memory curator", tile: true) { add(RoutinePresets.memoryCurator) }
-                }
-                if !mine.contains(where: { $0.name == RoutinePresets.weeklyReview.name }) {
-                    SettingsAddRow("Add Weekly review", tile: true) {
-                        editing = draft(RoutinePresets.weeklyReview.name, RoutinePresets.weeklyReview.prompt, RoutinePresets.weeklyReview.schedule)
-                    }
-                }
-                SettingsAddRow("New automation", tile: true) { editing = draft("", "", .daily(time: "08:00")) }
+            ForEach(mine) { routine in
+                RoutineRow(routine: routine, agent: agentName(routine.agentSlug), running: routines.running == routine.id,
+                           showsHistory: history == routine.id,
+                           toggleHistory: { history = history == routine.id ? nil : routine.id },
+                           edit: { editing = routine })
             }
         }
         .task(id: store.vaultID) {
@@ -202,149 +240,121 @@ private struct RoutineRow: View {
 
     private var detail: String {
         var parts = [routine.scheduleLabel, agent, running ? "running now" : routine.lastRun.map { "last ran " + $0.formatted(.relative(presentation: .named)) } ?? "never ran"]
-        if !routine.enabled, routine.failures >= Routine.maxFailures { parts.append("paused after repeated failures") }
+        if !routine.enabled, routine.failures >= Routines.maxFailures { parts.append("paused after repeated failures") }
         if let changed = routine.runs.first?.changed.count, changed > 0 { parts.append("last run edited \(changed) note\(changed == 1 ? "" : "s")") }
-        return parts.joined(separator: ", ")
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LabeledRow(routine.name, detail, tile: { SettingsTile(icon: "CalendarClock") }) {
-                HStack(spacing: MacTokens.space1) {
-                    if !routine.runs.isEmpty { StripButton(icon: "History", help: "Run history", active: showsHistory, action: toggleHistory) }
-                    StripButton(icon: "Pencil", help: "Edit", action: edit).accessibilityIdentifier("automation.edit.\(routine.name)")
-                    if running {
-                        StripButton(icon: "Stop", help: "Stop") { Routines.shared.stop() }
-                    } else {
-                        StripButton(icon: "Play", help: "Run now") { Routines.shared.run(routine.id) }
-                    }
-                    StripButton(icon: "Trash", help: "Delete") { Routines.shared.remove(routine.id) }
-                        .accessibilityIdentifier("automation.delete.\(routine.name)")
-                    SettingsKnob(routine.name, isOn: Binding(get: { routine.enabled }, set: { on in
-                        Routines.shared.update(routine.id) { $0.enabled = on; if on { $0.failures = 0; $0.retryAt = nil } }
-                    }))
-                    .padding(.leading, MacTokens.space1)
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            HStack(spacing: MacTokens.space3) {
+                SettingsTile(icon: "CalendarClock")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(routine.name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                    Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                 }
+                Spacer(minLength: MacTokens.space2)
+                if !routine.runs.isEmpty { icon("History", "Run history", toggleHistory) }
+                icon("Pencil", "Edit", edit)
+                if running {
+                    icon("Stop", "Stop") { Routines.shared.stop() }
+                } else {
+                    icon("Play", "Run now") { Routines.shared.run(routine.id) }
+                }
+                Toggle(routine.name, isOn: Binding(get: { routine.enabled }, set: { on in
+                    Routines.shared.update(routine.id) { $0.enabled = on; if on { $0.failures = 0; $0.retryAt = nil } }
+                }))
+                .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                icon("Trash", "Delete") { Routines.shared.remove(routine.id) }
             }
-            if showsHistory { history }
+            if showsHistory {
+                VStack(alignment: .leading, spacing: MacTokens.space1) {
+                    ForEach(routine.runs, id: \.started) { run in
+                        HStack(spacing: MacTokens.space2) {
+                            Circle().fill(run.ok ? MacTokens.success : MacTokens.destructive).frame(width: 6, height: 6)
+                            Text(run.started.formatted(date: .abbreviated, time: .shortened))
+                                .font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
+                            Text(run.error ?? (run.changed.isEmpty ? "No notes changed" : run.changed.joined(separator: ", ")))
+                                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(run.ok ? MacTokens.textMuted : MacTokens.destructive)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+                .padding(.leading, 32 + MacTokens.space3)
+            }
         }
+        .padding(MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surface))
+        .padding(.horizontal, MacTokens.space2).padding(.bottom, MacTokens.space1)
     }
 
-    private var history: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space1) {
-            ForEach(routine.runs, id: \.started) { run in
-                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    Circle().fill(run.skipped == true ? MacTokens.textMuted : run.ok ? MacTokens.success : MacTokens.destructive).frame(width: 6, height: 6)
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                    Text(run.started.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(MacTokens.text)
-                    Text(run.error ?? (run.skipped == true ? "Skipped: the gate script found nothing to do" : run.changed.isEmpty ? "No notes changed" : run.changed.joined(separator: ", ")))
-                        .foregroundStyle(run.ok ? MacTokens.textSecondary : MacTokens.destructive)
-                        .lineLimit(2)
-                }
-            }
+    private func icon(_ name: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KoreIcon(name: name, size: 14).foregroundStyle(MacTokens.textMuted)
+                .frame(width: 26, height: 26).contentShape(Rectangle())
         }
-        .font(MacTokens.secondary)
-        // Under the row's words, past its tile.
-        .padding(.leading, SettingsMetrics.inset + SettingsTile.size + MacTokens.space3)
-        .padding(.trailing, SettingsMetrics.inset)
-        .padding(.vertical, MacTokens.space1)
+        .buttonStyle(.korePlain)
+        .iconHelp(help)
     }
 }
 
-/// New or edit: name, prompt, who runs it, when, and its gate script
-/// (Tauri's new-routine-dialog.tsx).
+/// New or edit: name, prompt, who runs it, when.
 private struct RoutineEditor: View {
     @State var routine: Routine
     let profiles: [AgentProfile]
-    /// The vault's types, for "When a note of a type changes".
-    let types: [String]
     let done: (Routine?) -> Void
-    /// Which schedule the editor shows; the menu's tags are its raw values.
-    private enum Kind: String, CaseIterable {
-        case daily, weekly, event
-        var label: String {
-            switch self {
-            case .daily: "Daily"
-            case .weekly: "Weekly"
-            case .event: "When a note of a type changes"
-            }
-        }
-    }
-
-    @State private var kind = Kind.daily
+    @State private var weekly = false
     @State private var weekday = 0
     @State private var time = "08:00"
-    @State private var event = Routine.Event.rowCreated
-    @State private var tag = ""
-    @State private var script = ""
-
-    private var canSave: Bool {
-        !routine.name.trimmingCharacters(in: .whitespaces).isEmpty
-            && !routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty
-            && (kind != .event || !tag.isEmpty)
-    }
 
     var body: some View {
-        SettingsForm {
+        VStack(alignment: .leading, spacing: MacTokens.space3) {
             SettingsTextField(placeholder: "Name, like Morning brief", text: $routine.name, width: 320)
-            SettingsTextArea("What should the agent do on each run?", text: $routine.prompt, height: 120, inForm: true)
+            TextEditor(text: $routine.prompt)
+                .font(MacTokens.font(MacTokens.textSm))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(height: 120)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceApp))
+                .overlay(alignment: .topLeading) {
+                    if routine.prompt.isEmpty {
+                        Text("What should the agent do on each run?")
+                            .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                            .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
+                    }
+                }
             HStack(spacing: MacTokens.space2) {
                 SettingsMenu(selection: Binding(get: { routine.agentSlug ?? "" }, set: { routine.agentSlug = $0.isEmpty ? nil : $0 }),
-                             options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, inForm: true)
-                SettingsMenu(selection: Binding(get: { kind.rawValue }, set: { kind = Kind(rawValue: $0) ?? .daily }),
-                             options: Kind.allCases.map { ($0.rawValue, $0.label) }, inForm: true)
-                if kind == .weekly {
+                             options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 180)
+                SettingsMenu(selection: Binding(get: { weekly ? "weekly" : "daily" }, set: { weekly = $0 == "weekly" }),
+                             options: [("daily", "Daily"), ("weekly", "Weekly")], width: 110)
+                if weekly {
                     SettingsMenu(selection: Binding(get: { String(weekday) }, set: { weekday = Int($0) ?? 0 }),
-                                 options: Calendar.current.weekdaySymbols.enumerated().map { (String($0.offset), $0.element) }, inForm: true)
+                                 options: Calendar.current.weekdaySymbols.enumerated().map { (String($0.offset), $0.element) }, width: 130)
                 }
-                if kind != .event {
-                    SettingsMenu(selection: $time, options: Self.times.map { ($0, $0) }, inForm: true)
-                }
+                SettingsMenu(selection: $time, options: Self.times.map { ($0, $0) }, width: 90)
                 Spacer()
             }
-            // On a line of its own: beside the others it pushed the card out of the page's column.
-            if kind == .event {
-                HStack(spacing: MacTokens.space2) {
-                    SettingsMenu(selection: Binding(get: { event.rawValue }, set: { event = Routine.Event(rawValue: $0) ?? .rowCreated }),
-                                 options: [(Routine.Event.rowCreated.rawValue, "Note created"), (Routine.Event.rowUpdated.rawValue, "Note updated")], inForm: true)
-                    SettingsMenu(selection: $tag, options: [("", "Type")] + typeOptions.map { ($0, "#" + $0) }, inForm: true)
-                    Spacer()
-                }
-            }
-            SettingsTextArea("Gate script (optional), like git log --since=yesterday --oneline", text: $script, height: 44, mono: true, inForm: true)
-            Text("Runs through Claude Code, Codex or your provider with the chosen agent’s soul and memory. A clock schedule needs Kore open at that time or after it. A type’s runs start while Kore is open, when a note of that type arrives from another app or device. With a gate script, no output means nothing to do: the run is skipped and no AI is used. Its output goes to the agent.")
-                .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MacTokens.space2) {
                 Spacer()
-                SettingsButton(title: "Cancel", kind: .quiet) { done(nil) }
-                SettingsButton(title: "Save", kind: .primary, disabled: !canSave) {
-                    routine.schedule = switch kind {
-                    case .daily: .daily(time: time)
-                    case .weekly: .weekly(weekday: weekday, time: time)
-                    case .event: .event(event, tag: tag)
-                    }
+                SettingsButton(title: "Cancel", kind: .link) { done(nil) }
+                SettingsButton(title: "Save", kind: .primary,
+                               disabled: routine.name.trimmingCharacters(in: .whitespaces).isEmpty || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty) {
+                    routine.schedule = weekly ? .weekly(weekday: weekday, time: time) : .daily(time: time)
                     routine.name = routine.name.trimmingCharacters(in: .whitespaces)
-                    let gate = script.trimmingCharacters(in: .whitespacesAndNewlines)
-                    routine.script = gate.isEmpty ? nil : gate
                     done(routine)
                 }
             }
         }
+        .padding(MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surface))
+        .padding(.horizontal, MacTokens.space2).padding(.bottom, MacTokens.space2)
         .onAppear {
-            script = routine.script ?? ""
             switch routine.schedule {
-            case .daily(let at): kind = .daily; time = at
-            case .weekly(let day, let at): kind = .weekly; weekday = day; time = at
-            case .event(let fired, let type): kind = .event; event = fired; tag = type
+            case .daily(let t): weekly = false; time = t
+            case .weekly(let d, let t): weekly = true; weekday = d; time = t
             }
         }
-    }
-
-    /// The vault's types, plus one an imported routine names that is not a type here.
-    private var typeOptions: [String] {
-        let known = types.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        return tag.isEmpty || known.contains(tag) ? known : [tag] + known
     }
 
     /// Every half hour, as a menu.
@@ -354,9 +364,7 @@ private struct RoutineEditor: View {
 /// Settings > AI in Kore > Tools (Tauri's mcp-section.tsx): MCP servers the
 /// chat's Claude Code and Codex runs may use. Tokens go to the Keychain.
 struct McpToolsSettings: View {
-    @Environment(MacSession.self) private var session
     @State private var servers = McpServers.shared
-    @State private var ownMcp = false
     @State private var adding = false
     @State private var name = ""
     @State private var remote = false
@@ -366,38 +374,45 @@ struct McpToolsSettings: View {
     @State private var envValue = ""
 
     var body: some View {
-        SettingsSection("Tools", footer: "Kore’s chat and automations use these MCP servers. Their tokens stay in this Mac’s Keychain. To let your other AIs use this vault, see Connect Agents.") {
-            ForEach(servers.all) { server in
-                LabeledRow(server.name, Self.detail(server), tile: { SettingsTile(icon: "Plug") }) {
-                    HStack(spacing: MacTokens.space2) {
-                        StripButton(icon: "Trash", help: "Delete \(server.name)") { servers.remove(server.id) }
-                        SettingsKnob(server.name, isOn: Binding(get: { server.enabled }, set: { servers.setEnabled(server.id, $0) }))
+        SettingsSection("Tools") {
+            SettingsField("MCP servers", "Tools Kore’s chat and automations can use, from MCP servers you add. Tokens go to this Mac’s Keychain. To let your other AIs use this vault, see Connect Agents.") {
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    ForEach(servers.all) { server in
+                        HStack(spacing: MacTokens.space3) {
+                            KoreIcon(name: "Plug", size: 16).foregroundStyle(MacTokens.textMuted)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(server.name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                                Text(Self.detail(server)).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                            }
+                            Spacer(minLength: MacTokens.space2)
+                            Toggle(server.name, isOn: Binding(get: { server.enabled }, set: { servers.setEnabled(server.id, $0) }))
+                                .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                            Button { servers.remove(server.id) } label: {
+                                KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
+                                    .frame(width: 26, height: 26).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.korePlain).iconHelp("Delete \(server.name)")
+                        }
+                        .padding(MacTokens.space3)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+                    }
+                    if adding { form } else {
+                        SettingsButton(title: "Add MCP server", icon: "Plus") { adding = true }
                     }
                 }
-            }
-            if adding { form } else {
-                SettingsAddRow("Add MCP server", tile: true) { adding = true }
-            }
-            if let root = session.store?.vault.root.path {
-                SettingsSwitch("Let Kore chat use your own MCP servers and connectors",
-                               "In this vault, Claude Code and Codex chat also get the servers and connectors you set up in those apps, like Gmail or Granola. Your messages and the notes the agent reads can reach them. Private notes stay locked, unless a server reads your files itself.",
-                               isOn: $ownMcp)
-                    .onAppear { ownMcp = OwnMcp.optedIn(root) }
-                    .onChange(of: ownMcp) { _, on in OwnMcp.set(root, on) }
             }
         }
     }
 
     private var form: some View {
-        SettingsForm {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
             HStack(spacing: MacTokens.space2) {
                 SettingsTextField(placeholder: "Name, like linear", text: $name, width: 180)
                 SettingsMenu(selection: Binding(get: { remote ? "http" : "stdio" }, set: { remote = $0 == "http" }),
-                             options: [("stdio", "Command"), ("http", "Remote URL")], inForm: true)
+                             options: [("stdio", "Command"), ("http", "Remote URL")], width: 140)
             }
             if remote {
                 SettingsTextField(placeholder: "https://mcp.example.com/mcp", text: $url, mono: true, width: 420)
-                    .accessibilityLabel("Server URL")
             } else {
                 SettingsTextField(placeholder: "npx -y @modelcontextprotocol/server-github", text: $command, mono: true, width: 420)
             }
@@ -407,10 +422,12 @@ struct McpToolsSettings: View {
             }
             HStack(spacing: MacTokens.space2) {
                 Spacer()
-                SettingsButton(title: "Cancel", kind: .quiet) { reset() }
+                SettingsButton(title: "Cancel", kind: .link) { reset() }
                 SettingsButton(title: "Add", kind: .primary, disabled: !valid) { add() }
             }
         }
+        .padding(MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
     }
 
     private var valid: Bool {
@@ -439,7 +456,7 @@ struct McpToolsSettings: View {
         case .stdio(let command, let args): ([command] + args).joined(separator: " ")
         case .http(let url): url
         }
-        return reach + (server.envKeys.isEmpty ? "" : ", \(server.envKeys.joined(separator: ", ")) in Keychain")
+        return reach + (server.envKeys.isEmpty ? "" : " · \(server.envKeys.joined(separator: ", ")) in Keychain")
     }
 }
 
@@ -452,40 +469,59 @@ struct PromptsSettings: View {
     @State private var isNew = false
 
     var body: some View {
-        SettingsSection("Prompts", footer: "Select text in a note and press ⌘⇧J: your prompts come before the built-in ones.") {
+        SettingsSection("Prompts") {
+            if store.prompts.isEmpty && editing == nil {
+                SettingsNote("No saved prompts. Select text in a note and press ⌘⇧J to run the built-in prompts; prompts you save here appear before them.")
+            }
             ForEach(store.prompts) { prompt in
                 if editing?.id == prompt.id {
                     editor
                 } else {
                     LabeledRow(prompt.label, prompt.mode == .replace ? "Replaces the selection" : "Adds below the selection") {
-                        HStack(spacing: MacTokens.space1) {
-                            StripButton(icon: "Pencil", help: "Edit \(prompt.label)") { isNew = false; editing = prompt }
-                            StripButton(icon: "Trash", help: "Delete \(prompt.label)") { store.removePrompt(prompt.id) }
+                        HStack(spacing: MacTokens.space2) {
+                            SettingsButton(title: "Edit", kind: .link) { isNew = false; editing = prompt }
+                            Button { store.removePrompt(prompt.id) } label: {
+                                KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
+                                    .frame(width: 26, height: 26).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.korePlain).iconHelp("Delete \(prompt.label)")
                         }
-                        .padding(.trailing, -6)
                     }
                 }
             }
             if isNew, editing != nil { editor }
             if editing == nil {
-                SettingsAddRow("Add prompt") {
+                SettingsButton(title: "Add prompt", icon: "Plus", kind: .link) {
                     isNew = true
                     editing = AIPrompt(id: "", label: "", body: "", mode: .replace)
                 }
+                .padding(.horizontal, MacTokens.space4 + 4).padding(.vertical, 10)
             }
         }
     }
 
     @ViewBuilder private var editor: some View {
         if let draft = editing {
-            SettingsForm {
+            VStack(alignment: .leading, spacing: MacTokens.space2) {
                 SettingsTextField(placeholder: "Name, like Translate to Italian", text: Binding(get: { editing?.label ?? "" }, set: { editing?.label = $0 }), width: 320)
-                SettingsTextArea("Translate {{selectedText}} to Italian.", text: Binding(get: { editing?.body ?? "" }, set: { editing?.body = $0 }), height: 110, inForm: true)
+                TextEditor(text: Binding(get: { editing?.body ?? "" }, set: { editing?.body = $0 }))
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .frame(height: 110)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceApp))
+                    .overlay(alignment: .topLeading) {
+                        if draft.body.isEmpty {
+                            Text("Translate {{selectedText}} to Italian.")
+                                .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                                .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
+                        }
+                    }
                 HStack(spacing: MacTokens.space2) {
                     SettingsMenu(selection: Binding(get: { editing?.mode.rawValue ?? "replace" }, set: { editing?.mode = AIPrompt.Mode(rawValue: $0) ?? .replace }),
-                                 options: [("replace", "Replaces the selection"), ("append", "Adds below")], inForm: true)
+                                 options: [("replace", "Replaces the selection"), ("append", "Adds below")], width: 200)
                     Spacer()
-                    SettingsButton(title: "Cancel", kind: .quiet) { editing = nil; isNew = false }
+                    SettingsButton(title: "Cancel", kind: .link) { editing = nil; isNew = false }
                     SettingsButton(title: "Save", kind: .primary,
                                    disabled: draft.label.trimmingCharacters(in: .whitespaces).isEmpty || draft.body.trimmingCharacters(in: .whitespaces).isEmpty) {
                         let label = draft.label.trimmingCharacters(in: .whitespaces)
@@ -496,9 +532,11 @@ struct PromptsSettings: View {
                     }
                 }
                 Text("{{selectedText}} stands for the selection; without it, the selection is sent after your prompt.")
-                    .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
+            .padding(MacTokens.space3)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surface))
+            .padding(.horizontal, MacTokens.space2).padding(.bottom, MacTokens.space2)
         }
     }
 }

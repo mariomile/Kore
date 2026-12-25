@@ -11,23 +11,6 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
-    /// The words say which way a line runs, never its marker.
-    func testALineRunsTheWayItsWordsDo() {
-        for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),
-                                      ("Kore عربى", false), ("- é עברית", false), ("中文 عربى", false), ("- [x] ", false), ("12 ٣", false), ("", false)] {
-            XCTAssertEqual(NoteLine(at: 0, in: line as NSString).isRightToLeft, isRightToLeft, line)
-        }
-    }
-
-    /// Past what the page draws as a dot, a box or a title, in each kind of line.
-    func testWhereALinesWordsStart() {
-        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
-                       "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
-            let (text, caret) = NoteKeyCase.parse(marked)
-            XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
-        }
-    }
-
     /// Indent and Outdent on the bar are lit exactly when `shifts` has something to move.
     func testCanShiftSaysWhatShiftsWouldDo() {
         let texts = ["Text\n\n# Title\n", "Text\n- a\n", "- a\n  - b\n", "Text\n  words set in\n", "```\n- code\n```\nText\n",

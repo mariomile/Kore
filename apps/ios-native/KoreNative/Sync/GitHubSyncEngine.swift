@@ -338,13 +338,12 @@ actor GitHubSyncEngine {
             state.set(item.path, .init(blob: item.blob, modifiedMs: item.local.modifiedMs, size: item.local.size, mode: item.mode))
         }
         for path in plan.removals {
-            try vault.deciding(path) {
-                let now = bytes(at: path)
-                if let now, let known = state.files[path], GitHubAPI.blobSha(now) != known.blob {
+            try vault.writing(path) {
+                if let now = blob(at: path), let known = state.files[path], now != known.blob {
                     // Edited here since the scan: it stays, and goes back up.
                     plan.uploads.append((path, known.mode))
                 } else {
-                    try remove(path, holding: now)
+                    try remove(path)
                     state.forget(path)
                 }
             }
@@ -355,13 +354,12 @@ actor GitHubSyncEngine {
             let data = try await api.blob(link, sha: item.entry.blob)
             return (item, data)
         } each: { item, data in
-            try vault.deciding(item.path) {
-                let now = bytes(at: item.path)
-                if let now, GitHubAPI.blobSha(now) != item.seen {
+            try vault.writing(item.path) {
+                if let now = blob(at: item.path), now != item.seen {
                     // Written here while the file was on its way: both sides changed it now.
                     plan.merges.append((item.path, item.seen, item.entry))
                 } else {
-                    try write(data, to: item.path, over: now, blob: item.entry.blob, mode: item.entry.mode)
+                    try write(data, to: item.path, blob: item.entry.blob, mode: item.entry.mode)
                 }
             }
             finished += 1
@@ -373,16 +371,18 @@ actor GitHubSyncEngine {
         state.save()
     }
 
-    /// What the file at `path` holds now, nil for no file.
-    private func bytes(at path: String) -> Data? { try? Data(contentsOf: vault.url(for: path)) }
+    /// The blob the file at `path` holds now, nil for no file.
+    private func blob(at path: String) -> String? {
+        (try? Data(contentsOf: vault.url(for: path))).map(GitHubAPI.blobSha)
+    }
 
     /// Both sides changed a file. Returns the upload when the result differs from GitHub's copy.
     private func merged(_ path: String, base: String?, theirs: GitHubSyncState.Entry) async throws -> (path: String, mode: String)? {
         let theirData = try await api.blob(link, sha: theirs.blob)
         var ancestor = ""
         if let base, Self.isText(path), let data = try? await api.blob(link, sha: base) { ancestor = String(data: data, encoding: .utf8) ?? "" }
-        // Everything is here: the file is read only now, and written over what it held then.
-        return try vault.deciding(path) { try mergeAlone(path, ancestor: ancestor, theirData: theirData, theirs: theirs) }
+        // Everything is here: the file is read only now, and written before anyone else can.
+        return try vault.writing(path) { try mergeAlone(path, ancestor: ancestor, theirData: theirData, theirs: theirs) }
     }
 
     private func mergeAlone(_ path: String, ancestor: String, theirData: Data, theirs: GitHubSyncState.Entry) throws -> (path: String, mode: String)? {
@@ -394,15 +394,15 @@ actor GitHubSyncEngine {
             let result = NoteMerge.merge(base: ancestor, ours: ours, theirs: incoming, newer: .theirs)
                 ?? NoteMerge.keepBoth(base: "", ours: ours, theirs: incoming, newer: .theirs)
             if NoteMerge.same(result, incoming) {
-                try write(theirData, to: path, over: mine, blob: theirs.blob, mode: theirs.mode)
+                try write(theirData, to: path, blob: theirs.blob, mode: theirs.mode)
                 return nil
             }
-            if !NoteMerge.same(result, ours) { try Vault.put(Data(result.utf8), at: url, over: mine) }
+            if !NoteMerge.same(result, ours) { try Data(result.utf8).write(to: url, options: .atomic) }
         } else {
             // Not text, as Tauri's git merge: this iPhone's file stays in
             // place and GitHub's lands beside it as "name (conflict).ext".
             let copy = ConflictCopy.place(for: theirData, beside: path, in: vault.root)
-            try write(theirData, to: copy, over: bytes(at: copy), blob: theirs.blob, mode: theirs.mode)
+            try write(theirData, to: copy, blob: theirs.blob, mode: theirs.mode)
         }
         changed.insert(path)
         removed.remove(path)
@@ -411,9 +411,10 @@ actor GitHubSyncEngine {
         return (path, theirs.mode)
     }
 
-    private func write(_ data: Data, to path: String, over known: Data?, blob: String, mode: String) throws {
+    private func write(_ data: Data, to path: String, blob: String, mode: String) throws {
         let url = vault.url(for: path)
-        try Vault.put(data, at: url, over: known)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         let mtime = Int64(((values?.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000).rounded())
         state.set(path, .init(blob: blob, modifiedMs: mtime, size: data.count, mode: mode))
@@ -422,10 +423,9 @@ actor GitHubSyncEngine {
     }
 
     /// A deletion on GitHub: a note goes to the vault's trash, where it can still be got back.
-    private func remove(_ path: String, holding known: Data?) throws {
+    private func remove(_ path: String) throws {
         guard FileManager.default.fileExists(atPath: vault.url(for: path).path) else { return }
-        let trashed = try vault.trash(path) { (try? Data(contentsOf: $0)) == known }
-        if !path.hasSuffix(".md") { try FileManager.default.removeItem(at: vault.url(for: trashed)) }
+        if path.hasSuffix(".md") { _ = try vault.trash(path) } else { try FileManager.default.removeItem(at: vault.url(for: path)) }
         removed.insert(path)
     }
 

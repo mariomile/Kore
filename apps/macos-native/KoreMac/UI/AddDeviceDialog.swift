@@ -51,7 +51,8 @@ struct AddDeviceDialog: View {
                 }
             }
         }
-        .dialogCard(width: 360)
+        .padding(MacTokens.space6)
+        .frame(width: 360)
         .task { await start() }
         .task(id: joined == nil) { await watchForJoin() }
     }

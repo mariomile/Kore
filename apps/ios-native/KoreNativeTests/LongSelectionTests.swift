@@ -125,18 +125,22 @@ final class LongSelectionTests: XCTestCase {
         XCTAssertTrue(h.text == Self.indented, "one Undo takes a step back")
     }
 
-    /// Read in the middle of the day, it is still there after the step in.
+    /// Read in the middle of the day, it is still there after the step in,
+    /// and once the lines above have their new heights.
     func testIndentKeepsThePageWhereItIsRead() throws {
         let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
         defer { h.tearDown() }
         selectWords(h)
         for _ in 0..<6 { scroll(h.view, by: 600) }
-        let before = try XCTUnwrap(h.view.place()), text = h.text as NSString
+        let before = try XCTUnwrap(h.view.place()), line = (h.text as NSString).lineIndex(at: before.offset)
         h.bar(.indent)
-        EditorHarness.spin(0.3)
-        let after = try XCTUnwrap(h.view.place())
-        XCTAssertEqual(after.offset, (h.text as NSString).lineStart(text.lineIndex(at: before.offset)), "the same line is on top")
-        XCTAssertEqual(after.y, before.y, accuracy: 2, "and where it was")
+        let moments: [(String, () -> Void)] = [("at once", { EditorHarness.spin(0.3) }), ("once the page is filled in", { h.fill() })]
+        for (moment, wait) in moments {
+            wait()
+            let after = try XCTUnwrap(h.view.place())
+            XCTAssertEqual((h.text as NSString).lineIndex(at: after.offset), line, "\(moment): the same line is on top")
+            XCTAssertEqual(after.y, before.y, accuracy: 2, "\(moment): and where it was")
+        }
     }
 
     private func moved(_ h: EditorHarness) -> Int {

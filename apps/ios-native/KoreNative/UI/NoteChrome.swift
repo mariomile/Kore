@@ -1289,8 +1289,8 @@ final class NoteTextView: HistoryTextView {
         }
     }
 
-    /// Where the reader was before the page showed something else, held while
-    /// the lines above come back to their heights.
+    /// Where the reader was before the page showed something else or its lines
+    /// changed, held while the lines above come back to their heights.
     func goBack(to place: Place) {
         go(to: place)
         landing = (place, textStorage.length)
@@ -1303,7 +1303,7 @@ final class NoteTextView: HistoryTextView {
         let shown = place()
         let line = shown.map { (textStorage.string as NSString).lineIndex(at: $0.offset) }
         change()
-        if let shown, let line { go(to: Place(offset: (textStorage.string as NSString).lineStart(line), y: shown.y)) }
+        if let shown, let line { goBack(to: Place(offset: (textStorage.string as NSString).lineStart(line), y: shown.y)) }
     }
 
     /// Makes the way to `offset` safe to scroll. A screen or two away, the

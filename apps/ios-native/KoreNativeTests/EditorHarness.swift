@@ -288,6 +288,14 @@ final class EditorHarness {
         return (s as String, NSRange(location: caret.location, length: 0))
     }
 
+    /// Waits until every line of the note has its style and its height.
+    func fill(file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(30)
+        while view.fill?.isFull == false, Date() < deadline { Self.spin(0.02) }
+        XCTAssertEqual(view.fill?.isFull, true, "the note filled in", file: file, line: line)
+        view.layoutIfNeeded()
+    }
+
     static func spin(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }

@@ -176,9 +176,7 @@ final class BlockZoomTests: XCTestCase {
 
     /// Every line of the note has its height, as after a moment's reading.
     private func measured(_ h: EditorHarness) {
-        let deadline = Date().addingTimeInterval(30)
-        while h.view.fill?.isFull == false, Date() < deadline { EditorHarness.spin(0.02) }
-        XCTAssertEqual(h.view.fill?.isFull, true)
+        h.fill()
         settle(h)
     }
 

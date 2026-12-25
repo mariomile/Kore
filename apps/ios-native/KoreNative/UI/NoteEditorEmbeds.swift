@@ -209,7 +209,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         let text = view.textStorage.string as NSString
         let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
         let crumbs: [(title: String, go: () -> Void)] = path.map { crumb in
-            (crumb.label, { [weak self] in
+            (crumb.title, { [weak self] in
                 guard let self else { return }
                 if let target = crumb.range { self.zoom(into: target) } else { self.zoomOut() }
             })

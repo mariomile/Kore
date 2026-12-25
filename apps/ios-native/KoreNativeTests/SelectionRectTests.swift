@@ -76,15 +76,21 @@ final class SelectionRectTests: XCTestCase {
 
     /// The lines of a selection make one tint: each on whole pixels, down to
     /// the next, with no bright hairline between two.
-    func testLinesAreLitWithNoSeam() {
+    func testLinesAreLitWithNoSeam() throws {
         let raw = "Morning notes for the day.\n\nParagraph 1: the day goes on, with a line long enough to wrap on a phone.\n\n- item 1\n  - under item 1\n- [ ] task 1\n\nThe end"
-        let (h, rects) = lit(raw, from: 0, to: (raw as NSString).length)
+        let h = EditorHarness(raw: raw, selection: NSRange(location: 0, length: (raw as NSString).length))
         defer { h.tearDown() }
-        XCTAssertGreaterThan(rects.count, 5, "SEL-31: \(rects)")
-        let scale = h.view.traitCollection.displayScale
-        for (line, next) in zip(rects, rects.dropFirst()) {
-            XCTAssertEqual(line.maxY, next.minY, accuracy: 0.01, "SEL-31: \(line) and \(next)")
-            XCTAssertEqual(next.minY * scale, (next.minY * scale).rounded(), accuracy: 0.01, "SEL-31: \(next) is off the pixels")
+        EditorHarness.spin(0.1)
+        let view = h.view, scale = view.traitCollection.displayScale
+        let all = try XCTUnwrap(view.selectedTextRange)
+        let part = try XCTUnwrap(view.position(from: all.end, offset: -3).flatMap { view.textRange(from: all.start, to: $0) })
+        for (name, range) in [("all", all), ("a part UIKit asks for", part)] {
+            let rects = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1.5 && $0.height > 0.5 }.sorted { $0.minY < $1.minY }
+            XCTAssertGreaterThan(rects.count, 5, "SEL-31, \(name): \(rects)")
+            for (line, next) in zip(rects, rects.dropFirst()) {
+                XCTAssertEqual(line.maxY, next.minY, accuracy: 0.01, "SEL-31, \(name): \(line) and \(next)")
+                XCTAssertEqual(next.minY * scale, (next.minY * scale).rounded(), accuracy: 0.01, "SEL-31, \(name): \(next) is off the pixels")
+            }
         }
     }
 

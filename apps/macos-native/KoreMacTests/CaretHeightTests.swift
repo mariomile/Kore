@@ -156,7 +156,10 @@ import XCTest
             guard !boxes.contains(where: { $0.minX - 1 <= x && x <= $0.maxX + 1 }) else { return false }
             return stride(from: caret.minY + 1, to: caret.maxY - 1, by: 1).contains { y in
                 guard let ink = color(x, y) else { return false }
-                return abs(ink.redComponent - paper.redComponent) + abs(ink.greenComponent - paper.greenComponent) + abs(ink.blueComponent - paper.blueComponent) > 0.6
+                // The editor paints no ground of its own: on a clear one, dark
+                // words differ from it in their alpha.
+                return abs(ink.redComponent - paper.redComponent) + abs(ink.greenComponent - paper.greenComponent) + abs(ink.blueComponent - paper.blueComponent)
+                    + abs(ink.alphaComponent - paper.alphaComponent) > 0.6
             }
         }
         return try XCTUnwrap(inked.first, "no ink on the row of \(caret)")...XCTUnwrap(inked.last)

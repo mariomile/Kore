@@ -268,7 +268,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
-        if tableChange != .words { tableRows(touching: range, editedAt: lines, in: textStorage).forEach { range = NSUnionRange(range, $0) } }
+        tableRows(after: tableChange, touching: range, in: textStorage).forEach { range = NSUnionRange(range, $0) }
         if let moved = repaged(around: lines, touched: touched, in: text) {
             range = NSUnionRange(range, moved)
             settleLater(moved)
@@ -276,17 +276,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         style(textStorage, in: range)
     }
 
-    /// The rows `range` touches to style again after an edit on `lines`: the
-    /// edited table's, and those the edit made a table or ended as one. As far
+    /// The table rows to style again after an edit that did `change`, as far
     /// as the screen shows; the ones under it follow a slice at a time.
-    private func tableRows(touching range: NSRange, editedAt lines: NSRange, in storage: NSTextStorage) -> [NSRange] {
-        let text = storage.string as NSString
-        return EditorSyntax.pipeRows(touching: range, in: text).compactMap { rows in
-            let last = text.lineRange(for: NSRange(location: NSMaxRange(rows.range) - 1, length: 0))
-            let turned = rows.isTable != (storage.attribute(.macTable, at: last.location, effectiveRange: nil) != nil)
-            guard turned || rows.isTable && NSIntersectionRange(rows.range, lines).length > 0 else { return nil }
+    private func tableRows(after change: EditorSyntax.TableLayout.Change, touching lines: NSRange, in storage: NSTextStorage) -> [NSRange] {
+        let isDrawn = { (row: NSRange) in storage.attribute(.macTable, at: row.location, effectiveRange: nil) != nil }
+        return tables.rows(after: change, touching: lines, in: storage.string as NSString, isDrawn: isDrawn).compactMap { rows in
             let shown = untilScreenEnd(rows.range, in: storage)
-            if turned, let shown { settleLater(shown) }
+            if rows.turned, let shown { settleLater(shown) }
             return shown
         }
     }
@@ -367,7 +363,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var range = text.paragraphRange(for: NSRange(location: low, length: high - low))
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
-        if columns { tableRows(touching: range, editedAt: text.paragraphRange(for: NSRange(location: low, length: high - low)), in: storage).forEach { range = NSUnionRange(range, $0) } }
+        if columns { tableRows(after: .columns, touching: range, in: storage).forEach { range = NSUnionRange(range, $0) } }
         if let refolded = refoldedLines(in: range, of: text) { range = NSUnionRange(range, refolded) }
         style(storage, in: range)
     }

@@ -12,18 +12,6 @@ extension EditorSyntax {
         return (NSRange(location: rows[0].location, length: NSMaxRange(rows[rows.count - 1]) - rows[0].location), rows, row)
     }
 
-    /// The runs of `|` rows that `lines` are in or next to, and whether each is
-    /// a table: an edit there can make one of them, end one or move its columns.
-    static func pipeRows(touching lines: NSRange, in text: NSString) -> [(range: NSRange, isTable: Bool)] {
-        var found: [(range: NSRange, isTable: Bool)] = []
-        for at in [lines.location, max(lines.location, NSMaxRange(lines) - 1)] where !found.contains(where: { NSLocationInRange(at, $0.range) }) {
-            let rows = pipedRows(text, NSRange(location: at, length: 0))
-            guard let first = rows.first, let last = rows.last else { continue }
-            found.append((NSUnionRange(first, last), isTable(text, rows)))
-        }
-        return found
-    }
-
     private static func isTable(_ text: NSString, _ rows: [NSRange]) -> Bool {
         guard rows.count >= 2 else { return false }
         let second = text.substring(with: rows[1]).trimmingCharacters(in: .newlines)
@@ -127,6 +115,24 @@ extension EditorSyntax {
             let old = (edges, wraps)
             if read(changed, in: text, page) { setColumns(on: page) } else { measureAll(text, on: page) }
             return old == (edges, wraps) ? .words : .columns
+        }
+
+        /// The runs of `|` rows to style again after an edit that did `change`:
+        /// of those that `lines` are in or next to, the ones whose columns may
+        /// have moved, and the ones that `turned`, made a table by the edit or
+        /// ended as one. `isDrawn` tells if a row was last styled as a table's.
+        func rows(after change: Change, touching lines: NSRange, in text: NSString, isDrawn: (_ row: NSRange) -> Bool) -> [(range: NSRange, turned: Bool)] {
+            guard change != .words else { return [] }
+            var found: [(range: NSRange, turned: Bool)] = [], seen = NSRange(location: 0, length: 0)
+            for end in [lines.location, max(lines.location, NSMaxRange(lines) - 1)] where !NSLocationInRange(end, seen) {
+                let run = EditorSyntax.pipedRows(text, NSRange(location: end, length: 0))
+                guard let first = run.first, let last = run.last else { continue }
+                seen = NSUnionRange(first, last)
+                let isTable = EditorSyntax.isTable(text, run), turned = isTable != isDrawn(last)
+                let isAsMeasured = change == .elsewhere && !measurements.isEmpty && rows == run
+                if turned || isTable && !isAsMeasured { found.append((seen, turned)) }
+            }
+            return found
         }
 
         /// Whether the edit left the table whole, over it or under it; the

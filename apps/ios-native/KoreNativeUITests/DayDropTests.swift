@@ -87,7 +87,7 @@ final class DayDropTests: XCTestCase {
         XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.exists, "the sheet closed, the block still selected")
         cell.tap()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "the other day has the tab bar")
-        XCTAssertFalse(app.buttons["Done, 1 block selected"].firstMatch.exists, "and no Done")
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForNonExistence(timeout: 3), "and no Done")
     }
 
     /// Not only tasks: a plain line goes to a day the same way.

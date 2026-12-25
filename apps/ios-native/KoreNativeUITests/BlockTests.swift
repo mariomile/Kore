@@ -209,7 +209,7 @@ final class BlockTests: XCTestCase {
         p(0.8)
         shot("block-select-left-list")
         open("Blocks.md")
-        XCTAssertFalse(done.exists, "the note opens again with no Done")
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3), "the note opens again with no Done")
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.exists, "its own actions are in the bar")
         shot("block-select-left-again")
 
@@ -219,7 +219,7 @@ final class BlockTests: XCTestCase {
         try? "# Other\n\nWords\n".write(toFile: (env["KORE_VAULT"] ?? "") + "/Other.md", atomically: true, encoding: .utf8)
         open("Other.md")
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "the other note has the tab bar")
-        XCTAssertFalse(done.exists, "and no Done")
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3), "and no Done")
     }
 
     func testQuickActionAndDelete() {

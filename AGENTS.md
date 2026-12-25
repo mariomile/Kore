@@ -189,7 +189,8 @@ below. These additional gates are what actually turn CI red:
   A Tauri change that adds one fails until you map it (`--unmapped` prints the
   lines). Each setting, page, command, link, chat tool and editor feature also
   gets its own line in `native`: where that app does it, or `gap: why`. Green
-  takes tests that a release gate runs (rules: `native.py`).
+  takes tests that a release gate runs or the last full iPhone pass passed
+  (rules: `native.py`).
   `tauri-retirement.yml` checks it all on the owner branches and probes a Mac
   without Tauri; Tauri leaves the Mac and the iPhone only when it prints
   "Tauri can be retired: YES".

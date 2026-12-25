@@ -7,9 +7,10 @@ speak for a whole page of features:
 - every behaviour item it owns (a setting, page, command, link, chat tool,
   editor feature: BEHAVIOUR_KINDS) has its own answer in map.json `native`:
   `path#needle` where that app does it, `gap: ...` or `na: ...`;
-- its `tests` exist, belong to a suite that something actually runs before a
-  release (a workflow on the owner branch, a release gate script), and one of
-  them is a UI flow: unit tests alone do not prove it on the real app;
+- its `tests` exist and are proven: they belong to a suite that must be green
+  before a release (a workflow on the owner branch, a release gate script), or
+  they passed in the app's last full pass, whose log is given. One of them is
+  a UI flow: unit tests alone do not prove it on the real app;
 - it lists no `gaps`, and nothing `untested`.
 """
 import glob, os, re
@@ -62,6 +63,15 @@ def gated_suites(platform, root):
     return set(names) | set(re.findall(rf'-skip-testing:({targets})/', text))
 
 
+def passed_flows(platform, log):
+    """The UI flows an xcodebuild log says passed, as `Target/Class/test` names.
+
+    A full pass that is red as a whole still proves each flow it passed."""
+    target = UI_TESTS[platform]
+    return {f'{target}/{suite}/{name}'
+            for suite, name in re.findall(rf"Test Case '-\[{target}\.(\w+) (\w+)\]' passed", log)}
+
+
 def check_test(platform, root, ref, gated):
     """A test ref is `file#testName`; returns (problem, runs before a release, is a UI flow)."""
     rel, _, name = ref.partition('#')
@@ -109,10 +119,12 @@ def evaluate_entry(platform, entry, behaviours, answers, root, gated):
     return {**entry, 'gaps': gaps, 'unanswered': unanswered, 'ungated': ungated, 'flows': flows, 'light': light}, problems
 
 
-def evaluate(doc, items, roots):
-    """Every capability with its lights, and what is wrong in map.json."""
+def evaluate(doc, items, roots, passes):
+    """Every capability with its lights, and what is wrong in map.json.
+
+    `passes` holds, per app, the xcodebuild log of its last full pass."""
     rows, problems = [], []
-    gated = {p: gated_suites(p, root) for p, root in roots.items()}
+    gated = {p: gated_suites(p, root) | passed_flows(p, passes.get(p, '')) for p, root in roots.items()}
     owned = {item for cap in doc['capabilities'].values() for item in cap.get('items', [])}
     for platform in PLATFORMS:
         problems += [f'native.{platform}: {item} is not a behaviour item of any capability'

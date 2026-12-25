@@ -349,7 +349,7 @@ def open_points(entry):
     if entry['unanswered']:
         notes.append(f'no answer for {", ".join(entry["unanswered"])}')
     if entry['ungated']:
-        notes.append(f'no release gate runs {", ".join(entry["ungated"])}')
+        notes.append(f'no release gate or full pass proves {", ".join(entry["ungated"])}')
     if entry.get('untested'):
         notes.append(f'untested: {entry["untested"]}')
     if entry['status'] == 'covered' and not entry['flows'] and not entry['ungated']:
@@ -381,6 +381,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--mac', help='checkout of the Native Mac owner branch')
     parser.add_argument('--ios', help='checkout of the Native iPhone owner branch')
+    parser.add_argument('--ios-pass', help='log of the last full iPhone pass (last-full-pass.sh): the flows it passed count')
     parser.add_argument('--json', help='write the evaluated inventory here')
     parser.add_argument('--clean-mac', help='clean-mac.py results; Tauri is retired only when every probe passes')
     parser.add_argument('--summary', help='append a Markdown summary here (GITHUB_STEP_SUMMARY)')
@@ -414,7 +415,8 @@ def main():
         return 0
 
     roots = {'mac': args.mac, 'ios': args.ios}
-    rows, evidence = evaluate(doc, items, {k: v for k, v in roots.items() if v})
+    passes = {'ios': native_text('', args.ios_pass)} if args.ios_pass else {}
+    rows, evidence = evaluate(doc, items, {k: v for k, v in roots.items() if v}, passes)
     problems += evidence
     text = ui_text(args.mac, args.ios) if args.mac and args.ios else None
     reasons = doc.get('ui_text_reasons', {})

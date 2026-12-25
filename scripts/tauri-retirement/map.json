@@ -6,7 +6,11 @@
       "area": "Vault",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/UI/VaultMenu.swift#RecentVaults"]
+        "code": ["apps/macos-native/KoreMac/UI/VaultMenu.swift#RecentVaults"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/KeptNotesFlowUITests.swift#testALostVaultIsNamedAndCanBeFound"
+        ],
+        "untested": "creating, switching and forgetting a vault"
       },
       "ios": {
         "status": "covered",
@@ -49,9 +53,10 @@
         "code": ["apps/ios-native/KoreNative/Vault/VaultFiles.swift"],
         "tests": [
           "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test01TodayTakesWhatIsTyped",
-          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test24ANoteMovedRightAfterTypingTakesItsWords"
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test24ANoteMovedRightAfterTypingTakesItsWords",
+          "apps/ios-native/KoreNativeUITests/CaptureTests.swift#testNoteChipCreatesAndOpensANoteTitledByTheLine"
         ],
-        "untested": "creating and deleting a note"
+        "untested": "deleting a note"
       },
       "items": [
         "app-command:nav.today",
@@ -94,7 +99,8 @@
         "tests": [
           "apps/ios-native/KoreNativeUITests/FolderPagesTests.swift#testDoneOnALevelReturnsToTheSheetAndTheNoteGoesThere",
           "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin",
-          "apps/ios-native/KoreNativeUITests/FileCardTests.swift#testAFoldersFilesShowTheirContentAndOpen"
+          "apps/ios-native/KoreNativeUITests/FileCardTests.swift#testAFoldersFilesShowTheirContentAndOpen",
+          "apps/ios-native/KoreNativeUITests/SearchTests.swift#testFolderActions"
         ],
         "gaps": [
           "the daily folder counts no notes and its page is empty: days are left out, Tauri counts and lists them (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
@@ -208,7 +214,11 @@
       "area": "Vault",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/VaultWatcher.swift"]
+        "code": ["apps/macos-native/KoreMac/App/VaultWatcher.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/MovedPagesFlowUITests.swift#testANoteDeletedByAnotherAppClosesItsTabAndSaysSo",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentWritesInTheOpenNoteAndItsMarkUndoesIt"
+        ]
       },
       "ios": {
         "status": "na",
@@ -278,11 +288,19 @@
       "area": "Vault",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/UI/FilePage.swift#struct FilePage"]
+        "code": ["apps/macos-native/KoreMac/UI/FilePage.swift#struct FilePage"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/OutsidePageFlowUITests.swift#testEveryKindOfFileOpensWhereItIs",
+          "apps/macos-native/KoreMacUITests/OutsidePageFlowUITests.swift#testAPDFInANoteOpensFromBesideIt"
+        ]
       },
       "ios": {
         "status": "covered",
-        "code": ["apps/ios-native/KoreNative/UI/NoteList.swift#FileRoute"]
+        "code": ["apps/ios-native/KoreNative/UI/NoteList.swift#FileRoute"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/OutsideFlowTests.swift#testEveryKindOfFileOpensWhereItIs",
+          "apps/ios-native/KoreNativeUITests/OutsideFlowTests.swift#testAFileOfTheVaultOpensAsItself"
+        ]
       },
       "items": ["route:file"]
     },
@@ -335,8 +353,7 @@
           "apps/ios-native/KoreNative/App/BackgroundSync.swift#BGTaskScheduler"
         ],
         "tests": [
-          "apps/ios-native/KoreNativeUITests/SyncTests.swift#testConnectSyncDisconnect",
-          "apps/ios-native/KoreNativeUITests/SyncTests.swift#testPausedDeletions"
+          "apps/ios-native/KoreNativeUITests/CloudSafetyFlowTests.swift#testAWipeFromAnotherDeviceWaitsAndAYesTakesOnlyWhatItShowed"
         ]
       },
       "items": [
@@ -394,9 +411,11 @@
           "apps/ios-native/KoreNative/Sync/CloudVersions.swift#/sync/history"
         ],
         "tests": [
-          "apps/macos-native/KoreMacUITests/SidebarFlowUITests.swift#testRecentlyDeletedIsATrashButtonInTheFooter"
+          "apps/macos-native/KoreMacUITests/SidebarFlowUITests.swift#testRecentlyDeletedIsATrashButtonInTheFooter",
+          "apps/macos-native/KoreMacUITests/KeptNotesFlowUITests.swift#testVersionsStartFromTheNoteAsItIsNow",
+          "apps/macos-native/KoreMacUITests/KeptNotesFlowUITests.swift#testRecentlyDeletedByDay"
         ],
-        "untested": "the test opens the page: restoring a version and a deleted note need a Kore Cloud flow"
+        "untested": "restoring a version and a deleted note"
       },
       "ios": {
         "status": "covered",
@@ -465,7 +484,11 @@
       "ios": {
         "status": "covered",
         "code": ["apps/ios-native/KoreNative/Sync/GitHubSyncEngine.swift#actor GitHubSyncEngine"],
-        "tests": ["apps/ios-native/KoreNativeUITests/VaultTests.swift#testOpenFromGitHub"]
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/VaultTests.swift#testOpenFromGitHub",
+          "apps/ios-native/KoreNativeUITests/SyncTests.swift#testConnectSyncDisconnect",
+          "apps/ios-native/KoreNativeUITests/SyncTests.swift#testPausedDeletions"
+        ]
       },
       "items": [
         "command:git_clone",
@@ -531,7 +554,8 @@
         "code": ["apps/ios-native/KoreNative/UI/NoteAboutSheet.swift#AgentInk"],
         "tests": [
           "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testAwayCardAndMarkWhy",
-          "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testUndoOnTheMarkTakesTheLineOut"
+          "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testUndoOnTheMarkTakesTheLineOut",
+          "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testUndoKeepsWhatTheOwnerWroteSinceAndSaysSo"
         ]
       },
       "items": [
@@ -908,7 +932,12 @@
       "area": "Agents",
       "mac": {
         "status": "covered",
-        "code": ["apps/ios-native/KoreNative/Sync/CloudClient.swift#/agents"]
+        "code": ["apps/ios-native/KoreNative/Sync/CloudClient.swift#/agents"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AgentApprovalFlowUITests.swift#testTheNumberOnThePageLetsTheAppIn",
+          "apps/macos-native/KoreMacUITests/AgentApprovalFlowUITests.swift#testAWrongNumberConnectsNothing",
+          "apps/macos-native/KoreMacUITests/CursorFlowUITests.swift#testCursorGetsKoreAndFindsWhatIsTypedHere"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1033,8 +1062,10 @@
         "tests": [
           "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testGateScriptDecidesSkipWakeOrFail",
           "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testEventSchedulesFireOnlyFromRowsNeverTheClock",
-          "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testTauriRoutinesComeOverWithScheduleScriptAndHistory"
-        ]
+          "apps/macos-native/KoreMacTests/AutomationsParityTests.swift#testTauriRoutinesComeOverWithScheduleScriptAndHistory",
+          "apps/macos-native/KoreMacUITests/TauriImportFlowUITests.swift#testKoreAppAutomationsComeOverWithTheirEventAndGateScript"
+        ],
+        "untested": "an automation that runs"
       },
       "ios": {
         "status": "na",
@@ -1197,7 +1228,11 @@
         "code": [
           "apps/macos-native/KoreMac/Chat/ClaudeCodeEngine.swift#struct ClaudeCodeEngine",
           "apps/macos-native/KoreMac/Chat/CodexEngine.swift"
-        ]
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/ClaudeCodeFlowUITests.swift#testClaudeCodeWritesNotesAndNeverAPrivateOne"
+        ],
+        "untested": "Codex"
       },
       "ios": {
         "status": "na",
@@ -1249,7 +1284,13 @@
       },
       "ios": {
         "status": "covered",
-        "code": ["apps/ios-native/KoreNative/Connectors/ConnectorSync.swift"]
+        "code": ["apps/ios-native/KoreNative/Connectors/ConnectorSync.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/ReadwiseCloudFlowTests.swift#testConnectHandsTheTokenToKoreCloud",
+          "apps/ios-native/KoreNativeUITests/ReadwiseCloudFlowTests.swift#testConnectedSyncsAndDisconnects",
+          "apps/ios-native/KoreNativeUITests/GranolaCloudFlowTests.swift#testConnectHandsTheKeyToKoreCloud",
+          "apps/ios-native/KoreNativeUITests/XBookmarksTests.swift#testConnected"
+        ]
       },
       "items": [
         "job:timer.connector-controller",
@@ -1315,7 +1356,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce",
           "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testATaskLinksANoteAndATagWhileItIsTyped",
-          "apps/macos-native/KoreMacTests/TaskDeskTests.swift#testTheFiltersOpenFromTheListAndFromAField"
+          "apps/macos-native/KoreMacTests/TaskDeskTests.swift#testTheFiltersOpenFromTheListAndFromAField",
+          "apps/macos-native/KoreMacUITests/MissingFlowsUITests.swift#testTasksAreEditedAndMovedFromTheKeyboard"
         ],
         "untested": "filters, layouts, due dates and a reminder that arrives"
       },
@@ -1462,7 +1504,12 @@
       },
       "ios": {
         "status": "covered",
-        "code": ["apps/ios-native/KoreNative/UI/MarkdownStyler.swift#EmbedSyntax.embedFence"]
+        "code": ["apps/ios-native/KoreNative/UI/MarkdownStyler.swift#EmbedSyntax.embedFence"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EmbedTests.swift#testDiagramsAndFrames",
+          "apps/ios-native/KoreNativeUITests/EmbedTests.swift#testPrivateAndPendingEmbeds",
+          "apps/ios-native/KoreNativeUITests/EmbedTests.swift#testSlashEmbeds"
+        ]
       },
       "items": [
         "slash-items:embed",
@@ -1955,7 +2002,11 @@
       "area": "App",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/Updates.swift#class Updates"]
+        "code": ["apps/macos-native/KoreMac/App/Updates.swift#class Updates"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/WhatsNewFlowUITests.swift#testWhatsNewShowsEachNewThingOnItsPage"
+        ],
+        "untested": "an update downloaded and installed"
       },
       "ios": {
         "status": "covered",

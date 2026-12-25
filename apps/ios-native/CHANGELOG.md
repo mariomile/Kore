@@ -19,6 +19,7 @@ words for the person using the app: what they can now do, what works better.
 - Tap a bullet or a number to zoom into it.
 - Zoom works on blocks longer than the screen, and on folded ones.
 - The chat can no longer open the pictures and files of a private note.
+- Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
 - Done no longer stays on after you leave a note with blocks selected.
 - The daily folder counts and lists its days.
 - No thin line across a web page opened with Kore.

@@ -1,0 +1,47 @@
+import XCTest
+
+/// Replace in vault (Tauri's vault-replace dialog) on the real app: preview
+/// counts the prose match and the protected ones, apply rewrites, Undo puts
+/// the note back.
+final class ReplaceFlowUITests: KoreFlowTestCase {
+    func testReplaceInVaultPreviewsAppliesAndUndoes() {
+        // CI seeds "Replace flow.md": the needle twice in prose, once in code
+        // and once in a link address (macos-native-proto.yml).
+        let app = launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        app.menuBars.menuItems["Replace in Vault…"].click()
+
+        let find = element(app, "replace.find")
+        XCTAssertTrue(find.waitForExistence(timeout: 10), "the dialog opens")
+        find.click()
+        find.typeText("zebracornflow")
+        element(app, "replace.with").click()
+        element(app, "replace.with").typeText("unicornflow")
+        element(app, "replace.preview").click()
+
+        let summary = element(app, "replace.summary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 15), "the preview counts the matches")
+        XCTAssertTrue(words(summary).contains("2 matches in 1 note"), "two prose matches in one note: \(words(summary))")
+        let row = element(app, "replace.note")
+        XCTAssertTrue(words(row).contains("2 protected"), "code and the link are protected: \(words(row))")
+        shot(app, "replace-preview")
+
+        // Return only previews; ⌘↩ writes.
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertFalse(element(app, "replace.outcome").waitForExistence(timeout: 2), "Return replaces nothing")
+        app.typeKey(.return, modifierFlags: .command)
+        let outcome = element(app, "replace.outcome")
+        XCTAssertTrue(outcome.waitForExistence(timeout: 15), "the replace reports")
+        XCTAssertTrue(words(outcome).contains("Replaced in 1 note"), "one note rewritten")
+        shot(app, "replace-applied")
+
+        element(app, "replace.undo").click()
+        let undone = element(app, "replace.outcome")
+        let back = NSPredicate(format: "label BEGINSWITH 'Put back 1 note' OR value BEGINSWITH 'Put back 1 note'")
+        let shown = XCTWaiter.wait(for: [expectation(for: back, evaluatedWith: undone)], timeout: 10) == .completed
+        XCTAssertTrue(shown, "Undo puts the note back: \(undone.exists ? undone.label + " " + (undone.value as? String ?? "") : "no outcome")")
+        shot(app, "replace-undone")
+    }
+
+    private func words(_ element: XCUIElement) -> String { element.label + " " + (element.value as? String ?? "") }
+}

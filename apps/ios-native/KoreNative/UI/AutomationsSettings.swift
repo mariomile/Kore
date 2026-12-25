@@ -67,7 +67,8 @@ struct AutomationsControls: View {
                     // Re-enabling forgives the strikes that paused it.
                     patch(routine.id) { $0.enabled = on; if on { $0.consecutiveFailures = 0; $0.retryAtMs = nil; $0.retryContext = nil } }
                 }))
-                .toggleStyle(.koreBare)
+                .labelsHidden()
+                .tint(Color(token: Tokens.accentFill))
             }
             KoreIconButton(icon: "Trash", label: "Delete \(routine.name)", kind: .content, tint: Tokens.textSecondary) {
                 update { $0.removeAll { $0.id == routine.id } }
@@ -268,7 +269,7 @@ private struct RoutineSheet: View {
                     Button {
                         if let routine = draft.routine(graphRoot: store.vault.root.path) { onSave(routine); dismiss() }
                     } label: { Label(draft.editing == nil ? "Create automation" : "Save automation", image: "Check") }
-                        .tint(Color(token: Tokens.controlTint))
+                        .tint(Color(token: Tokens.accent))
                         .disabled(!draft.valid)
                         .accessibilityIdentifier("automation-save")
                 }

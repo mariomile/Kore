@@ -27,18 +27,18 @@ final class NoteNamingTests: XCTestCase {
 
     func testKoreVaultKeepsTheHeadingAsName() {
         XCTAssertFalse(ObsidianSettings(root: root).namesFilesByTitle)
-        XCTAssertEqual(title("# Mario Miletta\n\nCV for Adatum.", "CVs/CV Adatum.md"), "Mario Miletta")
+        XCTAssertEqual(title("# Mario Miletta\n\nCV for Cohere.", "CVs/CV Adatum.md"), "Mario Miletta")
     }
 
     func testObsidianVaultNamesTheNoteByItsFile() throws {
         try obsidian()
         XCTAssertTrue(ObsidianSettings(root: root).namesFilesByTitle)
-        XCTAssertEqual(title("# Mario Miletta\n\nCV for Adatum.", "CVs/CV Adatum.md"), "CV Adatum")
+        XCTAssertEqual(title("# Mario Miletta\n\nCV for Cohere.", "CVs/CV Adatum.md"), "CV Adatum")
     }
 
     func testFrontmatterTitleStillNames() throws {
         try obsidian()
-        XCTAssertEqual(title("---\ntitle: Adatum application\n---\n# Mario Miletta\n", "CVs/CV Adatum.md"), "Adatum application")
+        XCTAssertEqual(title("---\ntitle: Cohere application\n---\n# Mario Miletta\n", "CVs/CV Adatum.md"), "Cohere application")
     }
 
     func testHeadingThatSaysTheFileNameIsTheName() throws {
@@ -75,7 +75,7 @@ final class NoteNamingTests: XCTestCase {
         try obsidian()
         XCTAssertEqual(title("# Mario Miletta\n\nHead of Product", "Jobs/CV Adatum.md"), "CV Adatum")
         XCTAssertEqual(title("# mario miletta", "CRM/People/Mario Miletta.md"), "mario miletta")
-        XCTAssertEqual(title("---\ntitle: Adatum CV\n---\n# Mario Miletta", "Jobs/CV Adatum.md"), "Adatum CV")
+        XCTAssertEqual(title("---\ntitle: Cohere CV\n---\n# Mario Miletta", "Jobs/CV Adatum.md"), "Cohere CV")
         XCTAssertEqual(title("---\ntitle: \"  \"\n---\n# Big idea", "Inbox/Idea.md"), "Idea")
         XCTAssertEqual(title("# Monday", "daily/2026-12-07.md"), "Monday")
         XCTAssertEqual(title("# Fresh idea", "01jf3z5w6k8m9n0p1q2r3s4t5v.md"), "Fresh idea")

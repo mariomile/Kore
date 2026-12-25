@@ -420,11 +420,9 @@ enum ChatSettings {
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "chat.name") }
     }
 
-    static let instructionsKey = "chat.instructions"
-
     static var customInstructions: String {
-        get { defaults.string(forKey: instructionsKey) ?? "" }
-        set { defaults.set(newValue, forKey: instructionsKey) }
+        get { defaults.string(forKey: "chat.instructions") ?? "" }
+        set { defaults.set(newValue, forKey: "chat.instructions") }
     }
 
     /// Kore's chat brief: answer from the vault, cite notes as [[links]].

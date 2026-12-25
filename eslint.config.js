@@ -25,6 +25,7 @@ export default defineESLintConfig(
       '**/.output/',
       '**/.wrangler/',
       '**/src-tauri/gen/',
+      // The SwiftUI apps' scripts and bundled web files: in no tsconfig.
       './apps/ios-native/',
       './apps/macos-native/',
     ],

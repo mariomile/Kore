@@ -6,12 +6,12 @@ import XCTest
 final class SaveShapeTests: XCTestCase {
     private var root: URL!
 
-    override func setUp() async throws {
+    override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("shape-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDown() async throws {
+    override func tearDownWithError() throws {
         VaultIndex.forget(root)
         try FileManager.default.removeItem(at: root)
     }

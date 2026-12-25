@@ -36,19 +36,6 @@ struct ShareInbox: Sendable {
             if case .x = place { return true }
             return false
         }
-
-        /// The link the app reads once the share is in the vault: not one kept
-        /// as a card or a plain link in another note.
-        var linkToRead: URL? {
-            guard case .link(let url, let title, let selection, let description, let look) = content else { return nil }
-            let note = SourceNote(url: url, title: title, look: look, selection: selection, thought: thought, captured: shared, about: description)
-            let reads = switch place {
-            case .x: true
-            case .new: note.hasContent
-            case .today, .note: note.blockWaits
-            }
-            return reads ? url : nil
-        }
     }
 
     let folder: URL
@@ -233,15 +220,67 @@ enum NoteBlocks {
         return joined(lines[..<section.lowerBound].joined(separator: "\n")[...], block, lines[section.lowerBound...].joined(separator: "\n"))
     }
 
+    /// How a quick line is written (core's `ListItemKind`): a bullet, a
+    /// square `- [ ]` checkbox, or Kore's round `+ [ ]` task.
+    enum ItemKind: Sendable { case bullet, checkbox, task }
+
     /// `words`, on one line, as the last item of the list the note ends with,
-    /// else as a list of its own.
-    static func appending(item words: String, to text: String) -> String {
+    /// else as a list of its own. A checkbox never joins a `+` list and a
+    /// task joins only one (`appendListItem`): a `+ [ ]` line is a task.
+    static func appending(item words: String, kind: ItemKind = .bullet, to text: String) -> String {
         let words = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let payload = kind == .bullet ? words : "[ ] " + words
         let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The list's own first-level line, above what is indented under it.
         let last = written.components(separatedBy: "\n").last { !$0.isEmpty && !$0.hasPrefix(" ") && !$0.hasPrefix("\t") }
-        guard let mark = last?.firstMatch(of: /^([-*+])\s/)?.output.1 else { return appending("- " + words, to: text) }
-        return kept(text[...]) + "\n\(mark) \(words)\n"
+        let joins: (Substring) -> Bool = { mark in
+            switch kind {
+            case .bullet: true
+            case .checkbox: mark != "+"
+            case .task: mark == "+"
+            }
+        }
+        guard let mark = last?.firstMatch(of: /^([-*+])\s/)?.output.1, joins(mark) else {
+            return appending((kind == .task ? "+ " : "- ") + payload, to: text)
+        }
+        return kept(text[...]) + "\n\(mark) \(payload)\n"
+    }
+
+    /// `content` as one list item under the `## [[title]]` section
+    /// (`appendListItemUnderBacklinkedHeading`): it joins the first bullet
+    /// list before the section's next heading, with that list's own bullet,
+    /// or starts one right under the heading. A plain `## title` becomes the
+    /// link; a missing section is made at the note's end.
+    static func appending(listItem content: String, underSection title: String, in text: String) -> String {
+        let item = content.trimmingCharacters(in: .whitespaces)
+        var lines = text.components(separatedBy: "\n")
+        guard let section = section(title, in: lines) else { return appending("## [[\(title)]]\n\n- " + item, to: text) }
+        if !lines[section.lowerBound].contains("[[") { lines[section.lowerBound] = "## [[\(title)]]" }
+        let body = (section.lowerBound + 1)..<section.upperBound
+        // Any heading ends the part an entry may land in: never a subsection the user wrote.
+        let end = body.first { lines[$0].firstMatch(of: /^ {0,3}#{1,6}[ \t]/) != nil } ?? section.upperBound
+        if let list = (body.lowerBound..<end).first(where: { lines[$0].firstMatch(of: /^[-+*][ \t]/) != nil }) {
+            var last = list
+            while last + 1 < end, lines[last + 1].firstMatch(of: /^[-+*][ \t]/) != nil
+                || ((lines[last + 1].hasPrefix(" ") || lines[last + 1].hasPrefix("\t")) && !lines[last + 1].trimmingCharacters(in: .whitespaces).isEmpty) {
+                last += 1
+            }
+            let mark = lines[list].prefix(1)
+            lines.insert("\(mark) \(item)", at: last + 1)
+            return lines.joined(separator: "\n")
+        }
+        // Starting the list: the blank lines the author left stay below it.
+        let next = (body.lowerBound..<lines.count).first { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+        let gap = next.map { $0 - body.lowerBound } ?? 0
+        var inserted = ["", "- " + item]
+        if next == nil {
+            lines.removeSubrange(body.lowerBound..<lines.count)
+            inserted.append("")
+        } else if gap == 0 {
+            inserted.append("")
+        }
+        lines.insert(contentsOf: inserted, at: body.lowerBound)
+        return lines.joined(separator: "\n")
     }
 
     private static func joined(_ before: Substring, _ block: String, _ after: String) -> String {
@@ -255,7 +294,7 @@ enum NoteBlocks {
 
     /// The section's lines, from its heading to the next of its level or
     /// higher; headings inside code blocks are code.
-    private static func section(_ title: String, in lines: [String]) -> Range<Int>? {
+    static func section(_ title: String, in lines: [String]) -> Range<Int>? {
         var start: Int?, fence: Substring?
         for (index, line) in lines.enumerated() {
             if let mark = line.prefixMatch(of: /\s{0,3}(```|~~~)/)?.output.1 {

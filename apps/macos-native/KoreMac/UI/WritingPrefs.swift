@@ -10,9 +10,9 @@ enum MarkdownMarks: String, CaseIterable, Identifiable {
     var label: String { rawValue.capitalized }
     var detail: String {
         switch self {
-        case .hide: "Always hidden"
-        case .hybrid: "Only around the cursor"
-        case .show: "Always visible"
+        case .hide: "** and # stay hidden."
+        case .hybrid: "** and # appear only around the cursor."
+        case .show: "** and # are always visible."
         }
     }
 }
@@ -21,27 +21,12 @@ enum NoteFont: String, CaseIterable, Identifiable {
     case sans, serif, system, mono
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
-    var detail: String {
-        switch self {
-        case .sans: "Inter, the app default"
-        case .serif: "A book-style serif"
-        case .system: "Your OS interface font"
-        case .mono: "Fixed-width type"
-        }
-    }
 }
 
 enum LineSpacing: String, CaseIterable, Identifiable {
     case compact, normal, relaxed
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
-    var detail: String {
-        switch self {
-        case .compact: "Tighter lines"
-        case .normal: "Default"
-        case .relaxed: "More air"
-        }
-    }
     /// Tauri's prose line-heights (styles/index.css): 1.45, meowdown's 1.7, 1.95.
     var multiple: CGFloat {
         switch self {
@@ -122,9 +107,9 @@ extension MacAppearance {
     private struct FontKey: Hashable { let family: NoteFont; let size: CGFloat; let weight: MacTokens.Weight }
     nonisolated(unsafe) private static var fonts: [FontKey: NSFont] = [:]
 
-    /// The note editor's typeface at `size`, made once per family, size and cut.
-    nonisolated static func noteFont(_ size: CGFloat, _ weight: MacTokens.Weight = .regular) -> NSFont {
-        let family = noteFont
+    /// The note editor's typeface at `size`, or another `family`'s, made once per family, size and cut.
+    nonisolated static func noteFont(_ size: CGFloat, _ weight: MacTokens.Weight = .regular, family: NoteFont? = nil) -> NSFont {
+        let family = family ?? noteFont
         if family == .sans { return MacTokens.inter(size, weight) }
         let key = FontKey(family: family, size: size, weight: weight)
         if let made = fonts[key] { return made }
@@ -135,8 +120,8 @@ extension MacAppearance {
 
     nonisolated static func resetNoteFonts() { fonts.removeAll() }
 
-    nonisolated static func noteItalic(_ size: CGFloat) -> NSFont {
-        noteFont == .sans ? MacTokens.interItalic(size) : NSFontManager.shared.convert(noteFont(size), toHaveTrait: .italicFontMask)
+    nonisolated static func noteItalic(_ size: CGFloat, heavy: Bool = false) -> NSFont {
+        noteFont == .sans ? MacTokens.interItalic(size, heavy: heavy) : NSFontManager.shared.convert(noteFont(size, heavy ? .semibold : .regular), toHaveTrait: .italicFontMask)
     }
 
     nonisolated private static func makeFont(_ font: NoteFont, _ size: CGFloat, _ weight: MacTokens.Weight) -> NSFont {

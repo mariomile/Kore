@@ -31,7 +31,7 @@ final class PastedResourcesTests: XCTestCase {
         try PastedResources.saveCard(path, .link, target: "https://example.com/", title: "example.com",
                                      origin: .init(source: "B.md", isPrivate: false), in: vault)
         let card = try vault.read(path)
-        let day = String(ISO8601DateFormatter().string(from: .now).prefix(10))
+        let day = CivilDay(.now).stored
         XCTAssertEqual(card, """
         ---
         resourceTarget: https://example.com/

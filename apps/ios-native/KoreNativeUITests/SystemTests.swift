@@ -51,8 +51,8 @@ final class SystemTests: XCTestCase {
         launch()
         XCUIDevice.shared.press(.home)
         // The Today widget carries the same name: the app icon is the last match.
-        XCTAssertTrue(springboard.icons["Kore"].firstMatch.waitForExistence(timeout: 10))
-        let icon = springboard.icons.matching(identifier: "Kore").allElementsBoundByIndex.last!
+        XCTAssertTrue(springboard.icons["Kore Native"].firstMatch.waitForExistence(timeout: 10))
+        let icon = springboard.icons.matching(identifier: "Kore Native").allElementsBoundByIndex.last!
         icon.press(forDuration: 1.5)
         let record = springboard.buttons["Record audio memo"].firstMatch
         print("SPRINGBOARD", springboard.debugDescription)
@@ -105,13 +105,13 @@ final class SystemTests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 8))
         share.tap()
         shot("share-photos-sheet")
-        let kore = photos.cells["Kore"].firstMatch
+        let kore = photos.cells["Kore Native"].firstMatch
         if !kore.waitForExistence(timeout: 5) {
             photos.swipeLeft()
             shot("share-photos-more")
         }
-        XCTAssertTrue(kore.waitForExistence(timeout: 5) || photos.buttons["Kore"].exists, "Kore in the share sheet")
-        (kore.exists ? kore : photos.buttons["Kore"].firstMatch).tap()
+        XCTAssertTrue(kore.waitForExistence(timeout: 5) || photos.buttons["Kore Native"].exists, "Kore Native in the share sheet")
+        (kore.exists ? kore : photos.buttons["Kore Native"].firstMatch).tap()
         // The sheet is Tauri's own (ShareView), told apart by its labels.
         let save = photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to'")).firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 10), "the Kore share sheet")
@@ -119,8 +119,7 @@ final class SystemTests: XCTestCase {
         photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A note'")).firstMatch.tap()
         XCTAssertTrue(photos.navigationBars["A note"].waitForExistence(timeout: 5), "the note page")
         shot("share-pick-note")
-        // Named: Photos keeps a bar of its own behind the sheet.
-        photos.navigationBars["A note"].buttons.firstMatch.tap()
+        photos.navigationBars.buttons.firstMatch.tap()
         photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A folder'")).firstMatch.tap()
         XCTAssertTrue(photos.buttons["Done"].waitForExistence(timeout: 5), "the folder page")
         shot("share-folder")

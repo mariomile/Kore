@@ -7,11 +7,11 @@ extension EnvironmentValues {
 }
 
 /// Memory (mobile/screens/memory.tsx), pushed from Settings, Agents:
-/// Sessions (what agents wrote up, or their log adds up to, and one session's
-/// detail with the lines it changed) and Overview (what matters now, is open,
-/// decided, waiting and left out), read from the vault's own kit files, in
-/// the Mac's words (`MemoryWords`). Undo runs the kit's Node script, which
-/// only the Mac has, so the phone leaves undoing a session to the Mac.
+/// Episodes (the sessions agents wrote, or the runs add up to, and one
+/// session's detail with the lines it changed) and Overview (NOW, open loops,
+/// decisions, recent memory writes), read from the vault's own kit files.
+/// Undo runs the kit's Node script, which only the Mac has, so the phone
+/// shows episodes and leaves undoing them to the Mac.
 struct MemoryScreen: View {
     private enum Phase {
         case loading
@@ -19,11 +19,11 @@ struct MemoryScreen: View {
         case ready(CyberBrainConfig, MemoryOverview)
     }
 
-    private enum Part: Hashable { case sessions, overview }
+    private enum View_: Hashable { case episodes, overview }
 
     @Environment(VaultStore.self) private var store
     @State private var phase = Phase.loading
-    @State private var part: Part?
+    @State private var view: View_?
 
     var body: some View {
         Group {
@@ -32,7 +32,7 @@ struct MemoryScreen: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .unset:
                 MemoryEmpty(title: "Memory isn’t set up in this vault",
-                            detail: "What your agents remember, decide and leave open shows here once the vault’s AGENTS.md sets up a memory contract.")
+                            detail: "What your agents do and learn shows here once the vault’s AGENTS.md sets up a memory contract.")
             case let .ready(config, overview):
                 content(config, overview)
             }
@@ -48,9 +48,9 @@ struct MemoryScreen: View {
         phase = result.map { .ready($0.0, $0.1) } ?? .unset
     }
 
-    /// Memory opens on Sessions once there is one, else on the Overview.
-    private func shown(_ overview: MemoryOverview) -> Part {
-        part ?? (overview.episodes.isEmpty ? .overview : .sessions)
+    /// Memory opens on Episodes once there is one, else on the Overview.
+    private func shown(_ overview: MemoryOverview) -> View_ {
+        view ?? (overview.episodes.isEmpty ? .overview : .episodes)
     }
 
     @ViewBuilder private func content(_ config: CyberBrainConfig, _ overview: MemoryOverview) -> some View {
@@ -58,22 +58,22 @@ struct MemoryScreen: View {
         KorePage {
             KoreSegmented(
                 options: [
-                    .init(value: Part.sessions, title: overview.episodes.isEmpty ? "Sessions" : "Sessions \(overview.episodes.count)", label: "Sessions"),
-                    .init(value: Part.overview, title: "Overview", label: "Overview"),
+                    .init(value: View_.episodes, title: "Episodes \(overview.episodes.count)", label: "Episodes"),
+                    .init(value: View_.overview, title: "Overview", label: "Overview"),
                 ],
-                selection: Binding(get: { current }, set: { part = $0 }),
+                selection: Binding(get: { current }, set: { view = $0 }),
                 fullWidth: true
             )
             if current == .overview {
                 MemoryOverviewSections(data: overview)
             } else if overview.episodes.isEmpty {
                 MemoryEmpty(
-                    title: "No sessions yet",
+                    title: "No episodes yet",
                     detail: config.writesEpisodes
                         ? "Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed."
-                        : "This vault runs cyber-brain \(config.version). Agents write up their sessions from 0.3: update the vault’s kit to start.")
+                        : "This vault runs cyber-brain \(config.version). Agents write one episode per working session from 0.3: update the vault’s kit to start.")
             } else {
-                SessionList(episodes: overview.episodes)
+                EpisodeList(episodes: overview.episodes, config: config)
             }
         }
     }
@@ -121,122 +121,150 @@ private struct MemoryOverviewSections: View {
     let data: MemoryOverview
 
     var body: some View {
-        KoreSection(label: "Now") {
-            if let now = data.now {
-                FileButton(path: now.path, inCard: true) {
-                    Text(now.body).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(6)
-                        .multilineTextAlignment(.leading)
-                        .padding(.vertical, Tokens.space2)
-                        .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
-                }
-            } else { quiet("Nothing here yet.") }
-        }
-        KoreSection(label: "Still open", count: shown(data.openLoops.count), footer: data.closedLoops > 0 ? MemoryWords.closed(data.closedLoops) : nil) {
-            if data.openLoops.isEmpty { quiet("Nothing is open.") }
-            ForEach(data.openLoops, id: \.id) { loop in
-                line(loop.title, MemoryWords.waitsFor(loop), date: loop.resurface ?? loop.opened, yours: loop.status == "waiting-user", path: data.loopsPath)
-            }
-        }
-        KoreSection(label: "Decisions", count: shown(data.decisions.count)) {
-            if data.decisions.isEmpty { quiet("No decisions yet.") }
-            ForEach(data.decisions.prefix(20), id: \.path) { decision in
-                line(decision.title, decision.description, date: decision.date, path: decision.path)
-            }
-        }
-        if !data.transit.isEmpty {
-            KoreSection(label: "Waiting to be filed", count: data.transit.count) {
-                ForEach(Array(data.transit.prefix(20).enumerated()), id: \.offset) { _, entry in
-                    line(entry.text, MemoryWords.waiting(entry), date: entry.since, path: entry.path)
-                }
-            }
-        }
-        if !data.exclusions.isEmpty {
-            KoreSection(label: "Never remembered", count: data.exclusions.count) {
-                ForEach(data.exclusions, id: \.topic) { exclusion in
-                    line(exclusion.topic, exclusion.reason, date: exclusion.since, path: data.exclusionsPath)
-                }
-            }
-        }
-        KoreSection(label: "Latest writes") {
-            if data.runs.isEmpty { quiet("No agent has written memory yet.") }
-            ForEach(data.runs, id: \.key) { write($0) }
-        }
+        nowSection
+        if !data.transit.isEmpty { transitSection }
+        loopsSection
+        decisionsSection
+        if !data.exclusions.isEmpty { exclusionsSection }
+        runsSection
     }
 
-    /// An empty section has its own words, so no zero beside its name.
-    private func shown(_ count: Int) -> Int? { count > 0 ? count : nil }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
+    private func muted(_ text: String) -> some View {
+        Text(text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
             .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
             .padding(.horizontal, Tokens.rowPadding)
     }
 
-    private func line(_ title: String, _ detail: String?, date: String?, yours: Bool = false, path: String) -> some View {
-        FileButton(path: path, inCard: true) { MemoryLine(title: title, detail: detail, trailing: MemoryWords.day(date), yours: yours) }
+    private func meta(_ text: String) -> some View {
+        Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
     }
 
-    /// One agent's write: what it did, then the notes it wrote.
-    @ViewBuilder private func write(_ run: MemoryRun) -> some View {
-        MemoryLine(title: run.summary, detail: MemoryWords.writer(run), trailing: MemoryWords.moment(run.at), whole: true)
-            .padding(.horizontal, Tokens.rowPadding)
-            .accessibilityElement(children: .combine)
-        ForEach(run.writes, id: \.path) { written in
-            FileButton(path: written.path, inCard: true) {
-                NoteName(name: MemoryText.stem(written.path))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
-            }
+    private var nowSection: some View {
+        KoreSection(label: "Now") {
+            if let now = data.now {
+                FileButton(path: now.path, inCard: true) {
+                    Text(now.body).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(6)
+                        .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
+                }
+            } else { muted("NOW.md is empty.") }
         }
     }
-}
 
-/// A line of the memory: its words, a quieter line under them, and the day
-/// as people write it, in full ink when it waits for you.
-private struct MemoryLine: View {
-    let title: String
-    let detail: String?
-    let trailing: String?
-    var yours = false
-    /// Nothing opens the rest, so the words are all here.
-    var whole = false
-
-    var body: some View {
-        let under = detail.flatMap { $0.isEmpty ? nil : $0 }
-        HStack(alignment: .firstTextBaseline, spacing: Tokens.space3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(whole ? nil : 2)
-                if let under {
-                    Text(under).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
+    private var transitSection: some View {
+        KoreSection(label: "In transit", count: data.transit.count) {
+            ForEach(Array(data.transit.prefix(20).enumerated()), id: \.offset) { _, entry in
+                FileButton(path: entry.path, inCard: true) {
+                    HStack(alignment: .top, spacing: Tokens.space3) {
+                        Text(entry.kind).font(.kore(.meta, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+                            .padding(.horizontal, Tokens.space2).padding(.vertical, Tokens.space1)
+                            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            meta(entry.agent + (entry.target != "?" ? " → \(entry.target)" : ""))
+                        }
+                        Spacer(minLength: Tokens.space2)
+                        meta(entry.since ?? "")
+                    }
+                    .frame(minHeight: KoreLayout.rowDouble)
                 }
             }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            if let trailing {
-                Text(trailing).font(.kore(.secondary)).foregroundStyle(Color(token: yours ? Tokens.text : Tokens.textSecondary)).fixedSize()
+        }
+    }
+
+    private var loopsSection: some View {
+        KoreSection(label: "Open loops", count: data.openLoops.count, footer: data.closedLoops > 0 ? "\(data.closedLoops) closed, not archived yet" : nil) {
+            if data.openLoops.isEmpty { muted("No open loops.") }
+            ForEach(data.openLoops, id: \.id) { loop in
+                FileButton(path: data.loopsPath, inCard: true) {
+                    HStack(alignment: .top, spacing: Tokens.space3) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(loop.title).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            if let state = loop.state, state != "open" { meta(state) }
+                        }
+                        Spacer(minLength: Tokens.space2)
+                        meta((loop.status == "waiting-user" ? "waiting on you · " : "")
+                             + (loop.owner.map { $0 != "user" ? "\($0) · " : "" } ?? "")
+                             + (loop.resurface ?? loop.opened ?? ""))
+                    }
+                    .frame(minHeight: KoreLayout.rowSingle)
+                }
             }
         }
-        .padding(.vertical, Tokens.space2)
-        .frame(minHeight: under == nil ? KoreLayout.rowSingle : KoreLayout.rowDouble)
     }
-}
 
-/// A note's name with its icon, small under what was written or learned.
-private struct NoteName: View {
-    let name: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            KoreIcon(name: "Note", size: 14)
-            Text(name).font(.kore(.secondary)).lineLimit(1).truncationMode(.middle)
+    private var decisionsSection: some View {
+        KoreSection(label: "Decisions", count: data.decisions.count) {
+            if data.decisions.isEmpty { muted("No decisions recorded.") }
+            ForEach(data.decisions.prefix(20), id: \.path) { decision in
+                FileButton(path: decision.path, inCard: true) {
+                    HStack(alignment: .top, spacing: Tokens.space3) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(decision.title).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            if !decision.description.isEmpty { meta(decision.description) }
+                        }
+                        Spacer(minLength: Tokens.space2)
+                        meta(decision.date ?? "")
+                    }
+                    .frame(minHeight: KoreLayout.rowSingle)
+                }
+            }
         }
-        .foregroundStyle(Color(token: Tokens.textSecondary))
+    }
+
+    private var exclusionsSection: some View {
+        KoreSection(label: "Exclusions", count: data.exclusions.count) {
+            ForEach(data.exclusions, id: \.topic) { exclusion in
+                FileButton(path: data.exclusionsPath, inCard: true) {
+                    HStack(alignment: .top, spacing: Tokens.space3) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exclusion.topic).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            if let reason = exclusion.reason { meta(reason) }
+                        }
+                        Spacer(minLength: Tokens.space2)
+                        meta(exclusion.since ?? "")
+                    }
+                    .frame(minHeight: KoreLayout.rowSingle)
+                }
+            }
+        }
+    }
+
+    private var runsSection: some View {
+        KoreSection(label: "Recent memory writes") {
+            if data.runs.isEmpty { muted("No agent has written memory yet.") }
+            ForEach(data.runs, id: \.key) { run in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+                        (Text(run.agent).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+                         + Text(" \(run.skill)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)))
+                            .lineLimit(1)
+                        Spacer(minLength: Tokens.space2)
+                        meta(String(run.at.prefix(16)).replacingOccurrences(of: "T", with: " ") + (run.commit.map { " · \($0.prefix(7))" } ?? ""))
+                    }
+                    Text(run.summary).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
+                    ForEach(run.writes, id: \.path) { write in
+                        FileButton(path: write.path) {
+                            HStack(spacing: Tokens.space2) {
+                                KoreIcon(name: "Note", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
+                                Text(MemoryText.stem(write.path)).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: KoreLayout.rowSingle)
+                        }
+                    }
+                }
+                .padding(.horizontal, Tokens.rowPadding)
+                .padding(.vertical, Tokens.space2)
+            }
+        }
     }
 }
 
-// MARK: - Sessions
+// MARK: - Episodes
 
-private struct SessionList: View {
+private struct EpisodeList: View {
     let episodes: [MemoryEpisodeEntry]
+    let config: CyberBrainConfig
 
     /// Grouped by day, newest first, each with its agent's logo.
     private var groups: [(label: String, episodes: [MemoryEpisodeEntry])] {
@@ -253,23 +281,35 @@ private struct SessionList: View {
             KoreSection(label: group.label) {
                 ForEach(group.episodes) { entry in
                     KoreLinkRow(row: KoreRow(
-                        leading: AnyView(AgentTile(agent: entry.agent, size: KoreLayout.glyphSlot).clipShape(Circle())),
-                        title: entry.title, subtitle: MemoryWords.row(entry.episode), accessory: .chevron
+                        leading: AnyView(AgentTile(agent: entry.agent, size: KoreLayout.glyphSlot)),
+                        title: entry.title, subtitle: subtitle(entry.episode), accessory: .chevron
                     )) {
-                        SessionDetail(entry: entry)
+                        EpisodeDetail(entry: entry, config: config)
                     }
                 }
             }
         }
     }
+
+    private func subtitle(_ episode: MemoryEpisode) -> String {
+        var text = MemoryFormat.agentName(episode.agent)
+        if let date = MemoryFormat.date(episode) { text += " · " + MemoryFormat.time(date) }
+        if !episode.touched.isEmpty { text += " · " + (episode.touched.count == 1 ? "1 note" : "\(episode.touched.count) notes") }
+        return text
+    }
 }
 
-/// One session: what the agent did, what it learned, and every line it changed.
-private struct SessionDetail: View {
+/// One episode: what the agent did, what it learned, and every line it changed.
+private struct EpisodeDetail: View {
     let entry: MemoryEpisodeEntry
+    let config: CyberBrainConfig
 
     private var episode: MemoryEpisode { entry.episode }
     private var changes: [MemoryFileChange] { MemoryParse.fileChanges(entry.writes) }
+
+    private func path(for note: String) -> String? {
+        changes.first { MemoryText.stem($0.path) == note }?.path
+    }
 
     var body: some View {
         PageScroll {
@@ -278,107 +318,129 @@ private struct SessionDetail: View {
                     .font(.kore(.title)).foregroundStyle(Color(token: Tokens.text))
                     .tracking(Tokens.trackingSnug * 28)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: Tokens.space2) {
-                    AgentGlyph(agent: episode.agent, size: 16)
-                    Text(MemoryWords.meta(episode))
+                metaLine.padding(.top, Tokens.space2)
+                if entry.recorded == .runs {
+                    HStack(spacing: Tokens.space2) {
+                        KoreIcon(name: "History", size: 18)
+                        let count = episode.runKeys.count
+                        Text("Put together from \(count == 1 ? "1 run" : "\(count) runs"): no episode written").font(.kore(.secondary))
+                    }
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .padding(.horizontal, Tokens.space3).padding(.vertical, Tokens.space2)
+                    .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                    .padding(.top, Tokens.space3)
                 }
-                .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-                .accessibilityElement(children: .combine)
-                .padding(.top, Tokens.space2)
                 if !episode.summary.isEmpty {
                     Text(episode.summary).font(.kore(.body)).lineSpacing(5).foregroundStyle(Color(token: Tokens.text))
                         .padding(.top, Tokens.space4)
                 }
-                if entry.recorded == .runs {
-                    Text(MemoryWords.fromTheLog).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-                        .padding(.top, Tokens.space2)
-                }
-                if !episode.learned.isEmpty {
-                    section("What it learned", spacing: 0) {
-                        ForEach(episode.learned, id: \.text) { learned($0) }
-                    }
-                }
-                if !changes.isEmpty {
-                    section("What it changed", spacing: Tokens.space2) {
-                        ForEach(changes, id: \.path) { FileChangeCard(change: $0) }
-                    }
-                }
+                if !episode.learned.isEmpty { learned }
+                if !changes.isEmpty { changesView }
                 if entry.recorded == .episode {
-                    Text("You can undo this session from your Mac.")
+                    Text("To undo this episode, open Memory in Kore on your Mac.")
                         .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.top, Tokens.space6)
                 }
             }
-            .padding(.horizontal, Tokens.space6)
+            .padding(.horizontal, Tokens.space5)
             .padding(.vertical, Tokens.space4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color(token: Tokens.surfaceApp))
-        .koreCollectionTitle("Session")
+        .navigationTitle(episode.title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func section<Content: View>(_ title: String, spacing: CGFloat, @ViewBuilder _ content: () -> Content) -> some View {
+    private var metaLine: some View {
+        var parts: [String] = []
+        if let date = MemoryFormat.date(episode) { parts.append("\(MemoryFormat.dayLabel(date)) \(MemoryFormat.time(date))") }
+        if let minutes = episode.durationMin, minutes > 0 { parts.append("\(minutes) min") }
+        return HStack(spacing: Tokens.space2) {
+            AgentTile(agent: episode.agent, size: 22)
+            Text(([MemoryFormat.agentName(episode.agent)] + parts).joined(separator: " · "))
+        }
+        .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var learned: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text(title).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: spacing, content: content)
+            Text("What it learned").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+            VStack(alignment: .leading, spacing: Tokens.space4) {
+                ForEach(episode.learned, id: \.text) { fact in
+                    VStack(alignment: .leading, spacing: Tokens.space2) {
+                        Text(fact.text).font(.kore(.body)).foregroundStyle(Color(token: Tokens.text))
+                        if let note = fact.note {
+                            if let target = path(for: note) { FileButton(path: target) { NoteChip(label: note) } } else { NoteChip(label: note) }
+                        } else {
+                            Text(fact.queued ? "Waiting for the nightly dream" : "No note yet")
+                                .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
+                        }
+                    }
+                }
+            }
         }
         .padding(.top, Tokens.space6)
     }
 
-    /// A fact, and the note it went to: the whole row opens it when this
-    /// session changed it.
-    @ViewBuilder private func learned(_ fact: MemoryEpisodeFact) -> some View {
-        let row = VStack(alignment: .leading, spacing: Tokens.space1) {
-            Text(fact.text).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).multilineTextAlignment(.leading)
-            if let note = fact.note {
-                NoteName(name: note)
-            } else {
-                Text(MemoryWords.unfiled(fact)).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-            }
+    private var changesView: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            Text("Changes").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+            ForEach(changes, id: \.path) { change in FileChangeCard(change: change) }
         }
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        if let note = fact.note, let path = changes.first(where: { MemoryText.stem($0.path) == note })?.path {
-            FileButton(path: path) { row }
-        } else {
-            row.accessibilityElement(children: .combine)
-        }
+        .padding(.top, Tokens.space6)
     }
 }
 
-/// One file's changed lines: a plus in the success ink, a minus in the
-/// destructive one with its line struck through.
+private struct NoteChip: View {
+    let label: String
+
+    var body: some View {
+        HStack(spacing: Tokens.space2) {
+            KoreIcon(name: "Note", size: 18)
+            Text(label).font(.kore(.secondary)).lineLimit(1)
+        }
+        .foregroundStyle(Color(token: Tokens.textSecondary))
+        .padding(.horizontal, Tokens.space3)
+        .padding(.vertical, Tokens.space2)
+        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+        .frame(minHeight: KoreLayout.target)
+    }
+}
+
+/// One file's changed lines as a diff: plus in the success ink, minus struck
+/// through in the destructive one.
 private struct FileChangeCard: View {
     let change: MemoryFileChange
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            FileButton(path: change.path) {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "Note", size: 16).foregroundStyle(Color(token: Tokens.textSecondary))
-                    Text(MemoryText.stem(change.path)).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: Tokens.space2)
-                    if change.added > 0 { Text("+\(change.added)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.success)) }
-                    if change.removed > 0 { Text("−\(change.removed)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive)) }
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            HStack(spacing: Tokens.space2) {
+                FileButton(path: change.path) {
+                    Text(change.path).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1).truncationMode(.middle)
+                        .frame(minHeight: KoreLayout.target, alignment: .leading)
                 }
-                .padding(.horizontal, Tokens.space2)
-                .frame(minHeight: KoreLayout.target)
+                Spacer(minLength: 0)
+                HStack(spacing: Tokens.space2) {
+                    if change.added > 0 { Text("+\(change.added)").foregroundStyle(Color(token: Tokens.success)) }
+                    if change.removed > 0 { Text("−\(change.removed)").foregroundStyle(Color(token: Tokens.destructive)) }
+                }
+                .font(.kore(.meta, .medium))
             }
+            .padding(.horizontal, Tokens.space2)
             ForEach(Array(change.lines.enumerated()), id: \.offset) { _, line in
-                HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                    Text(line.added ? "+" : "−").font(.kore(.control, .medium))
+                HStack(alignment: .top, spacing: Tokens.space2) {
+                    Text(line.added ? "+" : "−").font(.kore(.secondary, .medium))
                         .foregroundStyle(Color(token: line.added ? Tokens.success : Tokens.destructive))
-                        .frame(width: Tokens.space3, alignment: .leading)
                         .accessibilityLabel(line.added ? "added" : "removed")
-                    Text(line.text).font(.kore(.control))
+                    Text(line.text).font(.kore(.secondary))
                         .foregroundStyle(Color(token: line.added ? Tokens.text : Tokens.textSecondary))
                         .strikethrough(!line.added)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, Tokens.space2).padding(.vertical, 6)
+                .padding(.horizontal, Tokens.space2).padding(.vertical, Tokens.space1)
+                .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
+                    .fill(Color(token: line.added ? Tokens.success : Tokens.destructive).opacity(0.12)))
             }
         }
         .padding(Tokens.space2)

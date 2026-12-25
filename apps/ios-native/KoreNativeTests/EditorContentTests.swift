@@ -33,7 +33,6 @@ final class EditorContentTests: XCTestCase {
     /// Leaving the note: the flush the page does, and the write it starts.
     private func settle(_ h: EditorHarness) {
         h.coordinator.flush()
-        h.landed()
         EditorHarness.spin(0.15)
     }
 
@@ -402,6 +401,8 @@ final class EditorContentTests: XCTestCase {
             ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
             ("- a|", "x\n\ny", "- ax\n\n  y|"),
             ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
+            // In the properties a list is YAML: the paste stays as it was copied.
+            ("---\ntags:\n  - a|\n---\nBody\n", "b\nc", "---\ntags:\n  - ab\nc|\n---\nBody\n"),
         ] {
             let h = EditorHarness(start)
             h.paste(pasted)
@@ -438,38 +439,6 @@ final class EditorContentTests: XCTestCase {
         h.paste("https://example.com/a")
         XCTAssertEqual(h.text, "intro\nhttps://example.com/a", "PST-05: a bare URL on its own line (a card)")
         XCTAssertEqual(EditorSyntax.cardURL("https://example.com/a"), "https://example.com/a", "PST-05: and that line reads as a card")
-    }
-
-    /// Right under words `---` makes a heading of them, in any Markdown app.
-    func testPST05b_whatIsPastedAboveADividerStaysApartFromIt() {
-        for pasted in ["words", "https://example.com/a"] {
-            let h = EditorHarness("a\n\n|\n---\n")
-            defer { h.tearDown() }
-            h.paste(pasted)
-            XCTAssertEqual(h.text, "a\n\n\(pasted)\n\n---\n", "PST-05b: a blank line stays between them")
-            h.undo()
-            XCTAssertEqual(h.text, "a\n\n\n---\n", "PST-05b: and one Undo takes both back")
-        }
-    }
-
-    /// The format bar and a picture write on the empty line too.
-    func testPST05c_whatTheBarWritesAboveADividerStaysApartFromIt() {
-        let writes: [(name: String, text: String, act: (EditorHarness) -> Void)] = [
-            ("link", "[[x]]", { $0.bar(.link); $0.key("x") }),
-            ("bold", "**x**", { $0.bar(.bold); $0.key("x") }),
-        ]
-        for (note, before, after) in [("a\n\n|\n---\n", "a\n\n", "\n\n---\n"), ("- a\n|", "- a\n\n", "")] {
-            for write in writes {
-                let h = EditorHarness(note)
-                defer { h.tearDown() }
-                write.act(h)
-                XCTAssertEqual(h.text, before + write.text + after, "PST-05c: \(write.name)")
-            }
-        }
-        let h = EditorHarness("a\n\n|\n---\n")
-        defer { h.tearDown() }
-        h.coordinator.embedImage(Data([1]), extension: "png", in: h.view)
-        XCTAssertTrue(h.text.hasPrefix("a\n\n![](") && h.text.hasSuffix(")\n\n---\n"), "PST-05c: a picture, \(h.text)")
     }
 
     func testPST06_aUrlPastedMidParagraphStaysPlainText() {
@@ -586,22 +555,15 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "```\nbold text\n```", "PST-27: plain text in code, no rich-text Markdown conversion")
     }
 
-    /// The caret never stands in the hidden properties, so a paste there goes
-    /// where the note's text starts, and one undo takes it back.
-    func testPST28_aPasteNeverEntersTheProperties() {
-        for (note, pasted, want) in [
-            ("---\na: 1\n|\n---\nbody", "---", "---\na: 1\n\n---\n---|body"),
-            ("---\ntags:\n  - a|\n---\nBody\n", "b\nc", "---\ntags:\n  - a\n---\nb\nc|Body\n"),
-        ] {
-            let h = EditorHarness(note)
-            defer { h.tearDown() }
-            let before = h.text
-            h.paste(pasted)
-            XCTAssertEqual(h.marked, want, "PST-28: the text starts with it")
-            XCTAssertEqual(h.coordinator.styler.needsFullRestyle, false, "PST-28: the blocks below were restyled for the new line")
-            h.undo()
-            XCTAssertEqual(h.text, before, "PST-28: one undo takes the whole paste")
-        }
+    func testPST28_pasteInsideFrontmatterIsPlainText() {
+        let h = opened("---\na: 1\n\n---\nbody")
+        defer { h.tearDown() }
+        let before = h.text
+        h.caret(9)
+        h.paste("---")
+        XCTAssertEqual(h.text, "---\na: 1\n---\n---\nbody", "PST-28: the pasted line lands as plain text (before: \(before.debugDescription), caret \(h.view.selectedRange))")
+        h.caret((h.text as NSString).length)
+        XCTAssertEqual(h.coordinator.styler.needsFullRestyle, false, "PST-28: the blocks below were restyled for the new fence")
     }
 
     // MARK: UND
@@ -781,19 +743,6 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
     }
 
-    /// Tauri's card titles a PDF with the words its line gives it.
-    func testAPdfCardCarriesTheNameItsLineGivesIt() {
-        let h = opened("intro\n\n![Spring works](docs/report.pdf)\n\n![[docs/plan.pdf]]\n")
-        defer { h.tearDown() }
-        h.caret(0)
-        func title(_ needle: String) -> String? {
-            guard case .pdf(let title, _, _)? = (h.view.textStorage.attribute(.koreBlock, at: at(h, needle), effectiveRange: nil) as? EmbedBlock)?.kind else { return nil }
-            return title
-        }
-        XCTAssertEqual(title("![Spring"), "Spring works")
-        XCTAssertEqual(title("![[docs"), "plan")
-    }
-
     /// The formula's card, measured by KaTeX in its web view.
     func testSYN30_aMathFenceDrawsItsFormula() {
         let h = opened("intro\n\n```math\nx^2\n```\n\n```math\n```\n")
@@ -805,8 +754,7 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: empty, effectiveRange: nil), "SYN-30: an empty one keeps its source")
         XCTAssertNotNil(Bundle.main.url(forResource: "katex.min", withExtension: "js"), "SYN-30: KaTeX ships with the app")
         guard let key = spec?.key else { return }
-        // A Mac under load can take 16 s to start the card's web process; it draws at once after that.
-        let deadline = Date().addingTimeInterval(60)
+        let deadline = Date().addingTimeInterval(10)
         while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
         h.caret(at(h, "x^2"))
@@ -1107,21 +1055,6 @@ final class EditorContentTests: XCTestCase {
         h.caret(3)
         h.diskChange("a\nB\nc")
         XCTAssertEqual(h.marked, "a\nB|\nc", "CON-07: reloaded, caret kept")
-    }
-
-    /// Another device writes while the caret waits: it stays by its words, and never lands inside an emoji.
-    func testCON07_theCaretStaysByItsWordsWhenAnotherWriterChangesTheNote() {
-        let h = EditorHarness("one\ntwo\nthree")
-        defer { h.tearDown() }
-        h.caret(7)
-        h.diskChange("one\nadded above\ntwo\nthree")
-        XCTAssertEqual(h.marked, "one\nadded above\ntwo|\nthree", "CON-07: a line added above")
-        h.diskChange("one\nadded above\ntwo\nthree\nadded below")
-        XCTAssertEqual(h.marked, "one\nadded above\ntwo|\nthree\nadded below", "CON-07: a line added below")
-        h.caret(2)
-        h.diskChange("o\u{1F600}\nadded above\ntwo")
-        h.type("x")
-        XCTAssertTrue(h.text.contains("\u{1F600}"), "CON-07: the emoji under the caret stays whole, got \(h.text.debugDescription)")
     }
 
     func testCON08_aTouchWithIdenticalContentIsIgnored() {
@@ -1547,7 +1480,7 @@ final class EditorContentTests: XCTestCase {
 
     // MARK: AGT
 
-    func testAGT04_deletingAnAgentLineRemovesItsMark() {
+    func testAGT04_deletingAnAgentLineRemovesItsMarkAndRoom() {
         let h = EditorHarness("intro\nagent line\nmine|")
         defer { h.tearDown() }
         h.save()
@@ -1560,14 +1493,14 @@ final class EditorContentTests: XCTestCase {
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()
         // The marks land after the layout pass (one main-queue hop), later on a loaded machine.
-        for _ in 0..<20 where h.inkedLines.isEmpty { EditorHarness.spin(0.05) }
-        XCTAssertEqual(h.inkedLines, ["agent line"], "AGT-04: setup, the agent line has its mark")
+        for _ in 0..<20 where h.coordinator.styler.inkRoom.isEmpty { EditorHarness.spin(0.05) }
+        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-04: setup, the agent line has room for its mark")
         let line = (h.text as NSString).range(of: "agent line\n")
         h.select(line)
         h.backspace()
         EditorHarness.spin(0.7)
         XCTAssertEqual(h.text, "intro\nmine", "AGT-04: the line is gone")
-        XCTAssertTrue(h.inkedLines.isEmpty, "AGT-04: the mark is removed, got \(h.inkedLines)")
+        XCTAssertTrue(h.coordinator.styler.inkRoom.isEmpty, "AGT-04: the mark and its room are removed, got \(h.coordinator.styler.inkRoom)")
     }
 }
 
@@ -1634,106 +1567,6 @@ final class EditorUndoRegressionTests: XCTestCase {
         var guardCount = 0
         while h.view.undoManager?.canUndo == true, guardCount < 20 { h.undo(); guardCount += 1 }
         XCTAssertEqual(NoteEditor.Coordinator.unseeded(h.text), "- abc", "UND-30: undo all gives the original, got \(h.text.debugDescription)")
-    }
-
-    /// Undo takes back a word, not a letter, with either keyboard.
-    func testUND34_aWordIsOneStepWithTheKeyboardOnScreenToo() {
-        for isOnScreen in [false, true] {
-            for (note, returns) in [("ab |", 0), ("a|\n\nMore words below.", 1), ("- a|", 2)] {
-                let h = EditorHarness(note)
-                defer { h.tearDown() }
-                h.isOnScreen = isOnScreen
-                for _ in 0..<returns { h.ret() }
-                var steps = [h.text]
-                h.type("teh")
-                steps.append(h.text)
-                h.correct(to: "the")
-                steps.append(h.text)
-                h.type(" cat and")
-                steps.append(h.text)
-                h.backspace(3)
-                for step in steps.reversed() {
-                    h.undo()
-                    XCTAssertEqual(h.text, step, "UND-34, on screen \(isOnScreen), \(note.debugDescription)")
-                }
-            }
-        }
-    }
-
-    /// The first letter on an empty line is the editor's own edit. The
-    /// keyboard's correction of that word went over it, and Undo then left
-    /// letters behind. Only the real keyboard shows that fault: this stays
-    /// green with it, and holds the steps and their texts.
-    func testUND33_aCorrectedFirstWordIsUndoneToTheStart() {
-        let places = [("above a divider", "a|\n\n---\n\nBelow.", 1), ("between two paragraphs", "a|\n\nMore words below.", 1),
-                      ("the only line", "a|", 1), ("under a list", "- a|\n\nMore words below.", 2)]
-        for (name, note, returns) in places {
-            for (typed, corrected) in [("teh", "the"), ("dont", "don't")] {
-                let h = EditorHarness(note)
-                defer { h.tearDown() }
-                let original = h.text
-                var had: Set<String> = [original]
-                for _ in 0..<returns { h.ret(); had.insert(h.text) }
-                for letter in typed { h.key(String(letter)); had.insert(h.text) }
-                h.correct(to: corrected)
-                had.insert(h.text)
-                for letter in " gatto " { h.key(String(letter)); had.insert(h.text) }
-                let words = h.text
-                XCTAssertTrue(h.marked.contains(corrected + " gatto |"), "UND-33, \(name): typed, got \(h.marked.debugDescription)")
-                var steps = 0
-                while h.view.undoManager?.canUndo == true, steps < 20 {
-                    h.undo()
-                    steps += 1
-                    XCTAssertTrue(had.contains(h.text), "UND-33, \(name), \(typed): \(h.text.debugDescription) was never the note")
-                }
-                XCTAssertEqual(h.text, original, "UND-33, \(name), \(typed): undone to the start")
-                while h.view.undoManager?.canRedo == true, steps < 40 { h.redo(); steps += 1 }
-                XCTAssertEqual(h.text, words, "UND-33, \(name), \(typed): redone to the end")
-            }
-        }
-    }
-
-    /// Words typed on a new empty line, one of them corrected by the
-    /// keyboard, then all deleted: Undo gave back "T", then "Teh", and never
-    /// the words. Every stop is a text the note had, the first one the words.
-    func testUND31_wordsTypedOnAnEmptyLineAndDeletedComeBack() {
-        for (name, note) in [("between two paragraphs", "a|\n\nMore words below."), ("above a divider", "a|\n\n---\n\nBelow."), ("the only line", "a|")] {
-            let h = EditorHarness(note)
-            defer { h.tearDown() }
-            let original = h.text
-            var had: Set<String> = [original]
-            let key = { (act: () -> Void) in act(); had.insert(h.text) }
-            key { h.ret() }
-            for letter in ["t", "e", "h"] { key { h.key(letter) } }
-            key { h.correct(to: "the") }
-            for letter in " gatto " { key { h.key(String(letter)) } }
-            let words = h.marked
-            XCTAssertTrue(words.contains("the gatto |"), "UND-31, \(name): typed, got \(words.debugDescription)")
-            for _ in 0..<10 { key { h.backspace() } }
-            h.undo()
-            XCTAssertEqual(h.marked, words, "UND-31, \(name): one Undo brings the deleted words back")
-            var steps = 1
-            while h.view.undoManager?.canUndo == true, steps < 20 {
-                h.undo()
-                steps += 1
-                XCTAssertTrue(had.contains(h.text), "UND-31, \(name): \(h.text.debugDescription) was never the note")
-            }
-            XCTAssertEqual(h.text, original, "UND-31, \(name): undone to the start")
-        }
-    }
-
-    /// With the keyboard down a shake asks the window for its Undo.
-    func testUND32_aTickMadeWhileReadingIsUndoneFromTheWindow() {
-        let h = EditorHarness("- [ ] a|")
-        defer { h.tearDown() }
-        h.view.resignFirstResponder()
-        h.command(.toggleDone)
-        XCTAssertEqual(h.text, "- [x] a")
-        EditorHarness.spin(0.05)
-        h.window.undoManager?.undo()
-        XCTAssertEqual(h.text, "- [ ] a", "UND-32: undone")
-        h.window.undoManager?.redo()
-        XCTAssertEqual(h.text, "- [x] a", "UND-32: redone")
     }
 
     /// Ticking a `@repeat` task leaves the next one at the end, as a `+` task (task-repeat.ts), and one Undo takes back both.

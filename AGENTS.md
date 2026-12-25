@@ -294,9 +294,7 @@ Kore/
 │   ├── extension/          # @kore/extension — Chrome MV3 capture extension (WXT; see its README)
 │   ├── native-host/        # `kore-capture-host` — native-messaging spooler sidecar (Plan 11)
 │   ├── ios-native/         # Kore Native for iPhone: on its own branch
-│   ├── macos-native/       # Kore Native for Mac: on its own branch
-│   └── native-core/        # KoreCore: the code both Native apps share, built and tested on
-│                           #   Linux; on the same branches (see its README)
+│   └── macos-native/       # Kore Native for Mac: on its own branch
 ├── packages/
 │   ├── core/               # @kore/core — the TS business logic (markdown/, indexing/, graph/,
 │   │                       #   embeddings/, ai/, settings/, tags/, sync/, actions/, ipc/, …)

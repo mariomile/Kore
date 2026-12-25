@@ -613,9 +613,7 @@ final class MacNoteTextView: NSTextView {
     /// view its cursor and hover events by area, whatever covers it, so the
     /// I-beam and the block grip leaked through Settings.
     private func ownsPointer(_ event: NSEvent) -> Bool {
-        guard let content = window?.contentView else { return true }
-        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point), hit === self || hit.isDescendant(of: self) else { return false }
+        guard let hit = pointerHit(event) else { return false }
         return !overlays.contains { hit === $0 || hit.isDescendant(of: $0) }
     }
 

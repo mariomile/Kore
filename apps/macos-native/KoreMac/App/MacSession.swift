@@ -929,7 +929,12 @@ final class MacSession {
             return
         }
         if (bare as NSString).pathExtension.lowercased() == "pdf" {
-            notify("PDF not found", failed: true)
+            // A vault's file names are read in the background: until they are, a miss means nothing.
+            let from = route
+            AttachmentNames.shared.whenRead(store.vault.root) { [weak self] in
+                guard let self, self.store === store, self.route == from, !self.openFile(bare) else { return }
+                self.notify("PDF not found", failed: true)
+            }
             return
         }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }

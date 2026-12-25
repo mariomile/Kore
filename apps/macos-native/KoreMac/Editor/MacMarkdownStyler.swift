@@ -1392,15 +1392,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Inline
 
-    // Imported PDFs can have literal spaces. Filenames and web addresses
-    // can include a balanced pair of parentheses. Used by cards and peeks too.
-    static let inlineLink = try! NSRegularExpression(pattern: #"(!?)\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
-
     private static let rules: [(NSRegularExpression, Inline)] = [
         (try! NSRegularExpression(pattern: #"`[^`\n]+`"#), .code),
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
-        (inlineLink, .link),
+        (InlineLinks.rule, .link),
         (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
         (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
         // Before the stars and underscores, tags and dates an address may hold.
@@ -1417,15 +1413,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         /// Marks around words that may hold any of the others.
         var wraps: Bool { [.bold, .italic, .strike, .highlight].contains(self) }
-    }
-
-    // A literal # or | in an imported filename must survive the wiki-link
-    // router. Vault.attachmentURL decodes the path once, after routing.
-    static func pdfDestination(_ href: String) -> String? {
-        guard !href.contains(":"), let suffix = href.range(of: ".pdf", options: [.backwards, .caseInsensitive]),
-              suffix.upperBound == href.endIndex || href[suffix.upperBound] == "#" else { return nil }
-        return href[..<suffix.upperBound].replacingOccurrences(of: "#", with: "%23")
-            .replacingOccurrences(of: "|", with: "%7C")
     }
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
@@ -1531,8 +1518,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     guard free(r), m.range(at: 1).length == 0 else { continue }
                     let label = m.range(at: 2), dest = m.range(at: 3)
                     let href = text.substring(with: dest)
-                    let pdf = Self.pdfDestination(href)
-                    guard label.length > 0, pdf != nil || !href.contains(where: \.isWhitespace) else { continue }
+                    let pdf = InlineLinks.pdf(href)
+                    guard label.length > 0 else { continue }
                     taken.append(r)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .cursor: NSCursor.pointingHand], range: label)
                     underline(s, label)

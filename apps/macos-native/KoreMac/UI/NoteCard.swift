@@ -283,11 +283,11 @@ final class CardWords {
         // Cards open the whole note, as for wiki links below.
         if markdown.contains("]("), markdown.lowercased().contains(".pdf") {
             let code = Self.code.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown))
-            for match in MacMarkdownStyler.inlineLink.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)).reversed() {
+            for match in InlineLinks.rule.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)).reversed() {
                 guard match.range(at: 1).length == 0, match.range(at: 2).length > 0,
                       let destination = Range(match.range(at: 3), in: markdown),
                       !code.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }),
-                      MacMarkdownStyler.pdfDestination(String(markdown[destination])) != nil else { continue }
+                      InlineLinks.pdf(String(markdown[destination])) != nil else { continue }
                 markdown.replaceSubrange(destination, with: "kore-note://card")
             }
         }

@@ -61,4 +61,41 @@ import XCTest
         }
         XCTAssertEqual(storage.string, note)
     }
+
+    /// The addresses the rule reads in a line.
+    private func addresses(_ line: String) -> [String] {
+        InlineLinks.rule.matches(in: line, range: NSRange(line.startIndex..., in: line)).compactMap {
+            Range($0.range(at: 3), in: line).map { String(line[$0]) }
+        }
+    }
+
+    func testAnAddressEndsWhereAReaderExpects() {
+        XCTAssertEqual(addresses("[a](https://x.org/Kore_(app)) [b](notes/b)"), ["https://x.org/Kore_(app)", "notes/b"])
+        XCTAssertEqual(addresses("[a](https://x.org/foo(bar) and more"), ["https://x.org/foo(bar"])
+        XCTAssertEqual(addresses("[a](see (x) and [b](https://x.org))"), ["https://x.org"])
+        XCTAssertEqual(addresses("[a](Plan(1) last (2).PDF#page=2)"), ["Plan(1) last (2).PDF#page=2"])
+        XCTAssertEqual(addresses("[a](two words) [b]()"), [])
+        let picture = "data:image/png;base64," + String(repeating: "A", count: 200_000)
+        XCTAssertEqual(addresses("![shot](\(picture)) and [b](https://x.org)"), [picture, "https://x.org"])
+    }
+
+    func testAPercentInAPDFsNameIsItsOwn() throws {
+        XCTAssertEqual(InlineLinks.pdf("assets/Growth 20% #2.pdf")?.removingPercentEncoding, "assets/Growth 20% #2.pdf")
+        XCTAssertEqual(InlineLinks.pdf("assets/Growth%20plan.pdf"), "assets/Growth%20plan.pdf")
+        XCTAssertNil(InlineLinks.pdf("https://x.org/plan.pdf"))
+    }
+
+    func testAFileElsewhereInTheVaultIsFoundOnceTheNamesAreRead() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Projects"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data().write(to: root.appendingPathComponent("Projects/Report.pdf"))
+        let vault = Vault(root: root), read = expectation(description: "names read")
+        AttachmentNames.shared.whenRead(root) {
+            XCTAssertEqual(vault.attachmentURL("Report.pdf")?.lastPathComponent, "Report.pdf")
+            XCTAssertNil(vault.attachmentURL("Missing.pdf"))
+            read.fulfill()
+        }
+        wait(for: [read], timeout: 5)
+    }
 }

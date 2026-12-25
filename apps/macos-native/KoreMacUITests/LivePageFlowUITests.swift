@@ -72,7 +72,7 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "chat.pageComing").waitForExistence(timeout: 10), "the card is on its way")
         shot(app, "chat-page-coming")
         let card = element(app, "chat.page")
-        XCTAssertTrue(card.waitForExistence(timeout: 30), "the page is made, after its trial")
+        XCTAssertTrue(card.waitForExistence(timeout: 90), "the page is made, after its trial")
         XCTAssertTrue(words(app, "Garden").waitForExistence(timeout: 20), "and stands beside the chat, with no question first")
         XCTAssertTrue(element(app, "chat.pageChip").waitForExistence(timeout: 10), "what is asked is about it")
         let says = NSPredicate(format: "label CONTAINS 'projects' AND label CONTAINS 'up to date'")
@@ -84,7 +84,7 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         field.click()
         field.typeText("Put the longest silence first\r")
         let undo = element(app, "chat.pageUndo")
-        XCTAssertTrue(undo.waitForExistence(timeout: 30), "the correction has its Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 90), "the correction has its Undo")
         func isLongestFirst() -> Bool { words(app, "Orbit").frame.minY < words(app, "Garden").frame.minY }
         wait("the page beside follows the correction") { isLongestFirst() }
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "chat.page").count, 1, "one page, one card")

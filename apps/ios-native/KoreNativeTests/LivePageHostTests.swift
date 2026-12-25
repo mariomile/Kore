@@ -197,6 +197,15 @@ import XCTest
         XCTAssertFalse(seat.isStopped, "a corrected page gets its chance")
     }
 
+    /// Looked at before it began, as on a device with much else to do.
+    func testAPageSlowToOpenIsNotTakenForStuck() async throws {
+        let vault = try PageVault(people), host = try stage.open(page(titles), in: vault)
+        for _ in 0..<8 { host.beat() }
+        XCTAssertFalse(host.hasBegun)
+        XCTAssertEqual(host.phase, .opening)
+        await until("it opens all the same") { await host.title == "Ada Leo" && host.phase == .shown }
+    }
+
     func testAPageThatNeverStopsAskingIsLetGo() async throws {
         let vault = try PageVault(people)
         // More at once than Kore takes, so that some are always turned down

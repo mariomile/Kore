@@ -4,8 +4,12 @@ import WebKit
 /// a phone's size, once over the vault and once as if it held nothing, and
 /// tells what came of it.
 @MainActor enum LivePageTrial {
-    /// A page that is not done by now does not stand.
-    private static let limit: TimeInterval = 10
+    /// How often Kore looks at a page, and how many looks it has to be done,
+    /// about ten seconds: those that pass while Kore opens it or gathers its
+    /// answers are Kore's own, up to a minute. Looks and not the clock, so
+    /// that no good page is refused on a slow device, or because the person
+    /// left Kore for a while.
+    private static let pause = Duration.milliseconds(80), itsLooks = 120, allLooks = 750
     private static let screen = CGRect(x: 0, y: 0, width: 390, height: 844)
     /// Colours play no part in it; the text is an iPhone's.
     private static let theme = LivePageFrame.Theme(isDark: false, size: 17) { $0 == .surface ? (1, 1, 1, 1) : (0, 0, 0, 1) }
@@ -23,18 +27,19 @@ import WebKit
 
     private static func watch(_ host: LivePageHost, _ rehearsal: LivePageRehearsal) async -> LivePageFindings.Run {
         host.view.frame = screen
-        let end = Date(timeIntervalSinceNow: limit)
         // At rest for a moment: an answer it draws may lead to a question.
         var restful = 0
-        while restful < 3, host.phase != .stopped, Date() < end, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(80))
+        await wait(for: host) {
             restful = host.isAtRest ? restful + 1 : 0
+            return restful == 3
         }
-        var run = LivePageFindings.Run(isStuck: true)
+        var run = LivePageFindings.Run(isStuck: true, wasOpened: host.hasBegun)
         // A page in a loop never answers this.
         var seen: [Any]?
-        if restful == 3 { host.measure("[document.body.innerText, Math.ceil(document.documentElement.scrollWidth - innerWidth)]") { seen = $0 as? [Any] ?? [] } }
-        while restful == 3, seen == nil, Date() < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        if restful == 3 {
+            host.measure("[document.body.innerText, Math.ceil(document.documentElement.scrollWidth - innerWidth)]") { seen = $0 as? [Any] ?? [] }
+            await wait(for: host) { seen != nil }
+        }
         if let seen {
             run.isStuck = false
             run.lines = (seen.first as? String ?? "").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -46,6 +51,17 @@ import WebKit
         let heard = rehearsal.heard
         (run.items, run.refused, run.missing, run.absent) = (heard.items, heard.refused, heard.missing, heard.absent)
         return run
+    }
+
+    /// Until `isSo`, or the page has had its time.
+    private static func wait(for host: LivePageHost, until isSo: () -> Bool) async {
+        var its = itsLooks, all = allLooks
+        while its > 0, all > 0, !isSo(), host.phase != .stopped, !Task.isCancelled {
+            try? await Task.sleep(for: pause)
+            guard !host.isCovered else { continue }
+            all -= 1
+            if host.isItsTurn { its -= 1 }
+        }
     }
 }
 

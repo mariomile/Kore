@@ -106,6 +106,12 @@ final class LivePageCheckTests: XCTestCase {
         for word in ["line 12", "type “person”", "type “client”", "40 points"] { XCTAssertTrue(found.contains { $0.contains(word) }, "\(word): \(found)") }
     }
 
+    /// Nothing to put right in the page, so nothing is said of it.
+    func testAPageTheDeviceNeverOpenedIsNotJudged() {
+        XCTAssertTrue(LivePageFindings(full: full, empty: .init()).isTried)
+        XCTAssertFalse(LivePageFindings(full: full, empty: .init(isStuck: true, wasOpened: false)).isTried)
+    }
+
     func testAPageWithNoEmptyLineIsRefused() {
         let bare = LivePageFindings(full: full, empty: .init(lines: ["Quiet projects", "Made by Claude"]))
         XCTAssertTrue(bare.problems.contains { $0.contains("With nothing to show it says nothing") }, "\(bare.problems)")

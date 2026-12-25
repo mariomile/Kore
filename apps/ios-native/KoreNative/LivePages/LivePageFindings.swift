@@ -50,6 +50,8 @@ struct LivePageFindings: Equatable, Sendable {
         var summary: LivePageSummary?
         /// It never came to rest.
         var isStuck = false
+        /// The device never got to open it, which says nothing of the page.
+        var wasOpened = true
     }
 
     let full: Run
@@ -58,6 +60,9 @@ struct LivePageFindings: Equatable, Sendable {
     /// None of what it read is what it looks for: with every project up to
     /// date, a page of the quiet ones is its empty self.
     private var drawsTheSame: Bool { full.lines == empty.lines }
+
+    /// Only then do the findings mean anything.
+    var isTried: Bool { full.wasOpened && empty.wasOpened }
 
     /// Each has to be put right before the page is kept.
     var problems: [String] {

@@ -73,6 +73,8 @@ final class SelectionDisplay {
             return
         }
         let whole = view.characters(of: range), last = drawn
+        // What is on screen decides which part is lit.
+        if whole.length > Self.room, view.viewportLags { view.layOutShown() }
         let part = keeps(whole) ?? near(whole, margin: Self.reach)
         let ends = self.ends(of: part)
         drawn = (whole, part, ends.start, ends.end)

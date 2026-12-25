@@ -73,6 +73,19 @@ extension NoteTextView {
         return near
     }
 
+    /// TextKit's viewport stands where the page was, short of the screen's top
+    /// or foot: scrolled by code, the page can be a screen ahead of it.
+    var viewportLags: Bool {
+        guard let manager = textLayoutManager, let shown = manager.textViewportLayoutController.viewportRange,
+              let end = manager.location(shown.endLocation, offsetBy: -1),
+              let first = manager.textLayoutFragment(for: shown.location), let last = manager.textLayoutFragment(for: end) else { return false }
+        let top = contentOffset.y + adjustedContentInset.top - textContainerInset.top
+        let foot = contentOffset.y + bounds.height - adjustedContentInset.bottom - textContainerInset.top
+        let document = manager.documentRange
+        return first.layoutFragmentFrame.minY > max(top, 0) + 1 && shown.location.compare(document.location) == .orderedDescending
+            || last.layoutFragmentFrame.maxY < foot - 1 && shown.endLocation.compare(document.endLocation) == .orderedAscending
+    }
+
     /// `rects` with the ends of the selection that are off `near`: nothing to
     /// light there, but its two handles stand on them.
     func withFarEnds(_ rects: [UITextSelectionRect], of range: UITextRange, near: UITextRange, start: CGRect, end: CGRect) -> [UITextSelectionRect] {

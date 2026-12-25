@@ -56,7 +56,7 @@ final class LongSelectionTests: XCTestCase {
         let lit = highlight.selectionRects.map { highlight.convert($0.rect, to: view) }.filter { $0.width > 1 }
         let screen = view.bounds.inset(by: view.adjustedContentInset)
         var lines: [CGFloat] = []
-        layout.enumerateTextLayoutFragments(from: layout.textViewportLayoutController.viewportRange?.location, options: []) { fragment in
+        layout.enumerateTextLayoutFragments(from: layout.textViewportLayoutController.viewportRange?.location, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame.offsetBy(dx: view.textContainerInset.left, dy: view.textContainerInset.top)
             for line in fragment.textLineFragments where line.characterRange.length > 1 && line.typographicBounds.height > 8 {
                 let y = frame.minY + line.typographicBounds.midY

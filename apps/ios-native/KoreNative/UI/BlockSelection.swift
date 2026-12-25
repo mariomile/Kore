@@ -763,14 +763,14 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let moving = BlockOps.movable(covered, by: step, in: text, fences: editor.fences)
         let edits = moving.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
         guard let whole = BlockOps.merged(edits, in: text) else { return }
-        let shown = view.place()
-        view.edit(whole.range, whole.replacement)
-        // Items that nested under selected words are in their block: they are
-        // picked again, for when they come out of it.
-        starts = BlockOps.moved(Set(starts + moving.map(\.location)).sorted(), by: edits)
-        renumber(in: view)
-        editor.blocksEdited()
-        if let shown { view.go(to: shown, in: text) }
+        view.keepingPlace {
+            view.edit(whole.range, whole.replacement)
+            // Items that nested under selected words are in their block: they
+            // are picked again, for when they come out of it.
+            starts = BlockOps.moved(Set(starts + moving.map(\.location)).sorted(), by: edits)
+            renumber(in: view)
+            editor.blocksEdited()
+        }
         refresh()
     }
 

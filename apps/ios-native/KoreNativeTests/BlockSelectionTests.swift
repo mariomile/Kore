@@ -308,7 +308,7 @@ final class BlockSelectionTests: XCTestCase {
         selector.indent(-1)
         XCTAssertEqual(h.text, content)
         XCTAssertEqual(selector.starts, ["Words", "- one", "More", "2. three", "3. four"].map { at(h, $0) })
-        XCTAssertFalse(BlockSelectionModel.shared.state.canOutdent, "none is nested now")
+        XCTAssertTrue(BlockSelectionModel.shared.state.canOutdent, "the item under the first can still come out")
     }
 
     // MARK: Toggling

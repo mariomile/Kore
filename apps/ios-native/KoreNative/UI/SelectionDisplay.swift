@@ -157,21 +157,25 @@ final class SelectionDisplay {
     /// `drawn` is the top-left of the tint UIKit shows, `words` the top-left
     /// of the selected words' first line, `caret` where the caret stands at
     /// the selection's start, all in the text view's coordinates, `length`
-    /// how many characters it holds; the probe's frame is the words' first line on screen.
+    /// how many characters it holds, `lit` the top and foot of the whole tint on
+    /// the screen; the probe's frame is the words' first line on screen.
     private func report(_ range: UITextRange) {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
-        var drawn = "none"
-        if let highlight = display?.highlightView,
-           let first = highlight.selectionRects.map(\.rect).filter({ $0.width > 1 }).first {
-            let rect = highlight.convert(first, to: view)
-            drawn = String(format: "%.1f,%.1f", rect.minX, rect.minY)
+        var drawn = "none", lit = CGRect.zero
+        if let highlight = display?.highlightView {
+            let rects = highlight.selectionRects.map(\.rect).filter { $0.width > 1 }
+            if let first = rects.first {
+                let rect = highlight.convert(first, to: view)
+                drawn = String(format: "%.1f,%.1f", rect.minX, rect.minY)
+                lit = highlight.convert(rects.reduce(first) { $0.union($1) }, to: nil)
+            }
         }
         if probe.superview !== view { view.addSubview(probe) }
         probe.frame = words
         let caret = view.caretRect(for: range.start)
         let length = view.offset(from: range.start, to: range.end)
-        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d", words.minX, words.minY, caret.minX, caret.minY, length)
+        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d lit=%.1f,%.1f", words.minX, words.minY, caret.minX, caret.minY, length, lit.minY, lit.maxY)
     }
 }
 

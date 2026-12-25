@@ -21,12 +21,18 @@ final class LongSelectionTests: XCTestCase {
 
     // MARK: Lit while it scrolls
 
-    func testEverythingSelectedStaysLitWhileThePageScrolls() {
+    /// In the app's own scene: a window outside of it is never on screen, and
+    /// UIKit draws the selection there once.
+    func testEverythingSelectedStaysLitWhileThePageScrolls() throws {
+        let scene = try EditorHarness.scene()
         for path in ["daily/2026-12-25.md", "notes/Long.md"] {
             let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: path)
             defer { h.tearDown() }
-            selectWords(h)
-            EditorHarness.spin(0.3)
+            h.window.windowScene = scene
+            h.window.makeKeyAndVisible()
+            XCTAssertTrue(h.view.becomeFirstResponder() && h.view.isFirstResponder, "\(path): the note has the keyboard")
+            h.select(NSRange(location: 0, length: h.view.textStorage.length))
+            EditorHarness.spin(0.5)
             let whole = NSRange(location: 0, length: h.view.textStorage.length)
             XCTAssertEqual(h.view.selectedRange, whole, "\(path): everything is selected")
             assertLit(h.view, "\(path): before the scroll")
@@ -67,7 +73,7 @@ final class LongSelectionTests: XCTestCase {
         let dark = lines.filter { y in !lit.contains { $0.minY <= y && y <= $0.maxY } }
         XCTAssertGreaterThan(lines.count, 5, "\(step): the screen has words")
         XCTAssertTrue(dark.isEmpty, "\(step): \(dark.count) of \(lines.count) lines on screen \(screen.minY)...\(screen.maxY) are not lit; "
-            + "\(lit.count) rects from \(lit.map(\.minY).min() ?? 0) to \(lit.map(\.maxY).max() ?? 0), the tint's view \(highlight.convert(highlight.bounds, to: view)), page \(view.contentSize.height)")
+            + "\(lit.count) rects from \(lit.map(\.minY).min() ?? 0) to \(lit.map(\.maxY).max() ?? 0), the tint's view \(highlight.convert(highlight.bounds, to: view)), page \(view.contentSize.height), focus \(view.isFirstResponder), part \(view.selectionDisplay.part(of: view.selectedRange)), shown \(view.textOnScreen(around: 0) ?? NSRange())")
     }
 
     // MARK: Indent

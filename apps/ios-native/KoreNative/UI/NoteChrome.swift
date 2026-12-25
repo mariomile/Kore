@@ -1227,6 +1227,7 @@ final class NoteTextView: HistoryTextView {
     struct Place { var offset: Int; let y: CGFloat }
 
     func place() -> Place? {
+        if viewportLags { layOutShown() }
         guard let layout = textLayoutManager, let content = layout.textContentManager, let shown = textOnScreen(around: 0),
               let start = content.location(content.documentRange.location, offsetBy: shown.location) else { return nil }
         let top = contentOffset.y + adjustedContentInset.top - textContainerInset.top
@@ -1293,10 +1294,14 @@ final class NoteTextView: HistoryTextView {
         }
     }
 
-    /// The same for a place read in `before`, the text until each of its lines
-    /// changed within itself (a step in or out).
-    func go(to place: Place, in before: NSString) {
-        go(to: Place(offset: before.lineStart(of: place.offset, in: textStorage.string as NSString), y: place.y))
+    /// Changes lines within themselves (a step in or out) while the page stays
+    /// where it is read. Its top line is kept by number: the storage's string
+    /// is the live one, no copy of the text before the change.
+    func keepingPlace(_ change: () -> Void) {
+        let shown = place()
+        let line = shown.map { (textStorage.string as NSString).lineIndex(at: $0.offset) }
+        change()
+        if let shown, let line { go(to: Place(offset: (textStorage.string as NSString).lineStart(line), y: shown.y)) }
     }
 
     /// Makes the way to `offset` safe to scroll. A screen or two away, the

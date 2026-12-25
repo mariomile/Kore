@@ -102,6 +102,7 @@ final class LongSelectionFlowTests: XCTestCase {
         let indent = app.buttons["Indent"].firstMatch, outdent = app.buttons["Outdent"].firstMatch
         XCTAssertTrue(indent.waitForExistence(timeout: 4) && indent.isEnabled, "More offers Indent for everything")
         p(1)
+        shot("3-before")
         indent.tap()
         waitForFile(Self.indented)
         shot("3-indented")
@@ -126,5 +127,38 @@ final class LongSelectionFlowTests: XCTestCase {
         waitForFile(Self.day)
         XCTAssertEqual(text, Self.day, "⌘[ takes them back")
         XCTAssertEqual(selectedBlocks, Self.blocks, "everything is still selected")
+    }
+
+    // MARK: Words
+
+    /// ⇧⌘↓ selects words, not blocks: their tint covers the screen wherever
+    /// the page is.
+    func testWordsSelectedToTheEndStayLit() {
+        pt(200, 268).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
+        p(1)
+        app.typeKey(.downArrow, modifierFlags: [.command, .shift])
+        p(1)
+        for step in 1...4 {
+            app.swipeDown(velocity: .fast)
+            p(1.5)
+            assertLit("words-up-\(step)")
+        }
+        for step in 1...3 {
+            app.swipeUp(velocity: .fast)
+            p(1.5)
+            assertLit("words-down-\(step)")
+        }
+    }
+
+    /// The probe's `lit` is the tint's top and foot on the screen.
+    private func assertLit(_ step: String) {
+        shot(step)
+        let value = app.descendants(matching: .any)["editor-selection"].firstMatch.value as? String ?? ""
+        let lit = value.components(separatedBy: "lit=").last?.split(separator: ",").compactMap { Double($0) } ?? []
+        XCTAssertEqual(lit.count, 2, "\(step): the tint is on the page (\(value))")
+        guard lit.count == 2 else { return }
+        XCTAssertLessThan(lit[0], 300, "\(step): lit from the screen's top (\(value))")
+        XCTAssertGreaterThan(lit[1], 480, "\(step): down to the keyboard (\(value))")
     }
 }

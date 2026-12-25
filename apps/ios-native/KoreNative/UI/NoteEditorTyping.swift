@@ -78,24 +78,21 @@ extension NoteEditor.Coordinator {
         let page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
                                  isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
         guard let outcome = NoteKeys.press(key, on: page) else { return false }
+        func carryOut() {
+            for edit in outcome.edits { apply(edit, in: view) }
+            if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
+            substitution = outcome.substitution
+            outcome.edits.isEmpty ? textViewDidChangeSelection(view) : textViewDidChange(view)
+        }
         // Lines that moved together stay selected, from end to end of a long
         // note maybe: the page stays where it is read, not at either end.
-        let isStep = (key == .tab || key == .backtab) && FormatBar.Target(page.selection, in: page.text) == .lines
-        let shown = isStep ? (view as? NoteTextView)?.place() : nil
-        for edit in outcome.edits { apply(edit, in: view) }
-        if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
-        substitution = outcome.substitution
-        guard !outcome.edits.isEmpty else {
-            textViewDidChangeSelection(view)
+        if key == .tab || key == .backtab, FormatBar.Target(page.selection, in: page.text) == .lines, let note = view as? NoteTextView {
+            note.keepingPlace(carryOut)
             return true
         }
-        textViewDidChange(view)
+        carryOut()
         if case .type = key { return true }
-        if let shown, let note = view as? NoteTextView {
-            note.go(to: shown, in: page.text)
-        } else {
-            revealCaret(in: view)
-        }
+        if !outcome.edits.isEmpty { revealCaret(in: view) }
         return true
     }
 

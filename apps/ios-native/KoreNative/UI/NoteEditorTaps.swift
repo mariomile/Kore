@@ -81,7 +81,9 @@ extension NoteEditor.Coordinator {
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
-        bar?.turn(to: selectedPost(in: textView) == nil ? FormatBar.Target(selected, in: textView.textStorage.string as NSString) : .caret)
+        // A caret is never a post, and asking walks up its list: not at each key.
+        let isPost = selected.length > 0 && selectedPost(in: textView) != nil
+        bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
             let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]

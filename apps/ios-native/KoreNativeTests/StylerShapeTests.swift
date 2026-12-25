@@ -223,14 +223,19 @@ final class StylerShapeTests: XCTestCase {
                 let gone = words.isEmpty ? min(at, 1 + run % 9) : 0
                 storage.replaceCharacters(in: NSRange(location: at - gone, length: gone), with: words)
                 at += (words as NSString).length - gone
-                XCTAssertEqual(styler.caret, at)
+                // Then the page hears where the caret went (`moveCaret`).
+                let text = storage.string as NSString
+                let old = styler.caret ?? at
+                styler.caret = at
+                if BlockModel.line(at: old, in: text) != BlockModel.line(at: at, in: text) { styler.restyleLines(storage, at: [old, at], apart: true) }
                 assertDrawsAsReopened(storage, styler, "run \(run) key \(key)")
             }
         }
     }
 
     /// An edit that ends or begins a callout or a list item restyles all of
-    /// its lines, and one that takes a code block away leaves no code behind.
+    /// its lines, a new line shows the empty line it pushed down, and an edit
+    /// that takes a code block away leaves no code behind.
     func testLinesThatHungOnTheEditedOneFollowIt() {
         for (text, gone, typed) in [
             ("> [!tip] T\n> a\n> b\n> c\n\nend", "]", ""),
@@ -238,6 +243,7 @@ final class StylerShapeTests: XCTestCase {
             ("- a\none\ntwo\nthree\n\nend", "- ", ""),
             ("a\none\ntwo\nthree\n\nend", "a\none", "- a\none"),
             ("- p\n- a\none\ntwo\nthree\n\nend", "- a", "  - a"),
+            ("one\n\n- a\n\nend", "one", "one\n"),
         ] {
             // The first key in the line, then one after others there.
             for keys in [0, 2] {

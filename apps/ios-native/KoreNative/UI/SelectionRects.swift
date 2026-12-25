@@ -86,6 +86,7 @@ extension NoteTextView {
         guard let selected = selectedTextRange else { return nil }
         let whole = characters(of: selected), asked = characters(of: range)
         if asked == whole { return selected }
+        if UserDefaults.standard.bool(forKey: "KoreWithoutSelectionCure") { return nil }
         guard asked.length > 0, NSIntersectionRange(asked, whole) == asked, let shown = textOnScreen(around: 0) else { return nil }
         let inView = NSIntersectionRange(whole, shown)
         return inView.length > 0 && NSIntersectionRange(asked, inView) == inView ? selected : nil

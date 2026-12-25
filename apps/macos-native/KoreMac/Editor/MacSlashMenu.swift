@@ -20,7 +20,7 @@ final class MacSlashController {
     private var current: (range: NSRange, query: String)?
     private var closedAt: Int?
     private var templates: [NoteTemplates.Entry]?
-    private var panel: NSPanel?
+    private let card = TypedCard()
     private let model = SlashModel()
     private var running = false
 
@@ -46,21 +46,18 @@ final class MacSlashController {
         current = found
         model.commands = commands
         if model.lit.index >= commands.count { model.lit.light(commands.count - 1) }
-        show(in: view)
+        show(from: found.range.location, in: view)
     }
 
     func hide() {
         current = nil
         templates = nil
-        guard let panel else { return }
-        self.panel = nil
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        card.hide()
     }
 
     /// The keys the open menu takes from the text view.
     func handle(_ selector: Selector) -> Bool {
-        guard current != nil, panel != nil else { return false }
+        guard current != nil, card.isOpen else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
             model.lit.light((model.lit.index + 1) % max(1, model.commands.count))
@@ -79,38 +76,11 @@ final class MacSlashController {
 
     // MARK: The card
 
-    private func show(in view: MacNoteTextView) {
-        guard let current, let window = view.window else { return }
-        let length = (view.string as NSString).length
-        let slash = NSRange(location: min(current.range.location, max(0, length - 1)), length: length > 0 ? 1 : 0)
-        let local = view.glyphRect(for: slash)
-        let caret = local.map { window.convertToScreen(view.convert($0, to: nil)) }
-            ?? view.firstRect(forCharacterRange: NSRange(location: current.range.location, length: 0), actualRange: nil)
-        let rows = CGFloat(min(model.commands.count, SlashList.maxRows))
-        let size = CGSize(width: SlashList.width, height: rows * SlashList.rowHeight + 2 * SlashList.inset)
-        let screen = window.screen?.visibleFrame ?? window.frame
-        var origin = CGPoint(x: caret.minX - MacTokens.space3, y: caret.minY - MacTokens.space1 - size.height)
-        // No room below the line: above it.
-        if origin.y < max(screen.minY, window.frame.minY) + MacTokens.space2 { origin.y = caret.maxY + MacTokens.space1 }
-        origin.x = min(origin.x, screen.maxX - size.width - MacTokens.space2)
-        let frame = CGRect(origin: origin, size: size)
-        if let panel {
-            panel.setFrame(frame, display: true)
-            return
+    private func show(from offset: Int, in view: MacNoteTextView) {
+        card.show(rows: model.commands.count, width: SlashList.width, from: offset, in: view) {
+            model.pick = { [weak self] command in self?.run(command) }
+            return SlashList(model: model)
         }
-        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .popUpMenu
-        model.pick = { [weak self] command in self?.run(command) }
-        let host = NSHostingView(rootView: SlashList(model: model))
-        host.frame = CGRect(origin: .zero, size: size)
-        host.autoresizingMask = [.width, .height]
-        panel.contentView = host
-        window.addChildWindow(panel, ordered: .above)
-        panel.orderFront(nil)
-        self.panel = panel
     }
 
     // MARK: Running a command
@@ -196,9 +166,6 @@ final class SlashModel {
 struct SlashList: View {
     let model: SlashModel
     static let width: CGFloat = 264
-    static let rowHeight: CGFloat = 32
-    static let inset: CGFloat = 6
-    static let maxRows = 9
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -211,7 +178,7 @@ struct SlashList: View {
                             .onContinuousHover { if case .active = $0, let row = model.lit.pointed(at: i) { model.lit = row } }
                     }
                 }
-                .padding(Self.inset)
+                .padding(TypedCard.inset)
             }
             .scrollIndicators(.never)
             .onChange(of: model.lit.index) { _, i in proxy.scrollTo(i) }
@@ -236,7 +203,7 @@ struct SlashList: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, MacTokens.space2)
-        .frame(height: Self.rowHeight)
+        .frame(height: TypedCard.rowHeight)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(lit ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
     }

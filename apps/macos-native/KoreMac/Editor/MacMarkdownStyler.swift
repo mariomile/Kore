@@ -774,16 +774,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// The line reads as its words: not code, a table's row or a card.
+    func isWords(_ line: NSRange, in s: NSTextStorage) -> Bool {
+        let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
+        return !fences.contains { NSIntersectionRange($0, line).length > 0 }
+            && !(s.string as NSString).substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
+            && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
+    }
+
     /// Which way a line with Arabic or Hebrew in it runs, said outright. Left
     /// to guess, TextKit draws such a line from the column's right edge and
     /// places its caret from the left one. Code, tables and cards keep the page's way.
     private func setDirection(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
         guard NoteLine.hasRightToLeftLetters(line, in: text) else { return }
-        let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
-        let isWords = !fences.contains { NSIntersectionRange($0, line).length > 0 }
-            && !text.substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
-            && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
-        let direction: NSWritingDirection = isWords && NoteLine(line, in: text).isRightToLeft ? .rightToLeft : .leftToRight
+        let direction: NSWritingDirection = isWords(line, in: s) && NoteLine(line, in: text).isRightToLeft ? .rightToLeft : .leftToRight
         s.enumerateAttribute(.paragraphStyle, in: line) { value, range, _ in
             guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
             style.baseWritingDirection = direction

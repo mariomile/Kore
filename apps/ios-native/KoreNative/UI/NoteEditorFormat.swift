@@ -88,7 +88,7 @@ extension NoteEditor.Coordinator {
             imageInsertAt = view.selectedRange.location
             pickImage(from: view)
             return
-        case .bold: return
+        case .bold: format(.bold, in: view); return
         case .italic: format(.italic, in: view); return
         case .strike: format(.strike, in: view); return
         case .code: format(.code, in: view); return

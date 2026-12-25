@@ -89,7 +89,6 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         super.viewDidLoad()
         view.backgroundColor = .clear
         scroll.isPagingEnabled = true
-        scroll.isScrollEnabled = false
         scroll.showsHorizontalScrollIndicator = false
         scroll.showsVerticalScrollIndicator = false
         scroll.contentInsetAdjustmentBehavior = .never

@@ -9,11 +9,11 @@ import PackageDescription
 let appleOnly = [
     "Chat/AppleEngine.swift",
     "Chat/AttachmentReading.swift",
-    "Chat/AudioMemos.swift",
     "Chat/ChatGPTSignInPage.swift",
     "Chat/ChatPicking.swift",
     "Chat/Dictation.swift",
     "Chat/Keychain.swift",
+    "Chat/OnDeviceSpeech.swift",
     "Chat/TauriKeychain.swift",
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",

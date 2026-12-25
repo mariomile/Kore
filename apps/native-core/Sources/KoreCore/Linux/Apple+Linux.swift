@@ -55,6 +55,17 @@ enum AttachmentReading {
     static func pdfText(_ data: Data) -> String? { nil }
 }
 
+/// Nothing here listens.
+enum OnDeviceSpeech {
+    struct Unavailable: Error { let message: String }
+
+    static var isRefused: Bool { true }
+
+    static func transcribe(_ url: URL, language: String) async throws -> String {
+        throw Unavailable(message: "This system has no speech recognition.")
+    }
+}
+
 /// No screen to sign in on.
 enum ChatGPTSignInPage {
     static func answer(path: String, preferredPort: UInt16, page: (_ redirect: String) -> URL) async throws -> (redirect: String, query: [String: String]) {
@@ -67,6 +78,10 @@ struct AppleEngine: ChatEngine {
     let system: String
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { $0.finish(throwing: ChatError.noKey) }
+    }
+
+    static func stream(system: String, prompt: String) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { $0.finish(throwing: ChatError.noKey) }
     }
 }

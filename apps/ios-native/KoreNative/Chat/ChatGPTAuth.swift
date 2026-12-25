@@ -94,6 +94,15 @@ enum ChatGPTAuth {
         base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
     }
 
+    /// The query a loopback request brings back from the sign-in page:
+    /// `GET /auth/callback?code=…&state=… HTTP/1.1` → the query, nil for any other path.
+    static func redirectQuery(of request: String, path: String) -> [String: String]? {
+        guard let line = request.split(separator: "\r\n", maxSplits: 1, omittingEmptySubsequences: false).first else { return nil }
+        let words = line.split(separator: " ")
+        guard words.count >= 2, words[0] == "GET", let components = URLComponents(string: String(words[1])), components.path == path else { return nil }
+        return Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { first, _ in first }
+    }
+
     /// The email in an ID token, for display only.
     static func displayEmail(_ idToken: String) -> String? {
         let parts = idToken.split(separator: ".")

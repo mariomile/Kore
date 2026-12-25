@@ -105,20 +105,12 @@ final class LoopbackListener: @unchecked Sendable {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, _, _ in
             guard let self, let data, let request = String(data: data, encoding: .utf8) else { connection.cancel(); return }
-            let query = Self.query(ofRequest: request, path: self.path)
+            let query = ChatGPTAuth.redirectQuery(of: request, path: self.path)
             let body = query == nil ? "Not found" : "<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:-apple-system;text-align:center;padding:48px'><h3>You’re signed in.</h3><p>You can go back to Kore.</p>"
             let head = "HTTP/1.1 \(query == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in connection.cancel() })
             if let query { self.finish(.success(query)) }
         }
-    }
-
-    /// `GET /auth/callback?code=…&state=… HTTP/1.1` → the query, nil for any other path.
-    static func query(ofRequest request: String, path: String) -> [String: String]? {
-        guard let line = request.split(separator: "\r\n", maxSplits: 1, omittingEmptySubsequences: false).first else { return nil }
-        let words = line.split(separator: " ")
-        guard words.count >= 2, words[0] == "GET", let components = URLComponents(string: String(words[1])), components.path == path else { return nil }
-        return Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { first, _ in first }
     }
 
     private func finish(_ outcome: Result<[String: String], Error>) {

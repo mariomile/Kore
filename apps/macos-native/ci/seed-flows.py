@@ -63,6 +63,13 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# A reusable collection (EmbedFlowUITests): its own note picks two of the three books.
+(root / "tags" / "flowbook.md").write_text("---\nkore: tag\nproperties:\n  - key: shelf\n    name: Shelf\n    type: relation\n---\n# flowbook\n")
+for title, head in (("Flow shelf north", ""), ("Atlasflow", "---\ntags: [flowbook]\nshelf: \"[[Flow shelf north]]\"\n---\n"),
+                    ("Ferryflow", "---\ntags: [flowbook]\nshelf: \"[[Flow shelf north]]\"\n---\n"), ("Tidesflow", "---\ntags: [flowbook]\n---\n")):
+    (root / f"{title}.md").write_text(head + f"# {title}\n")
+(root / "Readingflow view.md").write_text("---\nkoreCollection: true\nkore:\n  collection:\n    version: 1\n    sources:\n      tags: [flowbook]\n      relation:\n        key: shelf\n        target: \"[[Flow shelf north]]\"\n      include: []\n      exclude: []\n---\n# Readingflow view\n")
+(root / "Reusable embed.md").write_text("# Reusable embed\n\n```collection\ncollection: Readingflow view\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
@@ -93,6 +100,14 @@ for name, (pw, ph, tone) in {"flow-a.png": (640, 240, (90, 120, 200)), "flow-b.p
 (root / "System" / "identity" / "USER.md").write_text("# USER\n\nWho the user is.\n")
 # Episode undo (MemoryUndoFlowUITests): the kit's own scripts, which Undo runs with Node.
 shutil.copytree(pathlib.Path(__file__).resolve().parents[3] / "crates/kit-script/kit/scripts", root / "System" / "scripts", dirs_exist_ok=True)
+# The memory script allowed, checked and updated (MemoryKitFlowUITests): a vault of
+# its own on an older kit, which nobody allowed on this Mac yet.
+kit_vault = root.parent / "flow-memory"
+shutil.copytree(root / "System", kit_vault / "System", dirs_exist_ok=True)
+shutil.copy(root / "AGENTS.md", kit_vault / "AGENTS.md")
+with open(kit_vault / "AGENTS.md", "a") as contract:
+    contract.write("\nKitflow keeps this line.\n")
+flow_env("KORE_UITEST_MEMORY_VAULT", kit_vault)
 # Properties panel + drawn title (NoteFieldsFlowUITests): no `# ` line, three fields, one empty.
 (root / "Fields flow.md").write_text("---\nowner: Mario\nlanguage: it\nrelated:\n---\nBody of the fields flow.\n")
 (root / "Title flow.md").write_text("---\nowner: Mario\n---\nBody of the title flow.\n")
@@ -374,6 +389,16 @@ if os.environ.get("CI") == "true":
     skill.parent.mkdir(parents=True, exist_ok=True)
     skill.write_text("---\nname: tide-tables\ndescription: When the harbour asks for the tides\n---\n\nHigh water comes first.\n")
     flow_env("KORE_UITEST_SHELF", shelf)
+    # The repository ci/flow-web.py's GitHub names: git reads it from here.
+    kept = root.parent / "github"
+    notes = kept / "harbour-notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    (notes / "Beacon ledger.md").write_text("# Beacon ledger\n\nOnly in Beacon ledger.\n")
+    made = ["git", "-C", notes, "-c", "user.name=Flow", "-c", "user.email=flow@example.com"]
+    for step in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "Beacon ledger"], ["config", "receive.denyCurrentBranch", "ignore"]):
+        subprocess.run(made + step, check=True)
+    (kept / "gitconfig").write_text(f'[url "{notes}"]\n\tinsteadOf = https://github.com/octoflow/harbour-notes.git\n')
+    flow_env("KORE_UITEST_GITCONFIG", kept / "gitconfig")
     flow_env("KORE_UITEST_LIBRARY", skill)
 # Pages no other flow opens (PagesParityFlowUITests): a chain of links, a link to ci/flow-web.py's
 # page, a template and the note it goes in, a type and its CSV, tasks by day.
@@ -385,6 +410,14 @@ for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainf
 (root / "templates" / "tideplan.md").write_text("Plan of {{title}}, made {{date:iso}}.\n")
 (root / "Templateflow page.md").write_text("# Templateflow page\n\nBefore the template.\n")
 (root / "tags" / "ferry.md").write_text("---\nkore: tag\nproperties:\n  - key: harbour\n    name: Harbour\n    type: text\n  - key: seats\n    name: Seats\n    type: number\n---\n# ferry\n")
+# A type another builds on, a property whose key changes, and a note exported as a page (PagesParityFlowUITests).
+(root / "tags" / "vessel.md").write_text("---\nkore: tag\n---\n# vessel\n")
+(root / "tags" / "tugflow.md").write_text("---\nkore: tag\nextends: [vessel]\n---\n# tugflow\n")
+(root / "Vesselflow plain.md").write_text("---\ntags: [vessel]\n---\n# Vesselflow plain\n")
+(root / "Vesselflow tug.md").write_text("---\ntags: [tugflow]\n---\n# Vesselflow tug\n")
+(root / "tags" / "buoy.md").write_text("---\nkore: tag\nproperties:\n  - key: colour\n    name: Colour\n    type: text\n---\n# buoy\n")
+(root / "Buoyflow red.md").write_text("---\ntags: [buoy]\ncolour: red\n---\n# Buoyflow red\n")
+(root / "Exportflow page.md").write_text("---\nstatus: Exportflow secret\n---\n# Exportflow page\n\nExportflow words, **bold** too.\n\n| Quay | Boats |\n| --- | --- |\n| North | 3 |\n\n![](attachments/flow-a.png)\n")
 (root / "Morning ferry.md").write_text('---\ntags: [ferry]\nharbour: "North, by the crane"\nseats: 120\n---\n# Morning ferry\n')
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")
 today, tomorrow = (datetime.date.today() + datetime.timedelta(days=days) for days in (0, 1))

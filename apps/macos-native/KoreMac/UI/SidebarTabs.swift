@@ -91,18 +91,21 @@ private struct SidebarTabRow: View {
             .lineLimit(1)
             .truncationMode(.tail)
             Spacer(minLength: 0)
-            Button { session.close(tab.id) } label: {
-                KoreIcon(name: "Close", size: 12)
-                    .foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 20, height: 20)
-                    .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
-                    .contentShape(Circle())
+            // A pinned tab has no ×.
+            if !tab.isPinned {
+                Button { session.close(tab.id) } label: {
+                    KoreIcon(name: "Close", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.korePlain)
+                .opacity(active || hovering ? 1 : 0)
+                .help("Close tab  ⌘W")
+                .accessibilityLabel("Close tab")
+                .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
             }
-            .buttonStyle(.korePlain)
-            .opacity(active || hovering ? 1 : 0)
-            .help("Close tab  ⌘W")
-            .accessibilityLabel("Close tab")
-            .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, SidebarAxis.glyphPad(20))
@@ -112,6 +115,7 @@ private struct SidebarTabRow: View {
             .toneFade(hovering).animation(MacTokens.snappy, value: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
+        .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         .help(session.title(of: tab.route))
         .draggable(TabDrag(tab: tab.id)) {

@@ -118,6 +118,12 @@ final class MacSession {
     var editingType: EditingType?
     /// The tag being renamed across the vault, nil when that dialog is closed.
     var renamingTag: RenamingTag?
+    /// Open from GitHub is open, over this vault or on the first page.
+    var opensFromGitHub = false
+    /// The dialog that names a new canvas is open.
+    var namesCanvas = false
+    /// The note whose reusable collection is being configured.
+    var configuringCollection: NoteSummary?
     /// Replace in vault, open with its starting text.
     var replacing: VaultReplaceRequest?
     /// Find in the open note, nil while its bar is closed: one per window (Tauri).
@@ -311,6 +317,7 @@ final class MacSession {
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
         lostVault = nil
+        opensFromGitHub = false
         // The vault's tabs and splits as the last launch left them (Tauri
         // keeps them: "tabs stay forever"); a first open starts on Today.
         tabsKey = nil
@@ -437,16 +444,20 @@ final class MacSession {
         panel.prompt = "Open vault"
         panel.message = "Pick the folder of Markdown notes to open. Obsidian vaults open as they are."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
-        if KoreCloudSync.isOn, KoreCloudSync.isICloud(url.standardizedFileURL.path) {
-            let alert = NSAlert()
-            alert.messageText = "This folder is in iCloud Drive"
-            alert.informativeText = "Kore Cloud syncs a folder on this Mac only, never one in iCloud Drive. You can open it, but it won't sync with Kore Cloud."
-            alert.addButton(withTitle: "Choose another folder")
-            alert.addButton(withTitle: "Open without sync")
-            if alert.runModal() == .alertFirstButtonReturn { return chooseVault() }
-        }
+        guard acceptsICloud(url) else { return chooseVault() }
         open(url)
+    }
+
+    /// Kore Cloud and iCloud Drive never carry the same vault (Mario,
+    /// 2026-12-13): false when the person would rather pick another folder.
+    func acceptsICloud(_ folder: URL) -> Bool {
+        guard KoreCloudSync.isOn, KoreCloudSync.isICloud(folder.standardizedFileURL.path) else { return true }
+        let alert = NSAlert()
+        alert.messageText = "This folder is in iCloud Drive"
+        alert.informativeText = "Kore Cloud syncs a folder on this Mac only, never one in iCloud Drive. You can open it, but it won't sync with Kore Cloud."
+        alert.addButton(withTitle: "Choose another folder")
+        alert.addButton(withTitle: "Open without sync")
+        return alert.runModal() != .alertFirstButtonReturn
     }
 
     /// Settings > Vault > Search: the list read from the files again and
@@ -654,6 +665,7 @@ final class MacSession {
         guard let moved = tabs[active].pane(pane), tabs[active].remove(pane) else { return }
         tabs.insert(MacTab(pane: moved), at: active + 1)
         active += 1
+        gatherPinned()
     }
 
     func resizeSplit(_ split: UUID, to sizes: [CGFloat]) { tabs[active].resize(split, to: sizes) }
@@ -666,6 +678,7 @@ final class MacSession {
         ActionSignpost.begin("tabNew")
         tabs.insert(MacTab(route: route), at: active + 1)
         active += 1
+        gatherPinned()
     }
 
     /// Every tab on `old` is on `next`, going back and forward too.
@@ -821,6 +834,7 @@ final class MacSession {
         let at = min(closed.index, tabs.count)
         tabs.insert(closed.tab, at: at)
         active = at
+        gatherPinned()
     }
 
     /// ⌘W: the last tab never closes, it goes back to Today.
@@ -847,15 +861,44 @@ final class MacSession {
         let front = tabs[active].id
         tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
         active = tabs.firstIndex(where: { $0.id == front }) ?? 0
+        gatherPinned()
     }
 
-    /// Keeps one tab and closes the rest.
-    func closeOthers(_ tab: MacTab.ID) {
-        guard let kept = tabs.first(where: { $0.id == tab }) else { return }
+    /// Pins the tab, or lets it go; pinned tabs lead the strip.
+    func togglePin(_ tab: MacTab.ID) {
+        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
+        tabs[i].isPinned.toggle()
+        gatherPinned()
+    }
+
+    /// Pinned tabs first, each group in its own order; the tab in front stays in front.
+    private func gatherPinned() {
+        let ordered = tabs.filter(\.isPinned) + tabs.filter { !$0.isPinned }
+        guard ordered.map(\.id) != tabs.map(\.id) else { return }
+        let front = tabs[active].id
+        tabs = ordered
+        active = tabs.firstIndex { $0.id == front } ?? 0
+    }
+
+    /// The tabs "Close other tabs", "Close to the right" and "Close all" take: never a pinned one.
+    func closable(besides tab: MacTab.ID) -> [MacTab] { tabs.filter { $0.id != tab && !$0.isPinned } }
+    func closable(rightOf tab: MacTab.ID) -> [MacTab] {
+        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return [] }
+        return tabs[(i + 1)...].filter { !$0.isPinned }
+    }
+    var closable: [MacTab] { tabs.filter { !$0.isPinned } }
+
+    /// Closes several tabs at once. `next` comes to the front when the one in
+    /// front goes; with no tab left the window goes back to Today.
+    func close(_ closing: [MacTab], then next: MacTab.ID? = nil) {
+        let gone = Set(closing.map(\.id))
+        guard !gone.isEmpty else { return }
+        let front = gone.contains(tabs[active].id) ? next : tabs[active].id
         // Each comes back with ⇧⌘T, in its old place, left to right.
-        for (i, closed) in tabs.enumerated().reversed() where closed.id != tab { remember(closed, at: i) }
-        tabs = [kept]
-        active = 0
+        for (i, closed) in tabs.enumerated().reversed() where gone.contains(closed.id) { remember(closed, at: i) }
+        let kept = tabs.filter { !gone.contains($0.id) }
+        tabs = kept.isEmpty ? [MacTab(route: .today)] : kept
+        active = tabs.firstIndex { $0.id == front } ?? 0
     }
 
     /// The label a tab shows: Tauri's titles (Daily notes, All notes, the

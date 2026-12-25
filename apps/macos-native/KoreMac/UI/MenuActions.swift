@@ -83,10 +83,13 @@ extension MenuAction {
         let front = tab.id == session.tabs[session.active].id && !tab.isSplit
         return groups(
             [.button("New tab", icon: "Plus", shortcut: KeyboardShortcut("t", modifiers: [.command, .option])) { session.newTab() },
-             .button("Duplicate tab", icon: "Layers") { session.newTab(tab.route) }],
+             .button("Duplicate tab", icon: "Layers") { session.newTab(tab.route) },
+             .button(tab.isPinned ? "Unpin tab" : "Pin tab", icon: tab.isPinned ? "PinOff" : "Pin") { session.togglePin(tab.id) }],
             file(of: tab.route, in: session),
             [.button("Close tab", icon: "Close", shortcut: front ? KeyboardShortcut("w") : nil) { session.close(tab.id) },
-             .button("Close other tabs", icon: "Close", enabled: session.tabs.count > 1) { session.closeOthers(tab.id) }])
+             .button("Close other tabs", icon: "Close", enabled: !session.closable(besides: tab.id).isEmpty) { session.close(session.closable(besides: tab.id), then: tab.id) },
+             .button("Close to the right", icon: "Close", enabled: !session.closable(rightOf: tab.id).isEmpty) { session.close(session.closable(rightOf: tab.id), then: tab.id) },
+             .button("Close all", icon: "Close", enabled: !session.closable.isEmpty) { session.close(session.closable) }])
     }
 
     /// A note's menu (note-context-menu), for SwiftUI and AppKit rows alike. A

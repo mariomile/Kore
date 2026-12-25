@@ -81,48 +81,15 @@ final class MacEmbedBlock: NSObject {
         headerHeight + (rows > 0 ? columnsHeight : 0) + CGFloat(max(1, min(rows, preview))) * rowHeight + footHeight
     }
 
-    /// The room `fence` takes: a table by its rows, the other layouts a fixed box.
+    /// The room `fence` takes: a table by its rows, the other layouts a fixed
+    /// box, and so is a reusable collection's table past the preview: it has
+    /// no page that lists the rest.
     @MainActor static func height(_ fence: CollectionFence, rows: Int) -> CGFloat {
-        fence.view == .table && fence.group == nil ? height(rows: rows) : headerHeight + layoutHeight
+        fence.view == .table && fence.group == nil && !scrolls(fence, rows: rows) ? height(rows: rows) : headerHeight + layoutHeight
     }
-}
 
-/// What a collection fence picks: its type, and its notes (the tag's, or a
-/// definition note's sources, as the iPhone card reads them).
-@MainActor enum CollectionEmbedSource {
-    static func resolve(_ fence: CollectionFence, in store: VaultStore, session: MacSession) -> (type: NoteType?, title: String, notes: [NoteSummary]) {
-        func type(_ tag: String) -> NoteType? {
-            let key = NoteType.fold(tag)
-            return store.types.first { $0.key == key }
-        }
-        func bare(_ link: String) -> String { link.replacingOccurrences(of: #"^\[\[|\]\]$"#, with: "", options: .regularExpression) }
-        var tags: [String] = [], include: [String] = [], exclude: [String] = []
-        var title = ""
-        switch fence.selection {
-        case .tag(let tag):
-            tags = [tag]
-            title = type(tag)?.name ?? "#" + tag
-        case .definition(let reference):
-            title = bare(reference).components(separatedBy: "|")[0]
-            if let note = session.linkedNote(bare(reference)), let text = try? store.vault.read(note.path),
-               let head = NoteText.splitFrontmatter(text).0,
-               let kore = TypeYAML.parse(head)["kore"] as? [String: Any],
-               let sources = kore["sources"] as? [String: Any] {
-                func list(_ key: String) -> [String] { (sources[key] as? [Any] ?? []).map { "\($0)" } }
-                tags = list("tags").map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
-                include = list("include"); exclude = list("exclude")
-            }
-        }
-        var seen = Set<String>()
-        var notes: [NoteSummary] = []
-        for tag in tags {
-            for note in store.notes(ofType: NoteType.fold(tag)) where seen.insert(note.path).inserted { notes.append(note) }
-        }
-        for link in include {
-            if let note = session.linkedNote(bare(link)), seen.insert(note.path).inserted { notes.append(note) }
-        }
-        let out = Set(exclude.compactMap { session.linkedNote(bare($0))?.path })
-        return (tags.lazy.compactMap(type).first, title, notes.filter { !out.contains($0.path) })
+    static func scrolls(_ fence: CollectionFence, rows: Int) -> Bool {
+        if case .definition = fence.selection { rows > preview } else { false }
     }
 }
 
@@ -144,14 +111,17 @@ struct EmbedActions {
 struct CollectionEmbedCard: View {
     let fence: CollectionFence
     let actions: EmbedActions
+    /// The room the card needs, when its notes change under it.
+    let onHeight: (CGFloat) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var room: CGFloat = 600
+    @State private var addsNotes = false
 
     var body: some View {
-        let source = CollectionEmbedSource.resolve(fence, in: store, session: session)
-        let properties = source.type?.properties ?? []
+        let source = store.selection(of: fence)
+        let properties = source.properties
         let lens = fence.lens
         let typed = source.notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         let rows = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
@@ -160,9 +130,11 @@ struct CollectionEmbedCard: View {
         VStack(alignment: .leading, spacing: 0) {
             header(source: source, properties: properties, layout: layout, count: rows.count)
             switch layout {
+            case _ where source.isLost:
+                message("Saved view “\(source.title)” could not be found.")
             case .board:
                 if let lane = Self.lane(fence, properties) {
-                    CollectionBoard(rows: rows, lane: lane, properties: visible, write: write, create: { create(source.type, values: $0) })
+                    CollectionBoard(rows: rows, lane: lane, properties: visible, write: write, create: { create(in: source, values: $0) })
                         .frame(height: MacEmbedBlock.layoutHeight)
                 }
             case .grid:
@@ -173,9 +145,9 @@ struct CollectionEmbedCard: View {
                 }
             default:
                 if let key = fence.group, let property = properties.first(where: { $0.key == key }) {
-                    groupedTable(rows: rows, by: property, properties: properties, visible: visible)
+                    groupedTable(rows: rows, by: property, properties: properties, visible: visible, source: source)
                 } else {
-                    table(rows: rows, properties: properties, visible: visible, type: source.type)
+                    table(rows: rows, properties: properties, visible: visible, source: source)
                 }
             }
         }
@@ -185,6 +157,7 @@ struct CollectionEmbedCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("embed.collection")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .onChange(of: MacEmbedBlock.height(fence, rows: source.notes.count)) { onHeight($1) }
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
             let vault = store.vault, paths = source.notes.map(\.path)
             values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
@@ -202,13 +175,18 @@ struct CollectionEmbedCard: View {
         return properties.first { CollectionPage.laneKinds.contains($0.type) }
     }
 
-    private func header(source: (type: NoteType?, title: String, notes: [NoteSummary]), properties: [SchemaProperty], layout: SavedView.Layout, count: Int) -> some View {
+    private func header(source: CollectionSelection, properties: [SchemaProperty], layout: SavedView.Layout, count: Int) -> some View {
         HStack(spacing: MacTokens.space2) {
-            if let type = source.type { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
+            if source.definition == nil, let type = source.types.first { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
             Text(source.title).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
             Text("\(count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).monospacedDigit()
+            if !source.missing.isEmpty {
+                Text(source.missing.count == 1 ? "1 unresolved source" : "\(source.missing.count) unresolved sources")
+                    .font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                    .help(source.missing.joined(separator: "\n"))
+            }
             Spacer(minLength: 0)
-            if source.type != nil {
+            if source.definition != nil || !source.types.isEmpty {
                 Menu {
                     ForEach(CollectionFence.layouts.filter { CollectionPage.fits($0, properties) }, id: \.self) { option in
                         Toggle(option.label, isOn: Binding(get: { option == layout }, set: { _ in
@@ -256,7 +234,11 @@ struct CollectionEmbedCard: View {
                     .menuStyle(.button).buttonStyle(.korePlain).menuIndicator(.hidden).fixedSize()
                     .accessibilityLabel("Columns")
                 }
-                roundButton("ExternalLink", help: "Open \(source.title) in its page") { if let type = source.type { session.go(.type(type.key)) } }
+                if let definition = source.definition {
+                    roundButton("Settings", help: "Configure view") { session.configuringCollection = definition.note }
+                } else if let type = source.types.first {
+                    roundButton("ExternalLink", help: "Open \(source.title) in its page") { session.go(.type(type.key)) }
+                }
             }
             roundButton("Code", help: "Edit the embed as typed", action: actions.edit)
             roundButton("Trash", help: "Remove view from note", action: actions.remove)
@@ -278,26 +260,33 @@ struct CollectionEmbedCard: View {
         Set(rows.lazy.filter { TypeTableModel.finished($0, properties) }.map(\.id))
     }
 
-    @ViewBuilder private func table(rows: [TypeRow], properties: [SchemaProperty], visible: [SchemaProperty], type: NoteType?) -> some View {
-        let shown = Array(rows.prefix(MacEmbedBlock.preview)), columns = self.columns(shown, visible), over = finished(shown, properties)
+    @ViewBuilder private func table(rows: [TypeRow], properties: [SchemaProperty], visible: [SchemaProperty], source: CollectionSelection) -> some View {
+        let scrolls = MacEmbedBlock.scrolls(fence, rows: source.notes.count)
+        let shown = scrolls ? rows : Array(rows.prefix(MacEmbedBlock.preview)), columns = self.columns(shown, visible), over = finished(shown, properties)
         if rows.isEmpty {
-            Text("No notes yet").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
-                .frame(height: MacEmbedBlock.rowHeight).padding(.horizontal, MacTokens.space3)
+            message("No notes yet")
         } else {
             EmbedColumns(columns: columns)
         }
-        ForEach(shown) { row in
-            EmbedRow(row: row, columns: columns, finished: over.contains(row.id))
+        let lines = ForEach(shown) { row in
+            EmbedRow(row: row, columns: columns, finished: over.contains(row.id), leave: leave(source, row.note))
         }
-        HStack {
-            Button {
-                if let type { session.go(.type(type.key)) }
-            } label: {
-                Text(rows.count > MacEmbedBlock.preview ? "Open all \(rows.count)" : "Open")
-                    .font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+        if scrolls { ScrollView { LazyVStack(alignment: .leading, spacing: 0) { lines } } } else { lines }
+        HStack(spacing: MacTokens.space3) {
+            if let definition = source.definition {
+                Button { addsNotes = true } label: { footLabel("Add notes") }
+                    .buttonStyle(.korePlain)
+                    .popover(isPresented: $addsNotes, arrowEdge: .bottom) { adder(to: definition.note, holding: source.notes) }
+                Button { create(in: source, values: [:]) } label: { footLabel("New") }.buttonStyle(.korePlain)
+            } else {
+                Button {
+                    if let type = source.types.first { session.go(.type(type.key)) }
+                } label: {
+                    footLabel(rows.count > MacEmbedBlock.preview ? "Open all \(rows.count)" : "Open")
+                }
+                .buttonStyle(.korePlain)
+                .disabled(source.types.isEmpty)
             }
-            .buttonStyle(.korePlain)
-            .disabled(type == nil)
             Spacer(minLength: 0)
         }
         .frame(height: MacEmbedBlock.footHeight)
@@ -305,7 +294,7 @@ struct CollectionEmbedCard: View {
     }
 
     /// `group:` on a table: a group's label over its rows (Plan 29 V1b).
-    private func groupedTable(rows: [TypeRow], by property: SchemaProperty, properties: [SchemaProperty], visible: [SchemaProperty]) -> some View {
+    private func groupedTable(rows: [TypeRow], by property: SchemaProperty, properties: [SchemaProperty], visible: [SchemaProperty], source: CollectionSelection) -> some View {
         let columns = self.columns(rows, visible.filter { $0.key != property.key }), over = finished(rows, properties)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -315,7 +304,7 @@ struct CollectionEmbedCard: View {
                             .padding(.horizontal, MacTokens.space3)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .overlay(alignment: .bottom) { GridLine() }
-                        ForEach(lane.rows) { row in EmbedRow(row: row, columns: columns, finished: over.contains(row.id)) }
+                        ForEach(lane.rows) { row in EmbedRow(row: row, columns: columns, finished: over.contains(row.id), leave: leave(source, row.note)) }
                     }
                 } header: {
                     EmbedColumns(columns: columns)
@@ -351,10 +340,46 @@ struct CollectionEmbedCard: View {
         CollectionWriter(store: store, session: session, values: $values).set(note, key, value)
     }
 
-    private func create(_ type: NoteType?, values: [String: FrontmatterValue]) {
-        guard let type else { return }
-        guard let note = store.newNote(of: type, values: values) else { session.notify("Could not create the note", failed: true); return }
-        session.go(.note(note.path))
+    /// A new note where the card's notes are: of its type, or with what its
+    /// collection's notes start with.
+    private func create(in source: CollectionSelection, values: [String: FrontmatterValue]) {
+        let made = if let definition = source.definition {
+            try? store.newNote(inCollection: definition.note, values: values)
+        } else {
+            source.types.first.flatMap { store.newNote(of: $0, values: values) }
+        }
+        guard let made else { session.notify("Could not create the note", failed: true); return }
+        session.go(.note(made.path))
+    }
+
+    // MARK: A reusable collection's notes
+
+    private func message(_ words: String) -> some View {
+        Text(words).font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
+            .frame(height: MacEmbedBlock.rowHeight).padding(.horizontal, MacTokens.space3)
+    }
+
+    private func footLabel(_ words: String) -> some View {
+        Text(words).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary).contentShape(Rectangle())
+    }
+
+    /// Add notes: any note of the vault that is not in it yet.
+    private func adder(to definition: NoteSummary, holding notes: [NoteSummary]) -> some View {
+        let held = Set(notes.map(\.path) + [definition.path])
+        return ChoicePicker(prompt: "Search notes…", empty: "No notes to add.", rows: { words in
+            PickerChoice.newest(50, of: store.notes) { !held.contains($0.path) && (words.isEmpty || $0.matches(words)) }.map { note in
+                PickerChoice(id: note.path, title: note.displayTitle, face: .icon("Note"), trailing: note.folder.isEmpty ? nil : note.folder) {
+                    do { try store.add(note.path, toCollection: definition) } catch { session.notify("Couldn’t add the note", failed: true) }
+                }
+            }
+        }, close: { addsNotes = false })
+            .cardKeys { addsNotes = false }
+    }
+
+    /// Takes `note` out of the collection it is shown in; nil for a type's.
+    private func leave(_ source: CollectionSelection, _ note: NoteSummary) -> (() -> Void)? {
+        guard let definition = source.definition else { return nil }
+        return { do { try store.remove(note.path, fromCollection: definition.note) } catch { session.notify("Couldn’t remove the notes", failed: true) } }
     }
 }
 
@@ -407,6 +432,8 @@ private struct EmbedRow: View {
     let row: TypeRow
     let columns: [CollectionColumn]
     let finished: Bool
+    /// Takes the note out of a reusable collection.
+    let leave: (() -> Void)?
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -423,5 +450,12 @@ private struct EmbedRow: View {
         .contentShape(Rectangle())
         .onPointer { hovering = $0 }
         .onTapGesture { session.go(.note(row.note.path)) }
+        .contextMenu {
+            NoteMenu(note: row.note)
+            if let leave {
+                Divider()
+                Button("Remove from collection", action: leave)
+            }
+        }
     }
 }

@@ -16,6 +16,7 @@ struct CollectionTools: View {
     var compact = false
     let create: () -> Void
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
         let view = state.current
@@ -93,6 +94,10 @@ struct CollectionTools: View {
     private func filterMenu(_ view: SavedView) -> some View {
         HStack(spacing: 0) {
             Menu {
+                if !store.types.building(on: type.key).isEmpty {
+                    Toggle(ownWords, isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 }))
+                    Divider()
+                }
                 ForEach(Array(view.filters.enumerated()), id: \.offset) { index, filter in
                     Button {
                         change { $0.filters.remove(at: index) }
@@ -115,17 +120,24 @@ struct CollectionTools: View {
             }
             .toolMenu()
             .iconHelp("Filter")
-            if !view.filters.isEmpty {
-                StripButton(icon: "Close", size: 12, muted: true, help: "Clear filters") { change { $0.filters = [] } }
+            if !view.filters.isEmpty || state.ownOnly {
+                StripButton(icon: "Close", size: 12, muted: true, help: "Clear filters") {
+                    if !view.filters.isEmpty { change { $0.filters = [] } }
+                    state.ownOnly = false
+                }
             }
         }
     }
 
     private func filterWords(_ view: SavedView) -> String? {
-        guard let first = view.filters.first else { return nil }
-        let words = view.filters.count == 1 ? TypeLens.label(first, properties: type.properties) : "\(view.filters.count) filters"
+        let own = state.ownOnly ? [ownWords] : []
+        let all = own + view.filters.map { TypeLens.label($0, properties: type.properties) }
+        guard let first = all.first else { return nil }
+        let words = all.count == 1 ? first : "\(all.count) filters"
         return words.count > 32 ? words.prefix(31) + "…" : words
     }
+
+    private var ownWords: String { "Only #\(type.tag)" }
 
     // MARK: Fields and more
 

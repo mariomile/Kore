@@ -5,11 +5,12 @@ import XCTest
 final class VaultCareFlowUITests: KoreFlowTestCase {
     /// The app as a person's: a vault opened here joins the recent ones,
     /// which a run on `-KoreVaultPath` never does.
-    private func launchOnMissingVault() throws -> (app: XCUIApplication, shelf: URL) {
+    private func launchOnMissingVault(_ extra: [String] = [], environment: [String: String] = [:]) throws -> (app: XCUIApplication, shelf: URL) {
         guard ProcessInfo.processInfo.environment["KORE_UITEST_SHELF"] != nil else { throw XCTSkip("only on CI: the recent vaults are this Mac's own") }
         let app = XCUIApplication()
         app.launchArguments = ["-kore.mac.vaultPath", "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES",
-                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"]
+                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
+        app.launchEnvironment = environment
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return (app, flowRoot("KORE_UITEST_SHELF"))
@@ -63,6 +64,38 @@ final class VaultCareFlowUITests: KoreFlowTestCase {
         let fresh = shelf.appending(path: "Fresh vault")
         XCTAssertTrue(comesTrue { noteText(todayPath, in: fresh).contains("First words here") }, "and keeps what is written")
         shot(app, "vault-new")
+    }
+
+    /// GitHub is ci/flow-web.py, and git finds the repository on this disk.
+    func testAVaultOpensFromGitHub() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let web = env["KORE_UITEST_WEB"], let config = env["KORE_UITEST_GITCONFIG"], let shelf = env["KORE_UITEST_SHELF"] else { throw XCTSkip("no ci/seed-flows.py") }
+        let (app, _) = try launchOnMissingVault(["-KoreGitHubAPI", web, "-kore.mac.vaultsFolder", shelf], environment: ["GIT_CONFIG_GLOBAL": config])
+        let from = element(app, "vault.fromGitHub")
+        XCTAssertTrue(from.waitForExistence(timeout: 15), "the first page opens a vault from GitHub too")
+        from.click()
+        let repo = element(app, "github.openRepo"), token = element(app, "github.openToken"), open = element(app, "github.open")
+        XCTAssertTrue(repo.waitForExistence(timeout: 10), "it asks for the repository")
+        repo.click()
+        app.typeText("octoflow/harbour-notes")
+        if !token.exists { named(app, "Use another").click() }
+        token.click()
+        app.typeText("wrong")
+        open.click()
+        XCTAssertTrue(holding(app, "GitHub didn’t accept this token").waitForExistence(timeout: 15), "a wrong token gets a plain answer")
+        token.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("github_pat_flow")
+        open.click()
+        let anyway = named(app, "Open anyway")
+        XCTAssertTrue(anyway.waitForExistence(timeout: 15), "a public repository asks first")
+        shot(app, "vault-github-public")
+        let vault = URL(fileURLWithPath: shelf).appending(path: "harbour-notes")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.path), "and nothing is downloaded before the yes")
+        anyway.click()
+        XCTAssertTrue(isOpen(app, note: "Beacon ledger"), "its notes are here")
+        XCTAssertTrue(noteText(".git/config", in: vault).contains("https://github.com/octoflow/harbour-notes.git"), "and it syncs with the repository")
+        shot(app, "vault-github")
     }
 
     func testAFolderIsMadeRenamedAndMovedToTheTrash() {

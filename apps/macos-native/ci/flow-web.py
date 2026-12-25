@@ -1,5 +1,6 @@
 """What the flows need from the web, on this machine: a model that speaks the
-OpenAI chat protocol (OwnAgentsFlowUITests) and two pages (PagesParityFlowUITests).
+OpenAI chat protocol (OwnAgentsFlowUITests), two pages (PagesParityFlowUITests)
+and a GitHub with one repository (VaultCareFlowUITests), a public one.
 
     python3 ci/flow-web.py <port>
 
@@ -22,6 +23,10 @@ TOOLS = [
 PAGES = {
     "/tide": ("Tideflow title", '<p>Tideflow page, served here.</p><p><a href="/next">Next tide</a></p>'),
     "/next": ("Tideflow next", "<p>Tideflow second page.</p>"),
+}
+GITHUB = {
+    "/api/user": {"login": "octoflow"},
+    "/api/repos/octoflow/harbour-notes": {"full_name": "octoflow/harbour-notes", "private": False, "default_branch": "main"},
 }
 
 
@@ -49,6 +54,9 @@ class Web(http.server.BaseHTTPRequestHandler):
         if self.path in PAGES:
             title, body = PAGES[self.path]
             return self.answer("text/html; charset=utf-8", f"<!doctype html><title>{title}</title><body>{body}</body>")
+        if self.path.startswith("/api/"):
+            known = self.headers["authorization"] == "Bearer github_pat_flow"
+            return self.answer("application/json", json.dumps(GITHUB.get(self.path, {})), 401 if not known else 200 if self.path in GITHUB else 404)
         if self.path == "/v1/models":
             return self.answer("application/json", json.dumps({"data": [{"id": "local-model"}]}))
         self.answer("text/plain", "not found", 404)

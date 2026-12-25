@@ -31,6 +31,22 @@ final class GitBackupMergeTests: XCTestCase {
 
     // MARK: Cases
 
+    /// Open from GitHub: the clone holds the notes and syncs with where it
+    /// came from; a folder that has something in it is left alone.
+    func testAVaultFromGitHubIsAClone() throws {
+        let remote = base.appending(path: "remote.git").path, vault = base.appending(path: "Opened")
+        try VaultFromGitHub.fetch(from: remote, to: vault)
+        XCTAssertEqual(read(vault, "Plan.md"), read(mac, "Plan.md"))
+        XCTAssertEqual(git(vault, "remote", "get-url", "origin"), remote)
+
+        write(vault, "Plan.md", "# Mine\n")
+        XCTAssertThrowsError(try VaultFromGitHub.fetch(from: remote, to: vault)) {
+            XCTAssertEqual($0.localizedDescription, "A folder named “Opened” already exists there. Choose another location.")
+        }
+        XCTAssertEqual(read(vault, "Plan.md"), "# Mine\n")
+        XCTAssertThrowsError(try VaultFromGitHub.fetch(from: remote + "-gone", to: base.appending(path: "Nowhere")))
+    }
+
     /// Both changed the same line: the note keeps both, this Mac's first,
     /// as Kore merges it (Tauri's auto-merge after git/merge.rs), and both
     /// devices end on the same text.

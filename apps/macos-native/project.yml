@@ -484,6 +484,12 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/CanvasLibraryTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

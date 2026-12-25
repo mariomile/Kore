@@ -697,11 +697,11 @@ private struct CollectionPreview: View {
     let fence: CollectionFence
 
     var body: some View {
-        if let session = MacSession.current, let store = session.store {
-            let source = CollectionEmbedSource.resolve(fence, in: store, session: session)
+        if let store = MacSession.current?.store {
+            let source = store.selection(of: fence)
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
-                    if let type = source.type { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
+                    if let type = source.types.first { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
                     Text(source.title).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
                     Text("\(source.notes.count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).monospacedDigit()
                 }

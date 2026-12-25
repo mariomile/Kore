@@ -348,7 +348,7 @@ extension MacSession {
                 Self.capture(window, to: dir.appendingPathComponent("\(mode)-collapsed.png"))
                 showsSidebar = true
                 sidebarTabs = false
-                closeOthers(tabs[active].id)
+                close(closable(besides: tabs[active].id))
                 go(.today)
                 try? await Task.sleep(for: .milliseconds(500))
             }

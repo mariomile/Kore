@@ -127,6 +127,18 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
 
     // MARK: AI in Kore
 
+    /// A personality can answer with its own model, whatever the chat uses.
+    func testANewPersonalityTakesItsOwnModel() throws {
+        let app = try launchBeside("KORE_UITEST_CLAUDE")
+        openSettings(app, page: "AI in Kore")
+        click(app, "New personality")
+        type(app, "Harbourflow", in: "Name, like Atlas")
+        pick(app, "Claude Code", from: element(app, "personality.model"))
+        shot(app, "personality-model")
+        click(app, "Create")
+        XCTAssertTrue(comesTrue { self.noteText("agents/harbourflow/soul.md").contains("provider: claude-cli") }, "its soul names the model")
+    }
+
     /// Two automations: one whose gate script finds nothing to do, one that
     /// Claude Code runs.
     func testAnAutomationIsGatedThenRuns() throws {

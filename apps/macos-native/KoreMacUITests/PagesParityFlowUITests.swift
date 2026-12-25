@@ -121,24 +121,93 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         shot(app, "template-in")
     }
 
-    func testATypeGoesOutAsCSVAndComesBackAsNotes() throws {
-        guard ProcessInfo.processInfo.environment["KORE_UITEST_SHELF"] != nil else { throw XCTSkip("no ci/seed-flows.py") }
-        let shelf = flowRoot("KORE_UITEST_SHELF"), app = launch()
-        let type = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.' AND identifier CONTAINS[c] 'ferry'")).firstMatch
-        XCTAssertTrue(type.waitForExistence(timeout: 30), "the sidebar lists the Ferry type")
+    /// Opens a type's page from the sidebar, and answers its More menu.
+    private func openType(_ app: XCUIApplication, _ key: String) -> XCUIElement {
+        let type = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.' AND identifier ENDSWITH[c] %@", key)).firstMatch
+        XCTAssertTrue(type.waitForExistence(timeout: 30), "the sidebar lists the type \(key)")
         revealInSidebar(app, type)
         type.click()
         let more = named(app, "More")
         XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
+        return more
+    }
 
-        pick(app, "Export CSV", from: more)
+    /// Answers the save panel with `folder`, under the name it proposes.
+    private func save(_ app: XCUIApplication, in folder: URL) {
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 10), "it asks where to save")
         app.typeKey("g", modifierFlags: [.command, .shift])
         sleep(1)
-        app.typeText(shelf.path + "\r")
+        app.typeText(folder.path + "\r")
         sleep(2)
         save.click()
+    }
+
+    /// The exported page stands alone: Kore's look, tables, the vault's
+    /// pictures inside it and a button that prints it (note-export.ts).
+    func testANoteGoesOutAsAPageThatStandsAlone() throws {
+        guard ProcessInfo.processInfo.environment["KORE_UITEST_SHELF"] != nil else { throw XCTSkip("no ci/seed-flows.py") }
+        let shelf = flowRoot("KORE_UITEST_SHELF"), app = launch()
+        quickOpen(app, "Exportflow page")
+        XCTAssertTrue(editor(app, holding: "Exportflow words").exists)
+        app.buttons["More"].firstMatch.click()
+        let export = named(app, "Export as HTML…")
+        XCTAssertTrue(export.waitForExistence(timeout: 10), "the page's menu has it")
+        export.click()
+        save(app, in: shelf)
+        XCTAssertTrue(comesTrue { !noteText("Exportflow page.html", in: shelf).isEmpty }, "the file is there")
+        let page = noteText("Exportflow page.html", in: shelf)
+        for part in ["<title>Exportflow page</title>", "<b>bold</b>", "<table>", "src=\"data:image/", "window.print()"] {
+            XCTAssertTrue(page.contains(part), "the page has \(part)")
+        }
+        XCTAssertFalse(page.contains("Exportflow secret"), "and nothing of the properties")
+    }
+
+    /// A type lists the notes of the types that build on it, and can show its own alone.
+    func testATypeListsTheOnesThatBuildOnIt() {
+        let app = launch()
+        _ = openType(app, "vessel")
+        XCTAssertTrue(named(app, "Vesselflow plain").waitForExistence(timeout: 15), "its own note is there")
+        XCTAssertTrue(named(app, "Vesselflow tug").waitForExistence(timeout: 5), "and the note of a type that builds on it")
+        shot(app, "type-inherited")
+        pick(app, "Only #vessel", from: named(app, "Filter"))
+        XCTAssertTrue(named(app, "Vesselflow tug").waitForNonExistence(timeout: 5), "its own alone, when asked")
+        XCTAssertTrue(named(app, "Vesselflow plain").exists)
+        shot(app, "type-own-only")
+    }
+
+    /// The key a property is kept under, changed in Edit type: Save offers to
+    /// move the values, and the notes follow.
+    func testAPropertysKeyIsChangedAndTheNotesFollow() {
+        let app = launch()
+        pick(app, "Edit the type", from: openType(app, "buoy"))
+        let key = app.buttons["Edit frontmatter key"].firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 10), "each property says its key")
+        reveal(app, key)
+        key.click()
+        let field = app.textFields["Frontmatter key"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "a click opens it")
+        field.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("hue")
+        XCTAssertTrue(holding(app, "Notes keep their values under colour").waitForExistence(timeout: 5), "it says what Save will ask")
+        shot(app, "type-key")
+        element(app, "type-save").click()
+        let move = app.windows.buttons["Save and move values"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 10), "Save asks about the values")
+        move.click()
+        XCTAssertTrue(comesTrue { noteText("tags/buoy.md").contains("key: hue") && noteText("Buoyflow red.md").contains("hue: red") },
+                      "\(noteText("tags/buoy.md")) \(noteText("Buoyflow red.md"))")
+        XCTAssertFalse(noteText("Buoyflow red.md").contains("colour:"), "no value is left behind")
+    }
+
+    func testATypeGoesOutAsCSVAndComesBackAsNotes() throws {
+        guard ProcessInfo.processInfo.environment["KORE_UITEST_SHELF"] != nil else { throw XCTSkip("no ci/seed-flows.py") }
+        let shelf = flowRoot("KORE_UITEST_SHELF"), app = launch()
+        let more = openType(app, "ferry")
+
+        pick(app, "Export CSV", from: more)
+        save(app, in: shelf)
         XCTAssertTrue(comesTrue { !noteText("ferry.csv", in: shelf).isEmpty }, "the file is there")
         let lines = noteText("ferry.csv", in: shelf).components(separatedBy: "\r\n")
         XCTAssertEqual(lines.first, "Title,Harbour,Seats,Path")

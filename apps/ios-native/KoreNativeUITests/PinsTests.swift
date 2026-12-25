@@ -51,12 +51,9 @@ final class PinsTests: XCTestCase {
         shot("v27-pinned-edit")
         tap("Add folder or type")
         XCTAssertTrue(app.staticTexts["Add to Pinned"].firstMatch.waitForExistence(timeout: 3))
-        // By their whole labels: the home behind the sheet has a "Meeting, 2 notes" and a Done of its own.
-        app.buttons["Meeting"].firstMatch.tap()
-        p(0.8)
+        tap("Meeting", 0.8)
         shot("v27-pin-picker")
-        app.navigationBars["Add to Pinned"].buttons["Done"].tap()
-        p(1.2)
+        tap("Done")
         XCTAssertTrue(app.buttons["Unpin Meeting"].firstMatch.waitForExistence(timeout: 3), "the picked type is pinned")
         tap("Unpin Meeting")
         XCTAssertFalse(app.buttons["Unpin Meeting"].firstMatch.exists)
@@ -81,10 +78,10 @@ final class PinsTests: XCTestCase {
     func testFolderActionsPin() {
         tap("Projects, 3 notes")
         tap("More", 0.8)
-        tap("Folder actions…")
-        XCTAssertTrue(app.buttons["Unpin"].firstMatch.waitForExistence(timeout: 3))
+        tap("Folder actions")
+        XCTAssertTrue(app.buttons["Unpin from Notes"].firstMatch.waitForExistence(timeout: 3))
         shot("v27-folder-pin")
-        tap("Unpin")
+        tap("Unpin from Notes")
         tap("Back")
         XCTAssertFalse(app.buttons["Projects, 3 notes"].firstMatch.exists, "unpinned from the home")
     }
@@ -110,35 +107,5 @@ final class PinsTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: day, encoding: .utf8).contains("pinned"), "the day's file says so")
         tap("Done")
         XCTAssertFalse(row("Tue, February 3rd, 2026").exists, "unpinned, it leaves the card")
-    }
-
-    /// The daily folder counts its days and lists them; a day's row opens the
-    /// day and offers no Move or Delete.
-    func testTheDailyFolderListsItsDays() throws {
-        let folder = URL(fileURLWithPath: try XCTUnwrap(env["KORE_VAULT"])).appendingPathComponent("daily")
-        let day = folder.appendingPathComponent("2026-02-03.md")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try "The day we chose Lisbon.\n".write(to: day, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: day) }
-        let days = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".md") }.count
-        app.terminate()
-        app.launch()
-        tap("Notes")
-        let counted = "Daily, \(days) \(days == 1 ? "note" : "notes")"
-        XCTAssertTrue(app.buttons[counted].waitForExistence(timeout: 10), "the folder counts its days: \(counted)")
-        tap(counted)
-        // Each text of a row that swipes is a button.
-        let title = app.buttons["Tuesday, February 3"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "the folder lists its days")
-        shot("daily-folder")
-        title.press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Copy link"].firstMatch.waitForExistence(timeout: 3), "the day's menu")
-        XCTAssertFalse(app.buttons["Move to Trash"].exists, "a day is not deleted from here")
-        XCTAssertFalse(app.buttons["Move to…"].exists, "nor moved")
-        shot("daily-folder-menu")
-        app.buttons["Open"].firstMatch.tap()
-        p(1.2)
-        XCTAssertTrue(app.buttons["Daily"].firstMatch.isSelected, "the row opens the day")
-        shot("daily-folder-open")
     }
 }

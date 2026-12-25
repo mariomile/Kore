@@ -142,7 +142,7 @@ struct LinkSelectionSheet: View {
                 .padding(.bottom, Tokens.space1)
                 .background(Color(token: Tokens.surfaceApp))
             }
-            .surfaceBackground()
+            .background(Color(token: Tokens.surfaceApp))
             .navigationTitle("Link")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

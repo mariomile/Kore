@@ -1,0 +1,4 @@
+/* The name Finder, the Dock, Spotlight and System Settings show (project.yml, PRODUCT_NAME). */
+"CFBundleDisplayName" = "Kore";
+/* The name in the menu bar, and in its commands (Quit Kore). */
+"CFBundleName" = "Kore";

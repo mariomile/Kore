@@ -4,8 +4,6 @@ final class Compare: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "app.kore.sharecompare")
     let out = ProcessInfo.processInfo.environment["SHOTS"]!
     let scheme = ProcessInfo.processInfo.environment["SCHEME"]!
-    /// The sheets to open: both, unless the run only times one.
-    let sheets = ProcessInfo.processInfo.environment["SHEETS"].map { [$0] } ?? ["Kore Tauri", "Kore Native"]
 
     func shot(_ name: String) {
         Thread.sleep(forTimeInterval: 0.8)
@@ -34,12 +32,12 @@ final class Compare: XCTestCase {
     }
 
     func testSheets() {
-        for kore in sheets {
+        for kore in ["Kore Tauri", "Kore Native"] {
             let k = kore == "Kore Tauri" ? "tauri" : "native"
             for what in ["X post", "X words", "Web link", "Plain text", "Photo", "PDF"] {
                 guard open(what, in: kore) else { continue }
                 shot("\(what)-\(k)")
-                if what == "X post", kore == "Kore Native", sheets.count > 1 {
+                if what == "X post", kore == "Kore Native" {
                     // The X type is the default; the post goes in the AI raccolta.
                     XCTAssertTrue(button("Save to X").exists, "X is the default for an X post")
                     let chip = app.buttons["AI"].firstMatch

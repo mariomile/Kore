@@ -109,10 +109,8 @@ enum TaskDates {
     }
 
     /// The due date in a task's text (after its `[ ]`). Every view asks it of
-    /// every task each time the tasks change: each text with a link is read
-    /// once, one without has no due date and nothing to keep.
+    /// every task each time the tasks change: each text is read once.
     static func due(_ raw: String) -> Date? {
-        guard raw.contains("[[") else { return nil }
         if let known = dueCache.withLock({ $0[raw] }) { return known }
         let date = dueStamp(raw).flatMap { iso.date(from: $0.date) }
         dueCache.withLock { cache in
@@ -360,7 +358,7 @@ extension TaskView {
 extension Vault {
     /// Where a task sits in `source` now: by offset while that line still
     /// holds it, else the one task with the same line; anything else is stale.
-    private func offset(of task: TaskItem, in source: String) throws -> Int {
+    func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
         let matches = found.filter { $0.raw == task.raw }
@@ -421,7 +419,10 @@ extension Vault {
     /// Adds a new open task as the last line of `path`, creating the note
     /// (a day's daily) when there is none.
     func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
-        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
+        // With no day picked, one linked in the words stays the due date.
+        let linked = due == nil ? TaskDates.dueStamp(words) : nil
+        let day = due ?? linked.flatMap { TaskDates.iso.date(from: $0.date) }
+        try append(Self.taskLine(marker: "- [ ]", words: words, due: day, time: time ?? linked?.time, priority: priority), to: path)
     }
 }
 

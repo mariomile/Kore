@@ -10,10 +10,8 @@ import SwiftUI
 enum MetaText {
     enum Piece: Equatable {
         case words(String)
-        /// A `[[link]]`: accent ink, as in the editor.
+        /// A `[[link]]` or `#tag`: accent ink, as in the editor.
         case link(String)
-        /// A `#tag`: accent ink too, never underlined.
-        case tag(String)
         case date(String)
         case time(String)
         case repeating(String)
@@ -84,7 +82,7 @@ enum MetaText {
             } else if whole.lowercased().hasPrefix("@repeat") {
                 if let rule = TaskRepeats.parse(whole) { out.append(.repeating(TaskRepeats.label(rule))) } else { out.append(.words(whole)) }
             } else if let tag = group(8) {
-                out.append(.tag("#" + tag))
+                out.append(.link("#" + tag))
             }
             // A `^block-id` reads as nothing.
         }
@@ -118,8 +116,6 @@ enum MetaText {
             case .words:
                 next = Text(verbatim: words).foregroundStyle(color)
             case let .link(label):
-                next = Text(verbatim: label).foregroundStyle(Color(token: Tokens.accent)).underline(color: Color(token: Tokens.linkUnderline))
-            case let .tag(label):
                 next = Text(verbatim: label).foregroundStyle(Color(token: Tokens.accent))
             case let .date(label):
                 next = chip(icon: nil, label: label, tone: .accent, size: size)
@@ -191,7 +187,7 @@ struct ChipMark: TextAttribute {
 
         var fill: UIColor {
             switch self {
-            case .accent: Tokens.tagFill
+            case .accent: Tokens.accentSoft
             case .neutral, .high: Tokens.surfaceActive
             }
         }

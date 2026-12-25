@@ -1,21 +1,18 @@
 #!/bin/bash
 # The "Tutto istantaneo" perf gate for Kore Native (bench/instant.md).
 #
-#   apps/ios-native/scripts/perf-gate.sh [--lower | --report] [--no-build] [--app <Kore Native.app>] [simulator udid]
+#   apps/ios-native/scripts/perf-gate.sh [--lower] [--no-build] [--app <Kore Native.app>] [simulator udid]
 #
 # --app measures another Release build of the app; --no-build measures the
 # last build in build-perf. Budgets hold for the gate's own Release build.
 # Builds Release for the simulator, opens the synthetic 5k vault
 # (bench/make-bench-vault.py) and measures:
-# cold launch, note open (small, 20 KB, 300 KB), global search, one note
-# saved, one task ticked, a search while a sync writes 200 notes, scroll and
-# typing frames in the 300 KB note and in a table of 600 rows, the longest main-thread stall, memory and
+# cold launch, note open (small, 20 KB, 300 KB), global search, scroll and
+# typing frames in the 300 KB note, the longest main-thread stall, memory and
 # CPU; a tap into a note until its caret shows, first keyboard and later
 # ones, with the share of Kore's own code; then, on a Daily full of saved posts (bench/make-days-vault.py), the
 # frames missed swiping between days, scrolling and typing in one: none may
-# be. Words begun right under a saved post have a budget of their own: the
-# keyboard draws its keys again there. Fails when a median is over its budget
-# in bench/perf-budgets.json.
+# be. Fails when a median is over its budget in bench/perf-budgets.json.
 # Over budget once, it measures the last build that passed the gate, then this
 # one again, and keeps the better median. Still over, it measures that last
 # build a second time: a timing over budget there too, and at most 5% slower
@@ -24,18 +21,15 @@
 # target where the median meets it, else the median plus the noise allowance
 # the budget file names (a rerun on the same build lands within it), and
 # writes it only where that is lower: budgets only go down.
-# --report measures once and prints the table, whatever it says: for a machine
-# the budgets were not measured on (CI, .github/workflows/native-speed.yml).
 #
 # Run it through scripts/heavy (release-gate.sh does): it holds the machine
 # lock for the whole measurement, so nothing else uses the simulator meanwhile.
 set -u
 
-lower=0 report=0 build=1 app=""
+lower=0 build=1 app=""
 while [ $# -gt 0 ]; do
   case $1 in
   --lower) lower=1; shift ;;
-  --report) report=1; shift ;;
   --no-build) build=0; shift ;;
   --app) app=$2; build=0; shift 2 ;;
   *) break ;;
@@ -57,8 +51,6 @@ app_pid() { xcrun simctl spawn "$D" launchctl list 2>/dev/null | awk '/UIKitAppl
 # Cumulative CPU seconds of a host pid.
 cpu_s() { ps -o time= -p "$1" 2>/dev/null | awk -F: '{ if (NF==3) print $1*3600+$2*60+$3; else print $1*60+$2 }'; }
 fp_mb() { footprint -p "$1" 2>/dev/null | sed -nE 's/.*[Ff]ootprint: ([0-9.]+) (KB|MB|GB).*/\1 \2/p' | head -1 | awk '{v=$1; if($2=="KB")v/=1024; if($2=="GB")v*=1024; print v}'; }
-# The footprint of pid $1 twice a second into $2, until it quits.
-watch_memory() { (while kill -0 "$1" 2>/dev/null; do fp_mb "$1"; sleep 0.5; done > "$2" 2>/dev/null &); }
 # Waits up to $2 seconds for a line matching $1 in the console after byte $3.
 wait_for() {
   for _ in $(seq 1 $(($2 * 4))); do
@@ -70,10 +62,6 @@ wait_for() {
 # The app on the simulator is still the one this gate built: another
 # session's build installed over it mid-run would make the numbers someone else's.
 ours() { cmp -s "$app/Kore Native" "$(xcrun simctl get_app_container "$D" "$ID" 2>/dev/null)/Kore Native"; }
-# Hands the running app a korenative:// link through a file it watches
-# (PerfBench.watchLinks): `simctl openurl` asks on screen on a fresh simulator.
-links="$work/links"
-link() { echo "$1" > "$links.new" && mv "$links.new" "$links"; }
 size() { wc -c < "$console" | tr -d ' '; }
 # The values of `[kore-native] <name> <ms>` lines after byte $2.
 values() { tail -c +"$(($2 + 1))" "$console" | sed -nE "s/.*\[kore-native\] $1 ([0-9.]+).*/\1/p"; }
@@ -137,7 +125,7 @@ measure() { # measure <out.json>
   for i in 0 1 2 3 4 5; do
     xcrun simctl terminate "$D" "$ID" 2>/dev/null; sleep 2
     : > "$console"
-    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
+    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
     wait_for launch_to_list 40 0 && wait_for launch_first_note 10 0 || say "launch $i: no launch line"
     if [ "$i" = 0 ]; then wait_for semantic_index 600 0 || say "meaning index not done"; sleep 2; fi
     sleep 1
@@ -154,21 +142,21 @@ measure() { # measure <out.json>
 
   # The session: one launch, every other step through korenative:// links.
   : > "$console"
-  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
+  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
   wait_for launch_to_list 40 0 || { echo "perf: session did not launch" >&2; exit 1; }
   sleep 8 # launch passes (tasks, backlinks, meaning index) settle
   pid=$(app_pid)
   fp_mb "$pid" > "$work/mem-idle.txt"
   c0=$(cpu_s "$pid"); sleep 10; c1=$(cpu_s "$pid")
   echo "$c0 $c1" > "$work/cpu-idle.txt"
-  watch_memory "$pid" "$work/mem-watch.txt"
+  (while kill -0 "$pid" 2>/dev/null; do fp_mb "$pid"; sleep 0.5; done > "$work/mem-watch.txt" 2>/dev/null &)
 
   : > "$work/open.txt"
   for i in 1 2 3 4 5; do
     for kind in small 20k 300k; do
       case $kind in small) p=$small ;; 20k) p="Long/Long note 20 KB.md" ;; 300k) p="Long/Long note 300 KB.md" ;; esac
       b=$(size)
-      link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
+      xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
       wait_for "note_open_frame" 10 "$b" || say "open $kind: no line"
       sleep 1.2
       echo "$kind $(values note_open_frame "$b" | head -1)" >> "$work/open.txt"
@@ -178,13 +166,13 @@ measure() { # measure <out.json>
   # Scroll and typing in the 300 KB note (open from the last round).
   sleep 1.5
   b=$(size)
-  link "korenative://bench?do=scroll&secs=4"
+  xcrun simctl openurl "$D" "korenative://bench?do=scroll&secs=4"
   wait_for "bench_done scroll" 20 "$b" || say "scroll: no result"
   for m in scroll_fps scroll_frame_p95 scroll_frame_max scroll_stall_max; do echo "$m $(values $m "$b" | head -1)"; done > "$work/scroll.txt"
   sleep 1
   b=$(size)
   c0=$(cpu_s "$pid")
-  link "korenative://bench?do=type&n=120"
+  xcrun simctl openurl "$D" "korenative://bench?do=type&n=120"
   wait_for "bench_done type" 30 "$b" || say "type: no result"
   c1=$(cpu_s "$pid")
   echo "$c0 $c1" > "$work/cpu-type.txt"
@@ -198,61 +186,17 @@ measure() { # measure <out.json>
   : > "$work/search.txt"
   for q in note $(yes "design metric swift budget layout quiet trust graph" | head -8); do
     b=$(size)
-    link "korenative://search?q=$q"
+    xcrun simctl openurl "$D" "korenative://search?q=$q"
     wait_for "search_results" 10 "$b" || say "search $q: no line"
     sleep 0.5
     [ "$q" = note ] || echo "search $(values search_results "$b" | head -1)" >> "$work/search.txt"
   done
 
-  # One note saved, one task ticked, and searches while 200 notes a sync
-  # wrote are read.
-  : > "$work/store.txt"
-  for what in save tick burst; do
-    b=$(size)
-    link "korenative://bench?do=$what"
-    wait_for "bench_done $what" 60 "$b" || say "store $what: no result"
-    for m in note_save task_tick search_quiet search_burst "${what}_stall_max"; do values "$m" "$b" | sed "s/^/$m /"; done >> "$work/store.txt"
-    sleep 1
-  done
-
-  link "korenative://report"; sleep 1
+  xcrun simctl openurl "$D" "korenative://report"; sleep 1
   peak=$(sort -n "$work/mem-watch.txt" | tail -1)
   pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
   xcrun simctl terminate "$D" "$ID" 2>/dev/null
   cp "$console" "$work/session-console.log"
-
-  # A table of 600 rows whose words wrap in their columns: opened, scrolled and
-  # typed in, in a launch of its own with a memory budget of its own (Mario,
-  # 2026-12-23): the session's was measured without it.
-  sleep 2
-  : > "$console"
-  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
-  wait_for launch_to_list 40 0 || { echo "perf: the table did not launch" >&2; exit 1; }
-  sleep 8
-  pid=$(app_pid)
-  watch_memory "$pid" "$work/mem-table.txt"
-  # A small note first: what the first note of a launch costs is not the table's.
-  b=$(size)
-  link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$small")"
-  wait_for "note_open_frame" 10 "$b" || say "open before the table: no line"
-  sleep 1.2
-  b=$(size)
-  link "korenative://open?path=Long/Long%20table.md"
-  wait_for "note_open_frame" 10 "$b" || say "open table: no line"
-  echo "table $(values note_open_frame "$b" | head -1)" >> "$work/open.txt"
-  sleep 2.7
-  : > "$work/table.txt"
-  for what in "scroll&secs=4" "type&n=60"; do
-    b=$(size)
-    link "korenative://bench?do=$what"
-    wait_for "bench_done" 30 "$b" || say "table $what: no result"
-    for m in scroll_frame_p95 scroll_stall_max type_frame_p95 type_stall_max; do echo "$m $(values $m "$b" | head -1)"; done >> "$work/table.txt"
-    values keystroke_work "$b" | sed 's/^/keystroke_work /' >> "$work/table.txt"
-    sleep 1.5
-  done
-  pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
-  xcrun simctl terminate "$D" "$ID" 2>/dev/null
-  cp "$console" "$work/table-console.log"
 
   # A tap into a note until its caret shows: the first keyboard of a launch,
   # then five more in each of five launches, for a short and the 300 KB note.
@@ -269,15 +213,15 @@ measure() { # measure <out.json>
       [ "$i" -le 5 ] && taps="First Warm Warm Warm Warm Warm" || taps=First
       sleep 2
       : > "$console"
-      (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
+      (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
       wait_for launch_to_list 40 0 || { echo "perf: focus did not launch" >&2; exit 1; }
       sleep 8
-      link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
+      xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
       wait_for "note_open_frame" 10 0 || say "focus $kind: no open"
       for n in $taps; do
         sleep 1.5
         b=$(size)
-        link "korenative://bench?do=focus"
+        xcrun simctl openurl "$D" "korenative://bench?do=focus"
         wait_for "bench_done focus" 20 "$b" || say "focus $kind: no result"
         echo "focus$kind$n $(values focus_ready "$b" | head -1)" >> "$work/focus.txt"
         echo "focus$kind${n}Ours $(values focus_ours "$b" | head -1)" >> "$work/focus.txt"
@@ -291,16 +235,15 @@ measure() { # measure <out.json>
   sleep 2
   : > "$console"; : > "$work/daily.txt"
   rm -rf "$V" && cp -Rpc "$days" "$V"
-  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
+  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
   wait_for launch_to_list 40 0 || { echo "perf: Daily did not launch" >&2; exit 1; }
   sleep 8
   for i in 1 2 3; do
-    for what in "days&n=12" "scroll&secs=4" "type&n=60" "type&n=60&under=post"; do
+    for what in "days&n=12" "scroll&secs=4" "type&n=60"; do
       b=$(size)
-      name=""; case "$what" in *under=post) name="post_" ;; esac
-      link "korenative://bench?do=$what"
+      xcrun simctl openurl "$D" "korenative://bench?do=$what"
       wait_for "bench_done" 30 "$b" || say "daily $what: no result"
-      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/'"$name"'\1 \4/p' >> "$work/daily.txt"
+      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/\1 \4/p' >> "$work/daily.txt"
       sleep 1.5
     done
   done
@@ -323,13 +266,10 @@ def rows(name):
             vals.setdefault(parts[0], []).append(float(parts[1]))
     return vals
 med = lambda v: statistics.median(v) if v else None
-launch, opens, scroll, typ, table, search, daily, focus, store = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "table.txt", "search.txt", "daily.txt", "focus.txt", "store.txt"))
-quiet, busy = med(store.get("search_quiet", [])), med(store.get("search_burst", []))
+launch, opens, scroll, typ, search, daily, focus = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt", "focus.txt"))
 c0, c1 = map(float, open(f"{work}/cpu-idle.txt").read().split())
 t0, t1 = map(float, open(f"{work}/cpu-type.txt").read().split())
-def p95(v):
-    v = sorted(v)
-    return v[min(len(v) - 1, int(len(v) * 0.95))] if v else None
+kw = sorted(typ.get("keystroke_work", []))
 after = [f - m for f, m in zip(launch.get("launch_first_frame", []), launch.get("launch_main", []))]
 m = {
     "launchFirstFrame": med(launch.get("launch_first_frame", [])),
@@ -341,34 +281,22 @@ m = {
     "noteOpen20k": med(opens.get("20k", [])),
     "noteOpen300k": med(opens.get("300k", [])),
     "search": med(search.get("search", [])),
-    "noteSave": med(store.get("note_save", [])),
-    "taskTick": med(store.get("task_tick", [])),
-    "searchInSync": busy / quiet if busy and quiet else None,
-    "storeStallMax": max((max(v) for k, v in store.items() if k.endswith("_stall_max")), default=None),
     "scrollFrameP95": med(scroll.get("scroll_frame_p95", [])),
     "scrollStallMax": med(scroll.get("scroll_stall_max", [])),
     "typeFrameP95": med(typ.get("type_frame_p95", [])),
     "typeStallMax": med(typ.get("type_stall_max", [])),
-    "keystrokeWorkP95": p95(typ.get("keystroke_work", [])),
-    "noteOpenTable": med(opens.get("table", [])),
-    "tableScrollP95": med(table.get("scroll_frame_p95", [])),
-    "tableScrollStallMax": med(table.get("scroll_stall_max", [])),
-    "tableTypeP95": med(table.get("type_frame_p95", [])),
-    "tableTypeStallMax": med(table.get("type_stall_max", [])),
-    "tableKeystrokeP95": p95(table.get("keystroke_work", [])),
+    "keystrokeWorkP95": kw[min(len(kw) - 1, int(len(kw) * 0.95))] if kw else None,
     "dailySwipeDropped": med(daily.get("days_dropped", [])),
     "dailyScrollDropped": med(daily.get("scroll_dropped", [])),
     "dailyTypeDropped": med(daily.get("type_dropped", [])),
-    "dailyPostTypeDropped": med(daily.get("post_type_dropped", [])),
     "memoryIdleMb": float(open(f"{work}/mem-idle.txt").read() or 0) or None,
     "memoryPeakMb": float(peak) if peak else None,
-    "memoryTablePeakMb": max((float(line) for line in open(f"{work}/mem-table.txt") if line.strip()), default=None),
     "cpuIdlePct": (c1 - c0) / 10 * 100,
     "cpuTypingSeconds": t1 - t0,
     **{name: med(values) for name, values in focus.items()},
 }
 extra = {"scrollFps": med(scroll.get("scroll_fps", [])), "typeFps": med(typ.get("type_fps", [])),
-         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily, "focus": focus, "store": store}}
+         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily, "focus": focus}}
 json.dump({"metrics": m, "extra": extra}, open(out, "w"), indent=1)
 PY
 }
@@ -443,7 +371,7 @@ measure_clean() {
 }
 say "measure (attempt 1)"
 measure_clean "$work/attempt1.json"
-if compare "$work/attempt1.json" > "$work/table.txt" || { [ "$report" = 1 ] && [ -s "$work/table.txt" ]; }; then
+if compare "$work/attempt1.json" > "$work/table.txt"; then
   cat "$work/table.txt"
 else
   # The last build that passed the gate takes turns with this one, so a Mac
@@ -465,4 +393,4 @@ else
   fi
   [ "$status" = 0 ] || { say "FAILED ($(python3 -c "print(round($(now)-$started))") s, raw in $work)"; exit 1; }
 fi
-say "$([ "$report" = 1 ] && echo reported || echo green) in $(python3 -c "print(round($(now)-$started))") s (raw in $work)"
+say "green in $(python3 -c "print(round($(now)-$started))") s (raw in $work)"

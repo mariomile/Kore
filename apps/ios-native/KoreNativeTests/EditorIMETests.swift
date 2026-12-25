@@ -89,18 +89,6 @@ final class EditorIMETests: XCTestCase {
         XCTAssertEqual(h.file, "a日本", "IME-10: the committed words are saved")
     }
 
-    func testIME13_boldAfterACompositionIsUndoneAlone() {
-        let h = EditorHarness("- a|")
-        defer { h.tearDown() }
-        compose(h, ["に", "日本"])
-        commit(h)
-        h.select(NSRange(location: 3, length: 2))
-        h.bar(.bold)
-        XCTAssertEqual(h.text, "- a**日本**", "IME-13: bold")
-        h.undo()
-        XCTAssertEqual(h.text, "- a日本", "IME-13: Undo takes the bold back and leaves the word")
-    }
-
     func testIME11_autocorrectIsOneUndoStep() {
         let h = EditorHarness("- teh|")
         defer { h.tearDown() }

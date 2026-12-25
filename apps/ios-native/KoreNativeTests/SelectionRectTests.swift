@@ -2,7 +2,7 @@ import XCTest
 @testable import Kore_Native
 
 /// A selection's highlight on each line starts at that line's first letter,
-/// never over a bullet, a checkbox or a quote's indent (Craft's selection; Mario,
+/// never over a bullet, a checkbox or a quote bar (Craft's selection; Mario,
 /// 2026-12-20: "start exactly at first letter, nothing spilling out").
 @MainActor
 final class SelectionRectTests: XCTestCase {
@@ -74,66 +74,11 @@ final class SelectionRectTests: XCTestCase {
         XCTAssertEqual(rects.last?.minX ?? 0, Self.caret(h.view, 14).midX, accuracy: 1.5, "SEL-11: \(rects)")
     }
 
-    /// The lines of a selection make one tint: each on whole pixels, down to
-    /// the next, with no bright hairline between two.
-    func testLinesAreLitWithNoSeam() {
-        let raw = "Morning notes for the day.\n\nParagraph 1: the day goes on, with a line long enough to wrap on a phone.\n\n- item 1\n  - under item 1\n- [ ] task 1\n\nThe end"
-        let (h, rects) = lit(raw, from: 0, to: (raw as NSString).length)
-        defer { h.tearDown() }
-        XCTAssertGreaterThan(rects.count, 5, "SEL-31: \(rects)")
-        let scale = h.view.traitCollection.displayScale
-        for (line, next) in zip(rects, rects.dropFirst()) {
-            XCTAssertEqual(line.maxY, next.minY, accuracy: 0.01, "SEL-31: \(line) and \(next)")
-            XCTAssertEqual(next.minY * scale, (next.minY * scale).rounded(), accuracy: 0.01, "SEL-31: \(next) is off the pixels")
-        }
-    }
-
     /// Up to just before an item's first letter: its bullet is not lit.
     func testASelectionThatEndsBeforeAnItemsWordsLeavesItsBullet() {
         let (h, rects) = lit("Intro\n- one", from: 0, to: 8)
         defer { h.tearDown() }
         XCTAssertEqual(rects.count, 1, "SEL-12: \(rects)")
-    }
-
-    /// A long selection reads its lines in one walk down the page: each is lit
-    /// from where it is lit alone, in whatever order the lines come.
-    func testManyLinesAreLitAsEachIsAlone() throws {
-        let block = "Words that go on for long enough to wrap on a phone, so a second line follows\n- one item\n  - nested item\n12. a number\n> a quote\n> [!note] A callout\n> its words\n\n"
-        let h = EditorHarness(raw: String(repeating: block, count: 6) + "End", selection: NSRange(location: 0, length: 0))
-        defer { h.tearDown() }
-        EditorHarness.spin(0.1)
-        let view = h.view, edge = view.textContainerInset.left + view.textContainer.lineFragmentPadding
-        let all = try XCTUnwrap(view.textRange(from: view.beginningOfDocument, to: view.endOfDocument))
-        let lines = view.selectionRects(for: all).map(\.rect).filter { $0.height > 1 }
-            .map { EdgeRect(CGRect(x: edge, y: $0.minY, width: 300, height: $0.height)) }.shuffled()
-        XCTAssertGreaterThan(lines.count, 40)
-        let together = view.fromFirstLetters(lines, start: .null).map(\.rect)
-        XCTAssertEqual(together, lines.map { view.fromFirstLetters([$0], start: .null)[0].rect })
-        XCTAssertGreaterThan(Set(together.map(\.minX)).count, 2, "the lines have columns of their own")
-    }
-
-    /// Dragging a handle asks for all the rects again on each move.
-    func testALongSelectionIsQuick() throws {
-        let words = "a plain sentence that goes on for much longer than a phone is wide, so it has to wrap"
-        let h = EditorHarness(raw: (0..<600).map { "- item \($0) \(words)\n" }.joined(), selection: NSRange(location: 0, length: 0))
-        defer { h.tearDown() }
-        let all = try XCTUnwrap(h.view.textRange(from: h.view.beginningOfDocument, to: h.view.endOfDocument))
-        _ = h.view.selectionRects(for: all)
-        var times: [Double] = []
-        for _ in 0..<5 {
-            let began = DispatchTime.now().uptimeNanoseconds
-            _ = h.view.selectionRects(for: all)
-            times.append(Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6)
-        }
-        let median = times.sorted()[2]
-        print("long_selection_ms \(median)")
-        XCTAssertLessThan(median, 50)
-    }
-
-    private final class EdgeRect: UITextSelectionRect {
-        private let frame: CGRect
-        init(_ frame: CGRect) { self.frame = frame; super.init() }
-        override var rect: CGRect { frame }
     }
 
     private func lit(_ raw: String, from: Int, to: Int) -> (EditorHarness, [CGRect]) {

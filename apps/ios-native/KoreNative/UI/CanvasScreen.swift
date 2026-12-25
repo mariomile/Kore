@@ -8,9 +8,15 @@ import UIKit
 /// a note card opens its note, a link card its page, a canvas card its board.
 struct CanvasScreen: View {
     let path: String
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
+    @Environment(\.openURL) private var openURL
+    @State private var state: Load = .loading
+
+    enum Load { case loading, failed, ready(CanvasDocument) }
 
     var body: some View {
-        CanvasContent(path: path)
+        content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(token: Tokens.surfaceApp))
             .navigationTitle(CanvasDocument.displayName(path))
@@ -25,28 +31,10 @@ struct CanvasScreen: View {
                         .lineLimit(1)
                 }
             }
-    }
-}
-
-/// The board itself, of a canvas of the vault or of one outside it.
-struct CanvasContent: View {
-    let path: String
-    var outside: OutsideFile? = nil
-    /// Goes up when the file changed on disk.
-    var revision = 0
-    @Environment(VaultStore.self) private var store
-    @Environment(\.openNote) private var openNote
-    @Environment(\.openURL) private var openURL
-    @State private var state: Load = .loading
-
-    private enum Load { case loading, failed, ready(CanvasDocument) }
-    private struct Reading: Equatable { let path: String, revision: Int }
-
-    var body: some View {
-        board.task(id: Reading(path: path, revision: revision)) { await load() }
+            .task(id: path) { await load() }
     }
 
-    @ViewBuilder private var board: some View {
+    @ViewBuilder private var content: some View {
         switch state {
         case .loading:
             Text("Loading canvas…").font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
@@ -60,7 +48,7 @@ struct CanvasContent: View {
             }
         case .ready(let canvas):
             ZoomBoard(size: board(canvas).size) {
-                CanvasBoardView(canvas: canvas, area: board(canvas), outside: outside, open: open)
+                CanvasBoardView(canvas: canvas, area: board(canvas), open: open)
                     .environment(store)
             }
             .ignoresSafeArea(.container, edges: .bottom)
@@ -74,22 +62,18 @@ struct CanvasContent: View {
     }
 
     private func load() async {
-        let url = outside?.url ?? store.vault.url(for: path)
+        let url = store.vault.url(for: path)
         let parsed: CanvasDocument? = await Task.detached(priority: .userInitiated) {
             guard let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             return try? CanvasDocument.parse(source)
         }.value
-        // Half written by the app that saves it: the board shown stays.
-        if parsed == nil, case .ready = state { return }
         state = parsed.map(Load.ready) ?? .failed
     }
 
     private func open(_ node: CanvasDocument.Node) {
         switch node.kind {
         case .file(let file, let subpath):
-            if let outside {
-                openNote(link: subpath.map { file + "#" + $0 } ?? file, from: outside, in: store)
-            } else if FileRoute.opens(file) {
+            if FileRoute.opens(file) {
                 openNote.route(FileRoute.of(file))
             } else if file.lowercased().hasSuffix(".md") {
                 openNote(link: subpath.map { file + "#" + $0 } ?? file, in: store)
@@ -181,7 +165,6 @@ private final class FittingScroll: UIScrollView {
 private struct CanvasBoardView: View {
     let canvas: CanvasDocument
     let area: CGRect
-    let outside: OutsideFile?
     let open: (CanvasDocument.Node) -> Void
     private var origin: CGPoint { area.origin }
 
@@ -216,7 +199,7 @@ private struct CanvasBoardView: View {
                     .position(local(layout.middle))
             }
             ForEach(canvas.nodes.filter { !$0.isGroup }) { node in
-                CanvasCard(node: node, outside: outside, open: open).offset(place(node.frame.origin))
+                CanvasCard(node: node, open: open).offset(place(node.frame.origin))
             }
         }
         .frame(width: area.width, height: area.height, alignment: .topLeading)
@@ -239,10 +222,6 @@ enum CanvasPalette {
         return UInt32(hex, radix: 16).map(rgb)
     }
 
-    /// A card's or group's edge, a hairline: the colour is in its wash, the
-    /// edge only says where it ends.
-    static func edge(_ tint: Color?) -> Color { tint?.opacity(0.55) ?? Color(token: Tokens.rule) }
-
     private static func rgb(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
@@ -253,9 +232,9 @@ private struct GroupFrame: View {
 
     var body: some View {
         let tint = CanvasPalette.color(node.color)
-        RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous)
+        RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
             .fill(tint.map { $0.opacity(0.06) } ?? Color(token: Tokens.surface).opacity(0.4))
-            .decoration(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).strokeBorder(CanvasPalette.edge(tint), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2))
             .frame(width: node.frame.width, height: node.frame.height)
             .overlay(alignment: .topLeading) {
                 if case .group(let label?) = node.kind {
@@ -268,15 +247,12 @@ private struct GroupFrame: View {
 
 private struct CanvasCard: View {
     let node: CanvasDocument.Node
-    /// The canvas, when it is outside the vault: its cards show the files
-    /// beside it, never the vault's.
-    let outside: OutsideFile?
     let open: (CanvasDocument.Node) -> Void
     @Environment(VaultStore.self) private var store
 
     var body: some View {
         let tint = CanvasPalette.color(node.color)
-        let shape = RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
         Group {
             switch node.kind {
             case .text(let text): textCard(text)
@@ -286,9 +262,9 @@ private struct CanvasCard: View {
             }
         }
         .frame(width: node.frame.width, height: node.frame.height, alignment: .topLeading)
-        .background(shape.fill(Color(token: Tokens.surface)).decoration(shape.fill(tint?.opacity(0.08) ?? .clear)))
+        .background(shape.fill(Color(token: Tokens.surface)).overlay(shape.fill(tint?.opacity(0.08) ?? .clear)))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(CanvasPalette.edge(tint), lineWidth: 1).allowsHitTesting(false))
+        .overlay(shape.strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2).allowsHitTesting(false))
         .contentShape(shape)
     }
 
@@ -304,9 +280,7 @@ private struct CanvasCard: View {
 
     /// One line of a text card: headings, bullets and inline Markdown.
     @ViewBuilder private static func line(_ raw: String) -> some View {
-        // A quote or a callout reads as its words, not as its marks.
-        let trimmed = raw.replacingOccurrences(of: #"^\s*(?:>\s?)+(?:\[![\w-]+\][+-]?\s*)?"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
             Color.clear.frame(height: 6)
         } else if let level = trimmed.firstIndex(where: { $0 != "#" }).map({ trimmed.distance(from: trimmed.startIndex, to: $0) }),
@@ -344,9 +318,7 @@ private struct CanvasCard: View {
 
     /// Inline Markdown; a line with a `#tag` draws its tags as pills, as
     /// the note cards do.
-    private static func inline(_ raw: String) -> Text {
-        // A link reads as its alias, or its note's name.
-        let text = raw.replacingOccurrences(of: #"\[\[(?:[^\]|]*\|)?([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
+    private static func inline(_ text: String) -> Text {
         if let tag = try? NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#),
            case let ns = text as NSString, case let matches = tag.matches(in: text, range: NSRange(location: 0, length: ns.length)), !matches.isEmpty {
             var result = Text(verbatim: "")
@@ -357,8 +329,8 @@ private struct CanvasCard: View {
             }
             return Text("\(result)\(Text(verbatim: ns.substring(from: at)))")
         }
-        var parsed = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-        for run in parsed.runs where run.link != nil { parsed[run.range].underlineStyle = Text.LineStyle.koreLink }
+        let plain = text.replacingOccurrences(of: #"\[\[([^\]|]+)\|?([^\]]*)\]\]"#, with: "$1", options: .regularExpression)
+        let parsed = (try? AttributedString(markdown: plain, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(plain)
         return Text(parsed)
     }
 
@@ -366,7 +338,7 @@ private struct CanvasCard: View {
         if file.lowercased().hasSuffix(".md") {
             noteCard(file, subpath: subpath)
         } else if VaultFile.Kind(extension: (file as NSString).pathExtension) == .image,
-                  let image = UIImage(contentsOfFile: url(of: file).path) {
+                  let image = UIImage(contentsOfFile: store.vault.url(for: file).path) {
             Image(uiImage: image).resizable().scaledToFit()
                 .frame(width: node.frame.width, height: node.frame.height)
                 .onTapGesture { open(node) }
@@ -389,45 +361,51 @@ private struct CanvasCard: View {
     }
 
     private func noteCard(_ file: String, subpath: String?) -> some View {
-        let note = outside == nil ? store.resolve(file) : nil
-        let text = excerpt(file)
+        let note = store.resolve(file)
         let title = note?.displayTitle ?? ((file as NSString).lastPathComponent as NSString).deletingPathExtension
         return Button { open(node) } label: {
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                HStack(spacing: 6) {
-                    KoreIcon(name: "Note", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Tokens.space2) {
                     Text(subpath.map { "\(title) › \($0)" } ?? title)
                         .font(.inter(14, .semibold)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    KoreIcon(name: "ExternalLink", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                 }
-                if outside == nil ? note == nil : text == nil {
-                    Text(outside == nil ? "This note isn’t in the vault." : "Kore can’t read this note from here.").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                .padding(.horizontal, Tokens.space4).padding(.vertical, Tokens.space2)
+                .background(Color(token: Tokens.surfaceHover))
+                if note == nil {
+                    Text("This note isn’t in the vault.").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .padding(.horizontal, Tokens.space4).padding(.vertical, Tokens.space3)
                 } else {
-                    NoteLines(markdown: text ?? "", title: note?.title ?? title, size: 13, bullets: true, limit: 40)
+                    VStack(alignment: .leading, spacing: Tokens.space1) {
+                        ForEach(Array(excerpt(file).components(separatedBy: "\n").prefix(40).enumerated()), id: \.offset) { _, line in
+                            Self.line(line)
+                        }
+                    }
+                    .textRenderer(ChipRenderer())
+                    .padding(.horizontal, Tokens.space4).padding(.vertical, Tokens.space3)
                 }
             }
-            .padding(.horizontal, Tokens.space4).padding(.vertical, Tokens.space3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .buttonStyle(RowPressStyle())
         .accessibilityLabel("Open \(title)")
     }
 
-    /// The start of the note's body, without its frontmatter.
-    private func excerpt(_ file: String) -> String? {
-        guard let text = try? (outside == nil ? store.vault.read(file) : outside?.linked(file)?.text()) else { return nil }
-        return String(NoteText.splitFrontmatter(text).1.prefix(1500))
-    }
-
-    private func url(of file: String) -> URL {
-        outside.map { $0.folder.appendingPathComponent(file) } ?? store.vault.url(for: file)
+    /// The note's body, frontmatter and its own title heading left out.
+    private func excerpt(_ file: String) -> String {
+        guard let text = try? store.vault.read(file) else { return "" }
+        var body = String(NoteText.splitFrontmatter(text).1).trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.hasPrefix("# "), let end = body.firstIndex(of: "\n") { body = String(body[end...]).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return String(body.prefix(1500))
     }
 
     private func linkCard(_ url: String) -> some View {
         Button { open(node) } label: {
             VStack(alignment: .leading, spacing: Tokens.space1) {
                 HStack(spacing: 6) {
-                    KoreIcon(name: "Globe", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
-                    Text(URL(string: url)?.host() ?? url).font(.inter(14, .semibold)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    KoreIcon(name: "Link", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(URL(string: url)?.host() ?? url).font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                 }
                 Text(url).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
             }

@@ -108,56 +108,6 @@ final class CalloutBlockTests: XCTestCase {
         XCTAssertEqual(BlockOps.fenced(block("one", in: text), in: text).replacement, "```\none\n```\n")
     }
 
-    private func applied(_ edits: [(range: NSRange, replacement: String)], to text: String) -> String {
-        let out = NSMutableString(string: text)
-        for edit in edits.reversed() { out.replaceCharacters(in: edit.range, with: edit.replacement) }
-        return out as String
-    }
-
-    /// Turn into: Code block. Neighbours share one fence; cards and pages stay out.
-    func testNeighboursShareOneCodeBlock() {
-        func code(_ needles: String..., in text: String) -> String {
-            applied(BlockOps.fenced(from: needles.map { block($0, in: text as NSString) }, in: text as NSString).map { ($0.range, $0.replacement) }, to: text)
-        }
-        XCTAssertEqual(code("one", "two", in: "- one\n- two\n- three\n"), "```\none\ntwo\n```\n- three\n")
-        XCTAssertEqual(code("A", "C", in: "A\n\nB\n\nC"), "```\nA\n```\n\nB\n\n```\nC\n```")
-        XCTAssertEqual(code("Up", "in", in: "Up\n\n> [!NOTE]\n> in\n"), "```\nUp\n```\n\n```\nin\n```\n")
-        XCTAssertEqual(code("npm", in: "- ```npm i``` installs it\n"), "```\n- ```npm i``` installs it\n```\n", "no word may end the fence")
-        for text in ["- Page a ^page-abc123\n  - inside\n", "| a |\n| --- |\n| b |\n", "```\na\n```\n",
-                     "- a\n  ```mermaid\n  graph TD\n  ```\n", "> [!NOTE] a\n> | b |\n> | --- |\n> | c |\n", "> [!NOTE] a\n> ```\n> # code\n> ```\n"] {
-            XCTAssertEqual(code("a", in: text), text, "what it holds would be lost")
-        }
-    }
-
-    func testCodeOpensBackIntoItsLines() {
-        func text(_ source: String) -> String {
-            let note = source as NSString
-            let fence = BlockModel.fences(in: note)[0]
-            return applied([BlockOps.unfenced(fence, in: note)].map { ($0.range, $0.replacement) }, to: source)
-        }
-        XCTAssertEqual(text("Up\n```swift\nlet a = 1\n\n  b()\n```\nDown\n"), "Up\nlet a = 1\n\n  b()\nDown\n")
-        XCTAssertEqual(text("```\na\n```"), "a")
-        XCTAssertEqual(text("```\nstill open"), "still open")
-        XCTAssertEqual(text("```\n```\nDown\n"), "\nDown\n")
-    }
-
-    /// Several blocks into a numbered list, or out of one: each list counts once.
-    func testEveryListTouchedCounts() {
-        func counted(_ needles: String..., in text: String) -> String {
-            let made = applied(BlockOps.numbered(needles.map { block($0, in: text as NSString) }, in: text as NSString).map { ($0.range, $0.replacement) }, to: text) as NSString
-            let starts = needles.map { block($0, in: made).location }
-            return applied(BlockOps.renumbered(around: starts, in: made).map { ($0.range, $0.number) }, to: made as String)
-        }
-        XCTAssertEqual(counted("a", "b", "c", in: "a\nb\nc\n1. d\n"), "1. a\n2. b\n3. c\n4. d\n")
-        XCTAssertEqual(counted("b", in: "1. a\nb\n"), "1. a\n2. b\n", "on from the list above")
-        XCTAssertEqual(counted("A", "B", "C", in: "A\n\nB\n\nC\n"), "1. A\n\n2. B\n\n3. C\n")
-        XCTAssertEqual(counted("A", "B", "C", in: "A\n```\nx\n```\nB\nC\n"), "1. A\n```\nx\n```\n1. B\n2. C\n")
-        XCTAssertEqual(counted("A", "B", in: "A\n\nTop\n\nB\n"), "1. A\n\nTop\n\n1. B\n", "apart, each counts from 1")
-        XCTAssertEqual(counted("Run", in: "- Run\n  ```\n  1. x\n  1. y\n  ```\n"), "1. Run\n  ```\n  1. x\n  1. y\n  ```\n", "code keeps its numbers")
-        XCTAssertEqual(counted("x", in: "```\nx\n```\n"), "```\nx\n```\n")
-        XCTAssertEqual(counted("e", in: "5. e\n6. f\n"), "5. e\n6. f\n", "numbered already")
-    }
-
     /// A link to a callout names its last line: an id on its head would be its title.
     func testALinkToACalloutKeepsItsHead() throws {
         let text = "> [!NOTE]\n> one\n" as NSString

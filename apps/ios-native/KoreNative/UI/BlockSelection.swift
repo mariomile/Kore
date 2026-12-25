@@ -800,7 +800,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         Haptics.impact(.light)
     }
 
-    func copy() {
+    func copyBlocks() {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
         RichText.copy(BlockOps.markdown(of: starts.map { editor.blockRange(at: $0) }, in: text))

@@ -79,7 +79,7 @@ enum BlockVerb: Hashable {
         case .askAI: .act(closesFirst: true, keepsSelection: true) { $0.askAI() }
         case .zoom: .act(closesFirst: true, keepsSelection: true) { $0.zoom() }
         case .duplicate: .act(closesFirst: false, keepsSelection: false) { $0.duplicate() }
-        case .copy: .act(closesFirst: false, keepsSelection: false) { $0.copy() }
+        case .copy: .act(closesFirst: false, keepsSelection: false) { $0.copyBlocks() }
         case .copyLink: .act(closesFirst: false, keepsSelection: false) { $0.copyLink() }
         case .copyText: .act(closesFirst: false, keepsSelection: false) { $0.copyWords() }
         case .editText: .act(closesFirst: true, keepsSelection: true) { $0.editWords() }

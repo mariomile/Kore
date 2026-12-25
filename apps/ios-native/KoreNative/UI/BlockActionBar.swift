@@ -55,8 +55,8 @@ struct BlockActionBar: View {
         Group {
             key(.escape) { $0.clear() }
             key(.delete) { $0.remove() }
-            key("c", .command) { $0.copy() }
-            key("x", .command) { $0.copy(); $0.remove() }
+            key("c", .command) { $0.copyBlocks() }
+            key("x", .command) { $0.copyBlocks(); $0.remove() }
             key("]", .command) { step(1, $0) }
             key("[", .command) { step(-1, $0) }
             key(.tab) { step(1, $0) }

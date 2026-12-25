@@ -1067,15 +1067,16 @@ final class NoteTextView: HistoryTextView {
     /// The tint and handles of a selection start and end where the caret
     /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
     /// starts at its words (`fromFirstLetters`), one tint with no seam
-    /// (`seamless`). The selection itself moves off the letters' ink for its
-    /// handles (`handleEdges`) and has its lines near the screen alone
-    /// (`nearScreen`); a found word's wash, a held link's glow or a part of a
-    /// long selection UIKit asks for has all of its own.
-    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        guard !range.isEmpty else { return super.selectionRects(for: range) }
+    /// (`seamless`). The selection itself (`selection(drawnBy:)`) moves off the
+    /// letters' ink for its handles (`handleEdges`) and has its lines near the
+    /// screen alone (`nearScreen`); a found word's wash or a held link's glow
+    /// has all of its own.
+    override func selectionRects(for asked: UITextRange) -> [UITextSelectionRect] {
+        guard !asked.isEmpty else { return super.selectionRects(for: asked) }
+        let selected = selection(drawnBy: asked), range = selected ?? asked
         var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
         var near = range
-        if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
+        if selected != nil {
             (start, end) = handleEdges(for: range, start: start, end: end)
             near = nearScreen(range)
         }

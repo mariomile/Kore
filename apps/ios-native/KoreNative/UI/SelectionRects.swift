@@ -78,6 +78,19 @@ extension NoteTextView {
 
     // MARK: A selection longer than the screen
 
+    /// The selection, when `range` is what UIKit asks for to draw it: all of
+    /// it, or of a long one what TextKit's viewport holds. Answered with that
+    /// part alone, UIKit put the start handle on the part's first line, and the
+    /// lines a scroll brought in above it stayed bare.
+    func selection(drawnBy range: UITextRange) -> UITextRange? {
+        guard let selected = selectedTextRange else { return nil }
+        let whole = characters(of: selected), asked = characters(of: range)
+        if asked == whole { return selected }
+        guard asked.length > 0, NSIntersectionRange(asked, whole) == asked, let shown = textOnScreen(around: 0) else { return nil }
+        let inView = NSIntersectionRange(whole, shown)
+        return inView.length > 0 && NSIntersectionRange(asked, inView) == inView ? selected : nil
+    }
+
     /// The part of the selection UIKit lights: its lines near the screen, laid
     /// out. TextKit has rects for lines it laid out alone, so a long selection
     /// was lit where the page stood when it was made and nowhere else

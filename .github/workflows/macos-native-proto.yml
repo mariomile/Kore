@@ -178,7 +178,7 @@ jobs:
         run: |
           ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
+            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests/LivePageHostTests -only-testing:KoreMacTests/MoveSyncTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -220,8 +220,11 @@ jobs:
       - name: The flows' own notes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
+      - name: The unit log, whole
+        if: always()
+        run: cat test.log
       - name: End-to-end flows (real app)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ false }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &

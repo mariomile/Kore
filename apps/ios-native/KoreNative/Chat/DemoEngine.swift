@@ -100,7 +100,7 @@ struct DemoEngine: ChatEngine {
     static var pagesOn: Bool { UserDefaults.standard.bool(forKey: "KoreDemoPages") }
 
     private func runPages(_ tools: VaultTools, _ history: [ChatMessage], _ continuation: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws {
-        guard let guide = tools.pages?.guide, let page = PageTools.example(in: guide) else { return }
+        guard let guide = tools.pages?.guide, let page = LivePageFile.example(in: guide) else { return }
         guard let made = history.flatMap(\.activity).last(where: { $0.page != nil })?.page else {
             _ = await tools.answer("list_collection", input: ["tag": "project"], continuation)
             continuation.yield(.calling(PageTools.make))

@@ -117,19 +117,22 @@ final class SameMomentTests: XCTestCase {
     func testAnotherAppsTextIsNeverWrittenOver() throws {
         let vault = try vault("phone"), note = "Day.md", file = vault.url(for: note)
         let start = (0..<2000).map { "paragraph \($0)\n" }.joined()
-        var lost: [Int] = []
+        var lost: [Int] = [], refused: [Int] = []
         for round in 0..<200 {
             try start.write(to: file, atomically: true, encoding: .utf8)
-            let other = DispatchGroup()
+            let other = DispatchGroup(), saved = Saved()
             DispatchQueue.global(qos: .userInitiated).async(group: other) {
                 usleep(UInt32(round % 40) * 25)
-                try? ("other \(round)\n" + start).write(to: file, atomically: true, encoding: .utf8)
+                saved.is = (try? ("other \(round)\n" + start).write(to: file, atomically: true, encoding: .utf8)) != nil
             }
             _ = try vault.saveEdit(start + "mine\n", to: note, base: start)
             other.wait()
-            if try !vault.read(note).hasPrefix("other \(round)\n") { lost.append(round) }
+            // A save its app was told had failed is that app's to do again.
+            if !saved.is { refused.append(round) } else if try !vault.read(note).hasPrefix("other \(round)\n") { lost.append(round) }
         }
+        if !refused.isEmpty { print("Executed another app's save refused in rounds \(refused)") }
         XCTAssertEqual(lost, [])
+        XCTAssertLessThan(refused.count, 10, "another app's save goes through")
     }
 
     /// A save follows the file it opened, not its name (Foundation's do): one

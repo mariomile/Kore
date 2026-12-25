@@ -239,13 +239,38 @@ enum BlockOps {
         }
     }
 
+    /// One step in or out for `blocks`, picked whole and in text order: those
+    /// that move, and the edits. Words with no item among them go into the item
+    /// above and come out of it, as with Tab. `lead` as in `movable`.
+    static func steps(of blocks: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange],
+                      lead: (_ line: NSRange) -> Int = { _ in 0 }) -> (blocks: [NSRange], edits: [Edit]) {
+        guard let whole = whole(blocks), case let first = text.lineRange(for: NSRange(location: whole.location, length: 0)) else { return ([], []) }
+        if step > 0 || isSetIn(first, after: lead(first), in: text), items(in: whole, of: text, fences: fences).isEmpty,
+           let edits = ItemText.step(whole, back: step < 0, in: text) { return (blocks, edits) }
+        let moving = movable(blocks, by: step, in: text, fences: fences, lead: lead)
+        return (moving, moving.flatMap { shifts(ofEachLineIn: $0, by: step, unit: unit, in: text, lead: lead) })
+    }
+
+    /// Whether `steps` moves something. Asked on every change of the selection:
+    /// it stops at the first block, and looks at the lines above each once.
+    static func canStep(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
+        let walks = LazyWalks()
+        if blocks.contains(where: { !movable([$0], by: step, in: text, fences: fences, walks: walks).isEmpty }) { return true }
+        return step > 0 && whole(blocks).map { ItemText.canStep($0, back: false, in: text, fences: fences) } == true
+    }
+
+    /// From the first of `blocks` to the last.
+    private static func whole(_ blocks: [NSRange]) -> NSRange? {
+        blocks.first.flatMap { first in blocks.last.map { NSUnionRange(first, $0) } }
+    }
+
     /// What one step moves of `blocks`, picked whole and in text order. A block
     /// inside another moved with it. One that isn't an item only comes out, from
     /// under the item it is set in under; else the items it holds move. `lead`
     /// is how much of a line's indent an open page hides: no level of its own.
     /// With `walks`, asking block by block looks at the lines above each once.
-    static func movable(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
-                        walks: LazyWalks = LazyWalks(), lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [NSRange] {
+    private static func movable(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
+                                walks: LazyWalks = LazyWalks(), lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [NSRange] {
         func isNested(_ line: NSRange) -> Bool { isSetIn(line, after: lead(line), in: text) }
         var end = 0
         return blocks.flatMap { block -> [NSRange] in
@@ -488,6 +513,10 @@ enum BlockOps {
 
     // MARK: Numbered lists
 
+    /// What an edit did to the items it is about: moved them past others,
+    /// changed their level, or wrote them.
+    enum ListChange { case moved, shifted, written }
+
     /// Numbered items count by position, as Tauri's ordered lists do: each
     /// depth of the list around `location` counts up from its first item's
     /// number (a nested list from 1). `start` keeps a top-level list's first
@@ -497,9 +526,9 @@ enum BlockOps {
         counted(list(around: location, in: text), around: [location], in: text, start: start)
     }
 
-    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
-    /// `isReordered` is false when no item can have passed another.
-    static func renumbered(around starts: [Int], isReordered: Bool = true, in text: NSString) -> [(range: NSRange, number: String)] {
+    /// `renumbered` for every list the blocks starting at `starts` (in text
+    /// order) are in, after a `change` to them.
+    static func renumbered(around starts: [Int], after change: ListChange = .moved, in text: NSString) -> [(range: NSRange, number: String)] {
         var end = 0
         return starts.flatMap { start -> [(range: NSRange, number: String)] in
             guard start >= end else { return [] }
@@ -507,7 +536,7 @@ enum BlockOps {
             // (Right under a list, a paragraph finds that list again.)
             guard let last = lines.last, NSMaxRange(last) > end else { return [] }
             end = NSMaxRange(last)
-            return counted(lines, around: starts, isReordered: isReordered, in: text)
+            return counted(lines, around: starts, after: change, in: text)
         }
     }
 
@@ -551,9 +580,10 @@ enum BlockOps {
 
     /// The numbers of a list's `lines` that don't count on, and what they become.
     /// After a blank line an item written `1.` starts a count of its own; of
-    /// `isReordered` ones only when the count before it starts at 1 too: else a
-    /// move put it there. One at `places` was just written and counts on.
-    private static func counted(_ lines: [NSRange], around places: [Int], isReordered: Bool = true, in text: NSString,
+    /// moved ones only when the count before it starts at 1 too: else the move
+    /// put it there. One at `places` was just written and counts on; one whose
+    /// level changed leaves its number there, and starts at 1 with none to go on from.
+    private static func counted(_ lines: [NSRange], around places: [Int], after change: ListChange = .moved, in text: NSString,
                                 start: Int? = nil) -> [(range: NSRange, number: String)] {
         let widths = lines.map { BlockModel.width(ofLine: $0, in: text) }
         let top = widths.compactMap { $0 }.min() ?? 0
@@ -574,10 +604,11 @@ enum BlockOps {
             }
             let digits = words[marker].drop { $0 == " " || $0 == "\t" }
             let own = Int(digits) ?? 1
-            if isAfterBlank, own == 1, let count = counts[width], count.first == 1 || !isReordered && !isPlace(line) { counts[width] = nil }
+            if isAfterBlank, own == 1, let count = counts[width], count.first == 1 || change != .moved && !isPlace(line) { counts[width] = nil }
             // A nested list starts at 1, but words of an item can start with any
             // number (`1999. It rained`).
-            let number = counts[width]?.next ?? (width == top ? start ?? own : digits.count > 3 || isAfterBlank && !isPlace(line) ? own : 1)
+            let isKept = width == top ? change != .shifted || line == lines[0] || !isPlace(line) : isAfterBlank && !isPlace(line)
+            let number = counts[width]?.next ?? (width == top ? start : nil) ?? (isKept || digits.count > 3 ? own : 1)
             if width == top { start = nil }
             counts[width] = (number + 1, counts[width]?.first ?? own)
             if number != own {

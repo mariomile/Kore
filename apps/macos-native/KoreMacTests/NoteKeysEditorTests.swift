@@ -120,7 +120,7 @@ final class NoteKeysEditorTests: XCTestCase {
         case .forwardDelete: view.doCommand(by: #selector(NSResponder.deleteForward(_:)))
         case .tab: view.doCommand(by: #selector(NSResponder.insertTab(_:)))
         case .backtab: view.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
-        case .numbers: _ = view.onBlockKey?(.numbers)
+        case .numbers: _ = view.session?.run(.numbers)
         case .type(let words):
             for letter in words { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
         // Typed already: what it finds first is what Return picks.

@@ -97,6 +97,7 @@ private struct Draft {
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
     private var isCounted = false
+    private var isShifted = false
     private(set) var outcome: NoteKeys.Outcome
 
     init(_ page: NoteKeys.Page) {
@@ -134,7 +135,7 @@ private struct Draft {
         guard isCounted else { return [] }
         let lists = selection.length == 0 ? [caret]
             : BlockOps.items(in: text.lineRange(for: selection), of: text, fences: BlockModel.fences(in: text)).map(\.location)
-        return BlockOps.renumbered(around: lists, isReordered: false, in: text).map { Edit(range: $0.range, text: $0.number, caret: $0.range.location) }
+        return BlockOps.renumbered(around: lists, after: isShifted ? .shifted : .written, in: text).map { Edit(range: $0.range, text: $0.number, caret: $0.range.location) }
     }
 
     // MARK: Return
@@ -628,6 +629,7 @@ private struct Draft {
 
     /// The item and what is under it, one level in or out; in a quote its line alone.
     private mutating func shift(_ item: NoteLine.Item, by step: Int) {
+        isShifted = true
         if item.isQuoted {
             let isTab = item.indent.length > 0 && text.character(at: item.indent.location) == 9
             let out = isTab ? 1 : min(2, item.indent.length)
@@ -647,6 +649,7 @@ private struct Draft {
         let lines = text.lineRange(for: selection)
         guard let shifts = BlockOps.shifts(of: lines, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
         move(lines, by: shifts)
+        isShifted = true
         return true
     }
 }

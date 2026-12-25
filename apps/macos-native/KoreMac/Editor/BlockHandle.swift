@@ -541,22 +541,21 @@ extension EditorSession {
         }
     }
 
-    /// One step of the note's own indent deeper or shallower for every line of
-    /// `blocks` (in text order, none inside another), written as one edit, and
-    /// their numbered lists counted again. Where `selection` is then; nil when
-    /// nothing moved.
+    /// One step deeper or shallower for `blocks` (`BlockOps.steps`), written as
+    /// one edit, and their numbered lists counted again. Where `selection` is
+    /// then; nil when nothing moved.
     func nest(_ blocks: [NSRange], by step: Int, keeping selection: NSRange) -> NSRange? {
         guard let view = textView else { return nil }
         let text = view.string as NSString
         let zoomed = styler.zoomedItem(in: text)
         let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
         // A step starts after what an open page hides, and never moves its title.
-        let moves = blocks.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) { zoomed?.lead(of: $0, in: text) ?? 0 } }
-            .filter { edit in zoomed.map { !NSLocationInRange(edit.range.location, $0.root) } ?? true }
+        let moving = BlockOps.steps(of: blocks, by: step, unit: unit, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
+        let moves = moving.edits.filter { edit in zoomed.map { !NSLocationInRange(edit.range.location, $0.root) } ?? true }
         guard let whole = BlockOps.merged(moves, in: text), replace(whole.range, with: whole.replacement) else { return nil }
-        let starts = BlockOps.moved(blocks.map(\.location), by: moves)
+        let starts = BlockOps.moved(moving.blocks.map(\.location), by: moves)
         if step > 0 { for start in starts { openBullets(over: start) } }
-        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.string as NSString).map { ($0.range, $0.number) }
+        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: starts, after: .shifted, in: view.string as NSString).map { ($0.range, $0.number) }
         if let counted = BlockOps.merged(numbers, in: view.string as NSString) { replace(counted.range, with: counted.replacement) }
         let ends = [moves, numbers].reduce([selection.location, NSMaxRange(selection)]) { BlockOps.moved($0, by: $1) }
         return NSRange(location: ends[0], length: ends[1] - ends[0])

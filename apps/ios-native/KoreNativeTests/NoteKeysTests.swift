@@ -57,20 +57,25 @@ final class NoteKeysTests: XCTestCase {
         let cases: [(blocks: [String], step: Int, text: String, expect: String)] = [
             (["a", "  - b", "c"], 1, "- a\n  - b\n\nc\n", "  - a\n    - b\n\nc\n"),
             (["a", "Words", "last"], -1, "- a\n  - b\n\nWords\n\n  - last\n", "- a\n- b\n\nWords\n\n- last\n"),
-            (["set in"], -1, "- a\n  set in\n", "- a\nset in\n"),
+            (["set in"], -1, "- a\n  set in\n", "- a\n\nset in\n"),
+            (["b", "c"], 1, "- a\n\nb\n\nc\n\nd\n", "- a\n\n  b\n\n  c\n\nd\n"),
+            (["b"], 1, "1. a\n\nb\n\n2. c\n", "1. a\n\n   b\n\n2. c\n"),
+            (["b"], -1, "1. a\n\n   b\n\n2. c\n", "1. a\n\nb\n\n2. c\n"),
+            (["b"], 1, "a\n\nb\n", "a\n\nb\n"),
+            (["b", "- c"], 1, "- a\n\nb\n- c\n", "- a\n\nb\n  - c\n"),
             (["```", "  - b"], -1, "```\n  code\n```\n- a\n  - b\n", "```\n  code\n```\n- a\n- b\n"),
         ]
         for (blocks, step, text, expect) in cases {
             let note = text as NSString, unit = BlockModel.indentUnit(note), fences = BlockModel.fences(in: note)
             let ranges = blocks.map { BlockModel.block(at: note.lineRange(for: NSRange(location: note.range(of: $0).location, length: 0)), in: note, fences: fences) }
-            let edits = BlockOps.movable(ranges, by: step, in: note, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: note) }
+            let edits = BlockOps.steps(of: ranges, by: step, unit: unit, in: note, fences: fences).edits
             let whole = BlockOps.merged(edits, in: note)
             XCTAssertEqual(whole.map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text, expect, "\(blocks) by \(step)")
         }
     }
 
     /// A step out takes back a step in, over the whole note, as often as it is
-    /// pressed: by the bar (`shifts`) and over blocks (`movable`).
+    /// pressed: by the bar (`shifts`) and over blocks (`steps`).
     func testOutdentTakesEveryIndentBack() {
         let texts = ["Words\n- a\n- b\n", "- a\n  - b\n- c", "- p\n    - a\n", "- a\n\n    - b\n", "- p\n  - a\n    - b\n", "- a\n\t- b\n",
                      "1. one\n2. two\n\n- - -\n* * *\n", "# T\n\n    let x\n\n- a\n",
@@ -103,7 +108,7 @@ final class NoteKeysTests: XCTestCase {
         let start = Date()
         let moved = stepped(text, by: 1, isBlocks: true)
         XCTAssertTrue(moved.hasSuffix("  4000. item\n"))
-        let note = moved as NSString, starts = BlockOps.movable([NSRange(location: 0, length: note.length)], by: 1, in: note, fences: []).map(\.location)
+        let note = moved as NSString, starts = BlockOps.steps(of: [NSRange(location: 0, length: note.length)], by: 1, unit: "  ", in: note, fences: []).blocks.map(\.location)
         XCTAssertEqual(starts.count, 4000)
         XCTAssertTrue(BlockOps.renumbered(around: starts, in: note).isEmpty)
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
@@ -115,7 +120,7 @@ final class NoteKeysTests: XCTestCase {
             ?? BlockModel.blocks(in: all, of: note) { line in
                 BlockModel.isBlank(note.substring(with: line)) ? nil : BlockModel.block(at: line, in: note, fences: fences, walks: walks)
             }
-        let edits = isBlocks ? BlockOps.movable(blocks, by: step, in: note, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: note) }
+        let edits = isBlocks ? BlockOps.steps(of: blocks, by: step, unit: unit, in: note, fences: fences).edits
             : BlockOps.shifts(of: all, by: step, unit: unit, in: note, fences: fences) ?? []
         return BlockOps.merged(edits, in: note).map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text
     }

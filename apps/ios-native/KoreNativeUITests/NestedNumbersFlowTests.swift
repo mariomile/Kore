@@ -87,7 +87,7 @@ final class NestedNumbersFlowTests: XCTestCase {
     /// Words under an item go into it with Indent and come out with Outdent.
     func testWordsGoIntoTheItemAbove() {
         open("# Numbers\n\n- Weekend plan\n\nBoots and a coat.\n")
-        write(at: firstRow + 42)
+        write(at: firstRow + 34)
         press("indent")
         expect("# Numbers\n\n- Weekend plan\n\n  Boots and a coat.", "Indent takes the words into the item")
         shot("words-in")
@@ -118,7 +118,7 @@ final class NestedNumbersFlowTests: XCTestCase {
         p(1)
         shot("counted")
         write(at: firstRow)
-        app.typeKey("z", modifierFlags: .command)
+        app.undoByShaking()
         expect(Self.pasted, "one Undo gives the words back")
     }
 
@@ -131,7 +131,7 @@ final class NestedNumbersFlowTests: XCTestCase {
         let wanted = "# Numbers\n\n- Weekend plan\n  1. **Pack**\n\n     Boots and a coat.\n\n     **2. Tickets**\n\n     Two for the train.\n\n     **3. Keys**\n\n     Under the pot.\n- After it\n"
         expect(wanted, "the number in the words is the item's own")
         shot("button")
-        app.typeKey("z", modifierFlags: .command)
+        app.undoByShaking()
         expect(Self.pasted, "one Undo gives the words back")
     }
 }

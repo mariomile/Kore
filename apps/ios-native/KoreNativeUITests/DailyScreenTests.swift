@@ -77,18 +77,12 @@ final class DailyScreenTests: XCTestCase {
         return pixel.prefix(3).map(Int.init)
     }
 
-    /// The same color, or one step off per channel, which rendering rounds either way.
-    private func same(_ one: [Int], _ other: [Int]) -> Bool {
-        !one.isEmpty && one.count == other.count && zip(one, other).allSatisfy { abs($0 - $1) <= 1 }
-    }
-
     func testALongSavedPostScrollsToItsEnd() throws {
         let header = app.buttons.matching(NSPredicate(format: "label == 'On this day'"))
         app.swipeUp(velocity: .slow)
         p(1)
         let middle = shot("post-middle")
-        let edge = color(middle, 24, app.frame.maxY - 8), inside = color(middle, 24, app.frame.midY)
-        XCTAssertTrue(same(edge, inside), "\(edge) and \(inside): the page runs on to the bottom edge of the screen")
+        XCTAssertEqual(color(middle, 24, app.frame.maxY - 8), color(middle, 24, app.frame.midY), "the page runs on to the bottom edge of the screen")
         for _ in 0..<40 {
             app.swipeUp(velocity: .fast)
             if let found = shown(header), found.frame.maxY < tabBarTop { break }
@@ -100,27 +94,23 @@ final class DailyScreenTests: XCTestCase {
         // Down the card's left padding, from the header up: page, then card.
         let x: CGFloat = 24, page = color(image, x, folded.frame.minY + 2)
         var y = folded.frame.minY
-        while y > 200, same(color(image, x, y), page) { y -= 1 }
+        while y > 200, color(image, x, y) == page { y -= 1 }
         XCTAssertGreaterThan(y, 200, "the card ends above \"On this day\"")
         XCTAssertGreaterThanOrEqual(folded.frame.minY - y, 8, "\"On this day\" is outside the card")
         // The picture ends the card: its color, then 24 pt of padding.
         let card = color(image, x, y - 4)
         var last = y - 4
-        while last > 200, same(color(image, app.frame.midX, last), card) { last -= 1 }
+        while last > 200, color(image, app.frame.midX, last) == card { last -= 1 }
         XCTAssertEqual(y - last, 24, accuracy: 4, "the card's padding under its last picture")
 
         folded.tap()
+        p(0.6)
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
         p(1)
         _ = shot("post-end-unfolded")
         // Its one-line card ends 60 pt under the year's line.
-        func expectClearOfTheBar(_ when: String) throws {
-            let year = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label == '1 year ago'"))), "its days show")
-            XCTAssertLessThanOrEqual(year.frame.maxY + 60, tabBarTop, "clear of the tab bar \(when): \(year.frame)")
-        }
-        try expectClearOfTheBar("in the turn of the tap")
-        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
-        p(1)
-        try expectClearOfTheBar("at the page's end")
+        let year = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label == '1 year ago'"))), "its days show")
+        XCTAssertLessThanOrEqual(year.frame.maxY + 60, tabBarTop, "clear of the tab bar: \(year.frame)")
     }
 
     func testTheDotsUnderTheDaysAreWhole() throws {

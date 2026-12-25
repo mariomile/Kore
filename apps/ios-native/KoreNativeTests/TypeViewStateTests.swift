@@ -8,7 +8,7 @@ final class TypeViewStateTests: XCTestCase {
     private var defaults: UserDefaults!
     private var written: [[SavedView]] = []
 
-    override func setUp() async throws {
+    override func setUp() {
         defaults = UserDefaults(suiteName: "TypeViewStateTests")
         defaults.removePersistentDomain(forName: "TypeViewStateTests")
         written = []
@@ -43,6 +43,14 @@ final class TypeViewStateTests: XCTestCase {
         XCTAssertEqual(written.last?.count, 2)
         try s.add(.board)
         XCTAssertEqual(s.saved.last?.name, "Board 2")
+    }
+
+    func testTheLiveViewStaysOnScreenOnceTheSettingsSaveItBehindAnother() throws {
+        let s = state()
+        TypeViewState.liveSaved(as: "table", of: "project", defaults: defaults)
+        s.reload([SavedView(id: "board", name: "Board", view: .board), SavedView(id: "table", name: "All", view: .table)])
+        XCTAssertEqual(s.current.id, "table")
+        XCTAssertEqual(state(s.saved).current.id, "table", "and the next time the page opens")
     }
 
     func testChangingASavedViewWritesItBack() throws {

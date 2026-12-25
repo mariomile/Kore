@@ -26,14 +26,6 @@ import WebKit
             }
         }
 
-        var detail: String {
-            switch self {
-            case .duckduckgo: "Private search, the default"
-            case .google: "google.com"
-            case .bing: "bing.com"
-            }
-        }
-
         var home: String {
             switch self {
             case .duckduckgo: "https://duckduckgo.com/"
@@ -117,12 +109,24 @@ import WebKit
     func forward() { view?.goForward() }
     func reload() { view?.reload() }
 
-    /// The page as a link in today's note.
+    /// The page as a capture (Tauri's browser clip): its address, title and
+    /// up to 20,000 characters of what it shows, through the capture inbox,
+    /// so it lands under today's Links once and is enriched like the extension's.
     @discardableResult func clip() async -> Bool {
-        guard let url else { return false }
-        let label = PastedResources.wikiLinkSafe(title).replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
-        return await QuickEntry.add("[\(label.isEmpty ? (URL(string: url)?.host() ?? url) : label)](\(url))", asTask: false)
+        guard let view, let vault = MacSession.current?.store?.vault else { return false }
+        let script = "(() => { const text = document.body ? document.body.innerText : ''; return [location.href, document.title, text.slice(0, \(Self.clipMaxChars))] })()"
+        let read = ((try? await view.evaluateJavaScript(script)) as? [String]).flatMap { $0.count == 3 ? $0 : nil }
+        guard let page = read?.first ?? url, URL(string: page).map({ ["http", "https"].contains($0.scheme?.lowercased()) }) == true else { return false }
+        do {
+            try CaptureInbox.enqueue(url: page, title: read?[1] ?? title, contentText: read?[2] ?? "", source: "in-app-browser", in: vault)
+        } catch {
+            return false
+        }
+        CaptureImport.shared.run()
+        return true
     }
+
+    static let clipMaxChars = 20_000
 
     // MARK: WebKit
 
@@ -164,6 +168,25 @@ extension MacSession {
         MacBrowser.shared.load(url.absoluteString)
         go(.browser)
     }
+
+    /// A link in Markdown the app shows to read (an answer, a preview, an
+    /// embed): a note or a day opens here, also by its path as agents write
+    /// it (PR 937); one outside the vault does nothing. The rest is the web's.
+    func openReadLink(_ url: URL) {
+        if let target = ReplyLinks.target(of: url) {
+            // The note whose title the link shows; a day, a heading or a note
+            // not made yet as the editor opens them.
+            if MacMarkdownStyler.isoDay(target) == nil, !target.contains("#"), let note = store?.resolve(target) {
+                go(.note(note.path))
+            } else {
+                openLink(target)
+            }
+        } else if let scheme = url.scheme, scheme.lowercased() != "file" {
+            openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
+        } else if let store, let path = AnswerLinks.note(for: url.absoluteString, roots: [store.vault.root.path], resolve: { self.linkedNote($0)?.path }) {
+            go(.note(path))
+        }
+    }
 }
 
 struct BrowserPage: View {
@@ -198,7 +221,7 @@ struct BrowserPage: View {
                 StripButton(icon: clipped ? "Check" : "Sym-bookmark", size: 14, help: "Clip to note: saves this page to today’s daily note") {
                     Task {
                         let saved = await browser.clip()
-                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Could not clip the page", failed: !saved)
+                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Couldn’t clip the page", failed: !saved)
                         clipped = saved
                         try? await Task.sleep(for: .seconds(1.5))
                         clipped = false
@@ -211,7 +234,7 @@ struct BrowserPage: View {
             }
             .padding(.horizontal, NotesTable.inset - MacTokens.space2)
             .padding(.trailing, 20)
-            .frame(height: 56)
+            .frame(height: MacTokens.pageBar)
             ZStack {
                 BrowserView(view: browser.webView)
                 if let problem = browser.problem {
@@ -223,7 +246,7 @@ struct BrowserPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(MacTokens.surface)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, 28)
             .padding(.bottom, MacTokens.space6)

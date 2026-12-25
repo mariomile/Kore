@@ -51,12 +51,9 @@ final class PinsTests: XCTestCase {
         shot("v27-pinned-edit")
         tap("Add folder or type")
         XCTAssertTrue(app.staticTexts["Add to Pinned"].firstMatch.waitForExistence(timeout: 3))
-        // By their whole labels: the home behind the sheet has a "Meeting, 2 notes" and a Done of its own.
-        app.buttons["Meeting"].firstMatch.tap()
-        p(0.8)
+        tap("Meeting", 0.8)
         shot("v27-pin-picker")
-        app.navigationBars["Add to Pinned"].buttons["Done"].tap()
-        p(1.2)
+        tap("Done")
         XCTAssertTrue(app.buttons["Unpin Meeting"].firstMatch.waitForExistence(timeout: 3), "the picked type is pinned")
         tap("Unpin Meeting")
         XCTAssertFalse(app.buttons["Unpin Meeting"].firstMatch.exists)
@@ -81,10 +78,10 @@ final class PinsTests: XCTestCase {
     func testFolderActionsPin() {
         tap("Projects, 3 notes")
         tap("More", 0.8)
-        tap("Folder actions…")
-        XCTAssertTrue(app.buttons["Unpin"].firstMatch.waitForExistence(timeout: 3))
+        tap("Folder actions")
+        XCTAssertTrue(app.buttons["Unpin from Notes"].firstMatch.waitForExistence(timeout: 3))
         shot("v27-folder-pin")
-        tap("Unpin")
+        tap("Unpin from Notes")
         tap("Back")
         XCTAssertFalse(app.buttons["Projects, 3 notes"].firstMatch.exists, "unpinned from the home")
     }

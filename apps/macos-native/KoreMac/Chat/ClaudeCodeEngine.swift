@@ -177,6 +177,8 @@ extension ClaudeCodeEngine {
         // The disk takes a path in any letter case.
         let inside = place.dropFirst(vault.count + 1).lowercased()
         guard !privatePaths.contains(where: { $0.lowercased() == inside }) else { return false }
+        // The list is from the start of the run: the file says how it is now.
+        guard !NoteText.isPrivate(at: URL(fileURLWithPath: place)) else { return false }
         guard tool == "Write" || tool == "Edit" else { return true }
         return inside.hasSuffix(".md") && !"/\(inside)".contains("/.") && !inside.hasPrefix("assets/") && !inside.hasPrefix("audio-memos/")
     }

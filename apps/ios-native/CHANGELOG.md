@@ -10,6 +10,14 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.54 (2026-12-25)
+
+### Fixed
+- Done no longer stays on after you leave a note with blocks selected.
+- The daily folder counts and lists its days.
+- No thin line across a web page opened with Kore.
+- Short lines in What's new start under the title.
+
 ## 0.3.53 (2026-12-25)
 
 ### New

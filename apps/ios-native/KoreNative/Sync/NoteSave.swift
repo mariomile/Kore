@@ -18,18 +18,20 @@ extension Vault {
     func saveEdit(_ text: String, to path: String, base: String) throws -> EditOutcome {
         var outcome = EditOutcome.saved
         try change(path) { onDisk in
-            outcome = .saved
-            guard let onDisk, onDisk != base, onDisk != text else { return text }
-            if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) {
-                outcome = .clash(theirs: onDisk)
-                return text
-            }
-            let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
-                ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
-            outcome = .merged(merged)
-            return merged
+            let joined = Self.joining(text, base: base, onDisk: onDisk)
+            outcome = joined.outcome
+            return joined.text
         }
         return outcome
+    }
+
+    /// What the file says once the editor's text meets what is on disk.
+    private static func joining(_ text: String, base: String, onDisk: String?) -> (text: String, outcome: EditOutcome) {
+        guard let onDisk, onDisk != base, onDisk != text else { return (text, .saved) }
+        if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) { return (text, .clash(theirs: onDisk)) }
+        let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
+            ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
+        return (merged, .merged(merged))
     }
 
     /// Changes a note no editor can take the change for, in its line endings.

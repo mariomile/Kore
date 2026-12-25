@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Kore's chat, full screen: a quiet greeting on an empty page, the
 /// composer at the foot, a + menu on Liquid Glass, a model
-/// picker, and the chat history in a drawer from the left. The reference is
+/// picker, and the chats on a layer under this one. The reference is
 /// the new Claude iPhone app's calm, done in Kore's tokens and icons.
 struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
@@ -25,7 +25,9 @@ struct ChatScreen: View {
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
     @State private var draft = ""
-    @State private var showDrawer = false
+    /// The chats beside this one: open, and mounted until the page is back over them.
+    @State private var showChats = false
+    @State private var chatsMounted = false
     @State private var choosingModel = false
     @State private var pickingNote = false
     /// The + menu: open, mounted (until it has folded away), and how many
@@ -50,10 +52,16 @@ struct ChatScreen: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
+            if chatsMounted {
+                ChatMenu(chat: chat, isOpen: showChats, close: closeChats, newChat: newChat, madeWithAI: { showMadeWithAI = true })
+                    .panelWidth(ChatMenu.width)
+                    .accessibilityHidden(!showChats)
+                    .transition(.identity)
+            }
             VStack(spacing: 0) {
                 // Over the page: its buttons' shadows fall on it, uncut.
                 header.zIndex(1)
-                if chat.isEmpty { greeting } else { transcript }
+                Group { if chat.isEmpty { greeting } else { transcript } }.opacity(showChats ? 0.4 : 1)
             }
             .overlay {
                 // Behind the + menu: a tap anywhere else folds it away.
@@ -66,28 +74,20 @@ struct ChatScreen: View {
                 }
             }
             .animation(.koreFade, value: addOpen)
-            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-            .surfaceBackground()
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer.opacity(showChats ? 0.4 : 1) }
             .overlay(alignment: .bottom) {
                 if let toast {
                     GlassToast(text: toast, icon: "CheckCircle").padding(.bottom, 120)
+                } else if !showChats {
+                    ChatDeletedToast(chat: chat).padding(.bottom, 120)
                 }
             }
-
-            if showDrawer {
-                Color(token: Tokens.text).opacity(0.12)
-                    .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.koreSnappy) { showDrawer = false } }
-                    .transition(.opacity)
-                ChatDrawer(chat: chat, close: { withAnimation(.koreSnappy) { showDrawer = false } }, newChat: newChat,
-                           madeWithAI: { showMadeWithAI = true })
-                    .transition(.move(edge: .leading))
-            }
+            .modifier(ChatAside(aside: showChats, close: closeChats))
         }
-        .gesture(DragGesture(minimumDistance: 24).onEnded { value in
-            // An edge swipe opens the drawer, a swipe left closes it.
-            if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.koreSnappy) { showDrawer = true } }
-            if showDrawer, value.translation.width < -60 { withAnimation(.koreSnappy) { showDrawer = false } }
+        // A swipe right shows the chats, one left brings the page back.
+        .gesture(PageSwipe { moved in
+            if !showChats, moved > 80 { openChats() }
+            if showChats, moved < -60 { closeChats() }
         })
         .sheet(isPresented: $choosingModel) { ModelQuickMenu(chat: chat) }
         .sheet(isPresented: $showMadeWithAI) {
@@ -171,13 +171,27 @@ struct ChatScreen: View {
         .koreFeedback(.impact(weight: .light), trigger: addOpen)
     }
 
+    // MARK: The chats
+
+    private func openChats() {
+        composing = false
+        chatsMounted = true
+        withAnimation(.koreSmooth.reduced(reduceMotion)) { showChats = true }
+    }
+
+    private func closeChats() {
+        guard showChats else { return }
+        withAnimation(.koreSmooth.reduced(reduceMotion)) { showChats = false } completion: {
+            if !showChats { chatsMounted = false }
+        }
+    }
+
     // MARK: Header
 
     private var header: some View {
         HStack {
             roundButton("PanelLeft", label: "Chats") {
-                composing = false
-                withAnimation(.koreSnappy) { showDrawer = true }
+                openChats()
             }
             Spacer()
             if !chat.isEmpty {
@@ -685,8 +699,8 @@ struct ChatScreen: View {
         draft = ""
         withAnimation(.koreSnappy) {
             chat.newChat()
-            showDrawer = false
         }
+        closeChats()
         composing = true
     }
 
@@ -748,7 +762,7 @@ private struct MessageView: View {
                         }
                     }
                 }
-                let words = Self.userText(message.text)
+                let words = message.shown
                 if !words.isEmpty {
                     Text(words)
                         .font(.kore(.row))
@@ -836,15 +850,6 @@ private struct MessageView: View {
         }
         .buttonStyle(.plain)
         .disabled(line.paths.count != 1)
-    }
-    /// The user's words without the attached-notes line the model reads.
-    private static func userText(_ text: String) -> String {
-        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
-        let names = text[range.upperBound...].dropLast()
-            .components(separatedBy: ", ")
-            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
-        let words = String(text[..<range.lowerBound])
-        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
     }
 }
 
@@ -1046,140 +1051,9 @@ struct MarkdownText: View {
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = Color(token: Tokens.accent)
-            out[run.range].underlineStyle = nil
+            out[run.range].underlineStyle = Text.LineStyle.koreLink
         }
         return out
-    }
-}
-
-// MARK: - History drawer
-
-/// The chats, from the left: Pinned and Recents, search, Settings and a new
-/// chat at the foot, as the reference app lays them out.
-private struct ChatDrawer: View {
-    let chat: ChatController
-    let close: () -> Void
-    let newChat: () -> Void
-    let madeWithAI: () -> Void
-    @State private var query = ""
-    @State private var renaming: Conversation?
-    @State private var newTitle = ""
-    @State private var showSettings = false
-    private static let drawerShape = UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Chats")
-                .font(.kore(.title))
-                .kerning(Tokens.trackingSnug * 28)
-                .foregroundStyle(Color(token: Tokens.text))
-                .padding(.horizontal, Tokens.screenMargin)
-                .padding(.top, Tokens.space4)
-                .padding(.bottom, Tokens.space2)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if query.isEmpty {
-                        KoreCard {
-                            Button(action: madeWithAI) {
-                                KoreRow(glyph: "Sparkles", title: "Made with AI", accessory: .chevron).padding(.horizontal, Tokens.rowPadding)
-                            }
-                            .buttonStyle(KorePressStyle())
-                        }
-                        .padding(.horizontal, Tokens.screenMargin)
-                    }
-                    let pinned = filter(chat.history.pinned), recents = filter(chat.history.recents)
-                    if !pinned.isEmpty {
-                        SectionLabel(text: "Pinned").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space3)
-                        ForEach(pinned) { row($0) }
-                    }
-                    if !recents.isEmpty {
-                        SectionLabel(text: "Recents").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space4)
-                        ForEach(recents) { row($0) }
-                    }
-                    if pinned.isEmpty && recents.isEmpty {
-                        Text(query.isEmpty ? "Your chats will be here." : "No chats match.")
-                            .font(.kore(.control))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .padding(.horizontal, Tokens.sectionInset)
-                            .padding(.vertical, Tokens.space5)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            HStack(spacing: Tokens.space2) {
-                KoreIconButton(icon: "Settings", label: "Chat settings", tint: Tokens.textSecondary) { showSettings = true }
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "Search", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-                    TextField("Search", text: $query).font(.kore(.control))
-                }
-                .padding(.horizontal, Tokens.space4)
-                .frame(minHeight: KoreLayout.target)
-                .glassEffect(.regular, in: .capsule)
-                Button(action: newChat) {
-                    KoreIcon(name: "Pencil", size: 22)
-                        .foregroundStyle(Color(token: Tokens.surface))
-                        .frame(width: KoreLayout.target, height: KoreLayout.target)
-                        .background(Circle().fill(Color(token: Tokens.text)))
-                }
-                .buttonStyle(KorePressStyle(shape: AnyShape(Circle())))
-                .accessibilityLabel("New chat")
-            }
-            .padding(.horizontal, Tokens.space4)
-            .padding(.bottom, Tokens.space3)
-        }
-        .frame(maxWidth: 340, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-        .clipShape(Self.drawerShape)
-        // Cast by the drawer's shape, not by its pixels: the drawer slides,
-        // and a shadow of its content would blur the whole list on every frame.
-        .background(Self.drawerShape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(0.12), radius: 24, x: 8))
-        .sheet(isPresented: $showSettings) {
-            AISettingsSheet()
-        }
-        .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Title", text: $newTitle)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") { if let r = renaming { chat.history.rename(r.id, to: newTitle) } }
-        }
-    }
-
-    private func filter(_ list: [Conversation]) -> [Conversation] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return list }
-        return list.filter { c in c.title.localizedCaseInsensitiveContains(q) || c.messages.contains { $0.text.localizedCaseInsensitiveContains(q) } }
-    }
-
-    private func row(_ conversation: Conversation) -> some View {
-        let selected = conversation.id == chat.current.id
-        return Button {
-            chat.open(conversation.id)
-            close()
-        } label: {
-            HStack(spacing: Tokens.space3) {
-                Text(conversation.title)
-                    .font(.kore(.row))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text(conversation.updated.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
-                    .font(.kore(.meta))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                if selected { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-            }
-            .padding(.horizontal, Tokens.cardPadding)
-            .frame(minHeight: KoreLayout.rowSingle)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(KorePressStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .padding(.horizontal, Tokens.screenMargin)
-        .contextMenu {
-            Button { chat.history.setPinned(!conversation.pinned, conversation.id) } label: {
-                Label(conversation.pinned ? "Unpin" : "Pin", image: conversation.pinned ? "PinOff" : "Pin")
-            }
-            Button { newTitle = conversation.title; renaming = conversation } label: { Label("Rename", image: "Pencil") }
-            Button(role: .destructive) { chat.delete(conversation.id) } label: { Label("Delete", image: "Trash") }
-        }
     }
 }
 
@@ -1188,6 +1062,8 @@ private struct ChatDrawer: View {
 /// Pick a note to attach: search over the vault's list.
 struct NotePicker: View {
     var title = "Attach a note"
+    /// Takes the note picked before away, when there is one to take.
+    var clear: (() -> Void)? = nil
     let pick: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -1195,23 +1071,11 @@ struct NotePicker: View {
 
     var body: some View {
         NavigationStack {
-            List(Array((query.isEmpty ? store.notes : store.filtered(query)).prefix(80))) { note in
-                Button {
-                    pick(note)
-                    dismiss()
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(note.displayTitle).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                            if !note.folder.isEmpty {
-                                Text(note.folder).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(minHeight: KoreLayout.target)
+            List {
+                if let clear, query.isEmpty { row("Any note", icon: "Notes", action: clear) }
+                ForEach((query.isEmpty ? store.notes : store.filtered(query)).prefix(80)) { note in
+                    row(note.displayTitle, detail: note.folder) { pick(note) }
                 }
-                .listRowSeparator(.hidden)
             }
             .koreList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a note")
@@ -1224,6 +1088,25 @@ struct NotePicker: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ title: String, detail: String = "", icon: String = "Note", action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            dismiss()
+        } label: {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                    }
+                }
+            }
+            .frame(minHeight: KoreLayout.target)
+        }
+        .listRowSeparator(.hidden)
     }
 }
 
@@ -1301,14 +1184,5 @@ private struct LowersKeyboard: ViewModifier {
             .scrollDismissesKeyboard(.immediately)
             .contentShape(Rectangle())
             .onTapGesture { composing.wrappedValue = false }
-    }
-}
-
-extension Appearance {
-    /// The chat composer's light, in the accent the app wears. Here rather than
-    /// in Appearance.swift, which the widgets and the share sheet compile too,
-    /// or beside ComposerGlow, which the Mac app compiles.
-    static var glow: GlowTones {
-        .of(KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo, on: KoreTokensGen.Theme(rawValue: theme.rawValue))
     }
 }

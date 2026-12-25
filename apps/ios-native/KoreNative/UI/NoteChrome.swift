@@ -22,7 +22,7 @@ struct NoteHeader: View {
             switch part {
             case .top: top
             case .fields:
-                if model.fieldsBelowTitle, model.week == nil {
+                if model.fieldsBelowTitle, model.week == nil, hasFields {
                     fields
                         .padding(.horizontal, Tokens.space4)
                         .padding(.top, Tokens.space2)
@@ -88,14 +88,17 @@ struct NoteHeader: View {
         }
     }
 
+    private var hasFields: Bool { !model.isOutside || !model.head.isEmpty }
+
     @ViewBuilder private var fields: some View {
         if let store = model.store {
             TypedNoteHeader(model: model, folder: folder).environment(store)
-        } else {
+        } else if hasFields {
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 chips
                 pills
             }
+            .disabled(model.readOnly)
         }
     }
 
@@ -161,13 +164,13 @@ struct NoteHeader: View {
             .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
             .frame(minHeight: 44)
         }
-        NoteFieldList(model: model)
+        NoteFieldList(model: model, types: [])
     }
 }
 
 /// The editor's text view, with room for a header above the text and a
 /// footer below it that scroll along with it.
-final class NoteTextView: UITextView {
+final class NoteTextView: HistoryTextView {
     /// The menu a link card's appearance button opens, and where that
     /// button draws (this view's coordinates), for a point; nil elsewhere.
     var cardMenu: ((CGPoint) -> (menu: UIMenu, rect: CGRect)?)?
@@ -181,15 +184,14 @@ final class NoteTextView: UITextView {
         return button
     }()
 
-    /// Where the editor's own last edit wrote (`edit`): letters UIKit's
-    /// typing steps know nothing of.
-    var ownText = NSRange(location: 0, length: 0)
-
     /// The keyboard's bar, which the note takes with the caret.
     var takeBar: (() -> UIView?)?
 
     /// What takes touches in this view beside its text.
-    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } }
+    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } + (laidOver ?? []) }
+    /// The agents' marks and the shade an open one brings. Optional, as every
+    /// stored property here (`ticks`).
+    var laidOver: [UIView]?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if focusedSinceTouch, event?.type == .touches {
@@ -216,6 +218,8 @@ final class NoteTextView: UITextView {
 
     /// After the header and footer were measured and placed.
     var onChromeLaidOut: (() -> Void)?
+    /// Every frame of scrolling, after the text is laid out.
+    var onFollow: (() -> Void)?
     /// The empty strip the header ends with: a tap there is meant for the
     /// first line under it.
     var headerFoot: CGFloat = 0
@@ -258,7 +262,7 @@ final class NoteTextView: UITextView {
     /// Paste: true when the editor handled it (a picture, a link over a
     /// selection); otherwise the system pastes the text.
     var onPaste: (() -> Bool)?
-    /// An undo is about to replace the whole text: everything restyles.
+    /// An edit reshapes lines away from it: everything restyles.
     var onFullEdit: (() -> Void)?
     /// The live cards (diagrams, HTML, framed pages) laid over the text.
     var webEmbeds: WebEmbeds?
@@ -577,16 +581,16 @@ final class NoteTextView: UITextView {
         setNeedsLayout()
     }
 
-    /// "Write about your day": where the first line's caret is, wherever
-    /// the header above the text has pushed it.
+    /// "What’s on your mind?": where the first words will stand, after the
+    /// starting bullet when there is one.
     var placeholderLabel: UILabel? { didSet { oldValue?.removeFromSuperview(); placeholderLabel.map(addSubview) } }
 
     private func placePlaceholder() {
         guard let label = placeholderLabel, !label.isHidden else { return }
-        let caret = caretRect(for: beginningOfDocument)
+        let caret = caretRect(for: endOfDocument)
         let size = label.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude))
-        label.frame = CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: caret.midY - size.height / 2,
-                             width: max(0, bounds.width - textContainerInset.left - textContainerInset.right), height: size.height)
+        label.frame = CGRect(x: caret.minX, y: caret.midY - size.height / 2,
+                             width: max(0, bounds.width - caret.minX - textContainerInset.right), height: size.height)
     }
 
     override func layoutSubviews() {
@@ -615,6 +619,7 @@ final class NoteTextView: UITextView {
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
         webEmbeds?.place()
+        onFollow?()
         followOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
@@ -636,6 +641,12 @@ final class NoteTextView: UITextView {
     /// What VoiceOver can do with the selected post.
     enum PostAction { case open, editText }
     var onPostAction: ((PostAction) -> Void)?
+    /// What VoiceOver can do with the posts on the screen.
+    var postActions: (() -> [UIAccessibilityCustomAction])?
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { (super.accessibilityCustomActions ?? []) + (postActions?() ?? []) }
+        set { super.accessibilityCustomActions = newValue }
+    }
     /// Where a finger came down on the text; nil when it left or moved away.
     var onTouch: ((CGPoint?) -> Void)?
     /// Before words go in over the selection with no question to the delegate:
@@ -767,7 +778,7 @@ final class NoteTextView: UITextView {
             // The fields' room is the title's spacing, which TextKit leaves out
             // when the title is the note's last line: the footer clears them too.
             let fieldsEnd = fieldsTop.map { $0 + fieldsHeight + Tokens.space4 } ?? 0
-            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, inkReach, fieldsEnd))
+            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, fieldsEnd))
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays
@@ -857,18 +868,30 @@ final class NoteTextView: UITextView {
         return laidOutBottom(before: NSMaxRange(shown)).map { $0 + textContainerInset.top }
     }
 
-    /// How far down, in the text container, agent ink's mark under the note's
-    /// last line reaches: the footer starts below it.
-    var inkReach: CGFloat = 0 { didSet { if abs(inkReach - oldValue) > 0.5 { chromeChanged() } } }
-
-    /// Where a mark under the line holding `range` can start, in view
-    /// coordinates: below the fields under the title, below a card's edge.
-    func inkTop(under range: NSRange) -> CGFloat? {
-        if let titleLine, titleLine.location == range.location, let belowTitle, !belowTitle.isHidden { return belowTitle.frame.maxY }
-        // Past the screen TextKit reads zero or guesses: the paragraphs' own heights say where.
+    /// Where the words of the line holding `range` are, in view coordinates:
+    /// their box, the middle of the letters in their first row and in their
+    /// last, and where that one ends (after the chevron of a heading that
+    /// folds). Past the screen TextKit reads zero or guesses: the paragraphs'
+    /// own heights say where.
+    func words(of range: NSRange) -> (box: CGRect, firstMidY: CGFloat, lastMidY: CGFloat, end: CGFloat)? {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         let shown = textOnScreen(around: 0).map { NSLocationInRange(range.location, $0) } ?? false
         let top = shown ? nil : fill.map { $0.heights.above(range.location) + drift }
-        return lineBottom(range, card: true, top: top).map { $0 + textContainerInset.top }
+        var found: (CGRect, CGFloat, CGFloat, CGFloat)?
+        manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+            let origin = CGPoint(x: fragment.layoutFragmentFrame.minX + textContainerInset.left, y: (top ?? fragment.layoutFragmentFrame.minY) + textContainerInset.top)
+            let rows = fragment.ownLines
+            guard let first = rows.first, let last = rows.last else { return false }
+            let end = (fragment as? MarkerFragment)?.foldFrame?.maxX ?? last.typographicBounds.maxX
+            let box = rows.dropFirst().reduce(first.typographicBounds) { $0.union($1.typographicBounds) }.offsetBy(dx: origin.x, dy: origin.y)
+            // A first row as tall as a picture has its middle at its top.
+            let head = first.typographicBounds
+            let firstMidY = first.lettersDrop.map { head.midY + $0 } ?? head.minY + AgentInkMark.side / 2
+            found = (box, firstMidY + origin.y, last.typographicBounds.midY + (last.lettersDrop ?? 0) + origin.y, end + origin.x)
+            return false
+        }
+        return found
     }
 
     /// Lays out the lines on screen now. Restyled, they wait for the next pass
@@ -877,18 +900,14 @@ final class NoteTextView: UITextView {
         textLayoutManager?.textViewportLayoutController.layoutViewport()
     }
 
-    /// Where the laid-out line holding `range` ends, in the text container,
-    /// or with `card` the card it is the last line of. `top` is where the line
-    /// starts when TextKit has not placed it.
-    private func lineBottom(_ range: NSRange, card: Bool = false, top: CGFloat? = nil) -> CGFloat? {
+    /// Where the laid-out line holding `range` ends, in the text container.
+    private func lineBottom(_ range: NSRange) -> CGFloat? {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         var bottom: CGFloat?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
-            let frame = fragment.layoutFragmentFrame, top = top ?? frame.minY
             // The title's line, without the room left under it.
-            bottom = top + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
-            if card, let marker = fragment as? MarkerFragment, let part = marker.card, part.last { bottom = top + marker.cardHeight(part) }
+            bottom = fragment.layoutFragmentFrame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? fragment.layoutFragmentFrame.height)
             return false
         }
         return bottom
@@ -1214,10 +1233,14 @@ final class NoteTextView: UITextView {
     /// property here starts, is no landing.
     private var landing: (place: Place, length: Int)?
 
-    /// Keeps the paragraph at `offset` where the jump just put it.
+    /// Keeps the paragraph at `offset` where the jump just put it. A page not
+    /// yet as long as its text stops the jump short, the paragraph still below
+    /// the screen: it comes near the top once the page has grown.
     private func hold(_ offset: Int) {
         guard let top = paragraphTop(offset) else { return }
-        landing = (Place(offset: offset, y: top - contentOffset.y - adjustedContentInset.top), textStorage.length)
+        let y = top - contentOffset.y - adjustedContentInset.top
+        let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        landing = (Place(offset: offset, y: y < page ? y : Tokens.space4), textStorage.length)
     }
 
     private func holdLanding() {
@@ -1260,14 +1283,15 @@ final class NoteTextView: UITextView {
     /// Makes the way to `offset` safe to scroll. A screen or two away, the
     /// text in between is laid out, so it holds still under a smooth scroll.
     /// Further, the page goes straight there, its paragraph `y` from the top:
-    /// true then, with nothing left to animate.
-    private func goNear(_ offset: Int, y: CGFloat? = nil) -> Bool {
+    /// true then, with nothing left to animate. `straight` goes there from
+    /// any distance.
+    private func goNear(_ offset: Int, y: CGFloat? = nil, straight: Bool = false) -> Bool {
         fill?.style(around: NSRange(location: offset, length: 0))
         layoutIfNeeded()
         guard let shown = textOnScreen(around: 0), let top = paragraphTop(offset) else { return false }
         let visible = bounds.height - adjustedContentInset.top
         let distance = top - contentOffset.y - adjustedContentInset.top
-        guard distance < -visible || distance > 2 * visible else {
+        guard straight || distance < -visible || distance > 2 * visible else {
             let way = NSUnionRange(shown, NSRange(location: min(offset, textStorage.length), length: 0))
             if let layout = textLayoutManager, let content = layout.textContentManager,
                let start = content.location(content.documentRange.location, offsetBy: way.location),
@@ -1376,10 +1400,12 @@ final class NoteTextView: UITextView {
         return sections.lastIndex { $0.location <= offset }
     }
 
-    /// Scrolls so the heading at `location` sits near the top of the page.
-    func reveal(_ location: Int) {
+    /// Scrolls so the line at `location` sits near the top of the page. A note
+    /// that opens on it (`arriving`) is there from the start: what loads under
+    /// the text just then cut a smooth scroll short, the line still below.
+    func reveal(_ location: Int, arriving: Bool = false) {
         picked = location
-        let there = goNear(location, y: Tokens.space4)
+        let there = goNear(location, y: Tokens.space4, straight: arriving)
         // Past the marker: hidden, it stands at the foot of its line.
         let text = textStorage.mutableString
         guard location <= text.length else { return }
@@ -1450,6 +1476,7 @@ final class NoteTextView: UITextView {
             let point = g.location(in: self)
             if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
             if postWords?.contains(point) == true || webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
+            if laidOver?.contains(where: { $0.point(inside: convert(point, to: $0), with: nil) }) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)
     }
@@ -1468,9 +1495,8 @@ final class NoteTextView: UITextView {
     /// with the same code as the format bar.
     enum Command: Equatable {
         case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, circleTask, wikiLink, indent, outdent, moveUp, moveDown
-        /// The Tab and Shift-Tab keys: a list item sinks or lifts, a code
-        /// line takes a tab, a table moves cell to cell, elsewhere nothing.
-        case tab, shiftTab
+        /// Tab, Shift-Tab and Shift-Return, which act as `NoteKeys` says.
+        case key(NoteKeys.Key)
         /// The iPad keyboard's block commands (Tauri keymap.ts): Ask AI on the
         /// selection, zoom in and out, move the branch, fold the heading,
         /// turn the block into a page.
@@ -1507,8 +1533,9 @@ final class NoteTextView: UITextView {
         ("k", [.command, .shift], "Link to Note", .wikiLink),
         ("]", .command, "Indent", .indent),
         ("[", .command, "Outdent", .outdent),
-        ("\t", [], "Indent", .tab),
-        ("\t", .shift, "Outdent", .shiftTab),
+        ("\r", .shift, "Line Break", .key(.lineBreak)),
+        ("\t", [], "Indent", .key(.tab)),
+        ("\t", .shift, "Outdent", .key(.backtab)),
         (UIKeyCommand.inputUpArrow, .alternate, "Move Up", .moveUp),
         (UIKeyCommand.inputDownArrow, .alternate, "Move Down", .moveDown),
         ("j", [.command, .shift], "Ask AI", .askAI),
@@ -1527,9 +1554,6 @@ final class NoteTextView: UITextView {
             commands.append(escape)
         }
         guard onCommand != nil else { return commands }
-        let softBreak = UIKeyCommand(title: "Line Break", action: #selector(softBreakPressed), input: "\r", modifierFlags: .shift)
-        softBreak.wantsPriorityOverSystemBehavior = true
-        commands.append(softBreak)
         for (index, shortcut) in Self.shortcuts.enumerated() {
             let command = UIKeyCommand(title: shortcut.2, action: #selector(shortcutPressed(_:)), input: shortcut.0, modifierFlags: shortcut.1, propertyList: index)
             command.wantsPriorityOverSystemBehavior = true
@@ -1547,29 +1571,6 @@ final class NoteTextView: UITextView {
         for edge in [NSMaxRange(selection), selection.location] where selectedRange.length > 0 {
             selectedRange = NSRange(location: edge, length: 0)
         }
-    }
-
-    /// Shift-Return: a line break inside the block. In a list item the new
-    /// line is indented to the item's text, so it stays the same item
-    /// (Tauri's Shift-Enter) instead of starting the next one.
-    @objc private func softBreakPressed() {
-        guard isEditable else { return }
-        let text = textStorage.string as NSString
-        let selection = selectedRange
-        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
-        let lineText = text.substring(with: NSRange(location: line.location, length: selection.location - line.location))
-        var indent = ""
-        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\#(TaskMarks.box) )?"#, options: .regularExpression) {
-            let lead = lineText[m].prefix { $0 == " " || $0 == "\t" }
-            indent = String(lead) + String(repeating: " ", count: lineText[m].count - lead.count)
-        } else if let m = lineText.range(of: #"^[ \t]+"#, options: .regularExpression) {
-            indent = String(lineText[m])
-        }
-        let insert = "\n" + indent
-        edit(selection, insert)
-        selectedRange = NSRange(location: selection.location + (insert as NSString).length, length: 0)
-        delegate?.textViewDidChange?(self)
-        revealCaret()
     }
 
     @objc private func shortcutPressed(_ sender: UIKeyCommand) {
@@ -1701,9 +1702,7 @@ final class NoteFinder: NSObject, UIFindInteractionDelegate, UITextSearching {
         guard let view else { return }
         let hits = matches(queryString, options: options)
         guard !hits.isEmpty else { return }
-        view.undoManager?.beginUndoGrouping()
         for hit in hits.reversed() { view.edit(hit, text) }
-        view.undoManager?.endUndoGrouping()
         view.delegate?.textViewDidChange?(view)
     }
 

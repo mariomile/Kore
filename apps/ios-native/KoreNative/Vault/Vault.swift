@@ -12,6 +12,8 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     var pinned = false
     /// Frontmatter `aliases:`: other names `[[links]]` reach it by.
     var aliases: [String] = []
+    /// `pinned: <number>`: its place among the pinned notes.
+    var pinOrder: Double? = nil
 
     var id: String { path }
 
@@ -23,10 +25,16 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     /// The title to show: a daily note named by its date (`2026-12-03`)
     /// reads as the day, "Thursday 3 December", like Today shows it.
     var displayTitle: String {
-        guard title.utf8.count == 10, let day = Self.isoDay.date(from: title) else { return title }
         // Tauri's daily title (`EEEE, MMMM d`, its mdy default): "Tuesday, December 8".
-        return DatePrefs.mobileDayTitle(day)
+        Self.day(titled: title).map { DatePrefs.mobileDayTitle($0) } ?? title
     }
+
+    /// The name as a source at the foot of a page: a day with its weekday and
+    /// year ("Tue, December 22nd, 2026"), since a list's days can be years apart.
+    var sourceTitle: String { Self.day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
+
+    /// The day a note titled by its date is about.
+    static func day(titled title: String) -> Date? { title.utf8.count == 10 ? isoDay.date(from: title) : nil }
 
     private static let isoDay: DateFormatter = {
         let formatter = DateFormatter()
@@ -48,6 +56,9 @@ extension [NoteSummary] {
 /// across them comes from the app's own index of the vault (`VaultIndex`).
 struct Vault: Sendable {
     let root: URL
+    /// Set when this is no vault but the way to one file outside any
+    /// (`OutsideFile.home`): the folder that file is in.
+    var outside: URL?
 
     /// The App Group the app and its widgets share: the vault lives in its
     /// container so the Today widget reads the same files.
@@ -69,7 +80,7 @@ struct Vault: Sendable {
     /// Every note, newest first, checked against the files as they are now.
     /// `progress` hears how far the first read is, paced (`ProgressPacer`).
     func listNotes(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) -> [NoteSummary] {
-        guard let index else { return listByWalking() }
+        guard let index else { return listByWalking(.note) }
         index.refresh(progress: progress)
         return indexedNotes()
     }
@@ -93,7 +104,7 @@ struct Vault: Sendable {
 
     /// Every note as the index has it, without another look at the folder.
     func indexedNotes() -> [NoteSummary] {
-        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking() }
+        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking(.note) }
         var aliases: [String: [String]] = [:]
         for (path, alias) in index.rows("SELECT note_path, alias FROM aliases ORDER BY rowid", [], { ($0.text(0), $0.text(1)) }) { aliases[path, default: []].append(alias) }
         return notes.map { note in
@@ -104,9 +115,22 @@ struct Vault: Sendable {
         }
     }
 
+    private static let pinnedDaysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
+
+    /// The pinned daily notes, which no list of notes holds.
+    func pinnedDays() -> [NoteSummary] {
+        guard let index, let days = try? index.current(Self.pinnedDaysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
+        return days
+    }
+
+    /// The pinned days an earlier listing stored, beside `storedNotes`.
+    func storedPinnedDays() -> [NoteSummary] {
+        index?.rowsNow(Self.pinnedDaysQuery, [], { NoteSummary($0) }) ?? []
+    }
+
     /// A widget or the share sheet has no index, and the app's may fail (a
     /// full disk): the folder, and the first 4 KB of each note, in parallel.
-    private func listByWalking() -> [NoteSummary] {
+    private func listByWalking(_ kind: IndexedNote.Kind) -> [NoteSummary] {
         let layout = NoteLayout.load(root: root)
         let files = markdownPaths()
         var notes = [NoteSummary?](repeating: nil, count: files.count)
@@ -116,9 +140,9 @@ struct Vault: Sendable {
                 let (path, modified) = files[i]
                 let target = url(for: path)
                 let head = Self.readHead(target)
-                guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == .note else { return }
+                guard layout.kind(of: path, definesTag: NoteFrontmatter(head).definesTag) == kind else { return }
                 let parsed = NoteText.summarize(head: head, path: path, naming: layout.naming) { (try? read(path)) ?? head }
-                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
+                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
             }
         }
         return notes.compactMap { $0 }.sorted { $0.modified > $1.modified }
@@ -142,7 +166,7 @@ struct Vault: Sendable {
         let target = url(for: path)
         guard let modified = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
         let parsed = NoteText.summarize((try? read(path)) ?? "", path: path, naming: naming)
-        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
+        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases, pinOrder: parsed.pinOrder)
     }
 
     /// The note a `[[link]]` names, as Kore resolves it: the exact file, else
@@ -276,6 +300,18 @@ struct Vault: Sendable {
     func change(_ path: String, _ next: (String?) throws -> String?) throws {
         let target = url(for: path)
         try Self.writing(target) {
+            if outside != nil {
+                var isWritten = false
+                try Self.inPlace(target) { place in
+                    // Gone from its folder: never made again.
+                    guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
+                    guard let text = try next(onDisk) else { return }
+                    try Self.swapIn(Data(text.utf8), at: place)
+                    isWritten = true
+                }
+                if isWritten { Vault.wrote(target) }
+                return
+            }
             for _ in 0..<Self.rounds {
                 let onDisk = try Self.existingText(target)
                 guard let text = try next(onDisk) else { return }
@@ -296,6 +332,67 @@ struct Vault: Sendable {
                 }
             }
             throw CocoaError(.fileWriteFileExists)
+        }
+    }
+
+    /// Changes a file's bytes from what it holds now (a canvas after an
+    /// edit). Nil from `next` leaves the file as it is.
+    func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
+        let target = url(for: path)
+        try Self.writing(target) {
+            if outside != nil {
+                try Self.inPlace(target) { place in
+                    if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
+                }
+            } else {
+                for _ in 0..<Self.rounds {
+                    let onDisk = try Data(contentsOf: target)
+                    guard let data = try next(onDisk) else { return }
+                    if try Self.replace(target, holding: onDisk, with: data) { return Vault.wrote(target) }
+                }
+                throw CocoaError(.fileWriteFileExists)
+            }
+            Vault.wrote(target)
+        }
+    }
+
+    /// Reads and writes a file another app may hold too. iCloud Drive and any
+    /// app that has it open wait meanwhile, so none writes between the two.
+    /// One that doesn't let go in time fails this write, never the next.
+    private static func inPlace(_ target: URL, _ body: (URL) throws -> Void) throws {
+        #if canImport(Darwin)
+        let coordinator = NSFileCoordinator()
+        let limit = DispatchWorkItem { coordinator.cancel() }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3, execute: limit)
+        defer { limit.cancel() }
+        var refused: NSError?
+        var failure: Error?
+        coordinator.coordinate(writingItemAt: target, options: .forMerging, error: &refused) { place in
+            do { try body(place) } catch { failure = error }
+        }
+        if let error = refused ?? failure { throw error }
+        #else
+        try body(target)
+        #endif
+    }
+
+    /// Puts `data` in place of a file: all of it or none, with the file's own
+    /// dates, tags and permissions. In a folder Kore may not write in, it goes
+    /// straight into the file, which gets its old bytes back if that fails.
+    private static func swapIn(_ data: Data, at target: URL) throws {
+        let fm = FileManager.default
+        // A swap only asks the folder: a locked file stays as it is.
+        guard fm.isWritableFile(atPath: target.path) else { throw CocoaError(.fileWriteNoPermission) }
+        if let place = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true) {
+            defer { try? fm.removeItem(at: place) }
+            let next = place.appendingPathComponent(target.lastPathComponent)
+            try data.write(to: next)
+            if (try? fm.replaceItemAt(target, withItemAt: next)) != nil { return }
+        }
+        let old = try Data(contentsOf: target)
+        do { try data.write(to: target) } catch {
+            try? old.write(to: target)
+            throw error
         }
     }
 
@@ -406,13 +503,18 @@ struct Vault: Sendable {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // These would end or split the `![[name]]` that embeds it.
         let name = given.components(separatedBy: CharacterSet(charactersIn: "#^|[]")).joined(separator: "-")
+        return Self.freeURL(named: name, in: dir)
+    }
+
+    /// `name` in `folder`, or the first free "name 2" after it.
+    static func freeURL(named name: String, in folder: URL) -> URL {
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
-        var file = name, n = 2
-        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
-            file = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
-            n += 1
+        var file = name, copy = 2
+        while present(folder.appendingPathComponent(file)) {
+            file = ext.isEmpty ? "\(stem) \(copy)" : "\(stem) \(copy).\(ext)"
+            copy += 1
         }
-        return dir.appendingPathComponent(file)
+        return folder.appendingPathComponent(file)
     }
 
     // MARK: First launch

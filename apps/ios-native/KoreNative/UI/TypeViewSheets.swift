@@ -148,7 +148,7 @@ struct TypeViewsSheet: View {
                             Haptics.notify(.success)
                             dismiss()
                         } catch {
-                            failed("Couldn't save the new view.")
+                            failed("Couldn’t save the new view.")
                         }
                     } label: {
                         KoreRow(glyph: layout.icon, title: layout.label, subtitle: layout.summary)
@@ -198,7 +198,7 @@ private struct TypeViewEditPage: View {
                 Section {
                     ForEach(available, id: \.self) { layout in
                         ChoiceRow(label: layout.label, icon: layout.icon, chosen: view.view == layout) {
-                            do { try state.setLayout(id, layout) } catch { failed("Couldn't save the view.") }
+                            do { try state.setLayout(id, layout) } catch { failed("Couldn’t save the view.") }
                         }
                     }
                 } header: { SectionTitle(text: "Layout") }
@@ -206,7 +206,7 @@ private struct TypeViewEditPage: View {
                     Section {
                         Button(role: .destructive) {
                             Haptics.notify(.warning)
-                            do { try state.delete(id); done() } catch { failed("Couldn't delete the view.") }
+                            do { try state.delete(id); done() } catch { failed("Couldn’t delete the view.") }
                         } label: {
                             KoreRow(glyph: "Trash", title: "Delete view", tint: Tokens.destructive, glyphTint: Tokens.destructive)
                                 .padding(.horizontal, Tokens.rowPadding)
@@ -228,7 +228,7 @@ private struct TypeViewEditPage: View {
 
     private func save() {
         guard let view, !trimmed.isEmpty, trimmed != view.name else { return }
-        do { try state.rename(id, to: trimmed); done() } catch { failed("Couldn't rename the view.") }
+        do { try state.rename(id, to: trimmed); done() } catch { failed("Couldn’t rename the view.") }
     }
 }
 
@@ -320,7 +320,7 @@ struct TypeViewOptionsSheet: View {
     }
 
     private func change(_ edit: (inout SavedView) -> Void) {
-        do { try state.change(edit) } catch { failed("Couldn't save the view.") }
+        do { try state.change(edit) } catch { failed("Couldn’t save the view.") }
     }
 
     private var groupName: String {
@@ -602,6 +602,7 @@ private struct TypeFieldFilterPage: View {
             Text(label(op)).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).fixedSize()
             if isDate {
                 DatePicker(label(op), selection: Binding(get: { days[op] ?? .now }, set: { days[op] = $0 }), displayedComponents: .date)
+                    .tint(Color(token: Tokens.controlTint))
                     .labelsHidden()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {

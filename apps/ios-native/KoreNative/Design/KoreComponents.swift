@@ -259,18 +259,31 @@ struct KoreSegmented<Value: Hashable>: View {
 /// A pill: default (surfaceHover), primary (the accent fill, the one primary
 /// per screen) or a chip that turns accentSoft when active. Never outlined.
 struct KorePill: View {
-    enum Kind { case standard, primary, chip(active: Bool) }
+    /// `soft` is an answer or an action standing on its own: the quiet fill
+    /// under full-strength words.
+    enum Kind { case standard, soft, primary, chip(active: Bool) }
 
     let title: String
     var icon: String? = nil
     var count: Int? = nil
     var kind: Kind = .standard
     var menu = false
+    /// As wide as its share of the row.
+    var fullWidth = false
+    /// 36 points to the eye beside a row's text, 44 to the finger.
+    var compact = false
+    /// Its work is running: a spinner where the words were.
+    var busy = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { KorePillLabel(title: title, icon: icon, count: count, kind: kind, menu: menu) }
+        Button(action: action) {
+            KorePillLabel(title: title, icon: icon, count: count, kind: kind, menu: menu, fullWidth: fullWidth, compact: compact)
+                .opacity(busy ? 0 : 1)
+                .overlay { if busy { ProgressView() } }
+        }
             .buttonStyle(PressScaleStyle())
+            .disabled(busy)
             .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
@@ -284,6 +297,8 @@ struct KorePillLabel: View {
     var count: Int? = nil
     var kind: KorePill.Kind = .standard
     var menu = false
+    var fullWidth = false
+    var compact = false
 
     var body: some View {
         HStack(spacing: Tokens.space1 + 2) {
@@ -296,15 +311,18 @@ struct KorePillLabel: View {
         }
         .font(.kore(.control, .medium))
         .foregroundStyle(Color(token: ink))
-        .padding(.horizontal, Tokens.space4)
-        .frame(minHeight: KoreLayout.target)
+        .minimumScaleFactor(fullWidth ? 0.8 : 1)
+        .padding(.horizontal, fullWidth ? Tokens.space2 : compact ? Tokens.space3 : Tokens.space4)
+        .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: compact ? 36 : KoreLayout.target)
         .background(Capsule().fill(Color(token: fill)))
+        .frame(minHeight: KoreLayout.target)
         .contentShape(Capsule())
     }
 
     private var ink: UIColor {
         switch kind {
         case .standard: Tokens.textSecondary
+        case .soft: Tokens.text
         case .primary: Tokens.textOnAccent
         case .chip(let on): on ? Tokens.accentSoftText : Tokens.textSecondary
         }
@@ -312,10 +330,42 @@ struct KorePillLabel: View {
 
     private var fill: UIColor {
         switch kind {
-        case .standard: Tokens.surfaceHover
+        case .standard, .soft: Tokens.surfaceHover
         case .primary: Tokens.accentFill
         case .chip(let on): on ? Tokens.accentSoft : Tokens.surfaceHover
         }
+    }
+}
+
+extension View {
+    /// The face of a chip that is on: the pill's shape, the accent's wash.
+    func chipFace() -> some View {
+        font(.kore(.control, .medium))
+            .foregroundStyle(Color(token: Tokens.accentSoftText))
+            .padding(.horizontal, Tokens.space3)
+            .frame(minHeight: KoreLayout.target)
+            .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+            .contentShape(Capsule())
+    }
+}
+
+/// A filter that is on, said over what it filters: a tap takes it off.
+struct KoreRemovableChip: View {
+    let title: String
+    /// What it is called aloud, when the title alone says too little.
+    var name: String? = nil
+    let remove: () -> Void
+
+    var body: some View {
+        Button(action: remove) {
+            HStack(spacing: Tokens.space2) {
+                Text(title).lineLimit(1)
+                KoreIcon(name: "Close", size: 14)
+            }
+            .chipFace()
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Remove \(name ?? title)")
     }
 }
 
@@ -330,6 +380,9 @@ struct KoreIconButton: View {
     let label: String
     var kind: Kind = .glass
     var tint: UIColor = Tokens.text
+    /// Something behind the button is on (filters): the icon in the accent,
+    /// and with a grey accent, which has no hue to say it, a soft disc too.
+    var lit = false
     let action: () -> Void
 
     var body: some View {
@@ -339,7 +392,7 @@ struct KoreIconButton: View {
                 case .glass:
                     KoreIcon(name: icon, size: 20)
                         .frame(width: KoreLayout.target, height: KoreLayout.target)
-                        .glassEffect(.regular.interactive(), in: Circle())
+                        .glassEffect(.regular.tint(lit && Appearance.isNeutral ? Color(token: Tokens.accentSoft) : nil).interactive(), in: Circle())
                 case .content:
                     KoreIcon(name: icon, size: 18)
                         .frame(width: 36, height: 36)
@@ -347,7 +400,7 @@ struct KoreIconButton: View {
                         .frame(width: KoreLayout.target, height: KoreLayout.target)
                 }
             }
-            .foregroundStyle(Color(token: tint))
+            .foregroundStyle(Color(token: lit ? Tokens.accent : tint))
             .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
@@ -384,6 +437,7 @@ struct KoreSheet<Content: View>: View {
     var leadingDisabled = false
     /// Done (a check) instead of Close (an X): the sheet stages changes.
     var done: (() -> Void)? = nil
+    var doneDisabled = false
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 320
@@ -408,7 +462,9 @@ struct KoreSheet<Content: View>: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     if let done {
                         Button { done(); dismiss() } label: { Label("Done", image: "Check") }
-                            .tint(Color(token: Tokens.accent))
+                            .buttonStyle(.glassProminent)
+                            .tint(Color(token: Tokens.accentFill))
+                            .disabled(doneDisabled)
                     } else {
                         Button { dismiss() } label: { Label("Close", image: "Close") }
                     }
@@ -475,7 +531,7 @@ struct KoreToggleRow: View {
 
     var body: some View {
         KoreRow(glyph: glyph, title: title, subtitle: subtitle, trailingView: AnyView(
-            Toggle(title, isOn: $isOn).labelsHidden().tint(Color(token: Tokens.accentFill))
+            Toggle(title, isOn: $isOn).toggleStyle(.koreBare)
         ))
         .padding(.horizontal, Tokens.rowPadding)
     }

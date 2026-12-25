@@ -170,10 +170,10 @@ final class TypeTableGridTests: XCTestCase {
         pause(1)
         row.press(forDuration: 1)
         pause(0.8)
-        element("Delete").tap()
+        element("Move to Trash").tap()
         pause(0.8)
         shot("list-4-delete")
-        app.buttons["Delete"].firstMatch.tap()
+        app.buttons["Move to Trash"].firstMatch.tap()
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "the note left the list")
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault + "/Episodes/Night garden 01.md"))
     }

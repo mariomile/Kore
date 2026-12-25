@@ -42,6 +42,8 @@ actor CloudSyncEngine {
     /// Largest note Kore Cloud stores (D1 caps a row at 2 MB), and the
     /// Worker's own words for one past it (apps/cloud/src/sync.ts).
     static let maxSourceBytes = 1_000_000
+    /// Whether a note's text goes to Kore Cloud: a private or outsized one stays on the device.
+    static func sends(_ text: String) -> Bool { !NoteText.isPrivate(text) && text.utf8.count <= maxSourceBytes }
     static let tooLarge = "larger than Kore Cloud stores (1 MB)"
     /// This app's own words: Kore Cloud only ever sees text.
     static let notText = "not UTF-8 text"

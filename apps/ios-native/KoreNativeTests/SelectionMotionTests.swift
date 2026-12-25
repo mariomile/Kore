@@ -247,6 +247,40 @@ final class SelectionMotionTests: XCTestCase {
         XCTAssertNil(view.foldTail)
     }
 
+    /// Done while the keyboard is still on its way down: the block stays where
+    /// the finger found it.
+    func testDoneWhileTheKeyboardLeavesKeepsTheBlock() throws {
+        let (view, selector, held) = try openPage()
+        view.becomeFirstResponder()
+        view.selectedRange = NSRange(location: held, length: 0)
+        EditorHarness.spin(1)
+        let place = { view.convert(self.caret(held, in: view), to: nil).minY }
+        let start = place()
+        selector.select(held)
+        EditorHarness.spin(0.05)
+        selector.clear()
+        XCTAssertEqual(place(), start, accuracy: 1, "at once")
+        EditorHarness.spin(1.2)
+        XCTAssertEqual(place(), start, accuracy: 1, "and at rest")
+    }
+
+    /// Done, and at once another block: that one stays under the finger, not
+    /// the one let go.
+    func testANewBlockRightAfterDoneIsTheOneThatStays() throws {
+        let (view, selector, held) = try openPage()
+        let text = view.text as NSString, next = text.range(of: "Short line", range: NSRange(location: held, length: text.length - held)).location
+        let place = { view.convert(self.caret(next, in: view), to: nil).minY }
+        selector.select(held)
+        EditorHarness.spin(1.2)
+        selector.clear()
+        EditorHarness.spin(0.1)
+        let start = place()
+        selector.select(next)
+        XCTAssertEqual(place(), start, accuracy: 1, "at once")
+        EditorHarness.spin(1.2)
+        XCTAssertEqual(place(), start, accuracy: 1, "and at rest")
+    }
+
     /// The note's last block, picked while writing in it: the room it needed
     /// under it goes with the selection, and the page is at its end at once:
     /// it does not find a second end while it is on its way there.

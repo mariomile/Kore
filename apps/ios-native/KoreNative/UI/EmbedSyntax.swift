@@ -192,8 +192,8 @@ enum EmbedSyntax {
     }
 
     /// The fence body for the slash menu's rows: the URL placeholder and the iframe.
-    static let urlFence = "```embed\nhttps://\n```\n"
-    static let htmlFence = "```embed\n<iframe src=\"https://\" width=\"100%\" height=\"400\"></iframe>\n```\n"
+    static let urlFence = "```embed\nhttps://\n```"
+    static let htmlFence = "```embed\n<iframe src=\"https://\" width=\"100%\" height=\"400\"></iframe>\n```"
 
     // MARK: Iframes
 

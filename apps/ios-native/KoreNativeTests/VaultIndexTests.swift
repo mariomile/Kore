@@ -208,7 +208,7 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.listNotes().map(\.title), ["Alpha"])
         let path = try vault.createNote(named: "Beta", body: "About [[Alpha]] and zebras #animals")
         XCTAssertEqual(vault.search("zebra").map(\.path), [path])
-        XCTAssertEqual(vault.backlinks(to: "a.md").map(\.context), ["About [[Alpha]] and zebras #animals"])
+        XCTAssertEqual(vault.backlinks(to: "a.md").map(\.quotes), [[SourceQuote(offset: 8, pieces: [.words("About "), .here("Alpha"), .words(" and zebras #animals")])]])
         _ = try vault.save("# Beta\n\nNothing left.\n", to: path, base: try vault.read(path))
         XCTAssertEqual(vault.search("zebra"), [])
         XCTAssertEqual(vault.backlinks(to: "a.md"), [])

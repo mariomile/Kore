@@ -14,10 +14,9 @@ struct NoteEditorScreen: View {
     @Environment(\.openNote) private var openNote
     @State private var backlinks: [Backlink]?
     @State private var showBacklinks = false
-    @State private var renaming = false
-    @State private var newName = ""
+    @State private var naming: NameAsk?
     @State private var moving = false
-    @State private var confirmDelete = false
+    @State private var trashing: TrashAsk?
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
     @State private var blocks = BlockSelectionModel.shared
@@ -25,8 +24,6 @@ struct NoteEditorScreen: View {
     @State private var middle: CGFloat?
     @State private var showAbout = false
     @State private var showVersions = false
-    /// The file's text while it carries conflict markers.
-    @State private var conflicted: String?
     /// An earlier version over the page (Kore Cloud's Versions).
     @State private var versionPreview: VersionPreview?
     @Environment(KoreCloudSync.self) private var cloud
@@ -35,9 +32,15 @@ struct NoteEditorScreen: View {
 
     var body: some View {
         page
-            .modifier(NoteChromeSheets(model: chrome, note: note))
-            .modifier(LineAuthorsLoader(path: note.path, chrome: chrome))
-            .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, run: fileAction))
+            .modifier(NoteChromeSheets(model: chrome))
+            .modifier(NoteWriters(path: note.path, chrome: chrome))
+            .asksName($naming)
+            .asksTrash($trashing)
+            .sheet(isPresented: $moving) {
+                FolderPicker(current: note.folder) { folder in
+                    fileAction("Moving note") { try await store.move(note, toFolder: folder) }
+                }
+            }
             .sheet(isPresented: $showBacklinks) {
                 BacklinksSheet(note: note, links: backlinks ?? []) { target in
                     Perf.shared.begin("note_open")
@@ -70,14 +73,6 @@ struct NoteEditorScreen: View {
                 configureChrome()
                 PerfBench.lap("chrome_configured")
             }
-            .task(id: "\(note.path)|\(store.revision)") {
-                let vault = store.vault, path = note.path
-                let found = await Task.detached(priority: .userInitiated) { () -> String? in
-                    guard let text = try? vault.read(path), ConflictMarkers.present(in: text) else { return nil }
-                    return text
-                }.value
-                if found != conflicted { conflicted = found }
-            }
             .task {
                 // After the page is on screen: the lists sorted by last
                 // opened redraw for it, and that work must not delay the note.
@@ -85,50 +80,40 @@ struct NoteEditorScreen: View {
                 store.recordOpen(note.path)
             }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
-            .task {
-                await store.backlinks(to: note) { found in withAnimation(.snappy) { backlinks = found } }
-            }
+            .modifier(BacklinksLoader(path: note.path, backlinks: $backlinks))
             .overlay(alignment: .bottom) {
                 if chrome.clash { ClashBanner(chrome: chrome) }
             }
     }
 
-    /// A file that already holds git conflict markers (from the Mac or
-    /// another tool) opens as Tauri's protected view: both sides, and what
-    /// to keep. The editor would not round-trip the markers.
-    @ViewBuilder private var editorOrConflict: some View {
-        if let conflicted {
-            ConflictNoteView(text: conflicted, path: note.path) { resolved in
-                store.didSave(path: note.path, text: resolved)
-                withAnimation(.snappy) { self.conflicted = nil }
-            }
-            .environment(store)
-        } else {
-            NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
-                store.didSave(path: note.path, text: text)
-            }, onTitleSettled: { title, old in
-                // The page was left with a new title line: the file takes it.
-                let vault = store.vault, note = note
-                guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
-                let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
-                          let folder = (note.path as NSString).deletingLastPathComponent
-                          return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
-                      })
-                Task {
-                    if let stem {
-                        _ = try? await store.rename(note, to: stem, oldTitle: old)
-                    } else {
-                        // A note with no title went by its file's name.
-                        await store.followTitle(of: note.path, from: old ?? NoteNaming.stem(note.path))
-                    }
+    private var editor: some View {
+        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
+            store.didSave(path: note.path, text: text)
+        }, onTitleSettled: { title, old in
+            // The page was left with a new title line: the file takes it.
+            let vault = store.vault, note = note
+            guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
+            let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
+                      let folder = (note.path as NSString).deletingLastPathComponent
+                      return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
+                  })
+            Task {
+                if let stem {
+                    _ = try? await store.rename(note, to: stem, oldTitle: old)
+                } else {
+                    // A note with no title went by its file's name.
+                    await store.followTitle(of: note.path, from: old ?? NoteNaming.stem(note.path))
                 }
-            })
-        }
+            }
+        })
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 
     private var page: some View {
-        editorOrConflict
-        .ignoresSafeArea(.container, edges: .bottom)
+        editor
+        // A file that already holds git conflict markers (from the Mac or
+        // another tool) asks which version to keep first.
+        .modifier(AsksWhichVersion(path: note.path, title: note.displayTitle, chrome: chrome))
         .background(Color(token: Tokens.surfaceApp))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { middle = $0 }
         // Scrolled, the text fades out under the bar instead of reading
@@ -171,53 +156,55 @@ struct NoteEditorScreen: View {
                 // One button, as on Tauri: the outline and the notes linking
                 // here are in its menu with the note's actions.
                 Menu {
-                    if !NoteTemplates.isTemplate(note.path, in: store.vault) {
-                        Button { showAbout = true } label: { Label("About this note", image: "Info") }
-                        Divider()
-                    }
-                    if chrome.hasOutline {
-                        Button { chrome.openOutline() } label: { Label("Outline", image: "List") }
-                    }
-                    Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
-                    // As Tauri's iPhone: the page goes quiet, the keyboard
-                    // stays down, and the pill reads "Focus" until you type.
-                    Button {
-                        withAnimation(.snappy) { FocusMode.shared.set(true) }
-                    } label: { Label("Focus mode", image: "Locate") }
-                    if cloud.connected || VersionsDemo.on {
-                        Button { showVersions = true } label: { Label("Versions", image: "History") }
-                    }
-                    Button { showBacklinks = true } label: {
-                        Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
-                    }
-                    Divider()
-                    // Pin, Rename and Move share one row, and the note's
-                    // shape (type, tag, properties, icon, cover) sits one
-                    // level down, so every action fits on screen at once.
+                    let versioned = cloud.connected || VersionsDemo.on
                     ControlGroup {
-                        Button {
-                            Task { await store.setPinned(!pinned, note: note) }
-                        } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
-                        Button {
-                            newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                            renaming = true
-                        } label: { Label("Rename", image: "Pencil") }
-                        Button { moving = true } label: { Label("Move", image: "FolderMove") }
+                        PinMenuButton(pinned: pinned) { Task { await store.setPinned(!pinned, note: note) } }
+                        Button { moving = true } label: { MenuLabel("Move to…", icon: "FolderMove") }
+                        Button { NoteShare.copyLink(note) } label: { MenuLabel("Copy link", icon: "Link") }
                     }
-                    .controlGroupStyle(.compactMenu)
-                    Menu {
-                        Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
-                        Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
-                        Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
-                        NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
-                    } label: { Label("Type, tags and look", image: "Sliders") }
-                    NoteChromeMenuItems.Lock(model: chrome)
-                    NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
-                    NoteChromeMenuItems.ExportHTML(model: chrome)
-                    if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
-                    NoteActions(note: note)
-                    Divider()
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
+                    .controlGroupStyle(.menu)
+                    Section {
+                        if !NoteTemplates.isTemplate(note.path, in: store.vault) {
+                            Button { showAbout = true } label: { MenuLabel("About this note", icon: "Info") }
+                        }
+                        Button { showBacklinks = true } label: { MenuLabel(linkedFrom, icon: "WikiLink") }
+                        if versioned {
+                            Button { showVersions = true } label: { MenuLabel("Version history", icon: "History") }
+                        }
+                    }
+                    Section {
+                        Button { naming = renameAsk } label: { MenuLabel("Rename…", icon: "Pencil") }
+                        // The note's shape (type, tag, properties, icon,
+                        // cover) and the ways out of Kore sit one level
+                        // down, so every action fits on screen at once.
+                        Menu {
+                            Button { chrome.present(.types) } label: { MenuLabel(chrome.types.isEmpty ? "Add a type" : "Add another type", icon: "Sym-tag") }
+                            Button { addingTag = true } label: { MenuLabel("Add tag", icon: "Hash") }
+                            Button { chrome.present(.properties(nil)) } label: { MenuLabel("Properties", icon: "Sliders") }
+                            NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
+                        } label: { MenuLabel("Type, tags and look", icon: "Sliders") }
+                        NoteChromeMenuItems.Lock(model: chrome)
+                        Menu {
+                            SendCopyLink(note: note, vault: store.vault)
+                            NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
+                            NoteChromeMenuItems.ExportHTML(model: chrome)
+                        } label: { MenuLabel("Share", icon: "Share") }
+                    }
+                    Section {
+                        Button { chrome.find() } label: { MenuLabel("Find in note", icon: "Search") }
+                        if chrome.hasOutline {
+                            Button { chrome.openOutline() } label: { MenuLabel("Outline", icon: "List") }
+                        }
+                        // As Tauri's iPhone: the page goes quiet, the keyboard
+                        // stays down, and the pill reads "Focus" until you type.
+                        Button {
+                            withAnimation(.snappy) { FocusMode.shared.set(true) }
+                        } label: { MenuLabel("Focus mode", icon: "Maximize") }
+                        if versioned { NoteChromeMenuItems.LineAuthors() }
+                    }
+                    Section {
+                        Button(role: .destructive) { trashing = trashAsk } label: { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
+                    }
                 } label: {
                     KoreIcon(name: "MoreHorizontal")
                         .foregroundStyle(Color(token: Tokens.text))
@@ -244,20 +231,44 @@ struct NoteEditorScreen: View {
             Perf.shared.begin("note_open")
             open(target)
         }
-        chrome.openSource = { source in
-            if let day = store.dailyDate(of: source.path) {
-                NotificationCenter.default.post(name: .koreOpenDay, object: day)
-            } else {
-                Perf.shared.begin("note_open")
-                open(source)
-            }
-        }
+        chrome.openSource = { source, offset in store.openSource(source, at: offset) { open($0) } }
         let adding = $addingTag
         chrome.addTag = { adding.wrappedValue = true }
         chrome.reloadSchemas(force: true)
     }
 
-    private var pinned: Bool { store.note(at: note.path)?.pinned ?? note.pinned }
+    private var pinned: Bool { store.isPinned(note: note.path) ?? note.pinned }
+
+    private var linkedFrom: String {
+        guard let count = backlinks?.count, count > 0 else { return "Linked from" }
+        return "Linked from \(count) \(count == 1 ? "note" : "notes")"
+    }
+
+    private var renameAsk: NameAsk {
+        let hint: String? = switch backlinks?.count {
+        case nil: "Links to this note are updated too."
+        case 0?: nil
+        case 1?: "The note that links here is updated too."
+        case let links?: "The \(links) notes that link here are updated too."
+        }
+        return NameAsk(title: "Rename note", name: NoteShare.name(note), hint: hint) { name in
+            fileAction("Renaming note") { try await store.rename(note, to: name) }
+        }
+    }
+
+    private var trashAsk: TrashAsk {
+        TrashAsk(name: note.displayTitle, onlyHere: TrashAsk.onlyHere(note.path, in: store)) {
+            Task {
+                do {
+                    _ = try await store.trash(note)
+                    Haptics.notify(.success)
+                    dismiss()
+                } catch {
+                    Operations.shared.fail("Moving to Trash", error.localizedDescription)
+                }
+            }
+        }
+    }
 
     /// Renames or moves the file, then shows the note again at its new path.
     private func fileAction(_ label: String, _ run: @escaping () async throws -> NoteSummary) {
@@ -290,6 +301,11 @@ extension EnvironmentValues {
 struct NoteEditor: UIViewRepresentable {
     let path: String
     let vault: Vault
+    /// The file being edited when it is not one of the vault's notes: read
+    /// and saved where it is, while links, templates and Ask AI stay the vault's.
+    var outside: OutsideGrant? = nil
+    /// A locked file is read, never typed in.
+    var editable = true
     var placeholder: String? = nil
     /// The page colour: Kore's app surface, as the Tauri note page.
     var background: UIColor = Tokens.surfaceApp
@@ -327,8 +343,9 @@ struct NoteEditor: UIViewRepresentable {
     var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        let c = Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
+        let c = Coordinator(path: path, vault: vault, outside: outside?.file, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
         c.onTitleSettled = onTitleSettled
+        c.leave = outside
         return c
     }
 
@@ -342,6 +359,7 @@ struct NoteEditor: UIViewRepresentable {
         _ = suggestTags("")
         view.delegate = c
         view.backgroundColor = background
+        view.isEditable = editable
         view.tintColor = Tokens.accent
         // Tauri's phone gutter: 16pt, the title's and the body's left edge alike.
         view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space4 - 5, bottom: 120, right: Tokens.space4 - 5)
@@ -355,7 +373,7 @@ struct NoteEditor: UIViewRepresentable {
                 // height changes (a section folding, "On this day" arriving):
                 // otherwise SwiftUI centres shorter content in the old frame, and
                 // the sections drift down into empty room.
-                let footer = UIHostingController(rootView: VStack(spacing: 0) {
+                let footer = UIHostingController(rootView: VStack(spacing: Tokens.space4) {
                     BacklinksFooter(model: c.chrome)
                     OnThisDayFooter(model: c.chrome)
                 }
@@ -422,9 +440,9 @@ struct NoteEditor: UIViewRepresentable {
             guard let view else { return }
             if view.window != nil { view.relayoutChrome() } else { view.chromeChanged() }
         }
-        c.chrome.fold = { [weak view] change in
+        c.chrome.fold = { [weak view] place, change in
             guard let view, view.window != nil else { return change() }
-            view.fold(change)
+            view.fold(place, change)
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
@@ -435,6 +453,7 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        c.styler.history = view.editorUndo?.history
         let fill = PageFill(view: view, styler: c.styler)
         view.fill = fill
         context.environment.tabFront?.add(fill)
@@ -453,9 +472,22 @@ struct NoteEditor: UIViewRepresentable {
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
         c.images.onPixels = { [weak c] in (c?.textView as? NoteTextView)?.redrawText() }
         c.setUpEmbeds(in: view)
+        // This note is open already: it goes to the place it was asked for at.
+        c.observe(.koreLand) { [weak c, weak view] note in
+            let target = note.object as? String
+            MainActor.assumeIsolated {
+                guard let c, let view, c.arrived, target == c.path else { return }
+                c.revealAnchor(in: view)
+            }
+        }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         view.onFullEdit = { [weak c] in c?.styler.needsFullRestyle = true }
+        view.onUndo = { [weak c, weak view] in
+            guard let c, let view else { return }
+            c.willUndo($0, in: view)
+        }
+        view.onUndone = { [weak view] in view?.revealCaret() }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)
@@ -535,7 +567,7 @@ struct NoteEditor: UIViewRepresentable {
             c.link(range, words: words, to: note, in: view)
         }
         c.holdLink = holdLink
-        let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler, flush: { [weak c] in c?.flush() })
+        let ink = AgentInkMarks(view: view, path: path, vault: c.vault, styler: c.styler, chrome: c.chrome, flush: { [weak c] in c?.flush() })
         c.inkMarks = ink
         let live = AgentLiveMarks(view: view, path: path)
         c.liveMarks = live
@@ -565,6 +597,10 @@ struct NoteEditor: UIViewRepresentable {
                 return
             }
             c.pressPost(at: point, in: view)
+        }
+        view.postActions = { [weak c, weak view] in
+            guard let c, let view else { return [] }
+            return c.openPostActions(in: view)
         }
         view.selectedPost = { [weak c, weak view] in
             guard let c, let view, let post = c.selectedPost(in: view) else { return nil }
@@ -614,7 +650,7 @@ struct NoteEditor: UIViewRepresentable {
             let label = UILabel()
             label.text = placeholder
             label.font = Tokens.prose(Tokens.bodySize)
-            label.textColor = Tokens.textMuted
+            label.textColor = Tokens.textSecondary
             label.isUserInteractionEnabled = false
             label.accessibilityIdentifier = "editor-placeholder"
             view.placeholderLabel = label
@@ -629,6 +665,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
+        if view.isEditable != editable { view.isEditable = editable }
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.
@@ -663,7 +700,13 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         let path: String
+        /// What reads and saves the note's own file.
         let vault: Vault
+        /// The open vault, for all a note takes from the others: links,
+        /// templates, tags. The same as `vault` but for a file outside it.
+        let tools: Vault
+        let outside: OutsideFile?
+        var leave: OutsideGrant?
         let onSaved: (String, Vault.SaveOutcome) -> Void
         let onOpenLink: (String) -> Void
         let suggest: (String) -> [NoteSummary]
@@ -756,11 +799,13 @@ struct NoteEditor: UIViewRepresentable {
         let seedProvider: (() -> String?)?
         var seedText: String?
 
-        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, outside: OutsideFile? = nil, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
             self.resolve = resolve
             self.seedProvider = seed
             self.path = path
-            self.vault = vault
+            self.vault = outside?.home ?? vault
+            self.tools = vault
+            self.outside = outside
             self.chrome = chrome
             self.onOpenLink = onOpenLink
             self.suggest = suggest
@@ -785,13 +830,14 @@ struct NoteEditor: UIViewRepresentable {
         var clash: (base: String, theirs: String)?
 
         /// The substitution just made, until the next key or caret move.
-        var substitution: (range: NSRange, original: String)?
+        var substitution: NoteKeys.Substitution?
 
         var linkReads = 0
-        var tints = 0
 
         /// The selection as last seen, to tell which edge a Shift-arrow moved.
         var lastSelection: NSRange?
+        /// The line made under a post for words, while the caret is on it.
+        var openedLine: PostBlock.Opened?
         /// Code is moving a block and reads it from the caret, which may stand
         /// in a closed post meanwhile (`freely`).
         var placesFreely = false
@@ -812,50 +858,6 @@ struct NoteEditor: UIViewRepresentable {
 
         /// A session is rewriting the note: no saves halfway through it.
         var rewriting = false
-    }
-}
-
-/// The note menu's file actions as one modifier: Rename (an alert), Move
-/// (the folder picker), Delete (a confirmation), and the error they may end in.
-private struct NoteFileActions: ViewModifier {
-    let note: NoteSummary
-    @Binding var renaming: Bool
-    @Binding var newName: String
-    @Binding var moving: Bool
-    @Binding var confirmDelete: Bool
-    let run: (String, @escaping () async throws -> NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-
-    func body(content: Content) -> some View {
-        content
-            .alert("Rename note", isPresented: $renaming) {
-                TextField("Name", text: $newName)
-                Button("Cancel", role: .cancel) {}
-                Button("Rename") { run("Renaming note") { try await store.rename(note, to: newName) } }
-            } message: {
-                Text("Links to this note are updated too.")
-            }
-            .sheet(isPresented: $moving) {
-                FolderPicker(current: note.folder) { folder in
-                    run("Moving note") { try await store.move(note, toFolder: folder) }
-                }
-            }
-            .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    Task {
-                        do {
-                            _ = try await store.trash(note)
-                            Haptics.notify(.success)
-                            dismiss()
-                        } catch {
-                            Operations.shared.fail("Trashing note", error.localizedDescription)
-                        }
-                    }
-                }
-            } message: {
-                Text("It moves to the vault's trash, where you can still find it.")
-            }
     }
 }
 

@@ -15,6 +15,9 @@ on:
       runs:
         description: Runs per build (alternated)
         default: '4'
+      focus:
+        description: YES times the key actions and the media note, store the saves, searches and a sync
+        default: 'YES'
 
 concurrency:
   group: macos-native-ab-${{ github.ref }}-${{ inputs.base }}
@@ -49,6 +52,8 @@ jobs:
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"
               sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+              # The agents' indexer is not measured, but a build without the file fails.
+              mkdir -p CLI && touch CLI/kore-indexer.mjs
               xcodegen
               set -o pipefail
               xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
@@ -60,6 +65,7 @@ jobs:
         working-directory: apps/macos-native
         env:
           RUNS: ${{ inputs.runs || '4' }}
+          FOCUS: ${{ inputs.focus || 'YES' }}
         run: |
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
           mkdir -p bench-vault/tags/type
@@ -69,11 +75,24 @@ jobs:
           base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           mkdir -p ab/head ab/base
           run() {
-            ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus YES \
-                -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > /dev/null & echo $! > app.pid )
+            ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus "$FOCUS" \
+                -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "$2.log" & echo $! > app.pid )
             for _ in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true
           }
+          # The first launch reads the whole vault into the index and the search
+          # by meaning, which then takes minutes: neither build should pay it.
+          ( "$base_app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -ApplePersistenceIgnoreState YES > ab/warm-up.log & echo $! > app.pid )
+          size=0; still=0
+          for _ in $(seq 1 90); do
+            sleep 10
+            now=$(find ~/Library -path '*Semantic/*.plist' -exec stat -f %z {} + 2>/dev/null | sort -n | tail -1)
+            if [ -n "$now" ] && [ "$now" = "$size" ]; then still=$((still + 1)); else still=0; fi
+            size=$now
+            [ "$still" -ge 6 ] && break
+          done
+          echo "warm-up: ${size:-no} bytes of meanings, unchanged for ${still}0 s"
+          kill $(cat app.pid) 2>/dev/null || true
           for round in $(seq 1 "$RUNS"); do
             # The order swaps every round: whoever runs second finds a warmer machine.
             if [ $((round % 2)) = 1 ]; then order="head base"; else order="base head"; fi

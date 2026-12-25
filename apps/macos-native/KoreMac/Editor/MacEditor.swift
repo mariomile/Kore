@@ -583,15 +583,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let selection = view.selectedRange()
+        let caret = TextChange.caret(view.selectedRange().location, from: storage.string, to: text)
         keepingZoom {
             storage.beginEditing()
             // The styler restyles the whole note as the edit is processed.
             storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
             storage.endEditing()
         }
-        let length = (text as NSString).length
-        view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
+        view.setSelectedRange(NSRange(location: caret, length: 0))
         history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
@@ -1019,11 +1018,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         // Once zoomed again: the whole note shows the caret's page as a card.
         guard storage.string == new else { return }
-        // Text before the first change keeps the caret where it was.
-        let length = (new as NSString).length
-        let same = ((old as NSString).commonPrefix(with: new, options: .literal) as NSString).length
-        let at = was.location <= same ? was.location : min(length, max(0, was.location + length - all.length))
-        view.setSelectedRange(NSRange(location: at, length: 0))
+        view.setSelectedRange(NSRange(location: TextChange.caret(was.location, from: old, to: new), length: 0))
         flush()
         // One pick, not typing: the page shows it now. A beat behind, the
         // field's old value was drawn again as its card closed.

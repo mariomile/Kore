@@ -9,6 +9,10 @@ xcodebuild's own time limit does not stop a test whose app is frozen: on
 After SILENT seconds without a word from a test, or LONGEST in all, this prints the
 stacks of the app and of the test's runner and ends them; xcodebuild counts
 that test as failed and goes on with the next. A run with a hang is never green.
+
+An app can also freeze without going silent: each flow gives up on it in 110
+seconds and the next one starts (45 in a row on 2026-12-25). FROZEN of them in
+a row stop the run the same way.
 """
 import os
 import pathlib
@@ -24,10 +28,12 @@ SILENT = int(os.environ.get("KORE_TEST_SILENT", 240))
 # The longest time a flow asks for itself (AgentModelFlowUITests) is 600.
 LONGEST = int(os.environ.get("KORE_TEST_LONGEST", 660))
 HANGS = int(os.environ.get("KORE_TEST_HANGS", 3))
+FROZEN = int(os.environ.get("KORE_TEST_FROZEN", 5))
 # In the order they are ended: the app first, so its test can still fail by itself.
 # By path: pgrep cuts a bare name at 16 letters.
 SUSPECTS = ["MacOS/Kore Native", "MacOS/KoreMacUITests-Runner"]
 CASE = re.compile(r"Test Case '(.*)' (started|passed|failed|skipped)")
+NO_ANSWER = "Timed out while evaluating UI query"
 
 
 def pids(name):
@@ -54,11 +60,17 @@ class Watch:
         self.test, self.testing = "before the first test", False
         self.heard = self.since = time.monotonic()
         self.hung = []
+        self.unanswered, self.frozen = False, 0
 
     def hear(self, line):
         self.heard = time.monotonic()
+        self.unanswered = self.unanswered or NO_ANSWER in line
         if case := CASE.search(line):
             self.test, self.testing, self.since = case[1], case[2] == "started", self.heard
+            if self.testing:
+                self.unanswered = False
+            else:
+                self.frozen = self.frozen + 1 if self.unanswered else 0
 
     def look(self):
         while self.build.poll() is None:
@@ -66,6 +78,15 @@ class Watch:
             now = time.monotonic()
             if (self.testing and now - self.heard > SILENT) or now - self.since > LONGEST:
                 self.end_hang(int(now - self.since))
+            # Once the next test has its app up, so there is a stack to read.
+            elif self.testing and self.frozen >= FROZEN and now - self.since > 30:
+                print(f"::error::hung: {self.frozen} tests in a row got no answer from the app", flush=True)
+                self.hung.append(self.test)
+                for name in SUSPECTS:
+                    for pid in pids(name):
+                        show_stack(name, pid)
+                self.stop("the app is frozen")
+                return
 
     def end_hang(self, seconds):
         again = self.hung[-1:] == [self.test]
@@ -75,13 +96,7 @@ class Watch:
         for name, pid in alive:
             show_stack(name, pid)
         if len(self.hung) >= HANGS or not alive:
-            print("error: the run stops here: " + ("too many hangs" if alive else "neither the app nor the runner is there"), flush=True)
-            # As ctrl-c does: xcodebuild still closes its result bundle.
-            os.killpg(self.build.pid, signal.SIGINT)
-            try:
-                self.build.wait(60)
-            except subprocess.TimeoutExpired:
-                os.killpg(self.build.pid, signal.SIGKILL)
+            self.stop("too many hangs" if alive else "neither the app nor the runner is there")
             return
         for name, pid in alive:
             if again or name == alive[0][0]:
@@ -90,6 +105,15 @@ class Watch:
                 except ProcessLookupError:
                     pass
         self.heard = self.since = time.monotonic()
+
+    def stop(self, reason):
+        print(f"error: the run stops here: {reason}", flush=True)
+        # As ctrl-c does: xcodebuild still closes its result bundle.
+        os.killpg(self.build.pid, signal.SIGINT)
+        try:
+            self.build.wait(60)
+        except subprocess.TimeoutExpired:
+            os.killpg(self.build.pid, signal.SIGKILL)
 
 
 def main():

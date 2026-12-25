@@ -16,23 +16,13 @@ extension Vault {
     /// on separate lines merge; the same lines changed two ways keep this
     /// text on disk and hand theirs back. Never a copy file (Kore #568).
     func saveEdit(_ text: String, to path: String, base: String) throws -> EditOutcome {
-        // Another app may hold a file outside the vault: that wait is this
-        // file's own, never every note's.
-        if outside != nil {
-            var outcome = EditOutcome.saved
-            try change(path) { onDisk in
-                let joined = Self.joining(text, base: base, onDisk: onDisk)
-                outcome = joined.outcome
-                return joined.text
-            }
-            return outcome
+        var outcome = EditOutcome.saved
+        try change(path) { onDisk in
+            let joined = Self.joining(text, base: base, onDisk: onDisk)
+            outcome = joined.outcome
+            return joined.text
         }
-        Self.writing.lock()
-        defer { Self.writing.unlock() }
-        let onDisk = try? read(path)
-        let joined = Self.joining(text, base: base, onDisk: onDisk)
-        _ = try save(joined.text, to: path, base: joined.outcome == .saved ? base : onDisk ?? base)
-        return joined.outcome
+        return outcome
     }
 
     /// What the file says once the editor's text meets what is on disk.
@@ -45,19 +35,13 @@ extension Vault {
     }
 
     /// Changes a note no editor can take the change for, in its line endings.
-    /// Never between an editor's read and its write: whichever comes second
-    /// starts from what the first one wrote. A `change` that throws writes nothing.
+    /// A `change` that throws writes nothing.
     func rewrite(_ path: String, _ change: (String) throws -> String) throws {
-        Self.writing.lock()
-        defer { Self.writing.unlock() }
-        let text = try read(path), crlf = text.contains("\r\n")
-        let changed = try change(crlf ? text.replacingOccurrences(of: "\r\n", with: "\n") : text)
-        let next = crlf ? changed.replacingOccurrences(of: "\n", with: "\r\n") : changed
-        if next != text { _ = try save(next, to: path, base: text) }
+        try edit(path) { text in
+            guard text.contains("\r\n") else { return try change(text) }
+            return try change(text.replacingOccurrences(of: "\r\n", with: "\n")).replacingOccurrences(of: "\n", with: "\r\n")
+        }
     }
-
-    /// Held from a note's read to its write, by the editors and `rewrite`.
-    private static let writing = NSLock()
 }
 
 /// One editor's saves of one note, run in the order they were queued. Each

@@ -125,6 +125,42 @@ import XCTest
         XCTAssertEqual(BlockModel.fences(in: "```\ncode\n```\n" as NSString, after: nil).count, 1)
     }
 
+    /// Rows look like a table while they are one, whatever the edit: every
+    /// single deletion in two notes, put back after (random keys, seed 5448289).
+    func testRowsAreDrawnAsATableOnlyWhileTheyAreOne() {
+        func rows(_ storage: NSTextStorage) -> [String] {
+            let text = storage.string as NSString
+            var rows: [String] = [], at = 0
+            while at < text.length {
+                let line = text.lineRange(for: NSRange(location: at, length: 0))
+                let row = storage.attribute(.macTable, at: line.location, effectiveRange: nil) as? MacTableRow
+                rows.append(row.map { "first \($0.first) last \($0.last)" } ?? "words")
+                at = NSMaxRange(line)
+            }
+            return rows
+        }
+        func styled(_ note: String) -> NSTextStorage {
+            let styler = MacMarkdownStyler(), storage = NSTextStorage()
+            storage.delegate = styler
+            storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
+            // The delegate is weak, and each storage keeps its own styler.
+            objc_setAssociatedObject(storage, "styler", styler, .OBJC_ASSOCIATION_RETAIN)
+            return storage
+        }
+        for note in ["a\n\n|b|c|\n|-|-|\n|1|2|\n| | |", "|b|\n|-|\n|1|\n\nd"] {
+            let length = (note as NSString).length
+            for start in 0..<length {
+                for end in (start + 1)...length {
+                    let storage = styled(note), gone = NSRange(location: start, length: end - start), words = (note as NSString).substring(with: gone)
+                    storage.replaceCharacters(in: gone, with: "")
+                    XCTAssertEqual(rows(storage), rows(styled(storage.string)), "\(note.debugDescription) without \(gone)")
+                    storage.replaceCharacters(in: NSRange(location: start, length: 0), with: words)
+                    XCTAssertEqual(rows(storage), rows(styled(note)), "\(note.debugDescription), \(gone) put back")
+                }
+            }
+        }
+    }
+
     /// An edit that takes a code block's mark away leaves no code behind it,
     /// whatever lines it touched: every single deletion in a note with two
     /// blocks, and the whole note replaced.

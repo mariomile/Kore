@@ -182,18 +182,35 @@ enum EditorSyntax {
     /// The GFM table holding `line`: a run of `|` rows whose second row is
     /// the `|---|` separator, and which row `line` is.
     static func table(_ text: NSString, _ line: NSRange) -> (block: NSRange, rows: [NSRange], row: Int)? {
-        guard let run = run(text, line, where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("|") }) else { return nil }
+        guard let run = run(text, line, where: isPipeRow) else { return nil }
         var rows: [NSRange] = [], cursor = run.first.location
         while cursor <= run.last.location {
             let r = text.lineRange(for: NSRange(location: cursor, length: 0))
             rows.append(r)
             cursor = NSMaxRange(r)
         }
-        guard rows.count >= 2 else { return nil }
-        let second = text.substring(with: rows[1]).trimmingCharacters(in: .newlines)
-        guard tableSeparator.firstMatch(in: second, range: NSRange(location: 0, length: (second as NSString).length)) != nil,
-              let row = rows.firstIndex(where: { $0.location == line.location }) else { return nil }
+        guard rows.count >= 2, isSeparator(rows[1], in: text), let row = rows.firstIndex(where: { $0.location == line.location }) else { return nil }
         return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), rows, row)
+    }
+
+    /// The runs of `|` rows that `lines` are in or next to, and whether each is
+    /// a table: an edit there can make one of them, end one or move its columns.
+    static func pipeRows(touching lines: NSRange, in text: NSString) -> [(range: NSRange, isTable: Bool)] {
+        var found: [(range: NSRange, isTable: Bool)] = []
+        for at in [lines.location, max(lines.location, NSMaxRange(lines) - 1)] where !found.contains(where: { NSLocationInRange(at, $0.range) }) {
+            guard let run = run(text, NSRange(location: at, length: 0), where: isPipeRow) else { continue }
+            let second = NSMaxRange(run.first)
+            found.append((NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location),
+                          second < NSMaxRange(run.last) && isSeparator(text.lineRange(for: NSRange(location: second, length: 0)), in: text)))
+        }
+        return found
+    }
+
+    private static func isPipeRow(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).hasPrefix("|") }
+
+    private static func isSeparator(_ line: NSRange, in text: NSString) -> Bool {
+        let row = text.substring(with: line).trimmingCharacters(in: .newlines)
+        return tableSeparator.firstMatch(in: row, range: NSRange(location: 0, length: (row as NSString).length)) != nil
     }
 
     private static let lookBehind = 400

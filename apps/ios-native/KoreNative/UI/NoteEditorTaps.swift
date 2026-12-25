@@ -448,11 +448,7 @@ extension NoteEditor.Coordinator {
             return
         }
         // The tag lives in the new note's Type field, never as a body line.
-        if let source = try? vault.read(created) {
-            let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
-            try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
-            Vault.wrote(vault.url(for: created))
-        }
+        _ = try? vault.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
         let linked = converted.link(to: created)
         view.edit(line, linked.line)

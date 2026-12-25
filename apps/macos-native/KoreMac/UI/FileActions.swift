@@ -7,12 +7,6 @@ import UniformTypeIdentifiers
 /// links follow a renamed note and a moved folder.
 @MainActor
 enum FileActions {
-    /// Folders Kore writes into itself keep their name and place (Tauri
-    /// protects the daily folder, `notes`, `assets`).
-    static func isProtected(_ folder: String, store: VaultStore) -> Bool {
-        ["notes", "assets", "audio-memos", "tags", "templates", ".trash"].contains(folder.lowercased()) || folder == store.daily.folder
-    }
-
     /// Asks for a name over a dialog that is open already (Edit type); every
     /// other name goes through `NameDialog`. Nil when cancelled or left empty.
     static func ask(_ title: String, message: String = "", initial: String = "", ok: String) -> String? {

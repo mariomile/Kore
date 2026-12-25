@@ -144,13 +144,19 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         (host as? NSTextView)?.textContainer?.size.width ?? layoutFragmentFrame.width
     }
 
+    /// Whether its words start at the column's right edge (the styler's `setDirection`).
+    private var isRightToLeft: Bool {
+        guard let words = textLineFragments.first?.attributedString, words.length > 0 else { return false }
+        return (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft
+    }
+
     /// The marker's frame in this fragment's coordinates.
     var markerFrame: CGRect? {
         guard let marker, let line = textLineFragments.first else { return nil }
         let bounds = line.typographicBounds
         let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
         let centerY = bounds.minY + (marker.top ?? line.glyphOrigin.y - cap / 2)
-        let x = -layoutFragmentFrame.minX + padding + marker.center
+        let x = -layoutFragmentFrame.minX + (isRightToLeft ? columnWidth - padding - marker.center : padding + marker.center)
         let size: CGFloat = marker.kind == .bullet ? 5 : Self.box
         return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
     }
@@ -166,10 +172,10 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
         let label = NSAttributedString(string: words, attributes: [.font: MacTokens.inter(MacTokens.textXs - 1), .foregroundColor: ink])
         let size = label.size()
-        let x = lastWordEnd(of: line) + MacTokens.space2
-        guard x + size.width + MacTokens.space2 * 2 <= columnWidth - layoutFragmentFrame.minX else { return }
-        let height = size.height + 2
-        let box = CGRect(x: point.x + x, y: point.y + capMiddle(of: line) - height / 2, width: size.width + MacTokens.space2 * 2, height: height)
+        let width = size.width + MacTokens.space2 * 2, height = size.height + 2, end = lastWordEnd(of: line)
+        let x = isRightToLeft ? end - MacTokens.space2 - width : end + MacTokens.space2
+        guard x >= -layoutFragmentFrame.minX, x + width <= columnWidth - layoutFragmentFrame.minX else { return }
+        let box = CGRect(x: point.x + x, y: point.y + capMiddle(of: line) - height / 2, width: width, height: height)
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
@@ -260,11 +266,13 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         block.fill(fragment: self, at: point, column: columnWidth, in: context, appearance: appearance)
         let left = point.x - layoutFragmentFrame.minX
         if let byline = block.byline {
-            let top = block.first ? MacBlock.outer + MacBlock.postPad : 0
-            byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y - openingRoom + top,
-                                   width: columnWidth - block.inset - 2 * MacBlock.padding, height: MacXByline.height),
-                        context: context, appearance: appearance, waiting: self,
-                        hovered: paragraphStart.map { $0 == (host as? MacNoteTextView)?.hoveredPost } ?? false, isEditing: block.isEditing)
+            // The card's opening slice: the byline is its first line.
+            let slice = CGRect(x: left + block.inset, y: point.y - openingRoom + MacBlock.outer, width: columnWidth - block.inset, height: drawnFrame.height - MacBlock.outer)
+            var end = MacXByline.End.bare
+            if block.isEditing { end = .done } else if let view = host as? MacNoteTextView {
+                end = .logo(hovered: view.hoveredLogo != nil && view.hoveredLogo == paragraphStart)
+            }
+            byline.draw(in: MacXByline.frame(in: slice), end: end, context: context, appearance: appearance, waiting: self)
             return
         }
         guard block.kind != MacBlock.post else { return }
@@ -557,6 +565,7 @@ final class MacNoteTextView: NSTextView {
             element.post = byline.post
             element.setAccessibilityRole(.button)
             element.setAccessibilityLabel("X post by \(byline.name) \(byline.handle)")
+            element.setAccessibilityHelp("Open on X")
             element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
             element.setAccessibilityParent(self)
             element.setAccessibilityValue(selectedRange().length > 0 && selectedPost?.range.location == range.location ? "selected" : "")
@@ -1188,13 +1197,13 @@ final class MacNoteTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         guard updatePointer(event) else {
             hideGrip()
-            hoverPost(at: nil)
+            hoverLogo(at: nil)
             endHover()
             return
         }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
-        hoverPost(at: point)
+        hoverLogo(at: point)
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
         guard target != hovered else { return }
@@ -1215,7 +1224,7 @@ final class MacNoteTextView: NSTextView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         hideGrip()
-        hoverPost(at: nil)
+        hoverLogo(at: nil)
         endHover()
     }
 
@@ -1341,10 +1350,10 @@ final class MacNoteTextView: NSTextView {
 
     /// The press on a post, open until the button comes up.
     var pressedPost: PostPress?
-    /// The post under the pointer, by its start.
-    var hoveredPost: Int?
     /// The line made under a post for words, while the caret is on it.
     var openedLine: PostBlock.Opened?
+    /// The post whose X logo is under the pointer, by its start.
+    var hoveredLogo: Int?
     /// The words of a post, open for editing on its card.
     var postWords: MacPostWords?
     private(set) lazy var postRing = PostRing(frame: .zero)

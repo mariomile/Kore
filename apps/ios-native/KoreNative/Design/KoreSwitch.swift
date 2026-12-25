@@ -80,7 +80,7 @@ private struct DrawnSwitch: View {
         return Capsule()
             .fill(configuration.isOn ? style.fill : Self.offTrack)
             .frame(width: size.width, height: size.height)
-            .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+            .decoration(alignment: configuration.isOn ? .trailing : .leading) {
                 Capsule()
                     .fill(configuration.isOn ? knob : .white)
                     .frame(width: width, height: height)

@@ -45,7 +45,7 @@ import XCTest
     }
 
     private enum Way: String, CaseIterable {
-        case paste, pasteLines, dictate, compose, drop, correct, correctInPlace, checker, accent, oneLetter, letter, backspace, deleteWord, enter
+        case paste, pasteLines, dictate, compose, drop, correct, correctInPlace, checker, accent, oneLetter, letter, backspace, deleteWord, enter, bullets
     }
 
     private var length: Int { (view.string as NSString).length }
@@ -78,6 +78,7 @@ import XCTest
         case .backspace: view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
         case .deleteWord: view.doCommand(by: #selector(NSResponder.deleteWordBackward(_:)))
         case .enter: view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        case .bullets: XCTAssertTrue(session.run(.bullets))
         }
     }
 
@@ -150,6 +151,19 @@ import XCTest
         for note in Self.notes {
             for caret in emptyLines(note) {
                 for way in Way.allCases { check([way], on: note, caret: caret) }
+            }
+        }
+    }
+
+    /// The list shortcut on an empty line keeps the words under it apart, and
+    /// pressed again gives the line back.
+    func testAListShortcutOnAnEmptyLineLeavesTheWordsUnderIt() {
+        for (note, made) in [("a\n\n\nwords\n", "a\n\n- \n\nwords\n"), ("a\n\n\n\nwords\n", "a\n\n- \n\n\nwords\n"), ("a\n\n\n- b\n", "a\n\n- \n- b\n")] {
+            for (wanted, caret) in [(made, 5), (note, 3)] {
+                if caret == 5 { open(note, caret: 3) }
+                XCTAssertTrue(session.run(.bullets))
+                XCTAssertEqual(view.string, wanted)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: caret, length: 0))
             }
         }
     }

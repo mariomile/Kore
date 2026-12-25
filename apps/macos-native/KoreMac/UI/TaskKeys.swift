@@ -81,7 +81,7 @@ struct TaskKeyWatch: NSViewRepresentable {
     func updateNSView(_ view: Watch, context: Context) {
         view.handle = handle
         let session = session
-        view.covered = { [weak session] in session.map { $0.isCovered || $0.showsQuickOpen || $0.showsShortcuts } ?? true }
+        view.covered = { [weak session] in session?.keysAreCovered ?? true }
     }
 
     final class Watch: NSView {

@@ -121,21 +121,33 @@ enum ConnectorSettingsStore {
     /// `.kore.json` (every other key in the file kept).
     static func save(_ id: ConnectorID, _ settings: ConnectorSettings, root: URL) throws {
         deviceSave(id, settings)
-        var file = try readVaultFile(root: root)
-        var integrations = (file["integrations"] as? [String: Any]) ?? [:]
-        var entry = stored(id, in: file)
-        entry["folder"] = settings.folder
-        entry["pattern"] = settings.pattern
-        entry["tags"] = settings.tags
-        entry["syncEvery"] = settings.syncEvery.json
-        entry["dailyLink"] = settings.dailyLink
-        entry["dailyHeading"] = settings.dailyHeading
-        entry["options"] = settings.options
-        integrations[id.rawValue] = entry
-        file["integrations"] = integrations
-        let text = JSONText.stringify(file) + "\n"
+        try updateVaultFile(root: root) { file in
+            var integrations = (file["integrations"] as? [String: Any]) ?? [:]
+            var entry = stored(id, in: file)
+            entry["folder"] = settings.folder
+            entry["pattern"] = settings.pattern
+            entry["tags"] = settings.tags
+            entry["syncEvery"] = settings.syncEvery.json
+            entry["dailyLink"] = settings.dailyLink
+            entry["dailyHeading"] = settings.dailyHeading
+            entry["options"] = settings.options
+            integrations[id.rawValue] = entry
+            file["integrations"] = integrations
+        }
+    }
+
+    /// Changes `.kore.json` from what it holds now, so a key another writer
+    /// set meanwhile stays. The same content writes nothing.
+    static func updateVaultFile(root: URL, _ change: (inout [String: Any]) -> Void) throws {
         let url = root.appendingPathComponent(vaultFile)
-        if (try? String(contentsOf: url, encoding: .utf8)) != text { try text.write(to: url, atomically: true, encoding: .utf8); Vault.wrote(url) }
+        try Vault.writing(url) {
+            var file = try readVaultFile(root: root)
+            change(&file)
+            let text = JSONText.stringify(file) + "\n"
+            guard (try? String(contentsOf: url, encoding: .utf8)) != text else { return }
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            Vault.wrote(url)
+        }
     }
 
     // MARK: Credential

@@ -22,7 +22,7 @@ struct RaisedPill: View {
     var body: some View {
         Capsule().fill(scheme.raised)
             .shadow(color: .black.opacity(scheme == .light ? 0.1 : 0), radius: 1, y: 0.5)
-            .overlay { Capsule().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering) }
+            .decoration { Capsule().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering) }
     }
 }
 
@@ -115,7 +115,7 @@ struct SettingsButton: View {
         .disabled(disabled || working)
         .opacity(disabled || !enabled ? 0.5 : 1)
         // Also on a page, where SwiftUI's own hover never fires.
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .padding(.trailing, kind == .removal ? -MacTokens.space3 : 0)
     }
 

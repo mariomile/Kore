@@ -51,6 +51,38 @@ final class UndoSaveTests: XCTestCase {
         editors.close()
     }
 
+    /// An agent writes above the caret as a word is typed: the next letters
+    /// go on with that word.
+    func testTypingGoesOnInItsWordWhenAnotherWriterAddsALineAbove() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("merge-caret-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = vault.url(for: "Note.md")
+        try "One\n\nTwo\n".write(to: file, atomically: true, encoding: .utf8)
+        let session = EditorSession(path: "Note.md", vault: vault)
+        let editors = NoteEditors([session]), view = editors.views[0]
+        settle()
+
+        // With the keys, as when someone types: without them AppKit ends the
+        // edit at once, and the note is saved before the other writer comes.
+        editors.window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 8, length: 0))
+        view.insertText(" mo", replacementRange: view.selectedRange())
+        try "New \u{1F600}\n\nOne\n\nTwo\n".write(to: file, atomically: true, encoding: .utf8)
+        settle()
+        XCTAssertEqual(view.string, "New \u{1F600}\n\nOne\n\nTwo mo\n", "both landed")
+        view.insertText("re", replacementRange: view.selectedRange())
+        settle()
+        XCTAssertEqual(try vault.read("Note.md"), "New \u{1F600}\n\nOne\n\nTwo more\n", "merged as it was saved")
+
+        try "Also\n\nNew \u{1F600}\n\nOne\n\nTwo more\n".write(to: file, atomically: true, encoding: .utf8)
+        session.checkDisk()
+        view.insertText("!", replacementRange: view.selectedRange())
+        XCTAssertEqual(view.string, "Also\n\nNew \u{1F600}\n\nOne\n\nTwo more!\n", "read again with nothing typed")
+        editors.close()
+    }
+
     /// A save's delay, the save, and its answer.
     private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
 }
@@ -71,6 +103,7 @@ final class NoteEditors {
             view.allowsUndo = true
             view.delegate = session
             session.textView = view
+            session.slash.textView = view
             view.textLayoutManager?.delegate = session.layout
             session.layout.host = view
             view.textStorage?.delegate = session.styler

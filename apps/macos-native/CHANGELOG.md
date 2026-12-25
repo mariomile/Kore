@@ -7,6 +7,22 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.53 (2026-12-25)
+
+> Kore answers while it reads
+
+### Faster
+- **[Search] Answers during a sync:** search, backlinks and saves no longer wait for the notes still being read. What Kore knows comes at once, the rest joins it.
+
+### Fixed
+- **[Notes] Nothing another app writes is lost:** a line another app adds in a note while Kore saves it stays.
+- The caret stays by its words when another app or device adds a line above, and beside its letter in Arabic and Hebrew rows.
+- What you pick from the slash menu lands under the block you are in, never inside a table or a callout, and leaves no empty bullet behind.
+- After a search or a dialog the note has the keyboard back.
+- A saved post shows X's own logo.
+- The daily folder counts and lists its days.
+- Two notes from two devices whose names differ only by capitals are both kept.
+
 ## 0.2.52 (2026-12-25)
 
 > Every note is easier to find, and to get back

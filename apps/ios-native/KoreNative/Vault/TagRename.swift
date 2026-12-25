@@ -506,8 +506,10 @@ extension Vault {
     /// Writes `next` over `path` only while it still holds `expected`,
     /// through the compare-before-write save.
     private func rewrite(_ path: String, expected: String, next: String) throws {
-        guard (try? read(path)) == expected else { throw TagRenameError.editedMeanwhile }
-        _ = try save(next, to: path, base: expected)
+        try writing(path) {
+            guard (try? read(path)) == expected else { throw TagRenameError.editedMeanwhile }
+            _ = try save(next, to: path, base: expected)
+        }
     }
 
     /// Moves a definition note, never over an existing file.
@@ -515,7 +517,7 @@ extension Vault {
         let target = url(for: to)
         guard !FileManager.default.fileExists(atPath: target.path) else { throw TagRenameError.occupied }
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: url(for: from), to: target)
+        try writing(from, to) { try FileManager.default.moveItem(at: url(for: from), to: target) }
         Vault.wrote(url(for: from))
         Vault.wrote(target)
         // What the type's notes hide follows its tag. The rename has landed

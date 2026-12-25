@@ -38,13 +38,14 @@ final class PinnedOrderTests: XCTestCase {
         store.showPinOrder(["daily/2026-02-03.md", "First.md", "Second.md"])
         XCTAssertEqual(store.pinned.map(\.path), ["daily/2026-02-03.md", "First.md", "Second.md"], "a drag moves it")
 
-        store.didSave(path: "daily/2026-02-04.md", text: "---\npinned: true\n---\nPorto.\n")
         store.didSave(path: "daily/2026-02-03.md", text: "Lisbon.\n")
+        let opening = "---\npinned: true\n---\nPorto.\n\n" + String(repeating: "Words. ", count: 60)
+        store.didSave(path: "daily/2026-02-04.md", text: opening)
         XCTAssertEqual(store.pinned.map(\.path), ["First.md", "Second.md", "daily/2026-02-04.md"], "pinned and unpinned as saved")
         XCTAssertEqual(store.isPinned(note: "daily/2026-02-03.md"), false)
 
         let version = store.notesVersion
-        store.didSave(path: "daily/2026-02-04.md", text: "---\npinned: true\n---\nPorto and the river.\n")
+        store.didSave(path: "daily/2026-02-04.md", text: opening + "The river.")
         XCTAssertEqual(store.notesVersion, version, "typing in a pinned day redraws no list")
 
         try "---\npinned: 1.5\n---\nLisbon again.\n".write(to: root.appendingPathComponent("daily/2026-02-03.md"), atomically: true, encoding: .utf8)

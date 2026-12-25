@@ -24,6 +24,7 @@ struct QuickOpen: View {
     /// The search for the last query: cancelled by the next keystroke, so
     /// the semantic index skips queries nobody waits for any more.
     @State private var searching: Task<Void, Never>?
+    @State private var meaning: Task<Void, Never>?
     /// Asks the field for the keyboard again, the caret after its words.
     @State private var focusRequest = 0
     /// The panel settles into place as it opens; typing works from the first frame.
@@ -265,6 +266,8 @@ struct QuickOpen: View {
 
     private func refresh() {
         searching?.cancel()
+        meaning?.cancel()
+        meaning = nil
         let words = asked
         if commandMode || !choices.isEmpty { results = []; related = []; return }
         if words.isEmpty {
@@ -274,18 +277,32 @@ struct QuickOpen: View {
         }
         searching = Task {
             Perf.shared.begin("search_results")
-            let found = await store.lookup(words)
-            guard !Task.isCancelled else { return }
-            results = Array(found.prefix(50))
-            let shown = Set(results.map(\.path))
-            related.removeAll { shown.contains($0.path) }
-            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
-            // Notes close in meaning join under the word matches, never repeating one.
-            // Plain words only, as on iPhone: a filter asks for exact matches, and
-            // these would bring back what it left out.
-            guard words.count >= 3, SemanticPrefs.enabled, !ParsedSearchQuery.parse(words).filtered else { return related = [] }
+            await store.lookup(words) { found in
+                show(Array(found.prefix(50)))
+                ActionSignpost.afterCommit { Perf.shared.end("search_results") }
+                if meaning == nil { findRelated(words) }
+            }
+        }
+    }
+
+    /// The notes that say the words. A second answer can come (a sync being
+    /// read): a row picked with the arrows meanwhile stays the one Return opens.
+    private func show(_ found: [NoteSummary]) {
+        results = found
+        let shown = Set(found.map(\.path))
+        related.removeAll { shown.contains($0.path) }
+        if case .note(let before)? = picked, let now = (results + related).first(where: { $0.path == before.path }) { picked = .note(now) }
+    }
+
+    /// Notes close in meaning join under the word matches, never repeating one.
+    private func findRelated(_ words: String) {
+        // Plain words only, as on iPhone: a filter asks for exact matches, and
+        // these would bring back what it left out.
+        guard words.count >= 3, SemanticPrefs.enabled, !ParsedSearchQuery.parse(words).filtered else { return related = [] }
+        meaning = Task {
             let paths = await SemanticIndex.shared.search(words, limit: 8)
             guard !Task.isCancelled else { return }
+            let shown = Set(results.map(\.path))
             related = paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
         }
     }

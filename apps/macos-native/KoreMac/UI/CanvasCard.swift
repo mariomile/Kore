@@ -37,7 +37,7 @@ struct CanvasCardView: View, Equatable {
             let outline = CanvasShapeOutline(shape: node.shape)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(outline.fill(MacTokens.surface).overlay(outline.fill((tint ?? .clear).opacity(0.08))))
+                .background(outline.fill(MacTokens.surface).decoration(outline.fill((tint ?? .clear).opacity(0.08))))
                 .overlay(outline.stroke(line, style: StrokeStyle(lineWidth: 1, lineJoin: .round)).allowsHitTesting(false))
                 .contentShape(outline)
                 .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
@@ -46,7 +46,7 @@ struct CanvasCardView: View, Equatable {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                     .fill(MacTokens.surface)
-                    .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill((tint ?? .clear).opacity(0.08))))
+                    .decoration(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill((tint ?? .clear).opacity(0.08))))
                 .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(line, lineWidth: 1).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.05), radius: 2, y: 1)

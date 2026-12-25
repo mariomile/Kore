@@ -159,7 +159,7 @@ struct RootView: View {
         }
         .background(MacTokens.surface)
         .onAppear { LaunchTimes.window() }
-        .onChange(of: session.isCovered) { _, covered in
+        .onChange(of: session.keysAreCovered) { _, covered in
             // Escape closed nothing while the note under Settings still had the keys.
             MacSession.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.holdKeys(covered)
         }

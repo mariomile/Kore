@@ -26,6 +26,7 @@ words for the person using the app: what they can now do, what works better.
 - Short lines in What's new start under the title.
 - Showing or hiding a note's properties leaves its title still.
 - Tap a note to write in it: the cursor stays where you tapped, also when the keyboard is slow to come up.
+- Sync no longer turns off by itself when Kore wakes up while the iPhone is locked.
 
 ## 0.3.53 (2026-12-25)
 

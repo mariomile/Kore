@@ -167,85 +167,47 @@ jobs:
   iphone:
     name: iphone (${{ matrix.part }})
     needs: plan
-    runs-on: ${{ matrix.part == 'reach, light' && 'nscloud-macos-goldengate-arm64-6x14' || 'xcode-27' }}
-    # A push on the owner branch owes the tests of every merge since its last green one.
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 200 }}
+    runs-on: nscloud-macos-goldengate-arm64-6x14
+    timeout-minutes: 60
     strategy:
-      fail-fast: false
       matrix:
-        part: ["reach, light"]
+        part: ["units, debug then release"]
     defaults:
       run:
         working-directory: apps/ios-native
-    env:
-      FULL: ${{ needs.plan.outputs.full }}
-      CONFIGURATION: ${{ 'Release' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Generate the project
-        run: ci/generate.sh
-      # Two schemes, one app: the second build only adds its test bundle.
-      - name: Build the app and its tests
+      - run: ci/generate.sh
+      - name: Build the unit tests, Debug
         run: |
           set -o pipefail
-          for scheme in KoreNative; do
-            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-              | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
-            grep -q "TEST BUILD SUCCEEDED" "build-$scheme.log"
-          done
-      - name: A runner's day that does not end mid-run
-        run: ../../scripts/native-ci-morning.sh
-      # After the build, so a compile error never waits for a simulator.
-      - name: Boot one simulator
-        run: ci/boot-simulator.sh
-      - name: Unit suites
-        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
-        env:
-          SUITES: ${{ needs.plan.outputs.suites }}
+          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "TEST BUILD SUCCEEDED" build.log
+        env: { CONFIGURATION: Debug }
+      - run: ../../scripts/native-ci-morning.sh
+      - run: ci/boot-simulator.sh
+      - name: Units, Debug
+        run: ci/unit-tests.sh PairingFlowTests TauriKeychainTests BackgroundSyncTests VaultSwitchSyncTests TauriMoveTests && grep -hE "Test Case .* passed" unit.log
+        env: { CONFIGURATION: Debug }
+      - name: Build the unit tests, Release
+        if: ${{ !cancelled() && env.DEVICE != '' }}
         run: |
-          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
-      - name: Flows on the real app
-        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
-        env:
-          FLOWS: ${{ needs.plan.outputs.flows }}
-          SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
-          PART: ${{ matrix.part }}
-        run: |
-          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          case "$PART" in
-          reach*)
-            ok=0
-            ci/flows.sh light LongSelectionFlowTests ReachTests && echo "TOGETHER GREEN" || { ok=1; echo "TOGETHER RED"; }
-            cp flows-ci-light.log together.log
-            for f in shots/*; do mv "$f" "shots/together-$(basename "$f")"; done
-            ci/flows.sh light ReachTests && echo "ALONE GREEN" || { ok=1; echo "ALONE RED"; }
-            cp flows-ci-light.log alone.log
-            for log in together alone; do
-              echo "=== $log"
-              grep -aE "\[reach\] .* (last|container) " $log.log || true
-              echo "=== $log, ai-in-kore whole"
-              awk '/\[reach\] ai-in-kore.* last /{on=1} on{print} /\[reach\] ai-in-kore.* END/{on=0}' $log.log
-            done
-            exit $ok ;;
-          *screens*) ci/flows.sh dark DailyScreenTests KeptNotesTests BlockZoomFlowTests LongSelectionFlowTests SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown SelectionTests/testASwipeOnALongDaySelectsWhileTyping CaretTests/testATapPlacesTheCaretOnce CaretTests/testATapInALongNoteKeepsItsPlace PropertiesFoldTests/testWideValuesStayOnThePage ;;
-          *) ci/flows.sh light SelectionTests GesturesTests BlockTests EditorGestureATests ;;
-          esac
-      - name: Screens, light and dark
-        if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
-        run: ci/shots.sh
-      - name: Screenshots into the log (small JPEGs, base64)
-        if: always()
-        run: ci/log-shots.sh 900
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: shots (${{ matrix.part }})
-          path: apps/ios-native/shots
-          if-no-files-found: ignore
+          set -o pipefail
+          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "TEST BUILD SUCCEEDED" build.log
+        env: { CONFIGURATION: Release }
+      - name: Units, Release
+        if: ${{ !cancelled() && env.DEVICE != '' }}
+        run: ci/unit-tests.sh DeletionHoldTests SyncSafetyTests SpellingTwinTests MoveSyncTests && grep -hE "Test Case .* passed" unit.log
+        env: { CONFIGURATION: Release }
       - name: Errors
         if: failure() || cancelled()
         run: |

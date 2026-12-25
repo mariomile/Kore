@@ -100,6 +100,9 @@ struct TodayScreen: View {
         .onChange(of: day) {
             // The page typed on is now beside the screen: its keyboard goes.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            // So are the blocks selected on it; a note open over Daily, or in
+            // another tab at midnight, keeps its own.
+            if let owner = blocks.owner, owner.needsFocus { owner.clear() }
         }
         .onChange(of: jump) { _, request in
             guard let request else { return }

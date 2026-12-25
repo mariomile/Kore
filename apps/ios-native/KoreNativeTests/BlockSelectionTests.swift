@@ -558,6 +558,18 @@ final class BlockSelectionTests: XCTestCase {
         }
     }
 
+    /// The page went away with a block selected, and nothing said Done: the
+    /// next note's bar would show it, with no page left for Done to act on.
+    func testAPageThatGoesTakesItsSelectionAlong() {
+        let h = opened("First\n\nSecond\n")
+        defer { h.tearDown() }
+        h.coordinator.blockSelector?.select(at(h, "First"))
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 1)
+        // What SwiftUI calls when the page goes: a bare window does not unmount it in time.
+        NoteEditor.dismantleUIView(h.view, coordinator: h.coordinator)
+        XCTAssertFalse(BlockSelectionModel.shared.active, "no blocks are selected any more")
+    }
+
     /// A closed editor is released: it would otherwise stay for the app's life.
     func testAClosedEditorIsReleased() {
         weak var coordinator: AnyObject?

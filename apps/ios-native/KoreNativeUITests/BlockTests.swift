@@ -47,6 +47,16 @@ final class BlockTests: XCTestCase {
     private func open(_ path: String) {
         let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
         app.open(URL(string: "korenative://open?path=\(encoded)")!)
+        allowLink()
+    }
+
+    /// A link followed from outside, the app still running: `app.open` launches it anew.
+    private func followLink(to path: String) {
+        XCUIDevice.shared.system.open(URL(string: "korenative://open?path=\(path)")!)
+        allowLink()
+    }
+
+    private func allowLink() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons["Open"].firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
@@ -195,6 +205,44 @@ final class BlockTests: XCTestCase {
         pt(6, row(2)).tap()
         p(0.6)
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a tap in the margin beside a block clears the selection")
+    }
+
+    /// Taps the row on screen whose label starts with `title`: the other
+    /// tabs' rows stay in the tree.
+    private func tapRow(_ title: String) {
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 4), "the \(title) row")
+        guard let row = rows.allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("no \(title) row on screen") }
+        row.tap()
+        p(1.2)
+    }
+
+    /// The note left with blocks selected: the list has its tab bar, and the
+    /// note opens again with nothing selected and no Done.
+    func testLeavingTheNoteEndsTheSelection() {
+        let done = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Done, ")).firstMatch
+        swipe(row: 1, left: true)
+        swipe(row: 4, left: true)
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].firstMatch.waitForExistence(timeout: 4), "two swipes selected two blocks")
+        app.buttons["back-history"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "the tab bar is back on the list")
+        p(0.8)
+        shot("block-select-left-list")
+        tapRow("All notes")
+        tapRow("Blocks")
+        XCTAssertTrue(app.buttons["back-history"].firstMatch.waitForExistence(timeout: 4), "the note opened from the list")
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3), "the note opens again with no Done")
+        XCTAssertTrue(app.buttons["Note actions"].firstMatch.exists, "its own actions are in the bar")
+        shot("block-select-left-again")
+
+        // Another note takes its place, as from a link or a widget.
+        swipe(row: 2, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "a new selection starts from one")
+        try? "# Other\n\nWords\n".write(toFile: (env["KORE_VAULT"] ?? "") + "/Other.md", atomically: true, encoding: .utf8)
+        followLink(to: "Other.md")
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Words'")).firstMatch.waitForExistence(timeout: 4), "the other note opened")
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "the other note has the tab bar")
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3), "and no Done")
     }
 
     func testQuickActionAndDelete() {

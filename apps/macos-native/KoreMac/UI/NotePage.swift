@@ -9,48 +9,52 @@ struct NotePage: View {
     let path: String
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
-    @State private var backlinks: [Backlink] = []
-    @State private var embeds: [EmbedSyntax.NoteEmbed] = []
+    @State private var links = NoteLinks()
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
+    /// A box the page never reads, so a keystroke redraws the outline alone,
+    /// not the page and the views it hosts in the editor (Astra 12).
+    @State private var note = PageText()
 
     var body: some View {
+        let week = IsoWeek(path: path)
         MacEditor(path: path, vault: store.vault, focus: false,
-                  header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle,
+                  placeholder: week?.prompt() ?? "",
+                  header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle, note: note, handle: handle,
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
                                          handle.rewrite { NoteText.settingFrontmatter($0, key: key, value: value) }
-                                     })
+                                     },
+                                     contactTitle: store.daily.date(of: path) == nil ? summary.displayTitle : nil,
+                                     rewrite: { change in handle.rewrite(change) })
                     .environment(session)
                     .environment(store),
-                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
-                      NoteEmbeds(embeds: embeds, path: path)
-                      IncomingBacklinks(links: backlinks)
-                  }
-                  .environment(session).environment(store)),
+                  footer: AnyView(NoteFoot(path: path, links: links)
+                  .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
-                  titleAccessory: opensWithTitle && session.livePath == path
-                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false, holdsRoom: false)
-                          .environment(session).environment(store))
+                  titleAccessory: opensWithTitle
+                      ? AnyView(TitleProperties(path: path, note: note, handle: handle).environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },
-                  onSaved: { store.didSave(path: path, text: $0); session.liveText = $0 },
+                  // The live text follows onText alone: a pane saving behind the
+                  // one in use must not pass its text off as the open note's.
+                  onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in
-                      session.livePath = path
-                      session.liveText = text
-                      session.liveHandle = handle
-                      let opens = NotePage.opensWithHeading(text)
-                      if opens != opensWithTitle { opensWithTitle = opens }
-                      let look = NoteAppearance(text)
+                      if visibility.inUse { session.setLive(path, text, handle) }
+                      note.read(text)
+                      // From the frontmatter alone: reading it out of the
+                      // whole note copied the text on every key.
+                      let look = NoteAppearance(note.head)
                       if look != appearance { appearance = look }
-                      let found = EmbedSyntax.noteEmbeds(in: text)
-                      if found != embeds { embeds = found }
                   },
+                  onTitle: { opensWithTitle = $0 },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
+            .opensNote(path, in: handle)
             .navigationTitle(summary.displayTitle)
             .overlay(alignment: .bottom) {
                 if NoteClashes.shared.open.contains(path) {
@@ -65,14 +69,16 @@ struct NotePage: View {
                 activity.userInfo = ["path": path]
                 activity.isEligibleForHandoff = true
             }
-            // The headings as dashes in the right margin, under the pane's corner row.
-            .overlay(alignment: .topTrailing) {
-                if session.livePath == path {
-                    NoteOutline(path: path, text: session.liveText, title: summary.title)
-                        .padding(.top, MacTokens.space12 + MacTokens.space8)
-                        .padding(.trailing, MacTokens.space2)
-                }
+            // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
+            .overlay(alignment: .trailing) {
+                OutlineFromText(note: note, path: path, title: summary.title)
+                    .padding(.trailing, MacTokens.space1)
             }
+            // A band of its own: the week's text never scrolls under its pill.
+            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
+                if let week { WeekPill(week: week) }
+            }
+            .modifier(AsksWhichVersion(path: path, title: summary.displayTitle, handle: handle))
             // ••• > Version history covers the editor, which stays mounted
             // under it: nothing typed is lost.
             .overlay {
@@ -82,27 +88,21 @@ struct NotePage: View {
                 }
             }
             .animation(MacTokens.smooth, value: session.historyPath == path)
-            .task(id: "\(path)#\(store.revision)") { backlinks = await store.backlinks(to: summary) }
+            .task(id: "\(path)#\(store.revision)") {
+                await links.load(summary, from: store, session: session)
+            }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
             .onAppear {
                 guard let text = try? store.vault.read(path) else { return }
                 appearance = NoteAppearance(text)
-                opensWithTitle = NotePage.opensWithHeading(text)
-                embeds = EmbedSyntax.noteEmbeds(in: text)
+                opensWithTitle = MacMarkdownStyler.titleLine(text as NSString) != nil
             }
     }
 
     private var summary: NoteSummary {
         store.note(at: path)
             ?? NoteSummary(path: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-    }
-
-    /// The text's first line after the frontmatter is a `# ` heading.
-    static func opensWithHeading(_ text: String) -> Bool {
-        let (_, body) = NoteText.splitFrontmatter(text)
-        let first = body.drop { $0 == "\n" || $0 == "\r" }.prefix { $0 != "\n" }
-        return first.hasPrefix("# ")
     }
 }
 
@@ -172,10 +172,15 @@ struct NoteAppearance: Equatable {
 struct NoteHeader: View {
     let path: String
     let title: String?
+    let note: PageText
+    let handle: EditorHandle
     var appearance = NoteAppearance()
     var root: URL? = nil
     /// Sets one frontmatter key (nil removes it) through the editor.
     var set: (String, String?) -> Void = { _, _ in }
+    /// The title a suggested contact must match; nil on daily notes.
+    var contactTitle: String? = nil
+    var rewrite: ((String) -> String) -> Void = { _ in }
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -187,13 +192,19 @@ struct NoteHeader: View {
     @State private var coverWidth: CGFloat = 0
     @State private var coverLink = ""
     @State private var coverLinkInvalid = false
+    @State private var contact: ContactSuggestions.Match?
+    /// Added or ignored here: stays hidden while the editor's save catches up.
+    @State private var settledContact: String?
 
     private static let coverHeight: CGFloat = 160
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             if appearance.cover != nil {
+                // The band starts below the pane's corner row (split, •••),
+                // so those buttons never sit on the picture.
                 coverBand
+                    .padding(.top, MacTokens.titleBar - MacTokens.space6)
             } else {
                 HStack(alignment: .center, spacing: MacTokens.space2) {
                     breadcrumb
@@ -204,23 +215,28 @@ struct NoteHeader: View {
                 if appearance.icon != nil { iconView }
             }
             if let week = IsoWeek(path: path) {
-                // A weekly note's subject: the week, its days, ‹ This week ›.
+                // A weekly note's subject: the week and its days.
                 MacWeekHeader(week: week)
             } else if let title {
-                Text(title)
-                    .font(MacTokens.font(MacTokens.textSubject, .semibold))
-                    .kerning(-0.02 * MacTokens.textSubject)
-                    .foregroundStyle(MacTokens.text)
-                    .textSelection(.enabled)
+                // As high as a title written in the text, its properties as far under it.
+                NoteTitleField(path: path, title: title)
+                    .padding(.top, MacTokens.space1 - MacTokens.space3)
+                    .padding(.bottom, MacTokens.space1)
             }
             // The note's properties under its title, as Tauri's note page
             // (under a note's own `# ` heading, the editor lays them out).
-            if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
-                NoteProperties(path: path, text: session.liveText, reveal: hovering)
+            if IsoWeek(path: path) == nil, title != nil {
+                NoteProperties(path: path, text: note.head, handle: handle, reveal: hovering)
+            }
+            if let contact, contact.fullName != settledContact {
+                SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
+        .animation(MacTokens.snappy, value: contact)
+        .suggestedContact($contact, path: path, title: IsoWeek(path: path) == nil ? contactTitle : nil, store: store)
     }
 
     // MARK: Pieces
@@ -319,7 +335,7 @@ struct NoteHeader: View {
             .onDrop(of: [.image, .fileURL], isTargeted: nil) { dropCover($0) }
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
-                    SettingsTextField(placeholder: "Paste an image link…", text: $coverLink, width: 220)
+                    SettingsTextField(placeholder: "Paste an image link…", text: $coverLink, width: nil)
                         .accessibilityLabel("Cover image link")
                         .onSubmit(useCoverLink)
                         .onChange(of: coverLink) { coverLinkInvalid = false }
@@ -332,8 +348,7 @@ struct NoteHeader: View {
                 }
             }
         }
-        .padding(MacTokens.space3)
-        .frame(width: 320)
+        .popoverCard(width: 320)
     }
 
     private func useCoverLink() {
@@ -473,110 +488,153 @@ struct CoverPicture: View {
     }
 }
 
-/// Tauri's "Incoming backlinks (N)" under the note: each source's title in
-/// the link colour over the line that links here; the header folds them.
-struct IncomingBacklinks: View {
-    let links: [Backlink]
+/// What a page draws from its own note's text around the editor. Each page
+/// has one, read off its own editor: two notes side by side, or a page that
+/// comes back to the front, show theirs whichever note is the open one.
+@MainActor @Observable final class PageText {
+    /// For the outline rail.
+    private(set) var text = ""
+    /// The frontmatter block (`---` to `---`, as written), for the properties
+    /// panel. It changes only when a property does, so typing in the body
+    /// redraws nothing above the text.
+    private(set) var head = ""
+
+    func read(_ text: String) {
+        let head = MacSession.head(of: text)
+        if head != self.head { self.head = head }
+        // Not during the view update that loads the note (SwiftUI drops it).
+        if text != self.text { DispatchQueue.main.async { self.text = text } }
+    }
+}
+
+extension View {
+    /// Makes the note at `path` the app's open one while this page is the one
+    /// in use: the ••• menu, the edits made from it and a flush before a
+    /// vault-wide read follow the page, not the last note that was loaded.
+    func opensNote(_ path: String, in handle: EditorHandle) -> some View { modifier(OpenNote(path: path, handle: handle)) }
+}
+
+private struct OpenNote: ViewModifier {
+    let path: String
+    let handle: EditorHandle
     @Environment(MacSession.self) private var session
-    /// backlink-sort.ts: "title" | "date" | "mentions", and its direction.
-    @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
-    @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
+    @Environment(\.pageVisibility) private var visibility
 
-    private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
-
-    private var sorted: [Backlink] {
-        let up: [Backlink]
-        switch sortField {
-        case "title": up = links.sorted { $0.note.displayTitle.localizedStandardCompare($1.note.displayTitle) == .orderedAscending }
-        case "mentions": up = links.sorted { ($0.mentions, $1.note.displayTitle) < ($1.mentions, $0.note.displayTitle) }
-        default: up = links.sorted { $0.date < $1.date }
-        }
-        return ascending ? up : up.reversed()
-    }
-
-    /// The "⋯" beside the heading (backlinks-menu.tsx): Expand all / Collapse
-    /// all, then the sorts; choosing the active sort again flips it.
-    private var menu: some View {
-        Menu {
-            Button("Expand all") { withAnimation(MacTokens.snappy) { session.backlinksOpen = true } }
-            Button("Collapse all") { withAnimation(MacTokens.snappy) { session.backlinksOpen = false } }
-            Divider()
-            ForEach(Self.sorts, id: \.0) { field, label in
-                Button {
-                    if sortField == field { ascending.toggle() } else { sortField = field; ascending = field == "title" }
-                } label: {
-                    Text(sortField == field ? label + (ascending ? "  ↑" : "  ↓") : label)
-                }
-            }
-        } label: {
-            KoreIcon(name: "MoreHorizontal", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
-        }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .iconHelp("Backlinks options")
-    }
-    /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):
-    /// titles only. Once opened it stays open across notes until Kore quits.
-    private var open: Bool { session.backlinksOpen }
-
-    var body: some View {
-        if links.isEmpty {
-            Color.clear.frame(height: 1)
-        } else {
-            VStack(alignment: .leading, spacing: MacTokens.space4) {
-                HStack(spacing: MacTokens.space1) {
-                Button { withAnimation(MacTokens.snappy) { session.backlinksOpen.toggle() } } label: {
-                    HStack(spacing: MacTokens.space2) {
-                        KoreIcon(name: "ChevronDown", size: 12)
-                            .rotationEffect(.degrees(open ? 0 : -90))
-                        Text("Incoming backlinks (\(links.count))")
-                            .font(MacTokens.font(MacTokens.textSm))
-                    }
-                    .foregroundStyle(MacTokens.textMuted)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.korePlain)
-                menu
-                }
-                // Folded: the source titles alone; open: each with its line.
-                ForEach(sorted) { link in
-                    VStack(alignment: .leading, spacing: MacTokens.space1) {
-                        Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
-                            .buttonStyle(.korePlain)
-                            .font(MacTokens.font(MacTokens.textSm))
-                            .foregroundStyle(MacTokens.accent)
-                        if open {
-                            Text(Self.readable(link.context))
-                                .font(MacTokens.font(MacTokens.textSm))
-                                .foregroundStyle(MacTokens.text)
-                                .lineLimit(3)
-                                .transition(.opacity)
-                        }
-                    }
-                    .padding(.leading, MacTokens.space5)
-                }
-            }
-            .padding(.top, MacTokens.space8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    func body(content: Content) -> some View {
+        content.onChange(of: visibility.inUse, initial: true) { _, inUse in
+            if inUse, let text = handle.text { session.setLive(path, text, handle) }
         }
     }
 }
 
-extension IncomingBacklinks {
-    /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
-    /// its words in the link colour, never with its brackets.
-    static func readable(_ context: String) -> AttributedString {
-        var out = AttributedString()
-        var rest = Substring(context)
-        while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {
-            out += AttributedString(String(rest[..<open.lowerBound]))
-            let inner = rest[open.upperBound..<close.lowerBound]
-            let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? String(inner)
-            var link = AttributedString(shown)
-            link.foregroundColor = MacTokens.accent
-            out += link
-            rest = rest[close.upperBound...]
-        }
-        out += AttributedString(String(rest))
-        return out
+struct OutlineFromText: View {
+    let note: PageText
+    let path: String
+    let title: String?
+
+    var body: some View { NoteOutline(path: path, text: note.text, title: title) }
+}
+
+/// The drawn name of a note whose text has no `# ` line, edited in place
+/// (Tauri's note-inline-title, `drawnNameSource`): what names the note
+/// changes. Its frontmatter `title:`; else its file name in a vault that
+/// names files after titles (Obsidian), renamed with the links that point at
+/// it; else a new `# ` line opens the text. Enter or leaving the field
+/// commits, Esc puts the name back.
+struct NoteTitleField: View {
+    let path: String
+    let title: String
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var draft = ""
+    /// The name committed and not yet read back as `title`: a rename takes a
+    /// moment, and leaving the field meanwhile must not commit it twice.
+    @State private var sent: String?
+    @FocusState private var focused: Bool
+    private var current: String { sent ?? title }
+
+    var body: some View {
+        TextField("Untitled", text: $draft, axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(MacTokens.font(MacTokens.textSubject, .semibold))
+            .kerning(-0.02 * MacTokens.textSubject)
+            .foregroundStyle(MacTokens.text)
+            .lineLimit(1...4)
+            .focused($focused)
+            .onSubmit { commit() }
+            .onKeyPress(.escape) {
+                draft = current
+                focused = false
+                return .handled
+            }
+            .onChange(of: focused) { _, now in if !now { commit() } }
+            .onAppear { draft = title }
+            .onChange(of: title) { _, now in
+                sent = nil
+                if !focused { draft = now }
+            }
+            .accessibilityLabel("Note title")
+            .accessibilityIdentifier("note.title")
     }
+
+    private func commit() {
+        let name = draft.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, name != current else { draft = current; return }
+        let text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
+        switch NoteTitleField.source(text: text, path: path, naming: store.vault.naming) {
+        case .frontmatter:
+            write(name) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
+        case .titleLine:
+            write(name) { NoteTitleField.addingTitleLine(name, to: $0) }
+        case .fileName:
+            guard let note = store.note(at: path) else { draft = title; return }
+            sent = name
+            // Refused (the name is taken) or cleaned (`/` reads `-`): the
+            // field shows the name the note has, not the one typed.
+            FileActions.rename(note, to: name, store: store, session: session) {
+                sent = nil
+                if !focused { draft = title }
+            }
+        }
+    }
+
+    /// Writes the name in the note's text, and the links by the old one follow.
+    private func write(_ name: String, _ change: @escaping (String) -> String) {
+        let old = current
+        let wrote = FileActions.edit(path, store: store, session: session, change)
+        sent = wrote ? name : nil
+        guard wrote else { return }
+        session.liveEditor(of: path)?.flush()
+        Task { await store.followTitle(of: path, from: old) }
+    }
+
+    enum Source: Equatable { case frontmatter, fileName, titleLine }
+
+    /// core `drawnNameSource`: what the drawn name is read from.
+    static func source(text: String, path: String, naming: NoteNaming) -> Source {
+        let fmTitle = NoteText.frontmatterValues(text).first { $0.key == "title" }?.value.text.trimmingCharacters(in: .whitespaces)
+        if let fmTitle, !fmTitle.isEmpty { return .frontmatter }
+        if naming.byFileName, naming.daily.day(of: path) == nil, !NoteNaming.hasPlaceholderFileName(path) { return .fileName }
+        return .titleLine
+    }
+
+    /// The text with `# name` as its first line, under the frontmatter.
+    static func addingTitleLine(_ name: String, to text: String) -> String {
+        let (yaml, body) = NoteText.splitFrontmatter(text)
+        var head = yaml == nil ? "" : String(text[..<body.startIndex])
+        // A note that is only its frontmatter may end at the closing fence.
+        if !head.isEmpty, !head.hasSuffix("\n") { head += "\n" }
+        let rest = body.drop { $0 == "\n" || $0 == "\r" }
+        return head + "# " + name + "\n" + (rest.isEmpty ? "" : "\n" + rest)
+    }
+}
+
+/// The properties under a note's own `# ` title, from the text as typed:
+/// only this view follows the keystrokes, not the page around it.
+private struct TitleProperties: View {
+    let path: String
+    let note: PageText
+    let handle: EditorHandle
+
+    var body: some View { NoteProperties(path: path, text: note.head, handle: handle, reveal: false, holdsRoom: false) }
 }

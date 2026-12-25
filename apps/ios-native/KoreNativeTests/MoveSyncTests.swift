@@ -168,6 +168,40 @@ final class MoveSyncTests: XCTestCase {
         XCTAssertTrue(files(prefix: "Old/").isEmpty)
     }
 
+    /// The caller hears where a note moved to, so a page open on it follows;
+    /// a deletion says nothing more than that the note went.
+    func testAPullTellsAMoveFromADeletion() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud, count: 2)
+        await cloud.put("New/Note 0.md", "# Note 0\n")
+        await cloud.put("Old/Note 0.md", nil, movedTo: "New/Note 0.md")
+        await cloud.put("Old/Note 1.md", nil)
+
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed.sorted { $0.path < $1.path }, [
+            Departure(path: "Old/Note 0.md", movedTo: "New/Note 0.md"), Departure(path: "Old/Note 1.md"),
+        ])
+        let next = await engine.takeDiskChanges()
+        XCTAssertTrue(next.removed.isEmpty, "told once")
+    }
+
+    /// Moved twice before this device heard of it: the folder in between was
+    /// never here, and the page still finds its note.
+    func testAPullFollowsANoteThatMovedTwice() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud, count: 1)
+        await cloud.put("New/Note 0.md", nil, movedTo: "Last/Note 0.md")
+        await cloud.put("Last/Note 0.md", "# Note 0\n")
+        await cloud.put("Old/Note 0.md", nil, movedTo: "New/Note 0.md")
+
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: "Old/Note 0.md", movedTo: "Last/Note 0.md")])
+    }
+
     /// The same removals without `movedTo` are a wipe: the pull pauses.
     func testAnIncomingWipeOf300StillPauses() async throws {
         let cloud = MoveCloud()
@@ -230,6 +264,8 @@ final class CapitalsTests: XCTestCase {
     func testAMoveOfCapitalsKeepsTheFileUnderItsNewName() async throws {
         try XCTSkipIf(CapitalsOnDisk.of(temp) == .neither, "the simulator's disk is neither an iPhone's nor a Mac's")
         let (sync, cloud) = try await pull("one\n")
+        let disk = await sync.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: old, movedTo: new)], "a page open on it follows")
         _ = try await sync.sync()
         XCTAssertEqual(listed, [new])
         XCTAssertEqual(try String(contentsOf: vault.url(for: new), encoding: .utf8), "one\n")

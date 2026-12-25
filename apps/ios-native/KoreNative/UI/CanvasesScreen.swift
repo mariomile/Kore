@@ -31,7 +31,7 @@ struct CanvasesScreen: View {
                 EmptyState(title: "No canvases yet", icon: "BoardView", message: "Make one on your Mac, or ask an agent to draw one.")
             }
         }
-        .koreCollectionTitle("Canvases", count: entries?.filter { !$0.archived }.count, withBack: true)
+        .koreCollectionTitle("Canvases", withBack: true)
         .task(id: store.revision) {
             let vault = store.vault
             entries = await Task.detached(priority: .userInitiated) { CanvasLibrary.entries(vault.files()) }.value
@@ -69,8 +69,7 @@ struct CanvasesScreen: View {
     }
 }
 
-/// One board, a card in a card: its shapes shrunk in the inner one, then its
-/// name, its folder and age.
+/// One board: its preview in a dotted well, then its name and folder.
 private struct CanvasEntryCard: View {
     let entry: CanvasLibrary.Entry
     let muted: Bool
@@ -84,24 +83,23 @@ private struct CanvasEntryCard: View {
             well
                 .aspectRatio(1, contentMode: .fit)
                 .opacity(muted ? 0.6 : 1)
-            VStack(alignment: .leading, spacing: 0) {
+                .padding(Tokens.space2)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(CanvasDocument.displayName(entry.path))
                     .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: muted ? Tokens.textSecondary : Tokens.text))
                     .lineLimit(1)
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    KoreIcon(name: "Folder", size: 12)
                     Text(CanvasLibrary.folderName(entry.path)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(DatePrefs.recency(entry.modified)).monospacedDigit().fixedSize()
                 }
                 .font(.kore(.meta))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
             }
-            .padding(.horizontal, 6)
-            .padding(.top, 10)
+            .padding(.horizontal, Tokens.space3)
+            .padding(.top, Tokens.space1)
+            .padding(.bottom, Tokens.space3)
         }
-        .padding([.horizontal, .top], Tokens.space2)
-        .padding(.bottom, Tokens.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
         .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
@@ -109,13 +107,13 @@ private struct CanvasEntryCard: View {
     }
 
     private var well: some View {
-        // The card's corner less its padding, so the two run side by side.
-        let shape = RoundedRectangle(cornerRadius: Tokens.radius2xl - Tokens.space2, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
         return ZStack {
             shape.fill(Color(token: Tokens.surfaceApp))
+            DotGround().clipShape(shape)
             switch state {
             case .ready(let thumbnail?):
-                CanvasThumbnailView(thumbnail: thumbnail).padding(Tokens.space3)
+                CanvasThumbnailView(thumbnail: thumbnail).padding(Tokens.space2)
             case .ready(nil):
                 Text("Empty").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
             case .loading, .failed:
@@ -123,7 +121,6 @@ private struct CanvasEntryCard: View {
             }
         }
         .clipShape(shape)
-        .decoration(shape.strokeBorder(Color(token: Tokens.rule), lineWidth: 1))
     }
 
     private func load() async {
@@ -133,6 +130,24 @@ private struct CanvasEntryCard: View {
             return try? CanvasDocument.parse(source)
         }.value
         state = parsed.map { .ready(CanvasLibrary.thumbnail($0)) } ?? .failed
+    }
+}
+
+/// The canvas ground: dots every 14pt, as Tauri's well.
+private struct DotGround: View {
+    var body: some View {
+        Canvas { context, size in
+            let dot = Color(token: Tokens.rule)
+            var y: CGFloat = 7
+            while y < size.height {
+                var x: CGFloat = 7
+                while x < size.width {
+                    context.fill(Path(ellipseIn: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1)), with: .color(dot))
+                    x += 14
+                }
+                y += 14
+            }
+        }
     }
 }
 

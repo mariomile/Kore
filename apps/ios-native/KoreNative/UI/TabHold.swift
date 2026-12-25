@@ -1,14 +1,12 @@
 import SwiftUI
 import UIKit
-import UIKit.UIGestureRecognizerSubclass
 
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
 /// app): the page switches to the tab under the finger as it goes (Mario
-/// 2026-12-21, Tasks too), its recents menu comes up over it, and letting go
-/// on a row opens it. The menu lives only as long as the finger is down:
-/// letting go always closes it, on the page under the finger (Mario
-/// 2026-12-22). Only VoiceOver's "Recent items" opens it for taps. On the
-/// iPad's rail the menu stands beside the bar.
+/// 2026-12-21, Tasks too), its recents menu comes up over it, a pill over the
+/// bar names it, and letting go on a row opens it. Let go on the bar and the
+/// menu stays for a tap; a tap anywhere else closes it. On the iPad's rail
+/// the menu stands beside the bar, and its heading names the tab.
 @MainActor @Observable
 final class TabHold {
     static let shared = TabHold()
@@ -17,6 +15,13 @@ final class TabHold {
     enum Slot: Hashable {
         case tab(AppTab)
         case chat
+
+        var title: String {
+            switch self {
+            case .tab(let tab): tab.title
+            case .chat: "Chat"
+            }
+        }
 
         var heading: String {
             switch self {
@@ -29,7 +34,7 @@ final class TabHold {
     /// The tab whose menu shows, nil when none does.
     private(set) var slot: Slot?
     private(set) var items: [QuickItem] = []
-    /// The finger is still down (rows highlight under it).
+    /// The finger is still down (the pill shows, rows highlight under it).
     private(set) var pressing = false
     /// The row under the finger.
     private(set) var hovered: String?
@@ -46,26 +51,15 @@ final class TabHold {
     @ObservationIgnored private var landed: CGPoint = .zero
     /// Switches the page to a tab the finger slid onto (the bar sets it).
     @ObservationIgnored var onTab: ((AppTab) -> Void)?
-    /// Opens Chat, which a hold only shows the menu of until the finger lets go there.
-    @ObservationIgnored var onChat: (() -> Void)?
-    /// A short touch on a tab or on Chat.
-    @ObservationIgnored var onTap: ((Slot) -> Void)?
+    /// A hold just happened: the tab's own tap that may follow is not a tap.
+    @ObservationIgnored private(set) var swallowTap = false
 
     var open: Bool { slot != nil }
-
-    /// A touch let go before it became a hold: a tap, if it ends on the slot
-    /// it came down on.
-    func tapped(from start: CGPoint, to end: CGPoint) {
-        guard let slot = slot(at: start, in: Self.reach), self.slot(at: end, in: Self.reach) == slot else { return }
-        onTap?(slot)
-    }
-
-    /// Whether a touch there is the bar's: on a tab or Chat, not on New or the sync pill.
-    func claims(_ point: CGPoint) -> Bool { slot(at: point, in: Self.reach) != nil }
 
     /// The finger, in global coordinates, at each step of the hold.
     func began(at point: CGPoint) {
         guard let slot = slot(at: point, in: Self.reach) else { return }
+        swallowTap = true
         pressing = true
         landed = point
         show(slot)
@@ -88,21 +82,28 @@ final class TabHold {
     }
 
     func ended(at point: CGPoint) {
-        guard pressing else { return }
-        pressing = false
-        let picked = row(at: point)
-        let chat = slot == .chat && slot(at: point, in: Self.reach) == .chat
-        close()
-        if let picked {
-            picked.action()
-        } else if chat {
-            // A tab's page is already open under the finger; Chat waited for this.
-            onChat?()
+        defer {
+            DispatchQueue.main.async { self.swallowTap = false }
         }
+        guard pressing else { return }
+        withAnimation(.koreSnappy) { pressing = false }
+        let picked = row(at: point)
+        hovered = nil
+        if let picked {
+            close()
+            picked.action()
+        } else if let slot, !onBar(point) || !hasMenu(slot) {
+            // Off the bar and off the menu, or a tab with nothing to offer:
+            // the page it slid to is the pick.
+            close()
+        }
+        // On the bar: the menu stays, for a tap.
     }
 
     func cancelled() {
-        pressing = false
+        DispatchQueue.main.async { self.swallowTap = false }
+        withAnimation(.koreSnappy) { pressing = false }
+        hovered = nil
         close()
     }
 
@@ -116,7 +117,6 @@ final class TabHold {
     }
 
     func close() {
-        hovered = nil
         guard slot != nil else { return }
         withAnimation(.koreSnappy) {
             slot = nil
@@ -164,6 +164,10 @@ final class TabHold {
         hypot(frame.midX - point.x, frame.midY - point.y)
     }
 
+    private func onBar(_ point: CGPoint) -> Bool {
+        !bar.isNull && Self.reach(bar).contains(point)
+    }
+
     /// The tab under the finger: where two reaches overlap, the nearer one.
     private func slot(at point: CGPoint, in zone: (CGRect) -> CGRect) -> Slot? {
         frames.filter { zone($0.value).contains(point) }
@@ -172,91 +176,32 @@ final class TabHold {
     }
 }
 
-/// One recognizer for the whole touch on the bar, short or held, across both
-/// capsules. Two of them, a tap beside a long press, lost touches: a busy app
-/// gets a quick finger's down and up late and together, and both gave up.
-final class TabPressRecognizer: UIGestureRecognizer {
-    static let holdDelay: TimeInterval = 0.35
-    /// Whether a touch at this window point is the bar's.
-    var claims: (CGPoint) -> Bool = { _ in true }
-    /// Where the finger came down, in the window.
-    private(set) var start: CGPoint = .zero
-    /// Where it is now, or was let go.
-    private(set) var point: CGPoint = .zero
-    /// The finger stayed: from here on it slides along the bar.
-    private(set) var held = false
-    private weak var finger: UITouch?
-    private var timer: Timer?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard finger == nil, let touch = touches.first else { return touches.forEach { ignore($0, for: event) } }
-        touches.subtracting([touch]).forEach { ignore($0, for: event) }
-        start = touch.location(in: nil)
-        point = start
-        guard claims(start) else { state = .failed; return }
-        finger = touch
-        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.state == .possible, self.finger != nil else { return }
-                self.held = true
-                self.state = .began
-            }
-        }
-        // While something scrolls too.
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        follow(touches)
-        if held { state = .changed }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        follow(touches)
-        state = .ended
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = held ? .cancelled : .failed }
-
-    private func follow(_ touches: Set<UITouch>) {
-        if let finger, touches.contains(finger) { point = finger.location(in: nil) }
-    }
-
-    override func reset() {
-        super.reset()
-        timer?.invalidate()
-        timer = nil
-        finger = nil
-        held = false
-    }
-}
-
-/// Puts the bar's one recognizer on it and tells `TabHold` what it saw.
+/// The press that drives `TabHold`: a UIKit long press on the whole bar, so
+/// it follows the finger across both capsules and cancels the tab's tap.
 struct TabHoldPress: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// The glass still answers the finger, and New and the sync pill keep their taps.
+        /// The tabs' own taps run beside it until the hold claims the touch.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
-    func makeUIGestureRecognizer(context: Context) -> TabPressRecognizer {
-        let press = TabPressRecognizer()
-        press.claims = { TabHold.shared.claims($0) }
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        press.minimumPressDuration = 0.35
+        press.allowableMovement = .greatestFiniteMagnitude
         press.delegate = context.coordinator
         return press
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: TabPressRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
         // Window points are SwiftUI's global ones: the window fills the screen.
-        let point = recognizer.point
+        let point = recognizer.location(in: nil)
         let hold = TabHold.shared
         switch recognizer.state {
         case .began: hold.began(at: point)
         case .changed: hold.moved(to: point)
-        case .ended where recognizer.held: hold.ended(at: point)
-        case .ended: hold.tapped(from: recognizer.start, to: point)
+        case .ended: hold.ended(at: point)
         case .cancelled, .failed: hold.cancelled()
         default: break
         }
@@ -277,12 +222,14 @@ extension View {
     }
 }
 
-/// The held tab's menu, drawn over the whole screen (the app's root) so a tap
-/// off the menu closes it.
+/// The held tab's menu and the pill naming the tab, drawn over the whole
+/// screen (the app's root) so a tap off the menu closes it.
 struct TabHoldOverlay: View {
     @State private var hold = TabHold.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let width: CGFloat = 248
+    /// While the finger is down the menu sits this much higher, over the pill.
+    static let pillGap: CGFloat = 40
 
     var body: some View {
         GeometryReader { proxy in
@@ -290,31 +237,44 @@ struct TabHoldOverlay: View {
             if let slot = hold.slot, let tab = hold.frames[slot] {
                 let rail = hold.rail
                 let place = Self.place(tab: tab.offsetBy(dx: -origin.x, dy: -origin.y), rail: rail, in: proxy.size)
+                let menuShows = hold.hasMenu(slot)
                 ZStack {
                     if !hold.pressing {
-                        // VoiceOver's menu: off it, a tap closes it (no dim: the page stays as it is).
+                        // Off the menu, a tap closes it (no dim: the page stays as it is).
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { hold.close() }
                             .accessibilityLabel("Close menu")
                             .accessibilityAddTraits(.isButton)
                     }
-                    // Tasks has no recents: the page alone answers the hold.
-                    if hold.hasMenu(slot) {
+                    // Tasks has no recents: the pill alone names it.
+                    if menuShows {
                         menu(slot)
-                            .padding(place.insets)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.alignment)
+                            .padding(place.menu)
+                            .padding(.bottom, hold.pressing && !rail ? Self.pillGap : 0)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.menuAlignment)
                             .id(slot)
                             .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: rail ? .leading : .bottom)))
+                    }
+                    if hold.pressing, !(rail && menuShows) {
+                        // Centred on its point by a frame of no width (over
+                        // the bar) or no height (beside the rail).
+                        pill(slot)
+                            .fixedSize()
+                            .frame(width: rail ? nil : 0, height: rail ? 0 : nil)
+                            .padding(place.pill)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.pillAlignment)
+                            .transition(.opacity)
                     }
                 }
             }
         }
         .ignoresSafeArea()
         .animation(.koreSnappy.reduced(reduceMotion), value: hold.slot)
+        .animation(.koreSnappy.reduced(reduceMotion), value: hold.pressing)
     }
 
-    /// Where the held tab's menu sits, as padding in a layer that
+    /// Where the held tab's menu and pill sit, as padding in a layer that
     /// fills the screen (so the dismiss layer always covers it all): over the
     /// tab on the bar; beside it on the iPad's rail, growing down from a tab
     /// in the upper half and up from one in the lower half.
@@ -322,18 +282,23 @@ struct TabHoldOverlay: View {
         if rail {
             let beside = tab.maxX + Tokens.space3
             let down = tab.midY < size.height / 2
-            return Place(insets: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
-                         alignment: down ? .topLeading : .bottomLeading)
+            return Place(menu: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
+                         menuAlignment: down ? .topLeading : .bottomLeading,
+                         pill: EdgeInsets(top: tab.midY, leading: beside, bottom: 0, trailing: 0),
+                         pillAlignment: .topLeading)
         }
         let above = size.height - tab.minY + Tokens.space2
         let x = min(max(tab.midX - width / 2, Tokens.screenMargin), size.width - Tokens.screenMargin - width)
-        return Place(insets: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), alignment: .bottomLeading)
+        return Place(menu: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), menuAlignment: .bottomLeading,
+                     pill: EdgeInsets(top: 0, leading: tab.midX, bottom: above, trailing: 0), pillAlignment: .bottomLeading)
     }
 
-    /// The menu's padding, and the corner it hangs from.
+    /// The menu's and the pill's padding, and the corner each hangs from.
     struct Place {
-        let insets: EdgeInsets
-        let alignment: Alignment
+        let menu: EdgeInsets
+        let menuAlignment: Alignment
+        let pill: EdgeInsets
+        let pillAlignment: Alignment
     }
 
     private func menu(_ slot: TabHold.Slot) -> some View {
@@ -365,5 +330,16 @@ struct TabHoldOverlay: View {
         }
         .floatingMenuCard(width: Self.width)
         .accessibilityIdentifier("tab-hold-menu")
+    }
+
+    private func pill(_ slot: TabHold.Slot) -> some View {
+        Text(slot.title)
+            .font(.kore(.meta, .semibold))
+            .foregroundStyle(Color(token: Tokens.textOnInverse))
+            .padding(.horizontal, Tokens.space3)
+            .padding(.vertical, Tokens.space1)
+            .background(Capsule().fill(Color(token: Tokens.surfaceInverse)))
+            .contentTransition(.interpolate)
+            .accessibilityHidden(true)
     }
 }

@@ -44,14 +44,12 @@ echo "gate: unit (every suite)"
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
 grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
 
-# Two thousand hosted editors wear a process out: a process for each half.
-for half in testRandomEditSequences testRandomEditSequencesSecondHalf; do
-  echo "gate: editor fuzz ($half)"
-  "$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
-    -derivedDataPath build-chk "-only-testing:KoreNativeTests/EditorFuzzTests/$half" > "$work/fuzz-$half.log" 2>&1 \
-    || { grep "error:" "$work/fuzz-$half.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz-$half.log)" >&2; exit 1; }
-  grep -E "Executed [1-9][0-9]* test" "$work/fuzz-$half.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz-$half.log)" >&2; exit 1; }
-done
+# Two thousand hosted editors wear a process out: a process of their own.
+echo "gate: editor fuzz"
+"$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
+  -derivedDataPath build-chk -only-testing:KoreNativeTests/EditorFuzzTests > "$work/fuzz.log" 2>&1 \
+  || { grep "error:" "$work/fuzz.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz.log)" >&2; exit 1; }
+grep -E "Executed [1-9][0-9]* test" "$work/fuzz.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz.log)" >&2; exit 1; }
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 # A fresh app: a demo or a test run can leave a made-up Kore Cloud connection
@@ -65,12 +63,11 @@ for scheme in light dark; do
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
-    -only-testing:KoreNativeUITests/KeptNotesTests \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 11 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 11 tests" >&2; exit 1; }
+  grep -q "Executed 8 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 8 tests" >&2; exit 1; }
 done
 # 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
 #    build (build-perf, incremental) on the synthetic 5k vault.

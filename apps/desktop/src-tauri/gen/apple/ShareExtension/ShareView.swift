@@ -18,7 +18,7 @@ struct ShareView: View {
                 switch state.status {
                 case .loading:
                     Color.clear
-                case .ready, .saved where state.quick:
+                case .ready:
                     ShareForm()
                 case .saved:
                     ShareResult(saved: true, failure: nil)
@@ -64,11 +64,7 @@ private struct ShareForm: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if state.files.isEmpty {
-                    LinkPreview(
-                        capture: state.capture, look: state.shownLook, kind: state.kind,
-                        contentArrives: state.contentArrives
-                    )
-                    .redacted(reason: state.reading ? .placeholder : [])
+                    LinkPreview(capture: state.capture, look: state.shownLook, kind: state.kind)
                 } else {
                     FilesPreview(files: state.files, leftOut: state.filesLeftOut)
                 }
@@ -86,7 +82,7 @@ private struct ShareForm: View {
                         Footnote("A note in Input/X with the author, the link and the day as properties, and a line in today\u{2019}s daily.")
                     }
                 }
-                if let kind = state.kind, !state.reading, !state.looks.isEmpty {
+                if let kind = state.kind, !state.looks.isEmpty {
                     SectionLabel("How")
                     LookPicker(
                         kind: kind,
@@ -101,7 +97,7 @@ private struct ShareForm: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            SaveButton(title: saveTitle, waits: state.saveWaits, saved: state.status == .saved) { state.save() }
+            SaveButton(title: saveTitle) { state.save() }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
@@ -137,7 +133,6 @@ private struct LinkPreview: View {
     let capture: SharedCapture?
     let look: ShareLook
     let kind: ShareContentKind?
-    let contentArrives: String
 
     var body: some View {
         Group {
@@ -228,7 +223,7 @@ private struct LinkPreview: View {
                 }
             }
         case .text where kind == .post:
-            PostCardPreview(handle: handle ?? host, text: selection ?? description, contentArrives: contentArrives)
+            PostCardPreview(handle: handle ?? host, text: selection ?? description)
         case .text:
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
@@ -254,8 +249,8 @@ private struct LinkPreview: View {
             return selection
         }
         switch kind {
-        case .video: return "The video\u{2019}s transcript is saved \(contentArrives)."
-        default: return description.map { "\($0)\u{2026}" } ?? "The page\u{2019}s text is saved \(contentArrives)."
+        case .video: return "The video\u{2019}s transcript is saved when Kore opens."
+        default: return description.map { "\($0)\u{2026}" } ?? "The page\u{2019}s text is saved when Kore opens."
         }
     }
 }
@@ -266,7 +261,6 @@ private struct LinkPreview: View {
 private struct PostCardPreview: View {
     let handle: String
     let text: String?
-    let contentArrives: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -281,7 +275,7 @@ private struct PostCardPreview: View {
             if let words = text, !words.isEmpty {
                 Text(words).font(.subheadline).foregroundColor(KoreColor.secondary).lineLimit(5)
             } else {
-                Text("The post\u{2019}s words and photos are saved \(contentArrives).")
+                Text("The post\u{2019}s words and photos are saved when Kore opens.")
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
             }
@@ -822,22 +816,11 @@ struct SectionLabel: View {
 
 private struct SaveButton: View {
     let title: String
-    /// Tapped, and the share is still being read.
-    let waits: Bool
-    let saved: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label {
-                Text(saved ? "Saved" : title)
-            } icon: {
-                if waits, !saved {
-                    ProgressView().tint(KoreColor.app)
-                } else {
-                    Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
-                }
-            }
+            Label(title, systemImage: "arrow.down.to.line")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
                 // The foreground ink, like the tab bar's "+" and the capture send.
@@ -847,9 +830,6 @@ private struct SaveButton: View {
                 .background(Capsule().fill(KoreColor.text))
         }
         .buttonStyle(PressScale())
-        .onChange(of: saved) { saved in
-            if saved { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        }
     }
 }
 

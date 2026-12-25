@@ -64,9 +64,9 @@ final class SearchTests: XCTestCase {
         p(0.8)
     }
 
-    /// The View button says how many filters are on.
+    /// The Filter button once filters are on: "Filter · N".
     private func filterOn(_ count: Int) -> Bool {
-        app.buttons["View and filters"].firstMatch.value as? String == "\(count) on"
+        app.buttons["Filter, \(count) on"].firstMatch.exists
     }
 
     /// A note's row on screen: its title as a text, or a row button whose label starts with it.
@@ -86,7 +86,7 @@ final class SearchTests: XCTestCase {
     private func folderActions() {
         app.buttons["More"].firstMatch.tap()
         p(0.8)
-        app.buttons["Folder actions…"].firstMatch.tap()
+        app.buttons["Folder actions"].firstMatch.tap()
         p(1)
     }
 
@@ -178,13 +178,6 @@ final class SearchTests: XCTestCase {
         app.buttons["Notes"].firstMatch.tap()
         p(1)
         XCTAssertTrue(filterOn(1), "the tag filter survives a tab switch")
-
-        // Said over the notes, each comes off with a tap.
-        app.buttons["Remove #work/deep"].firstMatch.tap()
-        p(0.8)
-        app.buttons["Remove #work"].firstMatch.tap()
-        p(0.8)
-        XCTAssertFalse(filterOn(1), "with both gone nothing filters")
     }
 
     // MARK: Updated: a custom range
@@ -192,12 +185,11 @@ final class SearchTests: XCTestCase {
     func testUpdatedRange() {
         launch()
         openAll()
-        XCTAssertTrue(app.staticTexts["Today"].firstMatch.waitForExistence(timeout: 4), "the notes come in groups of days")
-        app.buttons["View and filters"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch.tap()
         p(1.2)
         let updatedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
         if !updatedRow.isHittable { dragUp(); p(1) }
-        XCTAssertTrue(updatedRow.waitForExistence(timeout: 4), "the View sheet lists Updated")
+        XCTAssertTrue(updatedRow.waitForExistence(timeout: 4), "the filter sheet lists Updated")
         updatedRow.tap()
         p(1.5)
         XCTAssertTrue(app.staticTexts["Custom range"].firstMatch.exists || app.staticTexts["CUSTOM RANGE"].firstMatch.exists, "the sheet has a custom range")
@@ -209,9 +201,6 @@ final class SearchTests: XCTestCase {
         if !apply.isHittable { dragUp(); p(1) }
         apply.tap()
         p(1)
-        app.buttons["Done"].firstMatch.tap()
-        p(1)
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove Since'")).firstMatch.exists, "the range is said over the notes")
         XCTAssertTrue(filterOn(1), "the range is a filter")
         XCTAssertFalse(shown("Old idea"), "a note edited 40 days ago is out of a range that starts today")
         XCTAssertTrue(shown("Deep work"))
@@ -240,9 +229,9 @@ final class SearchTests: XCTestCase {
         shot("folder-projects")
 
         // No sort on a folder page (Tauri's mobile/screens/folder.tsx has none).
-        XCTAssertFalse(app.buttons["View and filters"].exists)
+        XCTAssertFalse(app.buttons["Sort"].exists)
 
-        // Show notes in subfolders off: Kore's notes leave the page.
+        // Include subfolders off: Kore's notes leave the page.
         folderActions()
         shot("folder-actions")
         app.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -262,14 +251,14 @@ final class SearchTests: XCTestCase {
         app.staticTexts["Kore"].firstMatch.tap()
         p(1)
         folderActions()
-        app.buttons["Rename…"].firstMatch.tap()
+        app.buttons["Rename"].firstMatch.tap()
         p(1)
-        let name = app.textFields["ask-name"].firstMatch
+        let name = app.alerts.textFields.firstMatch
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
         name.typeText("Kore Two")
-        shot("folder-rename")
-        app.buttons["Done"].firstMatch.tap()
+        p(1)  // the alert is still rising over the keyboard
+        app.alerts.buttons["Rename"].firstMatch.tap()
         waitFor("the folder was renamed on disk") { exists("Projects/Kore Two/Roadmap.md") && !exists("Projects/Kore") }
         shot("folder-renamed")
 
@@ -277,7 +266,7 @@ final class SearchTests: XCTestCase {
         app.buttons["Move to…"].firstMatch.tap()
         p(1.2)
         shot("folder-move")
-        let find = app.textFields["Find a folder"].firstMatch
+        let find = app.searchFields["Find a folder"].firstMatch
         if find.waitForExistence(timeout: 2) { find.tap(); find.typeText("Knowl"); p(2) }  // the sheet grows to full height
         app.buttons.containing(NSPredicate(format: "label CONTAINS 'Knowledge'")).firstMatch.tap()
         p(0.8)
@@ -367,7 +356,7 @@ final class SearchTests: XCTestCase {
         try? FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
         launch(vault: locked)
         openAll()
-        XCTAssertTrue(app.staticTexts["Couldn’t load your notes"].firstMatch.waitForExistence(timeout: 6), "an unreadable vault says so")
+        XCTAssertTrue(app.staticTexts["Couldn't load your notes"].firstMatch.waitForExistence(timeout: 6), "an unreadable vault says so")
         shot("load-failed")
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
         app.buttons["Try again"].firstMatch.tap()

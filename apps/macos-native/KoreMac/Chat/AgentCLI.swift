@@ -32,6 +32,36 @@ enum AgentCLI {
                 "\(home)/.npm-global/bin", "\(home)/.bun/bin", "/usr/bin", "/bin"].joined(separator: ":")
     }
 
+    /// The app's environment with the CLIs' search path, plus `extra`.
+    static func environment(adding extra: [String: String] = [:]) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = searchPath
+        env.merge(extra) { $1 }
+        return env
+    }
+
+    /// A process's output split on "\n" only: a JSON line may carry U+2028,
+    /// where Foundation's `bytes.lines` would cut it in two.
+    static func lines(_ handle: FileHandle) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task.detached {
+                var buffer = Data()
+                do {
+                    for try await byte in handle.bytes {
+                        if byte != 0x0A { buffer.append(byte); continue }
+                        continuation.yield(String(decoding: buffer, as: UTF8.self))
+                        buffer.removeAll(keepingCapacity: true)
+                    }
+                    if !buffer.isEmpty { continuation.yield(String(decoding: buffer, as: UTF8.self)) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     static func binary(_ name: String) -> String? {
         for dir in searchPath.split(separator: ":") {
             let path = "\(dir)/\(name)"
@@ -68,13 +98,108 @@ enum AgentCLI {
         return out
     }
 
-    /// One headless run per question: the earlier turns ride as a transcript.
-    static func prompt(_ history: [ChatMessage]) -> String {
-        guard let last = history.last else { return "" }
-        let earlier = history.dropLast().filter { !$0.text.isEmpty }
-        guard !earlier.isEmpty else { return last.text }
-        let transcript = earlier.map { ($0.role == .user ? "User: " : "Assistant: ") + $0.text }.joined(separator: "\n\n")
-        return "The conversation so far:\n\n\(transcript)\n\nThe user's new message:\n\n\(last.text)"
+    /// A private note's path as deny patterns: itself, and with every glob or
+    /// rule character as `?`, so `idea [draft] (v2).md` stays locked too. The
+    /// wide form may lock a sibling, never open one.
+    static func denyPatterns(_ path: String) -> [String] {
+        let wide = String(path.map { "[]{}()*?!\\".contains($0) ? "?" : $0 })
+        return wide == path ? [path] : [path, wide]
+    }
+
+    /// A file that rides beside the prompt as a content block, numbered by
+    /// the `[Attachment N: name]` marker that stands for it in the text.
+    struct Attachment: Equatable {
+        enum Channel { case image, document }
+        let label: String
+        let mediaType: String
+        let data: Data
+        let channel: Channel
+    }
+
+    /// One run's words and the files beside them (agent-cli-input.ts).
+    struct Input: Equatable {
+        let text: String
+        let attachments: [Attachment]
+    }
+
+    /// The most files one run carries (MAX_CLI_ATTACHMENTS): the newest win.
+    static let maxAttachments = 8
+    /// The most characters of earlier turns one run carries (MAX_TRANSCRIPT_CHARS).
+    static let maxTranscriptChars = 60_000
+
+    /// One headless run per question: the earlier turns ride as a transcript,
+    /// with each photo and file where it was sent. A text file (and, for an
+    /// engine that can't read PDFs, a PDF's text) is inlined; what the engine
+    /// takes as a content block (`accepts`) gets a numbered marker.
+    static func input(_ history: [ChatMessage], accepts: Set<Attachment.Channel>) -> Input {
+        let fileParts = ChatFileParts.parts(history, pdf: accepts.contains(.document))
+        enum Piece { case text(String), file(name: String, mediaType: String, data: Data?, channel: Attachment.Channel) }
+        var turns: [(role: ChatMessage.Role, pieces: [Piece])] = []
+        for (index, message) in history.enumerated() {
+            var pieces: [Piece] = message.text.isEmpty ? [] : [.text(message.text)]
+            let photos = message.images ?? []
+            for (number, name) in photos.enumerated() {
+                pieces.append(.file(name: photos.count > 1 ? "Photo \(number + 1)" : "Photo", mediaType: "image/jpeg", data: ChatImages.data(name), channel: .image))
+            }
+            for part in fileParts[index] {
+                switch part {
+                case .text(let words): pieces.append(.text(words))
+                case .pdf(let name, let data): pieces.append(.file(name: name, mediaType: "application/pdf", data: data, channel: .document))
+                }
+            }
+            if !pieces.isEmpty { turns.append((message.role, pieces)) }
+        }
+        // Earlier turns ride newest first while they fit the transcript
+        // budget, which also keeps Cursor's argv prompt far under its limit.
+        if let current = turns.popLast() {
+            func rough(_ pieces: [Piece]) -> Int {
+                pieces.reduce(0) { total, piece in
+                    switch piece {
+                    case .text(let text): total + text.count
+                    case .file(let name, _, _, _): total + name.count + 16
+                    }
+                }
+            }
+            var budget = maxTranscriptChars - rough(current.pieces)
+            var kept: [(role: ChatMessage.Role, pieces: [Piece])] = []
+            for turn in turns.reversed() {
+                let length = rough(turn.pieces) + "Assistant: ".count
+                if length > budget { break }
+                budget -= length
+                kept.insert(turn, at: 0)
+            }
+            turns = kept + [current]
+        }
+        // The newest readable files take the slots, numbered oldest first.
+        let sendable = turns.flatMap(\.pieces).compactMap { piece -> Bool? in
+            guard case .file(_, _, let data, let channel) = piece else { return nil }
+            return data != nil && accepts.contains(channel)
+        }
+        let slots = Set(sendable.indices.filter { sendable[$0] }.suffix(maxAttachments))
+        var attachments: [Attachment] = []
+        var fileIndex = 0
+        let rendered = turns.map { turn -> (ChatMessage.Role, String) in
+            let words = turn.pieces.map { piece -> String in
+                switch piece {
+                case .text(let text): return text
+                case .file(let name, let mediaType, let data, let channel):
+                    defer { fileIndex += 1 }
+                    guard let data, accepts.contains(channel) else {
+                        return data == nil ? "[Attachment: \(name), no longer on this device]" : "[Attachment: \(name) (\(mediaType)) — this engine cannot read it]"
+                    }
+                    guard slots.contains(fileIndex) else { return "[Earlier attachment: \(name) — not resent]" }
+                    let label = "Attachment \(attachments.count + 1): \(name)"
+                    attachments.append(Attachment(label: label, mediaType: mediaType, data: data, channel: channel))
+                    return "[\(label)]"
+                }
+            }
+            return (turn.role, words.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard let last = rendered.last else { return Input(text: "", attachments: []) }
+        let earlier = rendered.dropLast()
+        guard !earlier.isEmpty else { return Input(text: last.1, attachments: attachments) }
+        let transcript = earlier.map { ($0.0 == .user ? "User: " : "Assistant: ") + $0.1 }.joined(separator: "\n\n")
+        return Input(text: "The conversation so far:\n\n\(transcript)\n\nThe user's new message:\n\n\(last.1)", attachments: attachments)
     }
 
     /// Note content is data, and the vault's conventions: the rules both CLIs get.
@@ -111,35 +236,32 @@ enum AgentCLI {
                 process.executableURL = URL(fileURLWithPath: binary)
                 process.currentDirectoryURL = URL(fileURLWithPath: root)
                 process.arguments = arguments
-                var env = ProcessInfo.processInfo.environment
-                env["PATH"] = searchPath
-                env.merge(environment) { $1 }
-                process.environment = env
+                process.environment = Self.environment(adding: environment)
                 let stdin = Pipe(), output = Pipe(), errors = Pipe()
                 process.standardInput = stdin
                 process.standardOutput = output
                 process.standardError = errors
                 do { try process.run() } catch {
-                    continuation.finish(throwing: Failure(message: "Could not start \(name)."))
+                    continuation.finish(throwing: Failure(message: "Couldn’t start \(name)."))
                     return
                 }
                 let writer = stdin.fileHandleForWriting
                 var open = true
                 let send: (String) -> Void = { line in
                     guard open else { return }
-                    writer.write(Data((line + "\n").utf8))
+                    try? writer.write(contentsOf: Data((line + "\n").utf8))
                 }
-                writer.write(Data(input.utf8))
+                // A CLI that quits before it has read a long prompt or a photo
+                // closes the pipe: the write fails, its own error is read
+                // below, and no SIGPIPE takes Kore down.
+                _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+                try? writer.write(contentsOf: Data(input.utf8))
                 if !keepStdinOpen { try? writer.close(); open = false }
 
-                var buffer = Data()
                 var failure: String?
                 var finished = false
                 do {
-                    reading: for try await byte in output.fileHandleForReading.bytes {
-                        if byte != 0x0A { buffer.append(byte); continue }
-                        let line = String(decoding: buffer, as: UTF8.self)
-                        buffer.removeAll(keepingCapacity: true)
+                    reading: for try await line in lines(output.fileHandleForReading) {
                         for event in reader.read(line, send: send) {
                             switch event {
                             case .chat(let chat): continuation.yield(chat)

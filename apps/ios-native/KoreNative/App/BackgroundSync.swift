@@ -5,18 +5,16 @@ import UIKit
 /// Kore Cloud while the app is closed (Mario, 2026-12-13): one sync cycle
 /// runs with what changed on the Mac and what is still to send. It is the
 /// same engine with the same guards, and it deletes nothing: deletions wait
-/// for the app. Three things wake the app: Kore Cloud's silent push, right
-/// after another device or an agent writes; a share (`ShareWake`); and iOS's
-/// own BGAppRefresh, at times it picks and at most every `interval`, for a
-/// Worker that sends no push or a push iOS held back.
+/// for the app. Two things wake the app: Kore Cloud's silent push, right
+/// after another device or an agent writes, and iOS's own BGAppRefresh, at
+/// times it picks and at most every `interval`, for a Worker that sends no
+/// push or a push iOS held back.
 enum BackgroundSync {
     static let identifier = "app.kore.native.sync"
     /// The soonest iOS may wake the app again.
     static let interval: TimeInterval = 15 * 60
     /// iOS grants about 30 s; the cycle stops itself before that.
     static let timeLimit: Duration = .seconds(25)
-    /// The part of it a share's wake gives to reading what was shared.
-    private static let readLimit: Duration = .seconds(15)
 
     /// The open vault's session, which a wake syncs.
     @MainActor static weak var session: VaultSession?
@@ -66,21 +64,6 @@ enum BackgroundSync {
         if !finished { result = .failed }
         print("[kore-native] silent push: \(result)")
         return fetchResult(result)
-    }
-
-    /// After a share, with Kore closed: what was shared goes into the vault
-    /// with its whole content, then up to Kore Cloud.
-    @MainActor static func takeShares() async {
-        guard let session else { return }
-        let finished = await run(limit: timeLimit) {
-            await session.opening?.value
-            guard session.phase == .ready else { return false }
-            // A page slow to answer must not keep the share off Kore Cloud:
-            // what is left of it comes with the next pass.
-            _ = await run(limit: readLimit) { await ShareArrivals.take(into: session.store.vault); return true }
-            return await session.cloud.refreshInBackground()
-        }
-        print("[kore-native] share wake: \(finished ? "synced" : "not synced")")
     }
 
     /// What iOS is told a wake came to: it weighs future pushes by it.

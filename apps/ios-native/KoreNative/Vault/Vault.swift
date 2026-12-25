@@ -49,6 +49,15 @@ extension [NoteSummary] {
     func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
         (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
     }
+
+    /// By the title each row shows, A to Z. A day's title is worked out from
+    /// its date, so each is read once and not on every comparison.
+    func sortedByTitle(ascending: Bool = true) -> [NoteSummary] {
+        let wanted: ComparisonResult = ascending ? .orderedAscending : .orderedDescending
+        return map { (note: $0, title: $0.displayTitle) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == wanted }
+            .map(\.note)
+    }
 }
 
 /// The vault on disk: a folder of plain Markdown, exactly what the Tauri app
@@ -115,17 +124,17 @@ struct Vault: Sendable {
         }
     }
 
-    private static let pinnedDaysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' AND n.is_pinned = 1"
+    private static let daysQuery = "SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' ORDER BY n.mtime DESC, n.path"
 
-    /// The pinned daily notes, which no list of notes holds.
-    func pinnedDays() -> [NoteSummary] {
-        guard let index, let days = try? index.current(Self.pinnedDaysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily).filter(\.pinned) }
+    /// The daily notes, newest first: `listNotes` leaves them out.
+    func days() -> [NoteSummary] {
+        guard let index, let days = try? index.current(Self.daysQuery, [], { NoteSummary($0) }) else { return listByWalking(.daily) }
         return days
     }
 
-    /// The pinned days an earlier listing stored, beside `storedNotes`.
-    func storedPinnedDays() -> [NoteSummary] {
-        index?.rowsNow(Self.pinnedDaysQuery, [], { NoteSummary($0) }) ?? []
+    /// The days an earlier listing stored, beside `storedNotes`.
+    func storedDays() -> [NoteSummary] {
+        index?.rowsNow(Self.daysQuery, [], { NoteSummary($0) }) ?? []
     }
 
     /// A widget or the share sheet has no index, and the app's may fail (a
@@ -294,38 +303,28 @@ struct Vault: Sendable {
 
     /// Writes `next(what the note holds)` to `path`: over the text it read,
     /// or, when there was no file, only as a new one. A file that appeared
-    /// in between (another app's) is read and decided again, never replaced unread.
-    func change(_ path: String, _ next: (String?) throws -> String) throws {
+    /// or changed in between (another app's write) is read and decided again,
+    /// never replaced unread: `next` can run more than once. Nil from it
+    /// leaves the file as it is.
+    func change(_ path: String, _ next: (String?) throws -> String?) throws {
         let target = url(for: path)
-        try Self.writing(target) {
+        try Self.deciding(target) {
             if outside != nil {
+                var isWritten = false
                 try Self.inPlace(target) { place in
                     // Gone from its folder: never made again.
                     guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
-                    try Self.swapIn(Data(next(onDisk).utf8), at: place)
+                    guard let text = try next(onDisk) else { return }
+                    try Self.swapIn(Data(text.utf8), at: place)
+                    isWritten = true
                 }
-                return Vault.wrote(target)
+                if isWritten { Vault.wrote(target) }
+                return
             }
-            for _ in 0..<3 {
-                let onDisk = try Self.existingText(target)
-                let text = try next(onDisk)
-                if onDisk != nil {
-                    try text.write(to: target, atomically: true, encoding: .utf8)
-                    Vault.wrote(target)
-                    return
-                }
-                // A daily note's folder may not exist yet: the first keystroke creates both.
-                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                do {
-                    if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
-                    try Data(text.utf8).write(to: target, options: .withoutOverwriting)
-                    Vault.wrote(target)
-                    return
-                } catch CocoaError.fileWriteFileExists {
-                    continue
-                }
-            }
-            throw CocoaError(.fileWriteFileExists)
+            let onDisk = try Self.existingText(target)
+            guard let text = try next(onDisk) else { return }
+            try Self.put(text, at: target, over: onDisk)
+            Vault.wrote(target)
         }
     }
 
@@ -333,14 +332,15 @@ struct Vault: Sendable {
     /// edit). Nil from `next` leaves the file as it is.
     func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
         let target = url(for: path)
-        try Self.writing(target) {
+        try Self.deciding(target) {
             if outside != nil {
                 try Self.inPlace(target) { place in
                     if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
                 }
             } else {
-                guard let data = try next(Data(contentsOf: target)) else { return }
-                try data.write(to: target, options: .atomic)
+                let onDisk = try Data(contentsOf: target)
+                guard let data = try next(onDisk) else { return }
+                try Self.put(data, at: target, over: onDisk)
             }
             Vault.wrote(target)
         }
@@ -392,21 +392,21 @@ struct Vault: Sendable {
     /// it. False, and nothing written, when they are gone or there are two
     /// copies: the newer one may be pasted text that must stay.
     func removeBlock(_ landing: BlockLanding, from path: String) throws -> Bool {
-        try writing(path) {
-            let text = try read(path) as NSString
-            let piece = landing.piece as NSString
-            let found: NSRange
+        var isFound = true
+        try edit(path) { onDisk in
+            let text = onDisk as NSString
+            let found: NSRange?
             // Lines written after them since (another copy pasted below) leave
             // the note starting with the text the move left.
             if text.hasPrefix(landing.text) {
-                found = NSRange(location: landing.at, length: piece.length)
+                found = NSRange(location: landing.at, length: (landing.piece as NSString).length)
             } else {
-                guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
-                found = only
+                found = Self.onlyCopy(of: landing.piece, in: onDisk)
             }
-            try change(path) { _ in text.replacingCharacters(in: found, with: "") }
-            return true
+            isFound = found != nil
+            return found.map { text.replacingCharacters(in: $0, with: "") } ?? onDisk
         }
+        return isFound
     }
 
     /// The range of `piece` when it starts a line exactly once in `text`.
@@ -451,8 +451,11 @@ struct Vault: Sendable {
     /// there. Nothing is written when it fails.
     func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            // No link could name a file with one.
+            .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = stem.isEmpty ? "Untitled" : stem
+        // A line turned into a note can be long.
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ending
         var n = 2

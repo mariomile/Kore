@@ -87,7 +87,7 @@ final class DesignShots2Tests: XCTestCase {
         }
         app.open(URL(string: "korenative://open?path=Projects/Project%20Atlas.md")!)
         p(2)
-        if tap("Note actions"), tap("Version history") { shot("versions"); close() }
+        if tap("Note actions"), tap("Versions") { shot("versions"); close() }
         app.buttons["Chat"].firstMatch.tap()
         p(1)
         if tap("Chats") { shot("chat-drawer") }

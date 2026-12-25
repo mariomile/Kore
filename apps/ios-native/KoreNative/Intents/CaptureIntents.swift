@@ -89,17 +89,10 @@ final class IntentInbox {
     var show: AgentShowRequest?
 }
 
-/// Where a note opened from somewhere else lands.
+/// The spot a link names inside a note: a heading's text, or `^id` for a block.
 struct NoteAnchor: Equatable {
-    enum Spot: Equatable {
-        /// What a link names: a heading's text, or `^id` for a block.
-        case fragment(String)
-        /// Words a search matched: the page shows where they are.
-        case words(String)
-        /// The line at a place in the note's text.
-        case offset(Int)
-    }
-
     let path: String
-    let spot: Spot
+    let target: String
+    /// Words a search matched, not a heading: the page shows where they are.
+    var find = false
 }

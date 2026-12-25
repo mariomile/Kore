@@ -23,6 +23,6 @@ struct KorePage<Content: View>: View {
             .padding(.bottom, KoreTabBar.clearance)
         }
         .scrollDismissesKeyboard(.interactively)
-        .surfaceBackground()
+        .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
     }
 }

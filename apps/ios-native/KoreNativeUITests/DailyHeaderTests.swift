@@ -2,9 +2,8 @@ import XCTest
 
 /// Device feedback 2026-12-09 (bench/feedback/2026-12-09, bench/screenshots/v30-*):
 /// the Daily header keeps the month clear of the Today pill, the day's
-/// title reads as Tauri's, and an X post card under Links draws its byline,
-/// its list and a fold chevron. Run on bench's synthetic vault with the X
-/// card note at daily/2026-12-08.md; nothing here writes to it.
+/// title reads as Tauri's, and a folded Links section takes no room. A saved
+/// post's card on a day is DailyScreenTests'.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/DailyHeaderTests
@@ -220,7 +219,7 @@ final class DailyHeaderTests: XCTestCase {
         return CGRect(x: x, y: CGFloat(top) / scale, width: 1, height: height)
     }
 
-    func testHeaderAndXCard() {
+    func testTodayPillStandsClearOfTheMonth() {
         launch()
         shot("v30-daily-today")
         let day = yesterday()
@@ -234,17 +233,36 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(month.exists)
         assertClear(today, month, "Today pill overlaps the month")
         shot("v30-daily-other")
-        app.swipeUp()
-        p(1)
-        shot("v30-daily-xcard")
     }
 
     /// The Links section folded (as a tap on its chevron leaves it).
     func testLinksFolded() {
-        let path = "daily/" + ISO8601DateFormatter.string(from: Calendar.current.date(byAdding: .day, value: -1, to: .now)!, timeZone: .current, formatOptions: [.withFullDate])
-        launch(["-kore.headingFolds", "{\"\(path).md\" = (\"2:[[Links]]:0\");}"])
+        let vault = env["KORE_VAULT"] ?? "/nonexistent"
+        let day = Calendar.current.date(byAdding: .day, value: -1, to: .now)!.localDay
+        put("## [[Links]]\n" + (1...6).map { "- Saved link \($0)\n" }.joined(), at: "\(vault)/daily/\(day).md")
+        // What stands under the day's text: it comes up when the text folds.
+        put("# Day plans\n\nSee [[\(day)]].\n", at: "\(vault)/Day plans.md")
+
+        launch()
+        let open = footOfYesterday()
+        shot("v30-links-open")
+        app.terminate()
+        launch(["-kore.headingFolds", "{\"daily/\(day).md\" = (\"2:[[Links]]:0\");}"])
+        let folded = footOfYesterday()
+        shot("v30-links-folded")
+        // Six lines of text, each at least 20 pt.
+        XCTAssertLessThan(folded, open - 120, "the folded links take no room")
+    }
+
+    /// Where the backlinks of yesterday's page start.
+    private func footOfYesterday() -> CGFloat {
         yesterday().tap()
         p(1.5)
-        shot("v30-links-folded")
+        // The pager keeps the days beside it alive: the one on screen.
+        let foots = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlink'"))
+        XCTAssertTrue(foots.firstMatch.waitForExistence(timeout: 8), "yesterday's backlinks")
+        let shown = foots.allElementsBoundByIndex.first { app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        XCTAssertNotNil(shown, "yesterday's backlinks are on screen")
+        return shown?.frame.minY ?? 0
     }
 }

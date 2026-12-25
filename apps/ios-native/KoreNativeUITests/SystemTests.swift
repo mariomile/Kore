@@ -96,6 +96,7 @@ final class SystemTests: XCTestCase {
     /// Shares a photo from Photos (add one first: `xcrun simctl addmedia <udid> <image>`).
     func test3_SharePhoto() {
         launch()
+        let before = pictures()
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
         XCTAssertTrue(photos.buttons["Select"].firstMatch.waitForExistence(timeout: 15), "the Photos library")
@@ -127,6 +128,20 @@ final class SystemTests: XCTestCase {
         photos.buttons["Done"].tap()
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
-        Thread.sleep(forTimeInterval: 2)
+        // A share the sheet could not write itself lands as Kore comes back.
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), "the sheet closes")
+        app.activate()
+        let deadline = Date().addingTimeInterval(20)
+        while pictures().subtracting(before).isEmpty, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        let photo = pictures().subtracting(before).first
+        XCTAssertNotNil(photo, "the photo is in the vault")
+        XCTAssertGreaterThan((try? FileManager.default.attributesOfItem(atPath: "\(vaultPath)/\(photo ?? "")")[.size] as? Int) ?? 0, 0, "and is not empty")
+        shot("share-landed")
+    }
+
+    /// The vault's pictures, by path.
+    private func pictures() -> Set<String> {
+        Set((FileManager.default.enumerator(atPath: vaultPath)?.compactMap { $0 as? String } ?? [])
+            .filter { ["jpg", "jpeg", "png", "heic"].contains(($0 as NSString).pathExtension.lowercased()) })
     }
 }

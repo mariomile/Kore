@@ -55,15 +55,21 @@ final class FileCardTests: XCTestCase {
         // The first web page waits for WebKit to start.
         sleep(8)
         shot("file-cards-web")
+        // Its header, #26443c (ci/card_files.py).
+        XCTAssertGreaterThan(page.screenshot().share(of: (0x26, 0x44, 0x3C)), 0.05, "the web page is drawn on its card")
         let report = card("Harbor report")
         for _ in 0..<6 where !report.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(report.isHittable, "the PDF has its card")
+        // The block of colour on its first page.
+        let harbor = (red: 33, green: 107, blue: 158)
+        XCTAssertGreaterThan(report.screenshot().share(of: harbor, within: 20), 0.03, "the first page is drawn on its card")
         report.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Send a copy…"].firstMatch.waitForExistence(timeout: 4), "a long press offers Send a copy")
         shot("file-card-menu")
         app.buttons["Open"].firstMatch.tap()
-        XCTAssertTrue(report.waitForNonExistence(timeout: 8) || !report.isHittable, "Open shows the PDF")
+        XCTAssertTrue(report.waitForNonExistence(timeout: 8) || !report.isHittable, "Open leaves the cards")
         sleep(1)
         shot("file-card-open")
+        XCTAssertGreaterThan(app.screenshot().share(of: harbor, within: 20), 0.02, "Open shows the PDF")
     }
 }

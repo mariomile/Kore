@@ -125,7 +125,14 @@ final class NotePageTests: XCTestCase {
     func testPrivateAndProperties() {
         open("Props Note.md")
         shot("props")
-        // A checkbox, a text property and Make private change the file.
+        // A text property: its value opens for editing, and closing writes it.
+        let status = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Draft'")).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5), "the note's property is on the page")
+        status.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the value opens for editing")
+        app.typeText(" two")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(wait("Props Note.md") { $0.contains("status: Draft two") }, read("Props Note.md"))
         menu("Lock from AI")
         XCTAssertTrue(wait("Props Note.md") { $0.contains("private: true") }, read("Props Note.md"))
         menu("Unlock")
@@ -135,6 +142,11 @@ final class NotePageTests: XCTestCase {
         menu("Add tag")
         p(1)
         shot("add-tag")
+        app.typeText("harbor")
+        let create = app.buttons["Create #harbor"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 5), "a tag nobody has yet can be made")
+        create.tap()
+        XCTAssertTrue(wait("Props Note.md") { $0.contains("- harbor") }, read("Props Note.md"))
     }
 
     func testIconCoverAndTags() {

@@ -34,15 +34,20 @@ final class ChatTests: XCTestCase {
                       || app.staticTexts["All notes"].exists, "the context label")
         shot("v21-chat-empty")
         app.buttons["Summarize my week"].tap()
-        Thread.sleep(forTimeInterval: 0.6)
-        // The composer's field, under the reply.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: 759)).tap()
-        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.waitForExistence(timeout: 20), "the suggestion is answered")
+        XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 10), "the first reply ends")
+        // The composer's field, under the reply. "Slowly" keeps the demo reply going.
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Reply…'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer")
+        field.tap()
+        app.typeText("Plan my day, slowly")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5), "the reply is on its way")
+        field.tap()
         app.typeText("Only the tasks")
         shot("v21-chat-steering")
-        XCTAssertTrue(app.buttons["Steer"].exists || !app.buttons["Stop"].exists, "the button steers while a reply streams")
-        // The demo reply may already be done; then the same button sends.
-        app.buttons.matching(NSPredicate(format: "label IN {'Steer', 'Send'}")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Steer"].firstMatch.waitForExistence(timeout: 3), "the button steers while a reply streams")
+        app.buttons["Steer"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 3)
         shot("v21-chat-steered")
         XCTAssertTrue(app.staticTexts["Only the tasks"].exists, "the steering message joined the conversation")

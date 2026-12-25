@@ -52,8 +52,12 @@ final class EmbedTests: XCTestCase {
     func testEmbeddedNotes() {
         start(with: "Embeds.md", "# Embeds\n\nWhole note:\n\n![[Embed Target]]\n\nOne heading:\n\n![[Embed Target#Decisions]]\n\nOne block:\n\n![[Embed Target#^ship]]\n\nMissing:\n\n![[Nowhere]]\n")
         shot("notes")
-        pt(200, 230).tap()
-        p(1.5)
+        let card = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label CONTAINS 'Embed Target'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the embedded note is a card")
+        // The finger lands on the page under the button, which takes no touches.
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        let opened = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Who owns the rollout?'")).firstMatch
+        XCTAssertTrue(opened.waitForExistence(timeout: 5), "a tap opens the note the card shows")
         shot("notes-opened")
     }
 
@@ -68,7 +72,7 @@ final class EmbedTests: XCTestCase {
 
     func testDiagramsAndFrames() {
         start(with: "Diagrams.md", "# Diagrams\n\n```mermaid\ngraph TD\n  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Build]\n  B -->|no| D[Drop]\n```\n\nAfter the diagram.\n\n```embed\n<div style=\"padding:16px;font-family:-apple-system\"><h3>Hello widget</h3><p>Raw HTML in a card.</p></div>\n```\n\n<iframe src=\"https://example.com\" title=\"Example\" height=\"240\"></iframe>\n\nThe end.\n")
-        _ = app.webViews.staticTexts["Idea"].firstMatch.waitForExistence(timeout: 20)
+        XCTAssertTrue(app.webViews.staticTexts["Idea"].firstMatch.waitForExistence(timeout: 20), "the diagram is drawn")
         p(1.0)
         shot("diagrams")
         // The framed page's first: the HTML card grows when shown.
@@ -86,17 +90,24 @@ final class EmbedTests: XCTestCase {
         start(with: "Private embeds.md", "---\nprivate: true\n---\n# Private embeds\n\n```embed\n<div>secret widget</div>\n```\n\n```embed\nhttps://example.com/secret\n```\n\nThe end.\n")
         p(1.5)
         shot("private")
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'secret widget'")).firstMatch.exists, "the private note is open")
+        XCTAssertFalse(app.buttons.matching(identifier: "embed-card").firstMatch.exists, "a lock row has nothing to show")
+        XCTAssertFalse(app.webViews.firstMatch.exists, "nothing of a private note is loaded")
         open("Pending link.md")
         p(2.0)
         shot("pending-link")
-        let text = app.textViews.firstMatch.value as? String ?? ""
-        XCTAssertTrue(text.contains("```embed\nhttps://nowhere.invalid"), "the fence is the note's own text")
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'nowhere.invalid'")).firstMatch.exists, "the note with the dead link opens")
     }
 
     func testVideoAndLinks() {
-        start(with: "Videos.md", "# Videos\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\n```math\n\\int_0^1 x^2 dx = \\frac{1}{3}\n```\n\nText below.\n")
+        start(with: "Videos.md", "# Videos\n\n![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {\"snapshot\":{\"kind\":\"youtube-video\",\"data\":{\"title\":\"A tour of the engine\",\"author_name\":\"Ada\"}}} -->\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\n```math\n\\int_0^1 x^2 dx = \\frac{1}{3}\n```\n\nText below.\n")
         p(3.0)
         shot("video")
+        // The video's card is the first thing under the title.
+        pt(200, 260).tap()
+        let player = app.descendants(matching: .any).matching(identifier: "inline-player").firstMatch
+        XCTAssertTrue(player.waitForExistence(timeout: 5), "a tap plays the video in the note")
+        shot("video-playing")
     }
 
     func testPagesZoomAndActions() {

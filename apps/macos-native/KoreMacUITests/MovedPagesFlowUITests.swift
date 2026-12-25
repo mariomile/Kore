@@ -46,7 +46,7 @@ final class MovedPagesFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 15), "the folder shows the note")
         card.rightClick()
         app.menuItems["Rename…"].firstMatch.click()
-        let field = app.dialogs.textFields.firstMatch
+        let field = element(app, "kore.dialog").textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Kore asks for the new name")
         field.typeKey("a", modifierFlags: .command)
         field.typeText("Movedflow launch\r")

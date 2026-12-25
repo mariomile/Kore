@@ -29,9 +29,9 @@ import XCTest
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func note(_ name: String) throws -> EditorSession {
+    private func note(_ name: String, _ text: String = "- [ ] task\n\n") throws -> EditorSession {
         let vault = Vault(root: root)
-        try "- [ ] task\n\n".write(to: vault.url(for: name), atomically: true, encoding: .utf8)
+        try text.write(to: vault.url(for: name), atomically: true, encoding: .utf8)
         return EditorSession(path: name, vault: vault)
     }
 
@@ -103,6 +103,22 @@ import XCTest
         XCTAssertEqual([text(one), text(two)], ["- [ ] task\n\n", "- [ ] task\n\na"])
         two.history.manager.undo()
         XCTAssertEqual(text(two), "- [ ] task\n\n", "then this note's own")
+    }
+
+    /// Return at a title's first letter, undone: the caret is at that letter
+    /// again, not before the hidden `# `, where words would end the title.
+    func testWordsAfterAnUndoneReturnGoIntoTheTitle() throws {
+        let session = try note("Title.md", "# Plan\n\nBody\n"), own = NoteEditors([session]), view = own.views[0]
+        defer { own.close() }
+        let manager = session.history.manager
+        manager.groupsByEvent = false
+        XCTAssertTrue(own.window.makeFirstResponder(view))
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        step(manager) { view.insertNewline(nil) }
+        XCTAssertEqual(view.string, "\n# Plan\n\nBody\n", "the title goes down whole")
+        manager.undo()
+        step(manager) { view.insertText("My ", replacementRange: view.selectedRange()) }
+        XCTAssertEqual(view.string, "# My Plan\n\nBody\n")
     }
 
     /// A step never undoes another edit than its own.

@@ -75,8 +75,8 @@ final class VaultStore {
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
     @ObservationIgnored let vaultID: String
     /// Where the daily notes and templates are and what names a note.
-    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root) { didSet { layoutVersion &+= 1 } }
-    /// Bumped when the daily folder or format is read again, for the same caches.
+    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root) { didSet { if layout != oldValue { layoutVersion &+= 1 } } }
+    /// Bumped when the daily folder or format changes, for the same caches.
     private(set) var layoutVersion = 0
     var daily: DailyLayout {
         // The layout itself is not observed: this has a view that asks redraw.
@@ -143,13 +143,24 @@ final class VaultStore {
         }
         #endif
         await showStored()
-        let (listed, days, layout) = await Task.detached(priority: .utility) { [weak self] in
-            let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
-            // After the first read, which finds the daily notes' place.
-            return (notes, vault.days(), NoteLayout.load(root: vault.root))
-        }.value
-        notes = listed
-        self.days = days
+        var asked: Int, listed: [NoteSummary], days: [NoteSummary], layout: NoteLayout, same: Bool
+        // Again when the list changed meanwhile: the answer is older than it.
+        repeat {
+            asked = notesVersion
+            let shown = notes, shownDays = self.days
+            (listed, days, layout, same) = await Task.detached(priority: .utility) { [weak self] in
+                let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
+                // After the first read, which finds the daily notes' place.
+                let days = vault.days()
+                return (notes, days, NoteLayout.load(root: vault.root), notes == shown && days == shownDays)
+            }.value
+        } while asked != notesVersion
+        // Most launches find the list as it was: written again, every page
+        // drawn from it sorts, filters and lays out its rows once more.
+        if !same {
+            notes = listed
+            self.days = days
+        }
         shapes = [:]
         self.layout = layout
         loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil

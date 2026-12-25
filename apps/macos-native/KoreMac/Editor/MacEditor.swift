@@ -49,7 +49,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let session = context.coordinator
-        let text = MacNoteTextView(usingTextLayoutManager: true)
+        let text = MacNoteTextView.make()
         session.textView = text
         text.onFold = { [weak session, weak text] open in
             guard let session, let text else { return }
@@ -543,7 +543,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // Inside a closed page: that page opens, so the line is there to see.
         openPage(hiding: offset, focus: true)
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
-        view.setSelectedRange(NSRange(location: line.location, length: 0))
+        view.setSelectedRange(NSRange(location: view.firstWord(after: line.location) ?? line.location, length: 0))
         // Let TextKit lay out the destination before aligning it. A distant
         // fragment can still have an estimated vertical position.
         view.scrollRangeToVisible(line)
@@ -723,7 +723,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
         // An id's step may land where a page hides something, and a page's step on a hidden id.
         let stepped = stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
-        return snappedToBlocks(stepAroundId(from: old, to: aroundPages(from: old, to: stepped)))
+        let shown = stepAroundId(from: old, to: aroundPages(from: old, to: stepped))
+        // Past a card or a folded section the next line starts with its marker.
+        return snappedToBlocks(self.textView?.outOfMarker(shown) ?? shown)
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the

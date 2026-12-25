@@ -1066,16 +1066,20 @@ final class NoteTextView: HistoryTextView {
     /// The tint and handles of a selection start and end where the caret
     /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
     /// starts at its words (`fromFirstLetters`). The selection itself moves off
-    /// the letters' ink for its handles (`handleEdges`); a found word's wash or
-    /// a held link's glow has none.
+    /// the letters' ink for its handles (`handleEdges`) and has its lines near
+    /// the screen alone (`nearScreen`), one tint with no seam (`seamless`); a
+    /// found word's wash or a held link's glow has all of its own.
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        let rects = super.selectionRects(for: range)
-        guard !range.isEmpty else { return rects }
+        guard !range.isEmpty else { return super.selectionRects(for: range) }
         var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
+        var near = range, isSelection = false
         if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
             (start, end) = handleEdges(for: range, start: start, end: end)
+            near = nearScreen(range)
+            isSelection = true
         }
-        return overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start), for: range)
+        let rects = overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(super.selectionRects(for: near), start: start, end: end), start: start), for: near)
+        return withFarEnds(isSelection ? seamless(rects) : rects, of: range, near: near, start: start, end: end)
     }
 
     /// Where a finger last came down on the text itself, and when.
@@ -1216,6 +1220,7 @@ final class NoteTextView: HistoryTextView {
     struct Place { var offset: Int; let y: CGFloat }
 
     func place() -> Place? {
+        if viewportLags { layOutShown() }
         guard let layout = textLayoutManager, let content = layout.textContentManager, let shown = textOnScreen(around: 0),
               let start = content.location(content.documentRange.location, offsetBy: shown.location) else { return nil }
         let top = contentOffset.y + adjustedContentInset.top - textContainerInset.top
@@ -1247,7 +1252,9 @@ final class NoteTextView: HistoryTextView {
 
     private func holdLanding() {
         guard !going, let (place, length) = landing else { return }
-        guard length > 0, length == textStorage.length, !isScrolling, !isDragging, let top = paragraphTop(place.offset) else { landing = nil; return }
+        // A finger down since before the jump (a swipe back) scrolls nothing.
+        let scrolls = isDragging || isDecelerating || isScrollAnimating
+        guard length > 0, length == textStorage.length, !scrolls, let top = paragraphTop(place.offset) else { landing = nil; return }
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
@@ -1280,6 +1287,23 @@ final class NoteTextView: HistoryTextView {
             setNeedsLayout()
             layoutIfNeeded()
         }
+    }
+
+    /// Where the reader was before the page showed something else or its lines
+    /// changed, held while the lines above come back to their heights.
+    func goBack(to place: Place) {
+        go(to: place)
+        landing = (place, textStorage.length)
+    }
+
+    /// Changes lines within themselves (a step in or out) while the page stays
+    /// where it is read. Its top line is kept by number: the storage's string
+    /// is the live one, no copy of the text before the change.
+    func keepingPlace(_ change: () -> Void) {
+        let shown = place()
+        let line = shown.map { (textStorage.string as NSString).lineIndex(at: $0.offset) }
+        change()
+        if let shown, let line { goBack(to: Place(offset: (textStorage.string as NSString).lineStart(line), y: shown.y)) }
     }
 
     /// Makes the way to `offset` safe to scroll. A screen or two away, the

@@ -29,8 +29,9 @@ final class AnimationTests: XCTestCase {
 
     func testDaily() {
         let window = app.windows.firstMatch
-        let left = window.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
-        let right = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6))
+        // Across the day's title: on a block, a swipe left selects the block.
+        let left = window.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.23))
+        let right = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.23))
         assertSmooth("Swipe to another day", back: { right.press(forDuration: 0.02, thenDragTo: left) }) {
             left.press(forDuration: 0.02, thenDragTo: right)
         }

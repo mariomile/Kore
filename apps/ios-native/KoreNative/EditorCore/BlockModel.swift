@@ -157,27 +157,28 @@ enum BlockModel {
 
     /// The atom holding `line`: the code fence, the table or the X post card
     /// it is a line of; nil for any other line.
-    static func atom(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange? {
+    static func atom(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange? {
         guard text.length > 0, line.location < text.length else { return nil }
         if let fence = (fences ?? self.fences(in: text)).first(where: { NSLocationInRange(line.location, $0) }) { return fence }
-        return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line)?.item
+        return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
     }
 
     /// The block of several lines level with each other that `line` is any
     /// line of: an atom, or a callout. A callout can still turn into other
     /// kinds (`BlockOps.turned`); an atom never does.
-    static func whole(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange? {
-        atom(at: line, in: text, fences: fences) ?? EditorSyntax.callout(text, line)?.block
+    static func whole(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange? {
+        atom(at: line, in: text, fences: fences, walks: walks) ?? EditorSyntax.callout(text, line)?.block
     }
 
     // MARK: Blocks
 
     /// The block holding `line`: the atom or callout it belongs to, else the line and
     /// the deeper lines under it (blank lines between them too, never a
-    /// trailing one).
-    static func block(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
+    /// trailing one). With `walks`, many lines of one text look up to the post
+    /// they may be in once.
+    static func block(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange {
         let fences = fences ?? self.fences(in: text)
-        if let whole = whole(at: line, in: text, fences: fences) { return whole }
+        if let whole = whole(at: line, in: text, fences: fences, walks: walks) { return whole }
         guard line.length > 0 else { return line }
         let first = text.substring(with: line)
         // A heading is its line; its section moves with Move to note (`branch`).
@@ -281,7 +282,7 @@ enum BlockModel {
 
     /// Where the blocks that trade places start: under the properties and the
     /// note's `# ` title, which stay on top whatever moves.
-    private static func firstBlock(in text: NSString) -> Int {
+    static func firstBlock(in text: NSString) -> Int {
         let body = frontmatter(text).map(NSMaxRange) ?? 0
         let words = text.rangeOfCharacter(from: notBlank, range: NSRange(location: body, length: text.length - body))
         guard words.location != NSNotFound else { return body }
@@ -318,14 +319,42 @@ enum BlockModel {
     }
 
     /// The note's own indent step: a tab when its lists nest with tabs
-    /// (Obsidian), four spaces when they only use four, else two spaces,
-    /// what Kore's editor writes.
+    /// (Obsidian), four spaces when its items are set in by four under their
+    /// parents, else two spaces, what Kore's editor writes. How far in an item
+    /// with no parent stands says nothing: it may have come in twice.
     static func indentUnit(_ text: NSString) -> String {
-        let has = { (indent: String) in
-            text.range(of: #"(^|\n)"# + indent + #"([-*+]|\d+\.) "#, options: .regularExpression).location != NSNotFound
+        let has = { (pattern: String) in text.range(of: pattern, options: .regularExpression).location != NSNotFound }
+        if has(#"(^|\n)\t+([-*+]|\d+\.) "#) { return "\t" }
+        return has(child(setIn: 4)) && !has(child(setIn: 2)) ? "    " : "  "
+    }
+
+    /// An item, lines under it that are none, and an item `spaces` deeper.
+    private static func child(setIn spaces: Int) -> String {
+        let item = #"(?:[-*+]|\d+\.) "#
+        return #"(?:^|\n)( *)"# + item + #"[^\n]*+(?:\n(?![ \t]*"# + item + #")(?:\1[ \t][^\n]*+|[ \t]*(?=\n|$)))*+\n\1 {"# + "\(spaces)}" + item
+    }
+
+    /// Whether the words on `line`, set in, are under a list item: the first
+    /// less indented line above, and so on up, reaches one. Code or words set
+    /// in on their own are not. `walks` keeps each answer for the lines below.
+    static func isUnderItem(_ line: NSRange, in text: NSString, walks: LazyWalks) -> Bool {
+        var width = width(of: text.substring(with: line)), cursor = line.location
+        var isUnder = false
+        while cursor > 0, width > 0 {
+            let above = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
+            let words = text.substring(with: above), inset = self.width(of: words)
+            cursor = above.location
+            if isBlank(words) || inset > width { continue }
+            if inset == width {
+                guard let known = walks.underItem[above.location] else { continue }
+                isUnder = known
+                break
+            }
+            if isItem(words) { isUnder = true; break }
+            width = inset
         }
-        if has(#"\t+"#) { return "\t" }
-        return has(" {4}") && !has(" {2}") ? "    " : "  "
+        walks.underItem[line.location] = isUnder
+        return isUnder
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an

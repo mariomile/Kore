@@ -113,6 +113,8 @@ private struct ReleaseRestPage: View {
                     }
                 }
                 .padding(.bottom, Self.fade)
+                // Short lines start under the title too.
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
             // The last lines fade: there is more below.

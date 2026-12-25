@@ -169,13 +169,13 @@ final class TourTests: XCTestCase {
             p(2)
         }
         mark("Scorri tra i giorni")
-        drag(360, 640, 60, 640, velocity: .fast)
+        drag(360, 200, 60, 200, velocity: .fast)  // off the text: on a block it selects
         p(1.8)
         drag(40, 640, 360, 640, velocity: .fast)
         p(1.2)
         drag(40, 640, 360, 640, velocity: .fast)
         p(1.8)
-        drag(360, 640, 60, 640, velocity: .fast)
+        drag(360, 200, 60, 200, velocity: .fast)  // off the text: on a block it selects
         p(1.5)
         shot("01-swiped")
         mark("Tocca un giorno della settimana")

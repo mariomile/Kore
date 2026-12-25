@@ -20,8 +20,7 @@ final class ListLookTests: XCTestCase {
     /// The words of a list go right together when its numbers get longer, with
     /// what they hold, and back.
     func testATenthNumberMovesTheWholeList() throws {
-        let nine = (1...9).map { "\($0). item" }.joined(separator: "\n") + "\n   - held"
-        try harness.open(nine.replacingOccurrences(of: "\n   - held", with: "\n   - held\nend"))
+        try harness.open((1...9).map { "\($0). item" }.joined(separator: "\n") + "\n   - held\nend")
         let text = harness.text as NSString, words = 3, dot = text.range(of: "   - held")
         XCTAssertEqual(try look.letter(words), look.step, accuracy: 1)
         harness.caret(text.range(of: "end").location)

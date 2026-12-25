@@ -53,6 +53,16 @@ final class ListLookTests: XCTestCase {
         XCTAssertEqual(try look.letter(words), look.step, accuracy: 1, "and back")
     }
 
+    /// The spaces that only nest a line are no place for the caret.
+    func testTheCaretSkipsTheSpacesThatNestALine() throws {
+        let view = try open("- a\n\n  held\n- b"), held = (view.string as NSString).range(of: "held").location
+        view.setSelectedRange(NSRange(location: held, length: 0))
+        view.doCommand(by: #selector(NSResponder.moveLeft(_:)))
+        XCTAssertEqual(view.selectedRange().location, 4, "Left from the first letter goes to the line above")
+        view.doCommand(by: #selector(NSResponder.moveRight(_:)))
+        XCTAssertEqual(view.selectedRange().location, held, "and Right comes back to it")
+    }
+
     private func open(_ text: String) throws -> MacNoteTextView {
         editors?.close()
         let vault = Vault(root: root), path = "Made up \(UUID().uuidString).md"

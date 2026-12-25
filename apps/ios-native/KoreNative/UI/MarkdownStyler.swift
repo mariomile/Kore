@@ -151,7 +151,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private var blockGap: CGFloat = 0
     /// `1lh`: how far right of its mark an item's words start.
     private var listStep: CGFloat = 0
-    private var columnSizes = ListColumns.Sizes(step: 0) { _ in 0 }
+    private var columnSizes = ListColumns.Sizes(step: 0, digit: 0, tail: 0)
     /// Where the lines of the lists start, as the page draws them.
     private var columns = ListColumns()
     /// How wide each list number is drawn with its space.
@@ -175,8 +175,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         blockGap = (0.4 * body.pointSize).rounded()
         listStep = (Tokens.leadingRelaxed * body.pointSize).rounded()
         numberWidths = [:]
-        let point = numberWidth("."), digit = numberWidth("0")
-        columnSizes = ListColumns.Sizes(step: listStep) { CGFloat($0) * digit + point + Tokens.space2 }
+        columnSizes = ListColumns.Sizes(step: listStep, digit: numberWidth("0"), tail: numberWidth(".") + Tokens.space2)
         let p = NSMutableParagraphStyle()
         p.lineHeightMultiple = lineMultiple
         p.paragraphSpacing = blockGap
@@ -344,9 +343,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// shape others (`NoteScan`, headings, callouts, the title) read of it.
     private struct LineShape: Equatable {
         let blank: Bool, width: Int, item: Bool, bullet: Bool, folded: Bool, post: Bool
-        /// Of a list item's number, 0 for none: the words of its list stand
-        /// where the longest one leaves room.
-        let digits: Int
+        /// What the lists' columns read of it (`ListColumns.digits`).
+        let digits: Int?
         /// Which it holds of a heading, a quote or callout, a fence, a rule, a
         /// callout's head and a page id: one more or less is a line the
         /// note's scan gains or loses.
@@ -361,13 +359,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             folded = bullet && BlockModel.isFoldedBullet(raw)
             post = item && raw.contains("**") && EditorSyntax.xCard(text, line) != nil
             let lead = raw.drop { $0 == " " || $0 == "\t" }
-            digits = item ? lead.prefix { $0.isNumber }.count : 0
+            digits = ListColumns.digits(line, lead: line.location + raw.utf16.count - lead.utf16.count, in: text)
             marks = [lead.hasPrefix("#"), lead.hasPrefix(">"), BlockModel.fenceMark(raw) != nil, EditorSyntax.isRule(raw.trimmingCharacters(in: .newlines)),
                      raw.contains("[!"), raw.contains("^p")]
         }
 
         /// Words only: nothing that shapes other lines.
-        var plain: Bool { !item && !marks.contains(true) }
+        var plain: Bool { digits == nil && !item && !marks.contains(true) }
     }
 
     /// What an edit did to the note's shape, read from its own line.
@@ -524,7 +522,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // opened the next line's syntax on every key.
             else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
-        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("~~~") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || shape == .unknown && isCodeReshaped(text, editedRange, by: delta) || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage, edited: editedRange)
         } else {
@@ -558,6 +556,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 style(textStorage, in: range)
             }
         }
+    }
+
+    /// Whether an edit made code of other lines, or ended some: a mark of a
+    /// block came, went or lost a character.
+    private func isCodeReshaped(_ text: NSString, _ edited: NSRange, by delta: Int) -> Bool {
+        var drawn = blocks
+        drawn.shift(at: edited.location, by: delta)
+        return drawn.fences != BlockModel.fences(in: text)
     }
 
     /// How many characters at the start of `line` only nest it in a list: out
@@ -1452,7 +1458,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         if indent > 0 {
             let p = listIndent(at: indent, gap: !Self.continues(text, line, walks: walks))
-            hideLead(s, at(NSRange(location: 0, length: lineText.prefix { $0 == " " || $0 == "\t" }.utf16.count)), p)
+            hideLead(s, NSRange(location: line.location, length: hiddenLead(of: line, in: text)), p)
             s.addAttribute(.paragraphStyle, value: p, range: line)
         }
         styleInline(s, lineText, line, active: active)
@@ -1461,12 +1467,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// A line led by a drawn mark, a dot or a box. The mark stays drawn on
     /// the caret's line too: the text never jumps.
-    private func styleMark(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ m: NSTextCheckingResult, _ kind: ListMarker.Kind) {
-        let p = listIndent(at: columns.item(at: line.location).words, gap: !Self.continues(text, line, walks: walks))
-        hideLead(s, NSRange(location: line.location, length: m.range(at: 1).length), p)
-        collapseMarker(s, NSRange(location: line.location + m.range(at: 1).length, length: m.range.length - m.range(at: 1).length))
-        s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.koreMarker, value: ListMarker(kind: kind, room: listStep), range: line)
+    private func styleMark(_ storage: NSTextStorage, _ text: NSString, _ line: NSRange, _ found: NSTextCheckingResult, _ kind: ListMarker.Kind) {
+        let style = listIndent(at: columns.item(at: line.location).words, gap: !Self.continues(text, line, walks: walks)), lead = found.range(at: 1).length
+        hideLead(storage, NSRange(location: line.location, length: lead), style)
+        collapseMarker(storage, NSRange(location: line.location + lead, length: found.range.length - lead))
+        storage.addAttribute(.paragraphStyle, value: style, range: line)
+        storage.addAttribute(.koreMarker, value: ListMarker(kind: kind, room: listStep), range: line)
     }
 
     /// Where the item starts whose lazy continuation `line` is: the item just
@@ -1621,10 +1627,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// The whitespace a line starts with to say which item it is in, out of
     /// sight. `p` is the line's own style, its indent set.
-    private func hideLead(_ s: NSMutableAttributedString, _ range: NSRange, _ p: NSMutableParagraphStyle) {
+    private func hideLead(_ storage: NSMutableAttributedString, _ range: NSRange, _ style: NSMutableParagraphStyle) {
         guard range.length > 0 else { return }
-        s.addAttributes(hidden, range: range)
-        p.closeTabs(in: (s.string as NSString).substring(with: range))
+        storage.addAttributes(hidden, range: range)
+        style.closeTabs(in: (storage.string as NSString).substring(with: range))
     }
 
     // MARK: Inline
@@ -2808,8 +2814,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         let indent = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         // A box starts at its column's edge, right under the words above it;
         // a dot (Tauri's 5px) a hair in, where a round thing looks flush with letters.
-        let isDot = marker.kind == .bullet, size = isDot ? 5 : Self.box
-        return CGRect(x: columnLeft + (indent?.firstLineHeadIndent ?? 0) - marker.room + (isDot ? 3 : 0), y: centerY - size / 2, width: size, height: size)
+        let isDot = marker.kind == .bullet, size = isDot ? ListColumns.dotSize : Self.box
+        return CGRect(x: columnLeft + (indent?.firstLineHeadIndent ?? 0) - marker.room + (isDot ? ListColumns.dotInset : 0), y: centerY - size / 2, width: size, height: size)
     }
 
     /// What an open task's box alone can't say (`in progress`, `deferred`),

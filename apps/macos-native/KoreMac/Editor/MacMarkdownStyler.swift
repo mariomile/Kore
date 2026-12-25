@@ -107,14 +107,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }()
     /// A whole line of plain text, its spacing included.
     var lineHeight: CGFloat { wordHeight + lineSpacing }
-    /// One nesting step and the marker column (`1lh`).
+    /// From a list's mark to its words (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     /// Where the lines of the note's lists start, as the page draws them.
     private var columns = ListColumns()
-    private lazy var columnSizes: ListColumns.Sizes = {
-        let digit = shownWidth("0"), point = shownWidth(".")
-        return ListColumns.Sizes(step: listStep) { CGFloat($0) * digit + point + MacTokens.space2 }
-    }()
+    private lazy var columnSizes = ListColumns.Sizes(step: listStep, digit: shownWidth("0"), tail: shownWidth(".") + MacTokens.space2)
     /// The widths of marks shown as typed, measured once.
     private var shownWidths: [String: CGFloat] = [:]
     private let blockGap: CGFloat = 6
@@ -219,11 +216,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A list mark shown as typed, in all the `room` up to the words, which
     /// stand where they do beside a dot. What is left goes before its space: a
     /// caret stands halfway through what follows a character.
-    private func showMark(_ s: NSTextStorage, _ marker: NSRange, room: CGFloat) {
-        s.addAttributes(muted, range: marker)
-        let mark = (s.string as NSString).substring(with: marker)
+    private func showMark(_ storage: NSTextStorage, _ marker: NSRange, room: CGFloat) {
+        storage.addAttributes(muted, range: marker)
+        let mark = (storage.string as NSString).substring(with: marker)
         let last = marker.location + mark.utf16.count - mark.utf16.reversed().prefix { $0 == 32 || $0 == 9 }.count - 1
-        s.addAttribute(.kern, value: MacTokens.trackingSnug * Self.bodySize + max(0, room - shownWidth(mark)), range: NSRange(location: last, length: 1))
+        storage.addAttribute(.kern, value: MacTokens.trackingSnug * Self.bodySize + max(0, room - shownWidth(mark)), range: NSRange(location: last, length: 1))
     }
 
     /// The mark that opens a line of `content`: shown muted on the caret's
@@ -1495,8 +1492,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let quote = raw.dropFirst(quoteLead)
         if quote.first == ">" {
             let markerEnd = quoteLead + (quote.hasPrefix("> ") ? 2 : 1)
-            if let callout = EditorSyntax.callout(text, content) {
-                styleCallout(s, text, content, raw: raw, markerLength: markerEnd, callout: callout, active: active)
+            if let callout = EditorSyntax.callout(text, line) {
+                styleCallout(s, text, line, content, raw: raw, markerLength: markerEnd, callout: callout, active: active)
                 return
             }
             let marker = NSRange(location: content.location, length: markerEnd)
@@ -1834,11 +1831,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// A tinted block, round on every corner, no stripe (PR #980): the kind's
     /// colour at 9% behind it, its icon and title in that colour.
-    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, markerLength: Int, callout: (block: NSRange, kind: String, first: Bool, last: Bool), active: Bool) {
+    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ content: NSRange, raw: String, markerLength: Int, callout: (block: NSRange, kind: String, first: Bool, last: Bool), active: Bool) {
         let inset = MacBlock.padding
         let marker = NSRange(location: content.location, length: markerLength)
         // Folded, the title is the block's last line and closes it.
-        let shut = callout.first ? calloutFold(at: content.location, in: text).map { isShut($0, in: text) } : nil
+        let shut = callout.first ? calloutFold(at: line.location, in: text).map { isShut($0, in: text) } : nil
         let block = MacBlock(kind: callout.kind, first: callout.first, last: callout.last || shut == true)
         block.isShut = shut
         // TextKit keeps the room between lines above each line's letters, so
@@ -1974,7 +1971,7 @@ final class MacListMarker: NSObject {
     /// that holds it, a box flush with them and a dot a little in.
     let start: CGFloat
     /// The marker's centre in the text column.
-    var center: CGFloat { start + (kind == .bullet ? 5.5 : MacMarkerFragment.box / 2) }
+    var center: CGFloat { start + (kind == .bullet ? ListColumns.dotInset + ListColumns.dotSize / 2 : MacMarkerFragment.box / 2) }
     /// A bullet with lines nested under it: a click folds it (Meowdown's
     /// `data-list-collapsable`).
     let foldable: Bool

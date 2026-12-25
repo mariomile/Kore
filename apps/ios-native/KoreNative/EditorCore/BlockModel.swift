@@ -459,25 +459,25 @@ enum BlockModel {
     static func eachLine(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange]), _ visit: (Line) -> Void) {
         let length = text.length
         guard length > 0 else { return }
-        let c = UnsafeMutablePointer<unichar>.allocate(capacity: length)
-        defer { c.deallocate() }
-        text.getCharacters(c, range: NSRange(location: 0, length: length))
+        let units = UnsafeMutablePointer<unichar>.allocate(capacity: length)
+        defer { units.deallocate() }
+        text.getCharacters(units, range: NSRange(location: 0, length: length))
         var fences = protected.fences.makeIterator()
         var fence = fences.next()
-        var i = protected.frontmatter.map(NSMaxRange) ?? 0
-        while i < length {
-            let start = i
+        var at = protected.frontmatter.map(NSMaxRange) ?? 0
+        while at < length {
+            let start = at
             var width = 0
-            while i < length, c[i] == 32 || c[i] == 9 { width += c[i] == 9 ? 4 : 1; i += 1 }
-            let lead = i
-            while i < length, c[i] != 10, c[i] != 13 { i += 1 }
-            let isBlank = i == lead
-            if i < length, c[i] == 13 { i += 1 }
-            if i < length, c[i] == 10 { i += 1 }
-            var range = NSRange(location: start, length: i - start)
+            while at < length, units[at] == 32 || units[at] == 9 { width += units[at] == 9 ? 4 : 1; at += 1 }
+            let lead = at
+            while at < length, units[at] != 10, units[at] != 13 { at += 1 }
+            let isBlank = at == lead
+            if at < length, units[at] == 13 { at += 1 }
+            if at < length, units[at] == 10 { at += 1 }
+            var range = NSRange(location: start, length: at - start)
             while let open = fence, NSMaxRange(open) <= start { fence = fences.next() }
             let block = isBlank ? nil : fence.flatMap { $0.location == start ? $0 : nil }
-            if let block { range = NSUnionRange(range, block); i = max(i, NSMaxRange(range)) }
+            if let block { range = NSUnionRange(range, block); at = max(at, NSMaxRange(range)) }
             visit(Line(range: range, lead: lead, width: width, isBlank: isBlank, isFence: block != nil))
         }
     }

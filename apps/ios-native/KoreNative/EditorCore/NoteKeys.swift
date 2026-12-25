@@ -153,6 +153,11 @@ private struct Draft {
             select(NSRange(location: line.end, length: 0))
             line = NoteLine(at: caret, in: text)
         }
+        if let nested = nesting(ofCode: line) {
+            // Its spaces are out of sight: the new line of code has them too.
+            caret <= NSMaxRange(nested.lead) ? pushDown(line) : apply(BlockGaps.returning(at: caret, in: text, lead: nested.indent))
+            return true
+        }
         if !line.isLiteral, leaveTable(line) || moveHeadingDown(line) || leaveHeading(line) || nextItem(line) || nextItemText(line) { return true }
         apply(BlockGaps.returning(at: caret, in: text))
         return true
@@ -161,14 +166,26 @@ private struct Draft {
     /// The third Return at the end of a code block leaves it: the two empty
     /// lines go, then as Return does at the closing fence's end.
     private mutating func leaveCode() -> Bool {
-        guard caret >= 2, caret < text.length, text.substring(with: NSRange(location: caret - 2, length: 3)) == "\n\n\n",
-              let fence = BlockModel.fences(in: text).first(where: { NSLocationInRange(caret, $0) }) else { return false }
-        let closing = text.lineRange(for: NSRange(location: caret + 1, length: 0))
-        guard NSMaxRange(closing) == NSMaxRange(fence), BlockModel.isClosed(fence, in: text), text.character(at: closing.location) > 32 else { return false }
+        let line = NoteLine(at: caret, in: text)
+        guard line.range.location > 0, BlockGaps.isBlank(text, line.range), case let start = text.lineRange(for: newline(before: line.range.location)).location,
+              BlockGaps.isBlank(text, NSRange(location: start, length: line.range.location - start)),
+              let fence = BlockModel.fences(in: text).first(where: { NSLocationInRange(caret, $0) && $0.location < start }) else { return false }
+        let closing = text.lineRange(for: NSRange(location: NSMaxRange(line.range), length: 0))
+        guard NSMaxRange(closing) == NSMaxRange(fence), BlockModel.isClosed(fence, in: text), !BlockGaps.isBlank(text, closing) else { return false }
         let close = text.substring(with: closing).trimmingCharacters(in: .newlines), end = closing.location + (close as NSString).length
-        let under = BlockGaps.returning(at: end, in: text), start = caret - 1
+        let under = BlockGaps.returning(at: end, in: text, lead: nesting(ofCode: line)?.indent ?? "")
         apply(Edit(range: NSRange(location: start, length: end - start), text: close + under.text, caret: under.caret - (closing.location - start)))
         return true
+    }
+
+    /// Of a line of code in an item, the whitespace that only nests it, out of
+    /// sight (`ListColumns.lead`), and what a new line of that code starts with.
+    private func nesting(ofCode line: NoteLine) -> (lead: NSRange, indent: String, isOpener: Bool)? {
+        guard let fence = BlockModel.fences(in: text).first(where: { BlockModel.holds($0, line.range, in: text) }) else { return nil }
+        let opener = BlockModel.line(at: fence.location, in: text), indent = text.substring(with: opener).prefix { $0 == " " || $0 == "\t" }
+        guard !indent.isEmpty, BlockModel.item(over: opener, in: text) != nil else { return nil }
+        let lead = ZoomedItem.lead(text.substring(with: line.range).utf16, room: BlockModel.width(indent))
+        return (NSRange(location: line.range.location, length: lead), String(indent), opener.location == line.range.location)
     }
 
     /// At the very end of a saved post's card: the next item, under the card.
@@ -336,8 +353,8 @@ private struct Draft {
         // (All of the newline, a file written on Windows has two characters.)
         let start = max(NSMaxRange(range), NSMaxRange(line.range))
         guard caret == line.end, start < text.length, case let next = NoteLine(at: start, in: text),
-              let marker = next.marker, !next.isLiteral else { return false }
-        write("", over: NSUnionRange(range, marker))
+              let hidden = next.isLiteral ? nesting(ofCode: next)?.lead : next.marker else { return false }
+        write("", over: NSUnionRange(range, hidden))
         isCounted = true
         return true
     }
@@ -366,6 +383,11 @@ private struct Draft {
         if let item = line.item(endingAt: caret), !line.isLiteral {
             leave(item)
             isCounted = true
+            return true
+        }
+        if caret > line.range.location, let nested = nesting(ofCode: line), caret <= NSMaxRange(nested.lead) {
+            let newline = newline(before: line.range.location)
+            if !nested.isOpener, !staysApart(newline, leaving: nested.indent) { write("", over: NSUnionRange(newline, nested.lead)) }
             return true
         }
         if line.indent(upTo: caret).utf16.count == caret - line.range.location, let own = ItemText(line, in: text), backspace(own) { return true }
@@ -429,16 +451,17 @@ private struct Draft {
     }
 
     /// The newline at `range` that holds the properties or code apart from what
-    /// is around them stays; an empty code block goes whole.
-    private mutating func staysApart(_ range: NSRange) -> Bool {
+    /// is around them stays; an empty code block goes whole, up to the `lead`
+    /// of the item it is in.
+    private mutating func staysApart(_ range: NSRange, leaving lead: String = "") -> Bool {
         let protected = BlockModel.protectedRanges(text)
         if let properties = protected.frontmatter, NSMaxRange(properties) == caret { return true }
         let above = text.lineRange(for: range)
         guard BlockModel.fenceMark(text.substring(with: above)) != nil else { return false }
         if let fence = protected.fences.first(where: { $0.location == above.location }) {
             let inner = text.substring(with: NSRange(location: NSMaxRange(above), length: NSMaxRange(fence) - NSMaxRange(above)))
-            let lines = inner.components(separatedBy: "\n").filter { !$0.isEmpty }
-            if lines.count == (BlockModel.isClosed(fence, in: text) ? 1 : 0) { write("", over: fence) }
+            let lines = inner.components(separatedBy: "\n").filter { !$0.dropFirst(lead.count).isEmpty }
+            if lines.count == (BlockModel.isClosed(fence, in: text) ? 1 : 0) { write(lead, over: fence) }
             return true
         }
         return protected.fences.contains { NSMaxRange($0) == caret }

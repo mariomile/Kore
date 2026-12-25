@@ -19,7 +19,7 @@ struct TypedNumber {
     let isMarked: Bool
 
     private static let pattern = try! NSRegularExpression(
-        pattern: #"^([ \t]*)(#{1,6} |[-*+] (?:\#(TaskMarks.box) )?|> ?)?(?:(\*\*|__)(\d{1,3})[.)]\3|(\*\*|__|\*|_)?(\d{1,3})([.)])) +(?=\S)"#)
+        pattern: #"^([ \t]*)(#{1,6} |[-*+] (?:\#(TaskMarks.box) )?|\d+\. |> ?)?(?:(\*\*|__)(\d{1,3})[.)]\3|(\*\*|__|\*|_)?(\d{1,3})([.)])) +(?=\S)"#)
 
     init?(_ line: NSRange, in text: NSString) {
         let raw = text.substring(with: line) as NSString
@@ -72,8 +72,9 @@ extension BlockOps {
     /// What makes real items of the numbers written in the words of a paste
     /// that went in from `start` (`pasteStart`) to the caret at `end`, and
     /// where the caret goes. Only a count does, one number after the other
-    /// from 1, in words or bullets: a numbered title is a title. Nothing that
-    /// was there changes. Nil for any other paste.
+    /// from 1, in words or items: a numbered title is a title. Of what was
+    /// there only the numbers of the list they are in change, to count on.
+    /// Nil for any other paste.
     static func pastedNumbers(from start: Int, to end: Int, in text: NSString) -> (edit: Edit, caret: Int)? {
         let protected = BlockModel.protectedRanges(text)
         guard start < end, start >= protected.frontmatter.map(NSMaxRange) ?? 0 else { return nil }
@@ -90,7 +91,14 @@ extension BlockOps {
         }
         let last = NSMaxRange(BlockModel.line(at: end - 1, in: text))
         guard isWritten, let edits = typedNumbers(lines, upTo: last, in: text), let edit = merged(edits, in: text) else { return nil }
-        return (edit, moved(end, by: edits))
+        let caret = moved(end, by: edits), counted = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        let numbers = renumbered(around: start, in: counted).map { Edit(range: $0.range, replacement: $0.number) }
+        guard let count = merged(numbers, in: counted) else { return (edit, caret) }
+        // Both as one edit of the text as it is.
+        let written = NSRange(location: edit.range.location, length: (edit.replacement as NSString).length), all = NSUnionRange(written, count.range)
+        let both = NSMutableString(string: counted.substring(with: all))
+        both.replaceCharacters(in: NSRange(location: count.range.location - all.location, length: count.range.length), with: count.replacement)
+        return ((NSRange(location: all.location, length: all.length - written.length + edit.range.length), both as String), moved(caret, by: numbers))
     }
 }
 

@@ -6,7 +6,7 @@ import XCTest
 /// words do; `·` is a line that starts where it is typed.
 final class ListColumnsTests: XCTestCase {
     /// A step of 10; a number takes 4 a digit and 4 more: 100 is the first to need more.
-    private let sizes = ListColumns.Sizes(step: 10) { CGFloat($0 * 4) }
+    private let sizes = ListColumns.Sizes(step: 10, digit: 4, tail: 0)
 
     private func columns(_ text: String) -> ListColumns {
         ListColumns(text as NSString, skipping: BlockModel.protectedRanges(text as NSString), sizes: sizes)
@@ -114,11 +114,15 @@ final class ListColumnsTests: XCTestCase {
     func testANumberWithOneMoreDigitMovesItsWholeList() {
         XCTAssertEqual(moved("- z\n\nwords\n\n98. a\n    words\n99. b\n\nafter\n\n- c", "99. b", "99. b\n100. d"),
                        "98. a\n    words\n99. b\n100. d\n")
-        XCTAssertEqual(moved("99. a\n100. b\n\nafter", "100. b", "b"), "99. a\n")
+        XCTAssertEqual(moved("99. a\n100. b\n\nafter", "100. b", "b"), "99. a\nb\n")
     }
 
     func testAnItemTakesWhatItHoldsAlong() {
         XCTAssertEqual(moved("- a\n- b\n    1. c\n\n       words\n- d", "- b", "  - b"), "  - b\n    1. c\n\n       words\n")
-        XCTAssertEqual(moved("- a\n  words\n- b", "- a", "a"), nil, "words no item holds start where they are typed")
+    }
+
+    func testWhatNoItemHoldsAnyMoreMovesToo() {
+        XCTAssertEqual(moved("- a\n\n  b\n\n  c\n\nd", "- a", "a"), "a\n\n  b\n\n  c\n")
+        XCTAssertEqual(moved("1. a\n\n   b\n\n   c", "1. a\n", ""), "\n   b\n\n   c")
     }
 }

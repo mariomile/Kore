@@ -7,19 +7,26 @@ import Foundation
 /// or a tab, says only which item holds it.
 ///
 /// Foundation only: text in, distances from the note's edge out.
-struct ListColumns: Equatable {
+struct ListColumns {
     /// The sizes of the page they are for.
     struct Sizes {
         /// How far right of its mark an item's words start.
         let step: CGFloat
-        /// The room a number of so many digits takes, the space after it
-        /// included. Counted in digits, not measured number by number: the
-        /// words of a list move at 10, 100 and 1000 only.
-        let number: (_ digits: Int) -> CGFloat
+        /// How wide a digit is, and what follows them: the dot and the gap
+        /// before the words.
+        let digit: CGFloat, tail: CGFloat
+
+        /// The room a number takes. Counted in digits, not measured number by
+        /// number: the words of a list move at 10, 100 and 1000 only.
+        fileprivate func number(_ digits: Int) -> CGFloat { CGFloat(digits) * digit + tail }
     }
 
+    /// From where an item starts to its dot: a round thing looks flush with
+    /// the letters above it a hair in. A box starts right there.
+    static let dotInset: CGFloat = 3, dotSize: CGFloat = 5
+
     /// A list item, or a line some item holds.
-    struct Line: Equatable {
+    struct Line {
         /// All of a code block, else the line.
         var range: NSRange
         /// Where its first character on the page goes: an item's mark, the
@@ -59,7 +66,7 @@ struct ListColumns: Equatable {
             var above: Int?
             while let last = open.last, last.width >= line.width { above = last.list; open.removeLast() }
             let holder = open.last?.list
-            guard !line.isFence, let digits = Self.digits(line, in: text) else {
+            guard !line.isFence, let digits = Self.digits(line.range, lead: line.lead, in: text) else {
                 if let holder { found.append((line, holder, nil)) }
                 return
             }
@@ -90,7 +97,7 @@ struct ListColumns: Equatable {
     /// The line that starts at `location`, or the code block it is in: an
     /// item, or held by one.
     func line(at location: Int) -> Line? {
-        let index = lines.partition { $0.range.location > location } - 1
+        let index = lines.firstIndex(past: { $0.range.location > location }) - 1
         guard index >= 0, case let line = lines[index] else { return nil }
         return line.range.location == location || line.isCode && location < NSMaxRange(line.range) ? line : nil
     }
@@ -127,13 +134,14 @@ struct ListColumns: Equatable {
     }
 
     /// The lines that start elsewhere now than they did in `old`, from the
-    /// first to the last of them.
+    /// first to the last of them, those that are in no list now included.
     func moved(since old: ListColumns) -> NSRange? {
         var first = 0
         while first < min(lines.count, old.lines.count), lines[first].looks(like: old.lines[first]) { first += 1 }
         var end = lines.count, oldEnd = old.lines.count
         while end > first, oldEnd > first, lines[end - 1].looks(like: old.lines[oldEnd - 1]) { end -= 1; oldEnd -= 1 }
-        return first < end ? NSUnionRange(lines[first].range, lines[end - 1].range) : nil
+        let changed = lines[first..<end] + old.lines[first..<oldEnd]
+        return changed.dropFirst().reduce(changed.first?.range) { all, line in all.map { NSUnionRange($0, line.range) } }
     }
 
     /// A tab or two spaces a level, for an item in no other.
@@ -145,24 +153,26 @@ struct ListColumns: Equatable {
 
     /// How many digits the number `line` starts with has, 0 for a dot or a
     /// box, nil when it is no item. A mark on its own is one just left empty.
-    private static func digits(_ line: BlockModel.Line, in text: NSString) -> Int? {
-        let end = NSMaxRange(line.range)
+    /// Its words start at `lead`.
+    static func digits(_ line: NSRange, lead: Int, in text: NSString) -> Int? {
+        let end = NSMaxRange(line)
+        guard lead < end else { return nil }
         let isSpace = { (at: Int) in at < end && [32, 9].contains(text.character(at: at)) }
-        let mark = text.character(at: line.lead)
+        let mark = text.character(at: lead)
         if [45, 42, 43].contains(mark) {
-            guard isSpace(line.lead + 1) else { return line.lead + 1 == end || [10, 13].contains(text.character(at: line.lead + 1)) ? 0 : nil }
-            return line.lead + 2 < end && text.character(at: line.lead + 2) == mark && EditorSyntax.isRule(text.substring(with: line.range).trimmingCharacters(in: .newlines)) ? nil : 0
+            guard isSpace(lead + 1) else { return lead + 1 == end || [10, 13].contains(text.character(at: lead + 1)) ? 0 : nil }
+            return lead + 2 < end && text.character(at: lead + 2) == mark && EditorSyntax.isRule(text.substring(with: line).trimmingCharacters(in: .newlines)) ? nil : 0
         }
-        var at = line.lead
+        var at = lead
         while at < end, (48...57).contains(text.character(at: at)) { at += 1 }
-        guard at > line.lead, at < end, [46, 41].contains(text.character(at: at)), isSpace(at + 1) else { return nil }
-        return at - line.lead
+        guard at > lead, at < end, [46, 41].contains(text.character(at: at)), isSpace(at + 1) else { return nil }
+        return at - lead
     }
 }
 
 private extension Array {
     /// The first index whose element is `past`, all after it being so too.
-    func partition(_ past: (Element) -> Bool) -> Int {
+    func firstIndex(past: (Element) -> Bool) -> Int {
         var low = 0, high = count
         while low < high {
             let middle = (low + high) / 2

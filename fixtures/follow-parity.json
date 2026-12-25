@@ -1,0 +1,122 @@
+[
+  {
+    "name": "named relations lead, then what points here by type, then links in the text",
+    "center": "Projects/Atlas.md",
+    "notes": [
+      { "path": "Projects/Atlas.md", "type": "project", "updated": 22 },
+      { "path": "People/Ada.md", "type": "person", "updated": 20 },
+      { "path": "Companies/Northwind.md", "type": "company", "updated": 18 },
+      { "path": "Meetings/Kick-off.md", "type": "meeting", "updated": 2 },
+      { "path": "Meetings/Pricing.md", "type": "meeting", "updated": 18 },
+      { "path": "Decisions/Maps.md", "type": "decision", "updated": 19 },
+      { "path": "Knowledge/Offline.md", "type": null, "updated": 11 },
+      { "path": "Knowledge/Colors.md", "type": null, "updated": 9 }
+    ],
+    "edges": [
+      { "from": "Projects/Atlas.md", "to": "Knowledge/Colors.md", "relation": null },
+      { "from": "Projects/Atlas.md", "to": "People/Ada.md", "relation": "owner" },
+      { "from": "Projects/Atlas.md", "to": "Companies/Northwind.md", "relation": "client" },
+      { "from": "Meetings/Kick-off.md", "to": "Projects/Atlas.md", "relation": "project" },
+      { "from": "Meetings/Pricing.md", "to": "Projects/Atlas.md", "relation": "project" },
+      { "from": "Decisions/Maps.md", "to": "Projects/Atlas.md", "relation": "project" },
+      { "from": "Knowledge/Offline.md", "to": "Projects/Atlas.md", "relation": null }
+    ],
+    "follow": [
+      { "path": "People/Ada.md", "why": "owner" },
+      { "path": "Companies/Northwind.md", "why": "client" },
+      { "path": "Decisions/Maps.md", "why": "decision, with this as project" },
+      { "path": "Meetings/Pricing.md", "why": "latest meeting of 2" },
+      { "path": "Knowledge/Offline.md", "why": "linked in the text" }
+    ]
+  },
+  {
+    "name": "a replaced note sends to the newer one, and is never followed itself",
+    "center": "Plan 2025.md",
+    "notes": [
+      { "path": "Plan 2025.md", "type": null, "updated": 1 },
+      { "path": "Plan 2026.md", "type": null, "updated": 5 },
+      { "path": "Plan 2024.md", "type": null, "updated": 9, "replaced": true },
+      { "path": "Ideas.md", "type": null, "updated": 3 }
+    ],
+    "edges": [
+      { "from": "Plan 2025.md", "to": "Ideas.md", "relation": null },
+      { "from": "Plan 2025.md", "to": "Plan 2024.md", "relation": "supersedes" },
+      { "from": "Plan 2026.md", "to": "Plan 2025.md", "relation": "Supersedes" }
+    ],
+    "follow": [
+      { "path": "Plan 2026.md", "why": "newer version of this note" },
+      { "path": "Ideas.md", "why": "linked in the text" }
+    ]
+  },
+  {
+    "name": "superseded_by, written in the old note, says the same",
+    "center": "Old.md",
+    "notes": [
+      { "path": "Old.md", "type": "decision", "updated": 1, "replaced": true },
+      { "path": "New.md", "type": "decision", "updated": 2 }
+    ],
+    "edges": [{ "from": "Old.md", "to": "New.md", "relation": "superseded_by" }],
+    "follow": [{ "path": "New.md", "why": "newer version of this note" }]
+  },
+  {
+    "name": "daily notes, `up` and notes that are not there stay out; two per relation; newest first, then by path",
+    "center": "Song.md",
+    "notes": [
+      { "path": "Song.md", "type": null, "updated": 1 },
+      { "path": "daily/2026-12-21.md", "type": null, "updated": 21, "daily": true },
+      { "path": "Music.md", "type": null, "updated": 9 },
+      { "path": "B.md", "type": "person", "updated": 4 },
+      { "path": "A.md", "type": "person", "updated": 4 },
+      { "path": "C.md", "type": "person", "updated": 3 }
+    ],
+    "edges": [
+      { "from": "daily/2026-12-21.md", "to": "Song.md", "relation": null },
+      { "from": "Song.md", "to": "Music.md", "relation": "up" },
+      { "from": "Song.md", "to": "C.md", "relation": "author" },
+      { "from": "Song.md", "to": "B.md", "relation": "author" },
+      { "from": "Song.md", "to": "A.md", "relation": "author" },
+      { "from": "Song.md", "to": "Private.md", "relation": "owner" }
+    ],
+    "follow": [
+      { "path": "A.md", "why": "author" },
+      { "path": "B.md", "why": "author" }
+    ]
+  },
+  {
+    "name": "five at most, each once, and a note without a type is a note",
+    "center": "Hub.md",
+    "notes": [
+      { "path": "Hub.md", "type": null, "updated": 1 },
+      { "path": "N1.md", "type": null, "updated": 11 },
+      { "path": "N2.md", "type": null, "updated": 12 },
+      { "path": "N3.md", "type": null, "updated": 13 },
+      { "path": "N4.md", "type": null, "updated": 14 },
+      { "path": "N5.md", "type": null, "updated": 15 },
+      { "path": "N6.md", "type": null, "updated": 16 }
+    ],
+    "edges": [
+      { "from": "N1.md", "to": "Hub.md", "relation": "topic" },
+      { "from": "N1.md", "to": "Hub.md", "relation": null },
+      { "from": "N2.md", "to": "Hub.md", "relation": null },
+      { "from": "Hub.md", "to": "N2.md", "relation": null },
+      { "from": "N3.md", "to": "Hub.md", "relation": null },
+      { "from": "N4.md", "to": "Hub.md", "relation": null },
+      { "from": "N5.md", "to": "Hub.md", "relation": null },
+      { "from": "N6.md", "to": "Hub.md", "relation": null }
+    ],
+    "follow": [
+      { "path": "N1.md", "why": "note, with this as topic" },
+      { "path": "N6.md", "why": "linked in the text" },
+      { "path": "N5.md", "why": "linked in the text" },
+      { "path": "N4.md", "why": "linked in the text" },
+      { "path": "N3.md", "why": "linked in the text" }
+    ]
+  },
+  {
+    "name": "a note alone has nothing to follow",
+    "center": "Alone.md",
+    "notes": [{ "path": "Alone.md", "type": null, "updated": 1 }],
+    "edges": [],
+    "follow": []
+  }
+]

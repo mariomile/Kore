@@ -40,6 +40,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
     /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
+    var hasEmbedCards: Bool { !embeds.isEmpty }
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     /// The headings and bullets folded now (MacFolds). Moves with edits.
@@ -1384,11 +1385,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Inline
 
+    // Imported PDFs can have literal spaces. Filenames and web addresses
+    // can include a balanced pair of parentheses. Used by cards and peeks too.
+    static let inlineLink = try! NSRegularExpression(pattern: #"(!?)\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
+
     private static let rules: [(NSRegularExpression, Inline)] = [
         (try! NSRegularExpression(pattern: #"`[^`\n]+`"#), .code),
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
-        (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
+        (inlineLink, .link),
         (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
         (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
         // Before the stars and underscores, tags and dates an address may hold.
@@ -1407,9 +1412,21 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var wraps: Bool { [.bold, .italic, .strike, .highlight].contains(self) }
     }
 
+    // A literal # or | in an imported filename must survive the wiki-link
+    // router. Vault.attachmentURL decodes the path once, after routing.
+    static func pdfDestination(_ href: String) -> String? {
+        guard !href.contains(":"), let suffix = href.range(of: ".pdf", options: [.backwards, .caseInsensitive]),
+              suffix.upperBound == href.endIndex || href[suffix.upperBound] == "#" else { return nil }
+        return href[..<suffix.upperBound].replacingOccurrences(of: "#", with: "%23")
+            .replacingOccurrences(of: "|", with: "%7C")
+    }
+
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
-        let string = text as String
+        // Matching a Swift bridge of the entire storage for every inline
+        // rule can copy the whole note per line. Keep offsets in UTF-16.
+        let string = text.substring(with: range)
+        let local = NSRange(location: 0, length: range.length)
         var taken: [NSRange] = []
         func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
         func hide(_ r: NSRange) {
@@ -1455,17 +1472,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // comment) is one blank, so words around it are still theirs and a
         // `**` inside it never is.
         lazy var blanked: String = {
-            let line = NSMutableString(string: text.substring(with: range))
+            let line = NSMutableString(string: string)
             for r in taken {
                 line.replaceCharacters(in: NSRange(location: r.location - range.location, length: r.length), with: String(repeating: "\u{FFFC}", count: r.length))
             }
             return line as String
         }()
         for (regex, kind) in Self.rules {
-            let matches = kind.wraps && !taken.isEmpty
-                ? regex.matches(in: blanked, range: NSRange(location: 0, length: range.length)).map { $0.adjustingRanges(offset: range.location) }
-                : regex.matches(in: string, range: range)
-            for m in matches {
+            // A standalone wiki link or code span already owns the whole
+            // line. No remaining rule can match outside it or wrap it.
+            if taken.first == range { break }
+            let source = kind.wraps && !taken.isEmpty ? blanked : string
+            for match in regex.matches(in: source, range: local) {
+                let m = match.adjustingRanges(offset: range.location)
                 let r = m.range
                 switch kind {
                 case .code:
@@ -1502,12 +1521,46 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     underline(s, shown)
                 case .link:
                     guard free(r) else { continue }
-                    taken.append(r)
-                    let label = m.range(at: 1), dest = m.range(at: 2)
+                    let label = m.range(at: 2), dest = m.range(at: 3)
                     let href = text.substring(with: dest)
+                    if m.range(at: 1).length > 0 {
+                        // Pictures drawn from the vault already returned above. A remote
+                        // picture gets a link only, without a preview or a site icon.
+                        guard href.hasPrefix("https://") || href.hasPrefix("http://"),
+                              !href.contains(where: \.isWhitespace), ImageAtoms.isPicture(href) else { continue }
+                        taken.append(r)
+                        guard !active, !editingLine else { continue }
+                        let alt = text.substring(with: label).trimmingCharacters(in: .whitespaces)
+                        if alt.isEmpty || alt == "rw-book-cover" || alt == href {
+                            hide(r)
+                            let chip = NSRange(location: r.location, length: 2)
+                            s.addAttributes([.macURL: href, .cursor: NSCursor.pointingHand,
+                                             .font: MacAppearance.noteFont(base.pointSize * 0.875),
+                                             .macChip: MacChip.neutral.rawValue,
+                                             .macChipLabel: alt == "rw-book-cover" ? "Cover image" : "Image"], range: chip)
+                            pad(chip)
+                            fitLabel(s, chip)
+                        } else {
+                            hide(NSRange(location: r.location, length: 2))
+                            hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
+                            s.addAttributes([.macURL: href, .foregroundColor: MacTokens.ns(.accent),
+                                             .cursor: NSCursor.pointingHand], range: label)
+                            underline(s, label)
+                        }
+                        continue
+                    }
+                    let pdf = Self.pdfDestination(href)
+                    guard label.length > 0, pdf != nil || !href.contains(where: \.isWhitespace) else { continue }
+                    taken.append(r)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .cursor: NSCursor.pointingHand], range: label)
                     underline(s, label)
-                    if href.hasPrefix("http") { s.addAttribute(.macURL, value: href, range: label) } else { s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label) }
+                    if let pdf {
+                        s.addAttribute(.macLink, value: pdf, range: label)
+                    } else if href.hasPrefix("http") {
+                        s.addAttribute(.macURL, value: href, range: label)
+                    } else {
+                        s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label)
+                    }
                     hide(NSRange(location: r.location, length: 1))
                     hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
                     mention(s, text, link: r, label: label, href: href, active: active, base: base)

@@ -14,7 +14,7 @@ const MEDIA =
 // Where a picture ships with an app or a store page, plus `.pr-shots/`, the
 // screenshots of a PR body (test vault only, see AGENTS.md).
 const MEDIA_HOMES =
-  /^(?:\.pr-shots\/\d+\/|apps\/desktop\/(?:src|public)\/|apps\/desktop\/src-tauri\/(?:icons|gen\/apple\/)|apps\/extension\/(?:public|store-assets)\/|apps\/ios-native\/KoreNative\/Resources\/|apps\/macos-native\/(?:KoreMac\/Resources|WhatsNew)\/)/
+  /^(?:\.pr-shots\/\d+\/|apps\/desktop\/(?:src|public)\/|apps\/desktop\/src-tauri\/(?:icons|gen\/apple\/)|apps\/extension\/(?:public|store-assets)\/|apps\/ios-native\/(?:KoreNative\/Resources|KoreShare\/Assets\.xcassets)\/|apps\/macos-native\/(?:KoreMac\/Resources|WhatsNew)\/)/
 
 // Plans, state, specs and audits live in the private Kore-internal repo. A PR
 // from a clone made before the history was cleaned adds them back, and fails here.

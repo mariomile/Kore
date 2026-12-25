@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
+  actions: read
   contents: read
 
 env:
@@ -146,10 +147,14 @@ jobs:
         continue-on-error: true
         with:
           name: clean-mac
+      - name: The last full pass of the iPhone's flows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/tauri-retirement/last-full-pass.sh > ios-pass.log
       - name: Inventory, map and evidence
         run: |
           python3 scripts/tauri-retirement/inventory.py --mac native-mac --ios native-ios \
-            --clean-mac clean-mac.json --json retirement.json --summary "$GITHUB_STEP_SUMMARY"
+            --ios-pass ios-pass.log --clean-mac clean-mac.json --json retirement.json --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

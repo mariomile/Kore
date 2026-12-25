@@ -13,6 +13,7 @@ words for the person using the app: what they can now do, what works better.
 ## 0.3.54 (2026-12-25)
 
 ### Fixed
+- The chat can no longer open the pictures and files of a private note.
 - Done no longer stays on after you leave a note with blocks selected.
 - The daily folder counts and lists its days.
 - No thin line across a web page opened with Kore.

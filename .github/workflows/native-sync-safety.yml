@@ -10,6 +10,11 @@ on:
     paths:
       ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-sync-safety.yml']
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Build and test the Mac app too
+        type: boolean
+        default: true
 
 concurrency:
   group: native-sync-safety-${{ github.ref }}
@@ -152,8 +157,7 @@ jobs:
         run: grep -hE "error:|failed" build.log unit.log e2e-*.log 2>/dev/null | sort -u | head -100
 
   mac:
-    # Off for this branch's own run; back on before it merges.
-    if: false
+    if: github.event_name != 'workflow_dispatch' || inputs.mac
     runs-on: macos-26
     timeout-minutes: 40
     steps:

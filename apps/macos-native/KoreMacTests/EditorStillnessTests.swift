@@ -63,7 +63,17 @@ private struct MacStillEditor: StillEditor {
             lines.append((line.location, text.substring(with: line).trimmingCharacters(in: .newlines), fragment.layoutFragmentFrame.minY + first))
         }
         // Where the app draws it: TextKit misplaces a note's empty last line.
-        return EditorStillness.Page(lines: lines, caret: view.caretRect()?.midY)
+        return EditorStillness.Page(lines: lines, caret: caretBar())
+    }
+
+    /// AppKit takes its bar away and puts it back around a key, now and then a
+    /// turn late: wait for it to be there, never for where it is.
+    private func caretBar() -> CGFloat? {
+        for _ in 0..<50 {
+            if let bar = view.caretRect() { return bar.midY }
+            settle()
+        }
+        return nil
     }
 
     /// One turn of the run loop: the styling a caret move or a key left for later.

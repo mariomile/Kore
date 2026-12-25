@@ -233,17 +233,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
         var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
-        if !whole {
-            shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
-            if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
-            if !laterRows.isEmpty {
-                let replaced = editedRange.length - delta
-                laterRows.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
-                laterRows.shift(startingAt: editedRange.location + replaced, by: delta)
-            }
-            // A mark that went is not among the lines the edit left.
-            whole = fences != BlockModel.fences(in: text, after: frontmatter)
+        // Before the whole note restyles too: the zoom and a post's open words
+        // are not read from the text again, they only move with it.
+        shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
+        if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
+        if !laterRows.isEmpty {
+            let replaced = editedRange.length - delta
+            laterRows.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
+            laterRows.shift(startingAt: editedRange.location + replaced, by: delta)
         }
+        // A mark that went is not among the lines the edit left.
+        if !whole { whole = fences != BlockModel.fences(in: text, after: frontmatter) }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
         // its text. The lines wait until it commits (flushComposition).
@@ -545,9 +545,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
                                   fields: open.fields.map { (shift($0.range), $0.height) })
         }
-        // Typing at the zoom's very end (its last line may have no newline) grows it.
+        // What is written at the zoom's very start (a marker) or end (its last line may have no newline) grows it.
         if let z = zoom {
-            zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
+            zoom = z.location == location || NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
     }
 

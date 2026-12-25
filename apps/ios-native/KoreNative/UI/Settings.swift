@@ -270,11 +270,11 @@ struct SettingsSheet: View {
 
     private var list: some View {
         Group {
-            if searching { List { found } } else { cards }
+            // Only the results are a list: the cards bring their own margin.
+            if searching { List { found }.koreList() } else { cards.surfaceBackground() }
         }
         .id(signal.sheetRevision)
         .font(.kore(.row))
-        .koreList()
         .environment(\.defaultMinListRowHeight, KoreLayout.rowSingle)
         .contentMargins(.top, Tokens.space2, for: .scrollContent)
         .koreCollectionTitle("Settings")

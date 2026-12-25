@@ -1,20 +1,15 @@
 # A Developer ID signed, notarized DMG of the native Mac prototype
-# (apps/macos-native), published as a GitHub pre-release so Mario can install
-# it. Runs on the owner branch only, when the head commit message carries
-# "[dmg]" and the version in project.yml is not out yet, so an iPhone commit
-# never ships the Mac app again. It builds the commit it started on: the branch
-# may move on meanwhile. Pre-release + make_latest false: Tauri's updater and the site's
-# "latest" download never see it. Never merged to master.
+# (apps/macos-native), published as a GitHub pre-release. Runs on the owner
+# branch only, when the head commit message carries "[dmg]" and the version in
+# project.yml is not out yet, so an iPhone commit never ships the Mac app
+# again. It builds the commit it started on: the branch may move on meanwhile.
+# Pre-release + make_latest false: Tauri's updater and the site's "latest"
+# download never see it. Never merged to master.
 name: macOS native DMG
 
 on:
   push:
     branches: [claude/project-thread-8mb9ds]
-
-# A push without [dmg] gets its own group, so it never cancels a DMG being built.
-concurrency:
-  group: macos-native-dmg-${{ contains(github.event.head_commit.message, '[dmg]') && 'release' || github.sha }}
-  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -47,9 +42,9 @@ jobs:
           tag="native-mac-v$version-$(date -u +%Y%m%d%H%M)"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-  # No Native release without the end-to-end flows on the real app (Mario,
-  # 2026-12-18): the prototype build of this same commit, which runs them,
-  # must pass first. It waits on Linux so no Mac runner sits idle.
+  # No Native release without the end-to-end flows on the real app: the
+  # prototype build of this same commit, which runs them, must pass first. It
+  # waits on Linux so no Mac runner sits idle.
   e2e-gate:
     needs: tag
     if: needs.tag.outputs.tag != ''
@@ -68,6 +63,10 @@ jobs:
         run: apps/macos-native/ci/e2e-gate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
   dmg:
     needs: [tag, e2e-gate]
+    # One release at a time. Only this job waits: a tag must land at once.
+    concurrency:
+      group: macos-native-dmg-release
+      cancel-in-progress: false
     # The runner of the end-to-end pass: what the gate tested is what ships.
     runs-on: xcode-27
     timeout-minutes: 45

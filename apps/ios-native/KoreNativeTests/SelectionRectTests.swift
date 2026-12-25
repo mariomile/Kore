@@ -74,6 +74,20 @@ final class SelectionRectTests: XCTestCase {
         XCTAssertEqual(rects.last?.minX ?? 0, Self.caret(h.view, 14).midX, accuracy: 1.5, "SEL-11: \(rects)")
     }
 
+    /// The lines of a selection make one tint: each on whole pixels, down to
+    /// the next, with no bright hairline between two.
+    func testLinesAreLitWithNoSeam() {
+        let raw = "Morning notes for the day.\n\nParagraph 1: the day goes on, with a line long enough to wrap on a phone.\n\n- item 1\n  - under item 1\n- [ ] task 1\n\nThe end"
+        let (h, rects) = lit(raw, from: 0, to: (raw as NSString).length)
+        defer { h.tearDown() }
+        XCTAssertGreaterThan(rects.count, 5, "SEL-31: \(rects)")
+        let scale = h.view.traitCollection.displayScale
+        for (line, next) in zip(rects, rects.dropFirst()) {
+            XCTAssertEqual(line.maxY, next.minY, accuracy: 0.01, "SEL-31: \(line) and \(next)")
+            XCTAssertEqual(next.minY * scale, (next.minY * scale).rounded(), accuracy: 0.01, "SEL-31: \(next) is off the pixels")
+        }
+    }
+
     /// Up to just before an item's first letter: its bullet is not lit.
     func testASelectionThatEndsBeforeAnItemsWordsLeavesItsBullet() {
         let (h, rects) = lit("Intro\n- one", from: 0, to: 8)

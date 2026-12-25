@@ -56,6 +56,26 @@ extension NoteTextView {
         return y < first.typographicBounds.maxY ? style.firstLineHeadIndent : style.headIndent
     }
 
+    /// `rects` on whole pixels down the page, each line down to the next one.
+    /// UIKit's stand on fractions of a pixel, and the first line, drawn on its
+    /// own, could leave a bright hairline over the second.
+    func seamless(_ rects: [UITextSelectionRect]) -> [UITextSelectionRect] {
+        let scale = max(traitCollection.displayScale, 1)
+        let onPixel = { (y: CGFloat) in (y * scale).rounded() / scale }
+        // Folded lines have no height to round.
+        let lines = rects.indices.filter { rects[$0].rect.width > 0.5 && rects[$0].rect.height >= 1 }
+            .sorted { rects[$0].rect.minY < rects[$1].rect.minY }
+        let tops = lines.map { onPixel(rects[$0].rect.minY) }
+        var joined = rects
+        for (place, line) in lines.enumerated() {
+            let frame = rects[line].rect
+            var foot = onPixel(frame.maxY)
+            if let next = tops[(place + 1)...].first(where: { $0 >= foot }), next - foot <= 1 { foot = next }
+            joined[line] = MovedSelectionRect(rects[line], frame: CGRect(x: frame.minX, y: tops[place], width: frame.width, height: foot - tops[place]))
+        }
+        return joined
+    }
+
     // MARK: A selection longer than the screen
 
     /// The part of the selection UIKit lights: its lines near the screen, laid

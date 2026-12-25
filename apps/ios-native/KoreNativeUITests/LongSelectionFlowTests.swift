@@ -71,8 +71,7 @@ final class LongSelectionFlowTests: XCTestCase {
         let bare = edge()
         selectEverything()
         shot("1-selected")
-        let tinted = share(unlike: bare)
-        XCTAssertGreaterThan(tinted, 0.9, "everything on screen is lit")
+        assertWhole(unlike: bare, "everything selected")
         let keyboard = app.keyboards.firstMatch.frame.minY
         let low = min(keyboard, app.frame.maxY) - 100
         for (name, from, to) in [("down", low, CGFloat(220)), ("back", CGFloat(220), low)] {
@@ -80,8 +79,7 @@ final class LongSelectionFlowTests: XCTestCase {
                 pt(330, from).press(forDuration: 0.02, thenDragTo: pt(330, to), withVelocity: .fast, thenHoldForDuration: 0)
                 p(1)
                 shot("2-\(name)-\(step)")
-                let lit = share(unlike: bare)
-                XCTAssertGreaterThan(lit, 0.9, "\(name) \(step): \(Int(lit * 100))% of the page's edge is lit, \(Int(tinted * 100))% before the scroll")
+                assertWhole(unlike: bare, "\(name) \(step)")
             }
         }
         let indent = app.buttons["format-indent"].firstMatch
@@ -91,7 +89,7 @@ final class LongSelectionFlowTests: XCTestCase {
         shot("3-indented")
         let moved = zip(text.components(separatedBy: "\n"), Self.day.components(separatedBy: "\n")).filter { $0 == "  " + $1 }.count
         XCTAssertEqual(text, Self.indented, "\(moved) of 120 items moved")
-        XCTAssertGreaterThan(share(unlike: bare), 0.9, "everything stays selected after it")
+        assertWhole(unlike: bare, "after Indent")
         app.buttons["format-outdent"].firstMatch.tap()
         waitForFile(Self.day)
         shot("4-outdented")
@@ -142,14 +140,14 @@ final class LongSelectionFlowTests: XCTestCase {
 
     private typealias Ink = (red: Int, green: Int, blue: Int)
 
-    /// The page's colours down a column at its right edge, a point apart,
-    /// from under the day's title to above the bar and the keyboard.
+    /// The page's colours down a column at its right edge, pixel by pixel,
+    /// from the day's first line to the bar over the keyboard.
     private func column() -> [Ink] {
         guard let image = XCUIScreen.main.screenshot().image.cgImage, let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [] }
         let scale = CGFloat(image.width) / app.frame.width
-        let foot = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY - 60 : app.frame.maxY - 160
-        return stride(from: CGFloat(300), to: foot, by: 1).map { y in
-            let at = Int(y * scale) * image.bytesPerRow + Int((app.frame.width - 22) * scale) * image.bitsPerPixel / 8
+        let foot = app.keyboards.firstMatch.exists ? app.buttons["format-dismiss"].firstMatch.frame.minY - 2 : app.frame.maxY - 160
+        return (Int(262 * scale)..<max(Int(foot * scale), Int(262 * scale))).map { row in
+            let at = row * image.bytesPerRow + Int((app.frame.width - 22) * scale) * image.bitsPerPixel / 8
             return (Int(bytes[at]), Int(bytes[at + 1]), Int(bytes[at + 2]))
         }
     }
@@ -161,9 +159,16 @@ final class LongSelectionFlowTests: XCTestCase {
         return counts.max { $0.value.count < $1.value.count }?.value.first ?? (0, 0, 0)
     }
 
-    private func share(unlike bare: Ink) -> Double {
-        let rows = column()
-        let lit = rows.filter { abs($0.red - bare.red) + abs($0.green - bare.green) + abs($0.blue - bare.blue) > 6 }
-        return rows.isEmpty ? 0 : Double(lit.count) / Double(rows.count)
+    /// How much of the column is lit, and the bright rows between lit ones.
+    private func tint(unlike bare: Ink) -> (share: Double, seams: Int) {
+        let lit = column().map { abs($0.red - bare.red) + abs($0.green - bare.green) + abs($0.blue - bare.blue) > 6 }
+        guard let top = lit.firstIndex(of: true), let foot = lit.lastIndex(of: true) else { return (0, 0) }
+        return (Double(lit.filter { $0 }.count) / Double(lit.count), lit[top...foot].filter { !$0 }.count)
+    }
+
+    private func assertWhole(unlike bare: Ink, _ step: String) {
+        let tint = tint(unlike: bare)
+        XCTAssertGreaterThan(tint.share, 0.9, "\(step): \(Int(tint.share * 100))% of the page's edge is lit")
+        XCTAssertEqual(tint.seams, 0, "\(step): bright rows inside the tint")
     }
 }

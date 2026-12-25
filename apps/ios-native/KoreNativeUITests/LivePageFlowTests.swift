@@ -229,7 +229,10 @@ final class LivePageFlowTests: XCTestCase {
     /// Asked for in the chat, corrected in words, undone, and found again from
     /// the page (`DemoEngine.pagesOn` answers with the guide's own example).
     func testAPageIsMadeAndCorrectedInTheChat() {
-        launch(["-KoreDemoPages", "YES"])
+        // A provider's model: Apple's, the default without one, makes no pages.
+        let provider = #"[{"id":"p-anthropic","provider":"anthropic","model":"claude-opus-5-6","keyHint":"abcde"}]"#
+        let hex = provider.utf8.map { String(format: "%02x", $0) }.joined()
+        launch(["-KoreDemoPages", "YES", "-ai.providers", "<\(hex)>", "-ai.defaultProvider", "p-anthropic", "-chat.model", "<>"])
         app.buttons["Chat"].firstMatch.tap()
         ask("Show me the projects that have gone quiet")
         // Its card on the way moves, so the runner may wait it out before it looks.

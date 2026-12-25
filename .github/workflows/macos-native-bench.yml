@@ -73,7 +73,10 @@ jobs:
         with:
           node-version: 22
       - name: Generate the project
-        run: apps/macos-native/ci/generate.sh
+        run: |
+          # The agents' indexer is not measured, but a build without the file fails.
+          mkdir -p apps/macos-native/CLI && touch apps/macos-native/CLI/kore-indexer.mjs
+          apps/macos-native/ci/generate.sh
       - name: Build (Release, as shipped)
         working-directory: apps/macos-native
         run: |

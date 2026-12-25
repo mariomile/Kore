@@ -293,8 +293,15 @@ final class GesturesTests: XCTestCase {
         // The pill fades a moment after the scroll stops: bring it back.
         pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500), withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "the pill again")
+        // The reply on screen began above it: the page comes down to its start.
+        let question = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'And then 1?'")).firstMatch
+        p(1) // the drag has run out
+        XCTAssertTrue(question.exists, "the question under that reply")
+        let before = question.frame.minY
         previous.tap()
         p(0.8)
+        shot("g-chat-previous")
+        XCTAssertGreaterThan(question.frame.minY, before + 24, "Previous message brings the reply's start on screen")
         XCTAssertTrue(latest.exists, "still away from the end")
         latest.tap()
         p(1.2)

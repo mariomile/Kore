@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["scoped, dark, before"]
+        part: ["scoped, dark, 48 taps"]
     defaults:
       run:
         working-directory: apps/ios-native
@@ -183,12 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ contains(matrix.part, 'fix') && 'a834ce32c36dfcdb234050ab8071e1bc1b61beac' || 'be2ec8ef6df911b027843e75df66857e4d684255' }}
           persist-credentials: false
-      - name: The same test on both
-        run: |
-          git fetch -q --depth 1 https://github.com/$GITHUB_REPOSITORY $GITHUB_SHA
-          git checkout -q FETCH_HEAD -- KoreNativeUITests/CaretTests.swift
       - name: Generate the project
         run: ci/generate.sh
       # Two schemes, one app: the second build only adds its test bundle.

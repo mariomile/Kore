@@ -91,10 +91,10 @@
         "code": ["apps/ios-native/KoreNative/Vault/FolderActions.swift"],
         "tests": [
           "apps/ios-native/KoreNativeUITests/FolderPagesTests.swift#testDoneOnALevelReturnsToTheSheetAndTheNoteGoesThere",
-          "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
+          "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin",
+          "apps/ios-native/KoreNativeUITests/FileCardTests.swift#testAFoldersFilesShowTheirContentAndOpen"
         ],
         "gaps": [
-          "files in a folder show their glyph; Tauri shows a thumbnail of an image, a PDF or an HTML page (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89DJxNDd3EWaxGCAsSd1v2b)",
           "the daily folder counts no notes and its page is empty: days are left out, Tauri counts and lists them (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
         ]
       },
@@ -1100,10 +1100,9 @@
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard",
           "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testSummarizeDraftsTheAskAndLeavesAPrivateNoteAlone",
           "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAnAnswersTableIsATable",
-          "apps/macos-native/KoreMacUITests/AISelectionFlowUITests.swift#testRetryWithAnotherModel"
-        ],
-        "gaps": [
-          "a picture or a note card (`::note{path}`) in an answer reads as its Markdown (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8RioPcxtdn8UUUdGHdX9oKj)"
+          "apps/macos-native/KoreMacUITests/AISelectionFlowUITests.swift#testRetryWithAnotherModel",
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAnAnswerShowsItsNoteAndItsPicture",
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAnAnswersSourcesReadAsNotes"
         ]
       },
       "ios": {
@@ -1555,7 +1554,7 @@
         "code": ["apps/macos-native/KoreMac/UI/DailyStream.swift#enum DailyLayout"],
         "tests": [
           "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensItsDayInANewTab",
-          "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekOffersToday"
+          "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekAsksForWordsAndOpensToday"
         ],
         "untested": "date and time formats, the day changing at midnight"
       },
@@ -2108,7 +2107,7 @@
       "setting:editorFontFamily": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#enum NoteFont",
       "setting:editorLineSpacing": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#LineSpacing",
       "setting:sidebarWidth": "apps/macos-native/KoreMac/App/MacSession.swift#kore.mac.sidebarWidth",
-      "setting:semanticSearchEnabled": "apps/macos-native/KoreMac/UI/SettingsMore.swift#SemanticPrefs.enabled",
+      "setting:semanticSearchEnabled": "apps/macos-native/KoreMac/UI/SettingsVault.swift#SemanticPrefs.enabled",
       "setting:describeAssets": "apps/macos-native/KoreMac/App/AssetOCR.swift#kore.mac.describeAssets",
       "setting:autoInstallUpdates": "apps/macos-native/KoreMac/App/Updates.swift#installsAutomatically",
       "setting:transcriptionFormat": "apps/macos-native/KoreMac/UI/SettingsAI.swift#transcriptionFormat",
@@ -2128,7 +2127,7 @@
       "setting:weekStartDay": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#enum WeekStart",
       "setting:allNotesView": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.mac.notesLayout",
       "setting:allNotesSort": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.mac.notesSort",
-      "setting:backlinksSort": "apps/macos-native/KoreMac/UI/NotePage.swift#kore.mac.backlinks.sort",
+      "setting:backlinksSort": "apps/macos-native/KoreMac/UI/IncomingBacklinks.swift#kore.mac.backlinks.sort",
       "setting:folderPagesWithSubfolders": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.folder.withSubfolders",
       "setting:collectionSorts": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.sorts",
       "setting:collectionGroups": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.group",
@@ -2254,18 +2253,18 @@
       "app-command:settings.open": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Settings…\")",
       "app-command:shortcuts.show": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Keyboard Shortcuts\")",
       "app-command:note.replaceInVault": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Replace in Vault…\")",
-      "app-command:semantic.enable": "apps/macos-native/KoreMac/UI/SettingsMore.swift#SemanticPrefs.enabled",
-      "app-command:index.rebuild": "apps/macos-native/KoreMac/UI/SettingsMore.swift#\"Rebuild index\"",
+      "app-command:semantic.enable": "apps/macos-native/KoreMac/UI/SettingsVault.swift#SemanticPrefs.enabled",
+      "app-command:index.rebuild": "apps/macos-native/KoreMac/UI/SettingsVault.swift#\"Rebuild\"",
       "app-command:dev.toggleDevtools": "na: webview developer tools",
       "app-command:help.showLogs": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .showLogs:",
-      "app-command:note.togglePin": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .pinNote: \"Pin or unpin this note\"",
-      "app-command:note.togglePrivate": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .makePrivate: \"Make this note private or not\"",
-      "app-command:note.moveToFolder": "apps/macos-native/KoreMac/UI/PageMenu.swift#\"Move to…\"",
+      "app-command:note.togglePin": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .pinNote:",
+      "app-command:note.togglePrivate": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .makePrivate:",
+      "app-command:note.moveToFolder": "apps/macos-native/KoreMac/UI/PageMenu.swift#MenuAction.moveTo(",
       "app-command:note.publishGist": "apps/macos-native/KoreMac/UI/PageMenu.swift#\"Share with private link\"",
-      "app-command:note.attachFile": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .attachFile: \"Attach a file to this note\"",
-      "app-command:note.copyDeepLink": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .copyDeepLink: \"Copy deep link to this note\"",
-      "app-command:note.copyPath": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .copyPath: \"Copy note path\"",
-      "app-command:note.export": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .exportHTML: \"Export this note as HTML\"",
+      "app-command:note.attachFile": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .attachFile:",
+      "app-command:note.copyDeepLink": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .copyAppLink:",
+      "app-command:note.copyPath": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .copyPath:",
+      "app-command:note.export": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .exportHTML:",
       "app-command:note.random": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .randomNote: \"Open a random note\"",
       "app-command:note.zoomIn": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#\"Zoom Into Block\"",
       "app-command:note.copyLineLink": "apps/macos-native/KoreMac/Editor/BlockHandle.swift#\"Copy link\"",

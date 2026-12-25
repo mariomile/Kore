@@ -205,6 +205,9 @@ enum EmbedSyntax {
 
         /// What the frame calls itself, else its site.
         var name: String { title ?? URL(string: url)?.host?.replacingOccurrences(of: "www.", with: "") ?? url }
+
+        /// The room its page takes in a `width` wide column: its own height, else 16:9.
+        func height(in width: CGFloat) -> CGFloat { height ?? (width * 9 / 16).rounded() }
     }
 
     static func iframe(_ line: String) -> Iframe? {

@@ -126,7 +126,7 @@ enum WebEmbedPage {
     // MARK: A YouTube video
 
     /// The page a YouTube player loads from: an embed plays only for a page
-    /// with an origin of its own.
+    /// with an origin of its own. A pasted iframe loads from it too.
     static let videoOrigin = URL(string: "https://app.kore.native")
 
     /// YouTube's iframe API in a page of its own, playing `id` from `start`

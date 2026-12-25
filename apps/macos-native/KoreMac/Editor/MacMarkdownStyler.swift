@@ -211,7 +211,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
         // An equal embed typed or pasted above another shifts which is which.
-        let twinned = LineEmbed.marks.contains(where: { touched.contains($0) }) && touched.components(separatedBy: "\n").contains {
+        let twinned = touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
         var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
@@ -326,14 +326,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The column changed width (the window, a split, Full width): the
-    /// lines sized to it, tables and images, style again; the rest reflows.
+    /// lines sized to it, tables, images and iframes, style again; the rest reflows.
     func setColumnWidth(_ width: CGFloat, in storage: NSTextStorage) {
         guard abs(width - columnWidth) >= 0.5, width > 0 else { return }
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture, .macEmbed] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                // A card in the note measures itself, but for an iframe's page.
+                if let card = value as? MacEmbedBlock, !card.isShownPage { return }
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
         }
@@ -587,12 +589,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         /// A pasted `<iframe>` of an https page.
         case page(EmbedSyntax.Iframe)
 
-        /// What a line must hold to be one: `![`, or an iframe's tag.
-        static let marks = ["![", "<iframe"]
-        var mark: String { if case .page = self { Self.marks[1] } else { Self.marks[0] } }
+        /// What every line that shows it holds.
+        var mark: String { if case .page = self { "<" } else { "![" } }
 
         init?(_ raw: String) {
-            guard Self.marks.contains(where: { raw.contains($0) }) else { return nil }
+            guard raw.contains("![") || raw.contains("<") else { return nil }
             let words = MacMarkdownStyler.words(of: raw)
             if let frame = EmbedSyntax.iframe(words) {
                 self = .page(frame)
@@ -670,7 +671,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return block
         case .page(let frame):
             // Nothing is asked before Show, so a private note has it too (iframe-cards.tsx).
-            return card(.page(frame), words, twin: twin) { MacEmbedBlock.noticeHeight }
+            let block = card(.page(frame), words, twin: twin) { MacEmbedBlock.noticeHeight }
+            if block.isShownPage { block.height = frame.height(in: width) }
+            return block
         }
     }
 

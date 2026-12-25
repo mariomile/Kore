@@ -58,6 +58,12 @@ import XCTest
         XCTAssertGreaterThan(item.indent, 0, "under the item's words")
         styler.embedMeasured(map, height: 320, in: storage)
         XCTAssertEqual(item.height, MacEmbedBlock.noticeHeight, "Show on one leaves its twin a row")
+        let page = try XCTUnwrap(block(storage, at: "<iframe src='"))
+        page.show()
+        for width in [512.0, 400.0] {
+            styler.setColumnWidth(width, in: storage)
+            XCTAssertEqual(page.height, width * 9 / 16, "one with no height is 16:9, whatever the window is resized to")
+        }
     }
 
     /// The page can't leave its frame, nor its address the attribute it is in.

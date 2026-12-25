@@ -87,8 +87,10 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
 
     override var isFlipped: Bool { true }
 
-    /// The page is running once shown.
-    var isKept: Bool { block.shown }
+    /// Shown markup holds what the person did in it. An iframe's page goes
+    /// when scrolled away and loads again on the way back, as the iPhone's:
+    /// no video plays on out of sight.
+    var isKept: Bool { block.shown && iframe == nil }
 
     override func layout() {
         super.layout()
@@ -123,13 +125,13 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
     private func show() {
         block.show()
         showFrame()
-        // An iframe without a height of its own is 16:9 (iframe-embed.ts).
-        onShow(iframe.map { $0.height ?? (bounds.width * 9 / 16).rounded() } ?? MacEmbedBlock.htmlFrameHeight)
+        onShow(iframe?.height(in: bounds.width) ?? MacEmbedBlock.htmlFrameHeight)
     }
 
     private func showFrame() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.preferences.isElementFullscreenEnabled = iframe != nil
         let web = MacSurfaceWebView(frame: bounds, configuration: config)
         web.navigationDelegate = self
         web.wantsLayer = true

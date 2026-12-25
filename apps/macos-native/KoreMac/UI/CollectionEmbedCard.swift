@@ -58,6 +58,9 @@ final class MacEmbedBlock: NSObject {
         }
     }
 
+    /// An iframe past Show: as wide as the column, and as tall as that makes it.
+    var isShownPage: Bool { if case .page = kind { shown } else { false } }
+
     /// The YouTube Preview the card plays.
     var video: MacVideoPreview? { if case .video(let preview) = kind { preview } else { nil } }
 

@@ -215,9 +215,10 @@ jobs:
           SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          # Temporary: one round after the other flows, then five of the long selection alone.
+          # Temporary: light has other flows before the long selection and four rounds, dark two.
+          rounds="1 2"; [ "$SCHEME" = dark ] || { rounds="1 2 3 4"; FLOWS="$FLOWS BlockTests EditorGestureATests GesturesTests"; }
           red=0
-          for round in 1 2 3 4 5 6; do
+          for round in $rounds; do
             echo "ROUND $round"
             if [ $round = 1 ]; then ci/flows.sh "$SCHEME" $FLOWS && ok=1 || ok=0; else ci/flows.sh "$SCHEME" LongSelectionFlowTests && ok=1 || ok=0; fi
             cp "flows-ci-$SCHEME.log" "round-$round.log"

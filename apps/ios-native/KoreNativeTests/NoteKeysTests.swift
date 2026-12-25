@@ -24,6 +24,24 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Selected blocks step together: an item carries what is under it once,
+    /// words stay, and code at the margin keeps its own indents.
+    func testBlocksStepTogether() {
+        let cases: [(blocks: [String], step: Int, text: String, expect: String)] = [
+            (["a", "  - b", "c"], 1, "- a\n  - b\n\nc\n", "  - a\n    - b\n\nc\n"),
+            (["a", "Words", "last"], -1, "- a\n  - b\n\nWords\n\n  - last\n", "- a\n- b\n\nWords\n\n- last\n"),
+            (["set in"], -1, "- a\n  set in\n", "- a\nset in\n"),
+            (["```", "  - b"], -1, "```\n  code\n```\n- a\n  - b\n", "```\n  code\n```\n- a\n- b\n"),
+        ]
+        for (blocks, step, text, expect) in cases {
+            let t = text as NSString, unit = BlockModel.indentUnit(t), fences = BlockModel.fences(in: t)
+            let ranges = blocks.map { BlockModel.block(at: t.lineRange(for: NSRange(location: t.range(of: $0).location, length: 0)), in: t, fences: fences) }
+            let edits = BlockOps.stepping(ranges, by: step, unit: unit, in: t, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: t) }
+            let whole = BlockOps.merged(edits, in: t)
+            XCTAssertEqual(whole.map { t.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text, expect, "\(blocks) by \(step)")
+        }
+    }
+
     /// Every pair of blocks, the caret everywhere, every key: no word is lost
     /// or split off its table, and Shift-Tab takes a Tab back.
     func testNoKeyLosesAWord() {

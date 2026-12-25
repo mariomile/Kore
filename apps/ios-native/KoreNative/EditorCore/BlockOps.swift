@@ -215,6 +215,20 @@ enum BlockOps {
         }
     }
 
+    /// What one step moves of `blocks`, picked whole and in text order. A block
+    /// inside another moved with it. One that isn't an item only comes out, from
+    /// under the item it is set in under; else the items it holds move.
+    static func stepping(_ blocks: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange]) -> [NSRange] {
+        var end = 0
+        return blocks.flatMap { block -> [NSRange] in
+            guard block.location >= end else { return [] }
+            end = NSMaxRange(block)
+            let first = text.substring(with: text.lineRange(for: NSRange(location: block.location, length: 0)))
+            if step < 0, outdent(of: first, unit: unit) > 0 { return [block] }
+            return items(in: block, of: text, fences: fences) { step > 0 || outdent(of: $0, unit: unit) > 0 }
+        }
+    }
+
     /// What moves every line of `range` one step, blank ones aside.
     static func shifts(ofEachLineIn range: NSRange, by step: Int, unit: String, in text: NSString) -> [Edit] {
         BlockModel.blocks(in: range, of: text) { $0 }.compactMap { line in

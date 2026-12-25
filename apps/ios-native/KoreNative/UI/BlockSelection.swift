@@ -788,18 +788,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     func indent(_ step: Int) {
         guard let view, let editor else { return }
-        let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text), fences = BlockModel.fences(in: text)
-        var end = 0
-        let edits = starts.flatMap { start -> [BlockOps.Edit] in
-            let block = editor.blockRange(at: start)
-            // Under a selected block it moved with it.
-            guard block.location >= end else { return [] }
-            end = NSMaxRange(block)
-            let isItem = BlockModel.isItem(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0))))
-            // Words, a table or code set in under an item come out; only items go in.
-            if !isItem { return step > 0 ? [] : BlockOps.shifts(ofEachLineIn: block, by: step, unit: unit, in: text) }
-            return BlockOps.shifts(of: block, by: step, unit: unit, in: text, fences: fences) ?? []
-        }
+        let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
+        let moving = BlockOps.stepping(starts.map { editor.blockRange(at: $0) }, by: step, unit: unit, in: text, fences: BlockModel.fences(in: text))
+        let edits = moving.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
         guard let whole = BlockOps.merged(edits, in: text) else { return }
         let shown = view.place()
         view.edit(whole.range, whole.replacement)

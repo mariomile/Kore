@@ -78,6 +78,25 @@ final class MenuActionsTests: XCTestCase {
         return menu.items.filter { !$0.isSeparatorItem }.flatMap { [$0] + ($0.submenu.map(drawn) ?? []) }
     }
 
+    /// A folder's menu reads the whole vault: built with its row, it cost
+    /// every page change a fresh read for each folder in the sidebar.
+    func testAMenuIsNotBuiltWithItsRow() {
+        var built = 0
+        func items() -> [MenuAction] { built += 1; return [.button("Open") {}] }
+        let host = NSHostingView(rootView: Text("Row").contextMenu { MenuItems(items: items()) })
+        host.frame = NSRect(x: 0, y: 0, width: 200, height: 40)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        window.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        XCTAssertEqual(built, 0, "a menu nobody opened was built")
+        XCTAssertEqual(drawn(NSHostingMenu(rootView: MenuItems(items: items()))).map(\.title), ["Open"])
+        XCTAssertGreaterThan(built, 0)
+    }
+
     func testShortcutsAreFoundByNameKeysAndSection() {
         let all = ShortcutsSheet.sections
         XCTAssertEqual(ShortcutsSheet.found("reopen closed", in: all).flatMap(\.rows).map(\.1), ["⇧⌘T"])

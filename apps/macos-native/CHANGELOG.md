@@ -14,6 +14,7 @@ the app.
 > A quieter start, and a quieter sync
 
 ### Faster
+- Changing page, opening the sidebar and typing no longer slow down with the number of folders.
 - Opening Kore on the same notes draws the lists once, not twice.
 - A sync with nothing new writes nothing to the disk.
 - Pictures and PDFs arrive up to four at a time.

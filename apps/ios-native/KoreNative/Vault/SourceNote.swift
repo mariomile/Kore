@@ -214,6 +214,9 @@ struct PendingSourceNotes {
     /// Older than this, the page is not coming back.
     static let maxAge: TimeInterval = 7 * 24 * 3600
     let folder: URL
+    /// The notes, by id, whose open page is reading the post itself: `fill`
+    /// would write the same card under the reader's caret.
+    @MainActor static var held: Set<String> = []
 
     /// Nil without the App Group (an unsigned build).
     static var shared: PendingSourceNotes? {
@@ -225,6 +228,15 @@ struct PendingSourceNotes {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(item).write(to: file(item), options: .atomic)
     }
+
+    /// A note renamed or moved, or the folder it is in: what waits for it follows.
+    func moved(_ from: String, to: String) {
+        for item in items() where item.path == from || item.path.hasPrefix(from + "/") {
+            try? add(Item(note: item.note, path: to + item.path.dropFirst(from.count), card: item.card))
+        }
+    }
+
+    func waits(_ item: Item) -> Bool { FileManager.default.fileExists(atPath: file(item).path) }
 
     func remove(_ item: Item) { try? FileManager.default.removeItem(at: file(item)) }
 

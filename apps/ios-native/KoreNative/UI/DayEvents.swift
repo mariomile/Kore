@@ -1,107 +1,119 @@
 import EventKit
 import SwiftUI
 
-/// The day's calendar events under the daily title, as Kore's daily shows
-/// them: a row of pills, time and title. A tap adds the meeting to the
-/// daily note (Kore's "Add to daily note") and opens the meeting's note.
+/// Apple Calendar for the daily pages. `revision` moves when the calendar, or
+/// the setting that shows it, changes: each page asks for its day again.
 @MainActor
 @Observable
 final class DayCalendar {
-    enum Access { case unknown, granted, denied }
-    private(set) var access: Access
-    private(set) var events: [EKEvent] = []
+    static let shared = DayCalendar()
+    private(set) var revision = 0
     @ObservationIgnored private let store = EKEventStore()
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var defaults: NSObjectProtocol?
-    /// Whether the last reload showed events: a change in the setting reloads.
+    /// The setting as last seen: only its own change moves `revision`.
     @ObservationIgnored private var shown = CalendarPrefs.enabled
 
-    init() {
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess: access = .granted
-        case .notDetermined: access = .unknown
-        default: access = .denied
-        }
+    private init() {
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.reload() }
+            Task { @MainActor in self?.revision += 1 }
         }
         // Settings, Connected apps turns the calendar off or on.
         defaults = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, CalendarPrefs.enabled != self.shown else { return }
-                self.reload()
+                self.shown = CalendarPrefs.enabled
+                self.revision += 1
             }
         }
     }
 
-    @ObservationIgnored private var day = Date()
+    /// Kore was just given the calendar, or refused it.
+    func accessChanged() { revision += 1 }
 
-    func show(_ day: Date) {
-        self.day = day
-        reload()
-    }
-
-    private func reload() {
-        shown = CalendarPrefs.enabled
-        guard access == .granted, shown else { events = []; return }
+    /// The day's timed, not cancelled events, earliest first.
+    func events(on day: Date) -> [EKEvent] {
+        guard CalendarPrefs.enabled, EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
         let start = Calendar.current.startOfDay(for: day)
-        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return }
+        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
-        events = store.events(matching: predicate)
+        return store.events(matching: predicate)
             .filter { !$0.isAllDay && $0.status != .canceled }
             .sorted { $0.startDate < $1.startDate }
     }
 }
 
-/// Tauri's meetings (mobile/mobile-day-events.tsx): under the week strip,
-/// above the day's page, one row per event. A tap adds the meeting to the
-/// daily note and opens its note.
+/// The day's meetings as pills under its date, in one row that scrolls
+/// sideways and starts from the one on now; they scroll away with the note.
+/// A tap adds the meeting to the daily note and opens its note.
 struct DayEventsStrip: View {
     let day: Date
-    let calendar: DayCalendar
     let added: (String) -> Void
     @Environment(VaultStore.self) private var store
+    @State private var events: [EKEvent] = []
     @State private var pending: String?
+    private let calendar = DayCalendar.shared
 
     var body: some View {
         // A stack, never empty as a view: on a Group whose only child is
         // still hidden (no events loaded yet) the task never ran, so none
         // were ever looked up.
         VStack(spacing: 0) {
-            if calendar.access == .granted, !calendar.events.isEmpty {
-                VStack(spacing: Tokens.space1) {
-                    ForEach(calendar.events, id: \.eventIdentifier) { event in
-                        Button { add(event) } label: { row(event) }
-                            .buttonStyle(RowPressStyle())
-                            .disabled(pending != nil)
-                            .accessibilityLabel("\(Self.title(event) ?? "Untitled event") at \(Self.time(event)). Add to daily note")
-                    }
-                }
-                .padding(.horizontal, Tokens.space4)
-                .padding(.vertical, Tokens.space2)
+            if !events.isEmpty {
+                // What is on now moves with the clock.
+                TimelineView(.everyMinute) { clock in pills(at: clock.date) }
             }
         }
-        .task(id: day) { calendar.show(day) }
+        .task(id: "\(day.timeIntervalSince1970)-\(calendar.revision)") { events = calendar.events(on: day) }
     }
 
-    private func row(_ event: EKEvent) -> some View {
-        HStack(spacing: Tokens.space2) {
-            KoreIcon(name: "Calendar", size: 16)
-                .foregroundStyle(Color(token: Tokens.textMuted))
-            Text(Self.title(event) ?? "Untitled event")
-                .font(.inter(15, .medium))
-                .foregroundStyle(Color(token: Tokens.text))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(pending == event.eventIdentifier ? "Saving…" : Self.time(event))
-                .font(.inter(13))
-                .monospacedDigit()
-                .foregroundStyle(Color(token: Tokens.textMuted))
+    private func pills(at now: Date) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: Tokens.space2) {
+                    ForEach(events, id: \.self) { event in
+                        Button { add(event) } label: { pill(event, Self.moment(event, at: now)) }
+                            .buttonStyle(PressScaleStyle())
+                            .disabled(pending != nil)
+                            .accessibilityLabel("\(Self.title(event) ?? "Untitled event") at \(Self.time(event)). Add to daily note")
+                            .id(event)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, KoreLayout.margin, for: .scrollContent)
+            // A row that fits leaves the sideways swipe to the days.
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .scrollIndicators(.never)
+            .onAppear {
+                // A day under way starts from what is on, or comes next.
+                if Calendar.current.isDateInToday(day), let next = events.first(where: { Self.moment($0, at: now) != .past }) {
+                    reader.scrollTo(next, anchor: .leading)
+                }
+            }
         }
-        .padding(.horizontal, Tokens.space2)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        // The pills' own 44 targets already hold part of the room.
+        .padding(.top, -Tokens.space3)
+        .padding(.bottom, Tokens.space4)
     }
+
+    private func pill(_ event: EKEvent, _ moment: DayMoment) -> some View {
+        HStack(spacing: 6) {
+            Text(pending == event.eventIdentifier ? "Saving…" : Self.time(event))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: moment == .now ? Tokens.accentSoftText : Tokens.textSecondary))
+            Text(Self.title(event) ?? "Untitled event")
+                .foregroundStyle(Color(token: moment == .now ? Tokens.accentSoftText : moment == .past ? Tokens.textSecondary : Tokens.text))
+                .lineLimit(1)
+        }
+        .font(.kore(.control, moment == .now ? .medium : .regular))
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(Capsule().fill(Color(token: moment == .now ? Tokens.accentSoft : Tokens.surfaceHover)))
+        .frame(minHeight: KoreLayout.target)
+        .contentShape(Capsule())
+    }
+
+    private static func moment(_ event: EKEvent, at now: Date) -> DayMoment { DayMoment(start: event.startDate, end: event.endDate, at: now) }
 
     /// The event's title, nil when it is blank.
     private static func title(_ event: EKEvent) -> String? {

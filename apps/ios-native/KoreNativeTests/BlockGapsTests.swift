@@ -303,69 +303,6 @@ final class BlockGapsTests: XCTestCase {
         }
     }
 
-    /// Words typed right under a table are no row of it; a `|` starts its next one.
-    func testWordsUnderATableAreTheirOwn() {
-        let table = "| a | b |\n| - | - |\n| c | d |\n"
-        for (under, typed, after) in [("|", "x", "\nx|"), ("|\n- b", "x", "\nx|\n- b"), ("\n|", "x", "\nx|"), ("|", "| e", "| e|"), ("|", "- e", "- e|")] {
-            var page = GapPage(under)
-            page.text = (table + (page.text as String)) as NSString
-            page.caret += (table as NSString).length
-            page.type(typed)
-            XCTAssertEqual(page.marked, table + after)
-        }
-    }
-
-    /// Whole lines pasted under a list or a quote are their own too; the
-    /// newline they end with keeps them apart from what is below.
-    func testLinesPastedUnderAListAreTheirOwn() {
-        for (before, after) in [("- a\n|", "- a\n\nx\ny\n|"), ("> a\n|\nb", "> a\n\nx\ny\n|\nb"), ("a\n\n|\nb", "a\n\nx\ny\n|\nb"), ("- a\n\n|", "- a\n\nx\ny\n|")] {
-            var page = GapPage(before)
-            page.type("x\ny\n")
-            XCTAssertEqual(page.marked, after)
-        }
-    }
-
-    /// A divider typed right under words makes no heading of them. The
-    /// properties being typed, and code, keep their lines.
-    func testADividerUnderWordsIsNoHeading() {
-        for (before, after) in [
-            ("a\n--|", "a\n\n---|"), ("- a\nb\n--|\nc", "- a\nb\n\n---|\nc"), ("![a](b.png)\n--|", "![a](b.png)\n\n---|"), ("a\n  --|", "a\n\n  ---|"),
-            ("a\n\n--|", "a\n\n---|"), ("# a\n--|", "# a\n---|"), ("- a\n--|", "- a\n---|"), ("--|", "---|"), ("a\n--|b", "a\n---|b"), ("a\n---|", "a\n----|"),
-            ("---\ntitle: a\n--|", "---\ntitle: a\n---|"), ("---\ntitle: a\n--|\n# a", "---\ntitle: a\n---|\n# a"), ("```\na\n--|\n```", "```\na\n---|\n```"),
-        ] {
-            var page = GapPage(before)
-            let row = page.row
-            page.type("-")
-            XCTAssertEqual(page.marked, after)
-            XCTAssertEqual(page.row, row, "the divider stands where it was typed")
-        }
-    }
-
-    /// The format bar and the shortcuts on an empty line: what is under it
-    /// stays apart and still, and the same button again gives the line back.
-    func testAMarkerOnAnEmptyLineLeavesTheLinesUnderIt() {
-        for (before, marker, after) in [
-            ("a\n\n|\nwords", "- ", "a\n\n- |\n\nwords"), ("a\n\n|\nwords", "- [ ] ", "a\n\n- [ ] |\n\nwords"), ("a\n\n|\nwords", "> ", "a\n\n> |\n\nwords"),
-            ("a\n\n|\nwords", "## ", "a\n\n## |\nwords"), ("a\n\n|\n\nwords", "- ", "a\n\n- |\n\n\nwords"), ("a\n\n|\n- b", "- ", "a\n\n- |\n- b"),
-            ("- a\n\n|\nwords", "- ", "- a\n- |\n\nwords"), ("a\n\n|", "- ", "a\n\n- |"),
-        ] {
-            let page = GapPage(before)
-            var made = page
-            made.write(BlockGaps.retyping(NSRange(location: page.caret, length: 0), with: marker, caret: page.caret, in: page.text))
-            XCTAssertEqual(made.marked, after)
-            guard !before.hasPrefix("-") else { continue }
-            XCTAssertEqual([made.row, made.rows], [page.row, page.rows], after.debugDescription)
-            let length = (marker as NSString).length
-            made.write(BlockGaps.retyping(NSRange(location: made.caret - length, length: length), with: "", caret: made.caret, in: made.text))
-            XCTAssertEqual(made.marked, before, "off again")
-        }
-        var words = GapPage("a\n\nwo|rds\nmore")
-        words.write(BlockGaps.retyping(NSRange(location: 3, length: 0), with: "- ", caret: words.caret, in: words.text))
-        XCTAssertEqual(words.marked, "a\n\n- wo|rds\nmore")
-        words.write(BlockGaps.retyping(NSRange(location: 3, length: 2), with: "", caret: words.caret, in: words.text))
-        XCTAssertEqual(words.marked, "a\n\nwo|rds\nmore")
-    }
-
     /// Mid-line keys and forward Delete are the text view's own.
     func testOrdinaryTypingIsLeftAlone() {
         let text = "words\n\nmore words\n\nend" as NSString

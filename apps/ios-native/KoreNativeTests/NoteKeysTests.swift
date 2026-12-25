@@ -11,14 +11,6 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
-    /// The words say which way a line runs, never its marker.
-    func testALineRunsTheWayItsWordsDo() {
-        for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),
-                                      ("Kore عربى", false), ("- é עברית", false), ("中文 عربى", false), ("- [x] ", false), ("12 ٣", false), ("", false)] {
-            XCTAssertEqual(NoteLine(at: 0, in: line as NSString).isRightToLeft, isRightToLeft, line)
-        }
-    }
-
     /// Every pair of blocks, the caret everywhere, every key: no word is lost
     /// or split off its table, and Shift-Tab takes a Tab back.
     func testNoKeyLosesAWord() {

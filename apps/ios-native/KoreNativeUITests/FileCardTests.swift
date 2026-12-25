@@ -59,7 +59,7 @@ final class FileCardTests: XCTestCase {
         for _ in 0..<6 where !report.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(report.isHittable, "the PDF has its card")
         report.press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Share"].firstMatch.waitForExistence(timeout: 4), "a long press offers Share")
+        XCTAssertTrue(app.buttons["Send a copy…"].firstMatch.waitForExistence(timeout: 4), "a long press offers Send a copy")
         shot("file-card-menu")
         app.buttons["Open"].firstMatch.tap()
         XCTAssertTrue(report.waitForNonExistence(timeout: 8) || !report.isHittable, "Open shows the PDF")

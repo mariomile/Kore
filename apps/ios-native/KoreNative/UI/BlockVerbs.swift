@@ -7,12 +7,18 @@ import Foundation
 enum BlockVerb: Hashable {
     case turnInto, move, date, askAI
     case zoom, duplicate, copy, copyLink
+    /// A saved X post's own: its words, without the card's Markdown.
+    case copyText, editText
     case delete
 
     /// The action bar's own, before More.
-    static let bar: [BlockVerb] = [.turnInto, .move, .date, .askAI]
+    private static let common: [BlockVerb] = [.turnInto, .move, .date, .askAI]
+    /// A saved post is one closed block: it turns into nothing else and
+    /// carries no date, as on the Mac.
+    static func bar(_ state: BlockSelectionModel.State) -> [BlockVerb] { state.isPost ? [.move, .askAI] : common }
     /// The rest, in the More sheet and below the bar's own in the hold menu.
-    static let more: [BlockVerb] = [.zoom, .duplicate, .copy, .copyLink]
+    private static let rest: [BlockVerb] = [.zoom, .duplicate, .copy, .copyLink]
+    static func more(_ state: BlockSelectionModel.State) -> [BlockVerb] { state.isPost ? [.zoom, .duplicate, .copy, .copyText, .editText] : rest }
 
     /// What a tap does: open one of the bar's sheets, or act on the selection.
     enum Effect {
@@ -33,6 +39,8 @@ enum BlockVerb: Hashable {
         case .duplicate: "Duplicate"
         case .copy: "Copy"
         case .copyLink: "Copy link"
+        case .copyText: "Copy text"
+        case .editText: "Edit text"
         case .delete: "Delete"
         }
     }
@@ -47,15 +55,18 @@ enum BlockVerb: Hashable {
         case .duplicate: "Layers"
         case .copy: "Copy"
         case .copyLink: "Link"
+        case .copyText: "Sym-document-text"
+        case .editText: "Pencil"
         case .delete: "Trash"
         }
     }
 
     func enabled(_ state: BlockSelectionModel.State) -> Bool {
         switch self {
-        case .date: !state.hasPage
+        case .date: !state.hasPage && state.kind != .callout
         // Zoom opens one block as its page; a link names one block.
         case .zoom, .copyLink: state.count == 1
+        case .copyText, .editText: state.hasWords
         default: true
         }
     }
@@ -70,6 +81,8 @@ enum BlockVerb: Hashable {
         case .duplicate: .act(closesFirst: false, keepsSelection: false) { $0.duplicate() }
         case .copy: .act(closesFirst: false, keepsSelection: false) { $0.copy() }
         case .copyLink: .act(closesFirst: false, keepsSelection: false) { $0.copyLink() }
+        case .copyText: .act(closesFirst: false, keepsSelection: false) { $0.copyWords() }
+        case .editText: .act(closesFirst: true, keepsSelection: true) { $0.editWords() }
         case .delete: .act(closesFirst: true, keepsSelection: true) { $0.remove() }
         }
     }

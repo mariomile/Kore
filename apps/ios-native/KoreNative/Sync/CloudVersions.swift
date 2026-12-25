@@ -143,7 +143,7 @@ struct NoteVersionEntry: Identifiable, Sendable {
 
     /// "+2 −1 lines", "Created", an agent's reason in quotes, "Restored a version".
     var summary: String {
-        if let why { return NoteVersions.words(why: why) }
+        if let why { return why.hasPrefix("Restored ") ? "Restored a version" : "“\(why)”" }
         switch change {
         case .created: return "Created"
         case .earliest: return "Earliest kept"
@@ -156,9 +156,6 @@ struct NoteVersionEntry: Identifiable, Sendable {
 }
 
 enum NoteVersions {
-    /// A writer's reason as its row says it.
-    static func words(why: String) -> String { why.hasPrefix("Restored ") ? "Restored a version" : "“\(why)”" }
-
     private static let deviceNames = ["mac": "Mac", "iphone": "iPhone", "ipad": "iPad"]
 
     /// Who wrote a text: an agent by its name; a paired device by its kind,

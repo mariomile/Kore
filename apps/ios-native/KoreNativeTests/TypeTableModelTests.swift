@@ -117,4 +117,9 @@ final class TypeTableModelTests: XCTestCase {
         XCTAssertEqual(parts.prose?.key, "about")
         XCTAssertEqual(parts.rest.map(\.key), ["status", "role"], "an unticked box and empty fields stay out")
     }
+
+    func testAnEmptyViewSaysWhatLeftNothing() {
+        XCTAssertEqual(TypeLens.noMatch(in: "Books", query: " winter "), "Nothing in Books has “winter” in it.")
+        XCTAssertEqual(TypeLens.noMatch(in: "Books", query: " "), "Nothing in Books fits this view’s filters.")
+    }
 }

@@ -571,10 +571,11 @@ enum ConnectorEngine {
     @discardableResult
     private static func change(_ url: URL, _ next: (String?) -> String?) throws -> Bool {
         do {
-            return try Vault.deciding(url) {
+            return try Vault.writing(url) {
                 let onDisk = try Vault.existingText(url)
                 guard let text = next(onDisk), text != (onDisk ?? "") else { return false }
-                try Vault.put(text, at: url, over: onDisk)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try text.write(to: url, atomically: true, encoding: .utf8)
                 Vault.wrote(url)
                 return true
             }
@@ -584,10 +585,11 @@ enum ConnectorEngine {
     /// Writes only when nothing is there; false when the name is taken.
     private static func createIfAbsent(_ text: String, at url: URL) throws -> Bool {
         do {
-            try Vault.put(text, at: url, over: nil)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
             Vault.wrote(url)
             return true
-        } catch is Vault.WrittenMeanwhile { return false } catch {
+        } catch let error as CocoaError where error.code == .fileWriteFileExists { return false } catch {
             throw ConnectorError(kind: .io, message: error.localizedDescription)
         }
     }

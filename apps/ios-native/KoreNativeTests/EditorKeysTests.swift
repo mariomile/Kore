@@ -152,7 +152,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("RET-17", "1. a|", "1. a\n2. |") { $0.ret() },
             EditorCase("RET-18", "1. a|\n2. b", "1. a\n2. |\n3. b") { $0.ret() },
             EditorCase("RET-19", "1. |a", "1. \n2. |a") { $0.ret() },
-            EditorCase("RET-20", "1. a\n2. |", "1. a\n|") { $0.ret() },
+            EditorCase("RET-20", "1. a\n2. |", "1. a\n\n|") { $0.ret() },
             EditorCase("RET-21", "1. a\n\t1. |", "1. a\n2. |") { $0.ret() },
             EditorCase("RET-22", "1) a|", "1) a\n|") { $0.ret() },
             EditorCase("RET-23", "## Plan|", "## Plan\n- |") { $0.ret() },
@@ -171,7 +171,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("RET-29", "> a|", "> a\n> |") { $0.ret() },
             EditorCase("RET-30", "> |", "|") { $0.ret() },
             EditorCase("RET-31", "> [!note] Title|", "> [!note] Title\n> |") { $0.ret() },
-            EditorCase("RET-32", "> [!note]\n> |", "> [!note]\n|") { $0.ret() },
+            EditorCase("RET-32", "> [!note]\n> |", "> [!note]\n\n|") { $0.ret() },
             EditorCase("RET-33", "```swift|", "```swift\n|") { $0.ret() },
             EditorCase("RET-34", "```\nlet a = 1|", "```\nlet a = 1\n|") { $0.ret() },
             EditorCase("RET-34-list", "```\n- x|", "```\n- x\n|") { $0.ret() },
@@ -198,12 +198,13 @@ final class EditorKeysTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.hasPrefix("|") && $0.hasSuffix("|") }, "RET-37: every table line stays a whole row, got \(h.text.debugDescription)")
     }
 
-    func testRET38_frontmatterLine() {
+    func testRET38_returnNeverSplitsTheProperties() {
         let h = EditorHarness("---\ntags: [a]|\n---\nbody")
         defer { h.tearDown() }
         h.ret()
         h.save()
-        XCTAssertTrue(h.file.contains("tags: [a]\n\n---\nbody"), "RET-38: plain newline inside the properties block, fence stays closed (file \(h.file.debugDescription))")
+        // Two newlines, as at the start of any block with lines right above it (BlockGaps).
+        XCTAssertEqual(h.file, "---\ntags: [a]\n---\n\n\nbody", "RET-38: a caret asked into the properties stands in the text")
     }
 
     func testRET39_afterFrontmatter() {
@@ -426,12 +427,13 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("TYP-14 then Backspace deletes", "|", "a ->|") { $0.type("a -> "); $0.backspace(2) },
             EditorCase("TYP-14 never in inline code", "|", "`a -> |") { $0.type("`a -> ") },
             EditorCase("TYP-14 never in a code block", "```\n|\n```\n", "```\na -> |\n```\n") { $0.type("a -> ") },
-            EditorCase("TYP-14 never in the properties", "---\na: |\n---\nb", "---\na: x -> |\n---\nb") { $0.type("x -> ") },
             EditorCase("TYP-15 [] starts a task", "|", "- [ ] a|") { $0.type("[] a") },
             EditorCase("TYP-15 [x] starts a ticked one", "|", "- [x] a|") { $0.type("[x] a") },
             EditorCase("TYP-15 in a bullet", "- |", "- [ ] |") { $0.type("[] ") },
             EditorCase("TYP-16 + starts a circle task", "|", "+ [ ] a|") { $0.type("+ a") },
-            EditorCase("RET-35 a third Return leaves the code", "```\na|\n```\nb", "```\na\n```\n|\nb") { $0.ret(); $0.ret(); $0.ret() },
+            EditorCase("TYP-16 under a list the circle task joins it", "- a\n|", "- a\n+ [ ] b|") { $0.type("+ b") },
+            EditorCase("TYP-15 [] under a list joins it", "- a\n|", "- a\n- [ ] b|") { $0.type("[] b") },
+            EditorCase("RET-35 a third Return leaves the code", "```\na|\n```\nb", "```\na\n```\n\n|\nb") { $0.ret(); $0.ret(); $0.ret() },
             EditorCase("RET-35 two stay in it", "```\na|\n```\nb", "```\na\n\n|\n```\nb") { $0.ret(); $0.ret() },
         ])
     }
@@ -453,6 +455,28 @@ final class EditorKeysTests: XCTestCase {
         XCTAssertEqual(h.text, "a\tb", "TYP-10: the tab is kept in the text")
         h.save()
         XCTAssertEqual(h.file, "a\tb", "TYP-10: saved byte exact, got \(h.file.debugDescription)")
+    }
+
+    func testUndoTakesBackWordsPastedUnderAList() {
+        for pasted in ["pasted", "two\nlines"] {
+            let h = EditorHarness("- a\n|\n")
+            defer { h.tearDown() }
+            h.paste(pasted)
+            XCTAssertEqual(h.marked, "- a\n\n\(pasted)|\n", "they stay a paragraph of their own")
+            var steps = 0
+            while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+            XCTAssertEqual(h.text, "- a\n\n", "\(pasted.debugDescription) taken back")
+        }
+    }
+
+    func testUndoTakesBackACutThatEmptiesALine() {
+        let h = EditorHarness("- a\n\n[words]\n\nb")
+        defer { h.tearDown() }
+        h.cut()
+        XCTAssertFalse(h.text.contains("words"), "cut")
+        var steps = 0
+        while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+        XCTAssertEqual(h.text, "- a\n\nwords\n\nb", "the cut taken back")
     }
 
     func testTYP08_fenceRestylesTheLinesBelow() {

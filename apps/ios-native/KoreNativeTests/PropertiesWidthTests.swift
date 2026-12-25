@@ -44,12 +44,14 @@ final class PropertiesWidthTests: XCTestCase {
                     let host = UIHostingController(rootView: NoteHeader(folder: "", model: model).environment(store))
                     let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
                     XCTAssertLessThanOrEqual(size.width, width, "typed \(typed), folded \(folded), \(width) pt")
+                    let whole = UIHostingController(rootView: NoteFieldList(model: model, types: model.types, unfolded: true).environment(store))
+                    XCTAssertLessThanOrEqual(whole.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).width, width, "every group open, typed \(typed), \(width) pt")
                 }
             }
         }
     }
 
-    /// With every field empty and folded, only the footer shows: no empty card.
+    /// With every field empty and folded, two quiet lines show and no empty card.
     func testNoCardWhenEveryFieldIsEmpty() {
         let type = NoteType(tag: "company", key: "company", icon: nil, folder: nil, summary: nil,
                             properties: [SchemaProperty(name: "Site", key: "site", type: "text", options: [], target: nil)], path: "tags/company.md")
@@ -57,9 +59,9 @@ final class PropertiesWidthTests: XCTestCase {
             let model = NoteChromeModel()
             model.fileTypes = [type]
             model.head = head
-            return UIHostingController(rootView: TypedFieldsCard(model: model, types: [type])).sizeThatFits(in: CGSize(width: 402, height: CGFloat.greatestFiniteMagnitude)).height
+            return UIHostingController(rootView: NoteFieldList(model: model, types: [type])).sizeThatFits(in: CGSize(width: 402, height: CGFloat.greatestFiniteMagnitude)).height
         }
-        XCTAssertEqual(height("---\ntags: [company]\n---\n"), 44, accuracy: 1)
-        XCTAssertGreaterThan(height("---\ntags: [company]\nsite: dusk.example\n---\n"), 88)
+        XCTAssertEqual(height("---\ntags: [company]\n---\n"), 88, accuracy: 1)
+        XCTAssertGreaterThan(height("---\ntags: [company]\nsite: dusk.example\n---\n"), 100)
     }
 }

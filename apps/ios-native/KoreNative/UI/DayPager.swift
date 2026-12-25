@@ -31,28 +31,32 @@ struct DayPager<Page: View>: UIViewControllerRepresentable {
     private func update(_ controller: DayPagerController, _ context: Context) {
         // Each page is hosted on its own: what it reads of the screen around
         // it goes along, again when it changes (the tab bar leaves for the
-        // keyboard, another tab takes the screen). It runs on to the bottom edge, under the bar.
-        let around = DayPagerController.Around(clearance: context.environment.tabBarClearance, active: context.environment.editorTabActive)
-        controller.makePage = { day in
-            AnyView(page(day).environment(\.tabBarClearance, around.clearance).environment(\.editorTabActive, around.active)
+        // keyboard). It runs on to the bottom edge, under the bar: what is
+        // pinned to its foot stands clear of the home indicator's strip too.
+        let tabFront = context.environment.tabFront
+        controller.makePage = { day, foot in
+            AnyView(page(day).environment(\.tabBarClearance, foot).environment(\.tabFront, tabFront)
                 .ignoresSafeArea(.container, edges: .bottom))
         }
-        controller.around = around
+        controller.keepClear(of: context.environment.tabBarClearance, keyboardIsDown: context.environment.keyboardIsDown)
         controller.onHeading = onHeading
         controller.onRest = onRest
     }
 }
 
 final class DayPagerController: UIViewController, UIScrollViewDelegate {
-    var makePage: (Date) -> AnyView = { _ in AnyView(EmptyView()) }
-    /// What the pages read of the screen around them.
-    struct Around: Equatable { var clearance: CGFloat = 0; var active = true }
-    var around = Around() {
+    var makePage: (Date, CGFloat) -> AnyView = { _, _ in AnyView(EmptyView()) }
+    /// What covers the foot of a page, which the page reads: the tab bar over
+    /// the home indicator's strip, and neither while the keyboard is up.
+    private var foot: CGFloat = 0 {
         didSet {
-            guard around != oldValue else { return }
-            for (index, host) in pages { host.rootView = makePage(day(index)) }
+            guard foot != oldValue else { return }
+            for (index, host) in pages { host.rootView = makePage(day(index), foot) }
         }
     }
+    private var clearance: CGFloat = 0
+    private var keyboardIsDown = false
+    private var homeStrip: CGFloat = 0
     var onHeading: (Date) -> Void = { _ in }
     var onRest: (Date) -> Void = { _ in }
 
@@ -92,8 +96,20 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         view.addSubview(scroll)
     }
 
+    func keepClear(of clearance: CGFloat, keyboardIsDown: Bool) {
+        (self.clearance, self.keyboardIsDown) = (clearance, keyboardIsDown)
+        measureFoot()
+    }
+
+    private func measureFoot() {
+        // Off screen the strip is as it was; the first layout reads it, before any page is built.
+        if let window = viewIfLoaded?.window { homeStrip = window.safeAreaInsets.bottom }
+        foot = keyboardIsDown ? clearance + homeStrip : clearance
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        measureFoot()
         guard view.bounds.width > 0, scroll.frame != view.bounds else { return }
         let resized = scroll.frame.width != view.bounds.width
         scroll.frame = view.bounds
@@ -152,7 +168,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
 
     private func build(_ index: Int) {
         guard pages[index] == nil else { return }
-        let host = UIHostingController(rootView: makePage(day(index)))
+        let host = UIHostingController(rootView: makePage(day(index), foot))
         host.view.backgroundColor = .clear
         // The screen already shrinks for the keyboard.
         host.safeAreaRegions = .container

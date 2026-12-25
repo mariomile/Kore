@@ -3,9 +3,7 @@ import SwiftUI
 /// Under a note's title (vault v2, np1/np2/ph3): one row with the note's
 /// types (accent pills), its other frontmatter tags (grey pills) and "+";
 /// "Move to <folder>" when a type keeps its notes elsewhere (never moved by
-/// itself); then the types' fields in a card, grouped under each type's name
-/// when there are two. Empty fields fold behind "N empty", fields agents
-/// write behind "N from agents".
+/// itself); then the note's properties (`NoteFieldList`).
 struct TypedNoteHeader: View {
     static func plural(_ word: String, _ count: Int) -> String {
         count == 1 || word.hasSuffix("s") ? word : word == "person" ? "people" : word.hasSuffix("y") && !word.hasSuffix("ay") ? String(word.dropLast()) + "ies" : word + "s"
@@ -29,12 +27,12 @@ struct TypedNoteHeader: View {
                 // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
                 row(types)
             }
-            if let misplaced = types.first(where: { !$0.holds(folder: folder) && model.path != $0.path }) {
+            if !model.relocating, let misplaced = NoteType.home(of: types.filter { $0.path != model.path }, outside: folder) {
                 moveBar(misplaced)
             }
             if model.isPrivate { privateMark }
             if open {
-                if types.isEmpty { NoteFieldList(model: model) } else { TypedFieldsCard(model: model, types: types) }
+                NoteFieldList(model: model, types: types)
             }
         }
         .onChange(of: model.titleFold, initial: true) { model.titleFoldChanged() }
@@ -117,8 +115,8 @@ struct TypedNoteHeader: View {
             if property.type == "checkbox" {
                 if reading.checked { out.append((property.key, "checkbox", property.name, [:])) }
             } else if !reading.text.isEmpty {
-                let text = ["select", "status"].contains(property.type) ? reading.text : TypeTable.text(value, property.type)
-                out.append((property.key, property.type, text.isEmpty ? reading.text : text, property.colors))
+                let text = ["select", "status"].contains(property.type) ? reading.text : TypeLens.words(value, property.type)
+                out.append((property.key, property.type, text.isEmpty ? reading.text : text, property.shownColors))
             }
             if out.count == 2 { break }
         }
@@ -157,8 +155,8 @@ struct TypedNoteHeader: View {
                     .accessibilityAction(named: "Remove tag") { model.removeTag(tag) }
                 }
                 Menu {
-                    Button { model.present(.types) } label: { Label(types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
-                    Button { model.addTag() } label: { Label("Add tag", image: "Hash") }
+                    Button { model.present(.types) } label: { MenuLabel(types.isEmpty ? "Add a type" : "Add another type", icon: "Sym-tag") }
+                    Button { model.addTag() } label: { MenuLabel("Add tag", icon: "Hash") }
                 } label: {
                     KoreIcon(name: "Plus", size: 18)
                         .foregroundStyle(Color(token: Tokens.textMuted))
@@ -190,14 +188,14 @@ struct TypedNoteHeader: View {
     private func typeMenu(_ type: NoteType) -> some View {
         let count = store.noteCount(ofType: type.key)
         return Menu {
-            Button { model.present(.types) } label: { Label("Search types", image: "Search") }
-            Button { model.present(.types) } label: { Label("Add a type", image: "Plus") }
-            Button {
-                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { model.openNote(definition) }
-            } label: { Label("Edit \(type.name) fields", image: "Sliders") }
             Button {
                 NotificationCenter.default.post(name: .koreOpenType, object: type.key)
-            } label: { Label("Open all \(count) \(Self.plural(type.name.lowercased(), count))", image: type.symbol ?? "Sym-widget") }
+            } label: { MenuLabel("Open all \(count) \(Self.plural(type.name.lowercased(), count))", icon: type.symbol ?? "Sym-widget") }
+            Button {
+                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { model.openNote(definition) }
+            } label: { MenuLabel("Edit \(type.name) fields", icon: "Sliders") }
+            Button { model.present(.types) } label: { MenuLabel("Search types", icon: "Search") }
+            Button { model.present(.types) } label: { MenuLabel("Add a type", icon: "Sym-tag") }
             Divider()
             Button(role: .destructive) {
                 model.removeTag(type.tag)
@@ -254,136 +252,6 @@ struct TypedNoteHeader: View {
         .frame(minHeight: 32)
         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
         .frame(minHeight: 44)
-    }
-}
-
-/// The types' fields in one card. Folded: empty fields ("N empty") and
-/// the bookkeeping agents write, or keys the vault hides from the page
-/// ("N from agents"); any other key of the note's own sits after the types'.
-struct TypedFieldsCard: View {
-    let model: NoteChromeModel
-    let types: [NoteType]
-    @State private var showEmpty = false
-    @State private var showAgents = false
-    @State private var renaming: NoteField?
-
-    /// Keys agents write for their own bookkeeping (cyber-brain, connectors).
-    static let agentKeys: Set<String> = ["created", "updated", "created_by", "updated_by", "createdBy", "updatedBy", "agent", "source", "session", "model", "confidence", "origin", "imported", "synced", "granola_id", "readwise_id", "url_hash"]
-
-    var body: some View {
-        let fields = model.fields
-        let typedKeys = Set(types.flatMap(\.properties).map(\.key))
-        let loose = fields.filter { !typedKeys.contains($0.key) }
-        let agentLoose = loose.filter { Self.agentKeys.contains($0.key) }
-        let ownLoose = loose.filter { !Self.agentKeys.contains($0.key) }
-        let empty = fields.filter { typedKeys.contains($0.key) && $0.isEmpty && $0.kind != .checkbox }
-        let groups = types.indices.map { index in
-            (type: types[index], rows: types[index].properties.compactMap { property in fields.first { $0.key == property.key } }
-                .filter { showEmpty || !$0.isEmpty || $0.kind == .checkbox }
-                // A key two types share shows once, under the first.
-                .filter { field in !types.prefix(index).contains { $0.properties.contains { $0.key == field.key } } })
-        }.filter { !$0.rows.isEmpty }
-        let hasCard = !groups.isEmpty || !ownLoose.isEmpty || (showAgents && !agentLoose.isEmpty)
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            // Every field empty and folded away: no card, only the footer.
-            if hasCard {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(groups.enumerated()), id: \.element.type.id) { index, group in
-                        if types.count > 1 {
-                            HStack(spacing: Tokens.space1) {
-                                KoreIcon(name: group.type.symbol ?? "Sym-widget", size: 14)
-                                Text(group.type.name)
-                            }
-                            .font(.kore(.secondary, .medium))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .padding(.top, index == 0 ? 0 : Tokens.space3)
-                            .padding(.bottom, Tokens.space1)
-                        }
-                        ForEach(group.rows) { row($0) }
-                    }
-                    if !ownLoose.isEmpty {
-                        ForEach(ownLoose) { row($0) }
-                    }
-                    if showAgents {
-                        ForEach(agentLoose) { row($0) }
-                    }
-                }
-                .padding(.horizontal, Tokens.space4)
-                .padding(.vertical, Tokens.space3)
-                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
-            }
-            // Tauri's footer: Add a property, then the folds. A fold opens in
-            // one step, the text below moving with it (an animated card
-            // would grow over the text first).
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Tokens.space1) {
-                    fold("Add a property", icon: "Plus", turned: false) { model.present(.addProperty) }
-                        .accessibilityIdentifier("add-property")
-                    if !empty.isEmpty {
-                        fold(showEmpty ? "Hide empty" : "\(empty.count) empty", icon: "ChevronRight", turned: showEmpty) {
-                            showEmpty.toggle()
-                        }
-                    }
-                    if !agentLoose.isEmpty {
-                        fold(showAgents ? "Hide agent fields" : "\(agentLoose.count) from agents", icon: "Bot", turned: false) {
-                            showAgents.toggle()
-                        }
-                    }
-                }
-            }
-            .scrollClipDisabled()
-            // With no card above it, the footer starts on the text's own edge.
-            .padding(.leading, hasCard ? 0 : -Tokens.space2)
-        }
-        .renamesProperty($renaming, model: model)
-    }
-
-    private func row(_ field: NoteField) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            PropertyLabelMenu(field: field, model: model, renaming: $renaming) {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: field.icon, size: 16)
-                    Text(field.name).lineLimit(1)
-                }
-                .font(.kore(.control))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(width: NoteFieldList.labelWidth, height: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            Button { tap(field) } label: {
-                PropertyValue(field: field)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(field.name), \(field.isEmpty ? "empty" : field.display)")
-            .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edits the property")
-        }
-    }
-
-    private func fold(_ title: String, icon: String, turned: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: icon, size: 16).rotationEffect(.degrees(turned ? 90 : 0))
-                Text(title)
-            }
-            .font(.kore(.control, .medium))
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.horizontal, Tokens.space2)
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-
-    private func tap(_ field: NoteField) {
-        if field.kind == .checkbox {
-            Haptics.impact(.light)
-            model.set(field.key, .bool(!(field.value == .bool(true))))
-        } else {
-            model.present(.properties(field.key))
-        }
     }
 }
 
@@ -450,6 +318,6 @@ extension NoteChromeModel {
     /// Folds the note's properties to their line of pills, or opens them.
     func toggleProperties() {
         Haptics.selection()
-        withAnimation(Animation.koreSmooth.reduced(UIAccessibility.isReduceMotionEnabled)) { propertiesFolded = propertiesOpen }
+        folds { propertiesFolded = propertiesOpen }
     }
 }

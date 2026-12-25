@@ -44,10 +44,9 @@ enum SpotlightOpen {
 }
 
 /// Two fingers across the trackpad go back and forward, as in Safari and
-/// Finder (System Settings > Trackpad > "Swipe between pages"). The page it
-/// leads to is live under the fingers (`SwipeStage`), and the route changes
-/// as the system's settle lands on it. Pages that scroll sideways themselves
-/// (canvas, graph, tables) and a wide board inside a note keep the
+/// Finder (System Settings > Trackpad > "Swipe between pages"). The page
+/// changes the moment the swipe completes: nothing waits for an animation.
+/// Pages that scroll sideways themselves (canvas, graph, tables) keep the
 /// gesture for their own scrolling.
 @MainActor
 enum SwipeNavigation {
@@ -59,75 +58,27 @@ enum SwipeNavigation {
             track(event)
             return event
         }
-        if ProcessInfo.processInfo.arguments.contains("-KoreSwipeKeys") { installRehearsal() }
-    }
-
-    /// `-KoreSwipeKeys` (end-to-end flows, which cannot move two fingers):
-    /// ⌃⌥⌘[ carries the page half way back and holds it there, again lands
-    /// the swipe; ⌃⌥⌘] lets a held swipe go back.
-    private static var rehearsal: Any?
-    private static func installRehearsal() {
-        rehearsal = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option, .control],
-                  let key = event.charactersIgnoringModifiers, key == "[" || key == "]",
-                  let session = MacSession.current, let stage = SwipeStage.shared else { return event }
-            if key == "]" {
-                if stage.isSwiping { stage.end(landed: false) {} }
-            } else if stage.isSwiping {
-                stage.end(landed: true) { session.goBack() }
-            } else if session.canGoBack, stage.begin(back: true) {
-                stage.move(0.5)
-            }
-            return nil
-        }
     }
 
     private static func track(_ event: NSEvent) {
         guard event.phase == .began, NSEvent.isSwipeTrackingFromScrollEventsEnabled,
               abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.5,
-              let session = MacSession.current, swipes(on: session.route), !onSidewaysScroller(event.locationInWindow, in: event.window) else { return }
+              let session = MacSession.current, swipes(on: session.route) else { return }
         let back = event.scrollingDeltaX > 0
         guard back ? session.canGoBack : session.canGoForward else { return }
-        let go = { if back { session.goBack() } else { session.goForward() } }
-        // The page it leads to rides under the fingers (`SwipeStage`); with
-        // Reduce Motion, or no page to show, the swipe just goes there.
-        let stage = MacTokens.reduceMotion ? nil : SwipeStage.shared
-        let live = stage?.begin(back: back) == true
-        var landed = false
+        var done = false
         event.trackSwipeEvent(options: [.lockDirection, .clampGestureAmount], dampenAmountThresholdMin: back ? 0 : -1,
-                              max: back ? 1 : 0) { amount, phase, complete, _ in
-            MainActor.assumeIsolated {
-                guard live, let stage else {
-                    // .ended means the swipe crossed the line (.cancelled snaps back):
-                    // go now, before the system's settle finishes.
-                    if phase == .ended, !landed { landed = true; go() }
-                    return
-                }
-                stage.move(abs(amount))
-                if phase == .ended { landed = true }
-                if phase == .cancelled { landed = false }
-                // The system settles the page the rest of the way, then the route follows.
-                if complete { stage.end(landed: landed, go: go) }
-            }
+                              max: back ? 1 : 0) { _, phase, _, _ in
+            // .ended means the swipe crossed the line (.cancelled snaps back):
+            // go now, before the system's settle finishes.
+            guard phase == .ended, !done else { return }
+            done = true
+            if back { session.goBack() } else { session.goForward() }
         }
-    }
-
-    /// Whether `point` (the window's) is on something wider than its room, as
-    /// a board in the note, at its first lane too.
-    static func onSidewaysScroller(_ point: NSPoint, in window: NSWindow?) -> Bool {
-        guard let content = window?.contentView else { return false }
-        var node = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
-        while let view = node {
-            if let scroll = view as? NSScrollView, let document = scroll.documentView,
-               document.frame.width > scroll.contentView.bounds.width + 1 { return true }
-            node = view.superview
-        }
-        return false
     }
 
     private static func swipes(on route: MacRoute) -> Bool {
         switch route {
-        case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension) != .canvas
         case .canvas, .graph, .localGraph, .type, .base, .folder, .allNotes, .tag: false
         default: true
         }

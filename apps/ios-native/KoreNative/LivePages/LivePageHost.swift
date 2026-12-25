@@ -38,7 +38,7 @@ import WebKit
         }
     }
     /// It hung or used too much memory. Whoever holds this host lets go of
-    /// it: only then does a page stuck in a loop leave the processor.
+    /// it: only then does its process end (`deinit`).
     @ObservationIgnored var stopped: () -> Void = {}
 
     @ObservationIgnored private var theme: LivePageFrame.Theme
@@ -111,6 +111,21 @@ import WebKit
         content.addScriptMessageHandler(ear, contentWorld: .page, name: "kore")
         content.add(ear, contentWorld: Self.world, name: "hand")
         Task { await load() }
+    }
+
+    /// WebKit waits for a closed page to say goodbye before it ends the
+    /// page's process. One stuck in a loop never does, and would keep a core
+    /// busy until Kore quits, so on the Mac Kore ends the process itself.
+    /// WebKit has only a private call for that, which an iPhone app may not
+    /// use: there such a page stands still once Kore leaves the screen.
+    /// No page is slower to open for it: each has a process of its own.
+    deinit {
+        #if os(macOS)
+        Task { @MainActor [view] in
+            let end = NSSelectorFromString("_killWebContentProcessAndResetState")
+            if view.responds(to: end) { view.perform(end) }
+        }
+        #endif
     }
 
     /// Nothing kept, and any request that got this far goes to a proxy that

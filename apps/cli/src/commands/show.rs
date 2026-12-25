@@ -5,6 +5,7 @@
 
 use crate::budget::{page, Page};
 use crate::commands::output::{print_content, print_json, NoteJson};
+use crate::commands::reading::{AroundJson, Surroundings};
 use crate::commands::{open_index_for_resolution, resolve_existing};
 use crate::error::CliError;
 use crate::graph::Graph;
@@ -20,7 +21,8 @@ pub struct Window {
 
 pub fn run(graph: &Graph, json: bool, note_arg: &str, window: Window) -> Result<(), CliError> {
     let index = open_index_for_resolution(&graph.root);
-    let rel_path = resolve_existing(&graph.root, note_arg, index.as_ref().map(|open| &open.conn))?;
+    let conn = index.as_ref().map(|open| &open.conn);
+    let rel_path = resolve_existing(&graph.root, note_arg, conn)?;
     let rel_path = rel_path.as_str();
     let note = read_note(&graph.root, rel_path)?;
     crate::agent_activity::record_read(&graph.root.join(rel_path), &note.meta.title);
@@ -33,6 +35,11 @@ pub fn run(graph: &Graph, json: bool, note_arg: &str, window: Window) -> Result<
             title: &note.meta.title,
             content: text,
             next_line,
+            around: if window.from_line <= 1 {
+                Surroundings::new(&graph.root, conn).of(rel_path)
+            } else {
+                AroundJson::default()
+            },
         });
     }
     print_content(text);

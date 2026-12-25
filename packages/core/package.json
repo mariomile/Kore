@@ -14,6 +14,7 @@
     "./markdown/retitle": "./src/markdown/retitle.ts",
     "./markdown/body-tag": "./src/markdown/body-tag.ts",
     "./markdown/slug": "./src/markdown/slug.ts",
+    "./graph/follow-notes": "./src/graph/follow-notes.ts",
     "./graph/note-reference": "./src/graph/note-reference.ts",
     "./graph/paths": "./src/graph/paths.ts",
     "./graph/vault-layout": "./src/graph/vault-layout.ts",

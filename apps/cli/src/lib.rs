@@ -32,6 +32,7 @@ pub mod commands;
 pub mod embed;
 pub mod engine;
 pub mod error;
+pub mod follow;
 pub mod frontmatter_values;
 pub mod frontmatter_write;
 pub mod graph;

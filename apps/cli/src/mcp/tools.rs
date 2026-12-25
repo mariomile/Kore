@@ -248,7 +248,7 @@ fn note_tools() -> Vec<Tool> {
         },
         Tool {
             name: "read_note",
-            description: "Read one note's Markdown content, with its path, title and daily date. A long note comes a page at a time: when the result has `nextLine`, call again with `from_line` set to it for the rest.",
+            description: "Read one note's Markdown content, with its path, title and daily date, and `follow`: up to five linked notes worth reading next, best first, each with why (the relation that ties it, a newer version, a link in the text). Follow the ones your task needs; note_neighborhood has the rest. `sameTitle` lists the paths of other notes with this title, when there are any: check you got the one you meant. A long note comes a page at a time: when the result has `nextLine`, call again with `from_line` set to it for the rest.",
             effect: Effect::Read,
             properties: json!({
                 "note": note_schema(),
@@ -265,7 +265,7 @@ fn note_tools() -> Vec<Tool> {
         },
         Tool {
             name: "read_notes",
-            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read. Each note is cut at `max_tokens`; one with `nextLine` reads on with read_note.",
+            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block; each whole note comes with the notes to `follow`, as in read_note. Notes that don't resolve come back under `missing`; the rest are still read. Each note is cut at `max_tokens`; one with `nextLine` reads on with read_note.",
             effect: Effect::Read,
             properties: json!({
                 "notes": { "type": "array", "items": note_schema(), "maxItems": 50 },

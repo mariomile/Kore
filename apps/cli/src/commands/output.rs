@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use crate::commands::reading::AroundJson;
 use crate::error::CliError;
 
 /// `today` / `show`: the note itself.
@@ -20,6 +21,9 @@ pub struct NoteJson<'a> {
     /// the content short.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_line: Option<usize>,
+    /// The notes to follow, on the first page.
+    #[serde(flatten)]
+    pub around: AroundJson,
 }
 
 /// `path` / `today --path`: a resolved location (the file may not exist yet

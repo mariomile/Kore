@@ -112,8 +112,8 @@ excluded).
 
 ### `kore today [--path] [--json]`
 
-Prints today's daily note (`daily/YYYY-MM-DD.md`, local timezone). File-only —
-works with no index. A missing daily is exit `3`; with `--path` the would-be
+Prints today's daily note (`daily/YYYY-MM-DD.md`, local timezone). Works with no
+index; with one, `--json` adds `follow`, as in `kore show`. A missing daily is exit `3`; with `--path` the would-be
 path is printed even before the file exists (dailies are created lazily, so
 this is how editors/scripts create them).
 
@@ -252,8 +252,17 @@ gains `nextLine`; `--from-line` reads on from there. `kore read
 
 ```jsonc
 // kore show "Project X" --json   ("date" is null for non-dailies)
-{ "date": null, "path": "notes/project-x.md", "absolutePath": "…", "title": "Project X", "content": "…" }
+{ "date": null, "path": "notes/project-x.md", "absolutePath": "…", "title": "Project X", "content": "…",
+  "follow": [ { "note": "people/ada.md", "title": "Ada", "why": "owner", "updatedAt": "2026-12-20T09:00:00Z" } ] }
 ```
+
+`follow` names up to five linked notes worth reading next, best first, and
+why: a newer version of the note, the notes its own relations name (`owner`),
+the latest of each type that names it (`latest meeting of 4`), then the links
+in the text. Daily notes, `up:` and replaced notes stay out, and private notes
+always do. It needs the index: without one it is absent, and `[]` means that
+nothing is linked. `sameTitle` lists the paths of other notes with the same
+title, when there are any. `kore read` and `kore today` carry both too.
 
 ### `kore path <note> [--json]`
 

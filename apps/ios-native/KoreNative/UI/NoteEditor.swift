@@ -682,6 +682,8 @@ struct NoteEditor: UIViewRepresentable {
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
         view.webEmbeds?.tearDown()
+        // The model outlives the page: what it held would show on the next one.
+        if let selector = coordinator.blockSelector { BlockSelectionModel.shared.release(selector) }
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
         coordinator.closePostWords()

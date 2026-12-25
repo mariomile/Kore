@@ -134,6 +134,7 @@ final class SelectionDisplay {
         display.setNeedsSelectionUpdate()
         // Its views move in the next layout pass; this one is under way.
         display.layoutManagedSubviews()
+        if Self.isTested { SelectionProbe.log("redrawn, part \(drawn?.part ?? NSRange()), page \(Int(view?.contentOffset.y ?? 0)); kept \(SelectionProbe.text(display.highlightView.selectionRects))") }
     }
 
     /// UITextView keeps its selection display among its own interactions

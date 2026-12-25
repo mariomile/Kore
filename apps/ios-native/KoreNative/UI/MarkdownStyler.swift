@@ -773,9 +773,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// The sections that fold on this page. Zoomed into a block, the page is
+    /// that block: neither its own fold nor one it lies in hides its lines, as
+    /// on the Mac.
+    func foldableSections(_ text: NSString) -> [HeadingFolds.Section] {
+        guard let zoom else { return sections(text) }
+        return sections(text).filter { !NSLocationInRange(zoom.location, $0.whole) }
+    }
+
     /// The sections folded away: a folded one shows while the caret is in it.
     private func foldedBodies(_ text: NSString) -> [NSRange] {
-        sections(text).filter { $0.isFolded(folded) && $0.body.length > 0 }
+        foldableSections(text).filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { body.holds(caret: $0, in: text) } ?? false) }
     }
 
@@ -787,7 +795,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
         Self.timed("styled") { onStyled?(range) }
-        let sections = Self.timed("sections") { self.sections(text) }
+        let sections = Self.timed("sections") { foldableSections(text) }
         let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         let hiddenBodies = foldedBodies(text)
@@ -2561,6 +2569,12 @@ final class MarkerFragment: NSTextLayoutFragment {
         linkCard.map { $0.frame.offsetBy(dx: 0, dy: linkCardDrop) }
     }
 
+    /// The middle of the marker of a bullet whose link draws as a card, from
+    /// this fragment's top: beside the card's first line.
+    var cardMarkerY: CGFloat? {
+        marker == nil ? nil : linkCardFrame.map { $0.minY + (Tokens.leadingRelaxed * Tokens.bodySize) / 2 }
+    }
+
     /// The page of the link card under `point` (in this fragment's own coordinates).
     func linkCardURL(at point: CGPoint) -> String? {
         guard let linkCard, linkCard.frame.offsetBy(dx: 0, dy: linkCardDrop).contains(point) else { return nil }
@@ -2702,8 +2716,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let traits = host?.traitCollection ?? UITraitCollection.current
         let bounds = line.typographicBounds
         let baseline = point.y + bounds.minY + line.glyphOrigin.y
-        // A bullet whose link draws as a card: its dot beside the card's first line.
-        let centerY = linkCardFrame.map { point.y + $0.minY + (Tokens.leadingRelaxed * Tokens.bodySize) / 2 }
+        let centerY = cardMarkerY.map { point.y + $0 }
             ?? baseline - Tokens.prose(Tokens.bodySize).xHeight / 2
         // From the paragraph's indent, not the glyphs: an empty item's
         // collapsed marker would otherwise shift its dot off the column.

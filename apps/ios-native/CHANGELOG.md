@@ -10,6 +10,21 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.54 (2026-12-25)
+
+### Fixed
+- Select a long text and scroll: all of it stays selected.
+- Indent moves everything you selected, and one Undo brings it back.
+- In a daily note, swipe a block left to select it, with the keyboard up or down. For the next day, tap its date or swipe outside the text.
+- Tap a bullet or a number to zoom into it.
+- Zoom works on blocks longer than the screen, and on folded ones.
+- The chat can no longer open the pictures and files of a private note.
+- Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
+- Done no longer stays on after you leave a note with blocks selected.
+- The daily folder counts and lists its days.
+- No thin line across a web page opened with Kore.
+- Short lines in What's new start under the title.
+
 ## 0.3.53 (2026-12-25)
 
 ### New

@@ -184,44 +184,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      # For one run only, never merged: what a key costs (AGT-06) on several commits, in turns on one Mac.
-      - name: AGT-06 on each commit, in turns
-        working-directory: .
+      - name: Generate the project
+        run: ci/generate.sh
+      # Two schemes, one app: the second build only adds its test bundle.
+      - name: Build the app and its tests
         run: |
           set -o pipefail
-          commits="60535beb6 9647f3710 4eb221e13"
-          for commit in $commits; do
-            git worktree add -q --detach "../at-$commit" "$commit"
-            cd "../at-$commit/apps/ios-native"
-            # Always over its limit here, so that the test prints its numbers.
-            sed -i '' 's/XCTAssertLessThan(p95, 8, "AGT-06/XCTAssertLessThan(p95, 0, "AGT-06/' KoreNativeTests/EditorUIRowsBTests.swift
-            grep -c 'XCTAssertLessThan(p95, 0, "AGT-06' KoreNativeTests/EditorUIRowsBTests.swift
-            ci/generate.sh
-            cd - > /dev/null
+          for scheme in KoreNativeUnit KoreNative; do
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+            grep -q "TEST BUILD SUCCEEDED" "build-$scheme.log"
           done
-          source "$GITHUB_ENV" 2>/dev/null || true
-          export RUNTIME
-          "../at-4eb221e13/apps/ios-native/ci/boot-simulator.sh"
-          source "$GITHUB_ENV"
-          for configuration in Debug Release; do
-            for commit in $commits; do
-              cd "../at-$commit/apps/ios-native"
-              xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $configuration ENABLE_TESTABILITY=YES \
-                -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
-                CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
-              cd - > /dev/null
-            done
-            for round in 1 2 3 4; do
-              for commit in $commits; do
-                cd "../at-$commit/apps/ios-native"
-                line=$(xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $configuration -destination "id=$DEVICE" -derivedDataPath build \
-                  -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8ms 2>&1 | grep -oE "keystroke_work p95 .*median [0-9.]+|got [0-9]+$" | sort -u | tr '\n' ' ' || true)
-                echo "[agt06] $configuration round $round $commit $line"
-                cd - > /dev/null
-              done
-            done
-          done
+      - name: A runner's day that does not end mid-run
+        run: ../../scripts/native-ci-morning.sh
+      # After the build, so a compile error never waits for a simulator.
+      - name: Boot one simulator
+        run: ci/boot-simulator.sh
+      - name: Unit suites
+        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
+        env:
+          SUITES: ${{ needs.plan.outputs.suites }}
+        run: |
+          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
+      - name: Flows on the real app
+        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
+        env:
+          FLOWS: ${{ needs.plan.outputs.flows }}
+          SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
+        run: |
+          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
+          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
+      - name: Screens, light and dark
+        if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
+        run: ci/shots.sh
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        run: ci/log-shots.sh 900
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

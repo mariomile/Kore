@@ -187,7 +187,8 @@ struct NoteRowButton<Content: View>: View {
     let note: NoteSummary
     let zoom: Namespace.ID
     let open: (NoteSummary) -> Void
-    /// Rows (not cards) slide to show round Pin, Move to and Trash buttons.
+    /// Rows (not cards) slide to show round Pin, Move to and Trash buttons, a
+    /// day's only Pin: a daily note stays where the daily folder has it.
     var swipe = false
     @ViewBuilder var content: () -> Content
     @Environment(VaultStore.self) private var store
@@ -197,7 +198,8 @@ struct NoteRowButton<Content: View>: View {
     @State private var revealed = false
     @State private var swipes = RowSwipe.shared
 
-    private static var actionsWidth: CGFloat { 3 * 44 + 2 * Tokens.space2 + Tokens.space3 }
+    private var isDay: Bool { store.dailyDate(of: note.path) != nil }
+    private var actionsWidth: CGFloat { isDay ? 44 + Tokens.space3 : 3 * 44 + 2 * Tokens.space2 + Tokens.space3 }
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -206,11 +208,13 @@ struct NoteRowButton<Content: View>: View {
                     roundAction(note.pinned ? "PinOff" : "Pin", label: note.pinned ? "Unpin" : "Pin", tint: Tokens.surfaceActive, ink: Tokens.text) {
                         Task { await store.setPinned(!note.pinned, note: note) }
                     }
-                    roundAction("FolderMove", label: "Move to…", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = note }
-                    roundAction("Trash", label: "Move to Trash", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { trashing = .note(note, in: store) }
+                    if !isDay {
+                        roundAction("FolderMove", label: "Move to…", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = note }
+                        roundAction("Trash", label: "Move to Trash", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { trashing = .note(note, in: store) }
+                    }
                 }
                 .padding(.trailing, Tokens.space2)
-                .opacity(min(1, -offset / Self.actionsWidth))
+                .opacity(min(1, -offset / actionsWidth))
             }
             button
                 .offset(x: offset)
@@ -234,8 +238,12 @@ struct NoteRowButton<Content: View>: View {
                 .accessibilityAction(named: note.pinned ? "Unpin" : "Pin") {
                     Task { await store.setPinned(!note.pinned, note: note) }
                 }
-                .accessibilityAction(named: "Move to…") { moving = note }
-                .accessibilityAction(named: "Move to Trash") { trashing = .note(note, in: store) }
+                .accessibilityActions {
+                    if !isDay {
+                        Button("Move to…") { moving = note }
+                        Button("Move to Trash") { trashing = .note(note, in: store) }
+                    }
+                }
         } else {
             Button(action: tap) { content() }
                 .buttonStyle(RowPressStyle())
@@ -258,11 +266,13 @@ struct NoteRowButton<Content: View>: View {
                 open(note)
             } label: { MenuLabel("Open", icon: "ArrowRight") }
             PinMenuButton(pinned: note.pinned) { Task { await store.setPinned(!note.pinned, note: note) } }
-            Button { moving = note } label: { MenuLabel("Move to…", icon: "FolderMove") }
+            if !isDay { Button { moving = note } label: { MenuLabel("Move to…", icon: "FolderMove") } }
             Button { NoteShare.copyLink(note) } label: { MenuLabel("Copy link", icon: "Link") }
             SendCopyLink(note: note, vault: store.vault)
-            Section {
-                Button(role: .destructive) { trashing = .note(note, in: store) } label: { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
+            if !isDay {
+                Section {
+                    Button(role: .destructive) { trashing = .note(note, in: store) } label: { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
+                }
             }
         } preview: {
             // The preview is hosted outside this view's environment: without
@@ -273,16 +283,16 @@ struct NoteRowButton<Content: View>: View {
     }
 
     private func dragChanged(_ dx: CGFloat) {
-        let base = revealed ? -Self.actionsWidth : 0
-        offset = min(0, max(-Self.actionsWidth - 24, base + dx))
+        let base = revealed ? -actionsWidth : 0
+        offset = min(0, max(-actionsWidth - 24, base + dx))
     }
 
     private func dragEnded(_ dx: CGFloat, _ velocity: CGFloat) {
-        let base = revealed ? -Self.actionsWidth : 0
-        let open = base + dx + velocity * 0.15 < -Self.actionsWidth / 2
+        let base = revealed ? -actionsWidth : 0
+        let open = base + dx + velocity * 0.15 < -actionsWidth / 2
         withAnimation(.koreSnappy) {
             revealed = open
-            offset = open ? -Self.actionsWidth : 0
+            offset = open ? -actionsWidth : 0
         }
         if open { swipes.open = note.id }
     }

@@ -87,8 +87,15 @@ private struct TabChanges: ViewModifier {
             .onChange(of: scenePhase == .background ? nil : tabs.tab, initial: true) { _, shown in
                 for (item, front) in fronts { front.isFront = item == shown }
             }
-            // A new screen or tab always starts with the bar in place.
-            .onChange(of: tabs.tab) { BarVisibility.shared.show() }
-            .onChange(of: AppTab.allCases.map { tabs[$0].count }) { BarVisibility.shared.show() }
+            .onChange(of: tabs.tab) { screenChanged() }
+            .onChange(of: AppTab.allCases.map { tabs[$0].count }) { screenChanged() }
+    }
+
+    /// A new screen or tab always starts with the bar in place, and the blocks
+    /// selected on the one left are let go: Done and their bar are for what is
+    /// on screen.
+    private func screenChanged() {
+        BarVisibility.shared.show()
+        BlockSelectionModel.shared.owner?.clear()
     }
 }

@@ -122,7 +122,7 @@ private struct SyncServices: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: Tokens.space2) {
-                Text("Private notes never go to Kore Cloud. GitHub keeps every note, private ones too.")
+                Text("The text of private notes never goes to Kore Cloud. Their pictures and files do, for your own devices only. GitHub keeps every note, private ones too.")
                 if primary == .koreCloud { Text("Hidden folders and files over 95 MB stay on this iPhone.") }
                 if primary == .github, !github.tooLarge.isEmpty {
                     Text("\(github.tooLarge.count) \(github.tooLarge.count == 1 ? "file is" : "files are") over 25 MB and stay\(github.tooLarge.count == 1 ? "s" : "") on this iPhone.")
@@ -678,7 +678,7 @@ struct KoreCloudJoinSheet: View {
         }
     }
 
-    private static let differs = "Where a note differs, Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost. Private notes never leave this iPhone."
+    private static let differs = "Where a note differs, Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost. The text of private notes never leaves this iPhone."
 
     @ViewBuilder private var pickStep: some View {
         if DataScannerViewController.isSupported {

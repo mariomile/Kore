@@ -8,7 +8,7 @@ struct RemovedProperty: Equatable {
     let text: String
     private let key: String
     private let before: String
-    private let lines: [String]
+    let lines: [String]
     /// Its first line in the frontmatter.
     private let place: Int
 

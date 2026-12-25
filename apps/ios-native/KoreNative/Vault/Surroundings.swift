@@ -13,6 +13,20 @@ struct LinkedNote: Identifiable, Hashable, Sendable {
     var id: String { note.path }
 }
 
+private extension LinkedNote {
+    /// What a row of `notes n` must select, first, to be read as one.
+    static let columns = """
+        \(NoteSummary.columns), (SELECT t.tag_key FROM tags t WHERE t.note_path = n.path AND t.member = 1 AND t.tag_key LIKE 'type/_%' ORDER BY t.rowid LIMIT 1),
+          n.kind, n.is_private = 1 OR n.size < 0
+        """
+
+    init(_ row: SQLite.Row, replaced: Set<String>) {
+        let note = NoteSummary(row)
+        self.init(note: note, type: row.optional(6).map { String($0.dropFirst("type/".count)) },
+                  isDaily: row.text(7) == IndexedNote.Kind.daily.rawValue, isPrivate: row.bool(8), isReplaced: replaced.contains(note.path))
+    }
+}
+
 /// A `[[link]]` in a note to one that isn't there yet.
 struct MissingLink: Hashable, Sendable {
     /// The target as written.
@@ -39,16 +53,9 @@ extension Vault {
     func surroundings(of path: String) -> Surroundings? {
         guard let index else { return nil }
         let replaced = replacedPaths()
-        func linked(_ row: SQLite.Row) -> LinkedNote {
-            let note = NoteSummary(row)
-            return LinkedNote(note: note, type: row.optional(6).map { String($0.dropFirst("type/".count)) },
-                              isDaily: row.text(7) == IndexedNote.Kind.daily.rawValue, isPrivate: row.bool(8), isReplaced: replaced.contains(note.path))
-        }
-        let columns = """
-            \(NoteSummary.columns), (SELECT t.tag_key FROM tags t WHERE t.note_path = n.path AND t.member = 1 AND t.tag_key LIKE 'type/_%' ORDER BY t.rowid LIMIT 1),
-              n.kind, n.is_private = 1 OR n.size < 0
-            """
-        guard let center = index.rows("SELECT \(columns) FROM notes n WHERE n.path = ?", [.path(path)], linked).first else { return nil }
+        func linked(_ row: SQLite.Row) -> LinkedNote { LinkedNote(row, replaced: replaced) }
+        let columns = LinkedNote.columns
+        guard let center = linkedNote(path, replaced: replaced) else { return nil }
 
         var notes: [String: LinkedNote] = [:]
         var edges: [NoteEdge] = []
@@ -67,6 +74,13 @@ extension Vault {
             NoteEdge(from: $0, to: center.id, relation: $1)
         }
         return Surroundings(center: center, notes: notes, edges: edges, missing: missingLinks(in: center.id))
+    }
+
+    /// The note at `path` as a list of links shows it.
+    func linkedNote(_ path: String) -> LinkedNote? { linkedNote(path, replaced: []) }
+
+    private func linkedNote(_ path: String, replaced: Set<String>) -> LinkedNote? {
+        index?.rows("SELECT \(LinkedNote.columns) FROM notes n WHERE n.path = ?", [.path(path)]) { LinkedNote($0, replaced: replaced) }.first
     }
 
     /// The notes worth reading after the one at `path`, best first: what comes

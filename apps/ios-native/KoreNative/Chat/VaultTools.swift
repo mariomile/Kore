@@ -24,7 +24,7 @@ struct VaultTools: Sendable {
     static let baseDefinitions: [[String: Any]] = [
         tool("search_notes", "Full-text search across the user's notes. Returns the best matches with their path, title and a preview. Search before answering anything about the user's own work, people or plans.",
              ["query": str("Words to look for."), "limit": int("How many notes to return (default 8, at most 20)")], required: ["query"]),
-        tool("read_notes", "Read whole notes. Pass paths from search results, or note titles.",
+        tool("read_notes", "Read whole notes. Pass paths from search results, or note titles. Each comes with up to five notes to follow, best first, and why (the relation that ties them, a newer version, a link in the text): read the ones the task needs. note_neighborhood has the rest.",
              ["paths": ["type": "array", "items": ["type": "string"], "description": "Note paths or titles, up to 5."]], required: ["paths"]),
         tool("list_recent_notes", "The notes edited most recently, newest first.",
              ["limit": int("How many notes to return (default 10, at most 30)")], required: []),
@@ -120,7 +120,7 @@ struct VaultTools: Sendable {
             let text = (try? vault.read(path)) ?? ""
             paths.append(path)
             let body = text.count > 24_000 ? String(text.prefix(24_000)) + "\n[…cut]" : text
-            parts.append("## \(path)\n\(body)")
+            parts.append("## \(path)\n\(body)" + followList(path))
         }
         let titles = paths.map(title).joined(separator: ", ")
         return Output(text: parts.joined(separator: "\n\n"), activity: ToolActivity(tool: "read_notes", summary: paths.isEmpty ? "Looked for a note" : "Read \(titles)", paths: paths))

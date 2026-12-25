@@ -48,6 +48,13 @@ def check_ref(root, ref):
     return None
 
 
+def settled(root, answer):
+    """An answer that closes its item: `na: why`, or a `path#needle` still on the branch."""
+    if answer is None or answer.startswith('gap: '):
+        return False
+    return answer.startswith('na: ') or check_ref(root, answer) is None
+
+
 def gated_suites(platform, root):
     """What runs before a release: `Target`, `Target/Class` and `Target/Class/test` names."""
     targets = f'{UI_TESTS[platform]}|{UNIT_TESTS[platform]}'

@@ -27,7 +27,7 @@ whose regexes also scan the Tauri iPhone screens against the iPhone app.
 """
 import argparse, collections, importlib.util, json, os, re, sys
 
-from native import PLATFORMS, evaluate, native_text
+from native import PLATFORMS, evaluate, native_text, settled
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 MAP = os.path.join(os.path.dirname(__file__), 'map.json')
@@ -317,7 +317,7 @@ def ui_text(mac_root, ios_root):
     Mac: parity-scan.py's own answer (its baseline lists the same set). iPhone:
     the same regexes over the Tauri iPhone screens (`mobile/` folders) and the
     iPhone app's Swift. A string the Native app words differently is listed in
-    map.json `ui_text_reasons` with why; the rest stay amber until checked.
+    map.json `ui_text_reasons` with those words; the rest stay open until checked.
     """
     scan = load_parity_scan(mac_root)
     if scan is None:
@@ -432,7 +432,7 @@ def main():
 
     counts = collections.Counter(items[i]['kind'] for i in items)
     lights = collections.Counter(r['light'] for r in rows)
-    ui_open = {p: sorted(t for t in text[p] if t not in reasons.get(p, {})) for p in PLATFORMS} if text else None
+    ui_open = {p: sorted(t for t in text[p] if not settled(roots[p], reasons.get(p, {}).get(t))) for p in PLATFORMS} if text else None
     ready = lights['red'] == 0 and lights['amber'] == 0 and not unmapped and not problems and ui_open is not None \
         and not ui_open['mac'] and not ui_open['ios'] and bool(probes) and all(p['ok'] for p in probes)
 

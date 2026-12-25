@@ -9,6 +9,16 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.55 (2026-12-25)
+
+> Wide tables keep their columns
+
+### Faster
+- Typing in a long table restyles the row you are on, not the whole table.
+
+### Fixed
+- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+
 ## 0.2.54 (2026-12-25)
 
 > See who wrote what, without the colour
@@ -42,16 +52,6 @@ the app.
 - A saved post shows X's own logo.
 - The daily folder counts and lists its days.
 - Two notes from two devices whose names differ only by capitals are both kept.
-
-## 0.2.53 (2026-12-25)
-
-> Wide tables keep their columns
-
-### Faster
-- Typing in a long table restyles the row you are on, not the whole table.
-
-### Fixed
-- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 
 ## 0.2.52 (2026-12-25)
 

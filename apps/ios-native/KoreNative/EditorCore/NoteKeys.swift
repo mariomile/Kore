@@ -228,6 +228,7 @@ private struct Draft {
     mutating func lineBreak() -> Bool {
         if selection.length > 0 { write("", over: selection) }
         let line = NoteLine(at: caret, in: text)
+        if !line.isLiteral, moveHeadingDown(line) { return true }
         let isInItem = line.item.map { caret >= NSMaxRange($0.marker) } ?? false
         let lead = isInItem && !line.isLiteral ? line.item?.hang ?? "" : line.indent(upTo: caret)
         write("\n" + lead, over: selection)

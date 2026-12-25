@@ -131,4 +131,33 @@ final class SameMomentTests: XCTestCase {
         }
         XCTAssertEqual(lost, [])
     }
+
+    /// The same as Kore Cloud's changes land: in a note untouched here, and in one changed on both sides.
+    func testAnotherAppsTextStaysAsKoreCloudsLands() async throws {
+        let cloud = FuzzCloud(), note = "Day.md"
+        let mine = try vault("phone"), other = try vault("mac")
+        let phone = CloudSyncEngine(cloud: cloud, vault: mine, state: CloudSyncState(folder: folder.appendingPathComponent("phone/record")))
+        let mac = CloudSyncEngine(cloud: cloud, vault: other, state: CloudSyncState(folder: folder.appendingPathComponent("mac/record")))
+        let start = (0..<2000).map { "paragraph \($0)\n" }.joined(), file = mine.url(for: note)
+        try mine.append(start, to: note)
+        _ = try await phone.sync()
+        _ = try await mac.sync()
+        var lost: [Int] = []
+        for round in 0..<100 {
+            try other.change(note) { ($0 ?? "") + "mac \(round)\n" }
+            await mac.localChanged([note])
+            _ = try await mac.flush()
+            if round.isMultiple(of: 2) { try mine.change(note) { "phone \(round)\n" + ($0 ?? "") } }
+            let before = try mine.read(note)
+            let writer = Task.detached {
+                usleep(UInt32(round % 25) * 200)
+                try "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)
+            }
+            _ = try await phone.sync()
+            try await writer.value
+            if try !mine.read(note).contains("other \(round)\n") { lost.append(round) }
+            for engine in [phone, mac, phone] { await engine.localChanged([note]); _ = try await engine.sync() }
+        }
+        XCTAssertEqual(lost, [])
+    }
 }

@@ -369,17 +369,41 @@ struct NoteEditor: UIViewRepresentable {
             // the note is on screen, not before its first frame.
             c.addFooter = { [weak c, weak view] in
                 guard let c, let view else { return }
-                view.footer = c.pagePiece(VStack(spacing: Tokens.space4) {
+                // Pinned to the top of its frame, and measured again whenever its
+                // height changes (a section folding, "On this day" arriving):
+                // otherwise SwiftUI centres shorter content in the old frame, and
+                // the sections drift down into empty room.
+                let footer = UIHostingController(rootView: VStack(spacing: Tokens.space4) {
                     BacklinksFooter(model: c.chrome)
                     OnThisDayFooter(model: c.chrome)
-                }) { [weak c] in c?.chrome.relayout() }
+                }
+                // Its own height, whatever room the frame gives it: that is what is measured.
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak c] _ in c?.chrome.relayout() }
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .repaintsWithAppearance().ignoresSafeArea(.keyboard))
+                footer.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                footer.safeAreaRegions = []
+                c.hosts.append(footer)
+                view.footer = footer.view
             }
             // Tauri's note screen and day slide: `min-h-[30dvh]` on the editor.
             view.bodyMinHeight = UIScreen.main.bounds.height * 0.3
             if folder == nil, let pageHeader {
-                view.header = c.pagePiece(pageHeader) { [weak view] in
-                    DispatchQueue.main.async { view?.chromeChanged() }
-                }
+                // Measured again when its height changes, as the footer.
+                let header = UIHostingController(rootView: pageHeader
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
+                        DispatchQueue.main.async { view?.chromeChanged() }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                    .repaintsWithAppearance().ignoresSafeArea(.keyboard))
+                header.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                header.safeAreaRegions = []
+                c.hosts.append(header)
+                view.header = header.view
                 view.headerFoot = pageHeaderFoot
             }
             if let folder {
@@ -391,11 +415,18 @@ struct NoteEditor: UIViewRepresentable {
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
                     view.setNeedsLayout()
                 }
-                // The text sits under these two: when their height changes (a
-                // fold opens, a field arrives) it moves in the same frame,
-                // never drawn over or left behind.
-                view.header = c.pagePiece(NoteHeader(folder: folder, model: c.chrome)) { [weak c] in c?.chrome.relayout() }
-                view.belowTitle = c.pagePiece(NoteHeader(folder: folder, model: c.chrome, part: .fields)) { [weak c] in c?.chrome.relayout() }
+                let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
+                header.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                header.safeAreaRegions = []
+                c.hosts.append(header)
+                view.header = header.view
+                let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
+                fields.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                fields.safeAreaRegions = []
+                c.hosts.append(fields)
+                view.belowTitle = fields.view
                 // The room under the title is its spacing after, set by the styler.
                 view.onTitleRoom = { [weak c, weak view] height in
                     guard let c, let view else { return }

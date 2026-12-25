@@ -71,6 +71,8 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(turned(list, ["First"], .heading(1), .heading(3)), "### First\nSecond\n\nlast")
         XCTAssertEqual(turned(list, ["First", "Second"], .code), "```\nFirst\nSecond\n```\n\nlast")
         XCTAssertEqual(turned(list, ["First", "Second"], .code, .text), list)
+        // The numbers written in the words become items, and are picked with the block they were in.
+        XCTAssertEqual(turned("- t\n  - **1. One**\n\n    text\n\n    **2. Two**\n\nlast", ["1. One"], .numbered), "- t\n  1. **One**\n\n     text\n\n  2. **Two**\n\nlast")
         // Opened, the last code is a block like any other: its fence is gone from the page too,
         // and the sheet lights what its lines are.
         let codes = "```\nA\n```\n```\n1. b\n1. c\n```\n\nlast"

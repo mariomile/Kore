@@ -1,0 +1,130 @@
+import XCTest
+@testable import Kore_Native
+
+/// Keys inside an open page: the rules are the note's own (`NoteKeyCase`), and
+/// what they write stays under the page's line in the file.
+final class OpenPageTests: XCTestCase {
+    /// What `keys` leave in `note`, `‸` the caret, with the page of its first line open.
+    private func press(_ keys: [NoteKeyCase.Key], in note: String, page line: String = "- Trip") -> String {
+        var (text, selection) = NoteKeyCase.parse(note)
+        guard var zoom = BlockModel.zoomRange(in: text as NSString, at: (text as NSString).range(of: line).location) else { return "no page" }
+        for key in keys {
+            // The page grows with what is written in it.
+            let length = (text as NSString).length
+            defer { zoom.length += (text as NSString).length - length }
+            guard let page = OpenPage(zoom, in: text as NSString) else { return "no page" }
+            var range = selection.length > 0 ? selection : NSRange(location: selection.location - (key == .backspace ? 1 : 0), length: 1)
+            if case .pick = key { range = NoteKeyCase.slash(in: text as NSString, at: selection) }
+            let pressed = key.pressed(deleting: range)
+            guard let outcome = page.press(pressed, selection: selection) else {
+                // As a plain text view.
+                var typed = ""
+                if case .type(let words) = key { typed = words }
+                let over = pressed == .delete(range) ? range : selection
+                text = (text as NSString).replacingCharacters(in: over, with: typed)
+                selection = NSRange(location: over.location + (typed as NSString).length, length: 0)
+                continue
+            }
+            for edit in outcome.edits { text = (text as NSString).replacingCharacters(in: edit.range, with: edit.text) }
+            selection = outcome.selection
+        }
+        return NoteKeyCase.mark(text, selection)
+    }
+
+    func testEveryKeyInAPageLeavesWhatTheTableSays() {
+        for (page, row) in NoteKeyCase.inPage {
+            let left = press(row.keys, in: row.start, page: page)
+            XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
+        }
+    }
+
+    /// A view does all of its work after each edit: a long list that counts on is one.
+    func testALongListCountsOnInOneEdit() throws {
+        let items = { (numbers: ClosedRange<Int>) in numbers.map { "  \($0). a" }.joined(separator: "\n") }
+        let note = "- Trip\n\(items(1...200))" as NSString, caret = NSRange(location: note.range(of: "1. a").location + 4, length: 0)
+        let done = try XCTUnwrap(OpenPage(NSRange(location: 0, length: note.length), in: note)?.press(.enter, selection: caret))
+        XCTAssertEqual(done.edits.count, 2)
+        let left = done.edits.reduce(note) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
+        XCTAssertEqual(NoteKeyCase.mark(left as String, done.selection), "- Trip\n  1. a\n  2. ‸\n\(items(3...201))")
+    }
+
+    /// Every pair of blocks in a page, every caret and key: what is written is
+    /// the page's, and leaves on it what the same key leaves in a note.
+    func testAPageTakesEveryKeyAsANoteDoes() {
+        for inside in KeyedNote.pairs {
+            for (hang, after) in [("  ", "\nAfter"), ("\t", "")] {
+                let nested = inside.components(separatedBy: "\n").map { $0.isEmpty ? "" : hang + $0 }.joined(separator: "\n")
+                let note = "- Trip ^page-ab12cd\n\(nested)\(after)" as NSString
+                let first = ("- Trip ^page-ab12cd\n" as NSString).length
+                let zoom = NSRange(location: 0, length: note.length - (after.isEmpty ? 0 : 5))
+                guard let page = OpenPage(zoom, in: note) else { return XCTFail("no page") }
+                for caret in 0...(inside as NSString).length {
+                    let lines = (inside as NSString).substring(to: caret).components(separatedBy: "\n")
+                    let all = inside.components(separatedBy: "\n")
+                    let passed = all.prefix(lines.count).filter { !$0.isEmpty }.count
+                    let at = NSRange(location: first + caret + passed * (hang as NSString).length, length: 0)
+                    for key in [NoteKeys.Key.enter, .lineBreak, .tab, .backtab, .numbered, .type(" "), .type("x")] {
+                        guard let done = page.press(key, selection: at) else { continue }
+                        var left = note
+                        for edit in done.edits { left = left.replacingCharacters(in: edit.range, with: edit.text) as NSString }
+                        let story = "\(key) in \(NoteKeyCase.mark(note as String, at).debugDescription) gave \(NoteKeyCase.mark(left as String, done.selection).debugDescription)"
+                        XCTAssertTrue(left.hasPrefix("- Trip ^page-ab12cd\n") && (left as String).hasSuffix(after), story)
+                        let rows = left.substring(with: NSRange(location: first, length: left.length - first - (after as NSString).length)).components(separatedBy: "\n")
+                        XCTAssertTrue(rows.allSatisfy { $0.isEmpty || $0.hasPrefix(hang) }, "\(story): a line left the page")
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension NoteKeyCase {
+    /// The same keys with a page open, or a section zoomed: the line that
+    /// heads it, then what each key leaves in the whole note.
+    static let inPage: [(page: String, row: NoteKeyCase)] = [
+        ("- Trip", NoteKeyCase("Return in the title 1", "- Trip‸ ^page-ab12cd\n- Next\n", .enter, gives: "- Trip ^page-ab12cd\n  - ‸\n- Next\n")),
+        ("- Trip", NoteKeyCase("Return in the title 2", "- Trip ‸plan ^page-ab12cd\n\t- Old\n", .enter, gives: "- Trip  ^page-ab12cd\n\t- ‸plan\n\t- Old\n")),
+        ("- Trip", NoteKeyCase("Return under the title 1", "- Trip\n  - One‸\n- Next", .enter, gives: "- Trip\n  - One\n  - ‸\n- Next")),
+        ("- Trip", NoteKeyCase("Return under the title 2", "- Trip\n  - ‸\n- Next", .enter, gives: "- Trip\n\n  ‸\n- Next")),
+        ("- Trip", NoteKeyCase("Return under the title 3", "- Trip\n  1. One‸\n  2. Two\n", .enter, gives: "- Trip\n  1. One\n  2. ‸\n  3. Two\n")),
+        ("- Trip", NoteKeyCase("Return under the title 4", "- Trip\n  words‸\n- Next", .enter, .type("x"), gives: "- Trip\n  words\n  x‸\n- Next")),
+        ("- Trip", NoteKeyCase("Return under the title 5", "- Trip\n  wo‸rds\n", .enter, gives: "- Trip\n  wo\n  ‸rds\n")),
+        ("- Trip", NoteKeyCase("Return under the title 6", "- Trip\n  ## Head‸\n", .enter, gives: "- Trip\n  ## Head\n  - ‸\n")),
+        ("- Trip", NoteKeyCase("Return under the title 7", "- Trip\n\t- One\n\t\t- ‸", .enter, gives: "- Trip\n\t- One\n\t- ‸")),
+        ("- Trip", NoteKeyCase("Return under the title 8", "- Trip\n  > a‸", .enter, gives: "- Trip\n  > a\n  > ‸")),
+        ("- Trip", NoteKeyCase("code 1", "- Trip\n  ```\n  let a‸\n  ```\n", .enter, .type("b"), gives: "- Trip\n  ```\n  let a\n  b‸\n  ```\n")),
+        ("- Trip", NoteKeyCase("code 2", "- Trip\n  ```\n  a:\n  ‸- b\n  ```\n", .backspace, gives: "- Trip\n  ```\n  a:‸- b\n  ```\n")),
+        ("- Trip", NoteKeyCase("code 3", "- Trip\n  ~~~\n  a‸\n  ~~~\n", .enter, .type("b"), gives: "- Trip\n  ~~~\n  a\n  b‸\n  ~~~\n")),
+        ("- Trip", NoteKeyCase("code 4", "- Trip\n  ~~~\n  a:\n  ‸- b\n  ~~~\n", .backspace, gives: "- Trip\n  ~~~\n  a:‸- b\n  ~~~\n")),
+        ("- Trip", NoteKeyCase("the whole page 1", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .backspace, gives: "- ‸^page-ab12cd\n\nAfter")),
+        ("- Trip", NoteKeyCase("the whole page 2", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .enter, gives: "- ^page-ab12cd\n  - ‸\n\nAfter")),
+        ("- Trip", NoteKeyCase("an empty line 1", "- Trip\n  - One\n  - ‸", .enter, .enter, .type("x"), gives: "- Trip\n  - One\n\n\n  x‸")),
+        ("- Trip", NoteKeyCase("Tab 1", "- Trip\n  - One\n  - Two‸\n    - Three\n", .tab, gives: "- Trip\n  - One\n    - Two‸\n      - Three\n")),
+        ("- Trip", NoteKeyCase("Tab 2", "- Trip\n\t- One\n\t- Two‸", .tab, gives: "- Trip\n\t- One\n\t\t- Two‸")),
+        ("- Trip", NoteKeyCase("Tab 3", "- Trip\n  - One‸\n", .backtab, gives: "- Trip\n  - One‸\n")),
+        ("- Trip", NoteKeyCase("Tab 4", "- Trip\n  - One‸\n", .tab, gives: "- Trip\n  - One‸\n")),
+        ("- Trip", NoteKeyCase("Tab 5", "- Trip‸\n  - One\n", .tab, gives: "- Trip‸\n  - One\n")),
+        ("- Trip", NoteKeyCase("Tab 6", "- Trip\n  - One\n    - Two‸\n", .backtab, gives: "- Trip\n  - One\n  - Two‸\n")),
+        ("- Trip", NoteKeyCase("Backspace 1", "- ‸Trip\n  - One\n", .backspace, gives: "- ‸Trip\n  - One\n")),
+        ("- Trip", NoteKeyCase("Backspace 2", "- Trip\n  - ‸One\n", .backspace, gives: "- Trip\n  ‸One\n")),
+        ("- Trip", NoteKeyCase("Backspace 3", "- Trip\n  one\n  ‸two\n", .backspace, gives: "- Trip\n  one‸two\n")),
+        ("- Trip", NoteKeyCase("Backspace 4", "- Trip ^page-ab12cd\n  ‸plan ^x1y2z3\n", .backspace, gives: "- Trip‸plan ^page-ab12cd\n")),
+        ("- ^page", NoteKeyCase("Backspace 5", "- ^page-ab12cd\n  ‸Trip\n", .backspace, gives: "- ‸Trip ^page-ab12cd\n")),
+        ("- Trip", NoteKeyCase("Backspace 6", "- Trip\n  one\n\n  ‸two\n", .backspace, gives: "- Trip\n  one‸two\n")),
+        ("- Trip", NoteKeyCase("Backspace 7", "- Trip ^page-ab12cd\n\n  ‸plan\n", .backspace, gives: "- Trip‸plan ^page-ab12cd\n")),
+        ("- Trip", NoteKeyCase("Delete 1", "- Trip‸ ^page-ab12cd\n  - One\n", .forwardDelete, gives: "- Trip‸One ^page-ab12cd\n")),
+        ("- Trip", NoteKeyCase("Delete 2", "- Trip\n  - One‸\n  - [ ] Two\n", .forwardDelete, gives: "- Trip\n  - One‸Two\n")),
+        ("- Trip", NoteKeyCase("Delete 3", "- Trip\n  one‸\n  two\n", .forwardDelete, gives: "- Trip\n  one‸two\n")),
+        ("- Trip", NoteKeyCase("Delete 4", "- Trip\n  one‸\n- Next\n", .forwardDelete, gives: "- Trip\n  one‸\n- Next\n")),
+        ("- Trip", NoteKeyCase("a pick 1", "- Trip /todo‸ ^page-ab12cd\n  - One\n", .pick(.todo), gives: "- Trip ‸ ^page-ab12cd\n  - One\n")),
+        ("- Trip", NoteKeyCase("a pick 2", "- Trip /table‸ ^page-ab12cd\n- Next\n", .pick(.table), gives: "- Trip  ^page-ab12cd\n\n  | ⟦Column 1⟧ | Column 2 |\n  | --- | --- |\n  |  |  |\n- Next\n")),
+        ("- Trip", NoteKeyCase("a pick 3", "- Trip\n  - One\n  - /todo‸\n", .pick(.todo), gives: "- Trip\n  - One\n  - [ ] ‸\n")),
+        ("- Trip", NoteKeyCase("a pick 4", "- Trip\n  - One\n  /code‸\n- Next", .pick(.code), gives: "- Trip\n  - One\n  ```\n  ‸\n  ```\n- Next")),
+        ("- Trip", NoteKeyCase("a pick 5", "- Trip\n  a /link‸\n", .pick(.link), gives: "- Trip\n  a [[‸]]\n")),
+        ("- Trip", NoteKeyCase("numbers 1", "- Trip‸ ^page-ab12cd\n  - One\n", .numbers, gives: "- Trip‸ ^page-ab12cd\n  - One\n")),
+        ("- Trip", NoteKeyCase("numbers 2", "- Trip\n  **1. One**\n\n  text\n\n  **2. Two‸**\n- Next\n", .numbers, gives: "- Trip\n  1. **One**\n\n     text\n\n  2. **Two‸**\n- Next\n")),
+        ("- Trip", NoteKeyCase("numbers 3", "- Tr⟦ip ^page-ab12cd\n  - One\n  - Two⟧\n- Next\n", .numbers, gives: "- Trip ^page-ab12cd\n  ⟦1. One\n  2. Two⟧\n- Next\n")),
+        ("## Plan", NoteKeyCase("a section 1", "a\n\n## Plan\n- b‸\n\n## Next\n", .enter, gives: "a\n\n## Plan\n- b\n- ‸\n\n## Next\n")),
+        ("## Plan", NoteKeyCase("a section 2", "a\n\n## ‸Plan\n- b\n", .enter, gives: "a\n\n## ‸Plan\n- b\n")),
+    ]
+}

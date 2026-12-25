@@ -4,7 +4,11 @@ import Foundation
 /// core's canvas/canvas-file.ts reads it: leniently, a node or edge that
 /// lacks what it needs to be drawn is skipped rather than failing the board.
 struct CanvasDocument: Equatable, Sendable {
-    enum Side: String, Sendable { case top, right, bottom, left }
+    enum Side: String, Sendable, CaseIterable { case top, right, bottom, left }
+
+    /// A text card's flowchart shape, as the Advanced Canvas plugin stores it
+    /// (`styleAttributes.shape`, core's CanvasShape); nil is the rounded rectangle.
+    enum Shape: String, Sendable, CaseIterable { case pill, diamond, circle, parallelogram }
 
     struct Node: Identifiable, Equatable, Sendable {
         enum Kind: Equatable, Sendable {
@@ -19,8 +23,11 @@ struct CanvasDocument: Equatable, Sendable {
         /// A preset `"1"`–`"6"` or a hex colour, as written.
         let color: String?
         let kind: Kind
+        /// A text card's shape; nil for the rounded rectangle and any shape Kore doesn't draw.
+        var shape: Shape? = nil
 
         var isGroup: Bool { if case .group = kind { true } else { false } }
+        var isTextCard: Bool { if case .text = kind { true } else { false } }
     }
 
     struct Edge: Identifiable, Equatable, Sendable {
@@ -88,7 +95,10 @@ struct CanvasDocument: Equatable, Sendable {
               width > 0, height > 0 else { return nil }
         let kind: Node.Kind
         switch data["type"] as? String {
-        case "text": kind = .text(data["text"] as? String ?? "")
+        case "text":
+            kind = .text(data["text"] as? String ?? "")
+            let shape = ((data["styleAttributes"] as? [String: Any])?["shape"] as? String).flatMap(Shape.init(rawValue:))
+            return Node(id: id, frame: CGRect(x: x, y: y, width: width, height: height), color: text(data["color"]), kind: kind, shape: shape)
         case "file":
             guard let file = text(data["file"]) else { return nil }
             let subpath = text(data["subpath"]).map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
@@ -173,6 +183,29 @@ extension CanvasDocument {
                               c2: CGPoint(x: end.x + n2.x * reach, y: end.y + n2.y * reach),
                               end: end, fromSide: fromSide, toSide: toSide)
         }
+    }
+
+    /// The node under `point` (canvasNodeAt): the topmost card holding it,
+    /// else the smallest group, as cards sit over groups.
+    func node(at point: CGPoint) -> Node? {
+        // Edges included, as core counts them.
+        let holding = nodes.filter { node in
+            (node.frame.minX...node.frame.maxX).contains(point.x) && (node.frame.minY...node.frame.maxY).contains(point.y)
+        }
+        if let card = holding.last(where: { !$0.isGroup }) { return card }
+        return holding.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    /// The side of `rect` nearest `point`, where an arrow dropped there attaches (nearestSide).
+    static func nearestSide(_ rect: CGRect, _ point: CGPoint) -> Side {
+        let distances: [(Side, CGFloat)] = [(.top, abs(point.y - rect.minY)), (.right, abs(rect.maxX - point.x)),
+                                            (.bottom, abs(rect.maxY - point.y)), (.left, abs(point.x - rect.minX))]
+        return distances.reduce(distances[0]) { $1.1 < $0.1 ? $1 : $0 }.0
+    }
+
+    /// The ids of the nodes wholly inside `group` (nodesInsideGroup), which a group's drag takes along.
+    func ids(inside group: Node) -> [String] {
+        nodes.filter { $0.id != group.id && group.frame.contains($0.frame) }.map(\.id)
     }
 
     /// An arrowhead at `tip`, pointing into the node through `side`.

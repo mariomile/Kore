@@ -1,21 +1,27 @@
 import AppKit
 import SwiftUI
 
-/// The All Notes table's rows drawn by AppKit (all-notes-row.tsx): one
-/// reused view per visible row that draws its subject, snippet, type chips
-/// and date straight into its layer. A SwiftUI view per row cost ~5 ms each
+/// The All notes rows drawn by AppKit: one reused view per visible row that
+/// draws its icon, title, opening sentence, type and date straight into its
+/// layer, under a quiet label per group of days. A SwiftUI view per row cost ~5 ms each
 /// as rows scrolled in (Mario 2026-12-18: speed goes to the Native apps).
 struct NotesRowTable: NSViewRepresentable {
     enum Entry: Equatable {
+        /// A group's name over its rows.
+        case label(String)
         case folder(String, count: Int)
-        case note(NoteSummary, tags: [String])
+        /// `timed` says the hour of a day the label already names.
+        case note(NoteSummary, type: NoteType?, timed: Bool)
 
         var id: String {
             switch self {
+            case let .label(words): "label:" + words
             case let .folder(folder, _): "folder:" + folder
-            case let .note(note, _): note.path
+            case let .note(note, _, _): note.path
             }
         }
+
+        var isLabel: Bool { if case .label = self { true } else { false } }
     }
 
     let entries: [Entry]
@@ -92,6 +98,12 @@ struct NotesRowTable: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { entries.count }
 
+        /// A label stands 14 clear of the group above it.
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            guard entries.indices.contains(row), row > 0, case .label = entries[row] else { return MacTokens.rowSingle }
+            return MacTokens.rowSingle + 14
+        }
+
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             let view = tableView.makeView(withIdentifier: NotesRowView.id, owner: nil) as? NotesRowView ?? NotesRowView()
             view.identifier = NotesRowView.id
@@ -107,6 +119,8 @@ struct NotesRowTable: NSViewRepresentable {
         }
 
         func hover(_ row: Int?) {
+            var row = row
+            if let at = row, !entries.indices.contains(at) || entries[at].isLabel { row = nil }
             guard row != hovered, let table else { return }
             let previous = hovered
             hovered = row
@@ -120,13 +134,14 @@ struct NotesRowTable: NSViewRepresentable {
         func click(_ row: Int) {
             guard let model, row >= 0, row < entries.count else { return }
             switch entries[row] {
+            case .label: break
             case let .folder(folder, _): model.openFolder(folder)
-            case let .note(note, _): model.open(note.path)
+            case let .note(note, _, _): model.open(note.path)
             }
         }
 
         func menu(_ row: Int) -> NSMenu? {
-            guard let model, row >= 0, row < entries.count, case let .note(note, _) = entries[row] else { return nil }
+            guard let model, row >= 0, row < entries.count, case let .note(note, _, _) = entries[row] else { return nil }
             return model.menu(note)
         }
     }
@@ -150,7 +165,8 @@ final class NotesTableView: NSTableView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        let row = rowAt(event)
+        // Nothing lights up under a dialog or Settings laid over the table.
+        let row = pointerLandsHere(event) ? rowAt(event) : -1
         coordinator?.hover(row >= 0 ? row : nil)
     }
 
@@ -168,7 +184,7 @@ final class NotesTableView: NSTableView {
 }
 
 /// One row, drawn: the hovered pill, then the four columns of
-/// `NotesGrid` (subject, snippet, type chips, date).
+/// `NotesGrid` (icon and title, opening sentence, type, date).
 final class NotesRowView: NSView {
     static let id = NSUserInterfaceItemIdentifier("notesRow")
 
@@ -184,11 +200,12 @@ final class NotesRowView: NSView {
     }
 
     override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityRole() -> NSAccessibility.Role? { entry?.isLabel == true ? .staticText : .button }
     override func accessibilityLabel() -> String? {
         switch entry {
+        case let .label(words): words
         case let .folder(folder, count): "\((folder as NSString).lastPathComponent), \(count) notes"
-        case let .note(note, _): note.displayTitle
+        case let .note(note, _, _): note.displayTitle
         case nil: nil
         }
     }
@@ -201,15 +218,25 @@ final class NotesRowView: NSView {
         needsDisplay = true
     }
 
-    private static func font(_ size: CGFloat) -> NSFont {
-        MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
-    }
-
     private static func attributes(_ size: CGFloat, _ ink: MacTokens.Ink) -> [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
         p.lineBreakMode = .byTruncatingTail
-        return [.font: font(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
+        return [.font: MacTokens.scaledInter(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
     }
+
+    /// Kore's icons in the rows' ink, made once: a list draws the same few
+    /// on every line.
+    private static var icons: [String: NSImage] = [:]
+
+    private static func icon(_ name: String, dark: Bool) -> NSImage? {
+        let key = "\(name) \(dark) \(MacInks.shared.version)"
+        if let known = icons[key] { return known }
+        let made = NSImage.kore(name, size: iconSize, color: MacTokens.ns(.textSecondary))
+        icons[key] = made
+        return made
+    }
+
+    private static let iconSize: CGFloat = 16
 
     override func draw(_ dirtyRect: NSRect) {
         guard let entry else { return }
@@ -227,63 +254,49 @@ final class NotesRowView: NSView {
             let height = ceil(font.ascender - font.descender)
             var at = x
             if right { at = x + width - min(width, ceil((string as NSString).size(withAttributes: attrs).width)) }
+            // One line cut at its last character (the paragraph style's tail
+            // truncation): word wrapping would end it at a word, half empty.
             (string as NSString).draw(with: CGRect(x: at, y: (bounds.height - height) / 2, width: x + width - at, height: height),
-                                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+                                      options: [.usesLineFragmentOrigin], attributes: attrs)
+        }
+        /// A title behind its icon, as the sidebar draws folders and types.
+        func subject(_ name: String, icon: String, glyph: String? = nil) {
+            let box = CGRect(x: x, y: (bounds.height - Self.iconSize) / 2, width: Self.iconSize, height: Self.iconSize)
+            if let glyph {
+                (glyph as NSString).draw(at: box.origin, withAttributes: [.font: NSFont.systemFont(ofSize: 13)])
+            } else {
+                let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                Self.icon(icon, dark: dark)?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+            let taken = Self.iconSize + MacTokens.space2
+            text(name, Self.attributes(row, .text), x: x + taken, width: grid.subject - taken)
         }
         switch entry {
+        case let .label(words):
+            let attrs = Self.attributes(meta, .textSecondary), font = attrs[.font] as! NSFont
+            let height = ceil(font.ascender - font.descender)
+            // Centred in the line it stands on, the space above it left clear.
+            (words as NSString).draw(at: CGPoint(x: x, y: bounds.height - (MacTokens.rowSingle + height) / 2), withAttributes: attrs)
         case let .folder(folder, count):
-            let icon: CGFloat = 16
-            if let image = NSImage(named: KoreIcon.asset("Folder", size: icon)) {
-                let ink = MacTokens.ns(.textSecondary)
-                let tinted = NSImage(size: NSSize(width: icon, height: icon), flipped: false) { rect in
-                    image.draw(in: rect)
-                    ink.set()
-                    rect.fill(using: .sourceAtop)
-                    return true
-                }
-                tinted.draw(in: CGRect(x: x, y: (bounds.height - icon) / 2, width: icon, height: icon), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            subject((folder as NSString).lastPathComponent, icon: "Folder")
+            x += grid.subject + NotesGrid.gap
+            text("\(count) note\(count == 1 ? "" : "s")", Self.attributes(row, .textSecondary), x: x, width: grid.snippet)
+        case let .note(note, type, timed):
+            // A vault file listed with the notes (a picture, a PDF, a page)
+            // has its kind's icon, so it never reads as an empty note.
+            let ext = (note.path as NSString).pathExtension.lowercased()
+            let isFile = !ext.isEmpty && ext != "md"
+            subject(note.displayTitle, icon: isFile ? VaultFile.Kind(extension: ext).icon : type?.symbol ?? "Note", glyph: isFile ? nil : type?.glyph)
+            x += grid.subject + NotesGrid.gap
+            if grid.snippet > 0 {
+                text(PreviewLine.withoutTags(note.preview), Self.attributes(row, .textSecondary), x: x, width: grid.snippet)
+                x += grid.snippet + NotesGrid.gap
             }
-            text((folder as NSString).lastPathComponent, Self.attributes(row, .text), x: x + icon + MacTokens.space2, width: grid.subject - icon - MacTokens.space2)
-            x += grid.subject + NotesGrid.gap
-            text("\(count) note\(count == 1 ? "" : "s")", Self.attributes(row, .textMuted), x: x, width: grid.snippet)
-        case let .note(note, tags):
-            text(note.displayTitle, Self.attributes(row, .text), x: x, width: grid.subject)
-            x += grid.subject + NotesGrid.gap
-            text(note.preview, Self.attributes(row, .textSecondary), x: x, width: grid.snippet)
-            if grid.snippet > 0 { x += grid.snippet + NotesGrid.gap }
             if grid.types > 0 {
-                drawChips(tags, right: x + grid.types)
+                text(type?.name ?? "", Self.attributes(meta, .textSecondary), x: x, width: grid.types)
                 x += grid.types + NotesGrid.gap
             }
-            text(RelativeDay.recency(note.modified), Self.attributes(meta, .textSecondary), x: x, width: grid.updated, right: true)
-        }
-    }
-
-    /// TagChips(neutral): two chips at most, right-aligned, then "+N".
-    private func drawChips(_ tags: [String], right: CGFloat) {
-        guard !tags.isEmpty else { return }
-        let chip = Self.attributes(MacTokens.text2xs, .textSecondary)
-        let more = Self.attributes(MacTokens.text2xs, .textMuted)
-        var x = right
-        if tags.count > 2 {
-            let label = "+\(tags.count - 2)"
-            let w = ceil((label as NSString).size(withAttributes: more).width)
-            x -= w
-            (label as NSString).draw(at: CGPoint(x: x, y: (bounds.height - (more[.font] as! NSFont).boundingRectForFont.height) / 2), withAttributes: more)
-            x -= MacTokens.space1
-        }
-        let font = chip[.font] as! NSFont
-        let height = ceil(font.ascender - font.descender) + 4
-        for tag in tags.prefix(2).reversed() {
-            let label = tag.split(separator: "/").last.map(String.init) ?? tag
-            let remaining = x - (right - grid.types)
-            guard remaining >= MacTokens.space2 * 2 + 16 else { break }
-            let w = min(remaining, ceil((label as NSString).size(withAttributes: chip).width) + MacTokens.space2 * 2)
-            let box = CGRect(x: x - w, y: (bounds.height - height) / 2, width: w, height: height)
-            MacTokens.ns(.surfaceHover).setFill()
-            NSBezierPath(roundedRect: box, xRadius: height / 2, yRadius: height / 2).fill()
-            (label as NSString).draw(with: box.insetBy(dx: MacTokens.space2, dy: 2), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: chip)
-            x = box.minX - MacTokens.space1
+            text(timed ? DateDisplay.time(note.modified) : RelativeDay.recency(note.modified), Self.attributes(meta, .textSecondary), x: x, width: grid.updated, right: true)
         }
     }
 }

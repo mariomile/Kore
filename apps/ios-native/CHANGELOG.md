@@ -24,8 +24,6 @@ words for the person using the app: what they can now do, what works better.
 - The daily folder counts and lists its days.
 - No thin line across a web page opened with Kore.
 - Short lines in What's new start under the title.
-- Showing or hiding a note's properties leaves its title still.
-- Tap a note to write in it: the cursor stays where you tapped, also when the keyboard is slow to come up.
 
 ## 0.3.53 (2026-12-25)
 

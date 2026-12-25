@@ -6,24 +6,25 @@ import XCTest
 /// capitals' height, against the ink of the chevron.
 @MainActor
 final class FoldArrowTests: XCTestCase {
-    /// Each case has one `H`, on the line the chevron ends.
+    /// Each case has one `H`, on the line the chevron ends at every size: a
+    /// no-break space keeps it beside a link that wraps.
     private static let cases: [(name: String, text: String)] = [
         ("a bullet", "- One H\n  - under"),
         ("a folded bullet", "+ One H\n  - under"),
         ("a bold bullet", "- **1. Agent H**\n  - under"),
         ("a wrapped bullet", "- \(String(repeating: "word ", count: 24))H\n  - under"),
         ("a nested bullet", "- top\n  - middle\n    - third H\n      - under"),
-        ("a bullet that ends in a link", "- One H [site](https://example.com/page)\n  - under"),
-        ("a wrapped bullet that ends in a link", "- \(String(repeating: "word ", count: 24))H [site](https://example.com/page)\n  - under"),
-        ("a bullet that ends in a tag", "- One H #tag\n  - under"),
-        ("a bullet that ends in code", "- One H `code`\n  - under"),
+        ("a bullet that ends in a link", "- H [site](https://example.com/page)\n  - under"),
+        ("a wrapped bullet that ends in a link", "- \(String(repeating: "word ", count: 24))H\u{a0}[site](https://example.com/page)\n  - under"),
+        ("a bullet that ends in a tag", "- H #tag\n  - under"),
+        ("a bullet that ends in code", "- H `code`\n  - under"),
         ("heading 2", "## One H\nunder"),
         ("heading 3", "### One H\nunder"),
         ("heading 6", "###### One H\nunder"),
         ("a callout", "> [!note]- One H\n> under"),
     ]
 
-    func testTheChevronIsLevelWithTheLettersAtEveryTextSize() throws {
+    func testTheChevronIsLevelWithTheLettersAtEveryTextSize() {
         let original = Tokens.bodySize
         defer { Tokens.bodySize = original }
         for category in [UIContentSizeCategory.extraSmall, .large, .extraExtraExtraLarge, .accessibilityExtraLarge] {
@@ -32,7 +33,7 @@ final class FoldArrowTests: XCTestCase {
                 let note = "# T\n\(text)\n\nlast"
                 let h = EditorHarness(raw: note, selection: NSRange(location: (note as NSString).length, length: 0))
                 defer { h.tearDown() }
-                let off = try XCTUnwrap(chevronDrop(h), "\(name) at \(Tokens.bodySize): no chevron or no letter drawn")
+                guard let off = chevronDrop(h) else { XCTFail("\(name) at \(Tokens.bodySize): no chevron or no letter drawn"); continue }
                 XCTAssertEqual(off, 0, accuracy: 0.75, "\(name) at \(Tokens.bodySize): the chevron is off the letters' middle")
             }
         }
